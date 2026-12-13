@@ -1,11 +1,16 @@
-# Konfiguration (`config.yaml`)
+# Konfiguration (`config.yaml` und Datenbank)
 
-`config.yaml` ist die **einzige maßgebliche Quelle** aller Einstellungen:
+Die Einstellungen liegen an zwei Orten:
 
-- Die Admin-Oberfläche (*Administration → Einstellungen*, *Sprachen*, *Plugins*) und `ewiki config set` ändern ausschließlich diese Datei. Geschrieben wird atomar (temporäre Datei, dann umbenennen).
-- Laufende Server laden die Datei automatisch neu, wenn sie sich ändert (auch bei manueller Bearbeitung), oder sofort per `systemctl reload enterprisewiki` (SIGHUP). Eine ungültige Datei wird abgelehnt, die vorherige Konfiguration bleibt dann aktiv. Die Fehlermeldung steht im Log.
-- Werte können Umgebungsvariablen referenzieren: `${NAME}` oder `${NAME:-standard}`. Die Referenz bleibt beim Zurückschreiben erhalten, so landen **Geheimnisse nie in der Datei**. Variablen aus `.env` im selben Verzeichnis werden automatisch geladen. Bereits gesetzte Umgebungsvariablen haben Vorrang. Neue Verweise schreibt nur der Betreiber: in der Datei selbst oder mit `ewiki config set`. Über Oberfläche, API und Plugins werden sie abgelehnt (400), damit niemand darüber Variablen des Servers wie das Datenbank-Passwort auslesen oder an fremde Server schicken kann; vorhandene Verweise bleiben beim Speichern erhalten.
+- **In der Datenbank** stehen alle Einstellungen, die sich in der Oberfläche ändern lassen (*Administration → Einstellungen*, *Sprachen*, *Plugins*, die Einstellungen der Plugins …). Sie gelten sofort auf jedem Knoten eines Clusters und sind Teil der Datenbank-Sicherung. Ein Speichern benachrichtigt mit seinem Commit jeden Serverprozess (PostgreSQL `NOTIFY`); die Tabelle bleibt die einzige Wahrheit: Nach einer Unterbrechung der Verbindung und außerdem im Abstand der Experteneinstellung `core.settings.check_seconds` (Vorgabe 30 Sekunden) vergleicht jeder Prozess die Versionen, so geht keine Änderung verloren. Geheimnisse darunter (Passwörter, Client-Geheimnisse) versiegelt der Tresor ([security.md](security.md#geheimnisse-in-der-datenbank)), gebunden an ihre Stelle.
+- **`config.yaml`** enthält den Start des Wikis – `mode`, `database`, `server.listen`, `server.trusted_proxies`, `server.client_ip_header`, `storage.path`, `secrets` – und die Schalter, die ein Administrator-Konto allein nicht einschalten darf: `plugins.macros`, `plugins.sdk_dev`, `plugins.sdk_unsigned`, `plugins.sandbox`, `feeds.allow_private`, `webhooks.allow_private`. Daneben kann sie jede andere Einstellung als **Festwert** enthalten. Ein Festwert gilt immer: Die Oberfläche zeigt ihn als *in config.yaml festgelegt*, und der Server lehnt Änderungen ab. Steht er nicht mehr in der Datei, gilt wieder der Wert der Datenbank.
+
+Die Datei wird bei jedem Start gelesen und immer dann, wenn sie sich ändert (auch bei Bearbeitung von Hand), oder sofort per `systemctl reload enterprisewiki` (SIGHUP). Eine ungültige Datei wird abgelehnt, die vorherige Konfiguration bleibt dann aktiv; der Fehler steht im Log. `ewiki config set` schreibt in die Datei (ein Festwert); Oberfläche, API und Plugins schreiben sie nie. Geschrieben wird atomar (temporäre Datei, dann umbenennen).
+
+- Werte in der Datei können Umgebungsvariablen referenzieren: `${NAME}` oder `${NAME:-standard}`. Variablen aus `.env` im selben Verzeichnis werden automatisch geladen. Bereits gesetzte Umgebungsvariablen haben Vorrang. Verweise schreibt nur der Betreiber, in der Datei selbst oder mit `ewiki config set`. Über Oberfläche, API und Plugins werden sie abgelehnt (400), damit niemand darüber Variablen des Servers wie das Datenbank-Passwort auslesen oder an fremde Server schicken kann. Ein Verweis in der Datenbank gilt nie, wer auch immer ihn dort eingetragen hat.
 - Änderungen an `server`, `database` und `mode` erfordern einen Neustart.
+- `ewiki setup` schreibt eine neue `config.yaml` mit dem Start und allem, was auf die Umgebung verweist; die übrigen ersten Einstellungen kommen in die Datenbank.
+- Jeder Knoten meldet einen Prüfwert seiner Festwerte (`config.yaml`, bei einer Site deren eigene Datei; Geheimnisse zählen nur mit ihrem Schlüssel) beim Start, nach einer Änderung einer Datei und jede Minute. Haben die Knoten eines Clusters verschiedene Dateien, zeigt *Administration → Einstellungen* eine Warnung mit den Knoten und ihren Prüfwerten.
 
 Vollständiges Beispiel: [config.example.yaml](../../../config.example.yaml)
 
@@ -41,7 +46,9 @@ Eine Transaktion, die länger als 60 Sekunden auf die Anwendung wartet, beendet 
 | `path` | Verzeichnis für hochgeladene Dateien (`<path>/files/ab/cd/<sha256>`). Im Cluster-Modus ein gemeinsames Volume | `./data` |
 | `max_upload_mb` | maximale Größe einer hochgeladenen Datei | `100` |
 
-Für die beste PDF-Texterkennung installieren Sie `pdftotext` (Paket `poppler-utils`, im Docker-Image enthalten). Ohne das Tool greift ein eingebauter Extraktor für einfache PDFs. Dateien, die keine Version mehr referenziert, werden nach einem Tag automatisch gelöscht.
+Für die beste PDF-Texterkennung installieren Sie `pdftotext` (Paket `poppler-utils`, im Docker-Image enthalten). Ohne das Tool greift ein eingebauter Extraktor für einfache PDFs. Beide lesen fremde Dateien und haben darum feste Grenzen, damit ein präpariertes PDF den Server nicht überlastet: Die poppler-Werkzeuge (`pdftotext`, `pdfinfo`, `pdftoppm`) laufen mit begrenztem Speicher, begrenzter CPU-Zeit, begrenzter Dateigröße und ohne Speicherabbilder (das Programm des Wikis setzt die Grenzen des Kernels, bevor es das Werkzeug startet), dazu mit Zeitlimit und begrenzter Ausgabe. Der eingebaute Extraktor entpackt höchstens 64 MB und sammelt höchstens doppelt so viel Text, wie der Suchindex behält. Für geschützte Kopien wird jede Seite mit höchstens 1300 Pixeln an der längeren Seite gerendert. Dateien, die keine Version mehr referenziert, werden nach einem Tag automatisch gelöscht.
+
+**Upload-Kontingent:** Jedes Konto darf auf einer Website höchstens eine bestimmte Menge hochladen. Die Vorgabe ist 5 GB (*Administration → Grenzwerte → Konten*, `core.accounts.upload_quota_mb`, 0 = ohne Grenze). Eine Rolle kann einen eigenen Wert für ihre Mitglieder festlegen (*Administration → Rollen*, Feld *Upload-Kontingent der Mitglieder*); der größte Wert der Rollen einer Person zählt, 0 heißt ohne Grenze. Ein einzelnes Konto kann einen eigenen Wert haben (*Administration → Benutzer*, Feld *Upload-Kontingent*); er geht den Rollen vor. Diese Werte legen nur Administratoren fest. Gezählt werden die Dateien, die ein Konto auf dieser Website als Erstes hochgeladen hat; eine Datei, die schon gespeichert ist, kostet nichts. Dateien, die nichts mehr nutzt, zählen nicht mehr, sobald das Wiki sie löscht (nach einem Tag). Ein Upload über das Kontingent hinaus wird mit `413` abgelehnt. Gäste, die über Formulare hochladen, haben kein Kontingent; die Formulare begrenzen ihre Dateien. API: `upload_quota_mb` in `PUT /api/v1/admin/users/{id}` (`-1`: zurück zu Rollen und Vorgabe) und bei den Rollen (`-1`: keines; beim Ändern weggelassen: unverändert); `GET /api/v1/admin/users/{id}` liefert die Belegung in `upload`; Kommandozeile `ewiki user update ID --json '{"upload_quota_mb": 10240}'`.
 
 ### `media`
 | Schlüssel | Bedeutung | Standard |
@@ -51,6 +58,9 @@ Für die beste PDF-Texterkennung installieren Sie `pdftotext` (Paket `poppler-ut
 | `token_ttl` | Gültigkeit des Zugangsschlüssels eines Office-Programms für eine Datei (1m–24h) | `10h` |
 | `embed_allow` | Dienste, deren Videos und Seiten im Inhalt eingebettet werden dürfen (Baustein *Externes Video oder Einbettung*), als Origin (`https://player.vimeo.com`; https, klein geschrieben, ohne Pfad, höchstens 30); dieselbe Liste öffnet die CSP `frame-src` für sie. Auch unter *Administration → Einstellungen → Medien* | leer (nichts von außen) |
 | `form_allow` | Dienste, an die der Baustein *Newsletter-Anmeldung (extern)* die E-Mail-Adresse der lesenden Person senden darf, als Origin (`https://news.example.com`; https, klein geschrieben, ohne Pfad, höchstens 30); dieselbe Liste öffnet die CSP `form-action` für sie. Auch unter *Administration → Einstellungen → Medien* | leer (kein Formular sendet etwas nach außen) |
+| `image_allow` | Server, deren Bilder Inhalte zeigen dürfen, als Origin (`https://images.example.com`; https, klein geschrieben, ohne Pfad, höchstens 30); dieselbe Liste öffnet die CSP `img-src` für sie. Ein Bild eines anderen Servers zeigt stattdessen einen Hinweis mit Link: Ein Browser, der es lädt, verrät dem Server, wer die Seite liest und wann. Auch unter *Administration → Einstellungen → Medien* | leer (Bilder nur aus dem Wiki) |
+| `image_allow_all` | Bilder aller Server erlauben (`img-src https:`); nicht empfohlen | `false` |
+| `image_widths` | Breiten in Pixel, in denen Bilder der Medienbibliothek in Seiten angeboten werden (`srcset`): Der Browser lädt die kleinste, die ihren Platz füllt; die Seite hält den Platz des Bildes frei, bevor es geladen ist (Breite und Höhe aus der Medienbibliothek). Bis zu 6 steigende Breiten von 160 bis 4000; `[0]` schaltet es aus. Jede Breite ist eine Größe im Cache je Bild. Auch unter *Administration → Einstellungen → Medien* | `[480, 960, 1600]` |
 
 Details: [Office-Programme](office.md).
 
@@ -68,6 +78,8 @@ Sprachen werden in der Oberfläche unter *Administration → Sprachen* hinzugef�
 | `site_name` | Name der Website | `Enterprise Wiki` |
 | `template` | aktives Template (Plugin-ID): `theme.wiki` (Dokumentation) oder `theme.cms` (Website), auch unter *Administration → Einstellungen* | `theme.wiki` |
 | `prerender` | Seiten für Gäste (Suchmaschinen, Link-Vorschauen, Besucher ohne JavaScript) mit Titel, Beschreibung, kanonischer Adresse, Open-Graph-Angaben und dem Inhalt als HTML ausliefern. Immer aus Sicht eines Gastes; mit eingeschaltetem `cache` ohne Datenbankzugriff. Prüfen: *Administration → Einstellungen → Gast-Ansicht anzeigen* oder `ewiki api GET "/api/v1/prerender?path=/kalender"`. | `true` |
+| `crawler_api_closed` | `robots.txt` des Plugins *Sichtbarkeit für Suchmaschinen* (`site.seo`) sperrt auch `/api/` (Vorgabe: offen). Suchmaschinen sehen dann das HTML einer Seite für Gäste, können beim Darstellen aber Inhalt und Bilder nicht laden. Hier gesperrt, kann das Plugin die API nicht öffnen; offen, kann das Plugin sie selbst sperren. | `false` |
+| `plain_emails` | E-Mail-Adressen in Inhalten so ausliefern, wie sie sind. Standardmäßig sind sie vor Robotern verborgen, die Adressen sammeln: Das HTML einer Seite trägt einen mailto-Link und eine Adresse im Text nur verschlüsselt, der Browser setzt sie beim Anzeigen zusammen (Lesende und Screenreader bekommen sie wie geschrieben); ohne JavaScript, in der Seite für Gäste und in Feeds steht `name (at) example.com`. Auch unter *Administration → Einstellungen* (*E-Mail-Adressen in Inhalten vor Robotern verbergen*) | `false` |
 | `readable_urls` | sprechende Adressen `/<Kategorien>/<Seite>`, je Sprache eine (Seiten der Kategorie Website: `/<Seite>`); frühere Adressen leiten weiter (301). `false`: nur `/e/12`, `/c/7` und Kurz-URLs | `true` |
 | `editor` | Standard-Editor für Seiten: `visual` (ProseMirror, mit Live-Bearbeitung) oder `simple` (einfaches Eingabefeld). Benutzer können im Profil abweichen (`ewiki pref set editor simple --as NAME`). Beide speichern Markdown. | `visual` |
 | `collaboration` | Live-Bearbeitung: mehrere Personen bearbeiten eine Seite gleichzeitig im visuellen Editor (WebSocket `/api/v1/collab/…`, nur mit Bearbeitungsrecht, Sitzung und Recht werden während der Verbindung alle 30 s geprüft). Im Cluster-Betrieb sehen sich nur Personen, die mit demselben Knoten verbunden sind – Reverse Proxy mit Session-Affinität für `/api/v1/collab/` verwenden. | `true` |
@@ -150,7 +162,7 @@ plugins:
 ```
 
 - **Shell-Makro:** Ein Befehl läuft erst, wenn ein Superadmin genau diesen Befehlstext freigegeben hat (gebunden an den SHA-256-Hash). Jede Änderung braucht eine neue Freigabe. Freigeben dürfen nur angemeldete Administratoren, die in `shell_approvers` stehen (nicht per API-Key), sowie die lokale Kommandozeile: `ewiki api POST /api/v1/x/macro.shell/commands '{"command":"uptime","approve":true}'`. Offene und freigegebene Befehle stehen unter *Administration → Shell-Befehle*.
-- **HTTP-Makro und Workflow-Webhooks:** Nur URLs unter einem Präfix aus `http_allow` (gleiches Schema, gleicher Host, Pfad-Präfix). Verbindungen zu internen Adressen werden nach der DNS-Auflösung blockiert, solange `http_allow_private` nicht gesetzt ist. Mit `http_allow_private: true` gilt nur noch die Allow-Liste. Ein Proxy aus `HTTPS_PROXY` wird nur dann verwendet, wenn interne Adressen erlaubt sind (sonst ließe sich die Sperre über den Proxy umgehen).
+- **HTTP-Makro und Workflow-Webhooks:** Nur URLs unter einem Präfix aus `http_allow` (gleiches Schema, gleicher Host, Pfad-Präfix). Schränkt ein Eintrag den Pfad ein, werden Pfade abgelehnt, die der Server anders auflösen könnte: `.` und `..` (auch kodiert wie `%2e%2e` oder mit `;`), kodierte Schrägstriche (`%2f`, `%5c`), Backslashes und `%25`. Verbindungen zu internen Adressen werden nach der DNS-Auflösung blockiert (auch reservierte Bereiche sowie NAT64- und 6to4-Adressen, die auf interne IPv4-Adressen führen), solange `http_allow_private` nicht gesetzt ist. Mit `http_allow_private: true` gilt nur noch die Allow-Liste. Ein Proxy aus `HTTPS_PROXY` wird nur dann verwendet, wenn interne Adressen erlaubt sind (sonst ließe sich die Sperre über den Proxy umgehen).
 
 ### `mail`
 Ausgehende E-Mails (Benachrichtigungen, Workflow-E-Mails). Einstellbar auch unter *Administration → E-Mail*, dort gibt es eine Testnachricht, den Postausgang und „jetzt senden“.
@@ -203,7 +215,7 @@ Mit `transport: auto` gilt:
 
 `log` schreibt Nachrichten nur ins Server-Log (Test), `none` behält alles im Postausgang. Mit `enabled: false` werden **keine** Nachrichten erzeugt (auch nicht im Postausgang). Benachrichtigungen, Beobachtungen und Workflow-E-Mails entfallen dann, und die Oberfläche weist darauf hin.
 
-**Rückläufer (Bounces).** Viele Mailserver nehmen eine Nachricht zuerst an und melden erst später per E-Mail, dass sie nicht zustellbar war. Mit `bounce` wird als Absender im Umschlag (Return-Path) die Bounce-Adresse verwendet, mit `verp: true` je Empfänger eindeutig (`bounces+m<Nachricht>r<Empfänger>@…`). Das Wiki liest das Postfach alle 5 Minuten per IMAP, erkennt Zustellberichte (DSN, RFC 3464) und markiert den Empfänger als fehlgeschlagen; der Absender wird wie bei 5xx informiert. Die Bounce-Adresse muss beim Mailserver als Absender erlaubt sein (bei VERP: Plus-Adressen bzw. Catch-all für `bounces+*`).
+**Rückläufer (Bounces).** Viele Mailserver nehmen eine Nachricht zuerst an und melden erst später per E-Mail, dass sie nicht zustellbar war. Mit `bounce` wird als Absender im Umschlag (Return-Path) die Bounce-Adresse verwendet, mit `verp: true` je Empfänger eindeutig (`bounces+m<Nachricht>r<Empfänger>t<Marke>@…`). Das Wiki liest das Postfach alle 5 Minuten per IMAP, erkennt Zustellberichte (DSN, RFC 3464) und markiert den Empfänger als fehlgeschlagen. Zugeordnet wird nur über eine Marke, die das Wiki mit eigenem Schlüssel signiert (in der VERP-Adresse und im Kopf `X-Ewiki-Message`); ein Rückläufer ohne gültige Marke oder nur mit einer Adresse ändert nichts, damit gefälschte Rückläufer keine Zustellung als fehlgeschlagen markieren; der Absender wird wie bei 5xx informiert. Die Bounce-Adresse muss beim Mailserver als Absender erlaubt sein (bei VERP: Plus-Adressen bzw. Catch-all für `bounces+*`).
 
 **S/MIME (Plugin `signature.smime`).** Ausgehende E-Mails werden signiert, wenn ein gültiges Zertifikat zur Absenderadresse passt: zuerst ein persönliches Zertifikat der Person, der die Adresse gehört (bestätigte Adresse), sonst eines der Organisation. Zertifikate lädt man unter *Administration → S/MIME* bzw. *Mein Profil → S/MIME-Zertifikat* hoch (PKCS#12 mit Passwort oder PEM; das Passwort wird nicht gespeichert, der private Schlüssel liegt wie alle Geheimnisse mit `secrets.mode` in der Datenbank). Mehrere Zertifikate je Adresse sind möglich: Es gilt immer das neueste gültige, ein erneuertes Zertifikat übernimmt also ab seinem Gültigkeitsbeginn. *Details* zeigt Inhaber, Aussteller, Seriennummer und SHA-256-Fingerabdruck eines Zertifikats, zum Beispiel zum Vergleich mit dem des Ausstellers. 60, 30, 14, 7 und 1 Tag vor dem Ablauf und einmal danach erhalten Administratoren (bzw. die Person) eine Benachrichtigung im Wiki und per E-Mail. Einstellungen:
 
@@ -214,7 +226,10 @@ plugin_settings:
     on_expired: unsigned    # oder hold: E-Mails eines Absenders ohne gültiges Zertifikat im Postausgang anhalten (Neuversuch alle 15 Minuten)
     personal: true          # persönliche Zertifikate erlauben
     seal_evidence: false    # Signatur-Nachweise zusätzlich mit dem Zertifikat der Organisation siegeln
+    revocation_private: false  # Sperrlisten und OCSP-Server dürfen an internen Adressen liegen (eine Stelle in Ihrem Netz)
 ```
+
+**Widerruf.** Ein Hintergrundjob (`signature.smime.revocation`, stündlich) fragt die Zertifizierungsstelle, ob ein Zertifikat widerrufen wurde: zuerst ihre Sperrliste (CRL), sonst ihren OCSP-Server, erneut, wenn die letzte Antwort abläuft, mindestens täglich. Es zählen nur Antworten, die die Ausstellerin signiert hat, und nur solange sie aktuell sind; alles andere ist *unbekannt* (nie *gültig*). Ein widerrufenes Zertifikat signiert nicht mehr (E-Mails und Siegel; mit `on_expired: hold` warten E-Mails seines Absenders), steht rot im Schlüssel-Inventar, und seine Besitzer erfahren es einmal. Scheitert eine spätere Prüfung, wird es dadurch nie wieder gültig. *Details → Jetzt prüfen* fragt sofort (API `POST /api/v1/x/signature.smime/certs/{id}/revocation`, CLI `ewiki smime revocation ID`). Die Adressen stammen aus den Zertifikaten, deshalb werden interne Adressen abgelehnt, solange `revocation_private` sie nicht erlaubt; Weiterleitungen sind begrenzt, und eine Liste darf höchstens `signature.smime.revocation_mb` groß sein (Experteneinstellung, Vorgabe 10 MB).
 
 Signiert wird nach RFC 8551 (`multipart/signed`, CMS mit SHA-256, Zertifikatskette ohne Wurzel). Zertifikate der Organisation müssen eine Adresse enthalten, die das Wiki als Absender verwendet (`from` oder `allowed_from`); persönliche Zertifikate eine bestätigte Adresse der Person. Akzeptiert werden RSA ab 2048 Bit und ECDSA P-256/P-384/P-521 mit Verwendungszweck „E-Mail-Schutz“.
 
@@ -257,6 +272,20 @@ secrets:
   mode: pq                     # plain (Vorgabe) | aes | pq
   key_file: secrets.key        # relativ zu config.yaml oder absolut
   password_env: EWIKI_SECRETS_PASSWORD   # optional: Passwort der Schlüsseldatei
+  tpm: /dev/tpmrm0             # optional: Schlüsseldatei an das TPM binden (ewiki secrets tpm-wrap)
+  key_store: openbao           # wo neue Schlüssel des Schlüsselspeichers entstehen: db-sealed (Vorgabe) | openbao | pkcs11
+  pkcs11:                      # ein HSM über das Hilfsprogramm ewiki-pkcs11 (siehe Sicherheit, Schlüssel in einem HSM)
+    socket: /run/ewiki-pkcs11/helper.sock
+    helper_uid: 10002          # der Benutzer des Hilfsprogramms; das Wiki spricht nur mit ihm
+  openbao:                     # die Transit-Engine von OpenBao oder Vault (siehe Sicherheit, Schlüsselspeicher)
+    address: https://openbao.example.com:8200   # https; http nur zum eigenen Rechner
+    mount: transit             # Vorgabe transit
+    key_prefix: ewiki          # Namen der Schlüssel beginnen damit (ein Zufallsteil folgt)
+    role_id: 1b2c…             # AppRole; die Secret-ID aus secret_id_env
+    secret_id_env: EWIKI_OPENBAO_SECRET_ID
+    # token_file: /run/openbao/token   # statt AppRole: eine Datei mit einem Token (wird neu gelesen, wenn er abgelehnt wird)
+    # namespace: wiki          # optional
+    # ca_cert: /etc/ewiki/openbao-ca.pem   # gilt, solange die Vertrauensliste leer ist (zum Start)
 ```
 
 ### `license`
@@ -341,8 +370,13 @@ Die Frage nach der Zustimmung zu Cookies und zur Datenschutzerklärung (Vorgabe:
 | `privacy.version` | eine höhere Version fragt alle neu; Versionen sinken nie | `1` |
 | `privacy.guests` | für Gäste: leer (nichts), `notice` (ein Hinweis mit Link) oder `required` | leer |
 | `privacy.text` | Text je Sprache | Standardtext |
+| `purposes.<id>.enabled` | nach der freiwilligen Einwilligung zu einem Zweck fragen, den ein Plugin angemeldet hat (z. B. Statistik mit Namen) | `false` |
+| `purposes.<id>.version` | eine höhere Version fragt alle neu; Versionen sinken nie | `1` |
+| `purposes.<id>.title`, `purposes.<id>.text` | Titel und Text je Sprache | die des Plugins |
 
 Das Wiki selbst nutzt nur notwendige Speicher. Mit dem Cookie-Banner lädt die Art *Externe Medien* erlaubte Einbettungen ohne zweiten Klick; Plugins können Arten ergänzen. Die Wahl bei Cookies bleibt im Browser. Jede Zustimmung zur Datenschutzerklärung wird mit Person, Version und Zeitpunkt gespeichert (Nachweis: *Administration → Zustimmung*, `GET /api/v1/admin/consents`, CSV, Recht `core.audit.view`). Der Server setzt sie für Sitzungen im Browser durch: Bis dahin gehen nur die Website, Texte, die Seite mit der Erklärung, das Abmelden und die Zustimmung selbst (`403`, Code `consent_required`). API-Schlüssel werden nicht gestoppt (eine Person legt einen erst an, wenn sie zugestimmt hat); die Administration wird ebenfalls gefragt, aber nie ausgesperrt. Für Gäste wird „zwingend“ im Browser gespeichert und vom Server nicht durchgesetzt; das einfache HTML für Suchmaschinen bleibt.
+
+**Einwilligungen zu Zwecken:** Plugins melden Zwecke an, für die sie die Einwilligung einer Person brauchen; *Administration → Zustimmung* zeigt sie (`GET /api/v1/admin/consent/purposes`). Ein eingeschalteter Zweck ist immer freiwillig: Angemeldete Personen werden einmal in einem Dialog mit *Zustimmen* und *Ablehnen* gefragt, beides gleich sichtbar, und ändern ihre Wahl jederzeit im Profil; Ablehnen sperrt nichts. Gäste werden im Cookie-Banner gefragt (dafür das Banner einschalten, sonst werden Gäste nie gefragt und gelten als nicht einverstanden); ihre Wahl bleibt im Browser, der die erteilten Zwecke im Kopf `X-Ewiki-Consent` mitschickt (kein Cookie, keine Kennung). Ein Plugin nutzt Daten für einen Zweck nur nach einer Einwilligung in der geltenden Version; eine neue Version fragt neu. Jede Wahl einer angemeldeten Person wird mit Version und Zeitpunkt gespeichert und kommt ins Audit-Protokoll (Nachweis je Zweck: `GET /api/v1/admin/consents?purpose=ID`, CSV). Ein eigener Titel und Text ersetzen die des Plugins; sagen Sie, was mit den Daten geschieht, wie lange und wer sie sieht. Solange ein Plugin ausgeschaltet ist, wird niemand nach seinen Zwecken gefragt, und die Seite zeigt sie nicht; ihre Einstellungen bleiben gespeichert. Beim Speichern bleiben die Einstellungen von Zwecken erhalten, die eine Anfrage nicht mitschickt.
 
 ### `maintenance`
 Der Wartungsmodus: Alle außer der Administration können das Wiki nur lesen (`read_only`) oder gar nicht nutzen (`closed`). Geschaltet unter *Administration → Wartung*, mit `ewiki maintenance set` oder `PUT /api/v1/admin/maintenance` (nur Administratoren, im Audit-Protokoll).
@@ -372,7 +406,6 @@ Weitere Plugin-Einstellungen:
 | Plugin | Schlüssel | Bedeutung |
 |---|---|---|
 | `search.external` | `engine`, `url`, `index`, `api_key`, `username`, `password` | externe Suchmaschine, siehe [plugins.md](plugins.md#externe-suchmaschine) |
-| `core.comments` | `write_permission` | `view` (Standard): jeder angemeldete Benutzer mit Leserecht darf kommentieren; `edit`: nur mit Bearbeitungsrecht |
 
 Die Einstellungen der Anmeldeverfahren (`auth.ldap`, `auth.oidc`, `auth.shib`) sind in [authentication.md](authentication.md) beschrieben.
 
@@ -380,11 +413,26 @@ Die Einstellungen der Anmeldeverfahren (`auth.ldap`, `auth.oidc`, `auth.shib`) s
 
 ```bash
 ewiki config show                         # Datei anzeigen
-ewiki config get auth.session_ttl
-ewiki config set retention.trash_days 60
+ewiki config get auth.session_ttl         # der geltende Wert (Datei vor Datenbank; Geheimnisse maskiert)
+ewiki config set retention.trash_days 60  # schreibt einen Festwert in die Datei
 ewiki config set i18n.languages "[de, en, fr]"
 ewiki config validate
+ewiki config export settings.yaml         # Einstellungsdatei, siehe unten
+ewiki config import settings.yaml         # zeigt, was sich ändern würde
+ewiki config import settings.yaml --apply # ändert es
 ```
+
+Ist die Datenbank nicht erreichbar, zeigt `config get` den Wert der Datei und sagt das dazu.
+
+## Einstellungsdatei (Export und Import)
+
+Die Einstellungen der Einstellungsseite lassen sich als Datei sichern oder in ein anderes Wiki übernehmen: *Administration → Einstellungen → Einstellungen exportieren und importieren*, `ewiki config export` / `ewiki config import` oder `GET /api/v1/admin/settings/export` und `POST /api/v1/admin/settings/import`.
+
+- Die Einstellungsdatei ist eine eigene Datei (`kind: settings`), nie `config.yaml`. Sie wird nie von selbst gelesen; nur ein Import ändert die Einstellungen, einmal.
+- Sie enthält die Einstellungen, die von der Vorgabe abweichen, aus den Abschnitten `ui`, `i18n`, `auth`, `retention`, `media`, `lists`, `people`, `mail`, `plugin_settings` und `plugins.catalog`, dazu die Anmeldeseite (`login`), die Experteneinstellungen (`limits`; importieren nur Administratoren der Instanz, weil sie für die ganze Instanz gelten) und die Einstellungen der Website-Templates (`template_settings`). Jeder Teil wird geprüft wie auf seiner eigenen Seite; würde ein Teil abgelehnt, ändert der Import nichts. Bilder eines Templates sind Dateien des Wikis: Eine Datei, die das andere Wiki nicht hat, wird abgelehnt.
+- Geheimnisse stehen darin nur als Platzhalter (`********`). Beim Import behält das Wiki sein eigenes Geheimnis – aber nur, solange das Ziel des Geheimnisses (Server, Port, Adresse …) gleich bleibt; sonst wird der Import abgelehnt, und das Geheimnis muss neu eingegeben werden. Ein echtes Geheimnis in der Datei wird übernommen und in der Vorschau nur als *(new secret)* gezeigt.
+- Werte, die `config.yaml` festlegt, werden weder exportiert noch importiert; der Import nennt sie, ebenso alles andere, was er auslässt.
+- Der Import zeigt zuerst jede Änderung (Einstellung, jetzt, aus der Datei) und ändert nichts. Erst *Änderungen übernehmen* (oder `--apply`) ändert die Einstellungen, mit denselben Prüfungen wie die Einstellungsseite, und schreibt `settings.import` mit den geänderten Schlüsseln ins Audit-Protokoll. Einstellungen, die in der Datei fehlen, bleiben, wie sie sind.
 
 Weitere Sites einer Instanz haben eigene Einstellungsdateien (`sites/<name>.yaml`), siehe [sites.md](sites.md).
 
@@ -410,7 +458,7 @@ Die Grenzwerte gelten für die ganze Instanz; in weiteren Sites ändern sie nur 
 | `core.request.large_parallel` | Anfragen über 1 MB, die zugleich verarbeitet werden (Uploads werden durchgereicht und zählen nicht) | 4 |
 | `core.request.large_wait_s` | so lange wartet eine große Anfrage auf einen freien Platz, dann `503` (nichts gespeichert, wiederholbar) | 30 s |
 | `core.rate.user_per_second`, `core.rate.user_burst` | Anfragen je Konto: Dauerrate und Vorrat für kurze Spitzen | 50 / 500 |
-| `core.rate.guest_per_second`, `core.rate.guest_burst` | Anfragen je Adresse ohne Anmeldung | 20 / 200 |
+| `core.rate.guest_per_second`, `core.rate.guest_burst` | Anfragen je Adresse ohne Anmeldung (IPv6 je /64-Netz) | 20 / 200 |
 | `core.rate.expensive_per_second`, `core.rate.expensive_burst` | zusätzlich für Suche, Vorschau, Export und Upload | 5 / 50 |
 | `core.auth.passkey_autofill_per_5min` | Passkey-Anfragen des Benutzernamen-Felds je Adresse in 5 Minuten (Anmeldeseite) | 600 |
 | `core.auth.register_per_hour`, `core.auth.registrations_pending` | Registrierungen je Adresse in einer Stunde; gleichzeitig wartende Registrierungen | 10 / 10 000 |
@@ -422,6 +470,7 @@ Die Grenzwerte gelten für die ganze Instanz; in weiteren Sites ändern sie nur 
 | `core.rollback.structure_changes` | Höchstzahl an Verschiebungen und Umsortierungen seit dem gewählten Zeitpunkt, die ein Zurücksetzen einer Kategorie mit Struktur rückgängig macht; bei mehr wird abgelehnt | 10.000 |
 | `core.watch.quiet_seconds` | wie lange eine sofortige Benachrichtigung nach der letzten Änderung eines Objekts wartet, damit mehrere Speichervorgänge eine E-Mail ergeben | 120 Sekunden |
 | `core.reactions.per_person` | Plugin *Reaktionen*: verschiedene Emojis einer Person je Ziel | 10 |
+| `core.comments.guest_per_hour` | Plugin *Kommentare*: Kommentare von Gästen je Netz (IPv4 /24, IPv6 /48) und Stunde, wo ihre Regeln das Kommentieren erlauben; sie warten immer auf eine Freigabe. 0: Gäste kommentieren nie | 5 |
 | `content.forms.submit_mb` | Plugin *Formulare*: größte Einsendung mit allen Dateien, auch von Gästen. Jedes Formular nimmt höchstens die Dateien an, die seine Felder erlauben (Anzahl × Größe), diese Grenze deckelt alle Formulare | 200 MB |
 | `workflow.process.trigger_per_hour` | Plugin *Workflow*: Starts eines Auslösers pro Stunde (Zeitplan, Änderung, Ereignis, eingehender Webhook); weitere Starts entfallen und werden im Editor angezeigt | 60 |
 | `workflow.process.assignees` | Plugin *Workflow*: Einträge bei den Zuständigen eines Schritts (Personen, Gruppen, Rollen und die Person, die den Vorgang gestartet hat, zusammen; 1–200) | 20 |

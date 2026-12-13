@@ -39,6 +39,7 @@ body:has(.ewd-boxed) { background: var(--ew-bg-subtle); }
 .ewd-bg--subtle { background: var(--ew-bg-subtle); }
 .ewd-bg--header { background: var(--ewd-header-bg); color: var(--ewd-header-text); }
 .ewd-bg--footer { background: var(--ewd-footer-bg); color: var(--ewd-footer-text); }
+.ewd-bg--primary { background: var(--ew-primary); color: var(--ew-on-primary); }
 /* on the header and footer everything takes their colors: texts, links,
    borders and the focus in their text color (whose contrast is checked), the
    backgrounds of controls in their background; nothing of the page colors
@@ -47,6 +48,13 @@ body:has(.ewd-boxed) { background: var(--ew-bg-subtle); }
   --ew-text: var(--ewd-header-text); --ew-text-muted: var(--ewd-header-text); --ew-link: var(--ewd-header-text); --ew-border: var(--ewd-header-text); --ew-focus: var(--ewd-header-text); }
 .ewd-bg--footer { --ew-bg: var(--ewd-footer-bg); --ew-bg-raised: var(--ewd-footer-bg); --ew-bg-subtle: var(--ewd-footer-bg);
   --ew-text: var(--ewd-footer-text); --ew-text-muted: var(--ewd-footer-text); --ew-link: var(--ewd-footer-text); --ew-border: var(--ewd-footer-text); --ew-focus: var(--ewd-footer-text); }
+/* a row in the main colour (e.g. the menu bar below the header): the same,
+   in on_primary on primary (a checked pair); a primary button there turns
+   round, so it stays visible (the same pair) */
+.ewd-bg--primary { --ew-bg: var(--ew-primary); --ew-bg-raised: var(--ew-primary); --ew-bg-subtle: var(--ew-primary);
+  --ew-text: var(--ew-on-primary); --ew-text-muted: var(--ew-on-primary); --ew-link: var(--ew-on-primary); --ew-border: var(--ew-on-primary); --ew-focus: var(--ew-on-primary); }
+.ewd-bg--primary a:not(.ew-btn--primary) { color: inherit; }
+.ewd-bg--primary .ew-btn--primary { background: var(--ew-on-primary); color: var(--ew-primary); border-color: var(--ew-on-primary); }
 /* links take the text color of the row; a link shaped as a primary button
    keeps its own (its text is checked against the primary color, e.g. "Log
    in" in the header for guests) */
@@ -66,8 +74,8 @@ body:has(.ewd-boxed) { background: var(--ew-bg-subtle); }
 .ewd-landmark.ewd-overlay:not(.ewd-overlay--solid):not(:has([aria-expanded="true"], .ewd-open)) > .ewd-row :is(input, select, textarea, .ew-btn--secondary, .ew-switch-btn) {
   background-color: var(--ewd-header-bg); color: var(--ewd-header-text); border-color: var(--ewd-header-text); }
 @media (prefers-reduced-motion: no-preference) { .ewd-landmark.ewd-overlay > .ewd-row { transition: background-color .2s ease; } }
-.ewd-bg--header :focus-visible, .ewd-bg--footer :focus-visible { outline-color: currentColor; }
-.ewd-bg--header .ew-btn--subtle, .ewd-bg--footer .ew-btn--subtle { color: inherit; }
+.ewd-bg--header :focus-visible, .ewd-bg--footer :focus-visible, .ewd-bg--primary :focus-visible { outline-color: currentColor; }
+.ewd-bg--header .ew-btn--subtle, .ewd-bg--footer .ew-btn--subtle, .ewd-bg--primary .ew-btn--subtle { color: inherit; }
 /* controls of the header keep their words on one line */
 .ewd-block .ew-btn { white-space: nowrap; }
 

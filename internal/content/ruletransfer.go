@@ -64,7 +64,7 @@ func (s *Service) TransferRule(ctx context.Context, ruleID int64, to Subject) (*
 	if err := s.checkGrant(ctx, r.CategoryID, &in); err != nil {
 		return nil, err
 	}
-	if err := s.checkSubject(ctx, &in); err != nil {
+	if err := s.checkSubject(ctx, place{cat: r.CategoryID}, &in); err != nil {
 		return nil, err
 	}
 	if err := checkSiteSubject(r.CategoryID, in.SubjectType); err != nil {
@@ -111,7 +111,7 @@ func (s *Service) TransferElementRule(ctx context.Context, ruleID int64, to Subj
 	if err := s.checkElementGrant(ctx, e, &in); err != nil {
 		return nil, err
 	}
-	if err := s.newElementSubject(ctx, in); err != nil {
+	if err := s.newElementSubject(ctx, e.CategoryID, in); err != nil {
 		return nil, err
 	}
 	rest, err := s.otherRules(ctx, e, r.ID)

@@ -1,11 +1,16 @@
-# Configuration (`config.yaml`)
+# Configuration (`config.yaml` and the database)
 
-`config.yaml` is the **only authoritative source** of all settings:
+The settings live in two places:
 
-- The admin interface (*Administration → Settings*, *Languages*, *Plugins*) and `ewiki config set` change only this file. It is written atomically (temporary file, then rename).
-- Running servers reload the file automatically when it changes (also when edited by hand), or at once with `systemctl reload enterprisewiki` (SIGHUP). An invalid file is rejected, the previous configuration then stays active. The error message is in the log.
-- Values can refer to environment variables: `${NAME}` or `${NAME:-default}`. The reference is kept when writing back, so **secrets never end up in the file**. Variables from `.env` in the same directory are loaded automatically. Environment variables that are already set take precedence. New references are written by the operator only: in the file itself or with `ewiki config set`. Through the interface, the API and plugins they are refused (400), so nobody can read variables of the server such as the database password with them or send them to other servers; existing references are kept when saving.
+- **In the database** are all settings that can be changed in the interface (*Administration → Settings*, *Languages*, *Plugins*, the settings of the plugins …). They apply at once on every node of a cluster, and are part of the database backup. A save notifies every server process with its commit (PostgreSQL `NOTIFY`); the table stays the one truth: after a break of the connection, and besides in the interval of the expert setting `core.settings.check_seconds` (default 30 seconds), every process compares the versions, so no change is missed. Secrets among them (passwords, client secrets) are sealed by the vault ([security.md](security.md#secrets-in-the-database)) and bound to their place.
+- **`config.yaml`** holds the start of the wiki – `mode`, `database`, `server.listen`, `server.trusted_proxies`, `server.client_ip_header`, `storage.path`, `secrets` – and the switches that an administrator account alone must not turn on: `plugins.macros`, `plugins.sdk_dev`, `plugins.sdk_unsigned`, `plugins.sandbox`, `feeds.allow_private`, `webhooks.allow_private`. Besides these, it may hold any other setting as a **fixed value**. A fixed value always counts: the interface shows it as *set in config.yaml* and the server refuses to change it. Remove it from the file, and the value of the database counts again.
+
+The file is read at every start and whenever it changes (also when edited by hand), or at once with `systemctl reload enterprisewiki` (SIGHUP). An invalid file is rejected, the previous configuration then stays active; the error is in the log. `ewiki config set` writes into the file (a fixed value); the interface, the API and plugins never write it. It is written atomically (temporary file, then rename).
+
+- Values in the file can refer to environment variables: `${NAME}` or `${NAME:-default}`. Variables from `.env` in the same directory are loaded automatically. Environment variables that are already set take precedence. References are written by the operator only, in the file itself or with `ewiki config set`. Through the interface, the API and plugins they are refused (400), so nobody can read variables of the server such as the database password with them or send them to other servers. A reference in the database never counts, whoever wrote it there.
 - Changes to `server`, `database` and `mode` need a restart.
+- `ewiki setup` writes a new `config.yaml` with the start and everything that references the environment; the other first settings go to the database.
+- Every node reports a fingerprint of its fixed values (`config.yaml`, for a site its own file; secrets count only by their key) at its start, after a change of a file and every minute. When the nodes of a cluster have different files, *Administration → Settings* shows a warning with the nodes and their fingerprints.
 
 Complete example: [config.example.yaml](../../../config.example.yaml)
 
@@ -41,7 +46,9 @@ PostgreSQL ends a transaction that waits for the application for longer than 60 
 | `path` | directory for uploaded files (`<path>/files/ab/cd/<sha256>`). In cluster mode a shared volume | `./data` |
 | `max_upload_mb` | maximum size of an uploaded file | `100` |
 
-For the best PDF text extraction install `pdftotext` (package `poppler-utils`, included in the Docker image). Without the tool a built-in extractor for simple PDFs is used. Files no version refers to any more are deleted automatically after one day.
+For the best PDF text extraction install `pdftotext` (package `poppler-utils`, included in the Docker image). Without the tool a built-in extractor for simple PDFs is used. Both read untrusted files and therefore have fixed limits, so that a crafted PDF cannot overload the server: the poppler tools (`pdftotext`, `pdfinfo`, `pdftoppm`) run with limited memory, CPU time and file size and without core dumps (the wiki's program sets the kernel's limits before it starts the tool), with a time limit and limited output. The built-in extractor inflates at most 64 MB and collects at most twice the text the search index keeps. For protected copies every page is rendered with at most 1300 pixels on its longer side. Files no version refers to any more are deleted automatically after one day.
+
+**Upload quota:** Each account may upload at most a certain amount on a site. The default is 5 GB (*Administration → Limits → Accounts*, `core.accounts.upload_quota_mb`, 0 = no limit). A role can set its own value for its members (*Administration → Roles*, field *Upload quota of the members*); the largest value of a person's roles counts, and 0 means no limit. A single account can have its own value (*Administration → Users*, field *Upload quota*); it overrides the roles. Only administrators set these values. Counted are the files an account uploaded first on this site; a file stored already costs nothing. Files nothing uses any more no longer count once the wiki deletes them (after one day). An upload beyond the quota is refused with `413`. Guests who upload through forms have no quota; the forms limit their files. API: `upload_quota_mb` in `PUT /api/v1/admin/users/{id}` (`-1`: back to the roles and the default) and in the roles (`-1`: none; left out when changing: unchanged); `GET /api/v1/admin/users/{id}` returns the use in `upload`; command line `ewiki user update ID --json '{"upload_quota_mb": 10240}'`.
 
 ### `media`
 | Key | Meaning | Default |
@@ -51,6 +58,9 @@ For the best PDF text extraction install `pdftotext` (package `poppler-utils`, i
 | `token_ttl` | validity of the access key of an office program for a file (1m–24h) | `10h` |
 | `embed_allow` | services whose videos and pages may be embedded in content (block *External video or embed*), as origins (`https://player.vimeo.com`; https, lower case, no path, at most 30); the same list opens the CSP `frame-src` for them. Also in *Administration → Settings → Media* | empty (nothing from outside) |
 | `form_allow` | services that the block *Newsletter sign-up (external)* may send the reader's e-mail address to, as origins (`https://news.example.com`; https, lower case, no path, at most 30); the same list opens the CSP `form-action` for them. Also in *Administration → Settings → Media* | empty (no form sends anything outside the wiki) |
+| `image_allow` | servers whose images content may show, as origins (`https://images.example.com`; https, lower case, no path, at most 30); the same list opens the CSP `img-src` for them. An image of another server shows a note with a link instead: a browser that loads it tells that server who reads the page and when. Also in *Administration → Settings → Media* | empty (images only from the wiki) |
+| `image_allow_all` | allow images of all servers (`img-src https:`); not recommended | `false` |
+| `image_widths` | widths in pixels in which images of the media library in pages are offered (`srcset`): the browser loads the smallest that fills its place, the page keeps the room of the image before it loads (width and height from the media library). Up to 6 rising widths from 160 to 4000; `[0]` switches it off. Each width is a size kept in the cache per image. Also in *Administration → Settings → Media* | `[480, 960, 1600]` |
 
 Details: [office programs](office.md).
 
@@ -68,6 +78,8 @@ Languages are added or removed in the interface under *Administration → Langua
 | `site_name` | name of the website | `Enterprise Wiki` |
 | `template` | active template (plugin ID): `theme.wiki` (documentation) or `theme.cms` (website), also under *Administration → Settings* | `theme.wiki` |
 | `prerender` | deliver pages for guests (search engines, link previews, visitors without JavaScript) with title, description, canonical address, Open Graph data and the content as HTML. Always from the view of a guest; with `cache` switched on without database access. Check: *Administration → Settings → Show guest view* or `ewiki api GET "/api/v1/prerender?path=/calendar"`. | `true` |
+| `crawler_api_closed` | `robots.txt` of the plugin *Visibility for search engines* (`site.seo`) also closes `/api/` (default: open). Search engines then see the HTML of a page for guests, but cannot load its content and pictures to render it. Closed here, the plugin cannot open it; open, the plugin can close it on its own. | `false` |
+| `plain_emails` | deliver e-mail addresses in content as they are. By default they are hidden from robots that collect them: the HTML of a page carries a mailto link and an address in the text only encoded, the browser puts them together when it shows the page (readers and screen readers get them as written); without JavaScript, in the page for guests and in feeds an address reads `name (at) example.com`. Also in *Administration → Settings* (*Hide e-mail addresses in content from robots*) | `false` |
 | `readable_urls` | readable addresses `/<categories>/<page>`, one per language (pages of the category Website: `/<page>`); former addresses redirect (301). `false`: only `/e/12`, `/c/7` and short URLs | `true` |
 | `editor` | default editor for pages: `visual` (ProseMirror, with live editing) or `simple` (simple input field). Users can choose differently in their profile (`ewiki pref set editor simple --as NAME`). Both store Markdown. | `visual` |
 | `collaboration` | live editing: several people edit a page at the same time in the visual editor (WebSocket `/api/v1/collab/…`, only with edit permission, session and permission are checked every 30 s during the connection). In cluster operation only people connected to the same node see each other – use a reverse proxy with session affinity for `/api/v1/collab/`. | `true` |
@@ -150,7 +162,7 @@ plugins:
 ```
 
 - **Shell macro:** a command only runs once a superadmin has approved exactly this command text (bound to its SHA-256 hash). Every change needs a new approval. Only signed-in administrators listed in `shell_approvers` (not with an API key) and the local command line may approve: `ewiki api POST /api/v1/x/macro.shell/commands '{"command":"uptime","approve":true}'`. Open and approved commands are under *Administration → Shell commands*.
-- **HTTP macro and workflow webhooks:** only URLs under a prefix from `http_allow` (same scheme, same host, path prefix). Connections to internal addresses are blocked after DNS resolution, as long as `http_allow_private` is not set. With `http_allow_private: true` only the allow list applies. A proxy from `HTTPS_PROXY` is only used when internal addresses are allowed (otherwise the block could be bypassed through the proxy).
+- **HTTP macro and workflow webhooks:** only URLs under a prefix from `http_allow` (same scheme, same host, path prefix). Where an entry restricts the path, paths that the server could resolve differently are refused: `.` and `..` (also encoded like `%2e%2e` or with `;`), encoded slashes (`%2f`, `%5c`), backslashes and `%25`. Connections to internal addresses are blocked after DNS resolution (also reserved ranges and NAT64 and 6to4 addresses that lead to internal IPv4 addresses), as long as `http_allow_private` is not set. With `http_allow_private: true` only the allow list applies. A proxy from `HTTPS_PROXY` is only used when internal addresses are allowed (otherwise the block could be bypassed through the proxy).
 
 ### `mail`
 Outgoing e-mails (notifications, workflow e-mails). Also settable under *Administration → E-mail*, where there is a test message, the outbox and "send now".
@@ -203,7 +215,7 @@ With `transport: auto`:
 
 `log` only writes messages to the server log (test), `none` keeps everything in the outbox. With `enabled: false` **no** messages are created (not even in the outbox). Notifications, watches and workflow e-mails are then left out, and the interface points this out.
 
-**Bounces.** Many mail servers first accept a message and only report later by e-mail that it could not be delivered. With `bounce` the bounce address is used as the envelope sender (Return-Path), with `verp: true` unambiguously per recipient (`bounces+m<message>r<recipient>@…`). The wiki reads the mailbox every 5 minutes through IMAP, recognises delivery reports (DSN, RFC 3464) and marks the recipient as failed; the sender is informed as with 5xx. The bounce address must be allowed as a sender at the mail server (with VERP: plus addresses or a catch-all for `bounces+*`).
+**Bounces.** Many mail servers first accept a message and only report later by e-mail that it could not be delivered. With `bounce` the bounce address is used as the envelope sender (Return-Path), with `verp: true` unambiguously per recipient (`bounces+m<message>r<recipient>t<mark>@…`). The wiki reads the mailbox every 5 minutes through IMAP, recognises delivery reports (DSN, RFC 3464) and marks the recipient as failed. It matches only by a mark the wiki signs with a key of its own (in the VERP address and the header `X-Ewiki-Message`); a bounce without a valid mark or with only an address changes nothing, so forged bounces cannot mark a delivery as failed; the sender is informed as with 5xx. The bounce address must be allowed as a sender at the mail server (with VERP: plus addresses or a catch-all for `bounces+*`).
 
 **S/MIME (plugin `signature.smime`).** Outgoing e-mails are signed when a valid certificate fits the sender address: first a personal certificate of the person the address belongs to (confirmed address), otherwise one of the organisation. Certificates are uploaded under *Administration → S/MIME* or *My profile → S/MIME certificate* (PKCS#12 with a password or PEM; the password is not stored, the private key is stored in the database like all secrets with `secrets.mode`). Several certificates per address are possible: the newest valid one always applies, so a renewed certificate takes over from the start of its validity. *Details* shows subject, issuer, serial number and SHA-256 fingerprint of a certificate, for example to compare it with the one of the issuer. 60, 30, 14, 7 and 1 day before it expires and once afterwards, administrators (or the person) get a notification in the wiki and by e-mail. Settings:
 
@@ -214,7 +226,10 @@ plugin_settings:
     on_expired: unsigned    # or hold: hold e-mails of a sender without a valid certificate in the outbox (retried every 15 minutes)
     personal: true          # allow personal certificates
     seal_evidence: false    # also seal signature evidence with the certificate of the organisation
+    revocation_private: false  # revocation lists and OCSP servers may be at internal addresses (an authority of your network)
 ```
+
+**Revocation.** A background job (`signature.smime.revocation`, hourly) asks the authority whether a certificate was revoked: its revocation list (CRL) first, else its OCSP server, again when the last answer runs out, at least daily. Only answers the issuer signed count, only while they are current; anything else is *unknown* (never *good*). A revoked certificate signs no more (e-mails and the seal; with `on_expired: hold` e-mails of its sender wait), is red in the key inventory, and its owners hear about it once. A later failure to check never makes it valid again. *Details → Check now* asks at once (API `POST /api/v1/x/signature.smime/certs/{id}/revocation`, CLI `ewiki smime revocation ID`). The addresses come from the certificates, so internal addresses are refused unless `revocation_private` allows them; redirects are limited and a list may be at most `signature.smime.revocation_mb` (expert setting, default 10 MB).
 
 Signing follows RFC 8551 (`multipart/signed`, CMS with SHA-256, certificate chain without the root). Certificates of the organisation must contain an address the wiki uses as a sender (`from` or `allowed_from`); personal certificates a confirmed address of the person. Accepted are RSA from 2048 bits and ECDSA P-256/P-384/P-521 with the key usage "e-mail protection".
 
@@ -257,6 +272,20 @@ secrets:
   mode: pq                     # plain (default) | aes | pq
   key_file: secrets.key        # relative to config.yaml or absolute
   password_env: EWIKI_SECRETS_PASSWORD   # optional: password of the key file
+  tpm: /dev/tpmrm0             # optional: bind the key file to the TPM (ewiki secrets tpm-wrap)
+  key_store: openbao           # where new keys of the key store are made: db-sealed (default) | openbao | pkcs11
+  pkcs11:                      # an HSM through the helper ewiki-pkcs11 (see Security, keys in an HSM)
+    socket: /run/ewiki-pkcs11/helper.sock
+    helper_uid: 10002          # the user of the helper; the wiki talks only to it
+  openbao:                     # the Transit engine of OpenBao or Vault (see Security, key store)
+    address: https://openbao.example.com:8200   # https; http only to the machine itself
+    mount: transit             # default transit
+    key_prefix: ewiki          # names of the keys start with it (a random part follows)
+    role_id: 1b2c…             # AppRole; the secret id from secret_id_env
+    secret_id_env: EWIKI_OPENBAO_SECRET_ID
+    # token_file: /run/openbao/token   # instead of AppRole: a file with a token (read again when refused)
+    # namespace: wiki          # optional
+    # ca_cert: /etc/ewiki/openbao-ca.pem   # trusted while the trust list is empty (to start)
 ```
 
 ### `license`
@@ -341,8 +370,13 @@ Asking for consent to cookies and to the privacy policy (default: off). *Adminis
 | `privacy.version` | a higher version asks everybody again; versions never go down | `1` |
 | `privacy.guests` | for guests: empty (nothing), `notice` (a notice with a link) or `required` | empty |
 | `privacy.text` | text per language | standard text |
+| `purposes.<id>.enabled` | ask for the voluntary consent to a purpose a plugin announced (e.g. statistics with names) | `false` |
+| `purposes.<id>.version` | a higher version asks everybody again; versions never go down | `1` |
+| `purposes.<id>.title`, `purposes.<id>.text` | title and text per language | the plugin's own |
 
 The wiki itself uses only necessary storage. With the cookie banner, the category *External media* loads allowed embeds without a second click; plugins can add categories. Cookie choices are kept in the browser. Each acceptance of the privacy policy is stored with person, version and time (proof: *Administration → Consent*, `GET /api/v1/admin/consents`, CSV, permission `core.audit.view`). The server enforces it for sessions in the browser: until then only the site, texts, the policy page, signing out and the consent itself work (`403`, code `consent_required`). API keys are not stopped (a person creates one only after accepting); administrators are asked as well but never locked out. For guests, *required* is kept in the browser and not enforced by the server, so the plain HTML for search engines stays.
+
+**Consents to purposes:** plugins announce purposes for which they need a person's consent; *Administration → Consent* lists them (`GET /api/v1/admin/consent/purposes`). A purpose switched on is always voluntary: signed-in people are asked once in a dialog with *Agree* and *Decline*, equally visible, and change their choice at any time in their profile; declining locks nothing. Guests are asked in the cookie banner (switch it on, else guests are never asked and count as not agreeing); their choice stays in the browser, which sends the purposes agreed to in the header `X-Ewiki-Consent` (no cookie, no id). A plugin uses data for a purpose only after consent in the version in force; a new version asks again. Every choice of a signed-in person is stored with version and time and goes into the audit log (proof per purpose: `GET /api/v1/admin/consents?purpose=ID`, CSV). Your own title and text replace the plugin's; say what happens with the data, for how long and who sees it. While a plugin is switched off, nobody is asked for its purposes, and the page does not list them; their settings stay stored. Saving keeps the settings of purposes a request does not send.
 
 ### `maintenance`
 The maintenance mode: everybody but administrators can only read the wiki (`read_only`) or not use it at all (`closed`). Switched under *Administration → Maintenance*, with `ewiki maintenance set` or `PUT /api/v1/admin/maintenance` (administrators only, in the audit log).
@@ -372,7 +406,6 @@ Further plugin settings:
 | Plugin | Keys | Meaning |
 |---|---|---|
 | `search.external` | `engine`, `url`, `index`, `api_key`, `username`, `password` | external search engine, see [plugins.md](plugins.md#external-search-engine) |
-| `core.comments` | `write_permission` | `view` (default): every signed-in user with read permission may comment; `edit`: only with edit permission |
 
 The settings of the sign-in methods (`auth.ldap`, `auth.oidc`, `auth.shib`) are described in [authentication.md](authentication.md).
 
@@ -380,11 +413,26 @@ The settings of the sign-in methods (`auth.ldap`, `auth.oidc`, `auth.shib`) are 
 
 ```bash
 ewiki config show                         # show the file
-ewiki config get auth.session_ttl
-ewiki config set retention.trash_days 60
+ewiki config get auth.session_ttl         # the value in force (file over database; secrets masked)
+ewiki config set retention.trash_days 60  # writes a fixed value into the file
 ewiki config set i18n.languages "[en, de, fr]"
 ewiki config validate
+ewiki config export settings.yaml         # settings file, see below
+ewiki config import settings.yaml         # shows what would change
+ewiki config import settings.yaml --apply # changes it
 ```
+
+Without a reachable database `config get` shows the value of the file and says so.
+
+## Settings file (export and import)
+
+The settings of the settings page can be saved as a file or taken to another wiki: *Administration → Settings → Export and import settings*, `ewiki config export` / `ewiki config import`, or `GET /api/v1/admin/settings/export` and `POST /api/v1/admin/settings/import`.
+
+- The settings file is a file of its own (`kind: settings`), never `config.yaml`. It is never read on its own; only an import changes the settings, once.
+- It holds the settings that differ from the defaults in the sections `ui`, `i18n`, `auth`, `retention`, `media`, `lists`, `people`, `mail`, `plugin_settings` and `plugins.catalog`, the sign-in page (`login`), the expert settings (`limits`; imported only by administrators of the instance, as they apply to the whole instance) and the settings of the website templates (`template_settings`). Each part is checked as its own page checks it; when one part would be refused, the import changes nothing. Images of a template are files of the wiki: a file that the other wiki does not have is refused.
+- Secrets stand in it only as placeholders (`********`). On import the wiki keeps its own secret – but only while the destination of the secret (server, port, address …) stays the same; otherwise the import is refused and the secret has to be entered again. A real secret in the file is taken over and shown in the preview only as *(new secret)*.
+- Values fixed by `config.yaml` are neither exported nor imported; the import names them, as well as everything else it leaves out.
+- The import first shows every change (setting, now, from the file) and changes nothing. Only *Apply the changes* (or `--apply`) changes the settings, with the same checks as the settings page, and records `settings.import` with the changed keys in the audit log. Settings missing in the file stay as they are.
 
 Further sites of an instance have their own settings files (`sites/<name>.yaml`), see [sites.md](sites.md).
 
@@ -410,7 +458,7 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `core.request.large_parallel` | requests above 1 MB processed at the same time (uploads are streamed through and do not count) | 4 |
 | `core.request.large_wait_s` | a large request waits this long for a free slot, then `503` (nothing stored, can be repeated) | 30 s |
 | `core.rate.user_per_second`, `core.rate.user_burst` | requests per account: sustained rate and reserve for short peaks | 50 / 500 |
-| `core.rate.guest_per_second`, `core.rate.guest_burst` | requests per address without sign-in | 20 / 200 |
+| `core.rate.guest_per_second`, `core.rate.guest_burst` | requests per address without sign-in (IPv6 per /64 network) | 20 / 200 |
 | `core.rate.expensive_per_second`, `core.rate.expensive_burst` | additionally for search, preview, export and upload | 5 / 50 |
 | `core.auth.passkey_autofill_per_5min` | passkey requests of the user name field per address in 5 minutes (sign-in page) | 600 |
 | `core.auth.register_per_hour`, `core.auth.registrations_pending` | registrations per address in one hour; registrations waiting at the same time | 10 / 10,000 |
@@ -422,6 +470,7 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `core.rollback.structure_changes` | most moves and orders since the chosen point in time that one rollback of a category with its structure undoes; more are refused | 10,000 |
 | `core.watch.quiet_seconds` | how long an immediate watch notification waits after the last change of an object, so several saves become one e-mail | 120 seconds |
 | `core.reactions.per_person` | plugin *Reactions*: different emojis of one person per target | 10 |
+| `core.comments.guest_per_hour` | plugin *Comments*: comments of guests per network (IPv4 /24, IPv6 /48) and hour, where their rules allow commenting; they always wait for approval. 0: guests never comment | 5 |
 | `content.forms.submit_mb` | plugin *Forms*: largest submission with all files, guests included. Each form only accepts the files its fields allow (number × size); this limit caps all forms | 200 MB |
 | `workflow.process.trigger_per_hour` | plugin *Workflow*: starts of a trigger per hour (schedule, change, event, incoming webhook); further starts are left out and shown in the editor | 60 |
 | `workflow.process.assignees` | plugin *Workflow*: entries among the assignees of a step (people, groups, roles and the person who started the case together; 1–200) | 20 |

@@ -1,0 +1,212 @@
+# An SDK plugin with its own database: it keeps short notes in a table of
+# its own. The host makes the plugin's database, role and schema, runs the
+# migrations in migrations/ and lets the plugin reach only its database,
+# through a socket of the host (Host.DatabaseURL). Each added or deleted
+# note is recorded in the wiki's audit log through the outbox, in the
+# same transaction as the note; a note for someone notifies them the same
+# way and, if asked, sends it to them by e-mail.
+manifest_version: "1"
+id: example.notes
+version: 1.0.0
+name:
+  text: {en: Notes (example plugin with a database), de: Notizen (Beispiel-Plugin mit Datenbank)}
+description:
+  text:
+    en: Keeps short notes in its own database schema.
+    de: Speichert kurze Notizen in seinem eigenen Datenbank-Schema.
+author: Enterprise Wiki
+license: Apache-2.0
+sdk: ">=1.0"
+requires: [actions@1, content@1, events@1, host@1, people@1]
+database: true
+grants:
+  - key: audit.write
+    reason:
+      text: {en: Records added and deleted notes in the audit log of the wiki., de: Vermerkt hinzugefügte und gelöschte Notizen im Audit-Protokoll des Wikis.}
+  - key: notify.send
+    reason:
+      text: {en: Tells a person about a note for them., de: Benachrichtigt eine Person über eine Notiz für sie.}
+  - key: content.read
+    reason:
+      text: {en: "Counts how often pages change (only their ids) and lists pages to write a note about, as the person who asks may see them.", de: "Zählt, wie oft sich Seiten ändern (nur ihre Kennungen), und listet Seiten für eine Notiz auf, so wie die fragende Person sie sehen darf."}
+  - key: content.write
+    reason:
+      text: {en: "Creates, changes and trashes pages when the person who asks may do so.", de: "Legt Seiten an, ändert sie und verschiebt sie in den Papierkorb, wenn die fragende Person das darf."}
+  - key: users.read
+    reason:
+      text: {en: "Finds people to write a note for, as the person who asks may see them.", de: "Findet Personen, für die eine Notiz sein soll, so wie die fragende Person sie sehen darf."}
+  - key: emails.read
+    reason:
+      text: {en: "Shows the e-mail address of a person, where the person who asks may see it.", de: "Zeigt die E-Mail-Adresse einer Person, wo die fragende Person sie sehen darf."}
+  - key: mail.send
+    reason:
+      text: {en: "Sends a note by e-mail to the people it is for, when asked to.", de: "Schickt eine Notiz auf Wunsch per E-Mail an die Personen, für die sie ist."}
+events:
+  - type: core.element.*
+  - type: core.mail.unsubscribed
+notification_kinds:
+  - kind: example.notes.for_you
+    label: {text: {en: A note of the example plugin for you, de: Eine Notiz des Beispiel-Plugins für Sie}}
+permissions:
+  - key: example.notes.use
+    scope: SCOPE_GLOBAL
+    label: {text: {en: Read and write the notes of the example plugin, de: Die Notizen des Beispiel-Plugins lesen und schreiben}}
+actions:
+  - id: example.notes.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: notes
+    summary: {text: {en: List the notes, de: Die Notizen auflisten}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    response:
+      json: '{"type": "object", "properties": {"notes": {"type": "array"}}}'
+    success_status: 200
+  - id: example.notes.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: notes
+    summary: {text: {en: Add a note, de: Eine Notiz hinzufügen}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 200}, "for": {"type": "array", "maxItems": 20, "items": {"type": "integer", "minimum": 1}, "description": "ids of people to notify"}, "mail": {"type": "boolean", "description": "also send the note to them by e-mail"}, "mail_to": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 254}, "description": "other addresses (if allowed)"}, "mail_html": {"type": "boolean"}, "mail_attach": {"type": "boolean"}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
+    success_status: 201
+  - id: example.notes.delete
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: notes/{note}
+    summary: {text: {en: Delete a note, de: Eine Notiz löschen}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["note"], "properties": {"note": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
+  - id: example.notes.changes
+    category: CATEGORY_ACTION
+    method: GET
+    path: changes/{element}
+    summary: {text: {en: How often a page changed, de: Wie oft sich eine Seite geändert hat}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["element"], "properties": {"element": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"changes": {"type": "integer"}, "last_event": {"type": "string"}}}'
+    success_status: 200
+  - id: example.notes.changes.pause
+    category: CATEGORY_ACTION
+    method: PUT
+    path: changes/paused
+    summary: {text: {en: Pause or resume counting (events then come again later), de: Zählen anhalten oder fortsetzen (Ereignisse kommen dann später erneut)}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["paused"], "properties": {"paused": {"type": "boolean"}}}'
+    success_status: 204
+  - id: example.notes.people
+    category: CATEGORY_ACTION
+    method: GET
+    path: people
+    summary: {text: {en: Find people to write a note for, de: "Personen finden, für die eine Notiz sein soll"}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"q": {"type": "string", "maxLength": 100}}}'
+    response:
+      json: '{"type": "object", "properties": {"people": {"type": "array"}}}'
+    success_status: 200
+  - id: example.notes.person
+    category: CATEGORY_ACTION
+    method: GET
+    path: people/{who}
+    summary: {text: {en: "Show a person by e-mail address, handle or reference", de: "Eine Person nach E-Mail-Adresse, Kennung oder Verweis zeigen"}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["who"], "properties": {"who": {"type": "string", "minLength": 1, "maxLength": 320}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "handle": {"type": "string"}, "name": {"type": "string"}, "email": {"type": "string"}, "card": {"type": "object"}}}'
+    success_status: 200
+  - id: example.notes.pages
+    category: CATEGORY_ACTION
+    method: GET
+    path: categories/{category}/pages
+    summary: {text: {en: List pages of a category to write a note about, de: "Seiten einer Kategorie auflisten, über die eine Notiz sein soll"}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["category"], "properties": {"category": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"sub": {"type": "string", "enum": ["true", "false"]}, "type": {"type": "string", "maxLength": 128}, "cursor": {"type": "string", "pattern": "^[0-9]{0,9}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"pages": {"type": "array"}, "next": {"type": "string"}}}'
+    success_status: 200
+  - id: example.notes.page
+    category: CATEGORY_ACTION
+    method: GET
+    path: pages/{page}
+    summary: {text: {en: Show a page to write a note about, de: "Eine Seite zeigen, über die eine Notiz sein soll"}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "title": {"type": "string"}, "type": {"type": "string"}, "category": {"type": "integer"}, "path": {"type": "string"}, "html": {"type": "string"}}}'
+    success_status: 200
+  - id: example.notes.page.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: pages
+    summary: {text: {en: Create a page from a note, de: Eine Seite aus einer Notiz anlegen}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["category", "title", "text"], "properties": {"category": {"type": "integer", "minimum": 1}, "title": {"type": "string", "minLength": 1, "maxLength": 250}, "text": {"type": "string", "maxLength": 2000}, "key": {"type": "string", "maxLength": 128, "description": "repeat with the same key: the page created first"}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "revision": {"type": "integer"}}}'
+    success_status: 201
+  - id: example.notes.page.update
+    category: CATEGORY_ACTION
+    method: PUT
+    path: pages/{page}
+    summary: {text: {en: Change the text of a page, de: Den Text einer Seite ändern}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["base", "text"], "properties": {"base": {"type": "integer", "minimum": 1, "description": "the revision the change starts from"}, "text": {"type": "string", "maxLength": 2000}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "revision": {"type": "integer"}}}'
+    success_status: 200
+  - id: example.notes.page.trash
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: pages/{page}
+    summary: {text: {en: Move a page to the trash, de: Eine Seite in den Papierkorb verschieben}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
+  - id: example.notes.subscribers.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: subscribers
+    summary: {text: {en: Add a subscriber of the circular, de: Einen Abonnenten des Rundschreibens hinzufügen}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["address"], "properties": {"address": {"type": "string", "format": "email", "maxLength": 254}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
+    success_status: 201
+  - id: example.notes.circular
+    category: CATEGORY_ACTION
+    method: POST
+    path: circular
+    summary: {text: {en: Send a circular to the subscribers, de: Ein Rundschreiben an die Abonnenten schicken}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 2000}}}'
+    response:
+      json: '{"type": "object", "properties": {"sent": {"type": "integer"}}}'
+    success_status: 200

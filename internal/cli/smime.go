@@ -17,7 +17,8 @@ const smimeUsage = `usage: ewiki smime list [--all | --mine --as USER]
        ewiki smime add FILE [--label TEXT] [--password-file PATH | --password-stdin] [--seal] [--no-sign] [--mine --as USER]
        ewiki smime set ID [--label TEXT] [--sign | --no-sign] [--seal | --no-seal] [--as USER]
        ewiki smime remove ID [--as USER]
-       ewiki smime settings [mail_signing=true|false] [on_expired=unsigned|hold] [personal=true|false] [seal_evidence=true|false]`
+       ewiki smime revocation ID [--as USER]
+       ewiki smime settings [mail_signing=true|false] [on_expired=unsigned|hold] [personal=true|false] [seal_evidence=true|false] [revocation_private=true|false]`
 
 // smimeCmd manages S/MIME certificates through the API of the plugin
 // signature.smime (same checks, limits and audit as in the browser).
@@ -155,6 +156,12 @@ func (e *env) smimeCmd(args []string) error {
 			return err
 		}
 		return e.apiBody("DELETE", smimeBase+"/certs/"+id, nil, as)
+	case "revocation":
+		id, err := idArg()
+		if err != nil {
+			return err
+		}
+		return e.apiBody("POST", smimeBase+"/certs/"+id+"/revocation", nil, as)
 	case "settings":
 		if len(pos) == 0 {
 			return e.apiBody("GET", smimeBase+"/settings", nil, as)
@@ -171,7 +178,7 @@ func (e *env) smimeCmd(args []string) error {
 					return errors.New(smimeUsage)
 				case k == "on_expired":
 					st[k] = v
-				case k == "mail_signing" || k == "personal" || k == "seal_evidence":
+				case k == "mail_signing" || k == "personal" || k == "seal_evidence" || k == "revocation_private":
 					b, err := strconv.ParseBool(v)
 					if err != nil {
 						return fmt.Errorf("%s: true or false", k)

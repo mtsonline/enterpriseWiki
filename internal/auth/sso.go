@@ -111,12 +111,16 @@ type SSOResult struct {
 
 // SSOStart begins a browser login. It returns the URL to redirect to, or a
 // completed login (header based providers).
-func (s *Service) SSOStart(ctx context.Context, provider string, r *http.Request, next string, trusted bool, ip, ua string) (string, *SSOResult, error) {
+//
+// browser is a random token the caller keeps in a cookie of this browser
+// (its hash is stored with the state); the callback is accepted only from
+// a browser that has it.
+func (s *Service) SSOStart(ctx context.Context, provider string, r *http.Request, next, browser string, trusted bool, ip, ua string) (string, *SSOResult, error) {
 	p := s.redirectProvider(provider)
 	if p == nil {
 		return "", nil, apperr.NotFound("sign-in method " + provider)
 	}
-	if !s.limiter.allow("sso:"+ip, 60, 5*time.Minute) {
+	if !s.limiter.allow("sso:"+LimitAddr(ip), 60, 5*time.Minute) {
 		return "", nil, apperr.TooMany("too many login attempts, try again later")
 	}
 	// the state is the SAML RelayState (at most 80 bytes); the PKCE verifier
@@ -133,16 +137,21 @@ func (s *Service) SSOStart(ctx context.Context, provider string, r *http.Request
 		return "", res, err
 	}
 	data, _ := json.Marshal(req.Data)
-	if _, err := s.pool.Exec(ctx, `INSERT INTO sso_states(state, provider, nonce, verifier, next, data, expires_at)
-		VALUES ($1,$2,$3,$4,$5,$6, now() + interval '10 minutes')`, req.State, provider, req.Nonce, req.Verifier, next, data); err != nil {
+	if browser == "" {
+		return "", nil, errors.New("a single sign-on needs the browser's token")
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO sso_states(state, provider, browser_hash, nonce, verifier, next, data, expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7, now() + interval '10 minutes')`, req.State, provider, HashToken(browser), req.Nonce, req.Verifier, next, data); err != nil {
 		return "", nil, err
 	}
 	return redirect, nil, nil
 }
 
 // SSOCallback completes a browser login. The state is read from the "state"
-// (OIDC) or "RelayState" (SAML) parameter and can be used only once.
-func (s *Service) SSOCallback(ctx context.Context, provider string, r *http.Request, trusted bool, ip, ua string) (*SSOResult, error) {
+// (OIDC) or "RelayState" (SAML) parameter and can be used only once, and
+// only by the browser that started the login (browser: the token of its
+// cookie, see SSOStart).
+func (s *Service) SSOCallback(ctx context.Context, provider string, r *http.Request, browser string, trusted bool, ip, ua string) (*SSOResult, error) {
 	p := s.redirectProvider(provider)
 	if p == nil {
 		return nil, apperr.NotFound("sign-in method " + provider)
@@ -154,12 +163,15 @@ func (s *Service) SSOCallback(ctx context.Context, provider string, r *http.Requ
 	if state == "" {
 		return nil, apperr.BadRequest("missing state")
 	}
+	if browser == "" {
+		return nil, ErrSSOOtherBrowser
+	}
 	req := &SSORequest{State: state, TrustedProxy: trusted, Data: map[string]string{},
 		CallbackURL: strings.TrimRight(s.cfg.Get().Server.BaseURL, "/") + "/api/v1/auth/sso/" + provider + "/callback"}
 	var next string
 	var data []byte
-	err := s.pool.QueryRow(ctx, `DELETE FROM sso_states WHERE state=$1 AND provider=$2 AND expires_at > now()
-		RETURNING nonce, verifier, next, data`, state, provider).Scan(&req.Nonce, &req.Verifier, &next, &data)
+	err := s.pool.QueryRow(ctx, `DELETE FROM sso_states WHERE state=$1 AND provider=$2 AND browser_hash=$3 AND expires_at > now()
+		RETURNING nonce, verifier, next, data`, state, provider, HashToken(browser)).Scan(&req.Nonce, &req.Verifier, &next, &data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.BadRequest("the login request expired or was already used, please try again")
 	}
@@ -245,3 +257,7 @@ func (c *ReplayCache) Consume(id string, expiresAt time.Time) error {
 	}
 	return nil
 }
+
+// ErrSSOOtherBrowser: the callback comes to a browser that did not start
+// the sign-in (security review N9: login CSRF over single sign-on).
+var ErrSSOOtherBrowser = apperr.BadRequest("the sign-in was started in another browser or its cookie is missing; please start it again")

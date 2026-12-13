@@ -1,0 +1,19 @@
+pkcs11.h in this directory is the PKCS#11 header of p11-kit 0.26.2
+(https://github.com/p11-glue/p11-kit, common/pkcs11.h; taken unchanged from
+the Ubuntu 26.04 package libp11-kit-dev 0.26.2-2; sha256
+669d76b12dfdb36001a31685f21f94d8c51d108db6487f5af3724dfbd486699b).
+Its use in the helper ewiki-pkcs11 was approved by the project owner on
+06.12.2026. Its notice:
+
+   Copyright 2006, 2007 g10 Code GmbH
+   Copyright 2006 Andreas Jellinghaus
+   Copyright 2017, 2021-2025 Red Hat, Inc.
+
+   This file is free software; as a special exception the author gives
+   unlimited permission to copy and/or distribute it, with or without
+   modifications, as long as this notice is preserved.
+
+   This file is distributed in the hope that it will be useful, but
+   WITHOUT ANY WARRANTY, to the extent permitted by law; without even
+   the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+   PURPOSE.

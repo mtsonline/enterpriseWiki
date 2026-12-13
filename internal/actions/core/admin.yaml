@@ -76,6 +76,40 @@ actions:
       - name: search_meilisearch_wrong_key
         requires: [meilisearch]
         body_json: '{"plugin_settings": {"search.external": {"engine": "meilisearch", "url": "${system.meilisearch.url}", "api_key": "wrong", "index": "ewiki_ex_${unique}"}}}'
+  - id: core.settings.export
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/settings/export
+    success_status: 200
+    summary:
+      text:
+        en: "Export the settings of the settings page as a settings file (secrets as placeholders, without the values of config.yaml)"
+        de: "Einstellungen der Einstellungsseite als Einstellungsdatei exportieren (Geheimnisse als Platzhalter, ohne die Werte aus config.yaml)"
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [config, export], builtin: true}
+    ui: {entry: /app/admin/settings}
+    examples:
+      - name: default
+        as: member
+        expect_json: '{"name": "ewiki-settings-main.yaml"}'
+  - id: core.settings.import
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/settings/import
+    success_status: 200
+    summary:
+      text:
+        en: "Import a settings file: shows what changes, and with apply changes it (values of config.yaml and other settings are left out)"
+        de: "Einstellungsdatei importieren: zeigt, was sich ändert, und ändert es mit apply (Werte aus config.yaml und andere Einstellungen bleiben außen vor)"
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [config, import], builtin: true}
+    ui: {entry: /app/admin/settings}
+    examples:
+      - name: default
+        as: member
+        body_json: '{"file": "kind: settings\nversion: 1\nsettings:\n  lists:\n    max_items: 1500\n"}'
+        expect_json: '{"applied": false}'
   - id: core.retention.preview
     category: CATEGORY_ACTION
     method: GET
@@ -388,6 +422,361 @@ actions:
     examples:
       - name: default
         as: member
+  - id: core.keys.cbom
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/cbom
+    success_status: 200
+    summary:
+      text:
+        en: Export the keys, certificates and methods of the wiki as a CBOM (CycloneDX 1.7, facts only, never a secret)
+        de: Schlüssel, Zertifikate und Verfahren des Wikis als CBOM exportieren (CycloneDX 1.7, nur Angaben, nie ein Geheimnis)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, cbom]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+        expect_json: '{"bomFormat": "CycloneDX", "specVersion": "1.7"}'
+  - id: core.keys.backup.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/backup
+    success_status: 200
+    summary:
+      text:
+        en: Show the backup of the key file of the vault (fingerprint of the keys in use, newest backup and its test run; never the backup)
+        de: Sicherung der Schlüsseldatei des Tresors anzeigen (Fingerabdruck der verwendeten Schlüssel, letzte Sicherung und ihr Probelauf; nie die Sicherung)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, backup]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.backup.make
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests/{id}/backup
+    success_status: 200
+    summary:
+      text:
+        en: Make the backup of the key file of an approved request, once, by the person who asked (file with recovery password, or printed shares)
+        de: Sicherung der Schlüsseldatei zu einem freigegebenen Antrag erstellen, einmal, durch die Person, die gefragt hat (Datei mit Wiederherstellungs-Passwort oder gedruckte Teile)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, backup, make], args: [id], builtin: true}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"id": 999999}'
+        body_json: '{"password": "a recovery password of length"}'
+        status: 404
+  - id: core.keys.backup.test
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/backup/test
+    success_status: 200
+    summary:
+      text:
+        en: Test run of a backup of the key file - opened only in memory, checked against the keys in use; nothing is changed
+        de: Probelauf einer Sicherung der Schlüsseldatei - nur im Speicher geöffnet und mit den verwendeten Schlüsseln verglichen; nichts wird geändert
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, backup, test], builtin: true}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: no_backup
+        as: member
+        body_json: '{"shares": []}'
+        status: 400
+  - id: core.keys.log
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/log
+    success_status: 200
+    summary:
+      text:
+        en: List the key log, newest first (before=SEQ, limit=N)
+        de: Das Schlüssel-Logbuch auflisten, neueste zuerst (before=NR, limit=N)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.log.verify
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/log/verify
+    success_status: 200
+    summary:
+      text:
+        en: Check the key log (chain and sealed checkpoints)
+        de: Das Schlüssel-Logbuch prüfen (Kette und versiegelte Kontrollpunkte)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-verify]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.log.anchor.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/log/anchor
+    success_status: 200
+    summary:
+      text:
+        en: The anchors of the key log (time-stamping authority, OpenTimestamps, storage with object lock) and how many checkpoints are anchored
+        de: Die Verankerungen des Schlüssel-Logbuchs (Zeitstempeldienst, OpenTimestamps, Speicher mit Objektsperre) und wie viele Kontrollpunkte verankert sind
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-anchor, show]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.log.anchor.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/keys/log/anchor
+    success_status: 200
+    summary:
+      text:
+        en: Set the time-stamping authority after RFC 3161 that stamps every checkpoint of the key log (empty - none)
+        de: Den Zeitstempeldienst nach RFC 3161 festlegen, der jeden Kontrollpunkt des Schlüssel-Logbuchs stempelt (leer - keiner)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-anchor, set]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: not_http
+        as: member
+        body_json: '{"tsa_url": "ftp://tsa.example.com/"}'
+        status: 400
+  - id: core.keys.log.anchor.ots.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/keys/log/anchor/ots
+    success_status: 200
+    summary:
+      text:
+        en: Set the OpenTimestamps calendars and what checks their proofs - block explorers and/or an own Bitcoin node (no calendars - off)
+        de: Die OpenTimestamps-Kalender festlegen und womit ihre Nachweise geprüft werden - Block-Explorer und/oder eigener Bitcoin-Knoten (keine Kalender - aus)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-anchor, ots]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: no_node
+        as: member
+        body_json: '{"calendars": ["https://calendar.example.com"]}'
+        status: 400
+  - id: core.keys.log.anchor.s3.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/keys/log/anchor/s3
+    success_status: 200
+    summary:
+      text:
+        en: Set the S3 storage with object lock that keeps a locked copy of every checkpoint (no endpoint - off)
+        de: Den S3-Speicher mit Objektsperre festlegen, der eine gesperrte Kopie jedes Kontrollpunkts aufbewahrt (keine Adresse - aus)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-anchor, s3]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: plain_http_elsewhere
+        as: member
+        body_json: '{"endpoint": "http://s3.example.com", "bucket": "key-log"}'
+        status: 400
+  - id: core.keys.log.anchor.run
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/log/anchor/run
+    success_status: 200
+    summary:
+      text:
+        en: Seal the newest entries of the key log in a checkpoint and anchor the checkpoints now (time stamps, OpenTimestamps, object lock)
+        de: Die neuesten Einträge des Schlüssel-Logbuchs in einem Kontrollpunkt versiegeln und die Kontrollpunkte jetzt verankern (Zeitstempel, OpenTimestamps, Objektsperre)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, log-anchor, run]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: none_set
+        as: member
+        status: 400
+  - id: core.keys.policies
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/policies
+    success_status: 200
+    summary:
+      text:
+        en: List the policies of the critical key actions (approvals, waiting time, validity, signature) and how many people may approve
+        de: Die Richtlinien der kritischen Schlüssel-Aktionen auflisten (Freigaben, Wartezeit, Gültigkeit, Signatur) und wie viele Personen freigeben dürfen
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, policies]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.policy
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/keys/policies
+    success_status: 200
+    summary:
+      text:
+        en: Change the policy of a critical key action; a stronger one applies at once, a weaker one becomes a request (202)
+        de: Die Richtlinie einer kritischen Schlüssel-Aktion ändern; eine strengere gilt sofort, eine schwächere wird ein Antrag (202)
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, policy]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+        body_json: '{"action": "core.keys.renew", "approvals": 0, "wait_hours": 0, "valid_hours": 72, "require": "advanced"}'
+      - name: too_many
+        as: member
+        body_json: '{"action": "core.keys.renew", "approvals": 21, "wait_hours": 0, "valid_hours": 72, "require": "advanced"}'
+        status: 400
+  - id: core.keys.requests
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/requests
+    success_status: 200
+    summary:
+      text:
+        en: List the requests for critical key actions with their votes, open ones first
+        de: Die Anträge für kritische Schlüssel-Aktionen mit ihren Stimmen auflisten, offene zuerst
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, requests]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.request
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests
+    success_status: 201
+    summary:
+      text:
+        en: Ask for a critical key action, e.g. renewing a key; it runs after the signed confirmation and the approvals of its policy
+        de: Eine kritische Schlüssel-Aktion beantragen, z. B. einen Schlüssel erneuern; sie läuft nach der signierten Bestätigung und den Freigaben ihrer Richtlinie
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, request]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+        body_json: '{"action": "core.keys.renew", "params": {"name": "core/seal"}}'
+      - name: not_renewable
+        as: member
+        body_json: '{"action": "core.keys.renew", "params": {"name": "core/vault"}}'
+        status: 400
+  - id: core.keys.request.sign
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests/{id}/sign
+    success_status: 200
+    summary:
+      text:
+        en: Start the signature of a vote on a request (confirm, approve or veto)
+        de: Die Signatur einer Stimme zu einem Antrag beginnen (bestätigen, freigeben oder ablehnen)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, request-sign]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"id": 999999}'
+        body_json: '{"vote": "approve", "method": "signature.passkey"}'
+        status: 404
+  - id: core.keys.request.vote
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests/{id}/votes
+    success_status: 200
+    summary:
+      text:
+        en: Cast a signed vote on a request; the request runs when its policy is met
+        de: Eine signierte Stimme zu einem Antrag abgeben; der Antrag läuft, wenn seine Richtlinie erfüllt ist
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, request-vote]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"id": 999999}'
+        body_json: '{"vote": "approve"}'
+        status: 404
+  - id: core.keys.trust.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/trust
+    success_status: 200
+    summary:
+      text:
+        en: List the trust lists – per purpose the certificate authorities trusted besides those of the system
+        de: Die Vertrauenslisten auflisten – je Zweck die Zertifizierungsstellen, denen neben denen des Systems vertraut wird
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, trust]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.emergency.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/keys/emergency
+    success_status: 200
+    summary:
+      text:
+        en: Show the emergency code in force (how it was split, when, by whom; never the code)
+        de: Den gültigen Notfall-Code anzeigen (wie er geteilt ist, wann, von wem; nie den Code)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    cli: {command: [keys, emergency]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: default
+        as: member
+  - id: core.keys.request.emergency
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests/{id}/emergency
+    success_status: 200
+    summary:
+      text:
+        en: Carry out a confirmed request with the shares of the emergency code, without its missing approvals and waiting time
+        de: Einen bestätigten Antrag mit den Teilen des Notfall-Codes ausführen, ohne die fehlenden Freigaben und die Wartezeit
+    permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, request-emergency]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"id": 999999}'
+        body_json: '{"shares": ["EWK1-2-1-AAAA-AAAA"]}'
+        status: 404
+  - id: core.keys.request.cancel
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/keys/requests/{id}/cancel
+    success_status: 200
+    summary:
+      text:
+        en: Withdraw an open or waiting request (the person who asked, or who manages keys)
+        de: Einen offenen oder wartenden Antrag zurückziehen (wer ihn gestellt hat oder Schlüssel verwaltet)
+    permission: {key: core.keys.view, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [keys, request-cancel]}
+    ui: {entry: /app/admin/keys}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"id": 999999}'
+        status: 404
   - id: core.secrets.rewrap
     category: CATEGORY_ACTION
     method: POST
@@ -757,6 +1146,8 @@ actions:
         path_params_json: '{"id": "content.notes"}'
       - name: waf
         path_params_json: '{"id": "core.waf"}'
+      - name: stats
+        path_params_json: '{"id": "site.stats"}'
   - id: core.plugins.disable
     category: CATEGORY_ACTION
     method: POST
@@ -1137,14 +1528,14 @@ actions:
     ui: {entry: /app/admin/license}
     examples:
       - name: default
-        body_json: '{"key": "EWL1.eyJpZCI6IkwtRVhBTVBMRSIsImxpY2Vuc2VlIjoiRXhhbXBsZSBMdGQgKHRlc3Qga2V5KSIsImVkaXRpb24iOiJidXNpbmVzcyIsInVzZXJzIjoxMCwiaXNzdWVkIjoiMjAyNi0wMS0wMSIsImV4cGlyZXMiOiIyMDk5LTEyLTMxIn0.QxV1XedlpkgxTnJfG1qDzcsEau-njJDXTmuyDUWn8SQ_V3tD2GZCYi0SRSB79Qlm1C-XW5N5A_IJKVD9uWMoDg"}'
+        body_json: '{"key": "EWL1.eyJpZCI6IkwtRVhBTVBMRSIsImxpY2Vuc2VlIjoiRXhhbXBsZSBMdGQgKHRlc3Qga2V5KSIsImVkaXRpb24iOiJidXNpbmVzcyIsInVzZXJzIjoxMCwiaXNzdWVkIjoiMjAyNi0wMS0wMSIsImV4cGlyZXMiOiIyMDk5LTEyLTMxIn0.hJGT7mgnAck4u41wRgEHc2wB61HvlSt2Dj-WfqqILWw9ursCQx3ESITicWwuIdArnhTkUfzYmli5S1K4NADuC2PMFeNS_1VvXnFffbwH1cn5GHQ0-qZ_vuoCUS4jWbC1fGlpoylu31c6Dl9vWl-6QK_a-NSJbKauxh_BJyvVBiq6Th51PJ9aXnXLRTZMGDqPDdLPkHM4eMvdOxRHdi76AtlDkh2Wfmy8Dre26TT1R0i2LaPijP01XDk5G5vzjJrNBcKIl5raM5dM4oEOszowRe8eLNawUHfnLqvWHWxt3DGGzojKxoYK6n0gCiFu2-GKs-gxKBu8zTsRWPbQBUUdM_IYKvcvdIitEzptA-IG0L9UUFDUjzs2X5DHoRr7bdLCEfY-XkPN6y9kSNboI2HESfsDKgg8CQtUT-mDbX9VpOj498RiB4rN22t97KoUd6djpBMvlUzCJdD2mt_OQXy9RPtmRgZF48e0p5AMHK3Hwy4Irnl-91J9q8a7bKsoAot6MUUO8Lfzq-mz9XsZve-6m6xm2DCxSpKFIJeR8pG-SxhGa_jXggCSSsR6qwQesmeXi7-I9IIMQSceJs_YzLJTd0MlTAj4NYQ7oYIpGFK5dugK2BNEEFNaHC4NL5wbPUhevY8f1kXBgeTu036V1fJdvQKAXIZj61Qsl52pmOt44w1bkyy0-VMJKF1SQkjluRatYvi-g47gMLQBRlsRzVZ2alsdygQ6c7bnNy2ulwWmnlAtXghras3XzxQQ-nNojkQp_czJTozXM7b4v8l4V9YYJ2XpWhgRxvupl2d4kx5OkJAETlNoJCFdxTqM5gz02rb3zV7yy4e-Si58dc8oM_Xj3mtMTVWhrgZObI6qQ5A8PXryEUACPgvlw1_2t6S87gg5E2jtSpTYijaq1UrimP_eSWPu6PtltRYu7A5qbRVUouffoe0XQ66FEt0g52DCrgVbKumUEnq5WWgXzcLMfvN2qYLGsf4DHe_y60-8KQL0xB1XI30nP_4aCEGhtldXlnICP2E_5vdIQ2gjTHMCZhV5qrn_ShUSVI-6g5iYY3rPGLqW-TfWeJsxzfZZfcsiCBIQcYMrAes_9Zfccf56SWzA9KbO4zMeXDaQ8saulHSEyth46_SULQKZT3uLx9kmOJ4gRvc7-PcFWMjmIDlba7WX9OYE_SFXYFQuFwakgxvN9IxqpWUu4HhxIYG2zhck9K3365zBWOwuRag6HNPqxDfsrGvWkUK8JJB4BOnUs4zYWClfqULXK4tcRNKV9xRlXJZwXHvpXxqh2tUVwF3g3IX0fK95X7N7xMD9pD1lSZ8IdmSkg5AI2PUYWOOVjmmU2aXO2e6CCPIyFsTVC7njvnDn1-foDT55LEGksYru_QZaaqiTYEvCqO_RHemJm46EGBCAE4trCY30fO-7DWDGECYPNYtYBh681zoHHqPfN23_RM3_Ejfb0I5o_N2X2x_lFTdXsDOWWNrF44rWxQ3aV86S0JnjG22v-nnG9qicPraiyBVfGZSl4OQKRl_nyACnf4fnUdSkwMAwEn8KmLptc24XTD-CniXAXZGAOqGaD9BuExADgS50LwKq9tTCtqTr4Lq9mdnawpQSNr9fV144OlwcDxQVSjwn80XOpTGSGBOtY3mgmTVSJK1mq0cLj_lzQM-3pJ5E4rmBlu-dnuVE5mCdGBFa8J6p9mHvvifiJ6dAdsoIZkcYCuKzZupbsagmaYzsLkDLjn3oDmcZWEmCzV1Z0RdqAVXrqqzY8F8HluK7q1b4FNB2CJ2jdBHm8KKQfSqwpCw-nw-421iUMKj7HzfXlxZiAdXkfVXih5tVZ50uAZyvepgzxa3Zr0HQcLhNqCpJsQuNZ0TVourAm_1gPQ1cbD9FCYSDqqHdHqE0toXZttSnzPhoi1eLhMjIMeLnOOxY3LRDmoCQiagonjMkkbz1V47WVLYBb7RrRPGufiWeR83zKpLWNrPTC8im2FUTppuOQRQRDBfkB264NVWBg7JnyMoYOuJcLF7474WtJyOuBCRGRCiKkjU_LB8n5FqJb2UxNzl5d7I8NTuePGYwiQvYUupunAQWhFSnFKTX5Is28iN-xWofqVxhiqIPZL4PMONR-6VbVPrFHlFRo0HB4MleZxEFuBZb8FwdmE-MmKhc8GA3LoR3Z3r_-fwtUvIn9JqQ1Js8XRKHg-napCaHz_rVV-F8v8q5wZB1H6Iyk-Z28zhS6gWGinAq20YzYr0kiTHVsuqfrvSNPhI0gfMbBdbWHAK0QfO3Fvc_3wZXBHHMund8l11cq5tG9oaJDyKSpWKAajMYnlBV4dIcYNxt6gEuEdn46VBM0ONnfozkvad-tE-_XpzR1Z8NmgBLBgFqwcZRSspnscY1tv9UxOpomZJmWW5SQkUQ7T3OwqNJSyX7PkJLBkm1ptmTwZmrZtlBc0DzEjrWSBY7LrF5n3BnLXtqWTu6FZd5EZ_eJo-3Qq7jq5czmk5N1d_9cLsuJkI5G3PmDZU5dmTeTagbgAQYneRDOmt1sTsUykOmq6Mhg0uvVQ2_bJqYLyk8a1JhitOB43gyFvSWodgRWrG_pZnc6gBzKPStLZEYEQY-9jOP69MPTTANSq510ibT6NempZgjEHVI5zXPA7euP1_fu_gbTi3XA8F7Az8hRQRquyfAXBEeZq06Xc23lw8CxBhu9qAIDiAVrdmjDRXqSYu9lDRpUzE1pjxtJAW4iq51Sos7VyTxMVcB6FltT-TyQgw8h7QPBMxZp3mnc4Cg246NLY0nw0Qbj133pwqlT6-mGCt1Pnb9On04jI9oBp7HN_2i7zBYnxDLc5kUE5l4V-SqcJk9w3FqadkzKe8sCewOw-UgXTh5nnEUFw2BA3jLilCC7XLctswUUoNONLoKKOssSuly1A-7H-1O33jJrekofAs1fUitRlYre9wPR1X_bBnExC9b-XUzxKcyK7u5SUxN4RnFK7DNiXJW20dfldevBkUspT5UWlwWfZJOZecCLxtrJFiluWyZuoTSHPVDIqMOzPOl-TT9gTgBSw1T4xnKMdQqpmp_ATMCx51I6ZFVpolzyHF1IEx85ualtjB7sr7rb67JQyO7-THU9pHb5A71ao4ADu8afq8E4X_kDlq_gwJJeAbxSJdAAPvPumNCFF5bTgnuDI8F6ROW10PzQJUpV9M2iJcbAFzJvtTRMB--t-g_EI6LZ3LtWWUH2LtdNVQdFlabNeCgOjIPW9bkLhhiiPproa-FmqDBuPUFAbc_Djng3wNkSURhTMy-7mAoZBxKYjHKO4y4Kt-JkkCeU2oduqD803hVBlZnzEtyaoyQ9HQ8wq1HOxGQuxNGVRe7xmW7sjdtotg0cg3yFzLV5GmeR9dDVITST1kuT_rsv2-VVs_mshhv9pWKEh-MLKmZZvK_8a0M5Oyy7MZvCcVCbshLERpWNfJb0BNTmnIcV6KhRxKE61UY-CnQWHNyMZrBRjdx2RwyzC9a-Mi1MGktTHno_GS8hzIW_Ctwc5N_Kx0gl39qq5YrMSz87IQAOBHiyaSuDtmdjMQgTMLRBnlm3LyablIsSGTbmBQ4owgu7S4VKOm6LrhebXL0_2moL7Ui_SQNTQ8t_ewn66Pr3mGhUDwXVpfAXxQx_DkTmIJznPRo9KdY8tl7EIVMItkUkyjbfK2KHvYySL2QNGQ8-7TtJwGaWwGVu-dDUCBCiJZB48FVxZOg2DdPL_DkzW2lBvo5u9Wq7ILKdKD63wz0_ISbD7jW7h4UCUIXJQTHjWrRKqA8zTPa6Hbi9g9lKMxTOC-MfJkyw9tWi99vb3-oxaw_J273w5K_vpdzeJpXVIbzBJJ2l1SdJeOFQVTbNBWK_7MPyJJR6Z5zUrG7oGjzugBCuGtWk17V8yXlIZxL8SzsZO0IPxADs8k_WACuls-JM9bVuwAD9oBVw85oTN8Obgf5sgcsdTGx6RFfGCJ_jSWjSu730g8ppjYU6VAi1-WAJn8aZeWDIfDFzO0InVNJJyI2YzM7G0R_YwzeljeMEas5kF5Oc63MHMmK_lLHnVRmjcGLwFv3KbOWMkE2OnbhpJagYLhXOt7EtmxNj0io-i0jyLf0j3CvoR3TNSPFAXg7Sb7S9_WwS8gR12_IuObMrD9LyISudlzwGufDVYbC1hB3w6cMw6wYUf2g5BcJlSgSVmoErltvF3Bv7AOeluLl09sT9rXQ7TJqSHgDF6IlU2miNTM9ugaltTm_Wt-f0s8yBgULdxTtcA1qLwhlVDIHLrd0voP-zpriX6GS82O59LT3OoryXUNdmsNq2MsrNd3UBQ75SqC_3YjXnMeGzoI9Gv6VYueTUvl4Bcg1yPMXkthTVIWa1Xi8i-9FH5aLJPnahlx0JtvtP_zld4cF7QAVbB0smRiTQnZFECERZV0arRJWBoG_AHbtH5E48bL8CkBfyguKr-oLNYCasUKA3OoCIESFtLYHFnDiAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQIDREXGw"}'
         expect_json: '{"valid": true}'
       - name: invalid
         body_json: '{"key": "EWL1.not.valid"}'
         status: 400
       - name: refused
         as: outsider
-        body_json: '{"key": "EWL1.eyJpZCI6IkwtRVhBTVBMRSIsImxpY2Vuc2VlIjoiRXhhbXBsZSBMdGQgKHRlc3Qga2V5KSIsImVkaXRpb24iOiJidXNpbmVzcyIsInVzZXJzIjoxMCwiaXNzdWVkIjoiMjAyNi0wMS0wMSIsImV4cGlyZXMiOiIyMDk5LTEyLTMxIn0.QxV1XedlpkgxTnJfG1qDzcsEau-njJDXTmuyDUWn8SQ_V3tD2GZCYi0SRSB79Qlm1C-XW5N5A_IJKVD9uWMoDg"}'
+        body_json: '{"key": "EWL1.eyJpZCI6IkwtRVhBTVBMRSIsImxpY2Vuc2VlIjoiRXhhbXBsZSBMdGQgKHRlc3Qga2V5KSIsImVkaXRpb24iOiJidXNpbmVzcyIsInVzZXJzIjoxMCwiaXNzdWVkIjoiMjAyNi0wMS0wMSIsImV4cGlyZXMiOiIyMDk5LTEyLTMxIn0.hJGT7mgnAck4u41wRgEHc2wB61HvlSt2Dj-WfqqILWw9ursCQx3ESITicWwuIdArnhTkUfzYmli5S1K4NADuC2PMFeNS_1VvXnFffbwH1cn5GHQ0-qZ_vuoCUS4jWbC1fGlpoylu31c6Dl9vWl-6QK_a-NSJbKauxh_BJyvVBiq6Th51PJ9aXnXLRTZMGDqPDdLPkHM4eMvdOxRHdi76AtlDkh2Wfmy8Dre26TT1R0i2LaPijP01XDk5G5vzjJrNBcKIl5raM5dM4oEOszowRe8eLNawUHfnLqvWHWxt3DGGzojKxoYK6n0gCiFu2-GKs-gxKBu8zTsRWPbQBUUdM_IYKvcvdIitEzptA-IG0L9UUFDUjzs2X5DHoRr7bdLCEfY-XkPN6y9kSNboI2HESfsDKgg8CQtUT-mDbX9VpOj498RiB4rN22t97KoUd6djpBMvlUzCJdD2mt_OQXy9RPtmRgZF48e0p5AMHK3Hwy4Irnl-91J9q8a7bKsoAot6MUUO8Lfzq-mz9XsZve-6m6xm2DCxSpKFIJeR8pG-SxhGa_jXggCSSsR6qwQesmeXi7-I9IIMQSceJs_YzLJTd0MlTAj4NYQ7oYIpGFK5dugK2BNEEFNaHC4NL5wbPUhevY8f1kXBgeTu036V1fJdvQKAXIZj61Qsl52pmOt44w1bkyy0-VMJKF1SQkjluRatYvi-g47gMLQBRlsRzVZ2alsdygQ6c7bnNy2ulwWmnlAtXghras3XzxQQ-nNojkQp_czJTozXM7b4v8l4V9YYJ2XpWhgRxvupl2d4kx5OkJAETlNoJCFdxTqM5gz02rb3zV7yy4e-Si58dc8oM_Xj3mtMTVWhrgZObI6qQ5A8PXryEUACPgvlw1_2t6S87gg5E2jtSpTYijaq1UrimP_eSWPu6PtltRYu7A5qbRVUouffoe0XQ66FEt0g52DCrgVbKumUEnq5WWgXzcLMfvN2qYLGsf4DHe_y60-8KQL0xB1XI30nP_4aCEGhtldXlnICP2E_5vdIQ2gjTHMCZhV5qrn_ShUSVI-6g5iYY3rPGLqW-TfWeJsxzfZZfcsiCBIQcYMrAes_9Zfccf56SWzA9KbO4zMeXDaQ8saulHSEyth46_SULQKZT3uLx9kmOJ4gRvc7-PcFWMjmIDlba7WX9OYE_SFXYFQuFwakgxvN9IxqpWUu4HhxIYG2zhck9K3365zBWOwuRag6HNPqxDfsrGvWkUK8JJB4BOnUs4zYWClfqULXK4tcRNKV9xRlXJZwXHvpXxqh2tUVwF3g3IX0fK95X7N7xMD9pD1lSZ8IdmSkg5AI2PUYWOOVjmmU2aXO2e6CCPIyFsTVC7njvnDn1-foDT55LEGksYru_QZaaqiTYEvCqO_RHemJm46EGBCAE4trCY30fO-7DWDGECYPNYtYBh681zoHHqPfN23_RM3_Ejfb0I5o_N2X2x_lFTdXsDOWWNrF44rWxQ3aV86S0JnjG22v-nnG9qicPraiyBVfGZSl4OQKRl_nyACnf4fnUdSkwMAwEn8KmLptc24XTD-CniXAXZGAOqGaD9BuExADgS50LwKq9tTCtqTr4Lq9mdnawpQSNr9fV144OlwcDxQVSjwn80XOpTGSGBOtY3mgmTVSJK1mq0cLj_lzQM-3pJ5E4rmBlu-dnuVE5mCdGBFa8J6p9mHvvifiJ6dAdsoIZkcYCuKzZupbsagmaYzsLkDLjn3oDmcZWEmCzV1Z0RdqAVXrqqzY8F8HluK7q1b4FNB2CJ2jdBHm8KKQfSqwpCw-nw-421iUMKj7HzfXlxZiAdXkfVXih5tVZ50uAZyvepgzxa3Zr0HQcLhNqCpJsQuNZ0TVourAm_1gPQ1cbD9FCYSDqqHdHqE0toXZttSnzPhoi1eLhMjIMeLnOOxY3LRDmoCQiagonjMkkbz1V47WVLYBb7RrRPGufiWeR83zKpLWNrPTC8im2FUTppuOQRQRDBfkB264NVWBg7JnyMoYOuJcLF7474WtJyOuBCRGRCiKkjU_LB8n5FqJb2UxNzl5d7I8NTuePGYwiQvYUupunAQWhFSnFKTX5Is28iN-xWofqVxhiqIPZL4PMONR-6VbVPrFHlFRo0HB4MleZxEFuBZb8FwdmE-MmKhc8GA3LoR3Z3r_-fwtUvIn9JqQ1Js8XRKHg-napCaHz_rVV-F8v8q5wZB1H6Iyk-Z28zhS6gWGinAq20YzYr0kiTHVsuqfrvSNPhI0gfMbBdbWHAK0QfO3Fvc_3wZXBHHMund8l11cq5tG9oaJDyKSpWKAajMYnlBV4dIcYNxt6gEuEdn46VBM0ONnfozkvad-tE-_XpzR1Z8NmgBLBgFqwcZRSspnscY1tv9UxOpomZJmWW5SQkUQ7T3OwqNJSyX7PkJLBkm1ptmTwZmrZtlBc0DzEjrWSBY7LrF5n3BnLXtqWTu6FZd5EZ_eJo-3Qq7jq5czmk5N1d_9cLsuJkI5G3PmDZU5dmTeTagbgAQYneRDOmt1sTsUykOmq6Mhg0uvVQ2_bJqYLyk8a1JhitOB43gyFvSWodgRWrG_pZnc6gBzKPStLZEYEQY-9jOP69MPTTANSq510ibT6NempZgjEHVI5zXPA7euP1_fu_gbTi3XA8F7Az8hRQRquyfAXBEeZq06Xc23lw8CxBhu9qAIDiAVrdmjDRXqSYu9lDRpUzE1pjxtJAW4iq51Sos7VyTxMVcB6FltT-TyQgw8h7QPBMxZp3mnc4Cg246NLY0nw0Qbj133pwqlT6-mGCt1Pnb9On04jI9oBp7HN_2i7zBYnxDLc5kUE5l4V-SqcJk9w3FqadkzKe8sCewOw-UgXTh5nnEUFw2BA3jLilCC7XLctswUUoNONLoKKOssSuly1A-7H-1O33jJrekofAs1fUitRlYre9wPR1X_bBnExC9b-XUzxKcyK7u5SUxN4RnFK7DNiXJW20dfldevBkUspT5UWlwWfZJOZecCLxtrJFiluWyZuoTSHPVDIqMOzPOl-TT9gTgBSw1T4xnKMdQqpmp_ATMCx51I6ZFVpolzyHF1IEx85ualtjB7sr7rb67JQyO7-THU9pHb5A71ao4ADu8afq8E4X_kDlq_gwJJeAbxSJdAAPvPumNCFF5bTgnuDI8F6ROW10PzQJUpV9M2iJcbAFzJvtTRMB--t-g_EI6LZ3LtWWUH2LtdNVQdFlabNeCgOjIPW9bkLhhiiPproa-FmqDBuPUFAbc_Djng3wNkSURhTMy-7mAoZBxKYjHKO4y4Kt-JkkCeU2oduqD803hVBlZnzEtyaoyQ9HQ8wq1HOxGQuxNGVRe7xmW7sjdtotg0cg3yFzLV5GmeR9dDVITST1kuT_rsv2-VVs_mshhv9pWKEh-MLKmZZvK_8a0M5Oyy7MZvCcVCbshLERpWNfJb0BNTmnIcV6KhRxKE61UY-CnQWHNyMZrBRjdx2RwyzC9a-Mi1MGktTHno_GS8hzIW_Ctwc5N_Kx0gl39qq5YrMSz87IQAOBHiyaSuDtmdjMQgTMLRBnlm3LyablIsSGTbmBQ4owgu7S4VKOm6LrhebXL0_2moL7Ui_SQNTQ8t_ewn66Pr3mGhUDwXVpfAXxQx_DkTmIJznPRo9KdY8tl7EIVMItkUkyjbfK2KHvYySL2QNGQ8-7TtJwGaWwGVu-dDUCBCiJZB48FVxZOg2DdPL_DkzW2lBvo5u9Wq7ILKdKD63wz0_ISbD7jW7h4UCUIXJQTHjWrRKqA8zTPa6Hbi9g9lKMxTOC-MfJkyw9tWi99vb3-oxaw_J273w5K_vpdzeJpXVIbzBJJ2l1SdJeOFQVTbNBWK_7MPyJJR6Z5zUrG7oGjzugBCuGtWk17V8yXlIZxL8SzsZO0IPxADs8k_WACuls-JM9bVuwAD9oBVw85oTN8Obgf5sgcsdTGx6RFfGCJ_jSWjSu730g8ppjYU6VAi1-WAJn8aZeWDIfDFzO0InVNJJyI2YzM7G0R_YwzeljeMEas5kF5Oc63MHMmK_lLHnVRmjcGLwFv3KbOWMkE2OnbhpJagYLhXOt7EtmxNj0io-i0jyLf0j3CvoR3TNSPFAXg7Sb7S9_WwS8gR12_IuObMrD9LyISudlzwGufDVYbC1hB3w6cMw6wYUf2g5BcJlSgSVmoErltvF3Bv7AOeluLl09sT9rXQ7TJqSHgDF6IlU2miNTM9ugaltTm_Wt-f0s8yBgULdxTtcA1qLwhlVDIHLrd0voP-zpriX6GS82O59LT3OoryXUNdmsNq2MsrNd3UBQ75SqC_3YjXnMeGzoI9Gv6VYueTUvl4Bcg1yPMXkthTVIWa1Xi8i-9FH5aLJPnahlx0JtvtP_zld4cF7QAVbB0smRiTQnZFECERZV0arRJWBoG_AHbtH5E48bL8CkBfyguKr-oLNYCasUKA3OoCIESFtLYHFnDiAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQIDREXGw"}'
         status: 403
   - id: core.license.remove
     category: CATEGORY_ACTION
@@ -1427,6 +1818,21 @@ actions:
         de: "Die Frage nach der Zustimmung zu Cookies und zur Datenschutzerklärung anzeigen"
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
     cli: {command: [consent, settings]}
+    ui: {entry: /app/admin/consent}
+    examples:
+      - name: default
+        as: member
+  - id: core.consent.purposes
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/consent/purposes
+    success_status: 200
+    summary:
+      text:
+        en: List the purposes plugins ask voluntary consent for, with their settings
+        de: "Die Zwecke auflisten, für die Plugins um eine freiwillige Einwilligung bitten, mit ihren Einstellungen"
+    permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [consent, purposes]}
     ui: {entry: /app/admin/consent}
     examples:
       - name: default

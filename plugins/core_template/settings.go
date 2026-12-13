@@ -165,6 +165,8 @@ func designSettings(d *Design) []tplsettings.Setting {
 			Label: text("template.d_heading_font", "")},
 		tplsettings.Setting{Key: "headings", Kind: tplsettings.KindSelect, Group: "fonts", Default: t.Headings, Options: append([]string(nil), limits.Headings...),
 			OptionLabels: headingLabels(), Label: text("template.d_headings", ""), Help: text("template.d_headings_help", "")},
+		tplsettings.Setting{Key: "heading_style", Kind: tplsettings.KindSelect, Group: "fonts", Default: t.HeadingStyle, Options: append([]string(nil), limits.HeadingStyles...),
+			OptionLabels: optionTexts("template.d_heading_style_", limits.HeadingStyles), Label: text("template.d_heading_style", ""), Help: text("template.d_heading_style_help", "")},
 		tplsettings.Setting{Key: "scale", Kind: tplsettings.KindNumber, Group: "fonts", Default: float64(t.Scale), Step: 1,
 			Min: num(limits.ScalePercent[0]), Max: num(limits.ScalePercent[1]), Label: text("template.d_scale", "")},
 		tplsettings.Setting{Key: "radius", Kind: tplsettings.KindNumber, Group: "layout", Default: float64(t.Radius), Step: 1,
@@ -196,9 +198,14 @@ func designSettings(d *Design) []tplsettings.Setting {
 
 // headingLabels are the names of the sizes of headings.
 func headingLabels() map[string]tplsettings.Texts {
+	return optionTexts("template.d_headings_", limits.Headings)
+}
+
+// optionTexts are the names of the options of a select (key prefix + option).
+func optionTexts(prefix string, options []string) map[string]tplsettings.Texts {
 	out := map[string]tplsettings.Texts{}
-	for _, o := range limits.Headings {
-		out[o] = text("template.d_headings_"+o, "")
+	for _, o := range options {
+		out[o] = text(prefix+o, "")
 	}
 	return out
 }
@@ -236,6 +243,9 @@ func withValues(d *Design, values map[string]any) *Design {
 	}
 	if v, ok := values["headings"].(string); ok {
 		c.Tokens.Headings = v
+	}
+	if v, ok := values["heading_style"].(string); ok {
+		c.Tokens.HeadingStyle = v
 	}
 	for k, dst := range map[string]*int{"scale": &c.Tokens.Scale, "radius": &c.Tokens.Radius, "content_width": &c.Tokens.ContentWidth} {
 		if v, ok := values[k].(float64); ok {

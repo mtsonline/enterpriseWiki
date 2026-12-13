@@ -190,7 +190,7 @@ func (s *Server) routesWatchAssignments() {
 		if err := s.subjectByName(r.Context(), in.SubjectType, &sid, in.SubjectName); err != nil {
 			return nil, err
 		}
-		if err := s.subjectVisible(r.Context(), in.SubjectType, sid); err != nil {
+		if err := s.subjectVisibleAt(r.Context(), in.SubjectType, sid, in.TargetType, in.TargetID); err != nil {
 			return nil, err
 		}
 		if sid != nil {
@@ -222,7 +222,7 @@ func (s *Server) routesWatchAssignments() {
 		if err := s.subjectByName(r.Context(), in.SubjectType, &sid, in.SubjectName); err != nil {
 			return nil, err
 		}
-		if err := s.subjectVisible(r.Context(), in.SubjectType, sid); err != nil {
+		if err := s.subjectVisibleAt(r.Context(), in.SubjectType, sid, in.TargetType, in.TargetID); err != nil {
 			return nil, err
 		}
 		if sid != nil {

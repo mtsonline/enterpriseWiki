@@ -1,0 +1,305 @@
+# Developing SDK plugins
+
+An **SDK plugin** runs as a process of its own, confined by the wiki, and talks to the wiki only through the stable contract `ewiki.plugin.v1` (gRPC over Unix sockets). It uses only the SDK in `sdk/` (its own Go module under Apache-2.0), never the wiki's internal packages. Core plugins, which are compiled into the wiki, are described in [plugins.md](plugins.md).
+
+**State:** SDK plugins run in the **development mode** of a wiki (program and manifest in `config.yaml`) or are installed as signed packages (see *Packaging*). The host offers the capabilities `host@1` (permission checks and settings), `actions@1` (requests to the plugin's actions), `events@1` (events of the wiki; consequences go through the outbox of the own database), `people@1` (people and groups, see below) and `content@1` (pages and categories, see below). `GetLicense`, `Status`, `Translate` and `Events.Enqueue` answer *unimplemented* for now. Files and the other extension points of the contract are not available yet. The roadmap lists the next steps.
+
+## What you need
+
+- Go (the version of `sdk/go.mod`) and a checkout of the repository. The SDK is not published as a module yet: build your plugin inside the `sdk` module (as `sdk/examples/hello` does) or point a `replace` directive in your `go.mod` to `sdk/` of the checkout.
+- A Linux server with Landlock in the kernel. The wiki starts no plugin without it, unless the operator sets `plugins.sandbox: off` (see the administrator's guide on plugins). A seccomp filter locks network and signals on every kernel (see below).
+- A wiki you may configure (`config.yaml`), for example one started with `./scripts/build.sh` and `./bin/ewiki serve`.
+
+## Making a new plugin
+
+`ewiki-plugin new` makes a plugin that builds at once and passes `lint` and its own tests:
+
+```bash
+(cd sdk && go build -o /usr/local/bin/ewiki-plugin ./cmd/ewiki-plugin)
+ewiki-plugin new --sdk "$PWD/sdk" --author "Acme" acme.timesheet ../acme.timesheet
+cd ../acme.timesheet && go mod tidy && go test ./...
+ewiki-plugin lint .           # with --strict the rules of the project are errors
+ewiki-plugin test .           # starts the plugin as the wiki does
+```
+
+- **`new`** writes `plugin.yaml` (a permission, an action `GET hello`, every text in English and German), `main.go`, `main_test.go` (also a test that builds the plugin and starts it as the wiki does, with `plugintest`), `go.mod` (with a `replace` to the SDK while it is not published) and a `README.md` with the next steps. It never writes into a directory that is not empty; the id must follow the namespace rule, `core.` is the core's.
+- **`lint`** reads `plugin.yaml` exactly as the wiki does (`manifest.Load`) and names every finding with its file and what to do. It also checks:
+  - every text in English and German, also the titles of the settings (`x-ewiki-i18n`);
+  - a permissive licence;
+  - migrations numbered without a gap and only with a database of their own (`database: true`);
+  - no private key, no `.key` file and no token in the directory;
+  - `gofmt` and `go vet`.
+
+  Texts and licence are warnings for plugins of other vendors; `--strict` makes them errors (as they are for the project's own plugins).
+- **`test`** builds the plugin (or takes the program from `--program`) and starts it as a real process, as the wiki does. It checks:
+  - the handshake: start secret, plugin id and the SHA-256 of `plugin.yaml` (a program built with another `plugin.yaml` is refused);
+  - `Start` and `Ping` (the state must be OK);
+  - every `GET` action without path or required parameters, called as a signed-in person: the status must be `success_status`, the answer must match the response schema;
+  - `Stop` and the end of the process when its standard input closes.
+
+  Actions that change data or need parameters are checked by the plugin's own tests; package [`plugintest`](../../../sdk/plugintest/plugintest.go) (`Start`, `Do`, `Close`) is made for that. Permissions, the proxy and the host's services are checked only by a wiki. A plugin with its own database gets a schema with `--database URL` in which the migrations have already run.
+- `pack` builds the package from the program, not from the sources (see [Packaging](#packaging)); the `README.md` of the new plugin names the commands.
+
+## The example plugin
+
+[`sdk/examples/hello`](../../../sdk/examples/hello) is the smallest complete plugin and the one the wiki's tests start as a real process. Start from a copy of it. It has two files:
+
+```
+main.go       the program: handshake, life cycle, actions
+plugin.yaml   the manifest, also embedded in the program (go:embed)
+```
+
+The program calls `plugin.Serve` with its id, version and manifest. The host checks that the manifest the program was built with is the one it loaded.
+
+```go
+//go:embed plugin.yaml
+var manifest []byte
+
+func main() {
+	err := plugin.Serve(plugin.Info{ID: "acme.board", Version: "1.0.0", Manifest: manifest},
+		func(h *plugin.Host) pluginv1.PluginServer { return &board{host: h} })
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+```
+
+`board` embeds `pluginv1.UnimplementedPluginServer` and answers what it needs: `Start`, `Stop` and `Ping` for the life cycle, `HandleHTTP` for its actions, and `ValidateSettings` and `SettingsChanged` if it has settings.
+
+## The manifest
+
+`plugin.yaml` describes everything the host checks before the plugin sees a request. The host refuses a manifest with unknown fields, names outside the plugin's namespace, or paths that leave the plugin's part of the API. `manifest.Load` in the SDK runs the same checks, so a unit test of your plugin can load its own manifest.
+
+- **`id`, `version`, `name`, `sdk`:** the id has at least two parts (such as acme.board) and never starts with `core.`. Every permission, action and setting carries it as a prefix.
+- **`permissions`:** the plugin's own permissions. `SCOPE_GLOBAL` permissions are given to roles. `SCOPE_CATEGORY` permissions are given in the rules of a category; `presets` adds them to presets such as `reader`. Permissions for instance administrators belong to the core.
+- **`grants`:** what the plugin asks the administrator for, each with a `reason`: network targets such as `net:api.example.com` (port 443) or `net:api.example.com:8443`, and the grants of the outbox and of events (`audit.write`, `notify.send`, `mail.send`, `content.read`, `users.read`), of content (`content.read`, `content.write`), and those of people and groups (`users.read`, `groups.read`, `emails.read`).
+- **`requires`, `optional`:** the capabilities the plugin needs, such as `host@1`, and those it uses if present. A plugin whose `requires` names a capability the wiki does not offer does not start; the administration shows the reason, and a package with it is refused when it is submitted. The plugin learns the offered capabilities in the handshake (`Host.Capabilities`).
+- **`serves`, `macros`:** extension services of the plugin. Of these the host calls only `Macros` yet; a manifest with another one, or with `element_types`, is refused for now. With `serves: [Macros]` the plugin lists its blocks for pages under `macros` (`name`, `label`, `description`, `group`, `params` as a JSON schema, `rendering: RENDERING_STATIC`) and answers `RenderMacro` (in Go: embed `pluginv1.UnimplementedMacrosServer` and implement `RenderMacro`; `plugin.Serve` then registers it). In a page a block is written with the plugin id: `::acme.board.card{title="Plan"}`. The host checks the settings against the schema before the plugin sees them and builds the dialog of the editor from it. It asks without a person: the result is the same for every reader, so make nothing depend on who reads (that belongs in your actions, which check the person). It cleans the HTML (no scripts, styles, forms or pictures from other sites), limits its size (`core.plugins.sdk_macro_kb`) and the time (`core.plugins.sdk_macro_seconds`), and keeps it for `max_age_seconds`, at most `core.plugins.sdk_macro_cache_seconds`. If the plugin fails or is too slow, readers see a note instead of the block. Blocks with a body and live islands are not supported yet.
+- **`settings`:** a JSON schema of the plugin's settings. The administration builds its form from it.
+- **`actions`:** the plugin's API, see below.
+
+## Actions
+
+Every action is reached at `/api/v1/x/<plugin-id>/<path>` and has an id, a method, a path and exactly one rule for the caller:
+
+```yaml
+actions:
+  - id: acme.board.cards.move
+    category: CATEGORY_ACTION
+    method: POST
+    path: boards/{board}/cards/{card}/move
+    summary: {text: {en: Move a card, de: Eine Karte verschieben}}
+    permission: {key: acme.board.edit, scope: SCOPE_CATEGORY, category_param: board}
+    path_params:
+      json: '{"type": "object", "properties": {"board": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "card": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string"}}}'
+    safety: {changes: true}
+    success_status: 200
+```
+
+- **Who may call:** `permission` (a key of the core or of the plugin), `signed_in: true` or `public: true`. The host checks it for exactly the identity of the request, so the limits of an API key and of `--as` hold.
+- **Permissions on a category:** with `scope: SCOPE_CATEGORY`, `category_param` names the path or query parameter that holds the category id, or `element:<name>` for an element id. The host answers 404 for what the person cannot see and 403 if only the permission is missing. A field of the body cannot name the category yet.
+- **Input:** `path_params`, `query` and `body` are JSON schemas. Path and query values are strings. Invalid input gets 400 from the host and never reaches the plugin. A schema cannot load other documents.
+- **Safety:** `safety.changes` marks an action that changes something; GET and HEAD actions may not change anything, because they have no CSRF protection. The host writes every changing call to the audit log, and every call by another method than GET or HEAD in any case. `safety.recent_sign_in` makes an action critical: it runs only after a sign-in in the last 15 minutes or from the command line on the server, never with an API key.
+- **Not yet supported** (the host refuses the manifest instead of skipping the check): inbound endpoints for other systems (`inbound`, `CATEGORY_PROTOCOL`) and size limits of their own (`safety.body_limit`; the expert settings `core.plugins.sdk_body_kb` and `core.plugins.sdk_answer_kb` apply).
+
+## Answering requests
+
+`plugin.ServeHTTP` turns the forwarded request into an ordinary `http.Handler` call. The path has the plugin's part of the API removed:
+
+```go
+func (b *board) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pluginv1.HttpResponsePart]) error {
+	return plugin.ServeHTTP(s, b.mux())
+}
+
+func (b *board) mux() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /boards/{board}/cards/{card}/move", b.move)
+	return mux
+}
+```
+
+- `plugin.Call(r.Context())` gives the person of the request (id, user name, display name; never the e-mail address) and the call token.
+- The request carries no cookies, no `Authorization` header and not the caller's address. The answer may set only a fixed list of headers.
+
+## Calling the host
+
+`plugin.Host` is the client of the host. With `plugin.ForCall(r.Context())` a call acts for the person of the request; without it, for the plugin's own account, which has no permissions yet.
+
+```go
+res, err := b.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckPermissionRequest{
+	Key: "core.category.edit", Object: &pluginv1.ObjectRef{Kind: "category", Id: board}})
+```
+
+- **Permissions:** `CheckPermission(s)` for keys of the core and of the plugin, globally or on a category or element of the request's site.
+- **Settings:** `GetSettings` gives the plugin's own settings, secrets included, and its limits. The host has checked them against the schema; `ValidateSettings` adds the plugin's own rules, and `SettingsChanged` reports a change on every node.
+- **License, status, translations:** `GetLicense`, `Status` and `Translate` are part of the contract, but the wiki answers them with *unimplemented* for now.
+- **Other servers:** `Host.HTTPClient(timeout)` goes through the host's proxy and reaches only the confirmed `net:` targets. A plugin cannot open TCP connections of its own.
+
+## Own database
+
+With `database: true` in the manifest, the plugin gets a PostgreSQL database of its own, with a role of its own and a schema that belongs to it; database, role and schema have the same name. [`sdk/examples/notes`](../../../sdk/examples/notes) shows it: it keeps notes in a table of its own.
+
+- **Migrations** need `database: true` in the manifest (a package with migrations but without it is refused: they would never run). They lie as `migrations/NNNN_name.sql` next to `plugin.yaml` (four digits from `0001`, lower case letters, digits and `_`). The host runs the new ones before every start, with the plugin's role, each in a transaction of its own, and records them in the table `ewiki_migrations` of the schema. Never change an applied migration; write a new one: a changed or missing applied migration switches the plugin off.
+- **Connecting:** `Host.DatabaseURL()` returns the connection for any PostgreSQL driver, such as pgx with `database/sql`. It leads to a socket of the host in the plugin's directory, with a password for this process only. The search path is the plugin's schema; tables need no schema name.
+
+```go
+db, err := sql.Open("pgx", host.DatabaseURL()) // import _ "github.com/jackc/pgx/v5/stdlib"
+```
+
+- **Limits** are set by the host; the plugin cannot lift them, not even with `SET`: connections at the same time (default 10; keep your own pool below), the time of a query (default 60 s) and of an open transaction without a query (default 60 s). Cancel requests of the driver do not reach the server; the host cancels on its own.
+- Protocol 3.0 only, without TLS (the socket is local). There is no replication.
+
+## Outbox: consequences in the wiki
+
+What a change of the plugin should bring about in the wiki, the plugin writes into its outbox, in the same transaction as the change. So both count or neither: if the transaction fails, there is no entry; if it succeeds, the wiki takes the entry over exactly once, also after a crash. The outbox is the schema `ewiki_outbox` of the plugin's database; the plugin writes only through its functions and can neither read nor change its tables.
+
+There are four kinds: entries in the audit log of the wiki (grant `audit.write`), notifications (grant `notify.send`), e-mails and list mail (grant `mail.send`). The grant is in the manifest (`grants`), confirmed by the administrator.
+
+```go
+tx, _ := db.BeginTx(ctx, nil)
+tx.ExecContext(ctx, `INSERT INTO notes (text) VALUES ($1)`, text)
+tx.ExecContext(ctx, `SELECT ewiki_outbox.audit($1, 'example.notes.note.add', 'note', $2, '{"author": "a"}')`, site, id)
+tx.Commit()
+```
+
+- **`ewiki_outbox.audit(site, action, entity_type, entity_id, detail [, idempotency_key [, ordering_key]])`:** `site` is the name of the site (from the call: `plugin.Call(ctx).GetSite()`). `action` begins with the plugin's id and a dot. `detail` is a JSON object; the function refuses fields whose name looks like a secret (`password`, `secret`, `token`, ending in `_key`) and the field `plugin`. The audit log shows the entry under the plugin's account `<plugin-id>@plugin`, never under a person, and `detail` gets the field `plugin`.
+- **`ewiki_outbox.notify(site, kind, people, groups, title, body [, link [, object_kind, object_id [, idempotency_key [, ordering_key]]]])`:** a notification in the bell and, depending on the person's settings, by e-mail. `kind` is in the manifest under `notification_kinds` (`<plugin-id>.<kind>`, with a label per language); people switch the e-mails of each kind on and off in their profile, `email_default` sets the default. `people` and `groups` are ids (`bigint[]`, at least one together, at most 1000 people and 100 groups); the wiki resolves groups when taking the entry over, only active accounts get something, at most as many as the expert setting `core.plugins.sdk_notify_recipients` allows (default 10,000; beyond it the entry fails). `title` and `body` are plain text per language (`{"de": …, "en": …}`; a title of 1 to 200 characters, a text of at most 2000); everyone gets their language, else English. `link` is a path in the wiki (`/c/5`, never another address). If the entry names an object (`element` or `category` with its id), only people who may see it get it; if the element was deleted, nobody. The sender is the plugin.
+- **`ewiki_outbox.mail(site, people, groups, subject, body [, idempotency_key [, ordering_key [, addresses [, html [, attachments]]]]])`:** an e-mail through the wiki's queue, with its sender and signature. Recipients are people and groups of the wiki (ids as with `notify`); every active person with an address gets a message of their own in their language. At most as many recipients as `core.plugins.sdk_mail_recipients` allows (default 10,000). `subject` (1 to 200 characters, one line) and `body` (1 to 20,000 characters) are plain text per language. Anything beyond that an administrator must allow for the plugin, each on its own (the plugin's settings in the administration), else the function refuses the entry: `addresses` (up to 100 addresses that belong to no person of the wiki; each gets a message of its own in the wiki's default language), `html` (per language; the wiki cleans it: formatting, lists, tables and links only, no images) and `attachments` (1 to 10 objects `{"name", "content_type", "data"}`, `data` in Base64, within the size of an entry). Named arguments help: `ewiki_outbox.mail(…, addresses => '{guest@example.org}')`.
+- **`ewiki_outbox.bulk_mail(site, recipients, subject, body [, html [, idempotency_key [, ordering_key]]])`:** list mail to the plugin's subscribers, one portion per entry. An administrator must allow it for the plugin (*List mail to subscribers*); HTML also needs *HTML in e-mails*. `recipients` is a JSON array of up to `core.plugins.sdk_bulk_portion` objects (default 200, at most 1000) `{"address", "subscription", "lang", "vars"}`: the address, the plugin's number of the subscription (a positive integer that stays with it), optionally a language and up to 10 values (`{"name": "Ana"}`, each at most 200 characters). Every text must contain `{{unsubscribe_url}}`; the wiki fills in, per recipient, `{{email}}`, `{{unsubscribe_url}}` and `{{var.name}}` (escaped in HTML). Each recipient gets a message of their own; with an `https` address of the wiki it also carries `List-Unsubscribe` and `List-Unsubscribe-Post` (one click, RFC 8058). The page behind the address belongs to the wiki: whoever leaves there, the wiki records it and never again sends list mail of the plugin to that subscription. The plugin learns it as the event `core.mail.unsubscribed` (object `mail.subscription` with the number; subscribe in the manifest under `events`, grant `mail.send`). Someone who subscribes again needs a new number. The example plugin `notes` shows it all (`circular`).
+- **Written twice:** a second entry with the same `idempotency_key` is skipped; the function then returns `false`.
+- **Order:** the wiki takes over entries with the same `ordering_key` one after the other. A failed entry does not hold back the later ones.
+- **Limits** (expert settings): size of an entry (default 64 KiB), waiting entries (10,000), new entries per minute (6,000). Beyond them the call fails, and so does the plugin's transaction.
+- **Failures:** the wiki tries an entry up to ten times, with a growing wait. Then it is failed and not lost: an administrator tries it again or discards it. An entry whose grant is no longer confirmed, or that breaks the rules, fails at once. The wiki checks every entry again itself when taking it over.
+- In the development mode, `grants` in `plugins.sdk_dev` confirms the grants: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read, content.write, users.read, emails.read]}]`.
+
+## People and groups
+
+With the confirmed grant `users.read` (and `groups.read` for groups) a plugin reads people through `Host.People` (capability `people@1`). Pass `plugin.ForCall(ctx)`: the host answers with exactly what the person of the request may see. Without it the plugin's own account finds nobody.
+
+```go
+p, err := b.host.People.Resolve(plugin.ForCall(r.Context()), &pluginv1.ResolveRequest{Identifier: "ana@example.com"})
+```
+
+- **`Resolve`:** by e-mail address (only with `emails.read` and only an address the person may see), handle (`name@provider`), a user name that only one account has, or reference (`ewiki:user:42`). Who the person may not open answers `NotFound`, like nobody.
+- **`GetPerson`, `Resolve`:** the card as on the person page (`profile_json`, without the photo), the e-mail address only with `emails.read`. Each card counts against `core.people.views_per_hour` of the person (`ResourceExhausted` when used up).
+- **`ListPeople`:** only the references (id, handle, name) of active people the person may find, with a search of at least two characters (`InvalidArgument` otherwise; people with `core.users.manage` need none). Pages of at most 100, continued with `next_cursor`. `include_disabled` is refused.
+- **`ListGroups`, `GetGroup`:** the groups the person may list; the member count only with `core.groups.manage`. **`ListMembers`** (also `ListPeople` with `group`) needs both grants and `core.groups.manage`.
+- **Not yet:** `GetPersonData` and `PutPersonData` (data of the plugin about people) answer *unimplemented*; `Person.groups`, `language`, `time_zone` and `last_seen_at` stay empty; `federated` finds only this wiki's people, because there are no partner wikis yet.
+
+## Content
+
+With the confirmed grant `content.read` a plugin reads pages and categories through `Host.Content`, and with `content.write` it creates, changes and trashes them (capability `content@1`). Pass `plugin.ForCall(ctx)`: the host answers with exactly what the person of the request may see, by the same rules as the API. Without it the plugin's own account finds nothing.
+
+```go
+e, err := b.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{
+	Ref: &pluginv1.ObjectRef{Kind: "element", Id: "17"}})
+```
+
+- **`GetElement`:** an element the person may view, as `GET /api/v1/elements/{id}` shows it: title, type, category, tags, revision, times, address and the HTML for this person. `body_json` only with `with_body` and the right to edit. `updated_by` only where the person may open that person. A view is logged when the administrator logs views.
+- **`ListElements`:** the elements of a category the person may view, in the order of the category, without hidden elements; with `recursive` also those of the subcategories, with `types` only those types (at most 20). Without the HTML and the body. Pages of at most 100, continued with `next_cursor`.
+- **`GetCategory`, `ListCategories`:** a category, or the categories below a parent (none: the top level), as the navigation shows them. Top-level categories are spaces (`space`, `key`). `ListCategories` gives no address (`path`).
+- **`CreateElement`** (grant `content.write`): as `POST /api/v1/elements`, with the right to create in the category, the checks of the element type and the wiki's limits. The title has exactly one language, which is the language of the page. With `idempotency_key` (up to 128 characters without spaces), a repetition within 24 hours returns the element created first instead of a second one. `draft` and `properties_json` are refused (*unimplemented*).
+- **`UpdateElement`** (grant `content.write`): a new revision as `PUT /api/v1/elements/{id}`, with the right to edit. `base_revision` is required: if someone saved meanwhile, the answer is `Aborted` ("conflict"), and nothing is overwritten. What the request leaves out keeps its value; tags change only with `set_tags`. The language is that of the title, otherwise the original language.
+- **`TrashElement`** (grant `content.write`): to the trash as `DELETE /api/v1/elements/{id}`; nothing is deleted for good.
+- **Audit log:** changes keep the person as the actor and name the plugin as the way (`via` `plugin:<id>`).
+- **Not found:** what the person may not view answers `NotFound`, like what does not exist.
+- **Not yet:** past revisions (`revision`), `updated_since` and `properties_json` (stays empty). `QueryElements`, `ListRevisions`, `Search`, comments, `ResolveSource` and the data of the plugin about elements answer *unimplemented*.
+
+## Events of the wiki
+
+A plugin subscribes to events of the core in its manifest (`events`), such as `core.element.*`. It gets them over a long-lived stream of the host and acknowledges each one. An event is written in the same transaction as the change and stays until the plugin acknowledges it: it is not lost, not even in a crash or a restart.
+
+- **Types:** `core.element.created`, `.updated`, `.deleted`, `.moved`, `.restored` and the same for categories (`core.category.created` …); for people `core.person.created`, `.disabled`, `.enabled`, `.deleted` (object kind `person`, the id of the account; with shared accounts once, from the main site; accounts of plugins never); also as `core.element.*`, `core.category.*` and `core.person.*`. Filters (`filter_json`) are not there yet; the host refuses a manifest with a filter or another type.
+- **Grant:** events about content need the confirmed grant `content.read`, events about people `users.read`.
+- **Content:** type, site, object (kind and id), acting person (id), time. No titles, no texts: what the plugin wants to know, it asks for with its own rights.
+- **Order:** events of the same object come only after the previous one was acknowledged.
+- **Receiving:** `host.Subscribe(ctx, credit, handler)` opens the stream and opens it again after a break. `credit` is how many events the host may send ahead (at most `core.plugins.event_credit`). A handler returning `nil` acknowledges the event. An error asks for a later delivery, after the wait of `plugin.RetryAfter` or after 30 seconds.
+- **Exactly once:** `plugin.ExactlyOnce(db, handler)` first writes the event's id into the table `ewiki_inbox`, in a transaction of the plugin's own database, then calls the handler. If an event comes again (its acknowledgement was lost), it is skipped and only acknowledged. The SDK makes the table itself.
+
+```go
+go host.Subscribe(ctx, 10, plugin.ExactlyOnce(db, func(ctx context.Context, tx *sql.Tx, ev *pluginv1.Event) error {
+	_, err := tx.ExecContext(ctx, `UPDATE page_changes SET changes = changes + 1 WHERE element_id = $1`, ev.GetObject().GetId())
+	return err
+}))
+```
+
+- **Deadline and failure:** an event the plugin does not acknowledge within `core.plugins.event_ack_seconds` (default 60) comes again. After `core.plugins.event_max_attempts` deliveries (default 10) it is failed. It is not lost: an administrator delivers it again or discards it.
+- **Too old:** events a plugin does not fetch within `core.plugins.event_retention_days` (default 14) are removed. `Subscribe` then returns `*plugin.ResyncError` with the types concerned. The plugin syncs again fully through the API, calls `host.ResyncDone()` and subscribes again. Until then every subscription ends with the same error, so a crash during the sync loses nothing.
+- [`sdk/examples/notes`](../../../sdk/examples/notes) counts this way how often each page changes (`GET changes/{element}`). With `PUT changes/paused` it pauses counting; the events then come again later or fail.
+
+## The sandbox
+
+The plugin may read and write only its own directory (its working directory, `HOME` and `TMPDIR`: `sdk-plugins/<plugin-id>` below `storage.path`). It may read and run programs in the system's program directories, read the certificates and time zone data in `/etc`, and use `/dev/null` and the random devices. A seccomp filter adds, on every kernel: only Unix sockets (no TCP, no UDP, no raw sockets, no netlink; a refused socket fails with EAFNOSUPPORT), signals only to the plugin itself, and no ptrace, `process_vm_readv`/`writev` or io_uring. On Linux 6.12 or newer, Landlock also locks TCP, signals and abstract Unix sockets outside the sandbox. The filter exists for amd64 and arm64; on other processor architectures no plugin starts. From Landlock ABI 9 the plugin can connect only to Unix sockets in its own directory. Limits it cannot raise: memory (data segment), the size of one file, open files (expert settings, by default 1 GiB, 1 GiB and 1024), and no core dumps. The host sets `GOMEMLIMIT` to 90 % of the memory limit, so the garbage collector of a Go plugin keeps it below the limit. Build the program static (`CGO_ENABLED=0`) to need nothing else.
+
+## Running it in a wiki
+
+Build the program and enter it with its manifest in `config.yaml` (absolute paths):
+
+```bash
+(cd sdk && CGO_ENABLED=0 go build -o /opt/ewiki-dev/board ./examples/board)
+cp sdk/examples/board/plugin.yaml /opt/ewiki-dev/plugin.yaml
+./bin/ewiki config set plugins.sdk_dev "[{program: /opt/ewiki-dev/board, manifest: /opt/ewiki-dev/plugin.yaml, net: [api.example.com]}]"
+```
+
+`sdk/examples/board` stands for your copy of the example. `tests/plugins/sdk-dev.sh DIR` does the same for the example plugin. Start the wiki afterwards; it starts the plugin and restarts it after a crash.
+
+- **Administration → Plugins** lists the plugin with its state, its sandbox and the reason when it does not run. A form calls any of its actions with the checks of the host, and its settings have a form of their own.
+- `ewiki plugin sdk list` shows the same on the command line. `ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]` calls an action through the API.
+- The development mode checks no signature: use it only for plugins you build or have reviewed.
+
+## Packaging
+
+A plugin is shipped as a package (`.ewp`): an uncompressed tar archive. `sdk/cmd/ewiki-plugin` makes it from a directory and checks it as the wiki will:
+
+```bash
+(cd sdk && go build -o /usr/local/bin/ewiki-plugin ./cmd/ewiki-plugin)
+ewiki-plugin pack ./board ./acme.board-1.0.0.ewp
+ewiki-plugin check ./acme.board-1.0.0.ewp
+```
+
+The directory may hold only these files; anything else is refused, not left out:
+
+| Path | What |
+| --- | --- |
+| `MANIFEST.sig` | the signature (written by `ewiki-plugin sign`, see below) |
+| `plugin.yaml` | the manifest |
+| `bin/linux-<arch>/<plugin-id>` | the program per processor architecture (`amd64`, `arm64`), e.g. `bin/linux-amd64/acme.board`; it must be named after the plugin |
+| `migrations/NNNN_name.sql` | the migrations of its own database |
+| `locales/<lang>.json` | translations |
+| `docs/<lang>/…` | documentation |
+| `LICENSES/…` | license texts |
+| `sbom.cdx.json` | the bill of materials (CycloneDX, JSON); needed for installing: every component with a licence of the permitted list (MIT, BSD, 0BSD, Apache-2.0, ISC, Zlib, Unlicense, CC0, Unicode-3.0, OFL-1.1). For a Go plugin, for example: `cyclonedx-gomod app -json -licenses -output sbom.cdx.json`. It must list every Go module compiled into the program (by name or `pkg:golang/` purl); the wiki reads them from the program |
+
+`MANIFEST.sha256` comes first in the archive and holds the SHA-256 of every other file; then comes `MANIFEST.sig` in a signed package, then `plugin.yaml`. Packing is reproducible: the same directory always gives the same bytes (sorted, fixed times, owner and modes). The reader refuses links, devices, absolute paths, `..`, duplicate paths, files missing from or added to `MANIFEST.sha256` and any sum that does not match. Limits (expert settings of the wiki): the whole package (`core.plugins.sdk_package_mb`, 256 MB), one file (`core.plugins.sdk_package_file_mb`, 128 MB) and the number of files (`core.plugins.sdk_package_files`, 1000). An administrator hands a package in and installs it with consent (see the admin documentation); `sdk/examples/package` is a small plugin made for that. **Administration → Plugins → Check the package of an SDK plugin**, `ewiki plugin sdk inspect FILE.ewp` and `POST /api/v1/admin/plugins/sdk/package/inspect` show what the wiki reads from a package, without installing it.
+
+### Signing
+
+```bash
+ewiki-plugin keygen ./acme                    # acme.key (secret, mode 0600) and acme.pub
+ewiki-plugin sign ./acme.board-1.0.0.ewp ./acme.key
+ewiki-plugin check ./acme.board-1.0.0.ewp     # names the signing key
+```
+
+The signature is hybrid: Ed25519 together with ML-DSA-65; both parts must verify. It covers `MANIFEST.sha256` (and so every file) together with the plugin's id and version, so it never counts for another plugin or version. `sign` writes it as `MANIFEST.sig`, the second entry of the archive, and replaces a former one; the files stay the same. Keep the `.key` file secret: whoever has it signs in your name.
+
+The wiki decides the **level** by the key:
+
+| Level | Signed with |
+| --- | --- |
+| Official | a key of the project, built into the wiki |
+| Verified | a partner's key that the project confirmed (an endorsement for the partner's namespaces until a date, carried in `MANIFEST.sig`) |
+| Organization | a key the administrators of the wiki trust (*Keys for plugin packages*, see the admin documentation) |
+| Unsigned | no signature: runs only in the development mode |
+
+A signature that does not verify, an endorsement that has ended or does not cover the plugin, or a key the wiki does not trust: the wiki refuses the package. It never takes it for unsigned. A partner receives the endorsement from the project as a file and signs with it: `ewiki-plugin sign FILE.ewp partner.key endorsement.json`. The project makes it with `ewiki-plugin endorse PROJECT.key PARTNER.pub "Partner name" YYYY-MM-DD NAMESPACE…`; a partner can only sign plugins in its namespaces, never one in `core`.
+
+**Revocation list:** the project can withdraw trust from versions of a plugin, whole plugins and keys: `ewiki-plugin revoke PROJECT.key SERIAL ENTRIES.json` writes a list signed with the project's key, numbered so that an older list never replaces a newer one. The SDK refuses a package on the list, signed or not (`pkg.ParseRevocations`, `Trust.Revoked`). The wiki takes in the list together with the key of the project and the installation of packages (plan P5c).
+
+## Testing
+
+- Unit tests of the plugin: load the manifest with `manifest.Load` and test the handler with `net/http/httptest`; `plugin.WithCall` gives a request the person who asks (as `main_test.go` of a new plugin shows).
+- In the repository, the wiki's tests start `sdk/examples/hello` as a real process: `internal/sdkhost` (handshake, sandbox, proxy), `internal/sdkplugins` (development mode) and `TestSDKPluginCalls` in `internal/server` (the whole way through the API). The browser test calls its actions from the administration.
+- `TestSDKPluginDatabase` in `internal/server` starts `sdk/examples/notes` with its database; `internal/plugindb` checks the role, the proxy, the limits and the migrations against a real PostgreSQL.

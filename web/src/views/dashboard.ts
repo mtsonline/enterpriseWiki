@@ -161,11 +161,13 @@ export interface AdminStatus {
   license_level: string; database_level: string;
   /** blocks at positions their template does not have (not shown) */
   placements_missing?: number;
+  /** sign-in methods that send passwords unencrypted (LDAP without TLS) */
+  auth_plaintext?: string[];
 }
 
 /** Status rows of the state of the wiki (ids: version, updates, mail, queue,
- * logins, forward, plugins, placements, license, database). */
-type StatusRow = 'version' | 'updates' | 'mail' | 'queue' | 'logins' | 'forward' | 'plugins' | 'placements' | 'license' | 'database';
+ * logins, transport, forward, plugins, placements, license, database). */
+type StatusRow = 'version' | 'updates' | 'mail' | 'queue' | 'logins' | 'transport' | 'forward' | 'plugins' | 'placements' | 'license' | 'database';
 
 /** statusList shows the state of the wiki as a description list (the tile of
  * the dashboard and the overview of the administration). Problems are marked
@@ -184,6 +186,8 @@ export function statusList(st: AdminStatus, only?: StatusRow[]): HTMLElement {
     ['mail', t('dashboard.st_mail'), t('dashboard.st_mail_n', { failed: st.mail_failed, queued: st.mail_queued }), st.mail_failed > 0 ? 'warn' : 'ok', '/app/admin/mail'],
     ['queue', t('dashboard.st_queue'), t('dashboard.st_queue_n', { n: st.queue_pending }), stale ? 'warn' : 'ok'],
     ['logins', t('dashboard.st_logins'), t('dashboard.st_logins_n', { n: st.login_failed_24h }), 'ok', '/app/admin/audit'],
+    ['transport', t('dashboard.st_transport'), st.auth_plaintext?.length ? t('dashboard.st_transport_plain', { list: st.auth_plaintext.join(', ') }) : t('dashboard.st_fine'),
+      st.auth_plaintext?.length ? 'warn' : 'ok', '/app/admin/ldap'],
     ['forward', t('dashboard.st_forward'), st.audit_forward_errors ? t('dashboard.st_forward_errors') : t('dashboard.st_fine'), st.audit_forward_errors ? 'error' : 'ok', '/app/admin/audit'],
     ['plugins', t('dashboard.st_plugins'), [
       st.plugins_inactive.length ? t('dashboard.st_plugins_inactive', { list: st.plugins_inactive.join(', ') }) : '',

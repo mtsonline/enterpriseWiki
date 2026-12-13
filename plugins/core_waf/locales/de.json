@@ -9,6 +9,10 @@
  "waf.paranoia_help": "Stufe 2 findet mehr, sperrt aber auch öfter harmlose Anfragen.",
  "waf.paranoia.1": "Stufe 1 (Vorgabe)",
  "waf.paranoia.2": "Stufe 2",
+ "waf.on_error": "Wenn eine Anfrage nicht geprüft werden kann",
+ "waf.on_error_help": "Ablehnen ist sicherer: Nichts geht ungeprüft durch. Können die Regeln nicht geladen werden, lehnt das Wiki dann jede Anfrage ab. Schalten Sie das Plugin dann mit der Kommandozeile ab (ewiki plugin disable core.waf).",
+ "waf.on_error.block": "Ablehnen (Vorgabe)",
+ "waf.on_error.pass": "Durchlassen und protokollieren",
  "waf.status.detect": "Aktiv, nur protokollieren: {rules}, Stufe {level}.",
  "waf.status.block": "Aktiv, sperrt: {rules}, Stufe {level}.",
  "waf.status.error": "Die Regeln konnten nicht geladen werden: {error}. Das Wiki läuft ohne Firewall weiter.",
@@ -16,6 +20,6 @@
  "perm.core.waf.manage": "Web Application Firewall verwalten",
  "perm.core.waf.manage_help": "Betrieb und Strenge der Web Application Firewall ändern.",
  "limit.core.waf.body_kb": "Von der Firewall geprüfter Inhalt einer Anfrage",
- "limit.core.waf.body_kb.help": "So viel vom Inhalt einer Anfrage prüft die Firewall höchstens; der Rest geht ungeprüft weiter (das Wiki prüft jede Eingabe selbst). Hochgeladene Dateien prüft die Firewall nicht.",
+ "limit.core.waf.body_kb.help": "So viel vom Inhalt einer Anfrage prüft die Firewall höchstens; der Rest geht ungeprüft weiter (das Wiki prüft jede Eingabe selbst). Bei Formularen mit Dateien prüft sie die Felder, nicht die Dateien.",
  "plugin.name.core.waf": "Web Application Firewall"
 }

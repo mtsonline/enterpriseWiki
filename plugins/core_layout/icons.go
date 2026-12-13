@@ -13,6 +13,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -24,6 +25,9 @@ var (
 	iconNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	iconStyles = []string{"outline", "filled"}
 	iconSizes  = []string{"m", "s", "l", "xl"}
+	// iconColors are the text colors of the palette of the site (contrast
+	// checked in light and dark); "" keeps the color of the text around.
+	iconColors = []string{"red", "orange", "green", "blue", "purple", "grey"}
 )
 
 // checkIcon checks the name of an icon: its form always, and that it exists
@@ -38,10 +42,22 @@ func checkIcon(name, style string) error {
 	return nil
 }
 
+// iconLook is the class of the color of an icon (only a color of the list;
+// anything else is left out). All icons have the same width already (a
+// square of their size), so icons one below the other line up.
+func iconLook(params map[string]string) string {
+	if c := params["color"]; slices.Contains(iconColors, c) {
+		return " ewl-color--" + c
+	}
+	return ""
+}
+
 // iconHTML is one icon: an image named by its label or, without one, by the
 // name of the icon in words in the language of the page ("Pfeil links");
-// decoration (hidden from screen readers) only when asked.
-func iconHTML(lang, name, style, size, label string, decorative bool) string {
+// decoration (hidden from screen readers) only when asked. look adds the
+// classes of iconLook. The color never carries meaning alone: the label
+// (or the name) is read and shown on its own.
+func iconHTML(lang, name, style, size, label string, decorative bool, look string) string {
 	a11y := ` aria-hidden="true"`
 	if !decorative {
 		l := strings.TrimSpace(label)
@@ -50,7 +66,7 @@ func iconHTML(lang, name, style, size, label string, decorative bool) string {
 		}
 		a11y = ` role="img" aria-label="` + esc(l) + `"`
 	}
-	return `<span class="ew-icon ew-icon--` + size + `" data-icon="` + esc(name) + `" data-icon-style="` + style + `"` + a11y + `></span>`
+	return `<span class="ew-icon ew-icon--` + size + look + `" data-icon="` + esc(name) + `" data-icon-style="` + style + `"` + a11y + `></span>`
 }
 
 func iconParams() []content.MacroParam {
@@ -58,6 +74,7 @@ func iconParams() []content.MacroParam {
 		{Name: "name", Labels: lm("Icon", "Symbol"), Type: "custom:icon", Required: true},
 		{Name: "look", Labels: lm("Style", "Stil"), Type: "select", Options: iconStyles, Default: "outline"},
 		{Name: "size", Labels: lm("Size", "Größe"), Type: "select", Options: iconSizes, Default: "m"},
+		{Name: "color", Labels: lm("Color (empty: like the text)", "Farbe (leer: wie der Text)"), Type: "select", Options: append([]string{""}, iconColors...)},
 	}
 }
 
@@ -93,7 +110,7 @@ func (icon) Render(_ context.Context, mc content.MacroContext) (string, error) {
 	if strings.TrimSpace(label) == "" {
 		label = mc.Params["text"] // :icon[Home]{name=home}: the text in brackets names it
 	}
-	return iconHTML(mc.Lang, name, style, oneOf(mc.Params["size"], iconSizes), label, mc.Params["decorative"] == "true"), nil
+	return iconHTML(mc.Lang, name, style, oneOf(mc.Params["size"], iconSizes), label, mc.Params["decorative"] == "true", iconLook(mc.Params)), nil
 }
 
 // ---------------------------------------------------------------- icon box
@@ -126,7 +143,7 @@ func (iconbox) Render(_ context.Context, mc content.MacroContext) (string, error
 	}
 	pos := oneOf(mc.Params["position"], []string{"top", "left"})
 	var b strings.Builder
-	fmt.Fprintf(&b, `<div class="ewl-iconbox ewl-iconbox--%s ewl-align--%s">%s<div class="ewl-iconbox-text">`, pos, oneOf(mc.Params["align"], aligns3), iconHTML(mc.Lang, name, style, oneOf(mc.Params["size"], iconSizes), mc.Params["label"], mc.Params["decorative"] == "true"))
+	fmt.Fprintf(&b, `<div class="ewl-iconbox ewl-iconbox--%s ewl-align--%s">%s<div class="ewl-iconbox-text">`, pos, oneOf(mc.Params["align"], aligns3), iconHTML(mc.Lang, name, style, oneOf(mc.Params["size"], iconSizes), mc.Params["label"], mc.Params["decorative"] == "true", iconLook(mc.Params)))
 	// the whole box as one link: the title is the link, its area covers the box
 	// (one link, one name, one focus – not the text inside as a link)
 	if link := strings.TrimSpace(mc.Params["link"]); link != "" {
@@ -166,5 +183,5 @@ func (iconlist) Render(_ context.Context, mc content.MacroContext) (string, erro
 		return "", err
 	}
 	// the icon is the bullet of the list: decoration, the list stays a list
-	return `<div class="ewl-iconlist ewl-iconlist--` + oneOf(mc.Params["size"], iconSizes) + `" data-icon="` + esc(name) + `" data-icon-style="` + style + `">` + mc.Body + `</div>`, nil
+	return `<div class="ewl-iconlist ewl-iconlist--` + oneOf(mc.Params["size"], iconSizes) + iconLook(mc.Params) + `" data-icon="` + esc(name) + `" data-icon-style="` + style + `">` + mc.Body + `</div>`, nil
 }

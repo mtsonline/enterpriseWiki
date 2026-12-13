@@ -1,0 +1,659 @@
+//go:build linux
+
+package sdkhost
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+
+	"github.com/mtsonline/enterprisewiki/internal/safe"
+	"github.com/mtsonline/enterprisewiki/sdk/plugin"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+// errRefused marks a start that must not be repeated (the plugin is not
+// the one installed, or it broke the handshake): restarting cannot help.
+var errRefused = errors.New("refused")
+
+// Plugin is a running (or supervised) plugin.
+type Plugin struct {
+	spec Spec
+	log  *slog.Logger
+
+	mu      sync.Mutex
+	status  Status
+	client  pluginv1.PluginClient
+	macros  pluginv1.MacrosClient // the plugin's Macros service (serves: Macros)
+	crashes []time.Time
+	tokens  map[string]caller // call tokens of running requests (http.go)
+
+	stop     chan struct{}
+	stopOnce sync.Once
+	done     chan struct{}
+}
+
+// Start begins to supervise the plugin: it is started now and again after
+// every crash, until Stop or until it is switched off.
+func Start(spec Spec, log *slog.Logger) (*Plugin, error) {
+	if spec.ID == "" || !filepath.IsAbs(spec.Binary) || !filepath.IsAbs(spec.Dir) || len(spec.ManifestSHA256) != 32 {
+		return nil, errors.New("sdkhost: incomplete specification of the plugin")
+	}
+	if spec.Limits == (Limits{}) {
+		spec.Limits = DefaultLimits()
+	}
+	if spec.Spawner == nil {
+		spec.Spawner = LocalSpawner{}
+	}
+	sandbox, err := spec.Spawner.Sandbox(spec.Sandbox)
+	if err != nil {
+		return nil, fmt.Errorf("sdkhost: %w", err)
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	p := &Plugin{spec: spec, log: log.With("plugin", spec.ID), stop: make(chan struct{}), done: make(chan struct{}),
+		status: Status{State: StateStarting, Since: time.Now(), Sandbox: sandbox}}
+	safe.Go(log, "plugin supervision", p.supervise)
+	return p, nil
+}
+
+// Status returns the state of the plugin.
+func (p *Plugin) Status() Status {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	st := p.status
+	st.LastLines = slices.Clone(st.LastLines)
+	return st
+}
+
+// Client returns the client of the plugin's service while it runs (nil
+// otherwise). Calls get the limits of the plugin.
+func (p *Plugin) Client() pluginv1.PluginClient {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.client
+}
+
+// RenderMacro asks the plugin to render one of its macros (manifest:
+// serves Macros). The caller sets the deadline and cleans the answer: it
+// comes from a confined, untrusted process.
+func (p *Plugin) RenderMacro(ctx context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error) {
+	p.mu.Lock()
+	m := p.macros
+	p.mu.Unlock()
+	if m == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return m.RenderMacro(ctx, req)
+}
+
+// Stop ends the plugin (Stop with a deadline, then the end of the process)
+// and the supervision.
+func (p *Plugin) Stop() {
+	p.stopOnce.Do(func() { close(p.stop) })
+	<-p.done
+}
+
+func (p *Plugin) set(f func(*Status)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	f(&p.status)
+}
+
+func (p *Plugin) stopping() bool {
+	select {
+	case <-p.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// supervise runs the plugin again and again with growing waits.
+func (p *Plugin) supervise() {
+	defer close(p.done)
+	backoff := p.spec.Limits.BackoffMin
+	for {
+		started := time.Now()
+		// a panic in a run counts as a crash of the plugin
+		err := safe.Do(p.log, "plugin run "+p.spec.ID, p.runOnce)
+		if p.stopping() {
+			p.set(func(s *Status) { s.State, s.Since, s.PID = StateStopped, time.Now(), 0 })
+			return
+		}
+		reason := "the process ended"
+		if err != nil {
+			reason = err.Error()
+		}
+		if errors.Is(err, errRefused) {
+			p.log.Error("plugin refused", "reason", reason)
+			p.set(func(s *Status) { s.State, s.Reason, s.Since, s.PID = StateDisabled, reason, time.Now(), 0 })
+			return
+		}
+		now := time.Now()
+		p.mu.Lock()
+		p.crashes = append(p.crashes, now)
+		recent := p.crashes[:0]
+		for _, c := range p.crashes {
+			if now.Sub(c) <= p.spec.Limits.CrashWindow {
+				recent = append(recent, c)
+			}
+		}
+		p.crashes = recent
+		p.status.Crashes++
+		tooMany := len(recent) >= p.spec.Limits.MaxCrashes
+		p.mu.Unlock()
+		if tooMany {
+			reason = fmt.Sprintf("switched off after %d crashes within %s; last: %s", len(recent), p.spec.Limits.CrashWindow, reason)
+			p.log.Error("plugin switched off", "reason", reason)
+			p.set(func(s *Status) { s.State, s.Reason, s.Since, s.PID = StateDisabled, reason, time.Now(), 0 })
+			return
+		}
+		// a run that lasted long starts the waits again
+		if time.Since(started) > p.spec.Limits.BackoffMax {
+			backoff = p.spec.Limits.BackoffMin
+		}
+		p.log.Warn("plugin crashed, restart", "reason", reason, "wait", backoff)
+		p.set(func(s *Status) { s.State, s.Reason, s.Since, s.PID = StateRestarting, reason, time.Now(), 0 })
+		select {
+		case <-p.stop:
+			p.set(func(s *Status) { s.State, s.Since = StateStopped, time.Now() })
+			return
+		case <-time.After(backoff):
+		}
+		backoff = min(2*backoff, p.spec.Limits.BackoffMax)
+	}
+}
+
+// helloResult is what the handshake gives the run.
+type helloResult struct {
+	session string
+	sdk     string
+}
+
+// runOnce starts the process, does the handshake, starts the plugin and
+// watches it until it ends or must be stopped.
+func (p *Plugin) runOnce() error {
+	lim := p.spec.Limits
+	dirMode, sockMode := os.FileMode(0o700), os.FileMode(0o600)
+	if p.spec.Group {
+		// setgid: what is made inside keeps the group of the wiki and the runner
+		dirMode, sockMode = 0o770|os.ModeSetgid, 0o660
+	}
+	if err := checkSocketRoom(p.spec.Dir); err != nil {
+		return fmt.Errorf("%w: %v", errRefused, err)
+	}
+	if err := os.MkdirAll(p.spec.Dir, 0o700); err != nil {
+		return fmt.Errorf("%w: directory: %v", errRefused, err)
+	}
+	if err := os.Chmod(p.spec.Dir, dirMode); err != nil { // #nosec G302 -- a directory, only for the plugin (and the runner's group)
+		return fmt.Errorf("%w: directory: %v", errRefused, err)
+	}
+	// the sockets of this run lie in a directory of their own: another
+	// process of the wiki (a second node on shared storage, a command of
+	// the CLI) may run the same plugin with the same data at the same time
+	runDir, err := os.MkdirTemp(p.spec.Dir, "run-")
+	if err != nil {
+		return fmt.Errorf("%w: directory: %v", errRefused, err)
+	}
+	defer os.RemoveAll(runDir)
+	// The run's directory stays private to the wiki's user (0700 from
+	// MkdirTemp) until every socket of the wiki in it has its mode; only
+	// then is it opened for the plugin (below, before the process starts).
+	// So no socket is ever reachable with the mode it got at bind time, and
+	// the process-wide umask is never touched: changing it would also
+	// change the mode of files other goroutines create at that moment.
+	hostSock, plugSock := filepath.Join(runDir, "host.sock"), filepath.Join(runDir, "plugin.sock")
+	netSock := filepath.Join(runDir, "net.sock")
+	secretRaw := make([]byte, 32)
+	if _, err := rand.Read(secretRaw); err != nil {
+		return err
+	}
+	secret := hex.EncodeToString(secretRaw)
+	// the proxy of this run, with a token of its own
+	if _, err := rand.Read(secretRaw); err != nil {
+		return err
+	}
+	netToken := hex.EncodeToString(secretRaw)
+	proxy, err := startNetProxy(netSock, sockMode, p.spec.ID, netToken, p.spec.Net, p.log)
+	if err != nil {
+		return fmt.Errorf("%w: proxy socket: %v", errRefused, err)
+	}
+	defer proxy.close()
+
+	// the host's socket, before the process can call it
+	raw, err := net.Listen("unix", hostSock)
+	if err != nil {
+		return fmt.Errorf("%w: host socket: %v", errRefused, err)
+	}
+	if err := os.Chmod(hostSock, sockMode); err != nil {
+		_ = raw.Close()
+		return fmt.Errorf("%w: host socket: %v", errRefused, err)
+	}
+	lis := &peerListener{Listener: raw}
+	defer lis.Close()
+	sess := &sessionBox{}
+
+	// the plugin's own database: ready before the process starts, served
+	// on a socket of the run that only the process may use
+	var dbLis *peerListener
+	var dbURL string
+	if p.spec.Database != nil {
+		if err := p.prepareDatabase(); err != nil {
+			return err
+		}
+		if dbLis, dbURL, err = p.databaseSocket(runDir, sockMode); err != nil {
+			return err
+		}
+		defer dbLis.Close()
+	}
+
+	// every socket has its mode: open the run's directory for the plugin
+	if err := os.Chmod(runDir, dirMode); err != nil { // #nosec G302 -- the run's sockets, for the plugin (and the runner's group)
+		return fmt.Errorf("%w: directory: %v", errRefused, err)
+	}
+
+	// the process, in its sandbox
+	proc, err := p.spec.Spawner.Spawn(SpawnSpec{ID: p.spec.ID, Binary: p.spec.Binary, Dir: p.spec.Dir, Sandbox: p.spec.Sandbox, Limits: lim})
+	switch {
+	case errors.Is(err, ErrSpawnRefused):
+		return fmt.Errorf("%w: %v", errRefused, err)
+	case err != nil:
+		return err // out of reach for a moment: try again
+	}
+	peer := proc.Peer()
+	lis.peer.Store(&peer)
+	if dbLis != nil {
+		dbLis.peer.Store(&peer)
+	}
+	pid := peer.PID
+	stdin, exited, kill := proc.Stdin(), proc.Exited(), proc.Kill
+	p.set(func(s *Status) { s.State, s.Since, s.PID, s.Message = StateStarting, time.Now(), pid, "" })
+	defer func() { p.set(func(s *Status) { s.LastLines = proc.LastLines() }) }()
+
+	hello := make(chan helloResult, 1)
+	refuse := make(chan error, 1)
+	srv := grpc.NewServer(grpc.MaxRecvMsgSize(lim.MaxMessage), grpc.MaxSendMsgSize(lim.MaxMessage),
+		grpc.ChainUnaryInterceptor(recoverUnary(p.log), p.hostAuth(sess)), grpc.ChainStreamInterceptor(recoverStream(p.log), hostStreamAuth(sess)))
+	pluginv1.RegisterHostServer(srv, &hostService{p: p, secret: secret, hello: hello, refuse: refuse, session: sess,
+		netSocket: netSock, netToken: netToken, databaseURL: dbURL})
+	pluginv1.RegisterEventsServer(srv, &eventService{pluginID: p.spec.ID, store: p.spec.Events})
+	pluginv1.RegisterPeopleServer(srv, &peopleService{p: p})
+	pluginv1.RegisterContentServer(srv, &contentService{p: p})
+	// gRPC runs each call in a goroutine of its own and does not recover
+	// panics: recoverUnary and recoverStream do
+	safe.Go(p.log, "plugin calls", func() { _ = srv.Serve(lis) })
+	defer srv.Stop()
+
+	start, _ := json.Marshal(plugin.StartMessage{Version: 1, StartSecret: secret, HostSocket: hostSock, PluginSocket: plugSock,
+		SocketGroup: p.spec.Group})
+	if _, err := stdin.Write(append(start, '\n')); err != nil {
+		kill()
+		return fmt.Errorf("start message: %w", err)
+	}
+	defer stdin.Close()
+
+	// the handshake
+	var h helloResult
+	timer := time.NewTimer(lim.StartTimeout)
+	defer timer.Stop()
+	select {
+	case h = <-hello:
+	case err := <-refuse:
+		kill()
+		return err
+	case err := <-exited:
+		return fmt.Errorf("the process ended before the handshake: %v", err)
+	case <-timer.C:
+		kill()
+		return errors.New("no handshake in time")
+	case <-p.stop:
+		kill()
+		return nil
+	}
+
+	// the plugin's socket: only the process we started may be at the other end
+	conn, err := p.dial(plugSock, peer, h.session)
+	if err != nil {
+		kill()
+		return err
+	}
+	defer conn.Close()
+	client := pluginv1.NewPluginClient(conn)
+	ctx, cancel := context.WithTimeout(context.Background(), lim.StartTimeout)
+	_, err = client.Start(ctx, &pluginv1.StartRequest{SettingsJson: "{}", HostVersion: p.spec.HostVersion})
+	cancel()
+	if err != nil {
+		kill()
+		return fmt.Errorf("Start: %w", err)
+	}
+	p.mu.Lock()
+	p.client = client
+	p.macros = pluginv1.NewMacrosClient(conn)
+	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		p.client, p.macros = nil, nil
+		p.mu.Unlock()
+	}()
+	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)
+
+	// signs of life until the end
+	ticker := time.NewTicker(lim.PingInterval)
+	defer ticker.Stop()
+	missed := 0
+	for {
+		select {
+		case err := <-exited:
+			return fmt.Errorf("the process ended: %v", err)
+		case <-p.stop:
+			ctx, cancel := context.WithTimeout(context.Background(), lim.StopGrace)
+			_, _ = client.Stop(ctx, &pluginv1.StopRequest{})
+			cancel()
+			_ = stdin.Close() // the plugin ends when its standard input closes
+			select {
+			case <-exited:
+			case <-time.After(lim.StopGrace):
+				kill()
+			}
+			return nil
+		case <-ticker.C:
+			ctx, cancel := context.WithTimeout(context.Background(), lim.PingTimeout)
+			res, err := client.Ping(ctx, &pluginv1.PingRequest{})
+			cancel()
+			if err != nil {
+				missed++
+				if missed >= lim.PingFailures {
+					kill()
+					return fmt.Errorf("no sign of life %d times in a row: %v", missed, err)
+				}
+				continue
+			}
+			missed = 0
+			p.set(func(s *Status) {
+				s.Message = res.GetMessage()
+				if res.GetState() == pluginv1.PingResponse_STATE_DEGRADED {
+					s.State = StateDegraded
+				} else {
+					s.State = StateRunning
+				}
+			})
+		}
+	}
+}
+
+// dial connects to the plugin's socket and checks that the process at the
+// other end is the plugin's process (peer); every call carries the session and the limits.
+func (p *Plugin) dial(sock string, peer Peer, session string) (*grpc.ClientConn, error) {
+	lim := p.spec.Limits
+	sem := make(chan struct{}, lim.MaxConcurrent)
+	limit := func(ctx context.Context) (context.Context, context.CancelFunc, error) {
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			return nil, nil, status.Error(codes.ResourceExhausted, "too many calls to the plugin at the same time")
+		}
+		ctx = metadata.AppendToOutgoingContext(ctx, plugin.SessionHeader, session)
+		if _, ok := ctx.Deadline(); !ok {
+			c, cancel := context.WithTimeout(ctx, lim.CallTimeout)
+			return c, cancel, nil
+		}
+		return ctx, func() {}, nil
+	}
+	return grpc.NewClient("passthrough:///plugin",
+		grpc.WithTransportCredentials(insecure.NewCredentials()), // a Unix socket of the plugin's directory, peer checked below
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			var d net.Dialer
+			c, err := d.DialContext(ctx, "unix", sock)
+			if err != nil {
+				return nil, err
+			}
+			if err := checkPeer(c, peer); err != nil {
+				_ = c.Close()
+				return nil, fmt.Errorf("the plugin's socket: %w", err)
+			}
+			return c, nil
+		}),
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(lim.MaxMessage), grpc.MaxCallSendMsgSize(lim.MaxMessage)),
+		grpc.WithUnaryInterceptor(func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+			ctx, cancel, err := limit(ctx)
+			if err != nil {
+				return err
+			}
+			defer func() { cancel(); <-sem }()
+			return invoker(ctx, method, req, reply, cc, opts...)
+		}),
+		grpc.WithStreamInterceptor(func(ctx context.Context, desc *grpc.StreamDesc, cc *grpc.ClientConn, method string, streamer grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+			ctx, cancel, err := limit(ctx)
+			if err != nil {
+				return nil, err
+			}
+			s, err := streamer(ctx, desc, cc, method, opts...)
+			if err != nil {
+				cancel()
+				<-sem
+				return nil, err
+			}
+			safe.Go(nil, "plugin stream: end", func() { <-s.Context().Done(); cancel(); <-sem })
+			return s, nil
+		}))
+}
+
+// recoverUnary turns a panic in a call of the plugin into an error of that
+// call: gRPC does not recover the panics of its handlers, and the plugin
+// must not be able to end the wiki with a call. The plugin learns nothing
+// of the panic.
+func recoverUnary(log *slog.Logger) grpc.UnaryServerInterceptor {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (resp any, err error) {
+		if perr := safe.Do(log, "plugin call "+info.FullMethod, func() error { resp, err = h(ctx, req); return nil }); perr != nil {
+			return nil, status.Error(codes.Internal, "internal error")
+		}
+		return resp, err
+	}
+}
+
+// recoverStream is recoverUnary for streams.
+func recoverStream(log *slog.Logger) grpc.StreamServerInterceptor {
+	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, h grpc.StreamHandler) (err error) {
+		if perr := safe.Do(log, "plugin stream "+info.FullMethod, func() error { err = h(srv, ss); return nil }); perr != nil {
+			return status.Error(codes.Internal, "internal error")
+		}
+		return err
+	}
+}
+
+// hostAuth: every call but Hello carries the session of the handshake.
+func (p *Plugin) hostAuth(session *sessionBox) grpc.UnaryServerInterceptor {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
+		if info.FullMethod == pluginv1.Host_Hello_FullMethodName {
+			return h(ctx, req)
+		}
+		want := session.get()
+		md, _ := metadata.FromIncomingContext(ctx)
+		got := md.Get(plugin.SessionHeader)
+		if want == "" || len(got) != 1 || subtle.ConstantTimeCompare([]byte(got[0]), []byte(want)) != 1 {
+			return nil, status.Error(codes.Unauthenticated, "no valid session")
+		}
+		return h(ctx, req)
+	}
+}
+
+// hostStreamAuth: every stream carries the session of the handshake (the
+// Host service has none yet; the areas that follow have).
+func hostStreamAuth(session *sessionBox) grpc.StreamServerInterceptor {
+	return func(srv any, ss grpc.ServerStream, _ *grpc.StreamServerInfo, h grpc.StreamHandler) error {
+		want := session.get()
+		md, _ := metadata.FromIncomingContext(ss.Context())
+		got := md.Get(plugin.SessionHeader)
+		if want == "" || len(got) != 1 || subtle.ConstantTimeCompare([]byte(got[0]), []byte(want)) != 1 {
+			return status.Error(codes.Unauthenticated, "no valid session")
+		}
+		return h(srv, ss)
+	}
+}
+
+// hostService is the Host service of one run of the plugin.
+type hostService struct {
+	pluginv1.UnimplementedHostServer
+	p       *Plugin
+	secret  string
+	session *sessionBox
+	hello   chan<- helloResult
+	refuse  chan<- error
+	// the proxy of the run, told to the plugin in the handshake
+	netSocket, netToken string
+	// the plugin's own database (empty: none)
+	databaseURL string
+	once        sync.Mutex
+	used        bool
+}
+
+// Hello checks the handshake: once, with the start secret, for exactly
+// the plugin that is installed.
+func (s *hostService) Hello(_ context.Context, req *pluginv1.HelloRequest) (*pluginv1.HelloResponse, error) {
+	s.once.Lock()
+	defer s.once.Unlock()
+	if s.used {
+		return nil, status.Error(codes.FailedPrecondition, "the handshake was done")
+	}
+	s.used = true
+	fail := func(reason string) (*pluginv1.HelloResponse, error) {
+		s.refuse <- fmt.Errorf("%w: %s", errRefused, reason)
+		return nil, status.Error(codes.PermissionDenied, reason)
+	}
+	spec := s.p.spec
+	switch {
+	case subtle.ConstantTimeCompare([]byte(req.GetStartSecret()), []byte(s.secret)) != 1:
+		return fail("wrong start secret")
+	case !slices.Contains(req.GetProtocols(), plugin.Protocol):
+		return fail(fmt.Sprintf("the plugin speaks %v, the host %s", req.GetProtocols(), plugin.Protocol))
+	case req.GetTransport() != plugin.Transport:
+		return fail(fmt.Sprintf("transport %q, the host speaks %s", req.GetTransport(), plugin.Transport))
+	case req.GetPluginId() != spec.ID:
+		return fail(fmt.Sprintf("the program is the plugin %q, not %q", req.GetPluginId(), spec.ID))
+	case req.GetPluginVersion() != spec.Version:
+		return fail(fmt.Sprintf("the program is version %q, installed is %q", req.GetPluginVersion(), spec.Version))
+	case !bytes.Equal(req.GetManifestSha256(), spec.ManifestSHA256):
+		return fail("the program was built with another manifest than the installed one")
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return nil, status.Error(codes.Internal, "no session")
+	}
+	session := hex.EncodeToString(raw)
+	s.session.set(session)
+	s.hello <- helloResult{session: session, sdk: req.GetSdkVersion()}
+	return &pluginv1.HelloResponse{Protocol: plugin.Protocol, Session: session, NetProxy: s.netSocket, NetProxyToken: s.netToken, Granted: s.p.spec.Granted,
+		Capabilities: Capabilities(), DatabaseUrl: s.databaseURL}, nil
+}
+
+// sessionBox holds the session of a run.
+type sessionBox struct {
+	mu sync.Mutex
+	v  string
+}
+
+func (b *sessionBox) set(v string) {
+	b.mu.Lock()
+	b.v = v
+	b.mu.Unlock()
+}
+
+func (b *sessionBox) get() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.v
+}
+
+// tail keeps the last lines a process wrote (for the reason of a crash).
+type tail struct {
+	mu  sync.Mutex
+	max int
+	buf []string
+	cur bytes.Buffer
+}
+
+func newTail(n int) *tail { return &tail{max: n} }
+
+func (t *tail) Write(b []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.cur.Write(b)
+	for {
+		line, err := t.cur.ReadString('\n')
+		if err != nil {
+			t.cur.Reset()
+			t.cur.WriteString(line)
+			break
+		}
+		if len(line) > 500 {
+			line = line[:500]
+		}
+		t.buf = append(t.buf, line[:len(line)-min(1, len(line))])
+		if len(t.buf) > t.max {
+			t.buf = t.buf[len(t.buf)-t.max:]
+		}
+	}
+	if t.cur.Len() > 4096 {
+		t.cur.Reset()
+	}
+	return len(b), nil
+}
+
+func (t *tail) lines() []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.buf)
+}
+
+var _ io.Writer = (*tail)(nil)
+
+// maxSocketPath is the longest path of a Unix socket on Linux (sun_path
+// holds 108 bytes with the closing zero).
+const maxSocketPath = 107
+
+// longestRunSocket is the longest path a socket of a run gets below dir:
+// the run's directory (os.MkdirTemp adds at most ten digits) and the
+// longest name in it. That is the plugin's own socket while the SDK makes
+// it: listenPrivate (sdk/plugin) binds it as s in a new directory .l<digits>
+// and then moves it to plugin.sock; it is longer than the database's
+// socket.
+func longestRunSocket(dir string) string {
+	run := filepath.Join(dir, "run-4294967295")
+	sdkBind := filepath.Join(run, ".l4294967295", "s")
+	if db := filepath.Join(run, databaseSocketName); len(db) > len(sdkBind) {
+		return db
+	}
+	return sdkBind
+}
+
+// checkSocketRoom refuses a plugin directory too long for the sockets of
+// a run. Without it, binding fails with "invalid argument", which names
+// neither the cause nor the remedy.
+func checkSocketRoom(dir string) error {
+	if n := len(longestRunSocket(dir)); n > maxSocketPath {
+		return fmt.Errorf("the directory %s is too long for the plugin's sockets (%d of at most %d characters); choose a shorter storage.path (or plugins.runner data folder)", dir, n, maxSocketPath)
+	}
+	return nil
+}

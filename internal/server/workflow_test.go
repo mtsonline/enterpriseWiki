@@ -666,8 +666,14 @@ func TestWorkflowStepsDeadlinesTriggers(t *testing.T) {
 	}
 
 	// ---- the definer's rights: a page in a category fred may not write
-	wf3 := newWF("Sneaky", map[string]any{"description": "", "fields": []any{}, "steps": steps(
-		map[string]any{"id": "mk", "name": "Page", "type": "create", "next": "done", "create": map[string]any{"category": secret.ID, "title": "Planted"}})})
+	sneaky := map[string]any{"description": "", "fields": []any{}, "steps": steps(
+		map[string]any{"id": "mk", "name": "Page", "type": "create", "next": "done", "create": map[string]any{"category": secret.ID, "title": "Planted"}})}
+	wf3 := newWF("Sneaky", sneaky)
+	// an administrator who changes only the title and the description
+	// does not lend fred's steps the administrator's rights (security
+	// review U1)
+	sneaky["description"] = "Checked by the administrator"
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", wf3.ID), map[string]any{"title": "Sneaky (checked)", "body": sneaky, "base_rev": 1}, nil, 200)
 	c3 := start(fred, wf3.ID, map[string]any{})
 	for i := 0; i < 4; i++ {
 		if _, err := e.app.DB.Exec(ctx, `UPDATE plugin_workflow_instances SET wake_at=now() WHERE id=$1 AND wake_at IS NOT NULL`, c3.ID); err != nil {
@@ -730,7 +736,7 @@ func TestWorkflowStepsDeadlinesTriggers(t *testing.T) {
 	if x := run(c4.ID); x.Status != "open" || !strings.Contains(x.LastError, "allow list") || gotQuery != "" {
 		t.Fatalf("http step outside of the allow list: %+v (query %q)", x, gotQuery)
 	}
-	if err := e.app.Config.Update(func(cf *config.Config) error {
+	if err := e.app.Config.UpdateTrusted(func(cf *config.Config) error {
 		cf.Plugins.Macros.HTTPAllow = []string{api.URL + "/"}
 		return nil
 	}); err != nil {
@@ -740,7 +746,7 @@ func TestWorkflowStepsDeadlinesTriggers(t *testing.T) {
 	if x := run(c5.ID); x.Status != "open" || !strings.Contains(x.LastError, "internal") {
 		t.Fatalf("http step to an internal address without permission: %+v", x)
 	}
-	if err := e.app.Config.Update(func(cf *config.Config) error {
+	if err := e.app.Config.UpdateTrusted(func(cf *config.Config) error {
 		cf.Plugins.Macros.HTTPAllowPrivate = true
 		return nil
 	}); err != nil {
@@ -776,7 +782,7 @@ func TestWorkflowBranchesAndHandovers(t *testing.T) {
 	gus, _ := user("gus", team.ID)
 	hal, _ := user("hal", team.ID)
 	fred, fredID := user("fred")
-	ivy, _ := user("ivy")
+	ivy, ivyID := user("ivy")
 	var w cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Flows"}}, &w, 201)
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", w.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
@@ -896,6 +902,18 @@ func TestWorkflowBranchesAndHandovers(t *testing.T) {
 		}
 	}
 	hc := start(wf2, map[string]any{"topic": "Raise", "salary": "5000", "decision": "sneaked in"})
+	// a group of a category named like the group of the site is another
+	// group: its members are no assignees of "team"
+	var lookAlike cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Look-alike"}}, &lookAlike, 201)
+	var twin struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/groups", lookAlike.ID), map[string]any{"name": "team", "scope": "global"}, &twin, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/category-groups/%d/members/%d", twin.ID, ivyID), nil, nil, 204)
+	if code := ivy.do("GET", fmt.Sprintf("/api/v1/x/workflow.process/instances/%d", hc), nil, nil); code != 404 {
+		t.Fatalf("a member of a group of a category named team sees the task of team: %d", code)
+	}
 	g := get(gus, hc)
 	if _, ok := g.Data["salary"]; ok || g.Data["decision"] != nil || !has(g, "ok") || !has(g, "_claim") || !has(g, "_delegate") || !has(g, "_ask") {
 		t.Fatalf("assignee view: %+v", g)
@@ -1437,17 +1455,17 @@ func TestWorkflowStepTypes(t *testing.T) {
 		hook.Lock()
 		defer hook.Unlock()
 		if r.Header.Get("X-Ewiki-Signature") != "sha256="+hex.EncodeToString(m.Sum(nil)) {
-			http.Error(w, "bad signature", 401)
+			http.Error(w, "bad signature", http.StatusUnauthorized)
 			return
 		}
 		if hook.fail {
-			http.Error(w, "down", 503)
+			http.Error(w, "down", http.StatusServiceUnavailable)
 			return
 		}
 		hook.bodies = append(hook.bodies, string(b))
 	}))
 	defer srv.Close()
-	if err := e.app.Config.Update(func(cf *config.Config) error {
+	if err := e.app.Config.UpdateTrusted(func(cf *config.Config) error {
 		cf.Plugins.Macros.HTTPAllow = []string{srv.URL + "/"}
 		cf.Plugins.Macros.HTTPAllowPrivate = true
 		return nil

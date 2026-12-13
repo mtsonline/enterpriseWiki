@@ -15,7 +15,7 @@ Procedure and safety net:
 1. get the new state (`git fetch --tags`), check out the target,
 2. build frontend and backend into `bin/ewiki.new`. On an error everything stays unchanged,
 3. self-test of the new binary,
-4. database backup with `pg_dump` into `backups/`,
+4. database backup with `pg_dump` into `backups/`, also of the own databases of SDK plugins (one file each),
 5. swap the binary (the old one stays as `bin/ewiki.prev`), restart the service,
 6. health check `/readyz`. If it fails, the old binary and the old source state are **restored automatically** and the service is restarted.
 
@@ -81,7 +81,7 @@ How it works:
 1. Once a day the wiki checks for updates (job `updates.check`, switched off with `plugins.updates.check: false`). If a newer **published release** of the core exists, it writes `./data/wiki/update-available` (version, link, security update yes/no); otherwise it removes the file. Pre-releases are never reported.
 2. The helper runs daily as the user who runs the wiki (`EWIKI_UID`). Without `update-available` it does nothing. It treats the file as untrusted: it only takes a version of the form `1.2.3` and executes nothing from it.
 3. With a self-built image (`docker-compose.build.yml`) it changes nothing and only reports it: update it with `git pull && docker compose -f docker-compose.build.yml up -d --build`.
-4. It backs up the database first (`pg_dump` into `./data/backups/before-update-*.dump`, the newest 10 are kept). If the backup fails, nothing is updated.
+4. It backs up the database first (`pg_dump` into `./data/backups/before-update-*.dump`, the own databases of SDK plugins each into a file next to it; the newest 10 backups are kept). If the backup fails, nothing is updated.
 5. Then `docker compose pull wiki` and `docker compose up -d`; it waits until the wiki is ready and compares the version. A fixed version in `EWIKI_IMAGE_TAG` (for example `7.5`) can keep the new release out; the helper reports that.
 6. It writes `./data/wiki/update-timer.json` (next run, last run and its result) and logs to `./data/update-docker.log`. The overview of the administration shows the next run from it; the wiki checks the file strictly and ignores it when it is old.
 
@@ -95,7 +95,7 @@ Enterprise Wiki stays on the newest state of all components (Go, Go modules, Nod
 npm packages, Docker base images, GitHub Actions) without manual intervention:
 
 1. **Renovate** (`renovate.json`) checks daily before 6 a.m. and opens pull requests: smaller updates collected in one,
-   big version jumps one by one. New versions are only taken after **3 days** (withdrawn or
+   big version jumps one by one. Excalidraw (drawings) always gets its own pull request: the build adapts its font list and one event and stops when a new version changed that code; then only this pull request waits, all others are still merged. New versions are only taken after **3 days** (withdrawn or
    compromised packages do not reach the product this way), **security updates at once**. **Docker images** (base images and test systems) are taken at once and at any time, as their own pull request: new images carry the security fixes of their packages, and Renovate cannot tell them apart from other updates. Versions and Docker images
    are pinned exactly (images and GitHub Actions with their digest); every update changes them by pull request.
    The lock file is refreshed daily. npm itself then picks only versions at least 3 days old,
@@ -185,7 +185,8 @@ To back up:
 | What | Where |
 |---|---|
 | database | `pg_dump --format=custom -f ewiki.dump "$EWIKI_DATABASE_URL"` |
-| configuration | `config.yaml` and `.env` (contains secrets, store it encrypted) |
+| databases of SDK plugins | a `pg_dump` of each database from `SELECT role_name FROM sdk_plugin_db` (same URL, other database name); to move to another server, also the roles: `pg_dumpall --roles-only` ([plugins.md](plugins.md#sdk-plugins-in-the-development-mode)) |
+| configuration | the settings of the interface are in the database (in its backup, secrets sealed by the vault); `config.yaml` and `.env` hold the start and the fixed values (may contain secrets, store them encrypted); the key file of the vault separately ([security.md](security.md#secrets-in-the-database)) |
 | uploaded files | directory from `storage.path` (content-addressed, files never change: an incremental backup is enough) |
 | own plugins | `plugins/` in the source tree (or the Git repository of the plugin) |
 
@@ -204,7 +205,7 @@ The CLI is the same binary. It runs with superadmin rights; whoever can run it a
 **All commands go through the API** (in the same process, through the normal server handler): the same checks, limits and audit entries apply as in the interface; the audit log shows them with "cli". With `--as USER` exactly that user's rights apply. Exceptions, approved by the project owner because they work with files instead of the wiki:
 
 - `serve`, `setup`, `migrate` (start or set up the wiki);
-- `config show|path|validate|get|set` (edits `config.yaml` directly and also works when the database cannot be reached). `config set` writes an entry to the audit log (`settings.config_set`, only the key) when the database can be reached. When a running wiki picks up a file changed from outside, it logs the changed keys (`settings.file_changed`), never the values;
+- `config show|path|validate|get|set` (edits `config.yaml` directly and also works when the database cannot be reached; `get` shows the value in force through the API when the database can be reached; `export` and `import` go through the API). `config set` writes an entry to the audit log (`settings.config_set`, only the key) when the database can be reached. When a running wiki picks up a file changed from outside, it logs the changed keys (`settings.file_changed`), never the values;
 - `plugin generate|build` (source tree and building the program);
 - `signature verify FILE --offline` (checks an exported file without the wiki).
 
@@ -220,7 +221,8 @@ ewiki signature verify FILE [--offline] | ewiki signature keys
 ewiki smime list [--all | --mine --as USER]
 ewiki smime add FILE [--label TEXT] [--password-file PATH | --password-stdin] [--seal] [--no-sign] [--mine --as USER]
 ewiki smime set ID [--label TEXT] [--sign | --no-sign] [--seal | --no-seal] | ewiki smime remove ID
-ewiki smime settings [mail_signing=true|false] [on_expired=unsigned|hold] [personal=true|false] [seal_evidence=true|false]
+ewiki smime revocation ID
+ewiki smime settings [mail_signing=true|false] [on_expired=unsigned|hold] [personal=true|false] [seal_evidence=true|false] [revocation_private=true|false]
 ewiki mail status|list|show|retry|delete|test|send|bounces ...
 ewiki jobs list | ewiki jobs run NAME
 ewiki cache status|clear
@@ -304,7 +306,7 @@ ewiki file upload --file file=@notes.txt    # upload (multipart): --form NAME=VA
 ## Demo content and reset
 
 Under *Administration → Demo* (administrators only) **Create demo** creates a space "Demo: Enterprise Wiki"
-(key `DEMO`, short URL `/demo`) with two ways into the wiki (while it is built, the page says "The demo is being created …";
+(key `DEMO`, short URL `/demo`) with three ways into the wiki (while it is built, the page says "The demo is being created …";
 after a few seconds a note says that it takes a while, with *OK* to close it – the demo is created in any case):
 
 - **Example company** ("Enterprise IT Services", a fictional IT service company): an intranet the way a company uses it – start
@@ -325,6 +327,12 @@ after a few seconds a note says that it takes a while, with *OK* to close it –
   its navigation, and *Previous* and *Next* at the end of every station lead to the station before and after. The station *Menus,
   placement and carousel* says for every part outside the pages (menu, block "Reception", light and dark, carousel,
   handbook) what it shows, where it is placed and where to change it.
+- **University (example)**: the staff portal of a fictional university in the shipped template of data "Wiki /
+  University" (a menu bar in the main colour, headings as bars, the pages of the area beside the content): a start
+  page with announcements, quick access, events and the latest changes, an organisation handbook with a search and
+  its topics as cards, and a guide with a table of contents. For the template the area gets the blocks of the frame of
+  the website (menu, search, user menu, page tree, footer) as placements of the category; **Remove demo** deletes them
+  with the area.
 
 What a disabled plugin needs is left out (also its station); the message after creating names the parts left out
 (in the API the field `skipped` of the answer to `POST /api/v1/admin/demo`). A test checks the minimum rules of the
@@ -335,7 +343,7 @@ and dark.
 - **Start page:** The demo makes its page *Enterprise Wiki at a glance* the start page of the site (short URL
   `/welcome`, in a wiki with German as default language `/willkommen`, template "CMS modern"): what makes visitors
   curious, uses (intranet, handbook, knowledge base, forms and workflows, university, website) as ways into the
-  matching place of the demo, the highlights and the two ways into the demo – without path, page details and
+  matching place of the demo, the highlights and the three ways into the demo – without path, page details and
   comments. **Remove demo** restores the previous start page, unless it was changed meanwhile under
   *Administration → Settings*.
 - The **demo accounts** (`demo-anna`, `demo-ben`, …) have no sign-in (provider `demo`), no e-mail address

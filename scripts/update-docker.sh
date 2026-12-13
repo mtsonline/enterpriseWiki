@@ -154,9 +154,25 @@ update() {
 	else
 		mv "$dump.part" "$dump"
 		log "database backup: $dump"
-		# keep the newest 10
-		find "$DATA/backups" -maxdepth 1 -name 'before-update-*.dump' -printf '%f\n' | sort -r | tail -n +11 |
-			while read -r f; do rm -f "$DATA/backups/$f"; done
+		# the own databases of SDK plugins (internal/plugindb), each into a
+		# file of its own next to the wiki's
+		local db pdump
+		for db in $("$DOCKER" compose exec -T postgres psql -U "${pguser:-ewiki}" -d "${pgdb:-ewiki}" -tAc \
+			"SELECT role_name FROM sdk_plugin_db WHERE ready ORDER BY 1" 2>/dev/null || true); do
+			db="${db//$'\r'/}"
+			[[ "$db" =~ ^ewp_[0-9a-f]{24}$ ]] || continue
+			pdump="${dump%.dump}.$db.dump"
+			if ! "$DOCKER" compose exec -T postgres pg_dump -U "${pguser:-ewiki}" -d "$db" -Fc > "$pdump.part" || [ ! -s "$pdump.part" ]; then
+				rm -f "$pdump.part"
+				log "backup of the plugin database $db failed – nothing updated"; write_state backup-failed "$version"; return 1
+			fi
+			mv "$pdump.part" "$pdump"
+			log "database backup: $pdump"
+		done
+		# keep the newest 10 (with the plugins' databases of the same time)
+		find "$DATA/backups" -maxdepth 1 -name 'before-update-*.dump' -printf '%f\n' |
+			sed -nE 's/^before-update-([0-9]{8}-[0-9]{6}).*/\1/p' | sort -ru | tail -n +11 |
+			while read -r t; do rm -f "$DATA/backups/before-update-$t".*dump "$DATA/backups/before-update-$t.dump"; done
 	fi
 
 	# 2. new image, restart

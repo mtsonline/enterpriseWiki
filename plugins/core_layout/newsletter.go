@@ -21,7 +21,7 @@ import (
 // newsletter of the wiki (with sign-up in the wiki) is a plugin of its own.
 type newsletter struct{ allow func() []string }
 
-func (newsletter) Name() string  { return "newsletter" }
+func (newsletter) Name() string  { return "newsletter-signup-external" }
 func (newsletter) Group() string { return "forms" }
 func (newsletter) Labels() map[string]string {
 	return lm("Newsletter sign-up (external)", "Newsletter-Anmeldung (extern)")

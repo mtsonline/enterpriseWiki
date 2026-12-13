@@ -40,7 +40,7 @@ services:
       - ./data/caddy/logs:/logs
 
   crowdsec:
-    image: crowdsecurity/crowdsec:${CROWDSEC_VERSION:-v1.8.2}
+    image: crowdsecurity/crowdsec:${CROWDSEC_VERSION:-v1.8.3}
     profiles: [proxy]
     restart: unless-stopped
     # CrowdSec as usual, and next to it the script for the wiki (machine

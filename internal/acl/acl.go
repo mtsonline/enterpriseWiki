@@ -99,6 +99,9 @@ type snapshot struct {
 	elems map[int64]*elemInfo
 	// grantors of rules (with groups, roles and global permissions)
 	grantors map[int64]*identity.Principal
+	// restrictUsed: some rule gives RestrictPages (else elemPerms skips
+	// looking for it on every page)
+	restrictUsed bool
 }
 
 type elemInfo struct {
@@ -233,6 +236,9 @@ func (s *Service) build(ctx context.Context) (*snapshot, error) {
 			grantorIDs[*r.GrantedBy] = true
 		}
 		sn.rules[r.CategoryID] = append(sn.rules[r.CategoryID], r)
+		if slices.Contains(r.Actions, RestrictPages) {
+			sn.restrictUsed = true
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -399,6 +405,9 @@ func (s *Service) Member(ctx context.Context, p *identity.Principal, categoryID 
 	if p == nil || p.UserID <= 0 {
 		return false
 	}
+	if p.Ceiling != nil {
+		return s.Member(ctx, own(p), categoryID) && s.Member(ctx, p.Ceiling, categoryID)
+	}
 	sn, err := s.load(ctx)
 	if err != nil {
 		return false
@@ -490,6 +499,9 @@ func (s *Service) Perms(ctx context.Context, p *identity.Principal, categoryID i
 }
 
 func (s *Service) perms(sn *snapshot, p *identity.Principal, categoryID int64) Perm {
+	if p != nil && p.Ceiling != nil {
+		return s.perms(sn, own(p), categoryID) & s.perms(sn, p.Ceiling, categoryID)
+	}
 	anc, ok := sn.ancestors[categoryID]
 	if !ok {
 		return None
@@ -550,6 +562,9 @@ func (s *Service) Actions(ctx context.Context, p *identity.Principal, categoryID
 }
 
 func (s *Service) actions(sn *snapshot, p *identity.Principal, categoryID int64) []string {
+	if p != nil && p.Ceiling != nil {
+		return both(s.actions(sn, own(p), categoryID), s.actions(sn, p.Ceiling, categoryID))
+	}
 	anc, ok := sn.ancestors[categoryID]
 	if !ok || sn.isArchived(anc) {
 		return nil // archived: no named actions (comments, workflows …)
@@ -568,7 +583,93 @@ func (s *Service) actions(sn *snapshot, p *identity.Principal, categoryID int64)
 	if p != nil && p.Via == "apikey" && (Perm(p.KeyPerms)&Edit == 0 || (p.KeyCategory != 0 && !contains(anc, p.KeyCategory))) {
 		return nil // API keys need edit permission for named actions
 	}
-	return perm.Expand(keysOf(sn.grantedActions(p, anc)))
+	if (p == nil || p.UserID <= 0) && s.perms(sn, p, categoryID)&View == 0 {
+		return nil // guests: nothing where they may not view (classification)
+	}
+	acts := sn.grantedActions(p, anc)
+	if s.perms(sn, p, categoryID)&Manage != 0 {
+		for _, a := range perm.ManageParts() {
+			acts[a] = true // manage includes all its parts
+		}
+	}
+	return guestsOnly(p, perm.Expand(keysOf(acts)))
+}
+
+// guestsOnly keeps for guests only the permissions that may be given to
+// guests (perm.Def.Guests), whatever a rule holds.
+func guestsOnly(p *identity.Principal, acts []string) []string {
+	if p != nil && p.UserID > 0 {
+		return acts
+	}
+	return slices.DeleteFunc(acts, func(a string) bool { return !perm.ForGuests([]string{a}) })
+}
+
+// archivedParts are the parts of manage that work on archived categories
+// (restoring, reading the figures, exporting); all others need an active one.
+var archivedParts = map[string]bool{"core.categories.archive": true, "core.insights.view": true, "core.export.category": true}
+
+// CanPart reports whether p may do one part of managing category id
+// (perm.Def.ManagePart): with the permission manage, which includes every
+// part, or with the part granted alone. Guests never manage; API keys need
+// the bit manage in their mask.
+func (s *Service) CanPart(ctx context.Context, p *identity.Principal, categoryID int64, part string) bool {
+	if d, ok := perm.Lookup(part); !ok || !d.ManagePart {
+		s.log.Error("check for an undeclared part of manage", "permission", part)
+		return false
+	}
+	parts, err := s.Parts(ctx, p, categoryID)
+	if err != nil {
+		s.log.Error("acl check failed", "err", err)
+		return false
+	}
+	return slices.Contains(parts, part)
+}
+
+// Parts returns the parts of managing category id that p may do (all of
+// them with manage; see CanPart).
+func (s *Service) Parts(ctx context.Context, p *identity.Principal, categoryID int64) ([]string, error) {
+	if p != nil && p.Ceiling != nil {
+		a, err := s.Parts(ctx, own(p), categoryID)
+		if err != nil {
+			return nil, err
+		}
+		b, err := s.Parts(ctx, p.Ceiling, categoryID)
+		return both(a, b), err
+	}
+	sn, err := s.load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all := perm.ManageParts()
+	if s.perms(sn, p, categoryID)&Manage != 0 {
+		return all, nil
+	}
+	anc, ok := sn.ancestors[categoryID]
+	if !ok || p == nil || p.UserID <= 0 || sn.deletedPath(anc) {
+		return []string{}, nil
+	}
+	if p.Via == "apikey" && (Perm(p.KeyPerms)&Manage == 0 || (p.KeyCategory != 0 && !contains(anc, p.KeyCategory))) {
+		return []string{}, nil
+	}
+	granted := sn.grantedActions(p, anc)
+	// a top-level category (not the category Website): the global single
+	// permissions of the top level give some parts there, never below
+	if len(anc) == 1 && anc[0] != 0 && p.Via != "apikey" {
+		if perm.HasP(p, perm.SettingsTop) {
+			granted[perm.PartSettings], granted[perm.PartLook] = true, true
+		}
+		if perm.HasP(p, perm.DeleteTop) {
+			granted[perm.PartDelete] = true
+		}
+	}
+	archived := sn.isArchived(anc)
+	out := []string{}
+	for _, part := range all {
+		if granted[part] && (!archived || archivedParts[part]) {
+			out = append(out, part)
+		}
+	}
+	return out, nil
 }
 
 // CanAction reports whether p has the named category permission action
@@ -870,6 +971,9 @@ func (s *Service) InstanceActions(ctx context.Context, p *identity.Principal, in
 }
 
 func (s *Service) instanceActions(sn *snapshot, p *identity.Principal, inst Instance) []string {
+	if p != nil && p.Ceiling != nil {
+		return both(s.instanceActions(sn, own(p), inst), s.instanceActions(sn, p.Ceiling, inst))
+	}
 	keys := perm.InstanceKeys(inst.Type)
 	if len(keys) == 0 || p == nil || (p.UserID <= 0 && !p.IsAdmin) {
 		return nil // guests never have instance permissions
@@ -923,6 +1027,9 @@ func (s *Service) instanceActions(sn *snapshot, p *identity.Principal, inst Inst
 // (not only from the global permission core.categories.admin, which is for
 // the structure of categories, not their content).
 func (s *Service) manageByRule(sn *snapshot, p *identity.Principal, categoryID int64) bool {
+	if p != nil && p.Ceiling != nil {
+		return s.manageByRule(sn, own(p), categoryID) && s.manageByRule(sn, p.Ceiling, categoryID)
+	}
 	anc, ok := sn.ancestors[categoryID]
 	return ok && sn.grantedPerms(p, anc)&Manage != 0
 }
@@ -935,6 +1042,26 @@ func (s *Service) ManagesByRule(ctx context.Context, p *identity.Principal, cate
 		return false
 	}
 	return s.manageByRule(sn, p, categoryID)
+}
+
+// own is p without its ceiling: its own rights, which perms and the other
+// checks combine with those of the ceiling (identity.Principal.Ceiling).
+func own(p *identity.Principal) *identity.Principal {
+	c := *p
+	c.Ceiling = nil
+	return &c
+}
+
+// both are the names in a and in b (sorted, as the checks return them).
+func both(a, b []string) []string {
+	out := []string{}
+	for _, x := range a {
+		if slices.Contains(b, x) {
+			out = append(out, x)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func keysOf(m map[string]bool) []string {

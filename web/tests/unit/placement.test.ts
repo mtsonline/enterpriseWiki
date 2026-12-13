@@ -59,6 +59,10 @@ test('reading or editing: the parts of the editing only while editing, other blo
   assert.equal(showsWhile({}, undefined, true), false);
   assert.equal(showsWhile({}, { on_edit: true }, true), true);
   assert.equal(showsWhile({}, { on_edit: 'yes' }, true), false, 'only a checked true');
+  // only while editing (e.g. the properties above the content)
+  assert.equal(showsWhile({}, { edit_only: true }, false), false);
+  assert.equal(showsWhile({}, { edit_only: true }, true), true);
+  assert.equal(showsWhile({ editing: 'also' }, { edit_only: true }, false), true, 'the info bar stays');
 });
 
 test('a category arranges its start page at the positions of a page', () => {

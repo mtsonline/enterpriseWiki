@@ -10,6 +10,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/useragent"
 )
 
 // routesCategories registers the routes of categories: tree, settings, permissions, translations, export and import.
@@ -107,7 +108,9 @@ func (s *Server) routesCategories() {
 		if err != nil {
 			return nil, err
 		}
-		return h.NoContent{}, s.app.Content.CountView(r.Context(), id)
+		// programs and browsers that ask not to be tracked are not counted
+		count := !useragent.IsBot(r.UserAgent()) && !useragent.NoTracking(r.Header.Get("Sec-GPC"), r.Header.Get("DNT"))
+		return h.NoContent{}, s.app.Content.CountView(r.Context(), id, count)
 	})
 	// action: core.categories.insights
 	s.handle("GET /api/v1/categories/{id}/insights", func(w http.ResponseWriter, r *http.Request) (any, error) {

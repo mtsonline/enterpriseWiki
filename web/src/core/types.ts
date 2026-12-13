@@ -77,6 +77,8 @@ export interface Site {
   consent?: {
     cookies?: { required: boolean; version: number; text: Record<string, string>; page: number };
     privacy?: { version: number; page: number; guests: '' | 'notice' | 'required'; text: Record<string, string> };
+    /** voluntary consents to purposes of plugins (agree or decline, never required) */
+    purposes?: { id: string; version: number; title: Record<string, string>; text: Record<string, string> }[];
   } | null;
   /** pages shown on "not found" and "no permission" (0: the standard text) */
   not_found_element?: number;
@@ -114,6 +116,8 @@ export interface Category {
   has_children: boolean;
   element_count: number;
   permissions: string[] | null;
+  /** the parts of managing it the user may do (only on a single category) */
+  parts?: string[];
   original_lang: string;
   text_rev: number;
   translations: { lang: string; status: 'original' | 'current' | 'outdated' | 'missing'; based_on?: number }[];
@@ -316,6 +320,8 @@ export interface ElementView extends ElementSummary {
   up_to_date: boolean;
   permissions: string[] | null;
   type_active: boolean;
+  /** a link element: where it leads, for the viewer (a path of the wiki or an http(s) address) */
+  link?: string;
 }
 
 export interface Revision {
@@ -350,9 +356,17 @@ export interface Rule {
 }
 
 /** A group; source, members and roles only for people with core.groups.manage. */
-export interface Group { id: number; name: string; description: string; source?: string; members?: number; roles?: number[] }
+export interface Group {
+  id: number; name: string; description: string; source?: string; members?: number; roles?: number[];
+  /** a group of a category: its category, the titles of it (empty when the
+   * user may not see it) and where it applies (category, subtree, global) */
+  category_id?: number; category?: Record<string, string>; scope?: string;
+}
 /** A role; members and permissions only for people with core.roles.manage. */
-export interface Role { id: number; name: string; description: string; is_admin: boolean; members?: number; permissions?: string[] }
+export interface Role { id: number; name: string; description: string; is_admin: boolean; members?: number; permissions?: string[]; upload_quota_mb?: number | null }
+
+/** The upload quota of an account on a site (bytes; limit 0: no limit). */
+export interface Quota { used_bytes: number; limit_bytes: number; source: 'account' | 'role' | 'default' }
 
 export interface AuditEntry {
   id: number;

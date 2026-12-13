@@ -416,3 +416,13 @@ func (r report) groupTable(b *strings.Builder, q *Query, res *Result, lang strin
 	}
 	b.WriteString(`</tbody></table>`)
 }
+
+// RunQuery runs q with the rights of the caller (for other plugins, e.g. the
+// task lists): only elements and values the caller may see.
+func RunQuery(ctx context.Context, q *Query) (*Result, error) {
+	instance := instances.Get(ctx)
+	if instance == nil {
+		return nil, apperr.NotFound("plugin core.properties")
+	}
+	return instance.Run(ctx, q)
+}

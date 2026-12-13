@@ -83,6 +83,7 @@ export function cssSafe(d: Design): boolean {
   }
   if (![k.scale, k.radius, k.content_width].every((n) => typeof n === 'number' && Number.isFinite(n))) return false;
   if (!(LIMITS.headings as string[]).includes(k.headings as string)) return false;
+  if (!(LIMITS.heading_styles as string[]).includes(k.heading_style as string)) return false;
   if (typeof k.logo !== 'string' || (k.logo !== '' && !/^\/api\/v1\/files\/[A-Za-z0-9._/-]+$/.test(k.logo))) return false;
   const ok = (s: unknown) => typeof s === 'string' && ID.test(s);
   const num = (n: unknown) => typeof n === 'number' && Number.isFinite(n);

@@ -79,6 +79,20 @@ func (p *Plugin) checkExpiry(ctx context.Context) error {
 	return nil
 }
 
+// adminIDs are the administrators, who hear about the certificates of the
+// organisation.
+func adminIDs(ctx context.Context, tx pgx.Tx) ([]int64, error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT u.id FROM users u
+		WHERE NOT u.disabled AND (
+			EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.is_admin)
+			OR EXISTS (SELECT 1 FROM user_groups ug JOIN group_roles gr ON gr.group_id = ug.group_id JOIN roles r ON r.id = gr.role_id
+				WHERE ug.user_id = u.id AND r.is_admin))`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
 func (p *Plugin) warn(ctx context.Context, e expiring) error {
 	t := threshold(e.daysLeft)
 	switch {
@@ -106,15 +120,8 @@ func (p *Plugin) warn(ctx context.Context, e expiring) error {
 			to = []int64{*e.userID}
 		} else {
 			link = "/app/admin/smime"
-			rows, err := tx.Query(ctx, `SELECT DISTINCT u.id FROM users u
-				WHERE NOT u.disabled AND (
-					EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.is_admin)
-					OR EXISTS (SELECT 1 FROM user_groups ug JOIN group_roles gr ON gr.group_id = ug.group_id JOIN roles r ON r.id = gr.role_id
-						WHERE ug.user_id = u.id AND r.is_admin))`)
-			if err != nil {
-				return err
-			}
-			if to, err = pgx.CollectRows(rows, pgx.RowTo[int64]); err != nil {
+			var err error
+			if to, err = adminIDs(ctx, tx); err != nil {
 				return err
 			}
 		}

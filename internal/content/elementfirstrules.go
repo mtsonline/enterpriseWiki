@@ -56,7 +56,7 @@ func (s *Service) checkFirstRules(ctx context.Context, cat int64, typ string, el
 				return nil, err
 			}
 			if r.SubjectID != nil {
-				if err := s.subjectChoosable(ctx, r.SubjectType, *r.SubjectID); err != nil {
+				if err := s.subjectChoosable(ctx, place{cat: cat}, r.SubjectType, *r.SubjectID); err != nil {
 					return nil, err
 				}
 			}
@@ -106,7 +106,7 @@ func (s *Service) checkFirstRules(ctx context.Context, cat int64, typ string, el
 					return nil, apperr.BadRequest("rule %d: subject_id is required", i+1)
 				}
 				if !(r.SubjectType == "user" && *r.SubjectID == p.ID()) {
-					if err := s.subjectChoosable(ctx, r.SubjectType, *r.SubjectID); err != nil {
+					if err := s.subjectChoosable(ctx, place{cat: cat}, r.SubjectType, *r.SubjectID); err != nil {
 						return nil, err
 					}
 				}
@@ -152,8 +152,10 @@ func checkElementRuleShape(in *ElementRuleInput) error {
 		in.Permissions, in.Actions = acl.View, perm.Preset(perm.Reader)
 	case perm.Editor:
 		in.Permissions, in.Actions = acl.View|acl.Edit|acl.Delete, perm.Preset(perm.Editor)
+	case perm.Guest:
+		in.Permissions, in.Actions = acl.View, perm.Preset(perm.Guest)
 	default:
-		return apperr.BadRequest("preset must be reader or editor")
+		return apperr.BadRequest("preset must be reader, editor or guest")
 	}
 	if in.Actions == nil {
 		in.Actions = []string{}
@@ -164,7 +166,7 @@ func checkElementRuleShape(in *ElementRuleInput) error {
 	if in.Permissions&acl.View == 0 {
 		return apperr.BadRequest("a rule of a page always includes view")
 	}
-	if err := perm.Validate(perm.Category, in.Actions); err != nil {
+	if err := perm.ValidateElement(in.Actions); err != nil {
 		return err
 	}
 	switch in.SubjectType {
@@ -177,8 +179,8 @@ func checkElementRuleShape(in *ElementRuleInput) error {
 	default:
 		return apperr.BadRequest("subject_type must be user, group, role, guest or authenticated")
 	}
-	if in.SubjectType == "guest" && (in.Permissions != acl.View || len(in.Actions) > 0) {
-		return apperr.BadRequest("guests can only be granted view permission")
+	if in.SubjectType == "guest" && (in.Permissions != acl.View || !perm.ForGuests(in.Actions)) {
+		return apperr.BadRequest("guests can only be granted view and the permissions marked for guests")
 	}
 	return nil
 }

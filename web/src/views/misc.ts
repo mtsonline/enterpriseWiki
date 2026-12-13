@@ -2,17 +2,18 @@
 import { renderProfileSections } from '../coreplugin';
 import { assignedWatchesSection } from './adminWatches';
 import { api, ApiError, qs } from '../core/api';
+import { quotaText } from '../components/quota';
 import { fmtDate, h, mount, type Child } from '../core/dom';
 import { cookieBanner, privacyGate } from '../components/consent';
 import { loadMessages, pick, t } from '../core/i18n';
 import { navigate, onLeave, type RouteCtx } from '../core/router';
 import { changed, isAdmin, hasPerm, state } from '../core/state';
-import { PERMS, type Principal } from '../core/types';
+import { PERMS, type Principal, type Quota } from '../core/types';
 import { announce, toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, pageHeader, select, textArea, textInput } from '../components/ui';
 import { invalidateTree, langName, logout, setContext } from '../components/widgets';
 import { helpShown, syncHelp } from '../core/helptexts';
-import { activeTemplate, typeLabel } from '../coreplugin';
+import { activeTemplate, searched, typeLabel } from '../coreplugin';
 import { chooseScheme, schemeChoice, SCHEMES, templateScheme, type Scheme } from '../core/scheme';
 import { categoryView, elementView, errorPage, notFoundPage } from './content';
 import { watchDialog, type Watch } from '../components/watch';
@@ -90,6 +91,7 @@ export async function searchView({ query, main }: RouteCtx): Promise<void> {
         h('p', { class: 'ew-meta' }, typeLabel(r.type), ' · ', langName(r.lang), r.tags.length ? ` · ${r.tags.map((x) => '#' + x).join(' ')}` : '')))));
     }
     announce(t('search.count', { count: total }));
+    if (q) searched({ query: q, results: total });
   } catch (e) {
     results.append(h('p', { role: 'alert' }, errorText(e)));
   }
@@ -326,7 +328,7 @@ interface SSHKey { id: number; name: string; fingerprint: string; created_at: st
 
 // E-mail notification preferences.
 async function notificationSection(): Promise<HTMLElement | null> {
-  let data: { email: string; prefs: Record<string, boolean>; kinds: string[]; labels?: Record<string, string>; enabled: boolean };
+  let data: { email: string; prefs: Record<string, boolean>; kinds: string[]; labels?: Record<string, string>; texts?: Record<string, Record<string, string>>; enabled: boolean };
   try {
     data = await api.get('me/notifications');
   } catch {
@@ -336,8 +338,12 @@ async function notificationSection(): Promise<HTMLElement | null> {
     return h('section', { class: 'ew-section', 'aria-labelledby': 'nt-h' }, h('h2', { id: 'nt-h' }, t('notify.title')), h('p', null, t('notify.disabled')));
   }
   // kinds of the core have a name and a help text under notify.<kind>;
-  // kinds of plugins bring the key of their name (labels)
+  // kinds of core plugins bring the key of their name (labels), kinds of
+  // SDK plugins their name per language (texts)
+  const lang = document.documentElement.lang || 'en';
   const boxes = data.kinds.map((k) => {
+    const text = data.texts?.[k];
+    if (text) return { k, c: checkbox(text[lang] ?? text.en ?? Object.values(text)[0] ?? k, data.prefs[k]) };
     const own = data.labels?.[k] || undefined; // an empty key: a kind of the core
     return { k, c: checkbox(t(own ?? `notify.${k}`), data.prefs[k], own ? {} : { help: t(`notify.${k}_help`) }) };
   });
@@ -518,7 +524,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
     h('td', null, k.category_id ? `#${k.category_id}` : t('apikey.all_categories')),
     h('td', null, k.rate_per_second ? t('apikey.rate_value', { n: k.rate_per_second }) : t('apikey.rate_account'),
       // a budget granted by the administration is not the owner's to change
-      k.revoked_at || k.rate_own ? null : h('span', null, ' ', button(t('common.edit'), () => keyRateDialog(k), { variant: 'link', ariaLabel: t('apikey.rate_edit', { name: k.name }) }))),
+      k.revoked_at || k.rate_own ? null : h('span', null, ' ', button(t('common.edit'), () => keyRateDialog(k), { variant: 'link', ariaLabel: t('apikey.rate_edit_named', { name: k.name }) }))),
     h('td', null, fmtDate(k.expires_at, state.lang)),
     h('td', null, k.revoked_at ? t('apikey.revoked') : (k.last_used_at ? fmtDate(k.last_used_at, state.lang) : t('apikey.never'))),
     h('td', null, k.revoked_at ? null : button(t('apikey.revoke'), async () => {
@@ -543,6 +549,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
     await assignedWatchesSection(),
     await feedKeysSection(),
     await consentSection(),
+    await quotaSection(),
     pwSection,
     ...(await mfaSections()),
     h('section', { class: 'ew-section', 'aria-labelledby': 'ak-h' }, h('h2', { id: 'ak-h' }, t('apikey.title')), h('p', null, t('apikey.help')),
@@ -636,6 +643,16 @@ function addSSHDialog(): void {
 // ---------------------------------------------------------------- trash
 
 interface TrashItem { type: 'category' | 'element'; id: number; titles: Record<string, string>; parent_id: number | null; deleted_at: string; deleted_by: string; deleted_by_id?: number; contains: number }
+
+/** The upload quota on this site: used and available. */
+async function quotaSection(): Promise<HTMLElement> {
+  const q = await api.get<Quota>('me/quota');
+  const meter = q.limit_bytes > 0
+    ? h('meter', { min: '0', max: String(q.limit_bytes), value: String(Math.min(q.used_bytes, q.limit_bytes)), 'aria-labelledby': 'quota-h' })
+    : null;
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'quota-h' }, h('h2', { id: 'quota-h' }, t('quota.title')),
+    h('p', null, quotaText(q)), meter, h('p', { class: 'ew-help' }, t('quota.help')));
+}
 
 export async function trashView({ main }: RouteCtx): Promise<void> {
   setContext(0, [], []);

@@ -50,6 +50,28 @@ func companyCategories(d *demoRun, r *demoRefs) {
 	r.onboarding = cat(8, "Onboarding", "Einarbeitung", "The first weeks at Enterprise IT Services, as cards.", "Die ersten Wochen bei Enterprise IT Services, als Karten.")
 	r.rooms = cat(9, "Rooms", "Räume", "The meeting rooms with their seats, as a table.", "Die Besprechungsräume mit ihren Plätzen, als Tabelle.")
 	r.travel = cat(10, "How to find us", "Anfahrt", "Opening hours, address and parking – all on one page.", "Öffnungszeiten, Adresse und Parken – alles auf einer Seite.")
+	projectTeam(d, r)
+}
+
+// projectTeam: a group of the category Projects (applies there and below),
+// managed in the category itself, whose members edit the projects. The
+// rules from above are taken over first, so everybody keeps reading.
+func projectTeam(d *demoRun, r *demoRefs) {
+	var g struct {
+		ID int64 `json:"id"`
+	}
+	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/groups", r.projects),
+		map[string]any{"name": "Projektteam", "description": "Demo", "scope": "subtree"}, &g)
+	if d.err != nil || g.ID == 0 {
+		return
+	}
+	for _, u := range []string{"ben", "david"} {
+		if id := r.userIDs[u]; id != 0 {
+			d.call(http.MethodPut, fmt.Sprintf("/api/v1/category-groups/%d/members/%d", g.ID, id), nil, nil)
+		}
+	}
+	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/acl/adopt", r.projects), nil, nil)
+	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/acl", r.projects), map[string]any{"subject_type": "group", "subject_id": g.ID, "permissions": 1 | 2 | 4}, nil)
 }
 
 // companyBasics: what the stations of the tour show or include, created
@@ -176,10 +198,50 @@ func companyProjects(d *demoRun, r *demoRefs) {
 	})
 }
 
+// companyTasks: a task list of the office move with a few tasks (plugin
+// core.tasks): list and board, assigned to people of the demo.
+func companyTasks(d *demoRun, r *demoRefs) {
+	d.optional("tasks", func() {
+		cat := d.category(r.projects, "Office move: tasks", "Büroumzug: Aufgaben", "What is left to do for the move.", "Was für den Umzug noch zu tun ist.", nil)
+		list := d.element(cat, "core.tasks", d.tr("Tasks of the office move", "Aufgaben des Büroumzugs"), d.perLang(func(tr trf) any {
+			return map[string]any{"category_id": cat, "recursive": true, "view": "list",
+				"intro": map[string]string{"format": "markdown", "source": tr("Every task is a page of this category. Tick a task when it is done; the board shows all tasks by status.",
+					"Jede Aufgabe ist eine Seite dieser Kategorie. Haken Sie eine Aufgabe ab, wenn sie erledigt ist; die Tafel zeigt alle Aufgaben nach Status.")}}
+		}), map[string]any{"position": 0})
+		if list == 0 {
+			return
+		}
+		day := func(n int) string { return time.Now().AddDate(0, 0, n).Format("2006-01-02") }
+		tasks := []struct {
+			en, de, textEN, textDE, status, prio, who string
+			due                                       int
+		}{
+			{"Order the moving boxes", "Umzugskartons bestellen", "Two boxes per person, delivered to the old office.", "Zwei Kartons je Person, geliefert ins alte Büro.", "done", "normal", "anna", -5},
+			{"Book the moving company", "Umzugsfirma buchen", "Compare three offers and book the cheapest that can move on a Friday.", "Drei Angebote vergleichen und das günstigste buchen, das an einem Freitag umziehen kann.", "in_progress", "high", "ben", 3},
+			{"Label the network sockets", "Netzwerkdosen beschriften", "Every socket gets the number of the plan.", "Jede Dose bekommt die Nummer aus dem Plan.", "open", "normal", "david", 10},
+			{"Move the printers", "Drucker umziehen", "Waits for the network in the new office.", "Wartet auf das Netzwerk im neuen Büro.", "waiting", "low", "david", 14},
+			{"Plan the seating", "Sitzplan erstellen", "Teams sit together; quiet rooms stay free.", "Teams sitzen zusammen; Ruheräume bleiben frei.", "open", "high", "clara", -2},
+		}
+		for _, x := range tasks {
+			if d.err != nil {
+				break
+			}
+			values := map[string]any{"task_status": x.status, "task_priority": x.prio, "task_due": day(x.due)}
+			if uid := r.userIDs[x.who]; uid != 0 {
+				values["task_assignees"] = []int64{uid}
+			}
+			// on behalf of the list, as its quick entry does
+			d.page(cat, x.en, x.de, "<p>"+x.textEN+"</p>", "<p>"+x.textDE+"</p>",
+				map[string]any{"via": list, "fields": map[string]any{"core.properties": map[string]any{"values": values}}, "tags": []string{"demo"}})
+		}
+	})
+}
+
 // buildCompany: the content of the company with hints (after the tour, so
 // the hints can link to its stations).
 func buildCompany(d *demoRun, r *demoRefs) {
 	companyNews(d, r)
+	companyTasks(d, r)
 	companyEvents(d, r)
 	companyTeams(d, r)
 	companyFlows(d, r)
@@ -396,6 +458,15 @@ func companyTeams(d *demoRun, r *demoRefs) {
 			return map[string]string{"format": "markdown", "source": "## " + tr("Agenda", "Tagesordnung") + "\n\n- [x] " + tr("Welcome", "Begrüßung") + "\n- [ ] " + tr("State of the move", "Stand des Umzugs") + "\n- [ ] " + tr("Year-end party", "Jahresfeier") + "\n\n" +
 				tr("Write here together: everybody who may edit sees the others live.", "Hier gemeinsam schreiben: Alle mit Bearbeitungsrecht sehen die anderen live.") + "\n"}
 		}), map[string]any{"position": 5})
+	})
+	d.optional("link", func() {
+		// a link element: an entry of the onboarding that leads to the decision log of the teams
+		if r.decisions == 0 || !d.hasType("content.link") {
+			return
+		}
+		d.element(r.onboarding, "content.link", d.tr("What the teams decided", "Was die Teams entschieden haben"), d.perLang(func(trf) any {
+			return map[string]any{"element_id": r.decisions}
+		}), map[string]any{"position": 20})
 	})
 	d.optional("people", func() {
 		d.pageF(r.teams, "Who does what", "Wer macht was", func(tr trf) string {

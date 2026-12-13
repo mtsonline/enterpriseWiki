@@ -68,7 +68,8 @@ type SpaceInfo struct {
 	Descriptions map[string]string `json:"descriptions"`
 	// Archived: read-only, out of navigation and search (directory: separately)
 	Archived bool `json:"archived"`
-	// CanManage: the caller may change the space (settings, templates)
+	// CanManage: the caller may manage the page templates of the space
+	// (core.templates.manage)
 	CanManage bool `json:"can_manage"`
 	// Member: the caller has own permissions here (as user, group or role)
 	Member bool `json:"member"`
@@ -112,7 +113,7 @@ func (s *Service) loadSpace(ctx context.Context, top int64) (*SpaceInfo, error) 
 		return nil, err
 	}
 	_ = json.Unmarshal(raw, &info.Space)
-	info.CanManage = s.require(ctx, top, acl.Manage) == nil
+	info.CanManage = s.requirePart(ctx, top, "core.templates.manage") == nil
 	info.Member = s.acl.Member(ctx, identity.From(ctx), top)
 	if info.Shortcuts == nil {
 		info.Shortcuts = []SpaceLink{}
@@ -274,7 +275,7 @@ func (s *Service) spaceLanguage(ctx context.Context, categoryID int64) string {
 // SetArchived archives a category with everything below it (read-only for
 // everybody, out of navigation and search) or restores it; needs Manage.
 func (s *Service) SetArchived(ctx context.Context, id int64, on bool) (*Category, error) {
-	if err := s.require(ctx, id, acl.Manage); err != nil {
+	if err := s.requirePart(ctx, id, "core.categories.archive"); err != nil {
 		return nil, err
 	}
 	if err := notSite(id, errSiteArchive); err != nil {

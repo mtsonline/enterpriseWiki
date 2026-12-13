@@ -252,24 +252,35 @@ func saveData(ctx context.Context, tx pgx.Tx, x *Instance) error {
 // ---------------------------------------------------------------- deferred steps
 
 // runAs returns ctx with the principal a deferred step acts as: the
-// definer of the case's version (or its starter); they must still see the
-// workflow. Changes are marked with the depth of the chain.
+// definer of the case's version, or its starter capped by the definer
+// (identity.Capped: only what both may, so a workflow never lends its
+// author the rights of whoever starts it – security review T1); they must
+// still see the workflow. Changes are marked with the depth of the chain.
 func (pl *Plugin) runAs(ctx context.Context, tx pgx.Tx, x *Instance, s *Step) (context.Context, error) {
-	id := x.DefinerID
-	who := "the person who saved the workflow"
-	if s.RunAs == "starter" {
-		id, who = x.StartedByID, "the person who started the case"
+	load := func(id *int64, who string) (*identity.Principal, error) {
+		if id == nil {
+			return nil, fmt.Errorf("%s no longer exists", who)
+		}
+		p, err := pl.host.Auth.LoadPrincipalQ(ctx, tx, *id) // inside the transaction (S-01)
+		if err != nil {
+			return nil, fmt.Errorf("%s is no longer active", who)
+		}
+		p.Via = "workflow"
+		if !pl.host.ACL.CanElement(ctx, p, x.ElementID, x.CategoryID, acl.View) {
+			return nil, fmt.Errorf("%s can no longer see the workflow", who)
+		}
+		return p, nil
 	}
-	if id == nil {
-		return nil, fmt.Errorf("%s no longer exists", who)
-	}
-	p, err := pl.host.Auth.LoadPrincipalQ(ctx, tx, *id) // inside the transaction (S-01)
+	p, err := load(x.DefinerID, "the person who saved the workflow")
 	if err != nil {
-		return nil, fmt.Errorf("%s is no longer active", who)
+		return nil, err
 	}
-	p.Via = "workflow"
-	if !pl.host.ACL.CanElement(ctx, p, x.ElementID, x.CategoryID, acl.View) {
-		return nil, fmt.Errorf("%s can no longer see the workflow", who)
+	if s.RunAs == "starter" {
+		starter, err := load(x.StartedByID, "the person who started the case")
+		if err != nil {
+			return nil, err
+		}
+		p = identity.Capped(starter, p)
 	}
 	return withDepth(identity.With(ctx, p), x.Depth+1), nil
 }

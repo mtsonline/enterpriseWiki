@@ -14,14 +14,114 @@ import (
 
 func (s *Server) handle(pattern string, fn h.Handler) {
 	h.RecordRoute(pattern)
+	if meAccount[pattern] {
+		fn = accountOnly(fn)
+	}
+	if meEveryday[pattern] {
+		fn = keyMayWrite(fn)
+	}
 	s.app.Mux.HandleFunc(pattern, h.JSON(fn))
 }
 
+// meAccount are the changing routes of /api/v1/me that manage the account
+// itself: its name and profile, password, addresses, sign-ins, alias,
+// keys, second factor and sessions. A key (API, feed, office or plugin
+// key) never does that: a key limited to reading could otherwise widen
+// itself, for example with an SSH key into a full session. meEveryday are
+// the other changing routes of /api/v1/me: with a key only with an API key
+// that may edit (a key limited to reading changes nothing, R1). Every
+// changing route of /api/v1/me is in one of the two (TestMeRoutesClassified).
+var (
+	meAccount = map[string]bool{
+		"PUT /api/v1/me":                      true,
+		"PUT /api/v1/me/password":             true,
+		"PUT /api/v1/me/profile":              true,
+		"PUT /api/v1/me/alias":                true,
+		"POST /api/v1/me/emails":              true,
+		"POST /api/v1/me/emails/{id}/resend":  true,
+		"POST /api/v1/me/emails/{id}/primary": true,
+		"DELETE /api/v1/me/emails/{id}":       true,
+		"DELETE /api/v1/me/identities":        true,
+		"POST /api/v1/me/identities/link":     true,
+		"POST /api/v1/me/api-keys":            true,
+		"DELETE /api/v1/me/api-keys/{id}":     true,
+		"PUT /api/v1/me/api-keys/{id}/rate":   true,
+		"POST /api/v1/me/ssh-keys":            true,
+		"DELETE /api/v1/me/ssh-keys/{id}":     true,
+		"POST /api/v1/me/feed-keys":           true,
+		"DELETE /api/v1/me/feed-keys":         true,
+		"DELETE /api/v1/me/feed-keys/{id}":    true,
+		"POST /api/v1/me/mfa/{method}/begin":  true,
+		"POST /api/v1/me/mfa/{method}/finish": true,
+		"DELETE /api/v1/me/sessions":          true,
+		"DELETE /api/v1/me/sessions/{id}":     true,
+	}
+	meEveryday = map[string]bool{
+		"PUT /api/v1/me/notifications":          true,
+		"POST /api/v1/me/inbox/read":            true,
+		"DELETE /api/v1/me/inbox/{id}":          true,
+		"PUT /api/v1/me/watches":                true,
+		"DELETE /api/v1/me/watches/{id}":        true,
+		"PUT /api/v1/me/watch-assignments/{id}": true,
+		"POST /api/v1/me/consent":               true,
+	}
+)
+
+// MeRouteClass tells whether a changing route of /api/v1/me is account
+// management (never with a key) or everyday work (TestMeRoutesClassified).
+func MeRouteClass(pattern string) (account, everyday bool) {
+	return meAccount[pattern], meEveryday[pattern]
+}
+
+// MeRoutesListed are the routes named in both lists.
+func MeRoutesListed() []string {
+	out := make([]string, 0, len(meAccount)+len(meEveryday))
+	for r := range meAccount {
+		out = append(out, r)
+	}
+	for r := range meEveryday {
+		out = append(out, r)
+	}
+	return out
+}
+
+// accountOnly refuses managing the account with a key.
+func accountOnly(fn h.Handler) h.Handler {
+	return func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if identity.From(r.Context()).ViaKey() {
+			return nil, apperr.Forbidden("the account is managed only when signed in as the person, never with a key")
+		}
+		return fn(w, r)
+	}
+}
+
+// keyMayWrite refuses the everyday changes of /api/v1/me to a key that
+// may not edit.
+func keyMayWrite(fn h.Handler) h.Handler {
+	return func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if !identity.From(r.Context()).KeyMayWrite() {
+			return nil, apperr.Forbidden("this key may not change anything")
+		}
+		return fn(w, r)
+	}
+}
+
 // adminPerms maps administrative routes to the global permission they need
-// (longest prefix wins). Routes without an entry are for administrators only.
+// (longest prefix wins; an entry may start with a method). Routes without
+// an entry are for administrators only.
 var adminPerms = []struct{ prefix, perm string }{
 	{"/api/v1/admin/users", "core.users.manage"},
 	{"/api/v1/admin/keys", "core.keys.view"},
+	{"PUT /api/v1/admin/keys/policies", "core.keys.manage"},
+	{"POST /api/v1/admin/keys/requests", "core.keys.manage"},
+	{"POST /api/v1/admin/keys/requests/", "core.keys.view"}, // votes: checked per vote
+	{"POST /api/v1/admin/keys/requests/{id}/emergency", "core.keys.manage"},
+	{"POST /api/v1/admin/keys/requests/{id}/backup", "core.keys.manage"},
+	{"POST /api/v1/admin/keys/backup/test", "core.keys.manage"},
+	{"PUT /api/v1/admin/keys/log/anchor", "core.keys.manage"},
+	{"PUT /api/v1/admin/keys/log/anchor/ots", "core.keys.manage"},
+	{"PUT /api/v1/admin/keys/log/anchor/s3", "core.keys.manage"},
+	{"POST /api/v1/admin/keys/log/anchor/run", "core.keys.manage"},
 	{"/api/v1/admin/groups", "core.groups.manage"},
 	{"/api/v1/admin/roles", "core.roles.manage"},
 	{"/api/v1/admin/permissions", "core.roles.manage"},
@@ -53,12 +153,21 @@ var adminPerms = []struct{ prefix, perm string }{
 
 // routePerm returns the permission of an administrative route pattern.
 func routePerm(pattern string) string {
-	_, path, _ := strings.Cut(pattern, " ")
-	best := ""
+	method, path, _ := strings.Cut(pattern, " ")
+	best := -1
 	key := ""
 	for _, e := range adminPerms {
-		if strings.HasPrefix(path, e.prefix) && len(e.prefix) > len(best) {
-			best, key = e.prefix, e.perm
+		// an entry may name a method ("PUT /api/…"): it wins over the
+		// same path without one
+		p, n := e.prefix, len(e.prefix)
+		if m, rest, ok := strings.Cut(p, " "); ok {
+			if m != method {
+				continue
+			}
+			p, n = rest, len(rest)+1
+		}
+		if strings.HasPrefix(path, p) && n > best {
+			best, key = n, e.perm
 		}
 	}
 	return key
@@ -108,6 +217,7 @@ func (s *Server) routes() {
 	s.routesMacroList()
 	s.routesOverview()
 	s.routesMail()
+	s.routesMailUnsubscribe()
 	s.routesJobs()
 	s.routesNotificationSettings()
 	s.routesWatches()
@@ -123,6 +233,7 @@ func (s *Server) routes() {
 	s.routesLicense()
 	s.routesPermissions()
 	s.routesAccess()
+	s.routesCategoryGroups()
 	s.routesAudit()
 	s.routesLimits()
 	s.routesTemplates()
@@ -148,7 +259,10 @@ func (s *Server) routes() {
 	s.routesTrashSearch()
 	s.routesI18n()
 	s.routesSettings()
+	s.routesSettingsTransfer()
 	s.routesPlugins()
+	s.routesSDKPlugins()
+	s.routesSDKPackages()
 }
 
 func asAppErr(err error, target **apperr.Error) bool { return errors.As(err, target) }

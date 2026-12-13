@@ -72,9 +72,10 @@ func (s Settings) Signature() string {
 	return indexVersion + "|" + s.Engine + "|" + strings.TrimSuffix(s.URL, "/") + "|" + s.Index
 }
 
-// NewEngine creates the configured engine.
-func NewEngine(s Settings) Engine {
-	c := &client{base: strings.TrimSuffix(s.URL, "/"), s: s, http: &http.Client{Timeout: 30 * time.Second}}
+// NewEngine creates the configured engine; rt checks the server (the
+// plugin's trust list; nil: the system certificates).
+func NewEngine(s Settings, rt http.RoundTripper) Engine {
+	c := &client{base: strings.TrimSuffix(s.URL, "/"), s: s, http: &http.Client{Timeout: 30 * time.Second, Transport: rt}}
 	if s.Engine == "meilisearch" {
 		return &meili{c}
 	}

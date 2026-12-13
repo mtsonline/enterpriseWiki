@@ -33,7 +33,6 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/webhook"
-	"github.com/mtsonline/enterprisewiki/plugins/core_mentions"
 
 	_ "embed"
 )
@@ -82,6 +81,20 @@ type Comment struct {
 	DeletedAt *time.Time `json:"deleted_at"`
 	CanEdit   bool       `json:"can_edit"`
 	CanDelete bool       `json:"can_delete"`
+	// Pending: waiting for approval (seen by its author and moderators only)
+	Pending bool `json:"pending,omitempty"`
+	// Guest: written by a guest (the name is what the guest gave)
+	Guest    bool `json:"guest,omitempty"`
+	status   string
+	guestNet *string
+}
+
+// commentCols are the columns of a comment, in the order of scanInto.
+const commentCols = `id, element_id, parent_id, author_id, author, body, created_at, updated_at, edited, deleted_at, status, guest_net`
+
+// scanInto returns the targets of commentCols.
+func (c *Comment) scanInto() []any {
+	return []any{&c.ID, &c.ElementID, &c.ParentID, &c.AuthorID, &c.Author, &c.Body, &c.CreatedAt, &c.UpdatedAt, &c.Edited, &c.DeletedAt, &c.status, &c.guestNet}
 }
 
 var linkRe = regexp.MustCompile(`https?://[^\s<>"']+[^\s<>"'.,;:!?)\]]`)
@@ -102,17 +115,47 @@ func Format(s string) string {
 	return b.String()
 }
 
-func (p *Plugin) minPerm() acl.Perm {
-	if v, _ := p.host.Settings()["write_permission"].(string); v == "edit" {
-		return acl.Edit
+// The single permissions of comments (all of them in the template Reader,
+// moderating in Manager; decisions of the project owner, 04.12.2026). Each
+// is checked on the page, so rules of a page apply too.
+const (
+	permRead     = "core.comments.read"
+	permWrite    = "core.comments.write"
+	permEditOwn  = "core.comments.edit_own"
+	permDelOwn   = "core.comments.delete_own"
+	permModerate = "core.comments.moderate"
+)
+
+// canRead reports whether the caller may read the comments of an element
+// (core.comments.read, or moderating them); guests too, with the
+// permission in their rules (template guest).
+func (p *Plugin) canRead(ctx context.Context, elementID, cat int64) bool {
+	return p.host.CanElement(ctx, elementID, cat, permRead) || p.host.CanElement(ctx, elementID, cat, permModerate)
+}
+
+// readsAs is canRead for another person (recipients of notifications).
+func (p *Plugin) readsAs(ctx context.Context, pr *identity.Principal, elementID, cat int64) bool {
+	return p.host.ACL.CanElementAction(ctx, pr, elementID, cat, permRead) || p.host.ACL.CanElementAction(ctx, pr, elementID, cat, permModerate)
+}
+
+// canWrite reports whether the caller may comment on an element: signed in,
+// core.comments.write there, and the page not archived.
+func (p *Plugin) canWrite(ctx context.Context, elementID, cat int64) bool {
+	if isGuest(ctx) && p.host.Limit(LimitGuestPerHour) <= 0 {
+		return false // guests may not comment on this site
 	}
-	return acl.View
+	return p.host.CanElement(ctx, elementID, cat, permWrite) && !p.host.ACL.Archived(ctx, cat)
+}
+
+// isGuest reports whether the caller is not signed in.
+func isGuest(ctx context.Context) bool {
+	me := identity.From(ctx)
+	return me == nil || me.ID() == 0
 }
 
 func (p *Plugin) get(ctx context.Context, id int64) (*Comment, int64, error) {
 	var c Comment
-	err := p.host.DB.QueryRow(ctx, `SELECT id, element_id, parent_id, author_id, author, body, created_at, updated_at, edited, deleted_at
-		FROM plugin_comments WHERE id=$1`, id).Scan(&c.ID, &c.ElementID, &c.ParentID, &c.AuthorID, &c.Author, &c.Body, &c.CreatedAt, &c.UpdatedAt, &c.Edited, &c.DeletedAt)
+	err := p.host.DB.QueryRow(ctx, `SELECT `+commentCols+` FROM plugin_comments WHERE id=$1`, id).Scan(c.scanInto()...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, 0, apperr.NotFound("comment")
 	}
@@ -123,24 +166,33 @@ func (p *Plugin) get(ctx context.Context, id int64) (*Comment, int64, error) {
 	if err != nil {
 		return nil, 0, apperr.NotFound("comment")
 	}
+	me := identity.From(ctx)
+	own := me != nil && c.AuthorID != nil && *c.AuthorID == me.ID()
+	if !own && !p.canRead(ctx, c.ElementID, cat) {
+		return nil, 0, apperr.NotFound("comment")
+	}
 	return &c, cat, nil
 }
 
-func (p *Plugin) decorate(ctx context.Context, c *Comment, perms acl.Perm, cat int64) {
+func (p *Plugin) decorate(ctx context.Context, c *Comment, cat int64) {
 	me := identity.From(ctx)
 	own := me != nil && c.AuthorID != nil && *c.AuthorID == me.ID()
 	if c.DeletedAt != nil {
 		c.Body, c.HTML = "", ""
 		return
 	}
+	c.Pending, c.Guest = c.status == statusPending, c.guestNet != nil
 	c.HTML = Format(c.Body)
 	if !own {
 		// the source holds "@name" as written; others see the mentions only
 		// as names() renders them for the reader
 		c.Body = ""
 	}
-	c.CanEdit = own && perms&p.minPerm() != 0 && !p.host.ACL.Archived(ctx, cat)
-	c.CanDelete = own || p.host.CanElement(ctx, c.ElementID, cat, "core.comments.moderate")
+	c.CanEdit = own && p.host.CanElement(ctx, c.ElementID, cat, permEditOwn) && !p.host.ACL.Archived(ctx, cat)
+	// the own comments with core.comments.delete_own (in the template
+	// reader), those of others only when moderating
+	c.CanDelete = (own && p.host.CanElement(ctx, c.ElementID, cat, permDelOwn)) ||
+		p.host.CanElement(ctx, c.ElementID, cat, permModerate)
 }
 
 func validBody(s string) (string, error) {
@@ -170,30 +222,39 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		rows, err := host.DB.Query(ctx, `SELECT id, element_id, parent_id, author_id, author, body, created_at, updated_at, edited, deleted_at
-			FROM plugin_comments WHERE element_id=$1 ORDER BY id LIMIT 2000`, id)
+		if !p.canRead(ctx, id, cat) {
+			// the page is visible, its comments are not: nothing to list
+			return map[string]any{"comments": []*Comment{}, "can_read": false, "can_comment": p.canWrite(ctx, id, cat)}, nil
+		}
+		rows, err := host.DB.Query(ctx, `SELECT `+commentCols+` FROM plugin_comments WHERE element_id=$1 ORDER BY id LIMIT 2000`, id)
 		if err != nil {
 			return nil, err
 		}
 		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (*Comment, error) {
 			var c Comment
-			return &c, r.Scan(&c.ID, &c.ElementID, &c.ParentID, &c.AuthorID, &c.Author, &c.Body, &c.CreatedAt, &c.UpdatedAt, &c.Edited, &c.DeletedAt)
+			return &c, r.Scan(c.scanInto()...)
 		})
 		if err != nil {
 			return nil, err
 		}
-		perms, err := host.ACL.ElementPerms(ctx, identity.From(ctx), id, cat)
-		if err != nil {
-			return nil, err
-		}
+		// waiting for approval: only for its author and the moderators
+		mod := p.canModerate(ctx, id, cat)
+		me := identity.From(ctx)
+		list = slices.DeleteFunc(list, func(c *Comment) bool {
+			return c.status != statusPublished && !mod && !(me != nil && me.ID() != 0 && c.AuthorID != nil && *c.AuthorID == me.ID())
+		})
 		for _, c := range list {
-			p.decorate(ctx, c, perms, cat)
+			p.decorate(ctx, c, cat)
 		}
 		if err := p.names(ctx, list...); err != nil {
 			return nil, err
 		}
-		me := identity.From(ctx)
-		return map[string]any{"comments": list, "can_comment": me != nil && me.ID() != 0 && perms&p.minPerm() != 0 && !host.ACL.Archived(ctx, cat)}, nil
+		moderated, _, err := p.moderated(ctx, id, cat)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"comments": list, "can_read": true, "can_comment": p.canWrite(ctx, id, cat),
+			"can_moderate": mod, "moderated": moderated || me == nil || me.ID() == 0}, nil
 	})
 
 	// POST /elements/{id}/comments adds a comment: {"body": "...", "parent_id": null}.
@@ -205,19 +266,25 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		}
 		ctx := r.Context()
 		me := identity.From(ctx)
-		if me == nil || me.ID() == 0 {
-			return nil, apperr.ErrUnauthorized
-		}
-		cat, err := host.Content.ElementCategory(ctx, id, p.minPerm())
+		guest := isGuest(ctx)
+		cat, err := host.Content.ElementCategory(ctx, id, acl.View)
 		if err != nil {
 			return nil, err
 		}
 		if host.ACL.Archived(ctx, cat) {
 			return nil, apperr.BadRequest("the page is archived (read-only)")
 		}
+		if !p.canWrite(ctx, id, cat) {
+			if guest {
+				return nil, apperr.ErrUnauthorized
+			}
+			return nil, apperr.ErrForbidden
+		}
 		var in struct {
 			Body     string `json:"body"`
 			ParentID *int64 `json:"parent_id"`
+			// Name: the name a guest gives (guests only)
+			Name string `json:"name"`
 		}
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
@@ -230,47 +297,65 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			// replies attach to the top level comment of the thread
 			var el int64
 			var pp *int64
-			if err := host.DB.QueryRow(ctx, `SELECT element_id, parent_id FROM plugin_comments WHERE id=$1`, *in.ParentID).Scan(&el, &pp); err != nil || el != id {
+			var st string
+			if err := host.DB.QueryRow(ctx, `SELECT element_id, parent_id, status FROM plugin_comments WHERE id=$1`, *in.ParentID).Scan(&el, &pp, &st); err != nil || el != id || st != statusPublished {
+				return nil, apperr.BadRequest("invalid parent comment")
+			}
+			// replying needs reading the thread
+			if !p.canRead(ctx, id, cat) {
 				return nil, apperr.BadRequest("invalid parent comment")
 			}
 			if pp != nil {
 				in.ParentID = pp
 			}
 		}
+		// a guest gives a name and is limited per network and hour; their
+		// comments always wait for approval (decision of the project owner,
+		// 04.12.2026), the others where moderation is switched on
+		author, userID := "", any(nil)
+		var net *string
+		if guest {
+			if author, err = guestName(in.Name); err != nil {
+				return nil, err
+			}
+			n := guestNet(audit.ClientIP(ctx))
+			net = &n
+		} else {
+			author, userID = displayName(me), me.ID()
+		}
+		moderated, _, err := p.moderated(ctx, id, cat)
+		if err != nil {
+			return nil, err
+		}
+		status := statusPublished
+		if guest || moderated {
+			status = statusPending
+		}
 		var c Comment
 		err = pgx.BeginFunc(ctx, host.DB, func(tx pgx.Tx) error {
-			if err := tx.QueryRow(ctx, `INSERT INTO plugin_comments(element_id, parent_id, author_id, author, body) VALUES ($1,$2,$3,$4,$5)
-				RETURNING id, element_id, parent_id, author_id, author, body, created_at, updated_at, edited, deleted_at`,
-				id, in.ParentID, me.ID(), displayName(me), body).Scan(&c.ID, &c.ElementID, &c.ParentID, &c.AuthorID, &c.Author, &c.Body,
-				&c.CreatedAt, &c.UpdatedAt, &c.Edited, &c.DeletedAt); err != nil {
-				return err
-			}
-			if err := p.notify(ctx, tx, &c, cat); err != nil {
-				return err
-			}
-			// mentions: stored with the comment or not at all
-			var titles map[string]string
-			// acl: page checked above (ElementCategory); mentioned people are checked by core.mentions (CanElement)
-			if err := tx.QueryRow(ctx, `SELECT titles FROM elements WHERE id=$1`, c.ElementID).Scan(&titles); err != nil {
-				return err
-			}
-			title := titles[host.Config.Get().I18n.DefaultLanguage]
-			for _, t := range titles {
-				if title == "" {
-					title = t
+			if guest {
+				if err := p.guestAllowed(ctx, tx, *net); err != nil {
+					return err
 				}
 			}
-			if err := core_mentions.NotifyTx(ctx, tx, "comment", c.ID, c.ElementID, cat, title, fmt.Sprintf("/e/%d#comment-%d", c.ElementID, c.ID), body); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO plugin_comments(element_id, parent_id, author_id, author, body, status, guest_net) VALUES ($1,$2,$3,$4,$5,$6,$7)
+				RETURNING `+commentCols, id, in.ParentID, userID, author, body, status, net).Scan(c.scanInto()...); err != nil {
 				return err
 			}
-			return audit.Log(ctx, tx, "comment.create", "comment", c.ID, nil, map[string]any{"element_id": id, "body": body})
+			if status == statusPublished {
+				if err := p.announce(ctx, tx, &c, cat, body); err != nil {
+					return err
+				}
+			}
+			return audit.Log(ctx, tx, "comment.create", "comment", c.ID, nil, map[string]any{"element_id": id, "body": body, "status": status, "guest_net": net})
 		})
 		if err != nil {
 			return nil, err
 		}
-		perms, _ := host.ACL.ElementPerms(ctx, me, id, cat)
-		p.decorate(ctx, &c, perms, cat)
-		p.emitComment(ctx, &c, cat, body)
+		p.decorate(ctx, &c, cat)
+		if status == statusPublished {
+			p.emitComment(ctx, &c, cat, body)
+		}
 		if err := p.names(ctx, &c); err != nil {
 			return nil, err
 		}
@@ -289,11 +374,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		perms, err := host.ACL.ElementPerms(ctx, identity.From(ctx), c.ElementID, cat)
-		if err != nil {
-			return nil, err
-		}
-		p.decorate(ctx, c, perms, cat)
+		p.decorate(ctx, c, cat)
 		if !c.CanEdit {
 			return nil, apperr.ErrForbidden
 		}
@@ -318,7 +399,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			return nil, err
 		}
 		c.Body, c.Edited = body, true
-		p.decorate(ctx, c, perms, cat)
+		p.decorate(ctx, c, cat)
 		if err := p.names(ctx, c); err != nil {
 			return nil, err
 		}
@@ -340,12 +421,8 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if c.DeletedAt != nil {
 			return h.NoContent{}, nil
 		}
-		perms, err := host.ACL.ElementPerms(ctx, identity.From(ctx), c.ElementID, cat)
-		if err != nil {
-			return nil, err
-		}
 		body := c.Body
-		p.decorate(ctx, c, perms, cat)
+		p.decorate(ctx, c, cat)
 		if !c.CanDelete {
 			return nil, apperr.ErrForbidden
 		}
@@ -360,6 +437,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		}
 		return h.NoContent{}, nil
 	})
+	p.setupModeration(host)
 	return nil
 }
 
@@ -390,7 +468,13 @@ func (p *Plugin) notify(ctx context.Context, tx pgx.Tx, c *Comment, cat int64) e
 			ids[a] = true
 		}
 	}
-	delete(ids, me.ID())
+	// not the author nor who approves it
+	if c.AuthorID != nil {
+		delete(ids, *c.AuthorID)
+	}
+	if me != nil {
+		delete(ids, me.ID())
+	}
 	list := []int64{}
 	// one query for all of them, inside the transaction (S-01)
 	prs, err := p.host.Auth.LoadPrincipalsQ(ctx, tx, slices.Sorted(maps.Keys(ids)))
@@ -398,7 +482,8 @@ func (p *Plugin) notify(ctx context.Context, tx pgx.Tx, c *Comment, cat int64) e
 		return err
 	}
 	for _, pr := range prs {
-		if p.host.ACL.CanElement(ctx, pr, c.ElementID, cat, acl.View) {
+		// only who may read the comments there (core.comments.read or moderate)
+		if p.host.ACL.CanElement(ctx, pr, c.ElementID, cat, acl.View) && p.readsAs(ctx, pr, c.ElementID, cat) {
 			list = append(list, pr.UserID)
 		}
 	}

@@ -132,21 +132,49 @@ func (s *Store) siteStorage(baseRaw *Config) string {
 
 func (s *Store) reloadSite() error {
 	baseRaw := s.base.Raw()
-	m, err := toMap(baseRaw)
-	if err != nil {
-		return err
-	}
 	ov, mt, err := s.readOverlay()
 	if err != nil {
 		return err
 	}
-	merge(m, ov)
-	b, err := yaml.Marshal(m)
-	if err != nil {
-		return err
+	s.mu.RLock()
+	doc, attached := deepCopy(s.dbDoc).(map[string]any), s.backend != nil
+	s.mu.RUnlock()
+	var m map[string]any
+	var locked []string
+	if attached {
+		// the layers: defaults, the settings of the instance (its document
+		// and config.yaml: the site "main", the default of every site), the
+		// document of the site, the file of the site. A site may differ
+		// from config.yaml (its own address, name …); only its own file
+		// fixes its values, and what lives only in config.yaml stays there
+		if m, err = toMap(Defaults()); err != nil {
+			return err
+		}
+		s.base.mu.RLock()
+		bdoc, _ := deepCopy(s.base.dbDoc).(map[string]any)
+		s.base.mu.RUnlock()
+		if bdoc != nil {
+			merge(m, bdoc)
+		}
+		bfile, _, err := readDocument(s.base.path)
+		if err != nil {
+			return err
+		}
+		merge(m, bfile)
+		if doc != nil {
+			stripInstanceOnly(doc, "")
+			merge(m, doc)
+		}
+		merge(m, deepCopy(ov).(map[string]any))
+		locked = lockedOf(ov)
+	} else {
+		if m, err = toMap(baseRaw); err != nil {
+			return err
+		}
+		merge(m, ov)
 	}
-	raw := Defaults()
-	if err := yaml.Unmarshal(b, raw); err != nil {
+	raw, err := fromMap(m)
+	if err != nil {
 		return fmt.Errorf("config %s: %w", s.path, err)
 	}
 	if st, _ := ov["storage"].(map[string]any); st == nil || st["path"] == nil {
@@ -163,7 +191,7 @@ func (s *Store) reloadSite() error {
 	applyEnv(eff)
 	s.resolvePaths(eff)
 	s.mu.Lock()
-	s.raw, s.effective, s.modTime = raw, eff, mt
+	s.raw, s.effective, s.modTime, s.locked = raw, eff, mt, locked
 	ls := append([]func(*Config){}, s.listeners...)
 	s.mu.Unlock()
 	for _, l := range ls {
@@ -177,7 +205,7 @@ const siteHeader = `# Settings of one site - only the differences to the instanc
 # are ignored here. Reference: docs/en/admin/sites.md
 `
 
-func (s *Store) writeSite(c *Config) error {
+func (s *Store) writeSite(c *Config, fixed []fixedValue) error {
 	baseRaw := s.base.Raw()
 	cm, err := toMap(c)
 	if err != nil {
@@ -193,6 +221,7 @@ func (s *Store) writeSite(c *Config) error {
 		}
 	}
 	d := diff(cm, bm)
+	putFixed(d, cm, fixed)
 	stripInstanceOnly(d, "")
 	b, err := yaml.Marshal(d)
 	if err != nil {

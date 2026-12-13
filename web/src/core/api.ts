@@ -72,13 +72,17 @@ async function patientFetch(url: string, init: RequestInit, note?: string): Prom
   }
 }
 
+/** extra headers of every request (set by the consent module: what a guest agreed to) */
+let extraHeaders: () => Record<string, string> = () => ({});
+export function setExtraHeaders(fn: () => Record<string, string>): void { extraHeaders = fn; }
+
 async function request<T>(method: string, path: string, body?: unknown, background = false, note?: string): Promise<T> {
   const url = path.startsWith('/') ? path : `/api/v1/${path}`;
   if (method === 'GET') {
     const p = fromPreload(url);
     if (p.hit) return p.data as T;
   }
-  const headers: Record<string, string> = { 'X-Requested-With': 'ewiki', Accept: 'application/json', ...langHeader() };
+  const headers: Record<string, string> = { 'X-Requested-With': 'ewiki', Accept: 'application/json', ...langHeader(), ...extraHeaders() };
   // automatic requests (polling) do not count as activity for the idle timeout
   if (background) headers['X-Ewiki-Background'] = '1';
   const init: RequestInit = { method, headers, credentials: 'same-origin' };
@@ -121,6 +125,8 @@ export const api = {
   /** GET that the server does not count as activity of the user (polling). */
   poll: <T>(p: string) => request<T>('GET', p, undefined, true),
   post: <T>(p: string, b: unknown = {}) => request<T>('POST', p, b),
+  /** POST that the server does not count as activity of the user (a report of statistics). */
+  beacon: <T>(p: string, b: unknown = {}) => request<T>('POST', p, b, true),
   put: <T>(p: string, b: unknown) => request<T>('PUT', p, b),
   patch: <T>(p: string, b: unknown) => request<T>('PATCH', p, b),
   del: <T>(p: string) => request<T>('DELETE', p),
@@ -167,6 +173,20 @@ export async function postRaw<T>(path: string, body: Blob, contentType = 'applic
   let res: Response;
   try {
     res = await fetch(url, { method: 'POST', body, credentials: 'same-origin', headers: { 'X-Requested-With': 'ewiki', 'Content-Type': contentType, Accept: 'application/json', ...langHeader() } });
+  } catch {
+    throw new ApiError(0, 'network', 'network error');
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? 'error', data?.error?.message ?? res.statusText);
+  return data as T;
+}
+
+/** Sends a multipart form (e.g. a plugin package) and returns the JSON answer. */
+export async function postForm<T>(path: string, body: FormData): Promise<T> {
+  const url = path.startsWith('/') ? path : `/api/v1/${path}`;
+  let res: Response;
+  try {
+    res = await fetch(url, { method: 'POST', body, credentials: 'same-origin', headers: { 'X-Requested-With': 'ewiki', Accept: 'application/json', ...langHeader() } });
   } catch {
     throw new ApiError(0, 'network', 'network error');
   }

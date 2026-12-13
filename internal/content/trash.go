@@ -28,7 +28,8 @@ type TrashItem struct {
 	DeletedBy   string            `json:"deleted_by"`              // display name only (content.PeopleRefs)
 	DeletedByID *int64            `json:"deleted_by_id,omitempty"` // only for who may open the person
 	deletedBy   *int64
-	Contains    int `json:"contains"` // number of objects deleted with it
+	createdBy   *int64 // elements: who created it (core.elements.delete_own)
+	Contains    int    `json:"contains"` // number of objects deleted with it
 }
 
 // Trash lists the objects the caller deleted or may restore. Admins see all.
@@ -39,12 +40,12 @@ func (s *Service) Trash(ctx context.Context) ([]TrashItem, error) {
 	}
 	// acl: filtered per item below (CanElement for pages; administrators see all)
 	rows, err := s.pool.Query(ctx, `
-		SELECT 'category', c.id, c.titles, c.parent_id, c.deleted_at, c.deleted_by,
+		SELECT 'category', c.id, c.titles, c.parent_id, c.deleted_at, c.deleted_by, NULL::bigint,
 			(SELECT count(*) FROM categories x WHERE x.path <@ c.path AND x.deleted_at = c.deleted_at) - 1 +
 			(SELECT count(*) FROM elements e WHERE e.deleted_at = c.deleted_at AND e.category_id IN (SELECT id FROM categories y WHERE y.path <@ c.path))
 		FROM categories c WHERE c.trash_root AND c.deleted_at IS NOT NULL
 		UNION ALL
-		SELECT 'element', e.id, e.titles, e.category_id, e.deleted_at, e.deleted_by, 0
+		SELECT 'element', e.id, e.titles, e.category_id, e.deleted_at, e.deleted_by, e.created_by, 0
 		FROM elements e WHERE e.trash_root AND e.deleted_at IS NOT NULL
 		ORDER BY 5 DESC LIMIT 1000`)
 	if err != nil {
@@ -52,7 +53,7 @@ func (s *Service) Trash(ctx context.Context) ([]TrashItem, error) {
 	}
 	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (TrashItem, error) {
 		var t TrashItem
-		return t, r.Scan(&t.Type, &t.ID, &t.Titles, &t.ParentID, &t.DeletedAt, &t.deletedBy, &t.Contains)
+		return t, r.Scan(&t.Type, &t.ID, &t.Titles, &t.ParentID, &t.DeletedAt, &t.deletedBy, &t.createdBy, &t.Contains)
 	})
 	if err != nil {
 		return nil, err
@@ -80,11 +81,16 @@ func (s *Service) Trash(ctx context.Context) ([]TrashItem, error) {
 	for _, it := range items {
 		switch {
 		case it.ParentID == nil:
-		case it.Type == "category":
-			if s.acl.Can(ctx, p, *it.ParentID, acl.Manage) { // categories: manage the parent
+			// top-level categories: who may delete (and so restore) them
+			if it.Type == "category" && perm.HasP(p, perm.DeleteTop) {
 				out = append(out, it)
 			}
-		case s.acl.CanElement(ctx, p, it.ID, *it.ParentID, acl.Delete): // elements: delete permission on them
+		case it.Type == "category":
+			if s.acl.CanPart(ctx, p, *it.ParentID, "core.categories.content") { // categories: arrange the parent
+				out = append(out, it)
+			}
+		case s.acl.CanElement(ctx, p, it.ID, *it.ParentID, acl.Delete), // elements: delete permission on them
+			s.ownDeletable(ctx, p, it.ID, *it.ParentID, it.createdBy): // or the own page (core.elements.delete_own)
 			out = append(out, it)
 		}
 	}
@@ -104,7 +110,7 @@ func (s *Service) Restore(ctx context.Context, typ string, id int64) error {
 			return apperr.BadRequest("category is not in the trash")
 		}
 		if c.ParentID == nil {
-			if err := s.requireTopLevel(ctx); err != nil {
+			if err := s.requireTop(ctx, perm.DeleteTop); err != nil {
 				return err
 			}
 		} else {
@@ -115,7 +121,7 @@ func (s *Service) Restore(ctx context.Context, typ string, id int64) error {
 			if parentDeleted {
 				return apperr.Conflict("the parent category is in the trash; restore it first")
 			}
-			if !s.acl.Can(ctx, identity.From(ctx), *c.ParentID, acl.Manage) {
+			if !s.acl.CanPart(ctx, identity.From(ctx), *c.ParentID, "core.categories.content") {
 				return apperr.ErrForbidden
 			}
 		}
@@ -151,7 +157,7 @@ func (s *Service) Restore(ctx context.Context, typ string, id int64) error {
 		if catDeleted {
 			return apperr.Conflict("the category of this element is in the trash; restore it first")
 		}
-		if !s.acl.CanElement(ctx, identity.From(ctx), e.ID, e.CategoryID, acl.Delete) {
+		if !s.acl.CanElement(ctx, identity.From(ctx), e.ID, e.CategoryID, acl.Delete) && !s.deletesOwn(ctx, e) {
 			return apperr.ErrForbidden
 		}
 		var noted int64
@@ -510,7 +516,7 @@ func (s *Service) rollbackStructure(ctx context.Context, tx pgx.Tx, root *Catego
 	refused := apperr.Forbidden("the rollback would change categories or pages you may not manage here")
 	check := func(id int64, p acl.Perm, what string) error {
 		if id == 0 {
-			if err := s.requireTopLevel(ctx); err != nil {
+			if err := s.requireTop(ctx, perm.ArrangeTop); err != nil {
 				return refused
 			}
 			return nil

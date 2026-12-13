@@ -15,7 +15,7 @@ Ablauf und Sicherheitsnetz:
 1. neuen Stand holen (`git fetch --tags`), Ziel auschecken,
 2. Frontend und Backend nach `bin/ewiki.new` bauen. Bei einem Fehler bleibt alles unverändert,
 3. Selbsttest der neuen Binärdatei,
-4. Datenbank-Backup mit `pg_dump` nach `backups/`,
+4. Datenbank-Backup mit `pg_dump` nach `backups/`, auch der eigenen Datenbanken von SDK-Plugins (je eine Datei),
 5. Binärdatei tauschen (die alte bleibt als `bin/ewiki.prev`), Dienst neu starten,
 6. Health-Check `/readyz`. Schlägt er fehl, werden alte Binärdatei und alter Quellstand **automatisch wiederhergestellt** und der Dienst neu gestartet.
 
@@ -81,7 +81,7 @@ So funktioniert es:
 1. Einmal am Tag prüft das Wiki auf Updates (Job `updates.check`, abschaltbar mit `plugins.updates.check: false`). Gibt es ein neueres **veröffentlichtes Release** des Kerns, schreibt es `./data/wiki/update-available` (Version, Link, Sicherheitsupdate ja/nein); sonst entfernt es die Datei. Vorabversionen meldet es nie.
 2. Der Helfer läuft täglich als der Benutzer, unter dem das Wiki läuft (`EWIKI_UID`). Ohne `update-available` tut er nichts. Er behandelt die Datei als nicht vertrauenswürdig: Er übernimmt nur eine Version der Form `1.2.3` und führt nichts daraus aus.
 3. Bei einem selbst gebauten Image (`docker-compose.build.yml`) ändert er nichts und meldet das nur: Aktualisieren Sie es mit `git pull && docker compose -f docker-compose.build.yml up -d --build`.
-4. Zuerst sichert er die Datenbank (`pg_dump` nach `./data/backups/before-update-*.dump`, die neuesten 10 bleiben). Schlägt die Sicherung fehl, wird nichts aktualisiert.
+4. Zuerst sichert er die Datenbank (`pg_dump` nach `./data/backups/before-update-*.dump`, die eigenen Datenbanken von SDK-Plugins je in eine Datei daneben; die neuesten 10 Sicherungen bleiben). Schlägt die Sicherung fehl, wird nichts aktualisiert.
 5. Dann `docker compose pull wiki` und `docker compose up -d`; er wartet, bis das Wiki bereit ist, und vergleicht die Version. Eine feste Version in `EWIKI_IMAGE_TAG` (zum Beispiel `7.5`) kann das neue Release verhindern; das meldet der Helfer.
 6. Er schreibt `./data/wiki/update-timer.json` (nächster Lauf, letzter Lauf und sein Ergebnis) und protokolliert nach `./data/update-docker.log`. Die Übersicht der Administration zeigt daraus den nächsten Lauf; das Wiki prüft die Datei streng und übergeht sie, wenn sie alt ist.
 
@@ -95,7 +95,7 @@ Enterprise Wiki bleibt ohne manuelles Eingreifen auf dem neuesten Stand aller Ko
 npm-Pakete, Docker-Basis-Images, GitHub Actions):
 
 1. **Renovate** (`renovate.json`) prüft täglich vor 6 Uhr und öffnet Pull Requests: kleinere Updates gesammelt in einem,
-   große Versionssprünge einzeln. Neue Versionen werden erst nach **3 Tagen** übernommen (zurückgezogene oder
+   große Versionssprünge einzeln. Excalidraw (Zeichnungen) bekommt immer einen eigenen Pull Request: Der Build passt seine Schriftenliste und ein Ereignis an und bricht ab, wenn eine neue Version diesen Code geändert hat; dann wartet nur dieser Pull Request, alle anderen werden weiter gemergt. Neue Versionen werden erst nach **3 Tagen** übernommen (zurückgezogene oder
    kompromittierte Pakete erreichen das Produkt so nicht), **Sicherheitsupdates sofort**. **Docker-Images** (Basis-Images und Testsysteme) werden sofort und zu jeder Zeit übernommen, als eigener Pull Request: Neue Images bringen die Sicherheitskorrekturen ihrer Pakete mit, und Renovate kann sie nicht von anderen Updates unterscheiden. Versionen und Docker-Images
    sind exakt festgeschrieben (bei Images und GitHub Actions mit Prüfwert); jedes Update ändert sie per Pull Request.
    Die Lock-Datei wird täglich aufgefrischt. Dabei wählt npm selbst nur Versionen, die mindestens 3 Tage alt sind,
@@ -186,7 +186,8 @@ Zu sichern sind:
 | Was | Wo |
 |---|---|
 | Datenbank | `pg_dump --format=custom -f ewiki.dump "$EWIKI_DATABASE_URL"` |
-| Konfiguration | `config.yaml` und `.env` (enthält Geheimnisse, verschlüsselt ablegen) |
+| Datenbanken von SDK-Plugins | je `pg_dump` der Datenbanken aus `SELECT role_name FROM sdk_plugin_db` (gleiche URL, anderer Datenbankname); für einen Umzug auf einen anderen Server dazu die Rollen: `pg_dumpall --roles-only` ([plugins.md](plugins.md#sdk-plugins-im-entwicklungsmodus)) |
+| Konfiguration | die Einstellungen der Oberfläche liegen in der Datenbank (in deren Sicherung, Geheimnisse vom Tresor versiegelt); `config.yaml` und `.env` enthalten den Start und die Festwerte (können Geheimnisse enthalten, verschlüsselt ablegen); die Schlüsseldatei des Tresors getrennt ([security.md](security.md#geheimnisse-in-der-datenbank)) |
 | hochgeladene Dateien | Verzeichnis aus `storage.path` (inhaltsadressiert, Dateien ändern sich nie: inkrementelle Sicherung genügt) |
 | eigene Plugins | `plugins/` im Quellbaum (bzw. das Git-Repository des Plugins) |
 
@@ -205,7 +206,7 @@ Die CLI ist dieselbe Binärdatei. Sie läuft mit Superadmin-Rechten; wer sie als
 **Alle Befehle gehen über die API** (im selben Prozess, durch den normalen Server-Handler): Es gelten dieselben Prüfungen, Grenzwerte und Audit-Einträge wie in der Oberfläche; im Audit-Protokoll stehen sie mit „cli“. Mit `--as BENUTZER` gelten genau dessen Rechte. Ausnahmen, vom Projektinhaber genehmigt, weil sie nicht mit dem Wiki, sondern mit Dateien arbeiten:
 
 - `serve`, `setup`, `migrate` (starten oder richten das Wiki ein);
-- `config show|path|validate|get|set` (bearbeitet `config.yaml` direkt und funktioniert auch, wenn die Datenbank nicht erreichbar ist). `config set` schreibt einen Eintrag ins Audit-Protokoll (`settings.config_set`, nur der Schlüssel), wenn die Datenbank erreichbar ist. Übernimmt ein laufendes Wiki eine von außen geänderte Datei, protokolliert es die geänderten Schlüssel (`settings.file_changed`), nie die Werte;
+- `config show|path|validate|get|set` (bearbeitet `config.yaml` direkt und funktioniert auch, wenn die Datenbank nicht erreichbar ist; `get` zeigt bei erreichbarer Datenbank den geltenden Wert über die API; `export` und `import` gehen über die API). `config set` schreibt einen Eintrag ins Audit-Protokoll (`settings.config_set`, nur der Schlüssel), wenn die Datenbank erreichbar ist. Übernimmt ein laufendes Wiki eine von außen geänderte Datei, protokolliert es die geänderten Schlüssel (`settings.file_changed`), nie die Werte;
 - `plugin generate|build` (Quellbaum und Bauen des Programms);
 - `signature verify DATEI --offline` (prüft eine exportierte Datei ohne Wiki).
 
@@ -221,7 +222,8 @@ ewiki signature verify DATEI [--offline] | ewiki signature keys
 ewiki smime list [--all | --mine --as BENUTZER]
 ewiki smime add DATEI [--label TEXT] [--password-file PFAD | --password-stdin] [--seal] [--no-sign] [--mine --as BENUTZER]
 ewiki smime set ID [--label TEXT] [--sign | --no-sign] [--seal | --no-seal] | ewiki smime remove ID
-ewiki smime settings [mail_signing=true|false] [on_expired=unsigned|hold] [personal=true|false] [seal_evidence=true|false]
+ewiki smime revocation ID
+ewiki smime settings [mail_signing=true|false] [on_expired=unsigned|hold] [personal=true|false] [seal_evidence=true|false] [revocation_private=true|false]
 ewiki mail status|list|show|retry|delete|test|send|bounces ...
 ewiki jobs list | ewiki jobs run NAME
 ewiki cache status|clear
@@ -305,7 +307,7 @@ ewiki file upload --file file=@notizen.txt  # Hochladen (multipart): --form NAME
 ## Demo-Inhalte und Zurücksetzen
 
 Unter *Administration → Demo* (nur Administratoren) legt **Demo anlegen** einen Bereich „Demo: Enterprise Wiki“
-(Schlüssel `DEMO`, Kurz-URL `/demo`) mit zwei Wegen ins Wiki an (während des Aufbaus steht auf der Seite „Die Demo wird
+(Schlüssel `DEMO`, Kurz-URL `/demo`) mit drei Wegen ins Wiki an (während des Aufbaus steht auf der Seite „Die Demo wird
 angelegt …“; nach einigen Sekunden sagt ein Hinweis, dass es etwas dauert, mit *OK* zum Schließen – die Demo wird auf
 jeden Fall angelegt):
 
@@ -328,6 +330,12 @@ jeden Fall angelegt):
   stehen in seiner Navigation, am Ende jeder Station führen *Zurück* und *Weiter* zur vorigen und nächsten. Die Station
   *Menüs, Platzierung und Karussell* sagt für jeden Teil außerhalb der Seiten (Menü, Baustein „Empfang“, Hell und
   dunkel, Karussell, Handbuch), was er zeigt, wo er platziert ist und wo man ihn ändert.
+- **Hochschule (Beispiel)**: das Beschäftigten-Portal einer erfundenen Hochschule im mitgelieferten Template aus Daten
+  „Wiki / Hochschule“ (Menüleiste in der Hauptfarbe, Überschriften als Balken, die Seiten des Bereichs neben dem
+  Inhalt): Startseite mit Mitteilungen, Schnellzugriff, Terminen und den letzten Änderungen, ein Organisationshandbuch
+  mit Suche und den Themen als Karten und eine Anleitung mit Inhaltsverzeichnis. Für das Template bekommt der Bereich
+  die Bausteine des Rahmens der Website (Menü, Suche, Benutzermenü, Seitenbaum, Fuß) als Platzierungen der Kategorie;
+  **Demo entfernen** löscht sie mit dem Bereich.
 
 Was ein deaktiviertes Plugin braucht, wird ausgelassen (auch die Station dazu); die Meldung nach dem Anlegen nennt
 die ausgelassenen Teile (in der API das Feld `skipped` der Antwort auf `POST /api/v1/admin/demo`). Ein Test prüft
@@ -338,7 +346,7 @@ Browser-Tests prüfen jede Seite mit axe, hell und dunkel.
 - **Startseite:** Die Demo setzt ihre Seite *Enterprise Wiki auf einen Blick* als Startseite der Website (Kurz-URL
   `/willkommen`, in einem Wiki mit Englisch als Grundsprache `/welcome`, Template „CMS modern“): was neugierig
   macht, Einsatzbereiche (Intranet, Handbuch, Wissensdatenbank, Abläufe und Formulare, Hochschule, Website) als
-  Einstieg in die passende Stelle der Demo, die Highlights und die beiden Wege in die Demo – ohne Pfad, Seitendetails
+  Einstieg in die passende Stelle der Demo, die Highlights und die drei Wege in die Demo – ohne Pfad, Seitendetails
   und Kommentare. **Demo entfernen** stellt die vorige Startseite wieder her, außer sie wurde inzwischen unter
   *Administration → Einstellungen* geändert.
 - Die **Demo-Konten** (`demo-anna`, `demo-ben`, …) haben keine Anmeldung (Anbieter `demo`), keine E-Mail-Adresse

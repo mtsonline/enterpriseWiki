@@ -125,7 +125,7 @@ func TestCollab(t *testing.T) {
 	if err := json.Unmarshal(b, &ctl); err != nil || ctl.First || ctl.Leader || ctl.Peers != 1 || ctl.Users[0].Name != "Admin" {
 		t.Fatalf("second control: %s", b)
 	}
-	_, b = readMsg(t, a) // a learns about b
+	_, _ = readMsg(t, a) // a learns about b
 	wctx, wc := context.WithTimeout(context.Background(), 5*time.Second)
 	defer wc()
 	sync := []byte{0, 0, 1, 0} // sync step 1 (empty state vector)

@@ -74,8 +74,13 @@ func (s *Service) resolveNamed(ctx context.Context, p *identity.Principal, table
 	if scope == ListNone {
 		return nil, nil
 	}
-	// table is "groups" or "roles", never taken from the request
-	rows, err := s.pool.Query(ctx, `SELECT id FROM `+table+` WHERE lower(name) = lower($1) AND ($2 OR id = ANY($3)) ORDER BY id LIMIT 2`,
+	// table is "groups" or "roles", never taken from the request; a name
+	// means a group of the site, never one of a category (named by "#ID")
+	only := ""
+	if table == "groups" {
+		only = " AND category_id IS NULL"
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id FROM `+table+` WHERE lower(name) = lower($1)`+only+` AND ($2 OR id = ANY($3)) ORDER BY id LIMIT 2`,
 		name, scope == ListAll, own)
 	if err != nil {
 		return nil, err

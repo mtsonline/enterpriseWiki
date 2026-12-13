@@ -269,13 +269,45 @@ func TestOIDCLogin(t *testing.T) {
 	if !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
 		t.Fatalf("state reuse: %s", res.Header.Get("Location"))
 	}
-	// open redirect protection
-	res, _ = e.client().noRedirect().Get(e.srv.URL + "/api/v1/auth/sso/oidc/start?next=//evil.example")
+	// open redirect protection (the whole flow in one browser)
+	ob := e.client().noRedirect()
+	res, _ = ob.Get(e.srv.URL + "/api/v1/auth/sso/oidc/start?next=//evil.example")
 	loc, _ := url.Parse(res.Header.Get("Location"))
-	res, _ = e.client().noRedirect().Get(loc.String())
-	res, _ = e.client().noRedirect().Get(res.Header.Get("Location"))
+	res, _ = ob.Get(loc.String())
+	res, _ = ob.Get(res.Header.Get("Location"))
 	if res.Header.Get("Location") != "/" {
 		t.Fatalf("open redirect: %s", res.Header.Get("Location"))
+	}
+	// security review N9: an attacker starts a sign-in, signs in at the
+	// provider with an account of his own and sends the callback link to
+	// a victim. The victim's browser lacks the cookie of the start: no
+	// session (login CSRF); the attacker's own browser could still use it.
+	attacker := e.client().noRedirect()
+	res, _ = attacker.Get(e.srv.URL + "/api/v1/auth/sso/oidc/start?next=/")
+	res, _ = attacker.Get(res.Header.Get("Location"))
+	link := res.Header.Get("Location")
+	victim := e.client()
+	res, _ = victim.noRedirect().Get(link)
+	if !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
+		t.Fatalf("a callback link in another browser: %s", res.Header.Get("Location"))
+	}
+	var vm meResp
+	if code := victim.do("GET", "/api/v1/auth/me", nil, &vm); vm.User != nil && code == 200 {
+		t.Fatalf("the victim is signed in as %s", vm.User.Username)
+	}
+	// a victim with a cookie of a sign-in it started itself: the link
+	// belongs to another one
+	victim2 := e.client()
+	if res, _ = victim2.noRedirect().Get(e.srv.URL + "/api/v1/auth/sso/oidc/start?next=/"); res.StatusCode != 302 {
+		t.Fatalf("the victim's own start: %d", res.StatusCode)
+	}
+	res, _ = victim2.noRedirect().Get(link)
+	if !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
+		t.Fatalf("a callback link in a browser with its own sign-in: %s", res.Header.Get("Location"))
+	}
+	res, _ = attacker.Get(link)
+	if res.StatusCode != 303 || strings.HasPrefix(res.Header.Get("Location"), "/app/login") {
+		t.Fatalf("the browser that started it: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	var providers []map[string]string
 	e.client().must("GET", "/api/v1/auth/providers", nil, &providers, 200)
@@ -299,8 +331,7 @@ func TestOIDCLogin(t *testing.T) {
 		t.Fatalf("secret not masked: %v", st.Config.Settings["auth.oidc"]["client_secret"])
 	}
 	admin.must("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": st.Config.Settings}, nil, 200)
-	raw, _ := os.ReadFile(e.cfg)
-	if !strings.Contains(string(raw), "client_secret: s3cret") {
+	if e.app.Config.Raw().Settings["auth.oidc"]["client_secret"] != "s3cret" {
 		t.Fatal("masked secret overwrote the stored secret")
 	}
 	admin.must("GET", "/api/v1/x/auth.oidc/check", nil, nil, 200)
@@ -426,7 +457,7 @@ func TestShibHeaderMode(t *testing.T) {
 	if !strings.HasPrefix(res.Header.Get("Location"), "/app/login?error=") {
 		t.Fatalf("untrusted header login accepted: %s", res.Header.Get("Location"))
 	}
-	if err := e.app.Config.Update(func(c *config.Config) error { c.Server.TrustedProxies = []string{"127.0.0.1"}; return nil }); err != nil {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error { c.Server.TrustedProxies = []string{"127.0.0.1"}; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	c := e.client()
@@ -451,15 +482,17 @@ func TestSAMLSPKeySealed(t *testing.T) {
 	e := setupWith(t, func(c *config.Config) { c.Secrets.Mode = "pq" })
 	ctx := t.Context()
 	f := newFakeSAML(t, e, map[string]any{"attr_username": "uid"})
-	var stored string
-	if err := e.app.DB.QueryRow(ctx, `SELECT key_pem FROM plugin_shib_sp WHERE id=1`).Scan(&stored); err != nil {
+	// the key is a version of auth.shib/sp in the key store
+	var keyID int64
+	var stored []byte
+	if err := e.app.DB.QueryRow(ctx, `SELECT k.id, k.private FROM plugin_shib_sp s JOIN keys k ON k.id = s.key_id WHERE s.id=1`).Scan(&keyID, &stored); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(stored, "ews1:q:") || strings.Contains(stored, "PRIVATE KEY") {
+	if !strings.HasPrefix(string(stored), "ews1:q:") || strings.Contains(string(stored), "PRIVATE KEY") {
 		t.Fatalf("SP key not sealed: %.40q", stored)
 	}
 	// bound to its row: copied elsewhere it does not open
-	if _, err := e.app.Instance.Secrets.OpenString(stored, secrets.AAD("plugin_shib_sp", "2")); err == nil {
+	if _, err := e.app.Instance.Secrets.Open(stored, secrets.AAD("keys", fmt.Sprint(keyID+1))); err == nil {
 		t.Fatal("sealed SP key opens for another row")
 	}
 	c := e.client()
@@ -468,17 +501,18 @@ func TestSAMLSPKeySealed(t *testing.T) {
 	}
 
 	// a key stored in plain (mode plain before) still works and rewrap seals it
-	plain, err := e.app.Instance.Secrets.OpenString(stored, secrets.AAD("plugin_shib_sp", "1"))
+	plain, err := e.app.Instance.Secrets.Open(stored, secrets.AAD("keys", fmt.Sprint(keyID)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.app.DB.Exec(ctx, `UPDATE plugin_shib_sp SET key_pem=$1`, plain); err != nil {
+	if _, err := e.app.DB.Exec(ctx, `UPDATE keys SET private=$2 WHERE id=$1`, keyID, plain); err != nil {
 		t.Fatal(err)
 	}
+	e.app.KeyStore.Forget()
 	admin := e.client()
 	admin.login("admin", adminPW)
 	admin.must("POST", "/api/v1/admin/secrets/rewrap", nil, nil, 200)
-	if err := e.app.DB.QueryRow(ctx, `SELECT key_pem FROM plugin_shib_sp WHERE id=1`).Scan(&stored); err != nil || !strings.HasPrefix(stored, "ews1:q:") {
+	if err := e.app.DB.QueryRow(ctx, `SELECT private FROM keys WHERE id=$1`, keyID).Scan(&stored); err != nil || !strings.HasPrefix(string(stored), "ews1:q:") {
 		t.Fatalf("rewrap left the SP key plain: %.40q %v", stored, err)
 	}
 }

@@ -25,7 +25,13 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/db/migrations"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/plugindb"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
+	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
+	"github.com/mtsonline/enterprisewiki/internal/version"
 )
 
 // Instance holds the resources shared by all sites (instance settings,
@@ -42,6 +48,9 @@ type Instance struct {
 
 	// Secrets seals and opens the secrets in the databases of all sites.
 	Secrets *secrets.Box
+	// SDK runs the SDK plugins of the instance: the server starts them all
+	// (StartSDKPlugins), other processes one when a request needs it.
+	SDK *sdkplugins.Manager
 
 	mu    sync.RWMutex
 	sites map[string]*App
@@ -49,9 +58,20 @@ type Instance struct {
 	// would run its jobs twice, and an opening must not bring back a site
 	// that is being deleted.
 	opMu sync.Mutex
+	// sdkSyncMu serializes bringing the installed SDK plugins in line
+	// with their records (syncSDKPackages)
+	sdkSyncMu sync.Mutex
 	// OnSite is called for every site opened after start (the server
 	// attaches its handler and starts the site's jobs).
 	OnSite func(*App)
+	// configWatch wakes the watchers of the settings (ListenConfig)
+	configWatch configWatch
+	// background work for the SDK plugins (outboxes, the wake-up of their
+	// events); ended by Close
+	pluginsCtx    context.Context
+	pluginsCancel context.CancelFunc
+	pluginsWG     sync.WaitGroup
+	events        *sdkEventStore
 }
 
 // InstanceOptions configures OpenInstance.
@@ -61,6 +81,9 @@ type InstanceOptions struct {
 	Migrate    bool
 	// Sites limits the opened sites (nil: all enabled sites).
 	Sites []string
+	// Settings are the first settings of a new installation (the setup):
+	// put into the database when it has none yet, before anything starts.
+	Settings map[string]any
 }
 
 // SiteInfo describes a site.
@@ -100,7 +123,15 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := &Instance{Config: cfg, Shared: shared, Log: log, Root: root, Secrets: box, sites: map[string]*App{}}
+	in := &Instance{Config: cfg, Shared: shared, Log: log, Root: root, Secrets: box, sites: map[string]*App{},
+		SDK: sdkplugins.New(log)}
+	in.pluginsCtx, in.pluginsCancel = context.WithCancel(context.Background())
+	in.events = newEventStore(in)
+	in.SDK.Load(cfg.Get().Plugins.SDKDev, in.sdkOptions(cfg.Get(), log))
+	// the plugins learn about changes of their settings, on every node; the
+	// first call only notes the settings they start with
+	in.SDK.SettingsChanged(context.Background(), cfg.Get().Settings)
+	cfg.OnChange(func(c *config.Config) { in.SDK.SettingsChanged(context.Background(), c.Settings) })
 	if o.Migrate {
 		applied, err := db.Migrate(ctx, shared, []db.MigrationSource{{Name: "identity", Files: migrations.Identity}, {Name: "core", Files: migrations.Shared}})
 		for _, m := range applied {
@@ -109,6 +140,25 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 		if err != nil {
 			shared.Close()
 			return nil, fmt.Errorf("migrate shared schema: %w", err)
+		}
+	}
+	// the plugins installed from packages (plan P5c), once the shared
+	// schema is there
+	if installed, err := installedSDKPlugins(ctx, shared); err != nil {
+		log.Error("installed SDK plugins not loaded", "err", err)
+	} else {
+		in.SDK.LoadInstalled(installed)
+	}
+	// the settings that can be changed in the interface live in the
+	// database from now on; config.yaml stays on top
+	if err := cfg.AttachDB(ctx, configBackend{pool: shared, scope: instanceScope, box: box}); err != nil {
+		shared.Close()
+		return nil, fmt.Errorf("settings in the database: %w", err)
+	}
+	if len(o.Settings) > 0 && cfg.Fresh() {
+		if err := cfg.ApplyDocument(o.Settings); err != nil {
+			shared.Close()
+			return nil, fmt.Errorf("first settings: %w", err)
 		}
 	}
 	list, err := in.ListSites(ctx)
@@ -131,11 +181,21 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 		in.Close()
 		return nil, err
 	}
+	if err := in.checkTPMBackup(ctx); err != nil {
+		in.Close()
+		return nil, err
+	}
 	return in, nil
 }
 
 // Close releases all sites and the shared pool.
 func (in *Instance) Close() {
+	// the plugins first: they may still call the wiki while they stop
+	in.SDK.Stop()
+	if in.pluginsCancel != nil {
+		in.pluginsCancel()
+		in.pluginsWG.Wait()
+	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	for _, a := range in.sites {
@@ -143,6 +203,49 @@ func (in *Instance) Close() {
 	}
 	in.sites = map[string]*App{}
 	in.Shared.Close()
+}
+
+// StartSDKPlugins starts the SDK plugins of the development mode
+// (plugins.sdk_dev) and those installed from packages, and follows changes
+// of the installed ones: the server does this when it starts. Other
+// processes start a plugin only when a request needs it.
+func (in *Instance) StartSDKPlugins() {
+	in.SDK.Start()
+	in.followSDKPackages()
+}
+
+// sdkOptions are where and how the SDK plugins of the instance run: each in
+// its own directory below the storage path, confined by the wiki's own
+// program as the launcher, with its own database schema if it asks for
+// one.
+func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Options {
+	launcher, err := os.Executable()
+	if err != nil {
+		log.Error("SDK plugins cannot start: the wiki's own program is unknown", "err", err)
+	}
+	return sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"), Launcher: launcher,
+		HostVersion: version.Version, Backend: sdkBackend{in: in}, People: sdkPeople{in: in}, Content: sdkContent{in: in}, Events: in.events, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c),
+		Runner: c.Plugins.Runner, Database: in.pluginDatabase}
+}
+
+// pluginDatabase is the own database schema of an SDK plugin (see
+// internal/plugindb), with the limits of the expert settings as they are
+// when the plugin starts.
+func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKinds []string) sdkhost.Database {
+	c := in.Config.Get()
+	opts := c.Plugins.SDKOptions[pluginID]
+	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations,
+		Outbound: plugindb.Outbound{Grants: grants, NotifyKinds: notifyKinds, MailExternal: opts.MailExternal, MailHTML: opts.MailHTML,
+			MailAttachments: opts.MailAttachments, MailBulk: opts.MailBulk},
+		Outbox: in.startOutbox,
+		Limits: plugindb.Limits{Connections: int(limits.Value(c, limits.SDKDBConnections)), // #nosec G115 -- at most 1000
+			Query:  time.Duration(limits.Value(c, limits.SDKDBQuerySeconds)) * time.Second,
+			IdleTx: time.Duration(limits.Value(c, limits.SDKDBIdleTxSeconds)) * time.Second,
+			Outbox: plugindb.OutboxLimits{MaxBytes: int(limits.Bytes(c, limits.SDKOutboxKB)), // #nosec G115 -- bounded limits
+				MaxOpen: int(limits.Value(c, limits.SDKOutboxOpen)), PerMinute: int(limits.Value(c, limits.SDKOutboxPerMinute)), // #nosec G115 -- bounded limits
+				MaxAttempts: int(limits.Value(c, limits.SDKOutboxAttempts))}, // #nosec G115 -- bounded limits
+			TempMB: int(limits.Value(c, limits.SDKDBTempMB))}, // #nosec G115 -- at most 1048576
+		Log: in.Log}
 }
 
 // Site returns an open site (nil if unknown or not open).
@@ -323,6 +426,9 @@ func (in *Instance) CreateSite(ctx context.Context, s SiteInput) (SiteInfo, erro
 	}
 	st, err := config.OpenSite(in.Config, s.Name)
 	if err == nil {
+		err = st.AttachDB(ctx, configBackend{pool: in.Shared, scope: siteScope(s.Name), box: in.Secrets})
+	}
+	if err == nil {
 		err = st.Update(func(c *config.Config) error {
 			scheme := "https"
 			if strings.HasPrefix(in.Config.Get().Server.BaseURL, "http://") {
@@ -481,6 +587,9 @@ func (in *Instance) DeleteSite(ctx context.Context, name string) error {
 	if _, err := in.Shared.Exec(ctx, `DELETE FROM sites WHERE name=$1`, name); err != nil {
 		return err
 	}
+	if _, err := in.Shared.Exec(ctx, `DELETE FROM config_documents WHERE scope=$1`, siteScope(name)); err != nil {
+		return err
+	}
 	return config.RemoveSite(in.Config, name)
 }
 
@@ -522,7 +631,8 @@ func (in *Instance) RunSync(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if err := in.Sync(ctx); err != nil && ctx.Err() == nil {
+			// a panic ends this round only
+			if err := safe.Do(in.Log, "site sync", func() error { return in.Sync(ctx) }); err != nil && ctx.Err() == nil {
 				in.Log.Error("site sync", "err", err)
 			}
 		}
@@ -575,11 +685,33 @@ func openSecrets(c *config.Config, root string, log *slog.Logger) (*secrets.Box,
 			log.Warn("creating the key file of the secrets; keep a copy of it apart from the database backups", "file", path, "password", pw != "")
 		}
 	}
-	box, err := secrets.Load(c.Secrets.Mode, path, pw, true)
+	box, err := secrets.LoadTPM(c.Secrets.Mode, path, pw, c.Secrets.TPM, true)
 	if err != nil {
 		return nil, fmt.Errorf("secrets: %w", err)
 	}
 	return box, nil
+}
+
+// checkTPMBackup refuses to run with a key file bound to a TPM unless a
+// backup of exactly these keys exists (in any open site): when the server
+// breaks, the TPM is gone and with it the key file (decision of the
+// project owner, 06.12.2026).
+func (in *Instance) checkTPMBackup(ctx context.Context) error {
+	if !in.Secrets.TPMBound() {
+		return nil
+	}
+	fp := in.Secrets.Fingerprint()
+	for _, a := range in.sites {
+		var ok bool
+		if err := a.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM key_backups WHERE fingerprint=$1)`, fp).Scan(&ok); err != nil {
+			return err
+		}
+		if ok {
+			return nil
+		}
+	}
+	return fmt.Errorf("secrets: the key file is bound to the TPM, but there is no backup of its keys (fingerprint %s): "+
+		"unbind it (ewiki secrets tpm-unwrap), make a backup under Keys and certificates, then bind it again", fp)
 }
 
 // SecretsKeyFile returns the key file of the secrets (default: secrets.key

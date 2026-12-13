@@ -335,7 +335,7 @@
  "workflow.props_values": "Eigenschaften",
  "workflow.row_n": "Zeile {n}",
  "workflow.run_as": "Handelt mit den Rechten von",
- "workflow.run_as_help": "Nie mit den Rechten eines Admins, der den Workflow nur geändert hat: Es zählt die Person, die die Fassung des Vorgangs gespeichert hat.",
+ "workflow.run_as_help": "Nie mit den Rechten eines Admins, der nur Titel oder Beschreibung geändert hat: Es zählt die Person, die Schritte oder Einstellungen der Fassung des Vorgangs zuletzt geändert hat.",
  "workflow.set_field": "Wert (Name)",
  "workflow.set_field_help": "Ein Feld des Startformulars oder ein neuer Name (a-z, 0-9, _): Spätere Schritte nutzen ihn als {{field.NAME}}.",
  "workflow.set_formula": "Formel",

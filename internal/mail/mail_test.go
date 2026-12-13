@@ -2,8 +2,10 @@ package mail
 
 import (
 	"bytes"
+	"encoding/base64"
 	"io"
 	"mime"
+	"mime/multipart"
 	netmail "net/mail"
 	"strings"
 	"testing"
@@ -91,23 +93,113 @@ Status: 2.0.0
 --X
 Content-Type: message/rfc822
 
-X-Ewiki-Message: 77
+X-Ewiki-Message: 77.0123456789abcdef
 Subject: Hi
 
 body
 --X--
 `, "\n", "\r\n")
 	bs := ParseBounce([]byte(raw))
-	if len(bs) != 1 || bs[0].Addr != "a@example.com" || bs[0].MessageID != 77 || bs[0].Status != "5.2.2" || !strings.Contains(bs[0].Diagnosis, "please try again") {
+	if len(bs) != 1 || bs[0].Addr != "a@example.com" || bs[0].MessageID != 77 || bs[0].Tag != "0123456789abcdef" || bs[0].Status != "5.2.2" || !strings.Contains(bs[0].Diagnosis, "please try again") {
 		t.Fatalf("%+v", bs)
 	}
 	// VERP only, plain text bounce
-	raw = "From: x@y\r\nTo: bounces+m5r9@example.com\r\nSubject: Undeliverable: Hi\r\n\r\nsorry\r\n"
+	raw = "From: x@y\r\nTo: bounces+m5r9tfedcba9876543210@example.com\r\nSubject: Undeliverable: Hi\r\n\r\nsorry\r\n"
 	bs = ParseBounce([]byte(raw))
-	if len(bs) != 1 || bs[0].MessageID != 5 || bs[0].RcptID != 9 {
+	if len(bs) != 1 || bs[0].MessageID != 5 || bs[0].RcptID != 9 || bs[0].Tag != "fedcba9876543210" {
 		t.Fatalf("%+v", bs)
+	}
+	// a VERP address without the mark is no VERP address of the wiki
+	if bs := ParseBounce([]byte("From: x@y\r\nTo: bounces+m5r9@example.com\r\nSubject: Undeliverable: Hi\r\n\r\nsorry\r\n")); len(bs) != 0 {
+		t.Fatalf("unmarked VERP address: %+v", bs)
 	}
 	if len(ParseBounce([]byte("From: a@b\r\nSubject: Hello\r\n\r\nnot a bounce"))) != 0 {
 		t.Fatal("normal mail treated as bounce")
+	}
+}
+
+// TestSanitizeHTML: what others write as HTML for an e-mail keeps its text
+// and links but loses scripts, styles, images and other link schemes.
+func TestSanitizeHTML(t *testing.T) {
+	got := SanitizeHTML(`<p onclick="x()">Hi <b>you</b> <a href="https://example.com/a">link</a> <a href="javascript:alert(1)">bad</a></p>` +
+		`<img src="https://example.com/pixel.gif"><script>alert(1)</script><style>p{}</style><table><tr><td colspan="2">x</td></tr></table>`)
+	for _, gone := range []string{"onclick", "javascript", "<img", "pixel", "<script", "alert(1)", "<style"} {
+		if strings.Contains(got, gone) {
+			t.Errorf("%q left in %s", gone, got)
+		}
+	}
+	for _, kept := range []string{"<b>you</b>", `href="https://example.com/a"`, `rel="nofollow"`, `<td colspan="2">x</td>`} {
+		if !strings.Contains(got, kept) {
+			t.Errorf("%q lost in %s", kept, got)
+		}
+	}
+}
+
+// TestBuildAttachments: files go into a multipart/mixed entity after the
+// text and HTML, base64 and with a safe name; a type of the caller with
+// parameters or a multipart type is not taken over.
+func TestBuildAttachments(t *testing.T) {
+	data := BuildMessage(BuildInput{From: "wiki@example.com", To: []string{"a@example.com"}, Subject: "S", Text: "Body", Now: time.Now(),
+		Attachments: []Attachment{{Name: "../Bericht März.pdf", ContentType: "application/pdf", Data: []byte("%PDF-1.7 x")},
+			{Name: "evil\r\nBcc: x@example.com", ContentType: "multipart/mixed; boundary=x", Data: []byte("x")}}})
+	msg, err := netmail.ReadMessage(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Header.Get("Bcc") != "" {
+		t.Fatal("a header was injected")
+	}
+	mt, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || mt != "multipart/mixed" {
+		t.Fatalf("type %s %v", mt, err)
+	}
+	r := multipart.NewReader(msg.Body, params["boundary"])
+	var parts []string
+	for {
+		p, err := r.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		ct, _, _ := mime.ParseMediaType(p.Header.Get("Content-Type"))
+		parts = append(parts, ct+" "+p.FileName())
+		if ct == "application/pdf" {
+			b, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, p))
+			if err != nil || string(b) != "%PDF-1.7 x" {
+				t.Fatalf("attachment %q %v", b, err)
+			}
+		}
+	}
+	want := []string{"multipart/alternative ", "application/pdf ..Bericht März.pdf", "application/octet-stream evilBcc: x@example.com"}
+	if strings.Join(parts, "|") != strings.Join(want, "|") {
+		t.Fatalf("parts %q", parts)
+	}
+}
+
+// TestBounceTag (security review T4): the mark of a bounce belongs to its
+// message and recipient and to the wiki's key; another number or key does
+// not fit, and no mark fits nothing.
+func TestBounceTag(t *testing.T) {
+	key, other := []byte("0123456789abcdef0123456789abcdef"), []byte("fedcba9876543210fedcba9876543210")
+	tag := bounceTag(key, 7, 3)
+	if len(tag) != 16 || !validTag(key, 7, 3, tag) {
+		t.Fatalf("own mark: %q", tag)
+	}
+	for _, c := range []struct {
+		key        []byte
+		msg, rcpt  int64
+		tag, about string
+	}{
+		{key, 7, 4, tag, "another recipient"},
+		{key, 8, 3, tag, "another message"},
+		{key, 7, 0, tag, "the header mark of the message"},
+		{other, 7, 3, tag, "another key"},
+		{key, 7, 3, "", "no mark"},
+	} {
+		if validTag(c.key, c.msg, c.rcpt, c.tag) {
+			t.Errorf("%s fits", c.about)
+		}
 	}
 }

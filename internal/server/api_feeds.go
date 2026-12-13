@@ -3,11 +3,14 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/feed"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
 // routesFeeds registers the feeds of categories and the personal feed keys,
@@ -97,9 +100,48 @@ func (s *Server) routesFeeds() {
 		f := feed.Feed{ID: fmt.Sprintf("%s/c/%d", base, id), Title: feed.Pick(c.Titles, lang) + " – " + s.app.Config.Get().UI.SiteName,
 			Subtitle: feed.Pick(c.Descriptions, lang), Link: fmt.Sprintf("%s/c/%d", base, id), Self: feed.SelfURL(base, r), Lang: lang, Updated: c.UpdatedAt}
 		f.Entries = feed.FromListing(base, list)
+		s.feedImages(r, base, private, list, f.Entries)
+		if !s.app.Config.Get().UI.PlainEmails {
+			// feed readers have no JavaScript: addresses only as "name (at) example.com"
+			for i := range f.Entries {
+				f.Entries[i].Summary = content.HideMailsText(f.Entries[i].Summary)
+			}
+		}
 		if err := feed.Write(w, r, f, q.Get("format"), private); err != nil {
 			return nil, apperr.BadRequest("%v", err)
 		}
 		return h.Handled{}, nil
 	})
+}
+
+// feedImages gives the entries the preview image set on their page (only
+// that one: no search for an image in the text; decision of the project
+// owner, 11.12.2026), when guests may load it: an image of another server
+// (https) always; a file of the wiki only in a feed for guests (the page is
+// visible to guests, so is its preview image) and only when it does not
+// belong to a medium with settings of its own (one query for all entries).
+// Other addresses are left out.
+func (s *Server) feedImages(r *http.Request, base string, private bool, list []content.ListedElement, entries []feed.Entry) {
+	var hashes []string
+	for _, e := range list {
+		if h, ok := strings.CutPrefix(e.PreviewImage, "/api/v1/files/"); ok && storage.ValidHash(h) {
+			hashes = append(hashes, h)
+		}
+	}
+	restricted := map[string]bool{}
+	if !private && len(hashes) > 0 {
+		restricted = s.app.Media.RestrictedHashes(r.Context(), hashes)
+	}
+	for i, e := range list {
+		img := e.PreviewImage
+		if h, ok := strings.CutPrefix(img, "/api/v1/files/"); ok {
+			if !private && storage.ValidHash(h) && !restricted[h] {
+				entries[i].Image = base + img
+			}
+			continue
+		}
+		if u, err := url.Parse(img); err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil {
+			entries[i].Image = u.String()
+		}
+	}
 }

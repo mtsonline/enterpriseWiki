@@ -13,6 +13,10 @@ import (
 // IdentityBatch is how many account changes one run turns into events.
 const IdentityBatch = 500
 
+// personEvents are the events of SDK plugins for changes of accounts.
+var personEvents = map[string]string{"user.created": "core.person.created", "user.disabled": "core.person.disabled",
+	"user.enabled": "core.person.enabled", "user.deleted": "core.person.deleted"}
+
 // identityEvents turns the account changes (identity_changes, written by
 // triggers for every way of creating, disabling, deleting or grouping
 // people) into the events user.* and group.* of this site: webhooks and
@@ -87,6 +91,13 @@ func (a *App) identityBatch(ctx context.Context) (int, error) {
 			}
 			a.Webhooks.EmitTx(ctx, tx, webhook.Event{Name: c.event, OccurredAt: c.at.UTC(), Actor: "system", Data: data,
 				Object: webhook.Object{Type: "user", ID: c.user, Title: title}})
+			// SDK plugins (grant users.read): only the id, once per
+			// account (shared accounts: from the main site)
+			if typ, ok := personEvents[c.event]; ok && (a.SeparateAccounts || a.Site == "main") {
+				if err := a.sdkEmit(ctx, tx, typ, "person", c.user); err != nil {
+					return err
+				}
+			}
 		}
 		n = len(list)
 		if n == 0 {

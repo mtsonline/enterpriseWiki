@@ -259,12 +259,16 @@ func (p *Plugin) resolve(ctx context.Context, typ string, id int64) (*target, er
 		// comments of the plugin core.comments (missing table: not found)
 		var el int64
 		var author *int64
-		err := p.host.DB.QueryRow(ctx, `SELECT element_id, author_id FROM plugin_comments WHERE id=$1 AND deleted_at IS NULL`, id).Scan(&el, &author)
+		err := p.host.DB.QueryRow(ctx, `SELECT element_id, author_id FROM plugin_comments WHERE id=$1 AND deleted_at IS NULL AND status = 'published'`, id).Scan(&el, &author)
 		if err != nil {
 			return nil, apperr.NotFound("comment")
 		}
 		t, err := p.resolve(ctx, "element", el)
 		if err != nil {
+			return nil, apperr.NotFound("comment")
+		}
+		// the comments of the page must be readable (core.comments.read or moderate)
+		if !p.host.CanElement(ctx, el, t.category, "core.comments.read") && !p.host.CanElement(ctx, el, t.category, "core.comments.moderate") {
 			return nil, apperr.NotFound("comment")
 		}
 		t.author, t.link = author, fmt.Sprintf("/e/%d#comment-%d", el, id)

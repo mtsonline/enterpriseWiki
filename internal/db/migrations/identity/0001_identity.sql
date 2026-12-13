@@ -33,6 +33,10 @@ CREATE TABLE users (
     disabled_by    text NOT NULL DEFAULT '' CHECK (disabled_by IN ('', 'directory')),
     failed_logins  int NOT NULL DEFAULT 0,
     locked_until   timestamptz,
+    -- wrong answers of a second factor, counted per account (a correct
+    -- password does not reset them, a correct answer does)
+    mfa_failures     int NOT NULL DEFAULT 0,
+    mfa_locked_until timestamptz,
     attributes     jsonb NOT NULL DEFAULT '{}',
     created_at     timestamptz NOT NULL DEFAULT now(),
     updated_at     timestamptz NOT NULL DEFAULT now(),
@@ -55,6 +59,20 @@ CREATE TABLE users (
     -- cannot change its password, profile, addresses, keys or sign-in
     -- methods, sees no sessions and is never locked by failed sign-ins
     demo_visitor   boolean NOT NULL DEFAULT false,
+    -- upload quota of the account in MB (0: no limit); NULL: from its
+    -- roles, else the default (core.accounts.upload_quota_mb)
+    upload_quota_mb bigint CHECK (upload_quota_mb >= 0),
+    -- 'person', or 'plugin': the technical account of an SDK plugin
+    -- (provider 'plugin', user name and subject its plugin id; decision of
+    -- the project owner, 09.12.2026). It acts only with the grants the
+    -- administrator confirmed for the plugin, never with permissions of
+    -- the wiki: it is always disabled (so every path that looks for people
+    -- leaves it out), cannot sign in and never gets groups, roles, keys or
+    -- rules (trigger refuse_plugin_account).
+    kind           text NOT NULL DEFAULT 'person' CHECK (kind IN ('person', 'plugin')),
+    CHECK ((kind = 'plugin') = (provider = 'plugin')),
+    CHECK (kind <> 'plugin' OR (disabled AND password_hash IS NULL AND email = '' AND alias IS NULL
+        AND NOT demo_visitor AND scim_client IS NULL AND username = subject)),
     UNIQUE (provider, subject),
     UNIQUE (provider, username),
     CHECK (username ~ '^[A-Za-z0-9._@+-]{1,128}$')
@@ -64,13 +82,30 @@ CREATE UNIQUE INDEX users_alias ON users(lower(alias)) WHERE alias IS NOT NULL;
 
 CREATE TABLE groups (
     id          bigserial PRIMARY KEY,
-    name        text NOT NULL UNIQUE,
+    name        text NOT NULL,
     description text NOT NULL DEFAULT '',
     source      text NOT NULL DEFAULT 'local',
     created_at  timestamptz NOT NULL DEFAULT now(),
     scim_client bigint REFERENCES scim_clients(id) ON DELETE SET NULL,  -- managed by a SCIM client
-    external_id text NOT NULL DEFAULT ''
+    external_id text NOT NULL DEFAULT '',
+    -- a group of a category (decision of the owner, 04.12.2026): managed by
+    -- those with the part core.categories.members there, always local, never
+    -- with roles; usable in that category (scope category), also below it
+    -- (subtree) or everywhere (global, core.groups.publish). The category
+    -- lies in the schema of a site: its site_categories row (see the site
+    -- schema, category_groups) removes the group with the category.
+    category_site text,
+    category_id   bigint,
+    scope         text,
+    CHECK ((category_id IS NULL) = (category_site IS NULL) AND (category_id IS NULL) = (scope IS NULL)),
+    CHECK (scope IS NULL OR scope IN ('category', 'subtree', 'global')),
+    CHECK (category_id IS NULL OR (source = 'local' AND scim_client IS NULL))
 );
+-- names of the groups of the site are unique (sign-in providers and
+-- directories find their groups by name, never a group of a category);
+-- those of a category only within it
+CREATE UNIQUE INDEX groups_name ON groups(name) WHERE category_id IS NULL;
+CREATE UNIQUE INDEX groups_category_name ON groups(category_site, category_id, lower(name)) WHERE category_id IS NOT NULL;
 
 CREATE TABLE roles (
     id          bigserial PRIMARY KEY,
@@ -78,7 +113,10 @@ CREATE TABLE roles (
     description text NOT NULL DEFAULT '',
     is_admin    boolean NOT NULL DEFAULT false,   -- superadmin: bypasses all ACL checks
     created_at  timestamptz NOT NULL DEFAULT now(),
-    permissions text[] NOT NULL DEFAULT '{}'      -- global permissions (package perm)
+    permissions text[] NOT NULL DEFAULT '{}',     -- global permissions (package perm)
+    -- upload quota of the role's members in MB (0: no limit); NULL: the
+    -- role sets none. The largest value of a person's roles counts.
+    upload_quota_mb bigint CHECK (upload_quota_mb >= 0)
 );
 
 CREATE TABLE user_groups (
@@ -220,6 +258,10 @@ CREATE TABLE identity_changes (
 
 CREATE FUNCTION identity_changes_users() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+    -- the account of a plugin is no person: no user.* events
+    IF (TG_OP = 'DELETE' AND OLD.kind = 'plugin') OR (TG_OP <> 'DELETE' AND NEW.kind = 'plugin') THEN
+        RETURN NULL;
+    END IF;
     IF TG_OP = 'INSERT' THEN
         EXECUTE format('INSERT INTO %I.identity_changes(event, user_id) VALUES ($1,$2)', TG_TABLE_SCHEMA) USING 'user.created', NEW.id;
     ELSIF TG_OP = 'DELETE' THEN
@@ -246,3 +288,37 @@ BEGIN
 END $$;
 CREATE TRIGGER user_groups_identity_changed AFTER INSERT OR DELETE ON user_groups
     FOR EACH ROW EXECUTE FUNCTION identity_changes_groups();
+
+-- ---------------------------------------------------------------- plugin accounts
+-- The account of an SDK plugin (users.kind = 'plugin') never gets what
+-- gives an account abilities or a way in: groups, sign-ins, keys, e-mail
+-- addresses (here) and sessions, roles, rules, instance administration
+-- (in the schema of each site and the shared schema). Checked in the
+-- database, so no path of the code can forget it. TG_ARGV[0] names the
+-- column with the account; with TG_ARGV[1] = 'subject' only rows whose
+-- subject_type is 'user' are checked.
+CREATE FUNCTION refuse_plugin_account() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE uid bigint;
+BEGIN
+    IF TG_NARGS > 1 AND TG_ARGV[1] = 'subject' AND to_jsonb(NEW)->>'subject_type' IS DISTINCT FROM 'user' THEN
+        RETURN NEW;
+    END IF;
+    uid := (to_jsonb(NEW)->>TG_ARGV[0])::bigint;
+    IF uid IS NOT NULL AND EXISTS (SELECT 1 FROM users WHERE id = uid AND kind = 'plugin') THEN
+        RAISE EXCEPTION 'the account of a plugin has only the grants of the plugin (%)', TG_TABLE_NAME
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER user_groups_no_plugin BEFORE INSERT OR UPDATE ON user_groups
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER feed_keys_no_plugin BEFORE INSERT OR UPDATE ON feed_keys
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER ssh_keys_no_plugin BEFORE INSERT OR UPDATE ON ssh_keys
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER user_emails_no_plugin BEFORE INSERT OR UPDATE ON user_emails
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER password_resets_no_plugin BEFORE INSERT OR UPDATE ON password_resets
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER user_identities_no_plugin BEFORE INSERT OR UPDATE ON user_identities
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');

@@ -421,7 +421,8 @@ func (pl *Plugin) deputyFor(ctx context.Context, w *who) error {
 		groups, roles = append(groups, p.Groups...), append(roles, p.Roles...)
 	}
 	// the names of all their groups and roles: one query each
-	if err := pl.names(ctx, `SELECT name FROM groups WHERE id = ANY($1)`, groups, w.groups); err != nil {
+	// (names only of the groups of the site, as in who)
+	if err := pl.names(ctx, `SELECT name FROM groups WHERE id = ANY($1) AND category_id IS NULL`, groups, w.groups); err != nil {
 		return err
 	}
 	return pl.names(ctx, `SELECT name FROM roles WHERE id = ANY($1)`, roles, w.roles)

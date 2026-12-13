@@ -143,9 +143,13 @@ var examples = func() []Template {
 	names := map[string]map[string]string{
 		"wiki": {"en": "Wiki (data)", "de": "Wiki (Daten)"},
 		"cms":  {"en": "Website modern (data)", "de": "Website modern (Daten)"},
+		// an intranet of a university or school: a menu bar in the main
+		// colour below the header, headings as bars, the pages of an area
+		// beside the content (decision of the project owner, 10.12.2026)
+		"university": {"en": "Wiki / University", "de": "Wiki / Hochschule"},
 	}
 	out := []Template{}
-	for _, k := range []string{"wiki", "cms"} {
+	for _, k := range []string{"wiki", "cms", "university"} {
 		raw, err := examplesFS.ReadFile("examples/" + k + ".json")
 		if err != nil {
 			panic(err)

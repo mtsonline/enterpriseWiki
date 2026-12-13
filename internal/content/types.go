@@ -5,9 +5,11 @@ package content
 import (
 	"context"
 	"encoding/json"
-	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"reflect"
 	"sort"
 	"sync"
+
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
@@ -71,6 +73,33 @@ type Guard interface {
 	CheckChange(ctx context.Context, svc *Service, el *Element, oldBody, newBody json.RawMessage) error
 }
 
+// Definer is implemented by element types whose body holds a definition
+// that later runs with the rights of a person (workflow steps, form
+// targets). That person is the one who last changed the definition
+// (element_revisions.definer_id), not whoever last saved the element: a
+// change of the title or of a text by an administrator must not make the
+// steps of a less privileged author run as administrator (security review
+// U1). Saving a body with the same definition keeps the person.
+type Definer interface {
+	// SameDefinition reports whether two bodies hold the same definition.
+	SameDefinition(a, b json.RawMessage) bool
+}
+
+// SameBodyExcept reports whether two JSON object bodies are equal when the
+// top-level keys texts are left out (texts that never run as anyone).
+// Bodies that are no objects are equal only if they are the same.
+func SameBodyExcept(a, b json.RawMessage, texts ...string) bool {
+	var ma, mb map[string]any
+	if json.Unmarshal(a, &ma) != nil || json.Unmarshal(b, &mb) != nil || ma == nil || mb == nil {
+		return false
+	}
+	for _, k := range texts {
+		delete(ma, k)
+		delete(mb, k)
+	}
+	return reflect.DeepEqual(ma, mb)
+}
+
 // Unlisted is implemented by element types whose elements are never listed:
 // they are always hidden (not in listings, sources, feeds and the search)
 // and reached through where they are shown (e.g. blocks at positions).
@@ -87,6 +116,16 @@ type Unlisted interface {
 type Reference interface {
 	// Source is the element the body names (0: none).
 	Source(body json.RawMessage) int64
+}
+
+// Linker is implemented by element types that lead somewhere else: a link
+// element is an entry in categories and lists (title, description, preview
+// image) that leads to another page or to an external address. Target is
+// where it leads, checked with the permissions of the viewer: "" when it
+// names nothing the viewer may follow. The interface takes readers there;
+// people who may edit the entry see where it leads.
+type Linker interface {
+	Target(ctx context.Context, rc RenderContext, body json.RawMessage) string
 }
 
 // unlisted reports whether elements of the type are always hidden.

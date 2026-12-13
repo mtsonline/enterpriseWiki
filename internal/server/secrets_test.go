@@ -52,7 +52,7 @@ func TestSecretsSealed(t *testing.T) {
 		}
 	}))
 	defer recv.Close()
-	if err := e.app.Config.Update(func(c *config.Config) error {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error {
 		c.Plugins.Macros.HTTPAllow = []string{recv.URL + "/"}
 		c.Plugins.Macros.HTTPAllowPrivate = true
 		return nil

@@ -20,9 +20,180 @@ CREATE TABLE sites (
 );
 INSERT INTO sites(name, title) VALUES ('main', '');
 
+-- The settings that can be changed in the interface (internal/config,
+-- database.go): one document per scope ('instance' or 'site:<name>'),
+-- only what differs from the layers below; config.yaml lies on top. The
+-- version guards against two changes at the same time and lets the other
+-- nodes notice a change.
+CREATE TABLE config_documents (
+    scope      text PRIMARY KEY CHECK (scope = 'instance' OR scope ~ '^site:[a-z][a-z0-9_]{0,30}$'),
+    doc        jsonb NOT NULL DEFAULT '{}',
+    version    bigint NOT NULL CHECK (version > 0),
+    changed_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- The nodes and the fingerprint of their fixed values (config.yaml and the
+-- file of a site, secrets left out): nodes with different files are shown
+-- as a warning. A node reports at its start, after a change of a file and
+-- every minute; entries older than a day are removed.
+CREATE TABLE config_nodes (
+    node     text NOT NULL CHECK (length(node) BETWEEN 1 AND 200),
+    scope    text NOT NULL CHECK (scope = 'instance' OR scope ~ '^site:[a-z][a-z0-9_]{0,30}$'),
+    file_sum text NOT NULL CHECK (length(file_sum) = 64),
+    seen_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (scope, node)
+);
+
 -- Instance administrators: manage sites, users, groups, roles and the license.
 CREATE TABLE instance_admins (
     user_id    bigint PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+-- never the account of an SDK plugin (refuse_plugin_account)
+CREATE TRIGGER instance_admins_no_plugin BEFORE INSERT OR UPDATE ON instance_admins
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
 
+
+-- The own database of each SDK plugin (internal/plugindb): a PostgreSQL
+-- database, a role and a schema in it, all three of the same name, made by
+-- the wiki on the plugin's first start. A database of its own keeps the
+-- plugin away from what PostgreSQL shares within one database without any
+-- rights (LISTEN/NOTIFY, advisory locks). The password of the role is a
+-- secret of the wiki (sealed like the other secrets, default plain); only
+-- the wiki connects with it, the plugin reaches its database through the
+-- wiki's socket. ready: database and schema exist (a database missing
+-- after that is refused, never made anew empty). Kept when the plugin is
+-- removed: nothing someone stored is lost.
+CREATE TABLE sdk_plugin_db (
+    plugin_id  text PRIMARY KEY CHECK (length(plugin_id) BETWEEN 1 AND 200),
+    role_name  text NOT NULL UNIQUE CHECK (role_name ~ '^ewp_[0-9a-f]{24}$'),
+    password   text NOT NULL,
+    ready      boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Entries of the outboxes of SDK plugins the wiki has taken over
+-- (internal/plugindb, outbox.go): written in the same transaction as the
+-- entry's consequence. When the entry comes again (a crash between this
+-- transaction and marking the entry done in the plugin's database), the
+-- row shows that its consequence exists. Rows older than the plugin's
+-- done entries are removed.
+CREATE TABLE sdk_outbox_done (
+    plugin_id text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 200),
+    uid       uuid NOT NULL,
+    done_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, uid)
+);
+CREATE INDEX sdk_outbox_done_at ON sdk_outbox_done (done_at);
+
+-- Events for SDK plugins (concept 5.4a, "in"): one row per subscribing
+-- plugin and change, written in the transaction of the change; removed
+-- when the plugin acknowledged it, kept as failed after too many attempts.
+-- Only ids, never content: the plugin asks with its own rights. One
+-- table for all sites: an event id is unique for the plugin.
+CREATE TABLE sdk_events (
+    id          bigserial PRIMARY KEY,
+    plugin_id   text NOT NULL,
+    site        text NOT NULL,                  -- the site of the change
+    type        text NOT NULL,                  -- core.element.updated ...
+    object_kind text NOT NULL,                  -- element | category | person
+    object_id   bigint NOT NULL,
+    actor_id    bigint,                         -- no reference: the account may be gone
+    occurred_at timestamptz NOT NULL DEFAULT now(),
+    state       text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'failed')),
+    attempts    int NOT NULL DEFAULT 0,
+    next_at     timestamptz NOT NULL DEFAULT now(), -- due again (after a retry or a missed acknowledgement)
+    last_error  text NOT NULL DEFAULT ''
+);
+CREATE INDEX sdk_events_due ON sdk_events(plugin_id, next_at, id) WHERE state = 'open';
+CREATE INDEX sdk_events_object ON sdk_events(plugin_id, site, object_kind, object_id, id);
+-- Event types of a plugin whose events were removed unread after the
+-- retention period (core.plugins.event_retention_days): the plugin is told
+-- to sync them again fully, on every new stream until it says it did.
+CREATE TABLE sdk_event_resync (
+    plugin_id text PRIMARY KEY,
+    types     text[] NOT NULL,
+    since     timestamptz NOT NULL DEFAULT now()
+);
+
+-- Keys of the organization for packages of SDK plugins (plan P5b): a
+-- package signed with one has the level "organization". Changed only
+-- through an approved request of the main site (core.plugins.sdk.keys).
+CREATE TABLE sdk_package_keys (
+    key_id      text PRIMARY KEY CHECK (key_id ~ '^[0-9a-f]{64}$'),  -- SHA-256 of the key
+    public_key  text NOT NULL,                                        -- base64: Ed25519 and ML-DSA-65
+    name        text NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
+    added_at    timestamptz NOT NULL DEFAULT now(),
+    added_by    bigint,
+    request_id  bigint                                                -- the request of the main site
+);
+
+-- Packages of SDK plugins handed in for installation (plan P5c). The file
+-- lies in the file storage (<storage.path>/sdk-packages/files, by its
+-- SHA-256); view is what the wiki read from it (manifest, files, level).
+-- A package waits for an instance administrator; it never becomes active
+-- by itself. Installing unpacks it below dir, with the grants and network
+-- targets the administrator confirmed; at most one package of a plugin is
+-- installing, active or disabled. A newer version of an installed plugin
+-- is updating while it is installed over it (plan P5d); the version before
+-- is then kept as previous (one per plugin, for going back), the one
+-- before that is retired. A removed plugin keeps its data; its record is
+-- removed. Refused, failed, retired and removed ones are deleted
+-- after core.plugins.sdk_package_keep_days.
+-- The newest revocation list of the project the wiki took (plan P5b,
+-- part 3): one row; a list with a serial number not above this one is
+-- refused, so the wiki never goes back to an older list. The signature is
+-- checked again whenever the list is read.
+CREATE TABLE sdk_revocations (
+    id        int PRIMARY KEY CHECK (id = 1),
+    serial    bigint NOT NULL CHECK (serial >= 1),
+    issued    timestamptz NOT NULL,
+    list      bytea NOT NULL,
+    taken_at  timestamptz NOT NULL DEFAULT now(),
+    taken_by  bigint
+);
+
+CREATE TABLE sdk_packages (
+    id           bigserial PRIMARY KEY,
+    plugin_id    text NOT NULL,
+    version      text NOT NULL,
+    sha256       text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+    size         bigint NOT NULL CHECK (size > 0),
+    level        text NOT NULL CHECK (level IN ('official', 'verified', 'organization', 'unsigned')),
+    state        text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'refused', 'installing', 'updating', 'active', 'disabled', 'previous', 'retired', 'removed', 'failed')),
+    reason       text NOT NULL DEFAULT '',
+    source       text NOT NULL CHECK (source IN ('upload', 'inbox')),
+    view         jsonb NOT NULL,
+    submitted_at timestamptz NOT NULL DEFAULT now(),
+    submitted_by bigint,
+    decided_at   timestamptz,
+    decided_by   bigint,
+    grants       text[] NOT NULL DEFAULT '{}',   -- confirmed grants other than net:
+    net          text[] NOT NULL DEFAULT '{}',   -- confirmed network targets
+    allow_internal boolean NOT NULL DEFAULT false,
+    dir          text NOT NULL DEFAULT '',       -- where the package is unpacked
+    stop_before  boolean NOT NULL DEFAULT false, -- updating in a cluster with migrations: every node stops the version before first
+    error        text NOT NULL DEFAULT ''        -- why the installation failed
+);
+-- the same package waits at most once
+CREATE UNIQUE INDEX sdk_packages_pending ON sdk_packages(sha256) WHERE state = 'pending';
+CREATE INDEX sdk_packages_refused ON sdk_packages(decided_at) WHERE state IN ('refused', 'failed', 'retired', 'removed');
+-- one installed package per plugin
+CREATE UNIQUE INDEX sdk_packages_installed ON sdk_packages(plugin_id) WHERE state IN ('installing', 'active', 'disabled');
+-- at most one update of a plugin at a time, one previous version kept
+CREATE UNIQUE INDEX sdk_packages_updating ON sdk_packages(plugin_id) WHERE state = 'updating';
+CREATE UNIQUE INDEX sdk_packages_previous ON sdk_packages(plugin_id) WHERE state = 'previous';
+
+-- Cluster (plan P5c, part 4): every node of the cluster checks a package
+-- being installed (the unpacked program against its sum, the manifest)
+-- and reports here; the package is switched on only once every node that
+-- runs reports it ready.
+CREATE TABLE sdk_package_nodes (
+    package_id bigint NOT NULL REFERENCES sdk_packages(id) ON DELETE CASCADE,
+    node       text NOT NULL CHECK (length(node) BETWEEN 1 AND 200),
+    ok         boolean NOT NULL,
+    stopped    boolean NOT NULL DEFAULT false,  -- the node stopped the version before (stop_before)
+    error      text NOT NULL DEFAULT '',
+    at         timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (package_id, node)
+);

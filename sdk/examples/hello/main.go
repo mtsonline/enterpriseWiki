@@ -1,0 +1,232 @@
+// Command hello is the smallest SDK plugin of Enterprise Wiki: it answers
+// the handshake, starts, stops, reports that it lives (Ping) and serves its
+// actions with an ordinary http.Handler: GET greeting (for everyone signed
+// in), POST echo (with its own permission and a checked body), a note to
+// show the other methods (PUT, PATCH, DELETE), summaries checked on a
+// category or an element, and POST forget as a critical action. It is the
+// example of the SDK and the plugin the tests of the host run as a real
+// process.
+package main
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	htmlpkg "html"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/mtsonline/enterprisewiki/sdk/plugin"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+//go:embed plugin.yaml
+var manifest []byte
+
+// hello is the plugin's side of the contract; what it does not answer is
+// left to UnimplementedPluginServer (the host gets "unimplemented").
+type hello struct {
+	pluginv1.UnimplementedPluginServer
+	pluginv1.UnimplementedMacrosServer
+	host    *plugin.Host
+	started atomic.Bool
+	mu      sync.Mutex
+	note    string
+	changes atomic.Int64
+}
+
+func (h *hello) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartResponse, error) {
+	h.started.Store(true)
+	return &pluginv1.StartResponse{}, nil
+}
+
+func (h *hello) Stop(context.Context, *pluginv1.StopRequest) (*pluginv1.StopResponse, error) {
+	h.started.Store(false)
+	return &pluginv1.StopResponse{}, nil
+}
+
+func (h *hello) Ping(context.Context, *pluginv1.PingRequest) (*pluginv1.PingResponse, error) {
+	if !h.started.Load() {
+		return &pluginv1.PingResponse{State: pluginv1.PingResponse_STATE_DEGRADED, Message: "not started"}, nil
+	}
+	return &pluginv1.PingResponse{State: pluginv1.PingResponse_STATE_OK}, nil
+}
+
+// HandleHTTP answers the plugin's actions with an ordinary http.Handler:
+// GET greeting says hello to the person who asked.
+// ValidateSettings: the host checked the schema; the plugin adds its own
+// rule (a greeting is plain text, no markup).
+func (h *hello) ValidateSettings(_ context.Context, req *pluginv1.ValidateSettingsRequest) (*pluginv1.ValidateSettingsResponse, error) {
+	var s struct {
+		Greeting string `json:"greeting"`
+	}
+	if err := json.Unmarshal([]byte(req.GetSettingsJson()), &s); err != nil {
+		return nil, err
+	}
+	if strings.ContainsAny(s.Greeting, "<>") {
+		return &pluginv1.ValidateSettingsResponse{Problems: []*pluginv1.ErrorInfo{{Code: "markup", Field: "greeting", Message: "a greeting is plain text, without < and >"}}}, nil
+	}
+	return &pluginv1.ValidateSettingsResponse{}, nil
+}
+
+// SettingsChanged counts the changes the host told about.
+func (h *hello) SettingsChanged(context.Context, *pluginv1.SettingsChangedRequest) (*pluginv1.SettingsChangedResponse, error) {
+	h.changes.Add(1)
+	return &pluginv1.SettingsChangedResponse{}, nil
+}
+
+func (h *hello) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pluginv1.HttpResponsePart]) error {
+	return plugin.ServeHTTP(s, h.mux())
+}
+
+func (h *hello) mux() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /greeting", func(w http.ResponseWriter, r *http.Request) {
+		name := "guest"
+		if c := plugin.Call(r.Context()); c.GetPrincipal().GetPerson().GetUsername() != "" {
+			name = c.GetPrincipal().GetPerson().GetUsername()
+		}
+		out := map[string]any{"hello": name}
+		// the settings come from the host (Host.GetSettings); a host
+		// without settings answers "unimplemented", then there are none
+		if res, err := h.host.GetSettings(r.Context(), &pluginv1.GetSettingsRequest{}); err == nil {
+			var s struct {
+				Greeting string `json:"greeting"`
+			}
+			if json.Unmarshal([]byte(res.GetSettingsJson()), &s) == nil && s.Greeting != "" {
+				out["greeting"] = s.Greeting
+			}
+		}
+		if n := h.changes.Load(); n > 0 {
+			out["settings_changes"] = n
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(out)
+	})
+	// GET categories/{category}/summary: the host has checked the category
+	// permission example.hello.summary on that category; the plugin asks
+	// the host whether the person may also edit it
+	mux.HandleFunc("GET /categories/{category}/summary", func(w http.ResponseWriter, r *http.Request) {
+		cat := r.PathValue("category")
+		res, err := h.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckPermissionRequest{
+			Key: "core.category.edit", Object: &pluginv1.ObjectRef{Kind: "category", Id: cat}})
+		if err != nil {
+			http.Error(w, "the host did not answer", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"category": cat, "may_edit": res.GetAllowed()})
+	})
+	// GET elements/{element}/summary: the host has checked the permission
+	// on the element (its own rules, else those of its category)
+	mux.HandleFunc("GET /elements/{element}/summary", func(w http.ResponseWriter, r *http.Request) {
+		el := r.PathValue("element")
+		res, err := h.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckPermissionRequest{
+			Key: "core.category.edit", Object: &pluginv1.ObjectRef{Kind: "element", Id: el}})
+		if err != nil {
+			http.Error(w, "the host did not answer", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"element": el, "may_edit": res.GetAllowed()})
+	})
+	// POST echo: the host has checked the permission example.hello.use and
+	// the body against the schema in plugin.yaml before the request arrives
+	mux.HandleFunc("POST /echo", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "bad body", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"text": in.Text, "by": plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername()})
+	})
+	// the note: PUT sets it, PATCH adds to it, DELETE clears it. It lives
+	// in the memory of this process only (an example of the methods, not
+	// of keeping data).
+	note := func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text"`
+		}
+		if r.Method != http.MethodDelete {
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+				http.Error(w, "bad body", http.StatusBadRequest)
+				return
+			}
+		}
+		h.mu.Lock()
+		switch r.Method {
+		case http.MethodPut:
+			h.note = in.Text
+		case http.MethodPatch:
+			h.note += in.Text
+		default:
+			h.note = ""
+		}
+		text := h.note
+		h.mu.Unlock()
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"note": text})
+	}
+	// POST forget: critical (safety.recent_sign_in); the host lets it
+	// through only for a fresh browser sign-in or the command line on the
+	// server, never for an API key
+	mux.HandleFunc("POST /forget", func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		h.note = ""
+		h.mu.Unlock()
+		h.changes.Store(0)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("PUT /note", note)
+	mux.HandleFunc("PATCH /note", note)
+	mux.HandleFunc("DELETE /note", note)
+	return mux
+}
+
+// RenderMacro renders the block "greeting" (manifest: macros). The host
+// asks without a person, so the result is the same for every reader; it
+// checked the settings against the schema and cleans the HTML anyway.
+func (h *hello) RenderMacro(_ context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error) {
+	if req.GetName() != "greeting" {
+		return nil, status.Errorf(codes.NotFound, "no block %q", req.GetName())
+	}
+	var p struct {
+		To string `json:"to"`
+	}
+	if err := json.Unmarshal([]byte(req.GetParamsJson()), &p); err != nil {
+		return nil, status.Error(codes.InvalidArgument, "settings")
+	}
+	if p.To == "" {
+		p.To = "world"
+	}
+	word := "Hello"
+	if req.GetContext().GetLanguage() == "de" {
+		word = "Hallo"
+	}
+	html := fmt.Sprintf(`<p class="example-hello">%s, <strong>%s</strong>!</p>`, word, htmlpkg.EscapeString(p.To))
+	return &pluginv1.RenderMacroResponse{Html: html, Text: word + ", " + p.To + "!", MaxAgeSeconds: 3600}, nil
+}
+
+func main() {
+	err := plugin.Serve(plugin.Info{ID: "example.hello", Version: "1.0.0", Manifest: manifest},
+		func(h *plugin.Host) pluginv1.PluginServer { return &hello{host: h} })
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

@@ -49,18 +49,20 @@ type App struct {
 	// Filters are the request filters of the plugins (for example the web
 	// application firewall), checked by the server for every request.
 	Filters *coreplugin.RequestFilters
-	Config  *config.Store
-	DB      *pgxpool.Pool
-	Bus     *events.Bus
-	Auth    *auth.Service
-	ACL     *acl.Service
-	Content *content.Service
-	I18n    *i18n.Service
-	Files   *storage.Store
-	Media   *media.Service
-	Mail    *mail.Service
-	Feeds   *feedfetch.Cache
-	Watch   *watch.Service
+	// Downloads are the listeners of the plugins for files downloaded.
+	Downloads *coreplugin.Downloads
+	Config    *config.Store
+	DB        *pgxpool.Pool
+	Bus       *events.Bus
+	Auth      *auth.Service
+	ACL       *acl.Service
+	Content   *content.Service
+	I18n      *i18n.Service
+	Files     *storage.Store
+	Media     *media.Service
+	Mail      *mail.Service
+	Feeds     *feedfetch.Cache
+	Watch     *watch.Service
 	// Webhooks sends HTTP notifications about events.
 	// PGVersion checks the PostgreSQL version (log, e-mails).
 	PGVersion *pgversion.Notifier
@@ -123,6 +125,8 @@ type Options struct {
 	Migrate bool
 	// Site selects the site (default "main").
 	Site string
+	// Settings: see InstanceOptions.Settings.
+	Settings map[string]any
 }
 
 // New loads the configuration, connects to the database and initializes all
@@ -132,7 +136,7 @@ func New(ctx context.Context, o Options) (*App, error) {
 	if site == "" {
 		site = "main"
 	}
-	in, err := OpenInstance(ctx, InstanceOptions{ConfigPath: o.ConfigPath, Log: o.Log, Migrate: o.Migrate, Sites: []string{site}})
+	in, err := OpenInstance(ctx, InstanceOptions{ConfigPath: o.ConfigPath, Log: o.Log, Migrate: o.Migrate, Sites: []string{site}, Settings: o.Settings})
 	if err != nil {
 		return nil, err
 	}
@@ -157,6 +161,9 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		if cfg, err = config.OpenSite(in.Config, site); err != nil {
 			return nil, err
 		}
+		if err := cfg.AttachDB(ctx, configBackend{pool: in.Shared, scope: siteScope(site), box: in.Secrets}); err != nil {
+			return nil, err
+		}
 	}
 	c := cfg.Get()
 	// days in the database follow the time zone of the wiki (mail.digest_timezone, else the server's)
@@ -164,7 +171,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Config: cfg, DB: pool, Log: log, Mux: http.NewServeMux(), Filters: &coreplugin.RequestFilters{}, Root: in.Root, Site: site, Instance: in, Scope: identity.NewScope()}
+	a := &App{Config: cfg, DB: pool, Log: log, Mux: http.NewServeMux(), Filters: &coreplugin.RequestFilters{}, Downloads: &coreplugin.Downloads{}, Root: in.Root, Site: site, Instance: in, Scope: identity.NewScope()}
 	if site != "main" {
 		if err := in.Shared.QueryRow(ctx, `SELECT accounts = 'separate' FROM sites WHERE name=$1`, site).Scan(&a.SeparateAccounts); err != nil {
 			pool.Close()
@@ -212,6 +219,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// deleting a person keeps the rules they gave as they are
 	a.Auth.SetGrantFreezer(a.ACL.FreezeGrants)
 	a.Content = content.New(pool, a.ACL, a.Bus, cfg, log)
+	// macros of SDK plugins, as they come and go (sdkmacros.go)
+	a.Content.SetMacroSource(sdkMacroSource{a})
 	// new rules only for people, groups and roles the caller may list
 	a.Content.SetSubjectCheck(func(ctx context.Context, kind string, id int64) bool {
 		return a.Auth.SubjectInView(ctx, kind, id) == nil
@@ -220,7 +229,10 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Files = storage.New(pool, cfg)
 	a.Files.AddReference("users", "profile") // profile photos
 	a.Mail = mail.New(pool, cfg, log)
+	a.Mail.Secrets = in.Secrets // the key of the bounce marks
 	a.Feeds = feedfetch.NewCache(pool, log, func() bool { return cfg.Get().Feeds.AllowPrivate })
+	a.Feeds.Files = a.Files                     // the images of feeds (feedfetch/images.go)
+	a.Files.AddReference("feed_images", "hash") // kept while a feed uses them
 	a.Workers = worker.New(pool, log, func() bool { return cfg.Get().Mode == "cluster" })
 	a.Workers.Site = site
 	a.Workers.Scope = a.Scope
@@ -234,6 +246,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		return err
 	}})
 	a.Mail.Kick = func() { time.AfterFunc(300*time.Millisecond, func() { a.Workers.Trigger("mail") }) } // after the commit
+	a.registerSDKPackageJobs()
 	a.Workers.Register(worker.Job{Name: "mail.bounces", Interval: 5 * time.Minute, Run: func(ctx context.Context) error {
 		n, err := a.Mail.ProcessBounces(ctx)
 		if n > 0 {
@@ -251,6 +264,16 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 			}
 		}
 		return nil
+	}})
+	// warnings before keys and certificates expire (K2b), a few times a day
+	a.Workers.Register(worker.Job{Name: "keys.expiry", Interval: 6 * time.Hour, Run: a.checkKeyExpiry})
+	// checkpoints of the key log (K3a): sealed daily or every 1000 entries
+	a.Workers.Register(worker.Job{Name: "keys.log.checkpoint", Interval: time.Hour, Run: a.checkpointKeyLog})
+	a.Workers.Register(worker.Job{Name: "keys.log.anchor", Interval: time.Hour, Run: a.AnchorKeyLog})
+	// approved requests of critical key actions run after their waiting
+	// time; open ones end when they are no longer valid (K3b)
+	a.Workers.Register(worker.Job{Name: "keys.requests", Interval: time.Minute, Run: func(ctx context.Context) error {
+		return a.Keys.RunDue(ctx, a.DB)
 	}})
 	a.Workers.Register(worker.Job{Name: "feeds", Interval: 10 * time.Minute, Run: func(ctx context.Context) error {
 		return a.Feeds.RefreshAll(ctx)
@@ -332,6 +355,17 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Cache = pagecache.New(pool, cfg, log)
 	a.Content.OnChange(func(ctx context.Context, event, etype string, id int64) { a.Cache.Invalidate(ctx, etype+"."+event) })
 	a.Media = media.New(pool, a.ACL, a.Files, log)
+	// changing an account, or giving it a group or role, never gives more
+	// than the caller has: the rights from rules on categories, elements,
+	// instances and media are compared (package auth, guardTarget)
+	ruleGuard := func(ctx context.Context, caller, target *identity.Principal, within int64) (string, error) {
+		if where, err := a.ACL.Exceeds(ctx, caller, target, within); where != "" || err != nil {
+			return where, err
+		}
+		return a.Media.ExceedsOwn(ctx, caller, target, within)
+	}
+	a.Auth.SetRuleGuard(ruleGuard)
+	a.Content.SetRuleGuard(ruleGuard)
 	a.Media.UserName = func(ctx context.Context, id int64) string {
 		var n string
 		_ = pool.QueryRow(ctx, `SELECT coalesce(nullif(display_name, ''), username) FROM users WHERE id=$1`, id).Scan(&n)
@@ -366,6 +400,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// durable: webhooks of content changes are queued even after an error or
 	// a restart (a repeat can deliver an event twice, never zero times)
 	a.Content.OnChangeDurable("webhooks", a.emitContent)
+	// events for SDK plugins: in the transaction of the change itself
+	a.Content.OnChangeTx(a.sdkEvents)
 	a.Workers.Register(worker.Job{Name: "webhooks", Interval: 30 * time.Second, Run: func(ctx context.Context) error {
 		_, err := a.Webhooks.Deliver(ctx)
 		return err
@@ -399,6 +435,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.AuditForward = &audit.Forwarder{Pool: pool, Cfg: cfg, DataDir: filepath.Dir(cfg.Path()), Site: func() string { return cfg.Get().UI.SiteName }}
 	a.Workers.Register(worker.Job{Name: "audit.forward", Interval: 15 * time.Second, Active: func() bool { return len(cfg.Get().Audit.Forward) > 0 }, Run: a.AuditForward.Run})
 	a.Notify = notify.New(pool, cfg, a.Mail)
+	a.Auth.SetApproverNotice(a.noticeApprovers)
 	a.Signatures = signature.New(pool)
 	a.Signatures.Box = in.Secrets
 	a.KeyStore = keys.NewStore(func() *secrets.Box { return in.Secrets })
@@ -410,6 +447,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		_, err := a.Content.PublishDue(ctx, a.Auth.LoadPrincipal)
 		return err
 	}})
+	// expiry dates of elements (with the permissions of who set them)
+	a.Workers.Register(worker.Job{Name: "elements.lifecycle", Interval: time.Minute, Run: a.runLifecycle})
 	a.Auth.SetEnabledFunc(a.Kernel.Enabled)
 	a.Content.SetEnabledFunc(a.Kernel.Enabled)
 	a.Content.SetLabelKeysFunc(a.I18n.InstanceLabelKeys)
@@ -434,10 +473,12 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	}
 	a.Signatures.Enabled = a.Kernel.Enabled
 	a.Keys = keys.NewRegistry()
+	a.setUpKeyStores(cfg)
 	a.Keys.Enabled = a.Kernel.Enabled
 	a.registerCoreKeys(in.Secrets)
+	a.registerKeyActions()
 	base := coreplugin.Host{Keys: a.Keys, KeyStore: a.KeyStore, Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
-		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Scope: a.Scope, OnClose: a.OnClose}
+		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Downloads: a.Downloads, Scope: a.Scope, OnClose: a.OnClose}
 	if err := a.Kernel.Setup(base, a.I18n); err != nil {
 		a.close()
 		return nil, err

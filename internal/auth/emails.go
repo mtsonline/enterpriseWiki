@@ -390,6 +390,10 @@ func (s *Service) AddUserEmail(ctx context.Context, uid int64, addr string, veri
 	if err := s.requireUserAdmin(ctx); err != nil {
 		return nil, err
 	}
+	// a confirmed address receives the password reset of the account
+	if err := s.guardTarget(ctx, s.pool, uid); err != nil {
+		return nil, err
+	}
 	addr, err := NormalizeEmail(addr)
 	if err != nil {
 		return nil, err
@@ -432,12 +436,18 @@ func (s *Service) SetUserPrimaryEmail(ctx context.Context, uid, id int64) error 
 	if err := s.requireUserAdmin(ctx); err != nil {
 		return err
 	}
+	if err := s.guardTarget(ctx, s.pool, uid); err != nil {
+		return err
+	}
 	return s.setPrimary(ctx, uid, id)
 }
 
 // RemoveUserEmail removes an address of a user (administrators).
 func (s *Service) RemoveUserEmail(ctx context.Context, uid, id int64) error {
 	if err := s.requireUserAdmin(ctx); err != nil {
+		return err
+	}
+	if err := s.guardTarget(ctx, s.pool, uid); err != nil {
 		return err
 	}
 	return s.removeEmail(ctx, uid, id)

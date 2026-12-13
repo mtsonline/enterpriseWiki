@@ -1,12 +1,12 @@
 // Team element: editor (description, groups, fields, layout) and the
 // "team" widget (filter by name when the team is large).
-import { announce, api, button, checkbox, enhancePeople, errorText, field, h, hasPerm, mount, registerEditor, registerWidget, select, state, t, textArea, textInput, toast, type EditorInstance } from '@ewiki/coreplugin';
+import { announce, api, button, checkbox, currentCategory, enhancePeople, errorText, field, groupName, h, hasPerm, mount, registerEditor, registerWidget, select, state, t, textArea, textInput, toast, type EditorInstance } from '@ewiki/coreplugin';
 import './style.css';
 
 const BASE = '/api/v1/x/content.team';
 
 interface Body { description: { format: string; source: string }; groups: number[]; fields: string[]; labels: Record<string, string>; layout: string; by_group: boolean; sort: string; public?: boolean }
-interface Group { id: number; name: string; description: string; members: number }
+interface Group { id: number; name: string; description: string; members: number; category_id?: number; category?: Record<string, string> }
 
 function createEditor(container: HTMLElement, raw: unknown): EditorInstance {
   const b = { ...(raw as Body) };
@@ -26,8 +26,8 @@ function createEditor(container: HTMLElement, raw: unknown): EditorInstance {
   const err = h('p', { class: 'ew-field-error', role: 'alert' });
   let groupInputs: { id: number; c: ReturnType<typeof checkbox> }[] = [];
   let fieldInputs: { f: string; c: ReturnType<typeof checkbox>; label?: HTMLInputElement }[] = [];
-  void api.get<Group[]>(`${BASE}/groups`).then((gs) => {
-    groupInputs = gs.map((g) => ({ id: g.id, c: checkbox(`${g.name} (${t('content.team.members_n', { n: g.members })})`, b.groups.includes(g.id), { help: g.description || undefined }) }));
+  void api.get<Group[]>(`${BASE}/groups?category=${currentCategory()}`).then((gs) => {
+    groupInputs = gs.map((g) => ({ id: g.id, c: checkbox(`${groupName(g)} (${t('content.team.members_n', { n: g.members })})`, b.groups.includes(g.id), { help: g.description || undefined }) }));
     mount(groupBox, h('legend', null, t('content.team.groups')), ...(groupInputs.length ? groupInputs.map((x) => x.c.el) : [h('p', null, t('content.team.no_groups'))]));
   }).catch(() => mount(groupBox, h('legend', null, t('content.team.groups')), h('p', { role: 'alert' }, t('content.team.groups_error'))));
   void api.get<{ fields: string[]; attributes: string[] }>(`${BASE}/fields`).then((fs) => {

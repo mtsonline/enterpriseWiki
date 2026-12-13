@@ -26,10 +26,7 @@ func maskConfig(c *config.Config) {
 }
 
 // secretKey reports whether a settings key holds a secret.
-func secretKey(k string) bool {
-	lk := strings.ToLower(k)
-	return strings.Contains(lk, "password") || strings.Contains(lk, "secret") || strings.HasSuffix(lk, "_key")
-}
+func secretKey(k string) bool { return config.IsSecretKey(k) }
 
 // maskSecrets hides plugin settings whose key looks secret (unless they are
 // ${ENV} references, which are safe to show), also in nested maps and

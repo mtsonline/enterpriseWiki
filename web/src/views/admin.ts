@@ -26,9 +26,13 @@ import { globalEditor, loadCatalog, permLabel } from '../components/permissions'
 import { permissionsAdmin } from './adminPermissions';
 import { auditAdmin } from './adminAudit';
 import { adminIdentityDialog, inviteDialog, scimAdmin } from './identity';
-import type { Group, MediaViewers, Role } from '../core/types';
+import type { Group, MediaViewers, Quota, Role } from '../core/types';
+import { quotaText } from '../components/quota';
+import { groupName } from '../components/subjects';
 import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, pageHeader, select, textArea, textInput } from '../components/ui';
+import { lockedNote } from '../components/settings';
+import { settingsTransfer } from './adminSettingsTransfer';
 import { langName, setContext } from '../components/widgets';
 import { previewImageInput } from '../components/previewimage';
 import { mayOpenTemplates, templatesAdmin } from './adminTemplates';
@@ -39,8 +43,10 @@ import { languagesAdmin } from './adminLanguages';
 import { sitesAdmin } from './adminSites';
 import { askFactor, mfaAdmin } from './adminMFA';
 import { askExternal, confirmInstall, isExternalRefusal, originBadge, originDetails, trustedSources, sourceCredentials, type Origin } from './adminPluginOrigin';
+import { sdkPlugins } from './adminSdkPlugins';
+import { packageInspect, packageKeys, packageLeftovers, packageRevocations, packagesHandedIn } from './adminSdkPackage';
 
-interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean }
+interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean; upload_quota_mb?: number | null; upload?: Quota }
 
 const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'updates', 'settings', 'limits', 'data', 'consent', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'license', 'sites', 'maintenance', 'demo'];
 
@@ -322,6 +328,9 @@ function userDialog(u: User | null, gs: Group[], rs: Role[]): void {
   const disabled = checkbox(t('admin.disabled'), u?.disabled ?? false);
   const unlock = checkbox(t('admin.unlock'), false);
   const resetMFA = checkbox(t('admin.reset_mfa'), false, { help: t('admin.reset_mfa_help') });
+  // the account's own upload quota (empty: from its roles or the default);
+  // only administrators set it
+  const quota = quotaInput(u?.upload_quota_mb);
   // parts of plugins (e.g. allowed networks)
   const extra = u ? listUserAdminFields().map((f) => f.render(u.id)) : [];
   const shared = sharedEditable();
@@ -331,7 +340,8 @@ function userDialog(u: User | null, gs: Group[], rs: Role[]): void {
     ? [h('p', null, h('strong', null, u.handle)), field(t('profile.display_name'), display),
       field(t('alias.label'), alias, { help: u.alias_source ? t('alias.managed', { provider: u.alias_source }) : t('alias.help') }), field(t('profile.email'), email),
       u.provider === 'local' ? field(t('admin.new_password'), pw, { help: t('admin.new_password_help') }) : null, g.el, r.el, disabled.el, unlock.el,
-      u.mfa ? resetMFA.el : null, ...extra.map((x) => x.el)]
+      u.mfa ? resetMFA.el : null,
+      field(t('quota.account'), quota, { help: `${u.upload ? `${quotaText(u.upload)} ` : ''}${t('quota.account_help')}` }), ...extra.map((x) => x.el)]
     : [field(t('auth.username'), username, { required: true }), field(t('profile.display_name'), display), field(t('profile.email'), email),
       field(t('auth.password'), pw, { required: true, help: t('profile.password_rules') }), g.el, r.el];
   formDialog(u ? t('admin.user_edit') : t('admin.user_create'), fields, t('common.save'), async () => {
@@ -339,7 +349,9 @@ function userDialog(u: User | null, gs: Group[], rs: Role[]): void {
       await api.put(`admin/users/${u.id}`, { roles: r.get() });
     } else if (u) {
       if (alias.value.trim() !== (u.alias ?? '')) await api.put(`admin/users/${u.id}/alias`, { alias: alias.value.trim() });
-      await api.put(`admin/users/${u.id}`, { display_name: display.value, email: email.value, groups: g.get(), roles: r.get(), disabled: disabled.input.checked, unlock: unlock.input.checked, password: pw.value || undefined, reset_mfa: resetMFA.input.checked });
+      const q = quotaValue(quota);
+      await api.put(`admin/users/${u.id}`, { display_name: display.value, email: email.value, groups: g.get(), roles: r.get(), disabled: disabled.input.checked, unlock: unlock.input.checked, password: pw.value || undefined, reset_mfa: resetMFA.input.checked,
+        ...(isAdmin() && q !== (u.upload_quota_mb ?? null) ? { upload_quota_mb: q ?? -1 } : {}) });
       for (const x of extra) await x.save();
     } else {
       await api.post('admin/users', { username: username.value, password: pw.value, display_name: display.value, email: email.value, groups: g.get(), roles: r.get() });
@@ -367,9 +379,10 @@ async function groups(panel: HTMLElement): Promise<void> {
   };
   mount(panel, pageHeader(t('admin.groups'), sharedEditable() ? button(t('admin.group_create'), () => dialog(null), { variant: 'primary' }) : null), sharedNotice(), h('p', null, t('admin.groups_help')),
     table(t('admin.groups'), [t('common.name'), t('common.description'), t('admin.source'), t('admin.members'), t('admin.roles'), t('common.actions')],
-      gs.map((g) => h('tr', null, h('th', { scope: 'row' }, g.name), h('td', null, g.description), h('td', null, g.source ?? ''), h('td', null, String(g.members ?? '–')),
+      gs.map((g) => h('tr', null, h('th', { scope: 'row' }, groupName(g)), h('td', null, g.description), h('td', null, g.category_id ? t(`group.scope.${g.scope}`) : g.source ?? ''), h('td', null, String(g.members ?? '–')),
         h('td', null, (g.roles ?? []).map((id) => rs.find((r) => r.id === id)?.name ?? id).join(', ')),
-        h('td', { class: 'ew-actions' },
+        // a group of a category is managed in its category
+        g.category_id ? h('td', { class: 'ew-actions' }, h('a', { href: `/c/${g.category_id}/settings?tab=groups`, 'aria-label': t('group.manage_in_category_named', { name: groupName(g) }) }, t('group.manage_in_category'))) : h('td', { class: 'ew-actions' },
           button(t('admin.show_members'), () => void membersDialog(g, reload), { variant: 'link', ariaLabel: t('admin.members_of', { name: g.name }) }),
           button(t('common.edit'), () => dialog(g), { variant: 'link', ariaLabel: t('admin.edit_named', { name: g.name }) }),
           button(t('common.delete'), async () => {
@@ -433,12 +446,14 @@ async function roles(panel: HTMLElement): Promise<void> {
     const adm = checkbox(t('admin.is_admin'), r?.is_admin ?? false, { help: t('admin.is_admin_help') });
     if (!isAdmin()) adm.input.disabled = true;
     const perms = await globalEditor(r?.permissions ?? [], mine);
+    const quota = quotaInput(r?.upload_quota_mb);
     const permBox = h('fieldset', null, h('legend', null, t('admin.role_permissions')), h('p', { class: 'ew-help' }, t('admin.role_permissions_help')), perms.el);
     const sync = () => { permBox.hidden = adm.input.checked; };
     adm.input.addEventListener('change', sync);
     sync();
-    formDialog(r ? t('admin.role_edit') : t('admin.role_create'), [field(t('common.name'), name, { required: true }), field(t('common.description'), desc), adm.el, permBox], t('common.save'), async () => {
-      const body = { name: name.value, description: desc.value, is_admin: adm.input.checked, permissions: perms.value() };
+    formDialog(r ? t('admin.role_edit') : t('admin.role_create'), [field(t('common.name'), name, { required: true }), field(t('common.description'), desc), adm.el, permBox,
+      field(t('quota.role'), quota, { help: t('quota.role_help') })], t('common.save'), async () => {
+      const body = { name: name.value, description: desc.value, is_admin: adm.input.checked, permissions: perms.value(), ...(isAdmin() ? { upload_quota_mb: quotaValue(quota) ?? -1 } : {}) };
       if (r) await api.put(`admin/roles/${r.id}`, body);
       else await api.post('admin/roles', body);
       toast(t('common.saved'));
@@ -516,7 +531,7 @@ function followBuild(reload: () => void): void {
   setTimeout(() => void tick(), 2000);
 }
 
-/** Makes a template the active one (ui.template in config.yaml). */
+/** Makes a template the active one (the setting ui.template). */
 async function useTemplate(id: string): Promise<void> {
   try {
     const s = await api.get<Settings>('admin/settings');
@@ -560,6 +575,12 @@ async function plugins(panel: HTMLElement): Promise<void> {
   const lite = data.build_unavailable === 'lite';
   const sources = isInstanceAdmin() ? await trustedSources(reload) : null;
   const credentials = isInstanceAdmin() ? await sourceCredentials(reload) : null;
+  const sdk = isInstanceAdmin() ? await sdkPlugins() : null;
+  const pkgInspect = isInstanceAdmin() ? packageInspect() : null;
+  const pkgKeys = isInstanceAdmin() ? await packageKeys(async () => reload()) : null;
+  const pkgRevocations = isInstanceAdmin() ? await packageRevocations(async () => reload()) : null;
+  const pkgHandedIn = isInstanceAdmin() ? await packagesHandedIn(async () => reload()) : null;
+  const pkgLeftovers = isInstanceAdmin() ? await packageLeftovers(async () => reload()) : null;
   const removable = new Set(data.removable);
   const src = textInput({ placeholder: 'github.com/owner/repo' });
   const ref = textInput({ placeholder: 'v1.0.0' });
@@ -618,6 +639,12 @@ async function plugins(panel: HTMLElement): Promise<void> {
               reload();
             } catch (e) { toast(errorText(e), 'error'); }
           }, { variant: 'link', ariaLabel: t('plugins.remove_named', { name: pluginName(p.id, p.name) }) })))), '–'))),
+    sdk,
+    pkgInspect,
+    pkgHandedIn,
+    pkgLeftovers,
+    pkgKeys,
+    pkgRevocations,
     buildBox,
     sources,
     credentials,
@@ -672,17 +699,28 @@ async function updates(panel: HTMLElement, force: boolean): Promise<void> {
 
 interface Settings {
   config: {
-    ui: { site_name: string; template: string; prerender: boolean; preview_image: string; readable_urls: boolean; editor?: string; collaboration?: boolean; personal_placement?: boolean; custom_css?: boolean; editor_tools?: string[]; dashboard_home?: boolean; choice_checkboxes?: number; not_found_element?: number; forbidden_element?: number; readability?: { mode?: string; sentence_words?: number; word_letters?: number } };
+    ui: { site_name: string; template: string; prerender: boolean; crawler_api_closed?: boolean; plain_emails?: boolean; preview_image: string; readable_urls: boolean; editor?: string; collaboration?: boolean; personal_placement?: boolean; custom_css?: boolean; editor_tools?: string[]; dashboard_home?: boolean; choice_checkboxes?: number; not_found_element?: number; forbidden_element?: number; readability?: { mode?: string; sentence_words?: number; word_letters?: number } };
     i18n: { default_language: string; languages: string[] };
     auth: { order: string[]; session_ttl: string; session_idle?: string; photo_visibility?: string; photo_visibility_max?: string; photo_visibility_fixed?: boolean; api_key_max_ttl: string; ssh_token_ttl: string; max_login_failures: number; lockout_duration: string; min_password_length: number };
     retention: { revisions_keep_days: number; revisions_keep_min: number; revisions_all_days: number; revisions_daily_days: number; revisions_weekly_days: number; trash_days: number; audit_days: number };
-    media?: { viewer?: string; open_external?: boolean; token_ttl?: string; embed_allow?: string[] | null; form_allow?: string[] | null };
+    media?: { viewer?: string; open_external?: boolean; token_ttl?: string; embed_allow?: string[] | null; form_allow?: string[] | null; image_allow?: string[] | null; image_allow_all?: boolean; image_widths?: number[] | null };
     lists?: { max_items?: number };
     people?: { email_visibility?: string; email_hide_allowed?: boolean; mention_display?: string };
     mode: string;
     server: { listen: string; base_url: string };
   };
   path: string;
+  locked?: string[];
+  nodes?: { node: string; file_sum: string; seen_at: string }[];
+  nodes_differ?: boolean;
+}
+
+/** A warning when the nodes of the wiki have different fixed values
+ * (config.yaml): they would behave differently. */
+function nodesWarning(s: Settings): HTMLElement | null {
+  if (!s.nodes_differ || !s.nodes) return null;
+  return h('div', { class: 'ew-notice ew-notice--warning', role: 'note' }, h('p', null, t('settings.nodes_differ')),
+    h('ul', null, ...s.nodes.map((n) => h('li', null, `${n.node}: `, h('code', null, n.file_sum.slice(0, 12))))));
 }
 
 async function settings(panel: HTMLElement): Promise<void> {
@@ -693,6 +731,9 @@ async function settings(panel: HTMLElement): Promise<void> {
   const tpls = listTemplates().filter((x) => x.layout || x.extends);
   const tpl = select(tpls.map((x) => ({ value: x.id, label: `${templateLabel(x.id)} (${x.id})` })), c.ui.template);
   const prerender = checkbox(t('settings.prerender'), c.ui.prerender, { help: t('settings.prerender_help') });
+  const crawlerAPI = checkbox(t('settings.crawler_api_closed'), !!c.ui.crawler_api_closed, { help: t('settings.crawler_api_closed_help') });
+  // e-mail addresses in content: hidden from robots unless switched off
+  const hideMails = checkbox(t('settings.hide_emails'), !c.ui.plain_emails, { help: t('settings.hide_emails_help') });
   const readable = checkbox(t('settings.readable_urls'), c.ui.readable_urls, { help: t('settings.readable_urls_help') });
   const editorSel = select([{ value: 'visual', label: t('editor.kind.visual') }, { value: 'simple', label: t('editor.kind.simple') }], c.ui.editor || 'visual');
   const collabBox = checkbox(t('settings.collaboration'), c.ui.collaboration !== false, { help: t('settings.collaboration_help') });
@@ -764,6 +805,11 @@ async function settings(panel: HTMLElement): Promise<void> {
   embedAllow.placeholder = 'https://www.youtube-nocookie.com';
   const formAllow = textArea({ value: (mediaCfg.form_allow ?? []).join('\n'), rows: 3 });
   formAllow.placeholder = 'https://news.example.com';
+  const imageAllow = textArea({ value: (mediaCfg.image_allow ?? []).join('\n'), rows: 3 });
+  imageAllow.placeholder = 'https://images.example.com';
+  const imageAllowAll = checkbox(t('settings.image_allow_all'), !!mediaCfg.image_allow_all, { help: t('settings.image_allow_all_help') });
+  // widths of images in pages (srcset): empty the defaults, 0 off
+  const imageWidths = textInput({ value: (mediaCfg.image_widths ?? []).join(', '), placeholder: '480, 960, 1600' });
   // people: who sees e-mail addresses, and whether a person may hide their own
   const mailVis = select(['users', 'permission', 'nobody'].map((v) => ({ value: v, label: t(`settings.email_vis_${v}`) })), c.people?.email_visibility || 'users');
   const mailHide = checkbox(t('settings.email_hide_allowed'), c.people?.email_hide_allowed !== false, { help: t('settings.email_hide_allowed_help') });
@@ -788,7 +834,7 @@ async function settings(panel: HTMLElement): Promise<void> {
   const fs = (legend: string, ...kids: HTMLElement[]) => h('fieldset', null, h('legend', null, legend), ...kids);
   const form = h('form', { class: 'ew-form', novalidate: true }, alert,
     fs(t('settings.site'), field(t('settings.site_name'), siteName, { required: true }), field(t('settings.template'), tpl, { help: t('settings.template_help') }), dashHome, nfPage.el, fbPage.el,
-      field(t('settings.default_language'), defLang, { help: t('settings.languages_help') }), prerender.el, readable.el, field(t('settings.editor'), editorSel, { help: t('settings.editor_help') }), collabBox.el, toolsField.el, personalBox.el, cssBox.el, sitePreview.el, field(t('settings.guest_view_path'), guestPath, { help: t('settings.guest_view_help') }), guestView),
+      field(t('settings.default_language'), defLang, { help: t('settings.languages_help') }), prerender.el, crawlerAPI.el, hideMails.el, readable.el, field(t('settings.editor'), editorSel, { help: t('settings.editor_help') }), collabBox.el, toolsField.el, personalBox.el, cssBox.el, sitePreview.el, field(t('settings.guest_view_path'), guestPath, { help: t('settings.guest_view_help') }), guestView),
     fs(t('settings.auth'), field(t('settings.auth_order'), order, { help: t('settings.auth_order_help') }), field(t('settings.session_ttl'), sessionTTL, { help: t('settings.duration_help') }),
       field(t('settings.session_idle'), sessionIdle, { help: t('settings.session_idle_help') }),
       field(t('settings.api_key_max_ttl'), keyTTL), field(t('settings.ssh_token_ttl'), sshTTL), field(t('settings.max_login_failures'), fails), field(t('settings.lockout_duration'), lockout), field(t('settings.min_password_length'), minPw),
@@ -796,7 +842,9 @@ async function settings(panel: HTMLElement): Promise<void> {
     fs(t('settings.media'), field(t('settings.viewer'), viewer, { help: t('settings.viewer_help') }), openExternal.el,
       field(t('settings.office_token_ttl'), tokenTTL, { help: t('settings.office_token_ttl_help') }),
       field(t('settings.embed_allow'), embedAllow, { help: t('settings.embed_allow_help') }),
-      field(t('settings.form_allow'), formAllow, { help: t('settings.form_allow_help') })),
+      field(t('settings.form_allow'), formAllow, { help: t('settings.form_allow_help') }),
+      field(t('settings.image_allow'), imageAllow, { help: t('settings.image_allow_help') }), imageAllowAll.el,
+      field(t('settings.image_widths'), imageWidths, { help: t('settings.image_widths_help') })),
     fs(t('settings.readability'), h('p', { class: 'ew-help' }, t('settings.readability_help')), field(t('settings.readability_mode'), rhMode),
       field(t('settings.readability_sentence_words'), rhWords, { help: t('settings.readability_sentence_words_help') }),
       field(t('settings.readability_word_letters'), rhLetters, { help: t('settings.readability_word_letters_help') })),
@@ -824,13 +872,15 @@ async function settings(panel: HTMLElement): Promise<void> {
     try {
       await api.put('admin/settings', {
         // each section complete: fields this form does not show are kept
-        ui: { ...c.ui, choice_checkboxes: Math.max(0, Math.min(50, Math.trunc(Number(choiceBoxes.value) || 0))), not_found_element: nfPage.value(), forbidden_element: fbPage.value(), personal_placement: personalBox.input.checked, custom_css: cssBox.input.checked, editor_tools: toolsField.get(), site_name: siteName.value, template: tpl.value, prerender: prerender.input.checked, readable_urls: readable.input.checked, preview_image: sitePreview.value(), editor: editorSel.value, collaboration: collabBox.input.checked,
+        ui: { ...c.ui, choice_checkboxes: Math.max(0, Math.min(50, Math.trunc(Number(choiceBoxes.value) || 0))), not_found_element: nfPage.value(), forbidden_element: fbPage.value(), personal_placement: personalBox.input.checked, custom_css: cssBox.input.checked, editor_tools: toolsField.get(), site_name: siteName.value, template: tpl.value, prerender: prerender.input.checked, crawler_api_closed: crawlerAPI.input.checked, plain_emails: !hideMails.input.checked, readable_urls: readable.input.checked, preview_image: sitePreview.value(), editor: editorSel.value, collaboration: collabBox.input.checked,
           readability: { mode: rhMode.value, sentence_words: Number(rhWords.value) || 0, word_letters: Number(rhLetters.value) || 0 } },
         i18n: { default_language: defLang.value, languages: c.i18n.languages },
         auth: { ...c.auth, order: order.value.split(',').map((x) => x.trim()).filter(Boolean), session_ttl: sessionTTL.value, session_idle: sessionIdle.value.trim(),
           photo_visibility: photoDef.value, photo_visibility_max: photoMax.value, photo_visibility_fixed: photoFixed.input.checked, api_key_max_ttl: keyTTL.value, ssh_token_ttl: sshTTL.value, max_login_failures: Number(fails.value), lockout_duration: lockout.value, min_password_length: Number(minPw.value) },
         retention: { ...c.retention, revisions_keep_days: Number(keepDays.value), revisions_keep_min: Number(keepMin.value), revisions_all_days: thin[0], revisions_daily_days: thin[1], revisions_weekly_days: thin[2], trash_days: Number(trashDays.value), audit_days: Number(auditDays.value) },
-        media: { ...c.media, viewer: viewer.value === 'internal' ? '' : viewer.value, open_external: openExternal.input.checked, token_ttl: tokenTTL.value.trim(), embed_allow: embedAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean), form_allow: formAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean) },
+        media: { ...c.media, viewer: viewer.value === 'internal' ? '' : viewer.value, open_external: openExternal.input.checked, token_ttl: tokenTTL.value.trim(), embed_allow: embedAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean), form_allow: formAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean),
+          image_allow: imageAllow.value.split(/\s+/).map((x) => x.trim()).filter(Boolean), image_allow_all: imageAllowAll.input.checked,
+          image_widths: imageWidths.value.split(/[\s,;]+/).filter(Boolean).map(Number) },
         lists: { ...c.lists, max_items: Number(listsMax.value) || 0 },
         people: { ...c.people, email_visibility: mailVis.value, email_hide_allowed: mailHide.input.checked, mention_display: mentionShow.value },
       });
@@ -840,9 +890,10 @@ async function settings(panel: HTMLElement): Promise<void> {
   });
   const db = await api.get<DatabaseStatus>('admin/database').catch(() => null);
   mount(panel, pageHeader(t('admin.settings')), h('p', null, t('settings.file_note', { path: s.path })),
+    nodesWarning(s), lockedNote(s.locked, s.path, 'ui', 'i18n', 'auth', 'retention', 'media', 'lists', 'people'),
     db ? databaseFacts(db) : null,
     h('dl', { class: 'ew-dl' }, h('dt', null, t('settings.mode')), h('dd', null, c.mode), h('dt', null, t('settings.listen')), h('dd', null, c.server.listen), h('dt', null, t('settings.base_url')), h('dd', null, c.server.base_url)),
-    form, h('div', { class: 'ew-panel' }, await loginPageAdmin()));
+    form, settingsTransfer(), h('div', { class: 'ew-panel' }, await loginPageAdmin()));
 }
 
 // ---------------------------------------------------------------- e-mail
@@ -885,7 +936,7 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
   const filter = query.get('status') ?? '';
   const q = query.get('q') ?? '';
   const [cfg, st, outbox, jobs] = await Promise.all([
-    api.get<{ config: { mail: MailConfig } }>('admin/settings'), api.get<MailStatus>('admin/mail'),
+    api.get<{ config: { mail: MailConfig }; path: string; locked?: string[] }>('admin/settings'), api.get<MailStatus>('admin/mail'),
     api.get<OutboxEntry[]>(`admin/mail/outbox${qs({ status: filter, q, limit: 100 })}`), api.get<string[]>('admin/jobs')]);
   const m = cfg.config.mail;
   const enabled = checkbox(t('mail.enabled'), m.enabled !== false, { help: t('mail.enabled_help') });
@@ -970,7 +1021,7 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
     try { await api.post(`admin/jobs/${encodeURIComponent(name)}/run`); toast(t('mail.job_done', { name })); reload(); } catch (e) { toast(errorText(e), 'error'); }
   };
   const old = st.oldest_pending ? (Date.now() - new Date(st.oldest_pending).getTime()) / 3600000 : 0;
-  mount(panel, pageHeader(t('admin.mail')), h('p', null, t('mail.help')),
+  mount(panel, pageHeader(t('admin.mail')), h('p', null, t('mail.help')), lockedNote(cfg.locked, cfg.path, 'mail'),
     h('div', { class: ['ew-notice', st.problem ? 'ew-notice--warning' : 'ew-notice--success'], role: 'status' },
       !st.enabled ? t('mail.disabled') : st.transport ? t('mail.active', { transport: t(`mail.transport.${st.transport}`) }) : t('mail.inactive'),
       st.problem ? h('p', null, st.problem) : null,
@@ -1195,4 +1246,20 @@ async function demoAdmin(panel: HTMLElement): Promise<void> {
     };
     window.setTimeout(() => void wait(), 3000);
   }
+}
+
+/** quotaInput edits an upload quota in MB (empty: none of its own; 0: no limit); only administrators may change it. */
+function quotaInput(mb: number | null | undefined): HTMLInputElement {
+  const input = textInput({ value: mb == null ? '' : String(mb), type: 'number' });
+  input.min = '0';
+  input.step = '1';
+  input.inputMode = 'numeric';
+  if (!isAdmin()) input.disabled = true;
+  return input;
+}
+
+/** quotaValue reads a quotaInput: null when empty. */
+function quotaValue(input: HTMLInputElement): number | null {
+  const v = input.value.trim();
+  return v === '' ? null : Math.max(0, Math.floor(Number(v)));
 }

@@ -72,8 +72,10 @@ export EWIKI_QA_ADMIN_PASSWORD="Qa-$(head -c 12 /dev/urandom | base64 | tr -dc '
 echo "==> installing the instance in $INST"
 (cd "$INST" && EWIKI_DATABASE_URL="$EWIKI_QA_DATABASE_URL" EWIKI_ADMIN_USER=admin EWIKI_ADMIN_PASSWORD="$EWIKI_QA_ADMIN_PASSWORD" EWIKI_BASE_URL="$BASE" \
   EWIKI_LISTEN="127.0.0.1:$PORT" EWIKI_LANGUAGES=de,en EWIKI_SITE_NAME="QA Wiki" "$REPO/bin/ewiki" setup --non-interactive >"$WORK/setup.log" 2>&1) || { tail -20 "$WORK/setup.log"; exit 1; }
-# every virtual user gets its own client address (X-Forwarded-For), as behind a reverse proxy
-sed -i 's/trusted_proxies: \[\]/trusted_proxies: [127.0.0.1]/' "$INST/config.yaml"
+# every virtual user gets its own client address (X-Forwarded-For), as behind a reverse
+# proxy: the wiki trusts the routine's address (EWIKI_TRUSTED_PROXIES; config.yaml no longer
+# holds an empty list that could be replaced)
+export EWIKI_TRUSTED_PROXIES=127.0.0.1
 ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
 (cd "$INST" && EWIKI_DATABASE_URL="$EWIKI_QA_DATABASE_URL" exec "$REPO/bin/ewiki" serve >"$WORK/server.log" 2>&1) &
 WIKIPID=$!

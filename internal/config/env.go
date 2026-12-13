@@ -84,6 +84,14 @@ func applyEnv(c *Config) {
 			c.Settings[o.plugin][o.key] = v
 		}
 	}
+	// the runner of SDK plugins of Docker Compose (service plugins), while
+	// config.yaml names none; the environment is the operator's, like the file
+	if r := (PluginRunner{Socket: strings.TrimSpace(os.Getenv("EWIKI_PLUGIN_RUNNER_SOCKET")),
+		SecretFile: strings.TrimSpace(os.Getenv("EWIKI_PLUGIN_RUNNER_SECRET_FILE")),
+		Data:       strings.TrimSpace(os.Getenv("EWIKI_PLUGIN_RUNNER_DATA"))}); c.Plugins.Runner == (PluginRunner{}) &&
+		filepath.IsAbs(r.Socket) && filepath.IsAbs(r.SecretFile) && filepath.IsAbs(r.Data) {
+		c.Plugins.Runner = r
+	}
 	// default viewer (e.g. office.collabora) while none is chosen
 	if v := strings.TrimSpace(os.Getenv("EWIKI_MEDIA_VIEWER")); v != "" && c.Media.Viewer == "" && pluginIDRe.MatchString(v) {
 		c.Media.Viewer = v

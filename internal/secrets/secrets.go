@@ -43,6 +43,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 
@@ -73,8 +74,9 @@ type Box struct {
 	aes  []byte // 32 bytes
 	kem  *mlkem.DecapsulationKey1024
 	x    *ecdh.PrivateKey
-	// wrapped: the key file is wrapped with a password
+	// wrapped: the key file is wrapped with a password; tpm: bound to a TPM
 	wrapped bool
+	tpm     bool
 }
 
 // keyFile is the content of the key file.
@@ -91,8 +93,12 @@ type keyFile struct {
 	Lanes  uint8  `json:"p,omitempty"`
 	Nonce  string `json:"nonce,omitempty"`
 	Data   string `json:"data,omitempty"` // the inner key file, encrypted
-	// wrapped: read from a file wrapped with a password (not stored)
+	// bound to a TPM (tpm.go): the key of Nonce/Data, sealed in the TPM
+	TPM *tpmBlob `json:"tpm,omitempty"`
+	// wrapped: read from a file wrapped with a password; tpm: from a file
+	// bound to a TPM (not stored)
 	wrapped bool
+	tpm     bool
 }
 
 // Plain returns a box of the mode plain (no key; encrypted values cannot be opened).
@@ -109,6 +115,9 @@ func (b *Box) Mode() string {
 // Wrapped reports whether the loaded key file is wrapped with a password.
 func (b *Box) Wrapped() bool { return b != nil && b.wrapped }
 
+// TPMBound reports whether the loaded key file is bound to a TPM.
+func (b *Box) TPMBound() bool { return b != nil && b.tpm }
+
 // HasKey reports whether a key file is loaded.
 func (b *Box) HasKey() bool { return b != nil && len(b.aes) == 32 && b.kem != nil && b.x != nil }
 
@@ -116,13 +125,19 @@ func (b *Box) HasKey() bool { return b != nil && len(b.aes) == 32 && b.kem != ni
 // wrapped key file. create makes a new key file when there is none (at the
 // installation or when switching from plain).
 func Load(mode, path, password string, create bool) (*Box, error) {
+	return LoadTPM(mode, path, password, "", create)
+}
+
+// LoadTPM is Load with the TPM at tpmPath ("" = none) for a key file bound
+// to it.
+func LoadTPM(mode, path, password, tpmPath string, create bool) (*Box, error) {
 	switch mode {
 	case "", ModePlain:
 		b := &Box{mode: ModePlain}
 		// a key file that exists is still loaded: encrypted values stay readable
 		if path != "" {
 			if _, err := os.Stat(path); err == nil {
-				k, err := readKey(path, password)
+				k, err := readKey(path, password, tpmPath)
 				if err != nil {
 					return nil, err
 				}
@@ -147,7 +162,7 @@ func Load(mode, path, password string, create bool) (*Box, error) {
 			return nil, err
 		}
 	}
-	k, err := readKey(path, password)
+	k, err := readKey(path, password, tpmPath)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +194,7 @@ func (b *Box) setKeys(k *keyFile) error {
 		return err
 	}
 	b.x, err = ecdh.X25519().NewPrivateKey(xs)
-	b.wrapped = k.wrapped
+	b.wrapped, b.tpm = k.wrapped, k.tpm
 	return err
 }
 
@@ -206,6 +221,15 @@ func NewKeyFile(path, password string) error {
 		return err
 	}
 	inner := keyFile{Version: 1, AES: b64(a), KEM: b64(dk.Bytes()), X25519: b64(x.Bytes())}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return writeKeyFile(path, inner, password)
+}
+
+// writeKeyFile writes inner as a new key file (mode 0600, never over an
+// existing file); with a password it is wrapped.
+func writeKeyFile(path string, inner keyFile, password string) error {
 	out := inner
 	if password != "" {
 		raw, err := json.Marshal(inner)
@@ -227,9 +251,6 @@ func NewKeyFile(path, password string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- path from the configuration
 	if err != nil {
 		return err
@@ -245,7 +266,9 @@ func NewKeyFile(path, password string) error {
 	return f.Close()
 }
 
-func readKey(path, password string) (*keyFile, error) {
+// readKey reads the key file at path, opening a TPM layer (with the TPM
+// at tpmPath) and a password layer (with password) as needed.
+func readKey(path, password, tpmPath string) (*keyFile, error) {
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
@@ -261,8 +284,29 @@ func readKey(path, password string) (*keyFile, error) {
 	if err := json.Unmarshal(raw, &k); err != nil || k.Version != 1 {
 		return nil, fmt.Errorf("the key file %s is damaged", path)
 	}
+	bound := false
+	if k.TPM != nil {
+		if raw, err = tpmOpen(tpmPath, &k); err != nil {
+			return nil, err
+		}
+		k = keyFile{}
+		if err := json.Unmarshal(raw, &k); err != nil || k.Version != 1 || k.TPM != nil {
+			return nil, fmt.Errorf("the key file %s is damaged", path)
+		}
+		bound = true
+	}
+	out, err := openPassword(path, password, &k)
+	if err != nil {
+		return nil, err
+	}
+	out.tpm = bound
+	return out, nil
+}
+
+// openPassword opens the password layer of a key file, if it has one.
+func openPassword(path, password string, k *keyFile) (*keyFile, error) {
 	if k.KDF == "" {
-		return &k, nil
+		return k, nil
 	}
 	if k.KDF != "argon2id" {
 		return nil, fmt.Errorf("unknown key derivation %q", k.KDF)
@@ -479,6 +523,34 @@ func Columns() []Column {
 	return out
 }
 
+// Documents are secrets inside documents (JSON with secrets at several
+// places): their owner counts and rewraps them, as Rewrap does for columns.
+type Documents struct {
+	Name   string
+	Count  func(ctx context.Context, q DB) (Stats, error)
+	Rewrap func(ctx context.Context, q DB, b *Box) (int, error)
+}
+
+var documents = map[string]Documents{}
+
+// RegisterDocuments declares secrets inside documents.
+func RegisterDocuments(d Documents) {
+	colMu.Lock()
+	documents[d.Name] = d
+	colMu.Unlock()
+}
+
+func allDocuments() []Documents {
+	colMu.Lock()
+	defer colMu.Unlock()
+	out := make([]Documents, 0, len(documents))
+	for _, d := range documents {
+		out = append(out, d)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
 // AAD returns the place of a value.
 func AAD(table, key string) string { return table + ":" + key }
 
@@ -491,6 +563,9 @@ type Stats struct {
 	AES   int `json:"aes"`
 	PQ    int `json:"pq"`
 }
+
+// Add counts one stored value by its kind (empty values are not counted).
+func (s *Stats) Add(v []byte) { s.add(v) }
 
 func (s *Stats) add(v []byte) {
 	switch {
@@ -515,6 +590,13 @@ func Count(ctx context.Context, q DB) (Stats, error) {
 	var st Stats
 	for _, c := range Columns() {
 		one, err := CountColumn(ctx, q, c)
+		if err != nil {
+			return st, err
+		}
+		st.Plain, st.AES, st.PQ = st.Plain+one.Plain, st.AES+one.AES, st.PQ+one.PQ
+	}
+	for _, d := range allDocuments() {
+		one, err := d.Count(ctx, q)
 		if err != nil {
 			return st, err
 		}
@@ -609,6 +691,13 @@ func Rewrap(ctx context.Context, q DB, b *Box) (int, error) {
 				return n, err
 			}
 			n++
+		}
+	}
+	for _, d := range allDocuments() {
+		m, err := d.Rewrap(ctx, q, b)
+		n += m
+		if err != nil {
+			return n, fmt.Errorf("%s: %w", d.Name, err)
 		}
 	}
 	return n, nil

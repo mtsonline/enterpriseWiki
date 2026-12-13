@@ -8,7 +8,7 @@ import { pick, t } from '../core/i18n';
 import { state } from '../core/state';
 import type { Group, Role, Rule } from '../core/types';
 import { toast } from '../core/announce';
-import { userPicker } from '../components/subjects';
+import { groupName, userPicker } from '../components/subjects';
 import { button, confirmDialog, errorText, field, formDialog, pageHeader, select } from '../components/ui';
 import { loadCatalog, ruleEditor, summary, type PermDef } from '../components/permissions';
 import { editRuleDialog } from './categorySettings';
@@ -24,7 +24,7 @@ export async function permissionsAdmin(panel: HTMLElement, query: URLSearchParam
   const [groups, roles, cat] = await Promise.all([api.get<Group[]>('groups'), api.get<Role[]>('roles'), loadCatalog()]);
   const defs: PermDef[] = cat.permissions;
   const type = select(['user', 'group', 'role', 'authenticated', 'guest'].map((x) => ({ value: x, label: t(`acl.${x}`) })), query.get('subject_type') ?? 'group');
-  const groupSel = select(groups.map((g) => ({ value: String(g.id), label: g.name })), query.get('subject_type') === 'group' ? query.get('subject_id') ?? undefined : undefined);
+  const groupSel = select(groups.map((g) => ({ value: String(g.id), label: groupName(g) })), query.get('subject_type') === 'group' ? query.get('subject_id') ?? undefined : undefined);
   const roleSel = select(roles.map((r) => ({ value: String(r.id), label: r.name })), query.get('subject_type') === 'role' ? query.get('subject_id') ?? undefined : undefined);
   // a person from the address (?subject_type=user&subject_id=…&user=name), so the view can be shared as a link
   const fromQuery = query.get('subject_type') === 'user' && Number(query.get('subject_id')) > 0;

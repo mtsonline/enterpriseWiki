@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/content"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
 // SeedWelcomeIfNew creates the welcome page (SeedWelcome) only for a new
@@ -103,8 +103,8 @@ func (a *App) SeedWelcome(ctx context.Context, editors int64) error {
 // category Website and the editors change it.
 func (a *App) siteElementRules(ctx context.Context, id, editors int64) error {
 	for _, r := range []content.ElementRuleInput{
-		{SubjectType: "authenticated", Permissions: acl.View},
-		{SubjectType: "role", SubjectID: &editors, Permissions: acl.View | acl.Edit | acl.Delete},
+		{SubjectType: "authenticated", Preset: perm.Reader},
+		{SubjectType: "role", SubjectID: &editors, Preset: perm.Editor},
 	} {
 		if _, err := a.Content.AddElementRule(ctx, id, r); err != nil {
 			return err

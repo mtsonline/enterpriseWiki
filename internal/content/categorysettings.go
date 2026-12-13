@@ -3,6 +3,8 @@ package content
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"reflect"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -10,6 +12,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/db"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
 // Settings of every category, inherited by its subcategories (decision of
@@ -142,8 +145,8 @@ func (s *Service) GetCategorySettings(ctx context.Context, id int64) (*CategoryS
 // Whether it is offered as a template (SetCategoryTemplate) and the owner
 // of a personal space stay as they are.
 func (s *Service) SetCategorySettings(ctx context.Context, id int64, in Space) (*CategorySettings, error) {
-	if err := s.require(ctx, id, acl.Manage); err != nil {
-		return nil, err
+	if !s.acl.CanPart(ctx, identity.From(ctx), id, "core.categories.look") && !s.acl.CanPart(ctx, identity.From(ctx), id, "core.categories.policy") {
+		return nil, s.requirePart(ctx, id, "core.categories.look") // the right error
 	}
 	if err := s.notArchived(ctx, id); err != nil {
 		return nil, err
@@ -161,6 +164,13 @@ func (s *Service) SetCategorySettings(ctx context.Context, id int64, in Space) (
 		var cur Space
 		_ = json.Unmarshal(raw, &cur)
 		next := general(clean)
+		// each changed group needs its part (checked under the row lock, so
+		// the comparison is with what is stored)
+		for _, part := range settingsParts(general(cur), next) {
+			if err := s.requirePart(ctx, id, part); err != nil {
+				return err
+			}
+		}
 		next.IsTemplate, next.Personal = cur.IsTemplate, cur.Personal
 		b, _ := json.Marshal(next)
 		if _, err := tx.Exec(ctx, `UPDATE categories SET space=$2, updated_at=now() WHERE id=$1`, id, b); err != nil {
@@ -173,6 +183,22 @@ func (s *Service) SetCategorySettings(ctx context.Context, id int64, in Space) (
 	}
 	s.fireNoted(ctx, noted, "update", "category", id)
 	return s.effectiveSettings(ctx, s.pool, id)
+}
+
+// settingsParts returns the parts of manage that a change of the general
+// settings needs: navigation, colours, logo and display are the look; the
+// allowed element types and macros and the language of new elements are the
+// policy of the category.
+func settingsParts(cur, next Space) []string {
+	var out []string
+	if cur.OwnTree != next.OwnTree || !slices.EqualFunc(cur.Shortcuts, next.Shortcuts, func(a, b SpaceLink) bool { return a.URL == b.URL && maps.Equal(a.Label, b.Label) }) || cur.Accent != next.Accent ||
+		cur.Logo != next.Logo || !reflect.DeepEqual(cur.Display, next.Display) {
+		out = append(out, "core.categories.look")
+	}
+	if !slices.Equal(cur.AllowedTypes, next.AllowedTypes) || !slices.Equal(cur.AllowedMacros, next.AllowedMacros) || cur.Language != next.Language {
+		out = append(out, "core.categories.policy")
+	}
+	return out
 }
 
 // SetCategoryTemplate offers a category as a template for new categories or

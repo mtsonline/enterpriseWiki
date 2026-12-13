@@ -22,7 +22,6 @@ package core_properties
 import (
 	"context"
 	"embed"
-	"encoding/json"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"io/fs"
@@ -78,6 +77,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	p.formulas = map[string]*Formula{}
 	host.RegisterElementField(field{p})
 	host.RegisterMacro(report{p})
+	host.RegisterMacro(pageProps{p})
 	// source "props:<filter>" for all lists of several sources; the filters
 	// are separated by "&&" there, since ";" separates the sources
 	// (e.g. "props:status = open && due <= today+7d")
@@ -152,12 +152,3 @@ func pick(m map[string]string, lang string) string {
 }
 
 func lm(en, de string) map[string]string { return map[string]string{"en": en, "de": de} }
-
-func rawOr(v json.RawMessage, def string) json.RawMessage {
-	if len(v) == 0 {
-		return json.RawMessage(def)
-	}
-	return v
-}
-
-var _ = context.Background

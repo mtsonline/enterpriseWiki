@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // Cluster connects the manager to the other nodes (nil fields: single node).
@@ -28,7 +30,9 @@ func (m *Manager) Attach(c Cluster, log *slog.Logger) {
 		m.log = log
 	}
 	if c.Subscribe != nil {
-		c.Subscribe(topicRestart, func(string) { go m.rollingRestart(context.Background()) })
+		c.Subscribe(topicRestart, func(string) {
+			safe.Go(m.log, "rolling restart", func() { m.rollingRestart(context.Background()) })
+		})
 	}
 }
 

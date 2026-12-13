@@ -646,7 +646,7 @@ func TestRealShibbolethHeaderMode(t *testing.T) {
 		"header_username": "REMOTE_USER", "header_email": "mail", "header_display_name": "displayName",
 		"header_groups": "isMemberOf", "header_separator": ";",
 		"group_mapping": map[string]any{"Professors": "Professors"}, "keep_unmapped_groups": false})
-	if err := e.app.Config.Update(func(c *config.Config) error {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error {
 		c.Server.BaseURL = front
 		c.Server.TrustedProxies = []string{"127.0.0.1"}
 		return nil

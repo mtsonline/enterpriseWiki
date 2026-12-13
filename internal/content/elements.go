@@ -87,6 +87,8 @@ type ElementView struct {
 	UpToDate     bool              `json:"up_to_date"`
 	Permissions  []string          `json:"permissions"`
 	TypeActive   bool              `json:"type_active"`
+	// Link: where a link element leads, for the viewer (see Linker)
+	Link string `json:"link,omitempty"`
 }
 
 const elemCols = `e.id, e.category_id, e.type, e.position, e.original_lang, e.titles, e.tags, e.created_at, e.updated_at,
@@ -243,6 +245,9 @@ func (s *Service) GetElement(ctx context.Context, id int64, lang string, withBod
 		v.UpdatedBy, v.UpdatedByID = refs[*e.updatedByID].Name, refs[*e.updatedByID].ID
 	}
 	perms := s.elementPerms(ctx, e)
+	if perms&acl.Delete == 0 && s.deletesOwn(ctx, e) {
+		perms |= acl.Delete // the own page (core.elements.delete_own): the button to delete it
+	}
 	v.Permissions = perms.Strings()
 	var body json.RawMessage
 	err = s.pool.QueryRow(ctx, `SELECT lang, rev, title, body FROM element_revisions WHERE element_id=$1 AND lang = ANY($2)
@@ -257,6 +262,9 @@ func (s *Service) GetElement(ctx context.Context, id int64, lang string, withBod
 	}
 	t := s.Type(e.Type)
 	v.TypeActive = t != nil
+	if l, ok := t.(Linker); ok {
+		v.Link = l.Target(ctx, RenderContext{ElementID: id, CategoryID: e.CategoryID, Lang: v.ShownLang, Principal: identity.From(ctx), Service: s}, body)
+	}
 	depth, _ := ctx.Value(renderDepthKey{}).(int)
 	if ref, ok := t.(Reference); ok && depth < MaxRenderDepth {
 		if src := s.referenced(ctx, ref, body, lang, depth); src != nil {
@@ -288,7 +296,11 @@ func (s *Service) GetElement(ctx context.Context, id int64, lang string, withBod
 			s.log.Error("render failed", "element", id, "err", err)
 			html = `<p role="alert">This element could not be rendered.</p>`
 		}
-		v.HTML = html
+		cfg := s.cfg.Get()
+		v.HTML = s.sizedImages(ctx, externalImages(cfg, html, v.ShownLang))
+		if !cfg.UI.PlainEmails {
+			v.HTML = HideMails(v.HTML)
+		}
 	default:
 		v.HTML = `<p role="note">The element type "` + htmlEscape(e.Type) + `" is not available (plugin disabled or not installed).</p>`
 	}
@@ -424,6 +436,9 @@ type ElementInput struct {
 	// of its category, and the creator of an instance manages it.
 	Rules         []ElementRuleInput  `json:"rules,omitempty"`
 	InstanceRules []InstanceRuleInput `json:"instance_rules,omitempty"`
+	// Once makes the creation safe to repeat (see CreateKey); not part
+	// of the API's input.
+	Once *CreateKey `json:"-"`
 }
 
 func cleanTitle(t string) (string, error) {
@@ -439,6 +454,36 @@ func cleanTitle(t string) (string, error) {
 
 // CreateElement creates a new element with revision 1 in in.Lang.
 func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementView, error) {
+	if err := checkCreateKey(in.Once); err != nil {
+		return nil, err
+	}
+	if in.Once != nil {
+		// a repetition: the element created first, read with the rights
+		// of the caller
+		if id, err := s.createdWithKey(ctx, s.pool, in.Once); err != nil || id != 0 {
+			if err != nil {
+				return nil, err
+			}
+			return s.GetElement(ctx, id, in.Lang, true)
+		}
+	}
+	v, err := s.createElement(ctx, in)
+	if errors.Is(err, errKeyTaken) {
+		// a repetition that ran at the same time committed first
+		id, err := s.createdWithKey(ctx, s.pool, in.Once)
+		if err != nil {
+			return nil, err
+		}
+		if id == 0 {
+			return nil, apperr.Conflict("the element of this key was just removed; try again")
+		}
+		return s.GetElement(ctx, id, in.Lang, true)
+	}
+	return v, err
+}
+
+// createElement creates the element; CreateElement handles its key.
+func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementView, error) {
 	var owner *int64
 	if in.Via != 0 {
 		inst, err := s.requireVia(ctx, in.Via, in.CategoryID, in.Type)
@@ -446,6 +491,7 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 			return nil, err
 		}
 		owner = &inst.ID
+		ctx = withVia(ctx, inst.ID)
 	} else if err := s.require(ctx, in.CategoryID, acl.Create); err != nil {
 		return nil, err
 	}
@@ -515,8 +561,12 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9) RETURNING id`, in.CategoryID, in.Type, pos, in.Lang, map[string]string{in.Lang: title}, tags, uid, owner, s.unlisted(in.Type)).Scan(&id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, title, body, comment, created_by) VALUES ($1,$2,1,$3,$4,$5,$6)`,
-			id, in.Lang, title, body, in.Comment, uid); err != nil {
+		var definer *int64
+		if s.definerType(in.Type) {
+			definer = uid
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, title, body, comment, created_by, definer_id) VALUES ($1,$2,1,$3,$4,$5,$6,$7)`,
+			id, in.Lang, title, body, in.Comment, uid, definer); err != nil {
 			return err
 		}
 		// the data of the blocks (reports), with the revision
@@ -545,6 +595,9 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 			}
 		}
 		if err := storeFirstRules(ctx, tx, id, first); err != nil {
+			return err
+		}
+		if err := storeCreateKey(ctx, tx, in.Once, id); err != nil {
 			return err
 		}
 		if err := audit.Log(ctx, tx, "element.create", "element", id, nil, map[string]any{"category_id": in.CategoryID, "type": in.Type, "lang": in.Lang, "title": title, "via": owner}); err != nil {
@@ -722,8 +775,12 @@ func (s *Service) saveElement(ctx context.Context, id int64, in SaveInput, check
 			src = &v
 		}
 		uid := nullID(ctx)
-		if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, created_by)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, id, in.Lang, cur+1, src, title, body, in.Comment, uid); err != nil {
+		definer, err := s.definerOf(ctx, tx, e.Type, id, in.Lang, cur, body, uid)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, created_by, definer_id)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, in.Lang, cur+1, src, title, body, in.Comment, uid, definer); err != nil {
 			return err
 		}
 		if err := s.writeMacroData(ctx, tx, id, e.Type, in.Lang, cur+1, body); err != nil {
@@ -945,7 +1002,7 @@ func (s *Service) DuplicateElement(ctx context.Context, id, categoryID int64, wi
 			suffix = " (copy)"
 		}
 		var err error
-		if nid, err = copyElement(ctx, tx, id, categoryID, suffix, withRights); err != nil {
+		if nid, err = copyElement(ctx, tx, id, categoryID, suffix, withRights, s.definerType(e.Type)); err != nil {
 			return err
 		}
 		if err := s.writeMacroDataAll(ctx, tx, nid); err != nil {
@@ -967,13 +1024,35 @@ func (s *Service) DuplicateElement(ctx context.Context, id, categoryID int64, wi
 	return s.loadElement(ctx, s.pool, nid, false)
 }
 
+// DeleteOwnPerm lets a person delete the pages they created themselves,
+// without the permission to delete (decided by the project owner).
+const DeleteOwnPerm = "core.elements.delete_own"
+
+// deletesOwn reports whether the caller may put e in the trash as its
+// creator: signed in, created it, may view it and has core.elements.delete_own
+// there (on the page or its category). guardChange still applies (archive,
+// legal hold, lock).
+func (s *Service) deletesOwn(ctx context.Context, e *Element) bool {
+	return s.ownDeletable(ctx, identity.From(ctx), e.ID, e.CategoryID, e.CreatedByID)
+}
+
+// ownDeletable is deletesOwn for an element given by its id, category and
+// creator (also used for the trash, where the page is not loaded).
+func (s *Service) ownDeletable(ctx context.Context, p *identity.Principal, id, categoryID int64, createdBy *int64) bool {
+	if p == nil || p.UserID <= 0 || createdBy == nil || *createdBy != p.UserID {
+		return false
+	}
+	return s.acl.CanElement(ctx, p, id, categoryID, acl.View) &&
+		s.acl.CanElementAction(ctx, p, id, categoryID, DeleteOwnPerm)
+}
+
 // DeleteElement moves an element to the trash.
 func (s *Service) DeleteElement(ctx context.Context, id int64) error {
 	e, err := s.loadElement(ctx, s.pool, id, false)
 	if err != nil {
 		return err
 	}
-	if err := s.requireElement(ctx, e, acl.Delete); err != nil {
+	if err := s.requireElement(ctx, e, acl.Delete); err != nil && !s.deletesOwn(ctx, e) {
 		return err
 	}
 	if err := s.guardChange(ctx, e); err != nil {
@@ -1112,6 +1191,37 @@ func (s *Service) RestoreRevision(ctx context.Context, id int64, lang string, re
 	return s.GetElement(ctx, id, lang, true)
 }
 
+// definerType reports whether elements of typ hold a definition that runs
+// with the rights of a person (Definer).
+func (s *Service) definerType(typ string) bool {
+	_, ok := s.Type(typ).(Definer)
+	return ok
+}
+
+// definerOf returns the person whose rights the definition in body runs
+// with once it is saved as the revision after cur of lang (nil for types
+// without a definition): the latest revision's person if the definition
+// stays the same, otherwise uid, who saves it (security review U1). In the
+// transaction of the change, with the element locked.
+func (s *Service) definerOf(ctx context.Context, tx pgx.Tx, typ string, id int64, lang string, cur int, body json.RawMessage, uid *int64) (*int64, error) {
+	d, ok := s.Type(typ).(Definer)
+	if !ok {
+		return nil, nil
+	}
+	if cur == 0 {
+		return uid, nil // a new language version: whoever writes it
+	}
+	var prevBody json.RawMessage
+	var prev *int64
+	if err := tx.QueryRow(ctx, `SELECT body, definer_id FROM element_revisions WHERE element_id=$1 AND lang=$2 AND rev=$3`, id, lang, cur).Scan(&prevBody, &prev); err != nil {
+		return nil, err
+	}
+	if prev != nil && d.SameDefinition(prevBody, body) {
+		return prev, nil
+	}
+	return uid, nil
+}
+
 // restoreRev copies revision rev of lang to a new latest revision. It returns
 // false if rev already is the latest revision.
 func (s *Service) restoreRev(ctx context.Context, tx pgx.Tx, e *Element, lang string, rev int, comment string) (bool, error) {
@@ -1144,8 +1254,12 @@ func (s *Service) restoreRev(ctx context.Context, tx pgx.Tx, e *Element, lang st
 		}
 	}
 	uid := nullID(ctx)
-	if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, restored_from, created_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, e.ID, lang, cur+1, src, title, body, comment, rev, uid); err != nil {
+	definer, err := s.definerOf(ctx, tx, e.Type, e.ID, lang, cur, body, uid)
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, restored_from, created_by, definer_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, e.ID, lang, cur+1, src, title, body, comment, rev, uid, definer); err != nil {
 		return false, err
 	}
 	if err := s.writeMacroData(ctx, tx, e.ID, e.Type, lang, cur+1, body); err != nil {
@@ -1177,7 +1291,11 @@ func (s *Service) Preview(ctx context.Context, typ, lang string, body json.RawMe
 	if err != nil {
 		return "", apperr.BadRequest("invalid body: %v", err)
 	}
-	return t.Render(s.withIncludeBudget(ctx), RenderContext{Lang: lang, Principal: identity.From(ctx), Service: s}, norm)
+	out, err := t.Render(s.withIncludeBudget(ctx), RenderContext{Lang: lang, Principal: identity.From(ctx), Service: s}, norm)
+	if err != nil {
+		return "", err
+	}
+	return externalImages(s.cfg.Get(), out, lang), nil
 }
 
 // guardChange asks the element type whether the element may be deleted or

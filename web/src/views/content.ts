@@ -3,7 +3,7 @@ import { api, ApiError, qs } from '../core/api';
 import { h, mount, trustedHTML, fmtDate, uid } from '../core/dom';
 import { pick, t } from '../core/i18n';
 import { guardLeave, navigate, type RouteCtx } from '../core/router';
-import { state } from '../core/state';
+import { hasPerm, state } from '../core/state';
 import type { Category, ElementSummary, ElementView, Revision, SpaceInfo } from '../core/types';
 import { toast } from '../core/announce';
 import { initialRulesEditor, type DraftRule } from '../components/initialRules';
@@ -11,13 +11,13 @@ import { firstInstanceRulesEditor, type FirstInstanceRule } from '../components/
 import { tabs } from '../components/tabs';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, loading, openDialog, pageHeader, textArea, textInput, select } from '../components/ui';
 import { moreActions } from '../components/moreActions';
-import { breadcrumbs, can, categoryPicker, ctx, invalidateTree, langName, setContext, setSpace } from '../components/widgets';
+import { breadcrumbs, can, canAnyPart, canPart, categoryPicker, ctx, currentCategory, invalidateTree, langName, setContext, setParts, setSpace } from '../components/widgets';
 import { watchButton } from '../components/watch';
 import { elementRightsDialog, elementRightsNote } from '../components/elementRights';
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { imagesOf, previewImageInput } from '../components/previewimage';
 import { feedButton } from '../components/feeds';
-import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, pageShownBy, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
+import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, pageShown, pageShownBy, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
 import { firstDefaultElement, forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor, type DeferredPlacement } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
@@ -195,6 +195,8 @@ export async function categoryView({ params, main }: RouteCtx): Promise<void> {
   forgetFeatured();
   invalidatePlacements();
   setContext(c.id, c.path, c.permissions, c.effective_template);
+  pageShown({ kind: 'category', id: c.id });
+  setParts(c.parts);
   setSpace(data.space ?? null);
   showReadableURL(c.urls, c.url);
   const title = pick(c.titles, L(), D());
@@ -243,24 +245,27 @@ function categoryManage(cp: CategoryPage): HTMLElement | null {
   const c = cp.category;
   const actions: HTMLElement[] = [];
   if (can('create')) actions.push(h('a', { href: `/c/${c.id}/new`, class: 'ew-btn ew-btn--primary' }, t('element.new')));
-  if (can('manage')) {
-    // the category Website (category 0) is the root: its subcategories are
-    // the top-level categories; it is never moved, deleted or copied (the
-    // server refuses it too)
+  // each action with the part of managing it needs (manage includes all;
+  // the server checks each again); moving stays with manage itself
+  // the category Website (category 0) is the root: its subcategories are
+  // the top-level categories; it is never moved, deleted or copied (the
+  // server refuses it too)
+  const newTop = c.site && (can('manage') || hasPerm('core.categories.create_top'));
+  if (newTop || (!c.site && canPart('core.categories.content'))) {
     actions.push(button(c.site ? t('category.new_root') : t('category.new_sub'), () => newCategoryDialog(c.site ? 0 : c.id), { variant: 'secondary' }));
-    actions.push(h('a', { href: `/c/${c.id}/settings`, class: 'ew-btn ew-btn--secondary' }, t('category.settings')));
-    const more = moreActions(t('common.more_actions'), [
-      state.site.languages.length > 1 ? button([t('translation.title'), c.translations_up_to_date ? null : h('span', { class: 'ew-badge ew-badge--warn' }, ` ${c.translated_percent} %`)],
-        () => categoryTranslationsDialog(c), { variant: 'link', ariaLabel: `${t('translation.title')}: ${c.translated_percent} %` }) : null,
-      ...(c.site ? [] : [
-        button(t('category.arrange'), () => arrangeCategoryDialog(c), { variant: 'link' }),
-        button(t('common.move'), () => moveCategoryDialog(c), { variant: 'link' }),
-        button(t('common.duplicate'), () => duplicateCategoryDialog(c), { variant: 'link' }),
-        button(t('common.delete'), () => void deleteCategory(c), { variant: 'link' }),
-      ]),
-    ]);
-    if (more) actions.push(more);
   }
+  if (canAnyPart()) actions.push(h('a', { href: `/c/${c.id}/settings`, class: 'ew-btn ew-btn--secondary' }, t('category.settings')));
+  const more = moreActions(t('common.more_actions'), [
+    state.site.languages.length > 1 && canPart('core.categories.settings') ? button([t('translation.title'), c.translations_up_to_date ? null : h('span', { class: 'ew-badge ew-badge--warn' }, ` ${c.translated_percent} %`)],
+      () => categoryTranslationsDialog(c), { variant: 'link', ariaLabel: `${t('translation.title')}: ${c.translated_percent} %` }) : null,
+    ...(c.site ? [] : [
+      canPart('core.categories.look') ? button(t('category.arrange'), () => arrangeCategoryDialog(c), { variant: 'link' }) : null,
+      can('manage') ? button(t('common.move'), () => moveCategoryDialog(c), { variant: 'link' }) : null,
+      canPart('core.categories.content') ? button(t('common.duplicate'), () => duplicateCategoryDialog(c), { variant: 'link' }) : null,
+      canPart('core.categories.delete') ? button(t('common.delete'), () => void deleteCategory(c), { variant: 'link' }) : null,
+    ]),
+  ]);
+  if (more) actions.push(more);
   return actions.length ? h('div', { class: 'ew-actions' }, ...actions) : null;
 }
 
@@ -318,9 +323,12 @@ export function reorderButtons(parent: number, siblings: Category[], i: number):
     i < siblings.length - 1 ? button(t('category.move_down'), () => void move(1), { variant: 'link', ariaLabel: t('category.move_down_named', { title }) }) : null);
 }
 
+// the user menu offers a new top-level category (components/widgets.ts)
+document.addEventListener('ewiki:new-top-category', () => newCategoryDialog(0));
+
 export function newCategoryDialog(parent: number): void {
   void (async () => {
-    const parentSel = await categoryPicker('manage', parent, { allowRoot: true });
+    const parentSel = await categoryPicker('manage', parent, { allowRoot: 'create' });
     const titles = langFields(t('common.title'), {}, { required: true });
     const descs = langFields(t('common.description'), {}, { multiline: true });
     const tags = textInput({ name: 'tags' });
@@ -334,13 +342,14 @@ export function newCategoryDialog(parent: number): void {
     // the tab "Permissions" as for an existing category (decision of the
     // project owner, 03.12.2026): on the top level reading by all signed-in
     // people is filled in; a template brings its own permissions
-    const rules = await initialRulesEditor((Number(parentSel.value) || 0) === 0);
+    const rules = await initialRulesEditor((Number(parentSel.value) || 0) === 0, 'category', Number(parentSel.value) || 0);
     const fromTemplate = h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('category.rules_from_template'));
     const sync = () => {
       const tpl = from.value !== '0'; descs.el.hidden = tpl; tagsField.hidden = tpl; pages.el.hidden = !tpl;
       rules.el.hidden = tpl; fromTemplate.hidden = !tpl;
       rules.setTopLevel((Number(parentSel.value) || 0) === 0);
     };
+    parentSel.addEventListener('change', () => void rules.setPlace(Number(parentSel.value) || 0));
     from.addEventListener('change', sync);
     parentSel.addEventListener('change', sync);
     sync();
@@ -418,7 +427,7 @@ export function splitTags(s: string): string[] {
 
 function moveCategoryDialog(c: Category): void {
   void (async () => {
-    const sel = await categoryPicker('create', c.parent_id ?? 0, { allowRoot: true, exclude: c.id });
+    const sel = await categoryPicker('create', c.parent_id ?? 0, { allowRoot: 'arrange', exclude: c.id });
     formDialog(t('category.move_title', { title: pick(c.titles, L(), D()) }), field(t('category.new_parent'), sel), t('common.move'), async () => {
       await api.post(`categories/${c.id}/move`, { parent_id: Number(sel.value) });
       invalidateTree();
@@ -430,7 +439,7 @@ function moveCategoryDialog(c: Category): void {
 
 function duplicateCategoryDialog(c: Category): void {
   void (async () => {
-    const sel = await categoryPicker('create', c.parent_id ?? 0, { allowRoot: true });
+    const sel = await categoryPicker('create', c.parent_id ?? 0, { allowRoot: 'arrange' });
     formDialog(t('category.duplicate_title', { title: pick(c.titles, L(), D()) }),
       [h('p', null, t('category.duplicate_help')), field(t('category.target'), sel)], t('common.duplicate'), async () => {
         const n = await api.post<Category>(`categories/${c.id}/duplicate`, { parent_id: Number(sel.value) });
@@ -497,6 +506,14 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
     errorPage(main, e, { type: 'element', id });
     return;
   }
+  // a link element (content.Linker): readers go where it leads at once;
+  // people who may edit it see the entry with a note (and the editing mode
+  // never leaves). Only a path of the wiki or an http(s) address is followed.
+  if (el.link && !state.editMode && !el.permissions?.includes('edit') && /^(https?:\/\/|\/(?![/\\]))/i.test(el.link)) {
+    if (el.link.startsWith('/')) navigate(el.link, { replace: true });
+    else location.replace(el.link);
+    return;
+  }
   // a page from another category: the page shows the original (its title,
   // content, translations and actions, with the permissions of the reader)
   // in the place of the reference, which keeps its category, path and
@@ -520,6 +537,7 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
     }
   }
   setContext(ref?.category_id ?? el.category_id, cat.category.path, el.permissions, cat.category.effective_template, ref?.id ?? el.id);
+  pageShown({ kind: 'element', id: el.id });
   setSpace(cat.space ?? null);
   showReadableURL((ref ?? el).urls, (ref ?? el).url);
   const edit = state.editMode;
@@ -548,6 +566,7 @@ export async function elementView({ params, main }: RouteCtx): Promise<void> {
     classificationNotice({ ...cat.category, effective_classification: Math.max(cat.category.effective_classification ?? 0, el.classification ?? 0) }),
     archivedNotice(cat.category),
     el.hidden && el.permissions?.includes('edit') ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('element.hidden_note')) : null,
+    el.link && el.permissions?.includes('edit') ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('element.link_note')) : null,
     ref && ref.id !== el.id ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('element.ref_note'), ' ',
       h('a', { href: el.url || `/e/${el.id}`, class: 'ew-btn ew-btn--secondary ew-btn--small' }, t('element.open_original'))) : null,
     elementRightsNote(el),
@@ -695,6 +714,16 @@ function manageActions(el: ElementView): HTMLElement | null {
   if (can('edit')) actions.push(button(t('element.properties'), () => void tagsDialog(el), { variant: 'secondary' }));
   if (can('delete')) actions.push(button(t('common.move'), () => moveElementDialog(el), { variant: 'secondary' }));
   actions.push(button(t('common.duplicate'), () => void duplicateElement(el), { variant: 'secondary' }));
+  if (can('edit')) actions.push(expiryButton(el));
+  // change the type: only when the element has a compatible type (asked once in the edit mode)
+  if (can('edit')) {
+    const slot = h('span', { class: 'ew-actions-slot' });
+    actions.push(slot);
+    void api.get<{ id: string; labels: Record<string, string> }[]>(`elements/${el.id}/types`).then((list) => {
+      if (list.length) slot.replaceWith(button(t('element.change_type'), () => changeTypeDialog(el, list), { variant: 'secondary' }));
+      else slot.remove();
+    }).catch(() => slot.remove());
+  }
   if (el.permissions?.includes('grant')) {
     actions.push(button(t('erights.button'), () => void elementRightsDialog(el.id, el.title, () => navigate(location.pathname + location.search, { replace: true })), { variant: 'secondary' }));
   }
@@ -802,6 +831,66 @@ async function startPageBox(el: ElementView): Promise<{ el: HTMLElement; save: (
   };
 }
 
+/** Changes the type of an element to a compatible one (each language gets
+ * a new version; the old versions stay). */
+function changeTypeDialog(el: ElementView, list: { id: string; labels: Record<string, string> }[]): void {
+  const label = (x: { id: string; labels: Record<string, string> }) => x.labels[state.lang] ?? x.labels.en ?? x.id;
+  const sel = select(list.map((x) => ({ value: x.id, label: label(x) })), list[0].id);
+  formDialog(t('element.change_type_title', { title: el.title }), [h('p', { class: 'ew-help' }, t('element.change_type_help')), field(t('element.change_type_to'), sel)], t('element.change_type'), async () => {
+    await api.put(`elements/${el.id}/type`, { type: sel.value });
+    toast(t('element.type_changed'));
+    navigate(`/e/${el.id}`, { replace: true });
+  });
+}
+
+interface Lifecycle { due_at: string; action: string; target_category?: number; tag?: string; notify_days: number }
+
+/** The button "Expiry date" (decision of the project owner, 11.12.2026; the
+ * first part of the lifecycle rules): its label names a date that is set. */
+function expiryButton(el: ElementView): HTMLElement {
+  let current: Lifecycle | null = null;
+  const btn = button(t('lifecycle.button'), () => void expiryDialog(el, current, (l) => { current = l; label(); }), { variant: 'secondary' });
+  const label = () => { btn.textContent = current ? t('lifecycle.button_set', { date: fmtDate(current.due_at, state.lang) }) : t('lifecycle.button'); };
+  void api.get<{ lifecycle: Lifecycle | null }>(`elements/${el.id}/lifecycle`).then((r) => { current = r.lifecycle; label(); }).catch(() => undefined);
+  return btn;
+}
+
+/** A local date and time for input type=datetime-local. */
+const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+async function expiryDialog(el: ElementView, current: Lifecycle | null, done: (l: Lifecycle | null) => void): Promise<void> {
+  const due = textInput({ type: 'datetime-local', value: localInput(current ? new Date(current.due_at) : new Date(Date.now() + 30 * 86400000)), required: true });
+  const action = select(['hide', 'move', 'tag', 'trash'].map((v) => ({ value: v, label: t(`lifecycle.choice_${v}`) })), current?.action ?? 'hide');
+  const target = await categoryPicker('create', current?.target_category ?? el.category_id);
+  const tag = textInput({ value: current?.tag ?? '' });
+  const days = textInput({ type: 'number', value: String(current?.notify_days ?? 7) });
+  days.min = '0';
+  days.max = '365';
+  const targetField = field(t('lifecycle.target'), target);
+  const tagField = field(t('lifecycle.tag'), tag);
+  const show = () => { targetField.hidden = action.value !== 'move'; tagField.hidden = action.value !== 'tag'; };
+  action.addEventListener('change', show);
+  show();
+  const remove = current ? button(t('lifecycle.remove'), async () => {
+    try {
+      await api.del(`elements/${el.id}/lifecycle`);
+      toast(t('lifecycle.removed'));
+      done(null);
+      dlg.close();
+    } catch (e) { toast(errorText(e), 'error'); }
+  }, { variant: 'danger' }) : null;
+  const dlg = formDialog(t('lifecycle.title', { title: el.title }), [h('p', { class: 'ew-help' }, t('lifecycle.help')), field(t('lifecycle.due'), due, { required: true }),
+    field(t('lifecycle.action'), action), targetField, tagField, field(t('lifecycle.notify_days'), days), remove ? h('p', null, remove) : null].filter((x): x is HTMLElement => !!x), t('common.save'), async () => {
+    const at = new Date(due.value);
+    const r = await api.put<{ lifecycle: Lifecycle }>(`elements/${el.id}/lifecycle`, {
+      due_at: at.toISOString(), action: action.value, target_category: action.value === 'move' ? Number(target.value) : 0,
+      tag: action.value === 'tag' ? tag.value.trim() : '', notify_days: Number(days.value) || 0,
+    });
+    toast(t('lifecycle.saved'));
+    done(r.lifecycle);
+  });
+}
+
 function moveElementDialog(el: ElementView): void {
   void (async () => {
     const sel = await categoryPicker('create', el.category_id);
@@ -868,15 +957,36 @@ function toolsOf(c: { effective_editor_tools?: string[] | null } | undefined): s
   return c?.effective_editor_tools ?? state.site.editor_tools ?? undefined;
 }
 
-/** editorActions are the buttons of the element editors. */
-function editorActions(opts: { cancelHref: string; publishLabel: string; onDraft: () => void; onPreview: () => void; onTemplate: () => void; onOptions: () => void }): HTMLElement {
-  return h('div', { class: 'ew-form-actions' },
+/** editorActions are the buttons of the element editors. Ctrl+S (Cmd+S on
+ * a Mac) saves a draft, like the button, instead of the browser's dialog to
+ * save the page; it never publishes. A draft is saved once at a time, also
+ * when the keys are pressed again quickly. */
+function editorActions(opts: { cancelHref: string; publishLabel: string; onDraft: () => Promise<void> | void; onPreview: () => void; onTemplate: () => void; onOptions: () => void }): HTMLElement {
+  let saving = false;
+  const draft = async () => {
+    if (saving) return;
+    saving = true;
+    try { await opts.onDraft(); } finally { saving = false; }
+  };
+  const draftButton = button(t('draft.save'), () => void draft(), { variant: 'secondary' });
+  draftButton.setAttribute('aria-keyshortcuts', 'Control+S Meta+S');
+  const box = h('div', { class: 'ew-form-actions' },
     button(opts.publishLabel, () => undefined, { type: 'submit', variant: 'primary' }),
     button(t('publish.with_options'), opts.onOptions, { variant: 'secondary' }),
-    button(t('draft.save'), opts.onDraft, { variant: 'secondary' }),
+    draftButton,
     button(t('draft.preview'), opts.onPreview, { variant: 'secondary' }),
     button(t('template.save'), opts.onTemplate, { variant: 'secondary' }),
     h('a', { href: opts.cancelHref, class: 'ew-btn ew-btn--subtle' }, t('common.cancel')));
+  const onKey = (ev: KeyboardEvent) => {
+    if (!box.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
+    if (ev.key.toLowerCase() !== 's' || !(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey) return;
+    ev.preventDefault();
+    // a dialog in front (e.g. the question before leaving) has its own buttons
+    if (ev.repeat || document.querySelector('dialog[open]')) return;
+    void draft();
+  };
+  window.addEventListener('keydown', onKey, true);
+  return box;
 }
 
 /**
@@ -971,7 +1081,7 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
       placement: placement.el,
       actions: editorActions({
       cancelHref: backTo(id), publishLabel: t('publish.now_button'),
-      onDraft: () => { if (valid()) void run(async () => { draftId = (await saveDraft(draftId, current())).id; keep.mark(); }); },
+      onDraft: () => valid() ? run(async () => { draftId = (await saveDraft(draftId, current())).id; keep.mark(); }) : undefined,
       // a preview with changes keeps them as a draft first: nothing is lost
       onPreview: () => {
         if (valid()) void run(async () => {
@@ -1047,7 +1157,7 @@ async function newElementRights(type: string): Promise<{ el: HTMLElement | null;
   const instance = !!state.site.element_types.find((x) => x.id === type)?.instance;
   const manage = can('manage');
   if (!state.user || (!manage && !instance)) return { el: null, value: () => ({}) };
-  const [rules, extra] = await Promise.all([manage ? initialRulesEditor(false, 'element') : null, firstInstanceRulesEditor(type)]);
+  const [rules, extra] = await Promise.all([manage ? initialRulesEditor(false, 'element', currentCategory()) : null, firstInstanceRulesEditor(type, currentCategory())]);
   const tabbed = tabs(t('erights.tabs'), [
     { label: t('erights.tab_rules'), panel: rules ? rules.el : h('p', null, t('erights.first_not_allowed')) },
     { label: t('erights.tab_extra'), panel: extra.el }]);
@@ -1182,7 +1292,8 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
       // the info bar: problems before saving, the notices of the editing
       notices: h('div', { class: 'ew-editor-notices' }, alert,
         draft?.publish_at ? h('p', { class: 'ew-notice ew-notice--info' }, t('draft.scheduled_for', { date: fmtDate(draft.publish_at, state.lang) }), ' ',
-          button(t('draft.unschedule'), async () => { await api.del(`drafts/${draft.id}/schedule`); toast(t('draft.unscheduled')); navigate(location.pathname, { replace: true }); }, { variant: 'link' })) : null),
+          button(t('draft.unschedule'), async () => { await api.del(`drafts/${draft.id}/schedule`); toast(t('draft.unscheduled')); navigate(location.pathname, { replace: true }); }, { variant: 'link' }),
+          ' ', t('draft.schedule_ends_on_change')) : null),
       format: formatHost,
       tags: field(t('common.tags'), tags, { help: t('common.tags_help') }),
       fields: fields.el,
@@ -1192,10 +1303,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
       rights: rights.el,
       actions: h('div', null, editorActions({
       cancelHref: back, publishLabel: t('publish.now_button'),
-      onDraft: () => {
-        if (!valid()) return;
-        void run(async () => { await draftNow(); });
-      },
+      onDraft: () => valid() ? run(async () => { await draftNow(); }) : undefined,
       // a preview with changes keeps them as a draft first: nothing is lost
       onPreview: () => {
         if (valid()) void run(async () => {

@@ -49,14 +49,24 @@ func (excerpt) Description() map[string]string {
 }
 func (excerpt) HasBody() bool { return true }
 func (excerpt) Params() []content.MacroParam {
-	return []content.MacroParam{{Name: "name", Labels: lm("Name (empty: the excerpt of the page)", "Name (leer: der Auszug der Seite)"), Type: "text"}}
+	return []content.MacroParam{
+		{Name: "name", Labels: lm("Name (empty: the excerpt of the page)", "Name (leer: der Auszug der Seite)"), Type: "text"},
+		{Name: "hidden", Labels: lm("Only where it is included (hidden on this page)", "Nur dort, wo er eingebunden wird (auf dieser Seite verborgen)"), Type: "bool"},
+	}
 }
 func (excerpt) Render(_ context.Context, mc content.MacroContext) (string, error) {
 	name := strings.TrimSpace(mc.Params["name"])
 	if name != "" && !anchorNameRe.MatchString(name) {
 		return "", apperr.BadRequest("the name: lowercase letters, digits and hyphens, starting with a letter")
 	}
-	return `<div class="ew-excerpt" data-excerpt="` + esc(name) + `">` + mc.Body + `</div>`, nil
+	// hidden: the excerpt is part of the page (readers of the page may see
+	// it anyway) but shown only where another page includes it; the
+	// attribute hides it from screen readers too
+	hidden := ""
+	if mc.Params["hidden"] == "true" {
+		hidden = " hidden"
+	}
+	return `<div class="ew-excerpt" data-excerpt="` + esc(name) + `"` + hidden + `>` + mc.Body + `</div>`, nil
 }
 
 // excerptOf finds the excerpt of a rendered page (by name; "" is the first

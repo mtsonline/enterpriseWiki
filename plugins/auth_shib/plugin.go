@@ -55,7 +55,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
-	"github.com/mtsonline/enterprisewiki/internal/secrets"
+	"github.com/mtsonline/enterprisewiki/internal/keys"
 )
 
 //go:embed plugin.json
@@ -72,13 +72,7 @@ type Plugin struct{}
 
 func init() {
 	coreplugin.Register(&Plugin{})
-	// the private key of the SP is a secret like any other: sealed with
-	// secrets.mode, bound to its row, part of "rewrap"
-	secrets.Register(secrets.Column{Table: "plugin_shib_sp", Key: "id", Value: "key_pem", Text: true, OwnEntry: true})
 }
-
-// spKeyAAD binds the sealed SP key to its row.
-var spKeyAAD = secrets.AAD("plugin_shib_sp", "1")
 
 // Manifest implements coreplugin.Plugin.
 func (p *Plugin) Manifest() coreplugin.Manifest { return coreplugin.ParseManifest(manifest) }
@@ -92,8 +86,12 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 // Setup registers the provider and the metadata endpoint.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	replay := host.Auth.ReplayCache("saml")
+	// the metadata of the identity providers is fetched with the system
+	// certificates plus the trust list "Shibboleth / SAML" (key management)
+	host.RegisterTrustPurpose("keys.trust.auth.shib", nil)
+	client := &http.Client{Transport: host.TrustTransport(), Timeout: 20 * time.Second}
 	set := auth.NewInstanceSet("shib", host.Settings, func(id string, s func() map[string]any) *Provider {
-		return &Provider{id: id, settings: s, cfg: host.Config, pool: host.DB, box: host.Secrets, replay: replay, log: host.Log}
+		return &Provider{id: id, settings: s, cfg: host.Config, pool: host.DB, keyStore: host.OwnKeys(), replay: replay, log: host.Log, http: client}
 	})
 	coreplugin.RegisterRedirectInstances(host, set)
 	host.RegisterKeys(spInventory(host))
@@ -135,9 +133,10 @@ type Provider struct {
 	settings func() map[string]any
 	cfg      *config.Store
 	pool     *pgxpool.Pool
-	box      *secrets.Box
+	keyStore *keys.Owned
 	replay   saml.AssertionReplayCache
 	log      *slog.Logger
+	http     *http.Client // fetches IdP metadata (trust list)
 
 	mu      sync.Mutex
 	idpMeta *saml.EntityDescriptor
@@ -278,7 +277,10 @@ func (p *Provider) HandleLogout(ctx context.Context, r *http.Request, base strin
 		return nil, nil, apperr.BadRequest("invalid form")
 	}
 	if r.Form.Get("SAMLResponse") != "" {
-		// the answer to our LogoutRequest: the wiki session ended before
+		// the answer to our LogoutRequest: the wiki session ended before,
+		// so the answer changes nothing whatever it says: it only leads
+		// to the sign-in page and is checked for the log.
+		//lint:ignore SA1019 ParseLogoutResponse also needs the ids of the LogoutRequests sent (stored per cluster); a replayed answer only shows the sign-in page
 		if err := sp.ValidateLogoutResponseRequest(r); err != nil {
 			var ire *saml.InvalidResponseError
 			if errors.As(err, &ire) {
@@ -458,7 +460,7 @@ func (p *Provider) idpMetadata(ctx context.Context, s map[string]any) (*saml.Ent
 		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 		req, _ := http.NewRequestWithContext(cctx, http.MethodGet, u, nil)
-		res, err := http.DefaultClient.Do(req)
+		res, err := p.http.Do(req) // #nosec G704 -- the metadata address an administrator set
 		if err != nil {
 			return nil, fmt.Errorf("fetch IdP metadata: %w", err)
 		}

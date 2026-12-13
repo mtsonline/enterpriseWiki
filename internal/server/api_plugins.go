@@ -2,16 +2,24 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/plugindb"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 )
 
 // routesPlugins registers the routes of plugins: list, switch on and off, install, update, remove.
@@ -26,6 +34,164 @@ func (s *Server) routesPlugins() {
 			"build_unavailable": s.plugins.BuildUnavailable(), "mode": s.plugins.Mode(), "plugins_dir": s.plugins.PluginsDir(),
 			"restart_pending": s.plugins.RestartPending(), "auto_restart_on_drop": s.app.Config.Get().Plugins.AutoRestartOnDrop,
 			"cluster": s.app.Config.Get().Mode == "cluster", "removable": s.removablePlugins()}, nil
+	})
+	// action: core.plugins.sdk.list (SDK plugins of the development mode and their state)
+	s.handle("GET /api/v1/admin/plugins/sdk", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		var m *sdkplugins.Manager
+		if s.app.Instance != nil {
+			m = s.app.Instance.SDK
+		}
+		return map[string]any{"plugins": m.List()}, nil
+	})
+	// action: core.plugins.sdk.outbox.list (waiting or failed entries of an SDK plugin's outbox)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/outbox", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		state := r.URL.Query().Get("state")
+		if state == "" {
+			state = "failed"
+		}
+		if state != "open" && state != "failed" {
+			return nil, apperr.BadRequest("state is open or failed")
+		}
+		if s.app.Instance == nil {
+			return nil, apperr.NotFound("outbox")
+		}
+		v, err := s.app.Instance.Outbox(r.Context(), r.PathValue("id"), state)
+		return v, outboxErr(err)
+	})
+	// action: core.plugins.sdk.outbox.retry (a failed entry waits again)
+	s.handle("POST /api/v1/admin/plugins/sdk/{id}/outbox/{uid}/retry", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if s.app.Instance == nil {
+			return nil, apperr.NotFound("outbox")
+		}
+		id := r.PathValue("id")
+		e, err := s.app.Instance.OutboxRetry(r.Context(), id, r.PathValue("uid"), func(e plugindb.Entry) error {
+			return audit.Log(r.Context(), s.app.DB, "plugin.outbox.retry", "plugin", 0, nil,
+				map[string]any{"plugin": id, "uid": e.UID, "kind": e.Kind, "error": e.Error})
+		})
+		return e, outboxErr(err)
+	})
+	// action: core.plugins.sdk.outbox.discard (critical: deletes a failed entry; needs a recent sign-in)
+	s.handle("DELETE /api/v1/admin/plugins/sdk/{id}/outbox/{uid}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		if s.app.Instance == nil {
+			return nil, apperr.NotFound("outbox")
+		}
+		id := r.PathValue("id")
+		// the audit entry keeps the entry's content: discarding loses nothing
+		// the log does not still show
+		_, err := s.app.Instance.OutboxDiscard(r.Context(), id, r.PathValue("uid"), func(e plugindb.Entry) error {
+			return audit.Log(r.Context(), s.app.DB, "plugin.outbox.discard", "plugin", 0, nil,
+				map[string]any{"plugin": id, "uid": e.UID, "kind": e.Kind, "error": e.Error, "attempts": e.Attempts, "body": e.Body})
+		})
+		if err != nil {
+			return nil, outboxErr(err)
+		}
+		return h.NoContent{}, nil
+	})
+	// action: core.plugins.sdk.events.list (waiting or failed events of an SDK plugin)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/events", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		state := r.URL.Query().Get("state")
+		if state == "" {
+			state = "failed"
+		}
+		if state != "open" && state != "failed" {
+			return nil, apperr.BadRequest("state is open or failed")
+		}
+		if s.app.Instance == nil {
+			return nil, apperr.NotFound("events")
+		}
+		return s.app.Instance.Events(r.Context(), r.PathValue("id"), state)
+	})
+	// action: core.plugins.sdk.events.retry (a failed event is delivered again)
+	s.handle("POST /api/v1/admin/plugins/sdk/{id}/events/{event}/retry", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, ev, err := s.pluginEvent(r)
+		if err != nil {
+			return nil, err
+		}
+		err = s.app.Instance.EventRetry(r.Context(), s.app.DB, id, ev, func(e app.EventsViewEntry, tx pgx.Tx) error {
+			return audit.Log(r.Context(), tx, "plugin.events.retry", "plugin", 0, nil, map[string]any{"plugin": id, "event": e.ID, "type": e.Type, "error": e.Error})
+		})
+		if errors.Is(err, app.ErrNoFailedEvent) {
+			return nil, apperr.NotFound("failed event")
+		}
+		return h.NoContent{}, err
+	})
+	// action: core.plugins.sdk.events.discard (critical: deletes a failed event; needs a recent sign-in)
+	s.handle("DELETE /api/v1/admin/plugins/sdk/{id}/events/{event}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		id, ev, err := s.pluginEvent(r)
+		if err != nil {
+			return nil, err
+		}
+		// the audit entry keeps the event: discarding loses nothing the log
+		// does not still show
+		err = s.app.Instance.EventDiscard(r.Context(), s.app.DB, id, ev, func(e app.EventsViewEntry, tx pgx.Tx) error {
+			return audit.Log(r.Context(), tx, "plugin.events.discard", "plugin", 0, nil, map[string]any{"plugin": id, "event": e.ID, "type": e.Type,
+				"site": e.Site, "object_kind": e.ObjectKind, "object_id": e.ObjectID, "occurred_at": e.Occurred, "attempts": e.Attempts, "error": e.Error})
+		})
+		if errors.Is(err, app.ErrNoFailedEvent) {
+			return nil, apperr.NotFound("failed event")
+		}
+		return h.NoContent{}, err
+	})
+	// action: core.plugins.sdk.options.get (what the administrator allowed an SDK plugin beyond its grants)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/options", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.Config.Get().Plugins.SDKOptions[id], nil
+	})
+	// action: core.plugins.sdk.options.set (critical: e-mail to other addresses, HTML, attachments; needs a recent sign-in)
+	s.handle("PUT /api/v1/admin/plugins/sdk/{id}/options", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in config.SDKPluginOptions
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if err := s.app.Instance.SetPluginOptions(r.Context(), id, in); err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.options", "plugin", 0, nil,
+			map[string]any{"plugin": id, "mail_external": in.MailExternal, "mail_html": in.MailHTML, "mail_attachments": in.MailAttachments, "mail_bulk": in.MailBulk})
+		return in, nil
 	})
 	// action: core.plugins.sources.check (origin level of a source before installing)
 	s.handle("POST /api/v1/admin/plugins/origin", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -317,4 +483,40 @@ func (s *Server) removablePlugins() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// outboxErr turns errors of an SDK plugin's outbox into answers.
+func outboxErr(err error) error {
+	switch {
+	case errors.Is(err, plugindb.ErrNoDatabase):
+		return apperr.NotFound("plugin database")
+	case errors.Is(err, plugindb.ErrNoEntry):
+		return apperr.NotFound("failed entry")
+	}
+	return err
+}
+
+// pluginEvent reads the plugin and the event of a route about one event.
+func (s *Server) pluginEvent(r *http.Request) (string, int64, error) {
+	if s.app.Instance == nil {
+		return "", 0, apperr.NotFound("failed event")
+	}
+	ev, err := strconv.ParseInt(r.PathValue("event"), 10, 64)
+	if err != nil || ev <= 0 {
+		return "", 0, apperr.NotFound("failed event")
+	}
+	return r.PathValue("id"), ev, nil
+}
+
+// sdkPluginID is the id of a configured SDK plugin in the route.
+func (s *Server) sdkPluginID(r *http.Request) (string, error) {
+	id := r.PathValue("id")
+	if s.app.Instance != nil {
+		for _, p := range s.app.Instance.SDK.List() {
+			if p.ID == id && id != "" {
+				return id, nil
+			}
+		}
+	}
+	return "", apperr.NotFound("plugin")
 }

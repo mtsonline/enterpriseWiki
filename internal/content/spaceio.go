@@ -71,7 +71,7 @@ type ioLine struct {
 // ExportTree writes a category with everything below it (Manage on it; only
 // what the caller may view).
 func (s *Service) ExportTree(ctx context.Context, id int64, w io.Writer) error {
-	if err := s.require(ctx, id, acl.Manage); err != nil {
+	if err := s.requirePart(ctx, id, "core.export.category"); err != nil {
 		return err
 	}
 	if s.acl.Classification(ctx, id) >= acl.StrictConfidential {

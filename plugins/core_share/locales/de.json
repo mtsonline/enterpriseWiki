@@ -22,5 +22,9 @@
  "core.share.mail_message": "Nachricht: {message}",
  "perm.core.share.use": "Seiten teilen",
  "perm.core.share.use_help": "Benutzer, Gruppen und Rollen auf eine Seite oder Kategorie hinweisen, die sie sehen dürfen.",
- "plugin.name.core.share": "Teilen"
+ "plugin.name.core.share": "Teilen",
+ "limit.core.share.max_recipients": "Personen je Teilen",
+ "limit.core.share.max_recipients.help": "Mit wie vielen Personen ein einzelnes Teilen höchstens hinausgeht.",
+ "limit.core.share.recipients_per_hour": "Teilen je Person und Stunde",
+ "limit.core.share.recipients_per_hour.help": "Mit wie vielen Personen insgesamt eine Person innerhalb einer Stunde teilen darf. Das verhindert Massen-E-Mails über das Teilen."
 }

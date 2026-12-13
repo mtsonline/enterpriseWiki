@@ -69,7 +69,8 @@ func (s *Store) AddX509(ctx context.Context, tx pgx.Tx, owner, name, purpose str
 	if _, err := tx.Exec(ctx, `UPDATE keys SET private=$2 WHERE id=$1`, k.ID, sealed); err != nil {
 		return nil, err
 	}
-	return k, nil
+	return k, AppendLog(ctx, tx, EventCreate, k.Ref(), map[string]any{"algorithm": k.Algorithm, "purpose": purpose,
+		"subject": cert.Subject.String(), "not_after": cert.NotAfter})
 }
 
 func samePublic(a, b crypto.PublicKey) bool {
@@ -160,10 +161,15 @@ func (s *Store) Delete(ctx context.Context, tx pgx.Tx, owner string, id int64) e
 	if _, err := tx.Exec(ctx, `DELETE FROM keys WHERE id=$1`, id); err != nil {
 		return err
 	}
+	if err := AppendLog(ctx, tx, EventDelete, k.Ref(), nil); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	delete(s.certKeys, id)
-	delete(s.cache, id)
 	s.mu.Unlock()
+	if d := s.drivers[k.Driver]; d != nil {
+		d.Drop(id)
+	}
 	return nil
 }
 
@@ -234,4 +240,28 @@ func (o *Owned) Sealed(ctx context.Context, q db.Querier, ids []int64) (map[int6
 		out[id] = secrets.Sealed(private)
 	}
 	return out, rows.Err()
+}
+
+// RSAKey returns the opened RSA private key with id. Only for a library
+// that needs the key itself (SAML: decrypting assertions and signing
+// requests through crewjam/saml), decision of the project owner of
+// 03.12.2026: only the owner of the name, only in the process, never
+// through the API or an export. Prefer Signer wherever it is enough.
+func (o *Owned) RSAKey(ctx context.Context, q db.Querier, id int64) (*rsa.PrivateKey, error) {
+	k, err := o.Get(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	if k.Algorithm != X509 {
+		return nil, fmt.Errorf("keys: %s is no %s key", k.Ref(), X509)
+	}
+	key, err := o.store.x509Key(ctx, q, k)
+	if err != nil {
+		return nil, err
+	}
+	r, ok := key.(*rsa.PrivateKey)
+	if !ok {
+		return nil, fmt.Errorf("keys: %s is no RSA key", k.Ref())
+	}
+	return r, nil
 }

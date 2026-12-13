@@ -1,0 +1,9 @@
+module {{.Module}}
+
+go {{.GoVersion}}
+
+require github.com/mtsonline/enterprisewiki/sdk {{.SDKVersion}}
+{{if .SDKDir}}
+// the SDK from a local copy (ewiki-plugin new --sdk DIR)
+replace github.com/mtsonline/enterprisewiki/sdk => {{.SDKDir}}
+{{end}}

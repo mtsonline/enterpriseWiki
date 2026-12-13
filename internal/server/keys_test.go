@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -48,7 +49,8 @@ func TestKeysInventory(t *testing.T) {
 	if v := by["core/vault"]; v.Algorithm != "plain" || v.Store != "unsealed" || v.Light != "" || v.Advice != "keys.advice.vault_plain" {
 		t.Fatalf("vault in the mode plain: %+v", v)
 	}
-	if l := by["core/license@1"]; l.Algorithm != "Ed25519" || l.Light != "yellow" || l.Store != "program" {
+	// hybrid; the key of the test versions is yellow with the note to replace it
+	if l := by["core/license@1"]; l.Algorithm != "Ed25519 + ML-DSA-65" || l.Light != "yellow" || l.Store != "program" || l.Advice != "keys.advice.license_test" {
 		t.Fatalf("license key: %+v", l)
 	}
 	if w := by["core/secrets.webhooks"]; w.Count == nil || *w.Count != 1 || w.Purpose != "keys.purpose.webhooks" || w.Protected || w.Light != "green" || w.Advice != "" {
@@ -85,4 +87,27 @@ func TestKeysInventory(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Key watch", "permissions": []string{"core.keys.view"}}, &role, 201)
 	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", u.ID), map[string]any{"roles": []int64{role.ID}}, nil, 200)
 	kim.must("GET", "/api/v1/admin/keys", nil, &inv, 200)
+
+	// the same facts as a CBOM (CycloneDX 1.7), for the permission to view
+	var bom struct {
+		BOMFormat   string `json:"bomFormat"`
+		SpecVersion string `json:"specVersion"`
+		Components  []struct {
+			Name             string         `json:"name"`
+			CryptoProperties map[string]any `json:"cryptoProperties"`
+		} `json:"components"`
+	}
+	kim.must("GET", "/api/v1/admin/keys/cbom", nil, &bom, 200)
+	names := map[string]bool{}
+	for _, c := range bom.Components {
+		names[c.Name] = true
+	}
+	if bom.BOMFormat != "CycloneDX" || bom.SpecVersion != "1.7" || !names["core/vault"] || !names["ML-DSA-65"] {
+		t.Fatalf("cbom: %+v", bom)
+	}
+	var rawBOM json.RawMessage
+	kim.must("GET", "/api/v1/admin/keys/cbom", nil, &rawBOM, 200)
+	if strings.Contains(string(rawBOM), "PRIVATE KEY") || strings.Contains(string(rawBOM), "\"private\"") {
+		t.Fatal("the CBOM holds a secret part")
+	}
 }

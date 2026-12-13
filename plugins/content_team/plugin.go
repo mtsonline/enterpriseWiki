@@ -14,10 +14,12 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/content"
@@ -592,7 +594,7 @@ func (Type) CheckCreate(context.Context, *content.Service, int64) error { return
 // core.groups.list_own and core.users.list_own, every group with
 // core.groups.list_all and core.users.list_all); groups that were there
 // stay for every editor.
-func (Type) CheckChange(ctx context.Context, _ *content.Service, _ *content.Element, oldBody, newBody json.RawMessage) error {
+func (Type) CheckChange(ctx context.Context, svc *content.Service, el *content.Element, oldBody, newBody json.RawMessage) error {
 	if newBody == nil {
 		return nil
 	}
@@ -619,6 +621,18 @@ func (Type) CheckChange(ctx context.Context, _ *content.Service, _ *content.Elem
 		}
 	}
 	groups, users := auth.ListScope(p, "groups"), auth.ListScope(p, "users")
+	// a group of a category: only on a page where it applies
+	var added []int64
+	for _, g := range after.Groups {
+		if !slices.Contains(before.Groups, g) {
+			added = append(added, g)
+		}
+	}
+	if svc != nil && el != nil {
+		if _, err := svc.SiteGroupsAt(ctx, el.CategoryID, added); err != nil {
+			return err
+		}
+	}
 	for _, g := range after.Groups {
 		if slices.Contains(before.Groups, g) {
 			continue
@@ -676,21 +690,58 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 		if me != nil {
 			own = me.Groups
 		}
+		// ?category=ID: also the groups of categories that apply there (the
+		// team page lies there; View on it)
+		cat, _ := strconv.ParseInt(r.URL.Query().Get("category"), 10, 64)
+		if cat > 0 {
+			if err := hs.Content.Require(r.Context(), cat, acl.View); err != nil {
+				return nil, err
+			}
+		}
 		rows, err := hs.DB.Query(r.Context(), `SELECT g.id, g.name, g.description, (SELECT count(*) FROM user_groups ug JOIN users u ON u.id = ug.user_id
-			WHERE ug.group_id = g.id AND NOT u.disabled) FROM groups g WHERE $1 OR g.id = ANY($2) ORDER BY g.name`, scope == auth.ListAll, own)
+			WHERE ug.group_id = g.id AND NOT u.disabled), g.category_id FROM groups g
+			WHERE (($1 OR g.id = ANY($2)) AND (g.category_id IS NULL OR (g.scope = 'global' AND g.category_site = current_schema())))
+			OR ($3 > 0 AND g.category_site = current_schema() AND g.scope IN ('category', 'subtree') AND EXISTS (
+				SELECT 1 FROM categories c JOIN categories a ON c.path <@ a.path WHERE c.id = $3 AND a.id = g.category_id AND (g.scope = 'subtree' OR a.id = c.id)))
+			ORDER BY g.name`, scope == auth.ListAll, own, cat)
 		if err != nil {
 			return nil, err
 		}
 		type grp struct {
-			ID          int64  `json:"id"`
-			Name        string `json:"name"`
-			Description string `json:"description"`
-			Members     int    `json:"members"`
+			ID          int64             `json:"id"`
+			Name        string            `json:"name"`
+			Description string            `json:"description"`
+			Members     int               `json:"members"`
+			CategoryID  *int64            `json:"category_id,omitempty"`
+			Category    map[string]string `json:"category,omitempty"`
 		}
-		return pgx.CollectRows(rows, func(r pgx.CollectableRow) (grp, error) {
+		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (grp, error) {
 			var g grp
-			return g, r.Scan(&g.ID, &g.Name, &g.Description, &g.Members)
+			return g, r.Scan(&g.ID, &g.Name, &g.Description, &g.Members, &g.CategoryID)
 		})
+		if err != nil {
+			return nil, err
+		}
+		// the name of the category of a group of a category, if the caller may see it
+		var ids []int64
+		for _, g := range list {
+			if g.CategoryID != nil {
+				ids = append(ids, *g.CategoryID)
+			}
+		}
+		titles, err := hs.Content.VisibleCategoryTitles(r.Context(), ids)
+		if err != nil {
+			return nil, err
+		}
+		for i := range list {
+			if c := list[i].CategoryID; c != nil {
+				list[i].Category = titles[*c]
+				if list[i].Category == nil {
+					list[i].Category = map[string]string{}
+				}
+			}
+		}
+		return list, nil
 	})
 	// GET /fields – fields and the identity-provider attributes in use
 	// action: content.team.fields

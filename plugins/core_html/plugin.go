@@ -116,6 +116,8 @@ func Policy() *bluemonday.Policy {
 	p.AllowAttrs("data-macro").Matching(regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)).OnElements("div", "span")
 	p.AllowAttrs("data-params").Matching(regexp.MustCompile(`^[\s\S]*$`)).OnElements("div", "span")
 	p.AllowAttrs("colspan", "rowspan", "scope").OnElements("td", "th")
+	// a free background of a table cell (see cellColors)
+	p.AllowAttrs("data-ew-bg").Matching(regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)).OnElements("td", "th")
 	p.RequireNoReferrerOnLinks(true)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
 	return p
@@ -138,6 +140,11 @@ func (t *Type) Labels() map[string]string {
 func (t *Type) EmptyBody() json.RawMessage {
 	return json.RawMessage(`{"format":"markdown","source":""}`)
 }
+
+// ConvertsFrom implements content.Convertible: shared notes have the same
+// body and may become a page. A type that embeds Type declares its own
+// list (it would inherit this one otherwise).
+func (t *Type) ConvertsFrom() []string { return []string{"content.notes"} }
 
 // Decode parses and validates a body.
 func Decode(raw json.RawMessage) (*Body, error) {
@@ -181,9 +188,9 @@ func ToHTML(b *Body) string {
 		if err != nil {
 			return "<pre>" + html.EscapeString(b.Source) + "</pre>"
 		}
-		return policy.Sanitize(out)
+		return cellColors(policy.Sanitize(out))
 	}
-	return policy.Sanitize(b.Source)
+	return cellColors(policy.Sanitize(b.Source))
 }
 
 // MacroHTML implements content.MacroHTMLer: the HTML in which the core

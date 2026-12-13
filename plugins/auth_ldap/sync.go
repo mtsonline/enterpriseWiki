@@ -67,13 +67,13 @@ func readSyncSettings(s map[string]any) syncSettings {
 
 // directory reads all people of the directory with their groups, mapped as
 // at a sign-in, and the ids of disabled people.
-func (p *Provider) directory(maxEntries int) ([]*auth.ExternalIdentity, []string, error) {
+func (p *Provider) directory(ctx context.Context, maxEntries int) ([]*auth.ExternalIdentity, []string, error) {
 	s := p.settings()
 	if auth.Setting(s, "url", "") == "" {
 		return nil, nil, apperr.BadRequest("LDAP is not configured")
 	}
 	st := readSyncSettings(s)
-	conn, err := p.dial(s)
+	conn, err := p.dial(ctx, s)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -144,7 +144,7 @@ func (p *Provider) directory(maxEntries int) ([]*auth.ExternalIdentity, []string
 // syncRun reads the directory of a provider and syncs its accounts.
 func (p *Provider) syncRun(ctx context.Context, host *coreplugin.Host, dryRun, force bool) (*auth.DirectoryReport, error) {
 	st := readSyncSettings(p.settings())
-	entries, disabled, err := p.directory(int(host.Limit(limitMaxEntries)))
+	entries, disabled, err := p.directory(ctx, int(host.Limit(limitMaxEntries)))
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +224,7 @@ func registerSync(host *coreplugin.Host, set *auth.InstanceSet[*Provider]) {
 			return nil, apperr.NotFound("instance")
 		}
 		// the id comes from the directory, never from the request
-		entries, _, err := prov.directory(int(host.Limit(limitMaxEntries)))
+		entries, _, err := prov.directory(r.Context(), int(host.Limit(limitMaxEntries)))
 		if err != nil {
 			return nil, err
 		}

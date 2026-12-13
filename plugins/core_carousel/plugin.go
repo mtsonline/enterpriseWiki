@@ -35,6 +35,7 @@ import (
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 //go:embed plugin.json
@@ -47,7 +48,11 @@ var migrations embed.FS
 var locales embed.FS
 
 // Plugin is the carousel plugin.
-type Plugin struct{ host *coreplugin.Host }
+type Plugin struct {
+	host *coreplugin.Host
+	// fetching: the fetches of feeds running now, per carousel (feeds.go)
+	fetching inflight
+}
 
 func init() { coreplugin.Register(&Plugin{}) }
 
@@ -308,7 +313,8 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			return nil, err
 		}
 		if len(out.Feeds) > 0 {
-			go func() { _ = p.fetchCarousel(context.WithoutCancel(ctx), *out) }()
+			// the feeds are read from other servers
+			safe.Go(p.host.Log, "carousel feeds", func() { _ = p.fetchCarousel(context.WithoutCancel(ctx), *out) })
 		}
 		if id == 0 {
 			return h.Created{V: out}, nil
@@ -597,6 +603,15 @@ func (p *Plugin) shown(ctx context.Context, lang string) ([]map[string]any, erro
 		visible = append(visible, els...)
 		if len(visible) > c.MaxSlides {
 			visible = visible[:c.MaxSlides]
+		}
+		// an image of a server that is not allowed is left out: the browser
+		// would not load it (Content-Security-Policy), and asking that server
+		// would tell it who reads the page (media.image_allow)
+		cfg := p.host.Config.Get()
+		for i := range visible {
+			if visible[i].Image != "" && !cfg.ImageAllowed(visible[i].Image) {
+				visible[i].Image = ""
+			}
 		}
 		if len(visible) == 0 {
 			continue

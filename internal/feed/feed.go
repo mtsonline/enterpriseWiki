@@ -37,6 +37,9 @@ type Entry struct {
 	Summary    string // plain text
 	Content    string // HTML (optional)
 	Categories []string
+	// Image is the absolute address of the preview image ("" = none);
+	// only an image guests may load (see the feeds of the API).
+	Image string
 }
 
 // Formats lists the supported formats.
@@ -115,6 +118,9 @@ func (f Feed) Atom() ([]byte, error) {
 		for _, c := range e.Categories {
 			ae.Categories = append(ae.Categories, atomCategory{Term: c})
 		}
+		if e.Image != "" {
+			ae.Link = append(ae.Link, atomLink{Href: e.Image, Rel: "enclosure"})
+		}
 		a.Entries = append(a.Entries, ae)
 	}
 	return marshal(a)
@@ -127,14 +133,21 @@ type rssGUID struct {
 	Value string `xml:",chardata"`
 }
 type rssItem struct {
-	Title      string   `xml:"title"`
-	Link       string   `xml:"link"`
-	GUID       rssGUID  `xml:"guid"`
-	PubDate    string   `xml:"pubDate"`
-	Author     string   `xml:"dc:creator,omitempty"`
-	Desc       string   `xml:"description,omitempty"`
-	Content    *cdata   `xml:"content:encoded,omitempty"`
-	Categories []string `xml:"category"`
+	Title      string    `xml:"title"`
+	Link       string    `xml:"link"`
+	GUID       rssGUID   `xml:"guid"`
+	PubDate    string    `xml:"pubDate"`
+	Author     string    `xml:"dc:creator,omitempty"`
+	Desc       string    `xml:"description,omitempty"`
+	Content    *cdata    `xml:"content:encoded,omitempty"`
+	Categories []string  `xml:"category"`
+	Image      *rssMedia `xml:"media:content,omitempty"`
+}
+
+// rssMedia is a picture of an item (Media RSS).
+type rssMedia struct {
+	URL    string `xml:"url,attr"`
+	Medium string `xml:"medium,attr"`
 }
 type cdata struct {
 	Body string `xml:",cdata"`
@@ -161,6 +174,7 @@ type rss struct {
 	Atom    string     `xml:"xmlns:atom,attr"`
 	Content string     `xml:"xmlns:content,attr"`
 	DC      string     `xml:"xmlns:dc,attr"`
+	Media   string     `xml:"xmlns:media,attr"`
 	Channel rssChannel `xml:"channel"`
 }
 
@@ -170,7 +184,7 @@ func (f Feed) RSS() ([]byte, error) {
 	if desc == "" {
 		desc = f.Title
 	}
-	r := rss{Version: "2.0", Atom: "http://www.w3.org/2005/Atom", Content: "http://purl.org/rss/1.0/modules/content/", DC: "http://purl.org/dc/elements/1.1/",
+	r := rss{Version: "2.0", Atom: "http://www.w3.org/2005/Atom", Content: "http://purl.org/rss/1.0/modules/content/", DC: "http://purl.org/dc/elements/1.1/", Media: "http://search.yahoo.com/mrss/",
 		Channel: rssChannel{Title: f.Title, Link: f.Link, Desc: desc, Lang: f.Lang, Updated: f.updated().UTC().Format(time.RFC1123Z), Gen: "Enterprise Wiki",
 			Self: rssAtomLink{Href: f.Self, Rel: "self", Type: "application/rss+xml"}}}
 	for _, e := range f.Entries {
@@ -182,6 +196,9 @@ func (f Feed) RSS() ([]byte, error) {
 			Author: e.Author, Desc: e.Summary, Categories: e.Categories}
 		if e.Content != "" {
 			it.Content = &cdata{Body: strings.ReplaceAll(e.Content, "]]>", "]]]]><![CDATA[>")}
+		}
+		if e.Image != "" {
+			it.Image = &rssMedia{URL: e.Image, Medium: "image"}
 		}
 		r.Channel.Items = append(r.Channel.Items, it)
 	}

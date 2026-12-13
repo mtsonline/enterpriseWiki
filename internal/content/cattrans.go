@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/db"
@@ -129,7 +128,7 @@ type CatTranslationInput struct {
 
 // TranslateCategory sets title and description of one language.
 func (s *Service) TranslateCategory(ctx context.Context, id int64, lang string, in CatTranslationInput) (*Category, error) {
-	if err := s.require(ctx, id, acl.Manage); err != nil {
+	if err := s.requirePart(ctx, id, "core.categories.settings"); err != nil {
 		return nil, err
 	}
 	if !s.validLang(lang) {

@@ -131,6 +131,12 @@ Text
 
 Text :icon[Phone]{name=phone} and :icon{name=star look=filled} and :icon{name=arrow-right decorative=true}
 
+Colored :icon[Danger]{name=phone color=red} and not :icon{name=home color="red;background:url(x)"}
+
+:::iconlist{name=check color=green}
+- green
+:::
+
 :::iconlist{name=check}
 - one
 - two
@@ -148,6 +154,10 @@ Text :icon[Phone]{name=phone} and :icon{name=star look=filled} and :icon{name=ar
 		`data-icon="star" data-icon-style="filled" role="img" aria-label="star"`,
 		`data-icon="arrow-right" data-icon-style="outline" aria-hidden="true"`,
 		`<div class="ewl-iconlist ewl-iconlist--m" data-icon="check" data-icon-style="outline"><ul>`,
+		// a color of the palette as a class; anything else is left out
+		`<span class="ew-icon ew-icon--m ewl-color--red" data-icon="phone" data-icon-style="outline" role="img" aria-label="Danger"></span>`,
+		`and not <span class="ew-macro ew-macro--icon" data-macro-index="7"><span class="ew-icon ew-icon--m" data-icon="home"`,
+		`<div class="ewl-iconlist ewl-iconlist--m ewl-color--green" data-icon="check" data-icon-style="outline"><ul>`,
 		"choose an icon",
 		`<a class="ewl-boxlink" href="#">Evil</a>`,
 	} {

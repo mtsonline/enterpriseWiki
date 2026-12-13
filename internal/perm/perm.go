@@ -42,6 +42,9 @@ const (
 	Reader  = "reader"
 	Editor  = "editor"
 	Manager = "manager"
+	// Guest is the template of rules for guests: View and the permissions
+	// marked for it (not part of the other templates' chain).
+	Guest = "guest"
 )
 
 // Def declares a permission.
@@ -61,6 +64,20 @@ type Def struct {
 	// this category permission can also be granted on, one instance at a
 	// time (a blog, a form …; see acl.Service.CanInstance).
 	Instance string `json:"instance,omitempty"`
+	// ManagePart marks a category permission that is one part of managing
+	// a category: everyone with the permission bit manage has it, and it
+	// can also be granted alone (see acl.Service.CanPart). Only the core
+	// declares parts.
+	ManagePart bool `json:"manage_part,omitempty"`
+	// CategoryOnly: a category permission that is given on categories only,
+	// never in the rules of a page (e.g. the rights of single pages).
+	CategoryOnly bool `json:"category_only,omitempty"`
+	// Guests: a category permission that may also be given to guests
+	// (people who are not signed in). Only what works without a person:
+	// never "own" permissions, nothing that needs an account (decision of
+	// the project owner, 04.12.2026). Rules for guests hold View and only
+	// such permissions.
+	Guests bool `json:"guests,omitempty"`
 }
 
 var keyRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,62}\.[a-z0-9_]{1,40}$`)
@@ -89,8 +106,14 @@ func Register(group string, list ...Def) error {
 		if d.Instance != "" && (d.Scope != Category || (d.Instance != group && !strings.HasPrefix(d.Instance, group+"."))) {
 			return fmt.Errorf("permission %s: instance permissions are category permissions for an element type of %s", d.Key, group)
 		}
+		if d.ManagePart && (group != "core" || d.Scope != Category) {
+			return fmt.Errorf("permission %s: only category permissions of the core can be parts of manage", d.Key)
+		}
+		if d.Guests && (d.Scope != Category || d.ManagePart || d.Instance != "") {
+			return fmt.Errorf("permission %s: only plain category permissions can be given to guests", d.Key)
+		}
 		for _, p := range d.Presets {
-			ok := p == Reader || p == Editor || p == Manager
+			ok := p == Reader || p == Editor || p == Manager || (p == Guest && d.Guests)
 			if d.Scope == Global {
 				ok = p == "authenticated"
 			}
@@ -166,6 +189,17 @@ func Keys(scope string) []string {
 	return out
 }
 
+// ManageParts returns the keys of the parts of managing a category.
+func ManageParts() []string {
+	var out []string
+	for _, d := range All() {
+		if d.ManagePart {
+			out = append(out, d.Key)
+		}
+	}
+	return out
+}
+
 // Validate checks that every key is a declared permission of scope.
 func Validate(scope string, keys []string) error {
 	for _, k := range keys {
@@ -175,6 +209,20 @@ func Validate(scope string, keys []string) error {
 		}
 		if d.Scope != scope {
 			return apperr.BadRequest("permission %q is a %s permission", k, d.Scope)
+		}
+	}
+	return nil
+}
+
+// ValidateElement is Validate for the rules of one element: the parts of
+// managing a category are given on categories only.
+func ValidateElement(keys []string) error {
+	if err := Validate(Category, keys); err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if d, _ := Lookup(k); d.ManagePart || d.CategoryOnly {
+			return apperr.BadRequest("%s is a part of managing a category and cannot be given on a page", k)
 		}
 	}
 	return nil
@@ -205,13 +253,24 @@ func Preset(name string) []string {
 			continue
 		}
 		for _, p := range d.Presets {
-			if p == name || (name == Manager && p == Editor) || (name != Reader && p == Reader) {
+			if p == name || (name != Guest && ((name == Manager && p == Editor) || (name != Reader && p == Reader))) {
 				out = append(out, d.Key)
 				break
 			}
 		}
 	}
 	return out
+}
+
+// ForGuests reports whether all actions may be given to guests (see
+// Def.Guests).
+func ForGuests(actions []string) bool {
+	for _, a := range actions {
+		if d, ok := Lookup(a); !ok || !d.Guests {
+			return false
+		}
+	}
+	return true
 }
 
 // DefaultAuthenticated returns the global permissions every signed-in user
@@ -242,6 +301,9 @@ func HasP(p *identity.Principal, key string) bool {
 	}
 	if p == nil {
 		return false
+	}
+	if p.Ceiling != nil && !HasP(p.Ceiling, key) {
+		return false // only what the ceiling may as well (identity.Capped)
 	}
 	if p.Admin() {
 		return true

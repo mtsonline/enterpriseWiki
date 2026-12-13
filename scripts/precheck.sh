@@ -11,8 +11,10 @@
 #
 # Parts:
 #   fast      gofmt, generated plugin imports, go vet, plugin contract,
-#             licences, documentation, traps fit, npm release age, build,
-#             typecheck and unit tests of the frontend
+#             the Pro plugins when ../enterprisewiki-pro (or EWIKI_PRO_DIR)
+#             is there (tests/pro/test.sh), licences, documentation, traps
+#             fit, npm release age, build, typecheck and unit tests of the
+#             frontend
 #   go        all Go tests with the race detector against PostgreSQL, the
 #             server tests in the three shards of the CI (each its own database)
 #   e2e       build, a fresh wiki, all browser tests with axe, every action
@@ -77,7 +79,12 @@ if want fast; then
 	[ -z "$out" ] || fail "symbolic links in the repository (they point into one machine): $out"
 	go run ./tools/genplugins && git diff --quiet -- plugins/all || fail "generated plugin imports changed (go run ./tools/genplugins; commit plugins/all)"
 	go vet ./... || fail "go vet"
-	(cd sdk && go vet ./... && go run ./tools/protocheck) || fail "plugin contract (sdk/tools/protocheck)"
+	(cd sdk && go vet ./... && go test -count=1 ./... && go run ./tools/protocheck && go run ./tools/protogen -check) || fail "plugin contract (sdk tests, sdk/tools/protocheck, protogen)"
+	# the Pro plugins, when their repository is checked out next to this one
+	pro="${EWIKI_PRO_DIR:-../enterprisewiki-pro}"
+	if [ -d "$pro/plugins" ]; then
+		tests/pro/test.sh "$pro" || fail "Pro plugins (tests/pro/test.sh $pro)"
+	fi
 	go run ./tools/notices -check || fail "licences (tools/notices)"
 	go run ./tools/docscheck || fail "documentation (tools/docscheck)"
 	go run ./tools/traps -fit || fail "a trap no longer fits the code (tools/traps -fit)"
@@ -126,6 +133,11 @@ startwiki() {
 	./bin/ewiki config set server.base_url "http://localhost:$port"
 	./bin/ewiki config set webhooks.allow_private true
 	./bin/ewiki config set feeds.allow_private true
+	# the vault in its strongest mode, so the browser tests use it for real
+	# (sealing, storing again, the key backup)
+	./bin/ewiki config set secrets.mode pq
+	# the SDK's example plugin in the development mode (browser test)
+	[ "$1" = wiki ] && tests/plugins/sdk-dev.sh "$dir/sdk"
 	./bin/ewiki serve > "$dir/server.log" 2>&1 &
 	srv=$!
 	for _ in $(seq 1 60); do curl -fs "http://localhost:$port/readyz" >/dev/null && break; sleep 1; done
@@ -143,7 +155,7 @@ e2e() {
 	startwiki wiki "$PORT"
 	local rc=0
 	(cd web && EWIKI_E2E_URL="http://localhost:$PORT" EWIKI_E2E_USER=admin EWIKI_E2E_PASSWORD="$ADMIN_PW" \
-		EWIKI_E2E_REQUIRE_AXE=1 EWIKI_E2E_UI_REQUESTS="$dir/ui-requests.json" npm run -s test:e2e) || rc=$?
+		EWIKI_E2E_REQUIRE_AXE=1 EWIKI_E2E_UI_REQUESTS="$dir/ui-requests.json" EWIKI_E2E_SDK_PACKAGE="$dir/sdk/example.package.ewp" npm run -s test:e2e) || rc=$?
 	[ "$rc" = 0 ] && { go run ./tools/uicoverage -requests "$dir/ui-requests.json" || rc=$?; }
 	kill "$srv" 2>/dev/null || true
 	EWIKI_CROWDSEC_WORK="$cs" tests/crowdsec/start.sh stop
@@ -174,8 +186,10 @@ security() {
 dockertests() {
 	docker info >/dev/null 2>&1 || { echo "Docker is not running"; return 1; }
 	docker build --target lite -t enterprisewiki:ci .
+	docker build --target pkcs11 -t enterprisewiki-pkcs11:ci .
 	scripts/test-docker-plugins.sh
 	scripts/test-docker-proxy.sh enterprisewiki:ci
+	scripts/test-docker-runner.sh enterprisewiki:ci
 	if [ "$(id -u)" = 0 ]; then scripts/test-docker-setup-root.sh enterprisewiki:ci; else sudo scripts/test-docker-setup-root.sh enterprisewiki:ci; fi
 }
 
@@ -187,6 +201,51 @@ if want go || want e2e || want a11y; then
 fi
 
 if want go; then
+	# a real OpenBao for the key store (TestRealOpenBao), as in the CI;
+	# without Docker that test is skipped
+	if docker info >/dev/null 2>&1; then
+		if EWIKI_OPENBAO_WORK="$WORK/openbao" tests/keystores/start.sh > "$WORK/openbao.env" 2> "$WORK/openbao.log"; then
+			# shellcheck disable=SC1091
+			. "$WORK/openbao.env"
+		else
+			echo "OpenBao did not start: TestRealOpenBao is skipped (see $WORK/openbao.log)"
+		fi
+		# a time-stamping authority after RFC 3161 (TestRealTSA)
+		if EWIKI_TSA_WORK="$WORK/tsa" tests/keystores/tsa.sh > "$WORK/tsa.env" 2> "$WORK/tsa.log"; then
+			# shellcheck disable=SC1091
+			. "$WORK/tsa.env"
+		else
+			echo "The time-stamping authority did not start: TestRealTSA is skipped (see $WORK/tsa.log)"
+		fi
+		# two software TPMs (TestRealTPM, TestRealTPMKeyFile)
+		if EWIKI_TPM_WORK="$WORK/tpm" tests/keystores/tpm.sh > "$WORK/tpm.env" 2> "$WORK/tpm.log"; then
+			# shellcheck disable=SC1091
+			. "$WORK/tpm.env"
+		else
+			echo "The software TPMs did not start: TestRealTPM is skipped (see $WORK/tpm.log)"
+		fi
+		# S3 storage with object lock (TestRealObjectLock, TestRealS3Lock)
+		if EWIKI_S3_WORK="$WORK/s3lock" tests/keystores/s3lock.sh > "$WORK/s3lock.env" 2> "$WORK/s3lock.log"; then
+			# shellcheck disable=SC1091
+			. "$WORK/s3lock.env"
+		else
+			echo "The S3 storage did not start: TestRealS3Lock is skipped (see $WORK/s3lock.log)"
+		fi
+		# Bitcoin Core (regtest) and the OpenTimestamps calendar (TestRealOTS)
+		if EWIKI_OTS_WORK="$WORK/ots" tests/keystores/ots.sh > "$WORK/ots.env" 2> "$WORK/ots.log"; then
+			# shellcheck disable=SC1091
+			. "$WORK/ots.env"
+		else
+			echo "The OpenTimestamps calendar did not start: TestRealOTS is skipped (see $WORK/ots.log)"
+		fi
+		# SoftHSM with ML-DSA and the helper ewiki-pkcs11 (TestRealPKCS11)
+		if EWIKI_PKCS11_WORK="$WORK/pkcs11" tests/keystores/pkcs11.sh > "$WORK/pkcs11.env" 2> "$WORK/pkcs11.log"; then
+			# shellcheck disable=SC1091
+			. "$WORK/pkcs11.env"
+		else
+			echo "SoftHSM did not start: TestRealPKCS11 is skipped (see $WORK/pkcs11.log)"
+		fi
+	fi
 	say "Go tests (race detector), 4 parts, $JOBS at a time"
 	# the browser tests are the longest part: start them first
 	want e2e && run e2e e2e
@@ -201,6 +260,7 @@ want docker && run docker dockertests
 if [ ${#long[@]} -gt 0 ]; then
 	say "waiting for: ${long[*]} (logs in $WORK)"
 	wait || true
+	want go && tests/keystores/start.sh stop && tests/keystores/pkcs11.sh stop && tests/keystores/tsa.sh stop && tests/keystores/ots.sh stop && tests/keystores/s3lock.sh stop && EWIKI_TPM_WORK="$WORK/tpm" tests/keystores/tpm.sh stop
 	bad=()
 	for n in "${long[@]}"; do
 		[ "$(cat "$WORK/$n.status" 2>/dev/null || echo 1)" = 0 ] || bad+=("$n")

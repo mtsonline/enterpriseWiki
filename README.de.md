@@ -72,7 +72,7 @@ EWIKI_TEST_DATABASE_URL=postgres://…/wiki_test go test ./...   # löscht die T
 |---|---|
 | Benutzer:innen | [Benutzerhandbuch](docs/de/user/guide.md) |
 | Administration | [Installation](docs/de/admin/installation.md) · [Konfiguration](docs/de/admin/configuration.md) · [Anmeldung: LDAP, OIDC, SAML, 2FA](docs/de/admin/authentication.md) · [Betrieb, Updates, Backup, CLI](docs/de/admin/operations.md) · [Sicherheit & Berechtigungen](docs/de/admin/security.md) · [Plugins verwalten](docs/de/admin/plugins.md) · [Office-Programme](docs/de/admin/office.md) |
-| Entwicklung | [Architektur](docs/de/developer/architecture.md) · [Plugins entwickeln](docs/de/developer/plugins.md) · [REST-API](docs/de/developer/api.md) |
+| Entwicklung | [Architektur](docs/de/developer/architecture.md) · [Plugins entwickeln](docs/de/developer/plugins.md) · [SDK-Plugins](docs/de/developer/sdk-plugins.md) · [REST-API](docs/de/developer/api.md) |
 | Planung | [Roadmap](docs/de/ROADMAP.md) |
 
 ## Lizenz

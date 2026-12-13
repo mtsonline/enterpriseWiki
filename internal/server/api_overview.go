@@ -228,8 +228,8 @@ type directoryRun struct {
 func userCounts(ctx context.Context, q db.Querier) (map[string]any, error) {
 	var active, disabled, invited int
 	if err := q.QueryRow(ctx, `SELECT
-		count(*) FILTER (WHERE NOT disabled AND NOT demo_visitor AND provider NOT IN ('demo', 'invite')),
-		count(*) FILTER (WHERE disabled AND NOT demo_visitor AND provider NOT IN ('demo', 'invite')),
+		count(*) FILTER (WHERE NOT disabled AND NOT demo_visitor AND provider NOT IN ('demo', 'invite') AND kind = 'person'),
+		count(*) FILTER (WHERE disabled AND NOT demo_visitor AND provider NOT IN ('demo', 'invite') AND kind = 'person'),
 		count(*) FILTER (WHERE provider = 'invite')
 		FROM users`).Scan(&active, &disabled, &invited); err != nil {
 		return nil, err
@@ -285,6 +285,12 @@ func (s *Server) routesOverview() {
 			return nil, err
 		}
 		out := map[string]any{"version": version.Version, "updates_checked_at": nil, "updates_available": 0}
+		// sign-in methods that send passwords unencrypted (LDAP without TLS)
+		plain := s.app.Auth.PlainProviders()
+		if plain == nil {
+			plain = []string{}
+		}
+		out["auth_plaintext"] = plain
 		if rep := s.plugins.LastUpdateReport(); rep != nil {
 			n := 0
 			for _, x := range rep.Items {

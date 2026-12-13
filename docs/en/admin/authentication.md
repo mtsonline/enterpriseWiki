@@ -1,6 +1,6 @@
 # Setting up sign-in: LDAP, OpenID Connect, Shibboleth/SAML, multi-factor
 
-All sign-in methods are plugins. They are configured under *Administration → LDAP / Active Directory*, *OpenID Connect* or *Shibboleth / SAML*, or directly in `config.yaml` under `plugin_settings`. A method only appears on the sign-in page once it is configured.
+All sign-in methods are plugins. They are configured under *Administration → LDAP / Active Directory*, *OpenID Connect* or *Shibboleth / SAML*, or with fixed values in `config.yaml` under `plugin_settings` ([configuration.md](configuration.md)). A method only appears on the sign-in page once it is configured.
 
 Basic rules for all methods:
 
@@ -133,7 +133,7 @@ plugin_settings:
     group_attribute: memberOf
 ```
 
-- `ldap://` with `start_tls: true` is possible as well.
+- `ldap://` with `start_tls: true` is possible as well. Without TLS (`ldap://` without `start_tls` to another computer) passwords and directory data go over the network unencrypted: the settings page and the overview of the administration (*Sign-in over the network*) warn about it, and the server log names every such connection.
 - **Warning about `insecure_skip_verify`:** with it, the wiki does not check that it really talks to your directory server. An attacker on the network can pose as the server and read the passwords of everyone who signs in. The setting exists for environments without a verifiable certificate. Use it only when there is no other way, and only on a network you trust. Almost always it is better to enter the certificate of the certificate authority, or the server's self-signed certificate, as `ca_cert`. The interface shows the warning next to the setting; every connection without verification is logged as a warning in the server log.
 - Enter an own certificate authority (for example the company CA) as `ca_cert` (PEM or path to the file). The server certificate needs the server name as subject alternative name (SAN); certificates with a CN only are refused.
 - `memberOf` names the **direct** groups only. AD finds **nested groups** (a group in a group) with its own search rule; for this leave `group_attribute` empty and set `group_base_dn: DC=corp,DC=example,DC=com` and `group_filter: (member:1.2.840.113556.1.4.1941:={dn})`.
@@ -280,11 +280,12 @@ In the directory enter `<server.base_url>/scim/v2` as **tenant URL** and the tok
 - **Name and addresses** come from the directory: sign-in does not overwrite them for provisioned accounts. Addresses from SCIM count as confirmed. If the directory no longer sends an address, it is removed. An address another account has confirmed is rejected (409).
 - **Locking** (`active: false`) ends all sessions at once. **Deleting** locks the account (default) or deletes it (`--on-delete delete`).
 - Supported: users and groups with GET (filter `attribute eq "value"` on `userName`, `externalId`, `emails.value`, `displayName`, `id`; paging), POST, PUT, PATCH (as sent by Entra ID and Okta), DELETE. Not supported: bulk, sorting, ETags. Attributes the wiki does not know (e.g. the enterprise extension) are ignored.
+- **Who sets it up:** only administrators create accesses and renew their tokens, because a token changes the addresses and the state of every account of its sign-in method, also of accounts with permissions the user managers lack. User managers see the accesses and may delete one, for example when its token has become known. If the directory changes an account that approves key actions (its user name, its addresses, locking or deleting it), the other approvers are told, as with a change by an administrator.
 - Security: only the token of the access authenticates, no session and no API key. Only its hash is stored. After 30 wrong tokens in 5 minutes the IP address is rejected temporarily. Every change is in the audit log as `scim:<name>`. With several sites with shared accounts, SCIM only exists on the main site.
 
 ## Sign-in page
 
-Under *Administration → Settings → Sign-in page* (API `GET/PUT /api/v1/admin/auth/login`, CLI `ewiki login-page`). The settings apply at once and are stored in `config.yaml` under `login`.
+Under *Administration → Settings → Sign-in page* (API `GET/PUT /api/v1/admin/auth/login`, CLI `ewiki login-page`). The settings apply at once and are stored in the database under `login` (fixed values in `config.yaml`).
 
 - **User name and password** are checked in the same form by all providers without their own sign-in page (local, LDAP). They need no button of their own.
 - **Providers with their own sign-in page** (OpenID Connect, SAML) get one button each. For each provider you can set: the order (lower number first, −1000 to 1000), the text of the button (at most 80 characters, empty: name of the provider) and whether the button is shown.
@@ -386,7 +387,7 @@ plugin_settings:
 **Procedure.** First the sign-in method checks the person (or a passkey as factor 1). If the sign-in needs further factors, no session is created yet but a waiting sign-in: valid for 10 minutes, at most 5 attempts, usable only once. Only the last factor creates the session. With single sign-on the wiki sends the browser to `/app/login?mfa=1` for this; the waiting sign-in is in a short-lived HttpOnly cookie, not in the address. If a person has set up no factor for a level, this level is left out – unless `mfa_required` requires more.
 
 - **Setting up:** *My profile → Sign-in factors* shows your own chain and the factors to set up. Setting up and removing only works in the browser (not with an API key), only up to 15 minutes after signing in, and only for factors of your own chain.
-- **Security keys:** signature, origin and relying party ID are checked. A key whose counter jumps back (a hint of a copy) is rejected and logged. WebAuthn needs a domain name (no IP address); the default is the host of `server.base_url`, otherwise `plugin_settings."mfa.webauthn".rp_id` and `origins`.
+- **Security keys:** signature, origin and relying party ID are checked. A key whose counter jumps back (a hint of a copy) is rejected and logged. WebAuthn needs a domain name (no IP address); the default is the host of `server.base_url`, otherwise `plugin_settings."mfa.webauthn".rp_id` and `origins`. Without a domain name the sign-in page does not offer passkeys.
 - **Resetting:** with a lost device an administrator removes app, e-mail codes and security keys under *Users → Edit → Reset all factors*. With the CLI: `ewiki user mfa-reset NAME`.
 - **API:** `POST /api/v1/auth/login` answers with `401 mfa_required` when further factors are needed; `detail` contains the token of the waiting sign-in. Then `POST /api/v1/auth/mfa/info` (current level: `verify` or `enroll`, factor number, alternatives), `…/mfa/challenge` (send the e-mail code, WebAuthn options), `…/mfa/verify` or `…/mfa/enroll/begin` and `…/enroll/finish`. Every answer is either the next level (`done: false`) or the session (`done: true`). `GET`/`PUT /api/v1/admin/mfa` manage the chain, `GET /api/v1/me/mfa` and `POST /api/v1/me/mfa/{factor}/begin|finish` your own factors.
 

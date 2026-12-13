@@ -17,6 +17,8 @@ export const ctx = {
   elementId: 0,
   path: [] as number[],
   perms: [] as string[],
+  /** the parts of managing the category the user may do (all with manage) */
+  parts: [] as string[],
   /** website template of the category ('' = the site template) */
   template: '',
 };
@@ -29,7 +31,14 @@ export function setContext(categoryId: number, path: number[], perms: string[] |
   setPlacementContext(categoryId, elementId, categoryId > 0 || path.length > 0);
   ctx.path = path;
   ctx.perms = perms ?? [];
+  ctx.parts = [];
   ctx.template = template;
+}
+
+/** setParts sets the parts of managing the category shown (Category.parts;
+ * after setContext, which clears them). */
+export function setParts(parts: string[] | undefined): void {
+  ctx.parts = parts ?? [];
 }
 
 /** The space of the page shown (null: none or not visible). */
@@ -50,6 +59,27 @@ export function canEditHere(): boolean {
 
 export function can(perm: string): boolean {
   return ctx.perms.includes(perm);
+}
+
+/** canPart: the user may do one part of managing the category shown
+ * (manage includes every part). The server checks it again. */
+export function canPart(part: string): boolean {
+  return ctx.perms.includes('manage') || ctx.parts.includes(part);
+}
+
+/** lockControls disables every control in the elements (settings the user
+ * may see but not change; the server refuses them anyway). */
+export function lockControls(...els: (Element | null | undefined)[]): void {
+  for (const el of els) {
+    el?.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement>('input, select, textarea, button')
+      .forEach((x) => { x.disabled = true; });
+    if (el && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(el.tagName)) (el as HTMLInputElement).disabled = true;
+  }
+}
+
+/** canAnyPart: the user may do at least one part of managing it. */
+export function canAnyPart(): boolean {
+  return ctx.perms.includes('manage') || ctx.parts.length > 0;
 }
 
 // ---------------------------------------------------------------- search
@@ -176,6 +206,11 @@ export function userMenu(): HTMLElement {
         navigate(`/c/${c.id}`);
       } catch (e) { toast(errorText(e), 'error'); }
     }, { variant: 'link' })));
+  }
+  // a new top-level category: also with core.categories.create_top alone
+  // (the dialog lives in views/content.ts, which listens for the event)
+  if (hasPerm('core.categories.create_top') || hasPerm('core.categories.admin')) {
+    items.splice(items.length - 1, 0, h('li', null, button(t('category.new_root'), () => { document.dispatchEvent(new CustomEvent('ewiki:new-top-category')); }, { variant: 'link' })));
   }
   if (canOpenAdmin()) items.push(h('li', null, h('a', { href: '/app/admin' }, t('nav.admin'))));
   items.push(h('li', null, button(t('auth.logout'), () => void logout(), { variant: 'link' })));
@@ -331,10 +366,12 @@ export function breadcrumbs(items: { title: string; href?: string }[]): HTMLElem
 export interface TreeNode { id: number; parent_id: number | null; depth: number; titles: Record<string, string>; permissions: string[] }
 
 /** A select listing categories where the user has perm (with "top level" for admins). */
-export async function categoryPicker(perm: string, selected: number, opts: { allowRoot?: boolean; exclude?: number } = {}): Promise<HTMLSelectElement> {
+export async function categoryPicker(perm: string, selected: number, opts: { allowRoot?: 'create' | 'arrange'; exclude?: number } = {}): Promise<HTMLSelectElement> {
   const nodes = await api.get<TreeNode[]>('categories/tree');
   const sel = h('select', { class: 'ew-input' });
-  if (opts.allowRoot && hasPerm('core.categories.admin')) sel.append(h('option', { value: '0', selected: selected === 0 }, t('category.top_level')));
+  // the top level: creating there needs core.categories.create_top, moving
+  // or copying there core.categories.arrange_top (both in the category administrator)
+  if (opts.allowRoot && hasPerm(opts.allowRoot === 'create' ? 'core.categories.create_top' : 'core.categories.arrange_top')) sel.append(h('option', { value: '0', selected: selected === 0 }, t('category.top_level')));
   let skipDepth = 0;
   for (const n of nodes) {
     if (skipDepth && n.depth > skipDepth) continue;

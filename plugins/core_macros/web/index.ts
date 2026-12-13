@@ -1,7 +1,7 @@
 // Styles of the standard macros (rendered on the server) and the lightbox
 // of the image gallery.
 import './style.css';
-import { api, button, errorText, h, openDialog, qs, registerWidget, rerender, state, t, textInput, toast, uid, uploadDialog } from '@ewiki/coreplugin';
+import { api, ApiError, button, errorText, field, h, openDialog, pickMedium, qs, registerMacroParamControl, registerWidget, rerender, state, t, textInput, toast, uid, uploadDialog } from '@ewiki/coreplugin';
 
 function lightbox(links: HTMLAnchorElement[], start: number): void {
   let i = start;
@@ -26,6 +26,108 @@ function lightbox(links: HTMLAnchorElement[], start: number): void {
     if (ev.key === 'ArrowRight') { next.click(); ev.preventDefault(); }
   });
   show();
+}
+
+/** The flip book of a PDF (macro "pdf"): one page at a time as an image
+ * (with the watermark of the file), buttons, a page number and the arrow
+ * keys to turn the pages, and the text version of the page on request.
+ * Without script the figure keeps the title and, if allowed, the file. */
+async function pdfBook(root: HTMLElement): Promise<void> {
+  const id = Number(root.dataset.medium);
+  if (!id) return;
+  let info: { pages: number; view_only: boolean };
+  try {
+    info = await api.get<{ pages: number; view_only: boolean }>(`media/${id}/view${qs({ pages: 1 })}`);
+  } catch { return; }
+  const pages = info.pages;
+  if (!pages) return;
+  const title = root.dataset.title ?? '';
+  let page = Math.min(Math.max(Number(root.dataset.page) || 1, 1), pages);
+  // the width of the picture: a few sizes only, so that they are cached
+  const width = () => { const w = root.clientWidth * (window.devicePixelRatio || 1); return w <= 600 ? 600 : w <= 1000 ? 1000 : 1400; };
+  // A4 until the page is loaded: the room is reserved
+  const img = h('img', { class: 'ew-pdfbook-page', alt: '', width: 1400, height: 1980, decoding: 'async' }) as HTMLImageElement;
+  if (info.view_only) {
+    img.classList.add('ew-protected');
+    img.draggable = false;
+    img.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  }
+  const status = h('p', { class: 'sr-only', 'aria-live': 'polite' });
+  const numId = uid('pdfp');
+  const num = textInput({ type: 'number', id: numId, value: String(page) });
+  num.min = '1';
+  num.max = String(pages);
+  const prev = button(t('pdfbook.prev'), () => go(page - 1), { variant: 'subtle' });
+  const next = button(t('pdfbook.next'), () => go(page + 1), { variant: 'subtle' });
+  const textId = uid('pdft');
+  const textBox = h('div', { class: 'ew-pdfbook-text', id: textId, hidden: true, role: 'region', 'aria-label': t('pdfbook.text_label') });
+  const toggle = button(t('pdfbook.text_show'), () => {
+    const open = textBox.hidden;
+    textBox.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = open ? t('pdfbook.text_hide') : t('pdfbook.text_show');
+    if (open) void loadText();
+  }, { variant: 'secondary' });
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.setAttribute('aria-controls', textId);
+  let seq = 0;
+  async function loadText(): Promise<void> {
+    if (textBox.hidden) return;
+    const my = ++seq;
+    textBox.replaceChildren(h('p', { class: 'ew-muted' }, t('pdfbook.text_loading')));
+    let out: Node[];
+    try {
+      const r = await api.get<{ text: string }>(`media/${id}/text${qs({ page })}`);
+      const paras = r.text.split(/\n\n+/).filter((x) => x.trim());
+      out = paras.length ? paras.map((x) => h('p', null, x)) : [h('p', { class: 'ew-muted' }, t('pdfbook.text_empty'))];
+    } catch (e) {
+      out = [h('p', { class: 'ew-muted' }, e instanceof ApiError && e.status === 403 ? t('pdfbook.text_protected') : errorText(e))];
+    }
+    if (my === seq) textBox.replaceChildren(...out);
+  }
+  function go(n: number): void {
+    if (!Number.isFinite(n)) return;
+    page = Math.min(Math.max(Math.round(n), 1), pages);
+    img.src = `/api/v1/media/${id}/view${qs({ pages: 1, page, w: width() })}`;
+    img.alt = t('pdfbook.page_of', { title, page: String(page), pages: String(pages) });
+    status.textContent = t('pdfbook.page_status', { page: String(page), pages: String(pages) });
+    num.value = String(page);
+    prev.disabled = page <= 1;
+    next.disabled = page >= pages;
+    void loadText();
+  }
+  num.addEventListener('change', () => go(Number(num.value)));
+  // the keys turn the pages while the focus is in the book (not in the page number)
+  root.addEventListener('keydown', (ev) => {
+    if (ev.target === num || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const to = ({ ArrowLeft: page - 1, PageUp: page - 1, ArrowRight: page + 1, PageDown: page + 1, Home: 1, End: pages } as Record<string, number>)[ev.key];
+    if (to === undefined || (ev.key === 'Home' || ev.key === 'End') && ev.target !== root) return;
+    ev.preventDefault();
+    go(to);
+  });
+  root.tabIndex = 0;
+  root.setAttribute('role', 'group');
+  root.setAttribute('aria-roledescription', t('pdfbook.role'));
+  root.setAttribute('aria-label', title);
+  const caption = root.querySelector('figcaption');
+  root.replaceChildren(
+    h('div', { class: 'ew-pdfbook-bar' }, prev, field(t('pdfbook.page'), num, { inline: true }), h('span', { class: 'ew-pdfbook-of' }, t('pdfbook.of', { pages: String(pages) })), next, toggle),
+    status, textBox, img, caption ?? '');
+  go(page);
+}
+
+/** The choice of a PDF of the media library for the macro "pdf". */
+function pdfControl(value: string, ctx: { label: string; required: boolean; categoryId: number }): { el: HTMLElement; get: () => string } {
+  let id = Number(value) || 0;
+  const shown = h('span', { class: 'ew-help' }, id ? t('pdfbook.chosen', { id: String(id) }) : t('pdfbook.none'));
+  if (id) void api.get<{ title: string; name: string }>(`media/${id}`).then((m) => { shown.textContent = m.title || m.name; }).catch(() => undefined);
+  const choose = button(t('pdfbook.choose'), async () => {
+    const m = await pickMedium({ type: 'pdf', categoryId: ctx.categoryId || undefined });
+    if (!m) return;
+    id = m.id;
+    shown.textContent = m.title || m.name;
+  }, { variant: 'secondary' });
+  return { el: h('div', { class: 'ew-field' }, h('p', { class: 'ew-label' }, ctx.label), shown, ' ', choose), get: () => (id ? String(id) : '') };
 }
 
 /** Filter of the page tree: shows the entries whose text contains the
@@ -156,6 +258,8 @@ function taskTicks(box: HTMLElement): void {
 
 export function register(): void {
   registerWidget('core.macros.pagetree', pageTreeFilter);
+  registerWidget('core.macros.pdfbook', (root) => void pdfBook(root));
+  registerMacroParamControl('medium.pdf', pdfControl);
   registerWidget('core.macros.searchlive', searchLive);
   registerWidget('core.macros.newsfilter', newsFilter);
   registerWidget('core.macros.tasks', taskTicks);

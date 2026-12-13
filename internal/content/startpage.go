@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/db"
@@ -49,7 +48,7 @@ func (s *Service) StartPage(ctx context.Context, categoryID int64) (*StartPage, 
 	if err != nil {
 		return nil, err
 	}
-	out := &StartPage{Template: tpl, Elements: []int64{}, Manage: s.require(ctx, categoryID, acl.Manage) == nil}
+	out := &StartPage{Template: tpl, Elements: []int64{}, Manage: s.requirePart(ctx, categoryID, "core.categories.look") == nil}
 	for _, id := range ids {
 		if vis[id] {
 			out.Elements = append(out.Elements, id)

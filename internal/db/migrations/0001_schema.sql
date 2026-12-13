@@ -75,9 +75,13 @@ CREATE TABLE sso_replay (
 );
 
 -- Pending single sign-on logins (OIDC, SAML): state, nonce, PKCE verifier.
+-- browser_hash binds the login to the browser that started it (the hash
+-- of a token in a cookie of that browser): a callback URL taken from one
+-- browser does not sign in another one (login CSRF).
 CREATE TABLE sso_states (
     state      text PRIMARY KEY,
     provider   text NOT NULL,
+    browser_hash bytea NOT NULL,
     nonce      text NOT NULL,
     verifier   text NOT NULL,
     next       text NOT NULL DEFAULT '/',
@@ -235,6 +239,20 @@ CREATE TABLE url_aliases (
 );
 CREATE INDEX url_aliases_target ON url_aliases(target_type, target_id);
 
+-- Keys of creations that may be repeated (an SDK plugin's idempotency_key):
+-- a repetition with the same key within 24 hours returns the element
+-- created first instead of a second one. Old keys are deleted on the next
+-- creation of their scope; a key goes with its element.
+CREATE TABLE element_create_keys (
+    scope       text NOT NULL,          -- whose keys: "plugin:<id>"
+    key         text NOT NULL,
+    element_id  bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (scope, key)
+);
+CREATE INDEX element_create_keys_age ON element_create_keys (scope, created_at);
+CREATE INDEX element_create_keys_element ON element_create_keys (element_id);
+
 -- Every save creates a new immutable revision per language.
 CREATE TABLE element_revisions (
     id          bigserial PRIMARY KEY,
@@ -247,11 +265,15 @@ CREATE TABLE element_revisions (
     comment     text NOT NULL DEFAULT '',
     restored_from int,
     created_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+    -- whose rights the definition in the body runs with (workflow steps,
+    -- form targets): who last changed it, not who last saved (content.Definer)
+    definer_id  bigint REFERENCES users(id) ON DELETE SET NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     UNIQUE (element_id, lang, rev)
 );
 CREATE INDEX element_revisions_time ON element_revisions(element_id, created_at);
 CREATE INDEX element_revisions_author ON element_revisions(created_by, created_at DESC); -- pages edited by a person (dashboard)
+CREATE INDEX element_revisions_definer ON element_revisions(definer_id) WHERE definer_id IS NOT NULL; -- deleting a person (ON DELETE SET NULL)
 
 -- Secrets of element bodies (signing keys of webhooks of workflows and
 -- forms), kept outside of the body; sealed as secrets.mode says. A secret
@@ -289,15 +311,94 @@ CREATE TABLE keys (
     name        text NOT NULL CHECK (name ~ '^[a-z0-9._-]+/[a-z0-9._-]+$'),
     version     int NOT NULL CHECK (version > 0),
     algorithm   text NOT NULL,
-    store       text NOT NULL DEFAULT 'db-sealed',
+    store       text NOT NULL DEFAULT 'db-sealed' CHECK (store ~ '^[a-z0-9-]+$'), -- the driver that keeps the secret part (internal/keys/driver.go)
     public      bytea NOT NULL,
     private     bytea NOT NULL,
+    handle      text,           -- where an external store keeps the key (driver.go); never secret
     certificate text,
     purpose     text NOT NULL DEFAULT '',
     created_at  timestamptz NOT NULL DEFAULT now(),
     not_after   timestamptz,
     retired_at  timestamptz,
     UNIQUE (name, version)
+);
+
+-- The key log (internal/keys/log.go, K3a): every event about keys, each
+-- entry with the hash of the one before; it only grows (rows cannot be
+-- changed or deleted; resetting the whole site starts it anew).
+CREATE TABLE key_log (
+    seq    bigint PRIMARY KEY CHECK (seq > 0),
+    at     timestamptz NOT NULL,
+    event  text NOT NULL,
+    key    text NOT NULL,
+    actor  text NOT NULL,
+    data   json NOT NULL,   -- json (not jsonb): kept as written, it is hashed
+    prev   bytea,
+    hash   bytea NOT NULL UNIQUE
+);
+-- checkpoints: the hash of an entry sealed with the seal key (hybrid)
+CREATE TABLE key_log_checkpoints (
+    seq         bigint PRIMARY KEY REFERENCES key_log(seq),
+    hash        bytea NOT NULL,
+    key_id      bigint NOT NULL REFERENCES keys(id),
+    sig_ed25519 bytea NOT NULL,
+    sig_mldsa   bytea NOT NULL,
+    at          timestamptz NOT NULL DEFAULT now()
+);
+-- anchors outside the wiki (concept 4.7, decision K5): a time stamp after
+-- RFC 3161 of a checkpoint (internal/keys/tsa.go), a proof in the Bitcoin
+-- block chain (anchor_ots.go), a copy in storage with object lock
+-- (anchor_s3.go); only ever added
+CREATE TABLE key_log_anchors (
+    seq        bigint NOT NULL REFERENCES key_log_checkpoints(seq),
+    kind       text NOT NULL CHECK (kind IN ('rfc3161', 'ots', 's3lock')),
+    token      bytea NOT NULL CHECK (length(token) BETWEEN 1 AND 65536),
+    gen_time   timestamptz NOT NULL,
+    authority  text NOT NULL,
+    url        text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (seq, kind)
+);
+-- the last attempt to anchor (one row per kind), shown with the key log
+CREATE TABLE key_log_anchor_state (
+    kind       text PRIMARY KEY CHECK (kind IN ('rfc3161', 'ots', 's3lock')),
+    last_try   timestamptz NOT NULL,
+    last_error text NOT NULL DEFAULT ''
+);
+-- OpenTimestamps proofs still waiting for the Bitcoin block chain, one per
+-- checkpoint and calendar (internal/keys/anchor_ots.go). A finished and
+-- checked proof moves to key_log_anchors (kind 'ots'); then the rows of
+-- the checkpoint are removed.
+CREATE TABLE key_log_ots_pending (
+    seq          bigint NOT NULL REFERENCES key_log_checkpoints(seq),
+    calendar     text NOT NULL,
+    proof        bytea NOT NULL CHECK (length(proof) BETWEEN 1 AND 32768),
+    submitted_at timestamptz NOT NULL DEFAULT now(),
+    last_try     timestamptz,
+    last_error   text NOT NULL DEFAULT '',
+    PRIMARY KEY (seq, calendar)
+);
+CREATE FUNCTION key_log_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'the key log only grows: % is not allowed', TG_OP;
+END $$;
+CREATE TRIGGER key_log_append_only BEFORE UPDATE OR DELETE ON key_log
+    FOR EACH ROW EXECUTE FUNCTION key_log_append_only();
+CREATE TRIGGER key_log_checkpoints_append_only BEFORE UPDATE OR DELETE ON key_log_checkpoints
+    FOR EACH ROW EXECUTE FUNCTION key_log_append_only();
+CREATE TRIGGER key_log_anchors_append_only BEFORE UPDATE OR DELETE ON key_log_anchors
+    FOR EACH ROW EXECUTE FUNCTION key_log_append_only();
+
+-- Warnings before an entry of the key inventory ends (internal/app,
+-- K2b): one row per entry, end date and threshold (days, 0: ended), claimed
+-- in the transaction that sends the notifications. A new end date (a
+-- renewed certificate) warns again.
+CREATE TABLE key_warnings (
+    item      text NOT NULL,
+    expires   timestamptz NOT NULL,
+    threshold int NOT NULL CHECK (threshold >= 0),
+    sent_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (item, expires, threshold)
 );
 
 -- Signatures (internal/signature): started signatures and the evidence,
@@ -335,6 +436,103 @@ CREATE TABLE signatures (
 );
 CREATE INDEX signatures_ref ON signatures(ref);
 
+-- Approvals of critical key actions (internal/keys/approvals.go, K3b).
+-- A policy per action says how many other people approve, how long the
+-- request waits for a veto, how long it is valid and how every vote is
+-- signed; without a row the action needs only the signed confirmation of
+-- the person who asks.
+CREATE TABLE key_policies (
+    action      text PRIMARY KEY,
+    approvals   int NOT NULL DEFAULT 0 CHECK (approvals >= 0),   -- bounds: limits core.keys.*
+    wait_hours  int NOT NULL DEFAULT 0 CHECK (wait_hours >= 0),
+    valid_hours int NOT NULL DEFAULT 72 CHECK (valid_hours >= 1),
+    require     text NOT NULL DEFAULT 'advanced',
+    -- who may approve: {"users": [ids], "groups": [{"id", "min"}], "roles":
+    -- [ids]}; empty: everybody with core.keys.approve
+    approvers   jsonb NOT NULL DEFAULT '{}',
+    -- k_of_n: any approvals of the approvers; chain: the steps of chain
+    -- (each like approvers) one after the other
+    mode        text NOT NULL DEFAULT 'k_of_n' CHECK (mode IN ('k_of_n', 'chain')),
+    chain       jsonb NOT NULL DEFAULT '[]',
+    changed_at  timestamptz NOT NULL DEFAULT now(),
+    changed_by  bigint
+);
+-- A request: the action with its parameters and the policy that applies,
+-- both fixed when it is made (every vote signs exactly this).
+CREATE TABLE key_requests (
+    id           bigserial PRIMARY KEY,
+    action       text NOT NULL,
+    params       jsonb NOT NULL DEFAULT '{}',
+    policy       jsonb NOT NULL,
+    requested_by bigint NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    expires_at   timestamptz NOT NULL,
+    state        text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'waiting', 'done', 'vetoed', 'expired', 'cancelled', 'failed')),
+    ready_at     timestamptz,     -- waiting: runs from then on unless vetoed
+    finished_at  timestamptz,
+    error        text NOT NULL DEFAULT ''
+);
+CREATE INDEX key_requests_due ON key_requests(state, ready_at) WHERE state IN ('open', 'waiting');
+-- Votes: the confirmation of the person who asks, approvals and vetoes of
+-- others; each one signed (signatures.id), one per person and request.
+CREATE TABLE key_votes (
+    request_id   bigint NOT NULL REFERENCES key_requests(id) ON DELETE CASCADE,
+    user_id      bigint NOT NULL,
+    vote         text NOT NULL CHECK (vote IN ('confirm', 'approve', 'veto')),
+    signature_id bigint NOT NULL REFERENCES signatures(id),
+    groups       bigint[] NOT NULL DEFAULT '{}',  -- groups of the voter at the vote (minimums per group)
+    at           timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (request_id, user_id)
+);
+-- The emergency code (internal/keys/emergency.go, K3c): only the SHA-256
+-- of the code, which the browser made and split into printed shares; one
+-- is in force, each is used once.
+-- Backups of the key file of the vault (key management K4b): when, by
+-- whom, in which form and of which keys (fingerprint). Never the backup.
+-- One per approved request (core.keys.backup).
+CREATE TABLE key_backups (
+    id          bigserial PRIMARY KEY,
+    request_id  bigint NOT NULL UNIQUE REFERENCES key_requests(id),
+    form        text NOT NULL CHECK (form IN ('password', 'shares')),
+    shares      int,
+    threshold   int,
+    fingerprint text NOT NULL CHECK (length(fingerprint) = 32),
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    created_by  bigint NOT NULL,
+    tested_at   timestamptz,
+    CHECK ((form = 'password' AND shares IS NULL AND threshold IS NULL)
+        OR (form = 'shares' AND threshold >= 2 AND threshold <= shares))
+);
+CREATE TABLE key_emergency (
+    id         bigserial PRIMARY KEY,
+    hash       bytea NOT NULL CHECK (length(hash) = 32),
+    shares     int NOT NULL CHECK (shares >= 2),
+    threshold  int NOT NULL CHECK (threshold >= 2 AND threshold <= shares),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    created_by bigint NOT NULL,
+    request_id bigint REFERENCES key_requests(id),
+    state      text NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'used', 'replaced')),
+    ended_at   timestamptz,
+    used_by    bigint,
+    used_for   bigint REFERENCES key_requests(id)
+);
+CREATE UNIQUE INDEX key_emergency_active ON key_emergency((true)) WHERE state = 'active';
+-- Trust lists (internal/keys/trust.go, K2d): per purpose the certificate
+-- authorities trusted in addition to those of the system; added and
+-- removed only through approved requests.
+CREATE TABLE key_trust_anchors (
+    id          bigserial PRIMARY KEY,
+    purpose     text NOT NULL,
+    fingerprint text NOT NULL,            -- hex SHA-256 of the certificate
+    subject     text NOT NULL,
+    not_after   timestamptz NOT NULL,
+    pem         text NOT NULL,
+    added_at    timestamptz NOT NULL DEFAULT now(),
+    added_by    bigint,
+    request_id  bigint REFERENCES key_requests(id),
+    UNIQUE (purpose, fingerprint)
+);
+
 -- How far this site has turned the account changes (identity_changes) into events.
 CREATE TABLE identity_cursor (
     id  int PRIMARY KEY DEFAULT 1 CHECK (id = 1),
@@ -371,6 +569,27 @@ BEGIN
 END $$;
 CREATE TRIGGER elements_search_changed AFTER UPDATE OR DELETE ON elements
     FOR EACH ROW EXECUTE FUNCTION search_changes_elements();
+
+-- lifecycle of an element (decision of the project owner, 11.12.2026: the
+-- expiry date is the first part of the lifecycle rules of milestone 16):
+-- at due_at the action runs with the rights of the person who set it, and
+-- notify_days before that the people responsible are told. Rules of
+-- categories (not updated for X months …) come later as more kinds;
+-- settings of later kinds go to extra.
+CREATE TABLE element_lifecycle (
+    element_id      bigint PRIMARY KEY REFERENCES elements(id) ON DELETE CASCADE,
+    kind            text NOT NULL DEFAULT 'expiry' CHECK (kind IN ('expiry')),
+    due_at          timestamptz NOT NULL,
+    action          text NOT NULL CHECK (action IN ('hide', 'move', 'tag', 'trash')),
+    target_category bigint REFERENCES categories(id) ON DELETE SET NULL, -- action move
+    tag             text NOT NULL DEFAULT '',                            -- action tag
+    notify_days     int NOT NULL DEFAULT 7 CHECK (notify_days BETWEEN 0 AND 365),
+    notified_at     timestamptz,
+    set_by          bigint REFERENCES users(id) ON DELETE SET NULL,     -- runs with these rights
+    set_at          timestamptz NOT NULL DEFAULT now(),
+    extra           jsonb NOT NULL DEFAULT '{}'
+);
+CREATE INDEX element_lifecycle_due ON element_lifecycle(due_at);
 
 -- drafts: changes of an element (one per language, shared by all who may
 -- edit it) or a new element (element_id NULL) that is not published yet
@@ -429,6 +648,8 @@ CREATE TABLE files (
     created_by bigint REFERENCES users(id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+-- the upload quota sums the files an account uploaded first
+CREATE INDEX files_created_by ON files (created_by) WHERE created_by IS NOT NULL;
 
 -- ---------------------------------------------------------------- media library
 -- A medium is a file in a category with versions (image editor, new uploads),
@@ -475,7 +696,7 @@ CREATE TABLE media_acl (
     media_id     bigint NOT NULL REFERENCES media(id) ON DELETE CASCADE,
     subject_type text NOT NULL CHECK (subject_type IN ('user','group','role','guest','authenticated')),
     subject_id   bigint,
-    perms        int NOT NULL CHECK (perms > 0 AND perms < 16),
+    perms        int NOT NULL CHECK (perms > 0 AND perms < 32),
     CHECK ((subject_type IN ('guest','authenticated')) = (subject_id IS NULL))
 );
 CREATE INDEX media_acl_media ON media_acl(media_id);
@@ -632,6 +853,36 @@ END $$;
 CREATE TRIGGER acl_rules_search_changed AFTER INSERT OR UPDATE OR DELETE ON acl_rules
     FOR EACH ROW EXECUTE FUNCTION search_changes_acl();
 
+-- groups of a category (account tables, see identity/0001_identity.sql) go
+-- with their category when it is deleted for good, together with every rule
+-- that names them; their category is a category of this schema
+-- (category_site = current_schema())
+CREATE FUNCTION category_groups_drop() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM acl_rules WHERE subject_type = 'group' AND subject_id IN
+        (SELECT id FROM groups WHERE category_site = current_schema() AND category_id = OLD.id);
+    DELETE FROM element_rules WHERE subject_type = 'group' AND subject_id IN
+        (SELECT id FROM groups WHERE category_site = current_schema() AND category_id = OLD.id);
+    DELETE FROM instance_rules WHERE subject_type = 'group' AND subject_id IN
+        (SELECT id FROM groups WHERE category_site = current_schema() AND category_id = OLD.id);
+    DELETE FROM groups WHERE category_site = current_schema() AND category_id = OLD.id;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER categories_drop_groups AFTER DELETE ON categories
+    FOR EACH ROW EXECUTE FUNCTION category_groups_drop();
+
+-- a group of a category never has roles: roles give permissions for the
+-- whole site, which those who manage a category must not hand out
+CREATE FUNCTION group_roles_site_groups_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM groups WHERE id = NEW.group_id AND category_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'a group of a category has no roles' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER group_roles_site_groups_only BEFORE INSERT OR UPDATE ON group_roles
+    FOR EACH ROW EXECUTE FUNCTION group_roles_site_groups_only();
+
 CREATE TABLE api_keys (
     id           bigserial PRIMARY KEY,
     user_id      bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -707,6 +958,7 @@ CREATE TABLE mail_outbox (
     body_text       text NOT NULL,
     body_html       text NOT NULL DEFAULT '',      -- optional HTML part
     body_calendar   text NOT NULL DEFAULT '',      -- calendar invitation (iTIP) as text/calendar part
+    attachments     jsonb NOT NULL DEFAULT '[]',   -- files sent with it: [{name, content_type, data (base64)}]
     source          text NOT NULL DEFAULT '',      -- e.g. workflow.process, core.comments, test
     ref             text NOT NULL DEFAULT '',      -- e.g. case:42
     attempts        int NOT NULL DEFAULT 0,
@@ -717,13 +969,32 @@ CREATE TABLE mail_outbox (
     owner_id        bigint REFERENCES users(id) ON DELETE SET NULL, -- who caused it (gets failure reports)
     report          boolean NOT NULL DEFAULT true,  -- send failure reports
     lease_until     timestamptz,                    -- claimed by a worker until
-    priority        int NOT NULL DEFAULT 0
+    priority        int NOT NULL DEFAULT 0,
+    list_unsubscribe text NOT NULL DEFAULT ''       -- https address to leave the list (List-Unsubscribe, RFC 8058); one recipient only
+        CHECK (list_unsubscribe = '' OR (list_unsubscribe LIKE 'https://%' AND cardinality(to_addrs) = 1 AND cardinality(cc_addrs) = 0))
 );
 CREATE INDEX mail_outbox_due ON mail_outbox(next_attempt_at) WHERE status = 'queued';
 CREATE INDEX mail_outbox_created ON mail_outbox(created_at DESC);
 
 -- One row per recipient: delivered, still pending (temporary errors are
 -- retried without limit) or failed permanently (5xx or bounce).
+-- Key of the marks of bounces (VERP address and X-Ewiki-Message carry an
+-- HMAC; mail/bouncekey.go). One row, sealed, shared by all nodes.
+CREATE TABLE mail_secret (
+    id      int PRIMARY KEY CHECK (id = 1),
+    secret  bytea NOT NULL
+);
+
+-- Subscriptions of list mail of SDK plugins that left (one click,
+-- mail/unsubscribe.go): the outbox never sends list mail of the plugin to
+-- them again. Only the plugin's number of the subscription, no address.
+CREATE TABLE mail_unsubscribes (
+    plugin_id    text NOT NULL,
+    subscription bigint NOT NULL CHECK (subscription > 0),
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, subscription)
+);
+
 CREATE TABLE mail_recipients (
     id              bigserial PRIMARY KEY,
     message_id      bigint NOT NULL REFERENCES mail_outbox(id) ON DELETE CASCADE,
@@ -962,6 +1233,19 @@ CREATE TABLE feed_cache (
     PRIMARY KEY (kind, url)                        -- one address may serve as feed and as calendar
 );
 
+-- Images of feeds, loaded by the wiki when it fetches the feed and kept in
+-- the file storage (hash): pages show them from the wiki
+-- (/api/v1/files/HASH), a reader's browser never asks the feed's server
+-- (feedfetch/images.go). Forgotten after a week unused; the file storage
+-- then deletes the file.
+CREATE TABLE feed_images (
+    url     text PRIMARY KEY,
+    hash    text NOT NULL,
+    used_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX feed_images_hash ON feed_images(hash);
+CREATE INDEX feed_images_used ON feed_images(used_at);
+
 -- Data of blocks and plugins for reports (content/data.go): one entry per
 -- use of a block with data (source "macro") or written by a plugin (source:
 -- its id), per element and language; indexed columns for filtering, the
@@ -1006,9 +1290,37 @@ CREATE TABLE data_kinds (
 -- config consent.privacy). Cookie choices stay in the browser.
 CREATE TABLE consents (
     user_id     bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    kind        text NOT NULL CHECK (kind IN ('privacy')),
+    -- privacy: the privacy policy (only ever accepted); purpose:<id>: a
+    -- voluntary consent to a purpose of a plugin (internal/consent),
+    -- granted or declined, changed by the person at any time
+    kind        text NOT NULL CHECK (kind = 'privacy' OR kind ~ '^purpose:[a-z][a-z0-9-]*(\.[a-z][a-z0-9_-]*)+$'),
     version     integer NOT NULL CHECK (version >= 1),
+    granted     boolean NOT NULL DEFAULT true CHECK (granted OR kind <> 'privacy'),
     accepted_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, kind, version)
 );
 CREATE INDEX consents_version ON consents (kind, version, accepted_at);
+
+-- ---------------------------------------------------------------- plugin accounts
+-- the account of an SDK plugin gets no session, role, key or rule here
+-- (refuse_plugin_account, created with the accounts)
+CREATE TRIGGER sessions_no_plugin BEFORE INSERT OR UPDATE ON sessions
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER mfa_enroll_no_plugin BEFORE INSERT OR UPDATE ON mfa_enroll
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER auth_challenges_no_plugin BEFORE INSERT OR UPDATE ON auth_challenges
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER mfa_pending_no_plugin BEFORE INSERT OR UPDATE ON mfa_pending
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER user_roles_no_plugin BEFORE INSERT OR UPDATE ON user_roles
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER api_keys_no_plugin BEFORE INSERT OR UPDATE ON api_keys
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('user_id');
+CREATE TRIGGER acl_rules_no_plugin BEFORE INSERT OR UPDATE ON acl_rules
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');
+CREATE TRIGGER element_rules_no_plugin BEFORE INSERT OR UPDATE ON element_rules
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');
+CREATE TRIGGER instance_rules_no_plugin BEFORE INSERT OR UPDATE ON instance_rules
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');
+CREATE TRIGGER media_acl_no_plugin BEFORE INSERT OR UPDATE ON media_acl
+    FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');

@@ -1,0 +1,14 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "metadata": {"component": {"type": "application", "name": "example.package", "version": "1.0.0", "licenses": [{"license": {"id": "Apache-2.0"}}]}},
+  "components": [
+    {"type": "library", "name": "github.com/mtsonline/enterprisewiki/sdk", "purl": "pkg:golang/github.com/mtsonline/enterprisewiki/sdk", "licenses": [{"license": {"id": "Apache-2.0"}}]},
+    {"type": "library", "name": "golang.org/x/net", "purl": "pkg:golang/golang.org/x/net", "licenses": [{"license": {"id": "BSD-3-Clause"}}]},
+    {"type": "library", "name": "golang.org/x/sys", "purl": "pkg:golang/golang.org/x/sys", "licenses": [{"license": {"id": "BSD-3-Clause"}}]},
+    {"type": "library", "name": "golang.org/x/text", "purl": "pkg:golang/golang.org/x/text", "licenses": [{"license": {"id": "BSD-3-Clause"}}]},
+    {"type": "library", "name": "google.golang.org/genproto/googleapis/rpc", "purl": "pkg:golang/google.golang.org/genproto/googleapis/rpc", "licenses": [{"license": {"id": "Apache-2.0"}}]},
+    {"type": "library", "name": "google.golang.org/grpc", "purl": "pkg:golang/google.golang.org/grpc", "licenses": [{"license": {"id": "Apache-2.0"}}]},
+    {"type": "library", "name": "google.golang.org/protobuf", "purl": "pkg:golang/google.golang.org/protobuf", "licenses": [{"license": {"id": "BSD-3-Clause"}}]}
+  ]
+}

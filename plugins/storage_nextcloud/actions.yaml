@@ -1,0 +1,139 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: storage.nextcloud.me
+    category: CATEGORY_ACTION
+    method: GET
+    path: me
+    success_status: 200
+    summary:
+      text:
+        en: Show whether your Nextcloud is connected
+        de: Anzeigen, ob Ihre Nextcloud verbunden ist
+    signed_in: true
+    cli: {command: [nextcloud-files, me]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        expect_json: '{"configured": false, "connected": false}'
+  - id: storage.nextcloud.me.connect
+    category: CATEGORY_ACTION
+    method: POST
+    path: me/connect
+    success_status: 201
+    summary:
+      text:
+        en: Start connecting your Nextcloud (returns the address to sign in)
+        de: Die Verbindung zu Ihrer Nextcloud beginnen (liefert die Adresse zur Anmeldung)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [nextcloud-files, connect]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: not_set_up
+        as: self
+        status: 409
+  - id: storage.nextcloud.me.finish
+    category: CATEGORY_ACTION
+    method: POST
+    path: me/connect/finish
+    success_status: 200
+    summary:
+      text:
+        en: Finish connecting your Nextcloud after signing in there
+        de: Die Verbindung zu Ihrer Nextcloud nach der Anmeldung dort abschließen
+    signed_in: true
+    safety: {changes: true, audit_event: storage.nextcloud.connect}
+    cli: {command: [nextcloud-files, finish]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: not_set_up
+        as: self
+        status: 409
+  - id: storage.nextcloud.me.disconnect
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: me
+    success_status: 204
+    summary:
+      text:
+        en: End the connection to your Nextcloud
+        de: Die Verbindung zu Ihrer Nextcloud beenden
+    signed_in: true
+    safety: {changes: true, audit_event: storage.nextcloud.disconnect}
+    cli: {command: [nextcloud-files, disconnect]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: not_connected
+        as: self
+        status: 404
+  - id: storage.nextcloud.files
+    category: CATEGORY_ACTION
+    method: GET
+    path: files
+    success_status: 200
+    summary:
+      text:
+        en: List the files and folders of a folder of your Nextcloud
+        de: Die Dateien und Ordner eines Ordners Ihrer Nextcloud auflisten
+    signed_in: true
+    query:
+      json: '{"type": "object", "properties": {"path": {"type": "string"}}}'
+    cli: {command: [nextcloud-files, list]}
+    ui: {entry: /app/media}
+    examples:
+      - name: not_set_up
+        as: self
+        status: 409
+  - id: storage.nextcloud.import
+    category: CATEGORY_ACTION
+    method: POST
+    path: import
+    success_status: 201
+    summary:
+      text:
+        en: Copy a file of your Nextcloud into the media library
+        de: Eine Datei Ihrer Nextcloud in die Medienbibliothek kopieren
+    signed_in: true
+    safety: {changes: true, audit_event: media.upload}
+    cli: {command: [nextcloud-files, import]}
+    ui: {entry: /app/media}
+    examples:
+      - name: not_set_up
+        as: self
+        body_json: '{"path": "/Photos/example.jpg", "category_id": 1}'
+        status: 409
+  - id: storage.nextcloud.export
+    category: CATEGORY_ACTION
+    method: POST
+    path: export
+    success_status: 201
+    summary:
+      text:
+        en: Save a medium in a folder of your Nextcloud
+        de: Ein Medium in einem Ordner Ihrer Nextcloud speichern
+    signed_in: true
+    safety: {changes: true, audit_event: storage.nextcloud.export}
+    cli: {command: [nextcloud-files, export]}
+    ui: {entry: /app/media}
+    examples:
+      - name: not_set_up
+        as: self
+        body_json: '{"media_id": 1, "folder": "/"}'
+        status: 409
+  - id: storage.nextcloud.test
+    category: CATEGORY_ACTION
+    method: POST
+    path: test
+    success_status: 200
+    summary:
+      text:
+        en: Test the connection to Nextcloud for files
+        de: Die Verbindung zu Nextcloud für Dateien testen
+    permission: {key: storage.nextcloud.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [nextcloud-files, test]}
+    ui: {entry: /app/admin/nextcloud-files}
+    examples:
+      - name: not_set_up
+        as: admin
+        status: 409

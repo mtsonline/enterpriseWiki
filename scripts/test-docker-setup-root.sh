@@ -99,8 +99,9 @@ in_docker_group "$u2" || fail "$u2 not added to the group docker"
 echo "== 4. asked in a terminal"
 u3="$(newuser c)"
 prepare ask
-# user; image lite; no HTTPS; 127.0.0.1; no own proxy; no automatic updates
-printf '%s\n' "$u3" l n '' n n | script -qec ./docker-setup.sh /dev/null >setup.log 2>&1 || { cat setup.log >&2; fail "interactive setup"; }
+# user; image lite; no HTTPS; 127.0.0.1; no own proxy; no runner of SDK
+# plugins; no automatic updates
+printf '%s\n' "$u3" l n '' n n n | script -qec ./docker-setup.sh /dev/null >setup.log 2>&1 || { cat setup.log >&2; fail "interactive setup"; }
 grep -q 'User who runs the wiki (created if missing): \[ewiki\]' setup.log || fail "no question for the user"
 id -u "$u3" >/dev/null || fail "$u3 not created"
 in_docker_group "$u3" || fail "$u3 not in the group docker"

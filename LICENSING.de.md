@@ -31,7 +31,8 @@ sie jeder nach den Regeln der AGPL nutzen. Neuere Versionen bleiben bis zu ihrem
 ## Lizenzschlüssel
 
 Organisationen erhalten einen **Lizenzschlüssel** (beginnt mit `EWL1.`). Er enthält Lizenznehmer, Lizenzart,
-Anzahl der Benutzer und Laufzeit und ist digital signiert (Ed25519). Die Prüfung erfolgt **offline** – das Wiki
+Anzahl der Benutzer und Laufzeit und ist digital signiert, hybrid mit Ed25519 und ML-DSA-65 (Post-Quanten; ein Schlüssel
+gilt nur, wenn beide Signaturen stimmen). Die Prüfung erfolgt **offline** – das Wiki
 nimmt dafür keine Verbindung nach außen auf.
 
 - Einspielen: *Administration → Lizenz* oder `ewiki license install KEY` (gespeichert in `config.yaml` unter `license.key`).
@@ -54,9 +55,14 @@ AGPL. Es gibt damit **keinen Lizenzwiderspruch**. Zu erfüllen sind:
 - **Schriften** (Inter, Poppins, Source Sans 3; OFL 1.1): dürfen mit Software gebündelt, aber nicht einzeln verkauft werden; der
   Lizenztext ist in `licenses.txt` enthalten.
 - **Namen und Stichwörter der Emoji** (Unicode CLDR über emojibase-data; Unicode License v3): Der Hinweis und der Lizenztext stehen in `licenses.txt`.
+- **Hilfsprogramm `ewiki-pkcs11`** (eigenes Image, nicht Teil von `ewiki`): gebaut mit dem PKCS#11-Header von p11-kit, dessen Hinweis unbegrenzt erlaubt, ihn zu kopieren und weiterzugeben, solange der Hinweis erhalten bleibt (Freigabe des Projektinhabers vom 06.12.2026). Der Hinweis steht in `cmd/ewiki-pkcs11/include/NOTICE` und im Image unter `/usr/share/doc/ewiki-pkcs11/NOTICE`.
 
 Nur zum **Bauen und Testen** (nicht im ausgelieferten Programm): TypeScript (Apache-2.0), esbuild (MIT), Playwright
 (Apache-2.0), axe-core (MPL-2.0), gldap (MIT, nur Tests). Diese Lizenzen stellen keine Anforderungen an das Produkt.
+Testsysteme laufen in eigenen Containern und werden ebenfalls nicht ausgeliefert, zum Beispiel Bitcoin Core (MIT) und
+der OpenTimestamps-Kalender-Server `otsd` (LGPL-3.0) und das S3-Gateway versitygw (Apache-2.0) für die Tests des Schlüssel-Logbuchs. Der Leser für
+OpenTimestamps-Nachweise (`internal/keys/ots`) ist eine eigene Umsetzung des Formats; aus der Referenzumsetzung wurde
+kein Code übernommen.
 
 **Docker-Image**: Es enthält zusätzlich Programme aus Alpine Linux (u. a. BusyBox, musl) und `poppler-utils`
 (`pdftotext`, GPL). Diese laufen als **eigenständige Programme** neben Enterprise Wiki (nicht hineinkompiliert), das ist
@@ -69,7 +75,7 @@ Die CI prüft bei jedem Build mit `go run ./tools/notices -check`, dass alle ein
 des Frontends (`web/package-lock.json`; ausgenommen reine Testwerkzeuge wie axe-core und Playwright) eine erlaubte Lizenz
 haben:
 
-- **Erlaubt**: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, Zlib, Unlicense/CC0; Schriften unter OFL-1.1; Daten unter der Unicode License v3 (Unicode-3.0, z. B. die Namen der Emoji aus Unicode CLDR).
+- **Erlaubt**: MIT, MIT-0, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0, ISC, Zlib, Unlicense/CC0, BlueOak-1.0.0, Python-2.0, BSL-1.0; Daten, Bilder und Icons auch unter CC-BY-4.0 (Namensnennung in den Hinweisen); Schriften unter OFL-1.1; Daten unter der Unicode License v3 (Unicode-3.0, z. B. die Namen der Emoji aus Unicode CLDR).
 - **Nur nach Prüfung**: MPL-2.0 (Änderungen an diesen Dateien müssen offengelegt werden).
 - **Nicht erlaubt** im Programm: GPL, LGPL, AGPL (würden die BSL-Lizenzierung unmöglich machen), SSPL, BSL/„Source
   available“-Lizenzen Dritter, Lizenzen mit Nutzungsbeschränkungen (z. B. „non-commercial“), Code ohne Lizenz.

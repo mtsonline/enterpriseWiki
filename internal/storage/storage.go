@@ -32,6 +32,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
@@ -173,23 +174,56 @@ func (s *Store) Put(ctx context.Context, r io.Reader, name string) (*File, error
 	}
 	f := &File{Hash: hex.EncodeToString(h.Sum(nil)), Size: size, Name: CleanName(name)}
 	f.Mime = DetectMime(head, f.Name)
-	dst := s.Path(f.Hash)
-	if _, err := os.Stat(dst); errors.Is(err, os.ErrNotExist) {
-		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
-			return nil, err
-		}
-		if err := os.Rename(tmp.Name(), dst); err != nil {
-			return nil, err
-		}
-		_ = os.Chmod(dst, 0o400)
-	}
 	var uid *int64
 	if id := identity.From(ctx).ID(); id != 0 {
 		uid = &id
 	}
-	err = s.pool.QueryRow(ctx, `INSERT INTO files(hash, size, mime, name, created_by) VALUES ($1,$2,$3,$4,$5)
-		ON CONFLICT (hash) DO UPDATE SET hash=EXCLUDED.hash RETURNING created_at, name`, f.Hash, f.Size, f.Mime, f.Name, uid).Scan(&f.CreatedAt, new(string))
-	return f, err
+	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		if uid != nil {
+			if err := s.checkQuota(ctx, tx, *uid, f); err != nil {
+				return err
+			}
+		}
+		dst := s.Path(f.Hash)
+		if _, err := os.Stat(dst); errors.Is(err, os.ErrNotExist) {
+			if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
+				return err
+			}
+			if err := os.Rename(tmp.Name(), dst); err != nil {
+				return err
+			}
+			_ = os.Chmod(dst, 0o400)
+		}
+		return tx.QueryRow(ctx, `INSERT INTO files(hash, size, mime, name, created_by) VALUES ($1,$2,$3,$4,$5)
+			ON CONFLICT (hash) DO UPDATE SET hash=EXCLUDED.hash RETURNING created_at, name`, f.Hash, f.Size, f.Mime, f.Name, uid).Scan(&f.CreatedAt, new(string))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// checkQuota refuses a new file that would take the account uid beyond
+// its upload quota. A file stored already costs nothing. The account's
+// uploads wait for each other (an advisory lock until the end of tx), so
+// uploads at the same time cannot pass the quota together.
+func (s *Store) checkQuota(ctx context.Context, tx pgx.Tx, uid int64, f *File) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('upload-quota:' || $1::bigint, 0))`, uid); err != nil {
+		return err
+	}
+	var stored bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM files WHERE hash = $1)`, f.Hash).Scan(&stored); err != nil || stored {
+		return err
+	}
+	q, err := s.QuotaOf(ctx, tx, uid)
+	if err != nil {
+		return err
+	}
+	if q.LimitBytes > 0 && q.UsedBytes+f.Size > q.LimitBytes {
+		return apperr.TooLarge("the upload quota of your account is used up (%d of %d MB); delete files you no longer need or ask an administrator",
+			(q.UsedBytes+(1<<20)-1)>>20, q.LimitBytes>>20)
+	}
+	return nil
 }
 
 // Get returns the metadata of a file.

@@ -1,9 +1,6 @@
 package server_test
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -12,9 +9,12 @@ import (
 
 func TestLicenseKey(t *testing.T) {
 	e := setup(t)
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	priv, _, err := license.NewSigningKey()
+	if err != nil {
+		t.Fatal(err)
+	}
 	old := license.PublicKeys
-	license.PublicKeys = append([]string{base64.StdEncoding.EncodeToString(pub)}, old...)
+	license.PublicKeys = append([]license.PublicKey{{Key: priv.Public()}}, old...)
 	t.Cleanup(func() { license.PublicKeys = old })
 	admin := e.client()
 	admin.login("admin", adminPW)

@@ -4,9 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/keys"
 	"github.com/mtsonline/enterprisewiki/internal/license"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
+	"github.com/mtsonline/enterprisewiki/internal/signature"
 )
 
 // registerCoreKeys names the keys and secrets of the core in the inventory
@@ -14,6 +18,16 @@ import (
 // secrets registered by the core and plugins, the keys that check license
 // keys and the SSH keys of the users (counted, for information).
 func (a *App) registerCoreKeys(box *secrets.Box) {
+	// the seal of signatures is renewed by a new version (K2a): it seals
+	// from then on, the evidence sealed before keeps naming the old one,
+	// which only verifies
+	_ = a.Keys.RegisterRenewal("core", signature.SealKey, func(ctx context.Context, tx pgx.Tx) error {
+		k, err := a.KeyStore.RotateHybrid(ctx, tx, "core", signature.SealKey)
+		if err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "keys.renew", "key", k.ID, nil, map[string]any{"key": k.Ref()})
+	})
 	a.Keys.Register("core", func(ctx context.Context) ([]keys.Item, error) {
 		// the key store: the seal key of signatures and, step by step,
 		// the keys of the plugins (each listed under its owner)
@@ -21,23 +35,68 @@ func (a *App) registerCoreKeys(box *secrets.Box) {
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, vaultKey(box))
+		vault := vaultKey(box)
+		// without a backup of these keys, the secrets are lost with the
+		// key file (backups are made in the site main, as the key file
+		// belongs to the instance)
+		if box.HasKey() && a.Site == "main" {
+			last, err := keys.LastBackup(ctx, a.DB)
+			if err != nil {
+				return nil, err
+			}
+			if last == nil || last.Fingerprint != box.Fingerprint() {
+				vault.Advice = "keys.advice.vault_backup"
+			}
+		}
+		items = append(items, vault)
 		cols, err := secretColumns(ctx, a, box)
 		if err != nil {
 			return nil, err
 		}
 		items = append(items, cols...)
-		for i := range license.PublicKeys {
-			// Ed25519 alone: a quantum computer could forge license keys
-			// later; the hybrid format is decided (K3) but not built yet
-			items = append(items, keys.Item{ID: fmt.Sprintf("core/license@%d", i+1), Kind: "key", Purpose: "keys.purpose.license",
-				Algorithm: "Ed25519", Store: keys.StoreProgram, Protected: true, Light: keys.Yellow, Advice: "keys.advice.license_hybrid"})
+		for i, k := range license.PublicKeys {
+			// hybrid (K3): green; the key of the test versions is yellow
+			// with the note that the key of the release replaces it
+			it := keys.Item{ID: fmt.Sprintf("core/license@%d", i+1), Kind: "key", Purpose: "keys.purpose.license",
+				Algorithm: "Ed25519 + ML-DSA-65", Store: keys.StoreProgram, Protected: true, Light: keys.Green}
+			if k.Test {
+				it.Light, it.Advice = keys.Yellow, "keys.advice.license_test"
+			}
+			items = append(items, it)
 		}
 		ssh, err := a.sshKeys(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return append(items, ssh...), nil
+		items = append(items, ssh...)
+		// the trust lists (K2d) and a CA of the mail settings outside them
+		trusted, err := a.Keys.TrustItems(ctx, a.DB)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, trusted...)
+		if a.Site == "main" {
+			pk, err := a.sdkPackageKeyItems(ctx)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, pk...)
+		}
+		if m := a.Config.Get().Mail; m.SMTP.CA != "" || m.Bounce.CA != "" {
+			pool, err := keys.TrustPool(ctx, a.DB, TrustMail)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, keys.ConfigCAItem("core/mail-ca", "keys.purpose.mail_ca", pool != nil))
+		}
+		if a.Config.Get().Secrets.OpenBao.CA != "" {
+			pool, err := keys.TrustPool(ctx, a.DB, keys.TrustOpenBao)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, keys.ConfigCAItem("core/openbao-ca", "keys.purpose.openbao_ca", pool != nil))
+		}
+		return items, nil
 	})
 }
 
@@ -54,8 +113,12 @@ func vaultKey(box *secrets.Box) keys.Item {
 	default:
 		return keys.Item{ID: "core/vault", Kind: "key", Purpose: "keys.purpose.vault", Algorithm: "plain", Store: keys.StoreUnsealed, Advice: "keys.advice.vault_plain"}
 	}
-	// the key file itself is wrapped with a password (Argon2id) or not
-	it.Protected = box.Wrapped()
+	// the key file itself is wrapped with a password (Argon2id) and/or
+	// bound to the TPM of the server, or neither
+	it.Protected = box.Wrapped() || box.TPMBound()
+	if box.TPMBound() {
+		it.Store = keys.StoreTPM
+	}
 	if !it.Protected {
 		it.Advice = "keys.advice.vault_password"
 	}

@@ -1,0 +1,84 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: call.bigbluebutton.start
+    category: CATEGORY_ACTION
+    method: POST
+    path: calls
+    success_status: 201
+    summary:
+      text:
+        en: Start a video call with BigBlueButton and invite people
+        de: Einen Videoanruf mit BigBlueButton starten und Personen einladen
+    permission: {key: call.bigbluebutton.call, scope: SCOPE_GLOBAL}
+    safety: {changes: true, audit_event: call.bigbluebutton.start}
+    cli: {command: [call, start]}
+    ui: {entry: /app/people}
+    examples:
+      - name: not_set_up
+        as: admin
+        body_json: '{"users": [1]}'
+        status: 409
+  - id: call.bigbluebutton.calls
+    category: CATEGORY_ACTION
+    method: GET
+    path: calls
+    success_status: 200
+    summary:
+      text:
+        en: List the video calls you may join
+        de: Die Videoanrufe auflisten, denen Sie beitreten dürfen
+    signed_in: true
+    cli: {command: [call, list]}
+    ui: {entry: /app/people}
+    examples:
+      - name: default
+        as: self
+  - id: call.bigbluebutton.join
+    category: CATEGORY_ACTION
+    method: GET
+    path: "calls/{id}/join"
+    success_status: 200
+    summary:
+      text:
+        en: Get the address to join a video call you were invited to
+        de: Die Adresse holen, um einem Videoanruf beizutreten, zu dem Sie eingeladen sind
+    signed_in: true
+    cli: {command: [call, join], args: [id]}
+    ui: {entry: /app/people}
+    examples:
+      - name: not_set_up
+        as: self
+        path_params_json: '{"id": "999999999"}'
+        status: 409
+  - id: call.bigbluebutton.status
+    category: CATEGORY_ACTION
+    method: GET
+    path: status
+    success_status: 200
+    summary:
+      text:
+        en: Show whether video calls with BigBlueButton are set up
+        de: Anzeigen, ob Videoanrufe mit BigBlueButton eingerichtet sind
+    signed_in: true
+    cli: {command: [call, status]}
+    ui: {entry: /app/people}
+    examples:
+      - name: default
+        as: self
+        expect_json: '{"configured": false}'
+  - id: call.bigbluebutton.test
+    category: CATEGORY_ACTION
+    method: POST
+    path: test
+    success_status: 200
+    summary:
+      text:
+        en: Test the connection to BigBlueButton
+        de: Die Verbindung zu BigBlueButton testen
+    permission: {key: call.bigbluebutton.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [call, test]}
+    ui: {entry: /app/admin/bigbluebutton}
+    examples:
+      - name: not_set_up
+        as: admin
+        status: 409

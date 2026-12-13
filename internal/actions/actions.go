@@ -432,10 +432,17 @@ func Validate(all []Action) error {
 				}
 			}
 		}
+		names := map[string]bool{}
 		for _, ex := range a.Examples {
 			if ex.Name == "" {
 				fail(a, "examples need a name")
 			}
+			// given: ['action#name'] picks one example; a second of the
+			// same name would never run as given
+			if names[ex.Name] {
+				fail(a, "example name %q used twice", ex.Name)
+			}
+			names[ex.Name] = true
 			for _, sys := range ex.Requires {
 				if _, ok := TestSystems[sys]; !ok {
 					fail(a, "example %s: unknown test system %q", ex.Name, sys)
@@ -517,10 +524,15 @@ func Commands(all []Action, prefix []string) []Action {
 func (a Action) MatchRoute(route string) bool { return route == a.Route() }
 
 // CategoryRights are the permission keys of the core for SCOPE_CATEGORY:
-// the access bits of a category (see internal/acl).
+// the access bits of a category (see internal/acl) and the parts of manage
+// (perm.ManageParts; TestCategoryRightsHaveTheParts keeps both in line).
 var CategoryRights = map[string]bool{
 	"core.category.view": true, "core.category.edit": true, "core.category.create": true,
 	"core.category.delete": true, "core.category.manage": true,
+	"core.categories.settings": true, "core.categories.look": true, "core.categories.policy": true,
+	"core.categories.content": true, "core.categories.archive": true, "core.categories.delete": true,
+	"core.categories.members": true, "core.templates.manage": true, "core.insights.view": true,
+	"core.export.category": true,
 }
 
 // checkCategoryPermission checks a category-scoped permission: a known
@@ -530,7 +542,7 @@ func checkCategoryPermission(a Action, fail func(Action, string, ...any)) {
 	p := a.Permission
 	// the core's rights, or (in a plugin) one of the plugin's own rights
 	if !CategoryRights[p.Key] && (a.Plugin == "" || !strings.HasPrefix(p.Key, a.Plugin+".")) {
-		fail(a, "permission %q is no category right (core.category.view, .edit, .create, .delete, .manage, or one of the plugin)", p.Key)
+		fail(a, "permission %q is no category right (core.category.view, .edit, .create, .delete, .manage, a part of manage, or one of the plugin)", p.Key)
 	}
 	param, ok := strings.CutPrefix(p.CategoryParam, "element:")
 	if param == "" || strings.ContainsAny(param, "{}/: ") {

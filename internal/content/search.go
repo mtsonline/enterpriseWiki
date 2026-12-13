@@ -341,6 +341,8 @@ func PresetPerms(name string) (acl.Perm, []string, bool) {
 		return acl.View | acl.Edit | acl.Create | acl.Delete, perm.Preset(perm.Editor), true
 	case perm.Manager:
 		return acl.All, perm.Preset(perm.Manager), true
+	case perm.Guest:
+		return acl.View, perm.Preset(perm.Guest), true
 	}
 	return 0, nil, false
 }
@@ -352,7 +354,7 @@ func (s *Service) checkGrant(ctx context.Context, categoryID int64, in *RuleInpu
 	if in.Preset != "" {
 		bits, acts, ok := PresetPerms(in.Preset)
 		if !ok {
-			return apperr.BadRequest("preset must be reader, editor or manager")
+			return apperr.BadRequest("preset must be reader, editor, manager or guest")
 		}
 		in.Permissions, in.Actions = bits, acts
 	}
@@ -419,9 +421,15 @@ func (s *Service) subjectExists(ctx context.Context, kind string, id int64) erro
 // own permissions, so that someone without them hears that first. Changing
 // an existing rule does not ask it again: whoever has a rule keeps it, also
 // when the one who changes it cannot list them.
-func (s *Service) subjectChoosable(ctx context.Context, kind string, id int64) error {
+func (s *Service) subjectChoosable(ctx context.Context, at place, kind string, id int64) error {
 	if r, ok := ctx.Value(requesterKey{}).(int64); ok && kind == "user" && r == id {
 		return s.subjectExists(ctx, kind, id)
+	}
+	if kind == "group" {
+		// a group of a category: only where its scope allows it
+		if handled, err := s.categoryGroupUsable(ctx, at, id); handled {
+			return err
+		}
 	}
 	if s.subjectInView != nil && !s.subjectInView(ctx, kind, id) {
 		return SubjectUnavailable(kind, id)
@@ -441,7 +449,7 @@ func ForRequester(ctx context.Context, uid int64) context.Context {
 // checkSubject checks whom a new rule of a category is for: a user, group
 // or role the caller may choose (subjectChoosable), all signed-in people or
 // guests (view only).
-func (s *Service) checkSubject(ctx context.Context, in *RuleInput) error {
+func (s *Service) checkSubject(ctx context.Context, at place, in *RuleInput) error {
 	switch in.SubjectType {
 	case "guest", "authenticated":
 		in.SubjectID = nil
@@ -449,14 +457,14 @@ func (s *Service) checkSubject(ctx context.Context, in *RuleInput) error {
 		if in.SubjectID == nil {
 			return apperr.BadRequest("subject_id is required")
 		}
-		if err := s.subjectChoosable(ctx, in.SubjectType, *in.SubjectID); err != nil {
+		if err := s.subjectChoosable(ctx, at, in.SubjectType, *in.SubjectID); err != nil {
 			return err
 		}
 	default:
 		return apperr.BadRequest("subject_type must be user, group, role, guest or authenticated")
 	}
-	if in.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || len(in.Actions) > 0) {
-		return apperr.BadRequest("guests can only be granted view permission")
+	if in.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || !perm.ForGuests(in.Actions)) {
+		return apperr.BadRequest("guests can only be granted view and the permissions marked for guests")
 	}
 	return nil
 }
@@ -470,7 +478,7 @@ func (s *Service) AddRule(ctx context.Context, categoryID int64, in RuleInput) (
 	if err := s.checkGrant(ctx, categoryID, &in); err != nil {
 		return nil, err
 	}
-	if err := s.checkSubject(ctx, &in); err != nil {
+	if err := s.checkSubject(ctx, place{cat: categoryID}, &in); err != nil {
 		return nil, err
 	}
 	if err := checkSiteSubject(categoryID, in.SubjectType); err != nil {
@@ -503,8 +511,8 @@ func (s *Service) UpdateRule(ctx context.Context, ruleID int64, in RuleInput) (*
 	if err := s.checkGrant(ctx, r.CategoryID, &in); err != nil {
 		return nil, err
 	}
-	if r.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || len(in.Actions) > 0) {
-		return nil, apperr.BadRequest("guests can only be granted view permission")
+	if r.SubjectType == "guest" && (in.Permissions&^acl.View != 0 || !perm.ForGuests(in.Actions)) {
+		return nil, apperr.BadRequest("guests can only be granted view and the permissions marked for guests")
 	}
 	before := r
 	// whoever changes a rule gives it from now on (and limits it)
@@ -552,42 +560,99 @@ func (s *Service) AdoptRules(ctx context.Context, id int64) (*ACLView, error) {
 		return nil, apperr.BadRequest("the category has rules of its own already")
 	}
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
-		// acl: internal – row lock of the category after require
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM categories WHERE id=$1 FOR UPDATE`, id); err != nil {
+		adopted, err := s.adoptTx(ctx, tx, id, inh)
+		if err != nil {
 			return err
 		}
-		var n int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM acl_rules WHERE category_id=$1`, id).Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
+		if !adopted {
 			return apperr.BadRequest("the category has rules of its own already")
 		}
-		// the rules of the nearest category above with rules; those of the
-		// category Website always apply and are never copied
-		src := int64(-1)
-		for _, r := range inh {
-			if r.CategoryID != SiteCategory {
-				src = r.CategoryID
-				break
-			}
-		}
-		for _, r := range inh {
-			if r.CategoryID != src {
-				continue // a manager above or the Website: keeps everything here anyway
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone)
-				VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, r.GrantedBy, r.GrantorGone); err != nil {
-				return err
-			}
-		}
-		return audit.Log(ctx, tx, "acl.adopt", "category", id, nil, map[string]any{"rules": len(inh)})
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	s.aclChanged(ctx)
 	return s.GetACL(ctx, id)
+}
+
+// adoptTx copies the rules that apply on category id from above (inh, from
+// acl.Service.Rules) to the category itself, under a row lock of the
+// category, unless it has rules of its own already (adopted is false then).
+func (s *Service) adoptTx(ctx context.Context, tx pgx.Tx, id int64, inh []acl.Rule) (adopted bool, err error) {
+	// acl: internal – row lock of the category after the permission check of the caller
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM categories WHERE id=$1 FOR UPDATE`, id); err != nil {
+		return false, err
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM acl_rules WHERE category_id=$1`, id).Scan(&n); err != nil {
+		return false, err
+	}
+	if n > 0 {
+		return false, nil
+	}
+	// the rules of the nearest category above with rules; those of the
+	// category Website always apply and are never copied
+	src := int64(-1)
+	for _, r := range inh {
+		if r.CategoryID != SiteCategory {
+			src = r.CategoryID
+			break
+		}
+	}
+	for _, r := range inh {
+		if r.CategoryID != src {
+			continue // a manager above or the Website: keeps everything here anyway
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone)
+			VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, r.GrantedBy, r.GrantorGone); err != nil {
+			return false, err
+		}
+	}
+	return true, audit.Log(ctx, tx, "acl.adopt", "category", id, nil, map[string]any{"rules": len(inh)})
+}
+
+// GrantAccess answers a request for access with a rule for one user (preset
+// reader or editor), with the part core.categories.members. A category
+// without rules of its own takes over the rules from above first, in the same
+// transaction: its first rule would replace them and cut everybody else off.
+func (s *Service) GrantAccess(ctx context.Context, categoryID, userID int64, preset string) (*acl.Rule, error) {
+	if err := s.requirePart(ctx, categoryID, "core.categories.members"); err != nil {
+		return nil, err
+	}
+	if preset != "reader" && preset != "editor" {
+		return nil, apperr.BadRequest("preset must be reader or editor")
+	}
+	in := RuleInput{SubjectType: "user", SubjectID: &userID, Preset: preset}
+	if err := s.checkGrant(ctx, categoryID, &in); err != nil {
+		return nil, err
+	}
+	if err := s.checkSubject(ctx, place{cat: categoryID}, &in); err != nil {
+		return nil, err
+	}
+	if err := checkSiteSubject(categoryID, in.SubjectType); err != nil {
+		return nil, err
+	}
+	_, inh, err := s.acl.Rules(ctx, categoryID)
+	if err != nil {
+		return nil, err
+	}
+	r := &acl.Rule{CategoryID: categoryID, SubjectType: in.SubjectType, SubjectID: in.SubjectID, Permissions: in.Permissions, Actions: in.Actions, GrantedBy: grantor(ctx)}
+	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := s.adoptTx(ctx, tx, categoryID, inh); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO acl_rules(category_id, subject_type, subject_id, permissions, actions, created_by)
+			VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`, categoryID, r.SubjectType, r.SubjectID, r.Permissions, r.Actions, r.GrantedBy).Scan(&r.ID); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "acl.add", "category", categoryID, nil, r)
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.aclChanged(ctx)
+	return r, nil
 }
 
 // RecentItem is a recently changed element.

@@ -1,8 +1,9 @@
 package server
 
-// The content of the demo: a space with two areas – an example company
-// (demo_company.go) and a tour of the features (demo_tour.go) – and a start
-// page for visitors (demo_start.go). German and English; other active
+// The content of the demo: a space with three areas – an example company
+// (demo_company.go), a tour of the features (demo_tour.go) and the portal of
+// a university (demo_university.go) – and a start page for visitors
+// (demo_start.go). German and English; other active
 // languages get the English text.
 
 import (
@@ -279,10 +280,11 @@ func (d *demoRun) handbook(cat int64, en, de, introEN, introDE string) int64 {
 type demoRefs struct {
 	suffix                      string
 	root                        int64 // the demo area (a space)
-	home                        int64 // its first page: the way into the two areas
+	home                        int64 // its first page: the way into the three areas
 	media                       int64 // hidden category with the pictures and documents
 	pics                        []string
 	guide, confidential, letter int64 // media: PDF, view-only PDF, Word
+	drawing                     int64 // media: a drawing (plugin content.drawing)
 
 	// people
 	editors, leads int64 // groups: "Verwaltung" (edits the demo), "Teamleitung" (decides requests)
@@ -291,15 +293,15 @@ type demoRefs struct {
 	userIDs        map[string]int64
 
 	// area 1: the company
-	company, intranet                                                                      int64 // category, its start page
-	news, events, teams, handbook, faq, forms, projects                                    int64 // categories
-	docs, rooms, travel, onboarding                                                        int64
-	blog, calendar, teamPage, faqEl, propdb                                                int64 // elements
-	holidayForm, holidayFlow, applicationFlow, deviceFlow, ideas, ideaResults, contactForm int64
-	notes, decisions, tasks, houseRules, boardPage, reports, guideline                     int64
-	minutesTpl                                                                             int64 // page template of the space
-	carousel                                                                               int64
-	contactBlock                                                                           int64
+	company, intranet                                                         int64 // category, its start page
+	news, events, teams, handbook, faq, forms, projects                       int64 // categories
+	docs, rooms, travel, onboarding                                           int64
+	blog, calendar, teamPage, faqEl, propdb                                   int64 // elements
+	holidayFlow, applicationFlow, deviceFlow, ideas, ideaResults, contactForm int64
+	notes, decisions, tasks, houseRules, boardPage, reports, guideline        int64
+	minutesTpl                                                                int64 // page template of the space
+	carousel                                                                  int64
+	contactBlock                                                              int64
 
 	// area 2: the tour
 	tour     int64 // category
@@ -308,6 +310,11 @@ type demoRefs struct {
 	tourBook int64            // the handbook of the tour: the stations are read in it
 
 	teamCalendar int64
+
+	// area 3: the university (template "Wiki / University")
+	university, uniPortal          int64 // category, its start page
+	uniNews, uniHandbook, uniGuide int64
+	uniStaff, uniIT                int64 // topics of the handbook
 
 	// outside the tree: what is placed where (a station lists them)
 	where []whereNote
@@ -324,13 +331,14 @@ func buildDemo(d *demoRun) {
 	if site := d.s.app.Site; site != "main" {
 		r.suffix = "-" + site // accounts and groups may be shared by all sites
 	}
-	// ---- the demo area: a space with two areas and a start page for visitors
+	// ---- the demo area: a space with three areas and a start page for visitors
 	r.root = d.category(0, "Demo: Enterprise Wiki", "Demo: Enterprise Wiki",
-		"Two ways into the wiki: an example company and a tour of all features – created under Administration → Demo, removed there without a trace.",
-		"Zwei Wege ins Wiki: eine Beispiel-Firma und ein Rundgang durch alle Funktionen – angelegt unter Administration → Demo und dort spurlos wieder entfernt.", nil)
-	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/acl", r.root), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil)
+		"Three ways into the wiki: an example company, a tour of all features and the portal of a university – created under Administration → Demo, removed there without a trace.",
+		"Drei Wege ins Wiki: eine Beispiel-Firma, ein Rundgang durch alle Funktionen und das Portal einer Hochschule – angelegt unter Administration → Demo und dort spurlos wieder entfernt.", nil)
+	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/acl", r.root), map[string]any{"subject_type": "authenticated", "preset": "reader"}, nil)
 	demoPeople(d, r)
 	demoMedia(d, r)
+	demoDrawing(d, r)
 	if d.err != nil {
 		return
 	}
@@ -346,6 +354,7 @@ func buildDemo(d *demoRun) {
 	companyBasics(d, r)
 	buildTour(d, r)
 	buildCompany(d, r)
+	buildUniversity(d, r)
 	demoHome(d, r)
 	landingPage(d, r)
 	demoStartPages(d)
@@ -367,6 +376,7 @@ func buildDemo(d *demoRun) {
 		set["shortcuts"] = []map[string]any{
 			{"label": d.tr("Example company", "Beispiel-Firma"), "url": "/c/" + strconv.FormatInt(r.company, 10)},
 			{"label": d.tr("Tour", "Rundgang"), "url": "/c/" + strconv.FormatInt(r.tour, 10)},
+			{"label": d.tr("University", "Hochschule"), "url": "/c/" + strconv.FormatInt(r.university, 10)},
 			{"label": d.tr("Search", "Suche"), "url": "/app/search"},
 		}
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/categories/%d/settings", r.root), set, nil)

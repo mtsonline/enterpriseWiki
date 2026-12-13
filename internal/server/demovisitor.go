@@ -115,7 +115,9 @@ func demoVisitor(d *demoRun, r *demoRefs) {
 		d.err = err
 		return
 	}
-	uid := d.create("user", "/api/v1/admin/users", map[string]any{"username": name, "password": base64.RawURLEncoding.EncodeToString(buf), "display_name": "Demo"})
+	// random letters may lack a class the password rule asks for (three of
+	// lowercase, uppercase, digits, symbols): one of each is added
+	uid := d.create("user", "/api/v1/admin/users", map[string]any{"username": name, "password": base64.RawURLEncoding.EncodeToString(buf) + "aA1-", "display_name": "Demo"})
 	d.call(http.MethodPut, fmt.Sprintf("/api/v1/admin/groups/%d/members/%d", grp, uid), nil, nil)
 	if d.err != nil {
 		return

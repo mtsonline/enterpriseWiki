@@ -1,0 +1,29 @@
+{
+  "id": "storage.m365",
+  "name": "OneDrive and SharePoint",
+  "version": "1.0.0",
+  "description": "Connects each person's Microsoft 365 files (OneDrive, SharePoint libraries, the files of Teams): files are taken from there into the media library and media are saved there, always with the person's own delegated sign-in at Microsoft Entra and the rights of the wiki.",
+  "author": "Enterprise Wiki",
+  "kinds": ["storage"],
+  "frontend": true,
+  "permissions": [
+    {
+      "key": "storage.m365.manage",
+      "scope": "global",
+      "label": "Manage OneDrive and SharePoint",
+      "description": "Settings and connection test of the app registration for OneDrive and SharePoint."
+    }
+  ],
+  "limits": [
+    {
+      "key": "storage.m365.entries",
+      "group": "requests",
+      "unit": "count",
+      "default": 1000,
+      "min": 10,
+      "max": 10000,
+      "label": "Entries of a folder in OneDrive or SharePoint",
+      "help": "At most this many files and folders of one folder are shown."
+    }
+  ]
+}

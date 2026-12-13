@@ -2,6 +2,7 @@ package auth_ldap
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -38,7 +39,7 @@ func TestInsecureSkipVerify(t *testing.T) {
 	var logs syncBuf
 	p := &Provider{id: "ldap", log: slog.New(slog.NewTextHandler(&logs, nil))}
 
-	if c, err := p.dial(map[string]any{"url": url, "timeout_seconds": "5"}); err == nil {
+	if c, err := p.dial(context.Background(), map[string]any{"url": url, "timeout_seconds": "5"}); err == nil {
 		c.Close()
 		t.Fatal("connected to a server with an unverifiable certificate")
 	}
@@ -46,7 +47,7 @@ func TestInsecureSkipVerify(t *testing.T) {
 		t.Fatalf("warning without the setting: %s", logs.String())
 	}
 
-	c, err := p.dial(map[string]any{"url": url, "timeout_seconds": "5", "insecure_skip_verify": true})
+	c, err := p.dial(context.Background(), map[string]any{"url": url, "timeout_seconds": "5", "insecure_skip_verify": true})
 	if err != nil {
 		t.Fatalf("insecure_skip_verify did not connect: %v", err)
 	}

@@ -16,8 +16,10 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/auth"
+	"github.com/mtsonline/enterprisewiki/internal/consent"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 const (
@@ -208,11 +210,11 @@ func (s *Server) noteUntrustedForward(r *http.Request) {
 	}
 	s.log.Warn("forwarding header from an address that is not a trusted proxy: ignored (server.trusted_proxies)", "peer", peer, "header", name)
 	ctx := identity.WithScope(identity.WithSite(context.Background(), s.app.Site), s.app.Scope) // the system reports, not the visitor
-	go func() {
+	safe.Go(s.log, "audit of an untrusted proxy", func() {
 		if err := audit.Log(ctx, s.app.DB, "server.proxy_untrusted", "server", 0, nil, map[string]any{"peer": peer, "header": name}); err != nil {
 			s.log.Warn("audit: untrusted proxy", "err", err)
 		}
-	}()
+	})
 }
 
 // isTrusted reports whether ip is one of the trusted proxies (IPs or CIDRs).
@@ -250,7 +252,8 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		frame, script := s.officeCSP() // origins of active office programs
 		embeds := embedCSP(cfg)        // services allowed for embeds in content
 		forms := formCSP(cfg)          // services sign-up forms in content may send to
-		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'"+script+"; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self'"+frame+embeds+"; object-src 'none'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"+frame+forms)
+		images := imageCSP(cfg)        // servers content may show images from
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'"+script+"; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:"+images+"; font-src 'self' data:; connect-src 'self'; frame-src 'self'"+frame+embeds+"; object-src 'none'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"+frame+forms)
 		if cfg.Server.SecureCookies {
 			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
@@ -274,6 +277,11 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 		if err != nil {
 			httpx.WriteError(sw, r, err)
 			return
+		}
+		if p := identity.From(ctx); p == nil || p.UserID == 0 {
+			// what a guest agreed to in the cookie banner, from the browser
+			// (internal/consent); never for a signed-in person
+			ctx = consent.WithGuest(ctx, r.Header.Get("X-Ewiki-Consent"))
 		}
 		r = r.WithContext(ctx)
 		// maintenance: read-only or closed for everyone but administrators
@@ -372,13 +380,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (context.C
 	}
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
-		// S-07: also without a session (sign-in, guest forms) a changing
-		// request needs the header: no foreign page can sign a visitor in
-		// to an account of the attacker (login CSRF)
-		if strings.HasPrefix(r.URL.Path, "/api/") && !safeMethod(r.Method) && r.Header.Get(csrfHeader) != csrfValue {
-			return ctx, &apperr.Error{Status: http.StatusForbidden, Code: "csrf", Msg: "missing X-Requested-With header"}
-		}
-		return ctx, nil
+		return ctx, guestCSRF(r)
 	}
 	if r.Header.Get("X-Ewiki-Background") == "1" {
 		ctx = auth.WithBackground(ctx)
@@ -388,8 +390,11 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (context.C
 		return ctx, err // the session stays valid in the allowed networks
 	}
 	if err != nil {
+		// an invalid or expired session makes the request a guest's, with
+		// the same check (security review N1: a planted cookie must not
+		// skip it)
 		s.clearCookie(w)
-		return ctx, nil
+		return ctx, guestCSRF(r)
 	}
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
@@ -479,4 +484,14 @@ func (s *Server) isTrustedProxy(r *http.Request) bool {
 		return false
 	}
 	return isTrusted(trusted, s.peerIP(r))
+}
+
+// guestCSRF (S-07): also without a valid session (sign-in, guest forms) a
+// changing request needs the header, so no foreign page can sign a
+// visitor in to an account of the attacker (login CSRF).
+func guestCSRF(r *http.Request) error {
+	if strings.HasPrefix(r.URL.Path, "/api/") && !safeMethod(r.Method) && r.Header.Get(csrfHeader) != csrfValue {
+		return &apperr.Error{Status: http.StatusForbidden, Code: "csrf", Msg: "missing X-Requested-With header"}
+	}
+	return nil
 }

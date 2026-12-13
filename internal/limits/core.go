@@ -2,43 +2,83 @@ package limits
 
 // Keys of the limits of the core.
 const (
-	RequestGuestKB     = "core.request.guest_kb"
-	RequestBodyKB      = "core.request.body_kb"
-	RequestContentKB   = "core.request.content_kb"
-	RequestSSOKB       = "core.request.sso_kb"
-	RequestImportMB    = "core.request.import_mb"
-	RequestUpload      = "core.request.upload" // marker: the route streams an upload (storage.max_upload_mb)
-	LargeParallel      = "core.request.large_parallel"
-	LargeWaitSeconds   = "core.request.large_wait_s"
-	AuditValueGuest    = "core.audit.value_guest_bytes"
-	AuditValue         = "core.audit.value_bytes"
-	WaitNoticeSeconds  = "core.ui.wait_notice_s"
-	ReadabilityKB      = "core.ui.readability_kb"
-	RateUser           = "core.rate.user_per_second"
-	RateUserBurst      = "core.rate.user_burst"
-	RateGuest          = "core.rate.guest_per_second"
-	RateGuestBurst     = "core.rate.guest_burst"
-	RateExpensive      = "core.rate.expensive_per_second"
-	RateExpensiveBurst = "core.rate.expensive_burst"
-	LivePersons        = "core.live.persons"
-	LivePerPerson      = "core.live.connections_per_person"
-	AuditSearchDays    = "core.audit.search_days"
-	FeedKeysPerUser    = "core.feeds.keys_per_user"
-	PasskeyAutofill    = "core.auth.passkey_autofill_per_5min" // #nosec G101 -- name of a limit, not a credential
-	RegisterPerHour    = "core.auth.register_per_hour"
-	RegisterPending    = "core.auth.registrations_pending"
-	ResetPerHour       = "core.auth.password_reset_per_hour"
-	PeoplePerHour      = "core.people.views_per_hour"
-	RollbackChanges    = "core.rollback.structure_changes"
-	WatchQuietSeconds  = "core.watch.quiet_seconds"
-	PlacementRows      = "core.placements.rows"
-	InventoryInstances = "core.content.inventory_instances"
-	ElementRules       = "core.elements.rules"
-	CategoryPageSize   = "core.categories.page_size"
-	CategoryFeatured   = "core.categories.featured"
-	CategoryFull       = "core.categories.full"
-	IncludesPerPage    = "core.content.includes_per_page"
-	NotifyPopups       = "core.notify.popups"
+	RequestGuestKB      = "core.request.guest_kb"
+	RequestBodyKB       = "core.request.body_kb"
+	RequestContentKB    = "core.request.content_kb"
+	RequestSSOKB        = "core.request.sso_kb"
+	RequestImportMB     = "core.request.import_mb"
+	RequestUpload       = "core.request.upload" // marker: the route streams an upload (storage.max_upload_mb)
+	LargeParallel       = "core.request.large_parallel"
+	LargeWaitSeconds    = "core.request.large_wait_s"
+	AuditValueGuest     = "core.audit.value_guest_bytes"
+	AuditValue          = "core.audit.value_bytes"
+	WaitNoticeSeconds   = "core.ui.wait_notice_s"
+	ReadabilityKB       = "core.ui.readability_kb"
+	RateUser            = "core.rate.user_per_second"
+	RateUserBurst       = "core.rate.user_burst"
+	RateGuest           = "core.rate.guest_per_second"
+	RateGuestBurst      = "core.rate.guest_burst"
+	RateExpensive       = "core.rate.expensive_per_second"
+	RateExpensiveBurst  = "core.rate.expensive_burst"
+	LivePersons         = "core.live.persons"
+	LivePerPerson       = "core.live.connections_per_person"
+	AuditSearchDays     = "core.audit.search_days"
+	FeedKeysPerUser     = "core.feeds.keys_per_user"
+	UploadQuotaMB       = "core.accounts.upload_quota_mb"
+	PasskeyAutofill     = "core.auth.passkey_autofill_per_5min" // #nosec G101 -- name of a limit, not a credential
+	RegisterPerHour     = "core.auth.register_per_hour"
+	RegisterPending     = "core.auth.registrations_pending"
+	ResetPerHour        = "core.auth.password_reset_per_hour"
+	PeoplePerHour       = "core.people.views_per_hour"
+	RollbackChanges     = "core.rollback.structure_changes"
+	WatchQuietSeconds   = "core.watch.quiet_seconds"
+	PlacementRows       = "core.placements.rows"
+	InventoryInstances  = "core.content.inventory_instances"
+	ElementRules        = "core.elements.rules"
+	CategoryGroups      = "core.categories.groups"
+	CategoryPageSize    = "core.categories.page_size"
+	CategoryFeatured    = "core.categories.featured"
+	CategoryFull        = "core.categories.full"
+	IncludesPerPage     = "core.content.includes_per_page"
+	NotifyPopups        = "core.notify.popups"
+	KeysApprovals       = "core.keys.approvals_max"
+	KeysWaitHours       = "core.keys.wait_hours_max"
+	KeysValidHours      = "core.keys.valid_hours_max"
+	KeysApprovers       = "core.keys.approvers_max"
+	KeysRequestsListed  = "core.keys.requests_listed"
+	KeysEmergencyMax    = "core.keys.emergency_shares_max"
+	KeysBackupShares    = "core.keys.backup_shares_max"
+	KeysBackupPassword  = "core.keys.backup_password_min"
+	SettingsCheck       = "core.settings.check_seconds"
+	SDKCallBody         = "core.plugins.sdk_body_kb"
+	SDKCallAnswer       = "core.plugins.sdk_answer_kb"
+	SDKMemoryMB         = "core.plugins.sdk_memory_mb"
+	SDKFileMB           = "core.plugins.sdk_file_mb"
+	SDKOpenFiles        = "core.plugins.sdk_open_files"
+	SDKProcesses        = "core.plugins.sdk_processes"
+	SDKDBConnections    = "core.plugins.sdk_db_connections"
+	SDKDBQuerySeconds   = "core.plugins.sdk_db_query_seconds"
+	SDKDBIdleTxSeconds  = "core.plugins.sdk_db_idle_tx_seconds"
+	SDKDBTempMB         = "core.plugins.sdk_db_temp_mb"
+	SDKOutboxKB         = "core.plugins.sdk_outbox_kb"
+	SDKOutboxOpen       = "core.plugins.sdk_outbox_open"
+	SDKOutboxPerMinute  = "core.plugins.sdk_outbox_per_minute"
+	SDKOutboxAttempts   = "core.plugins.sdk_outbox_attempts"
+	SDKPackageMB        = "core.plugins.sdk_package_mb"
+	SDKPackageFileMB    = "core.plugins.sdk_package_file_mb"
+	SDKPackageFiles     = "core.plugins.sdk_package_files"
+	SDKPackageKeepDays  = "core.plugins.sdk_package_keep_days"
+	SDKClusterWait      = "core.plugins.sdk_cluster_wait_seconds"
+	SDKNotifyRecipients = "core.plugins.sdk_notify_recipients"
+	SDKMailRecipients   = "core.plugins.sdk_mail_recipients"
+	SDKBulkPortion      = "core.plugins.sdk_bulk_portion"
+	SDKMacroSeconds     = "core.plugins.sdk_macro_seconds"
+	SDKMacroKB          = "core.plugins.sdk_macro_kb"
+	SDKMacroCache       = "core.plugins.sdk_macro_cache_seconds"
+	EventCredit         = "core.plugins.event_credit" // #nosec G101 -- the key of a limit, not a credential
+	EventAckSeconds     = "core.plugins.event_ack_seconds"
+	EventMaxAttempts    = "core.plugins.event_max_attempts"
+	EventRetentionDays  = "core.plugins.event_retention_days"
 )
 
 // LargeBody is the size from which a request counts as large (limited
@@ -115,8 +155,88 @@ func init() {
 			Label: "Included pages per page", Help: "How many pages one page may show with the block \"Include page\", counted over all levels. Further ones show a note."},
 		Def{Key: ElementRules, Group: "database", Unit: "count", Default: 100, Min: 5, Max: 2000,
 			Label: "Rules per page", Help: "How many own permission rules one page (element) may have."},
+		Def{Key: CategoryGroups, Group: "database", Unit: "count", Default: 50, Min: 1, Max: 1000,
+			Label: "Groups per category", Help: "How many groups of its own one category may have."},
+		Def{Key: UploadQuotaMB, Group: "accounts", Unit: "mb", Default: 5120, Min: 0, Max: 1048576,
+			Label: "Upload quota per account", Help: "How much one account may upload on a site (0: no limit). Roles and single accounts can have their own value."},
 		Def{Key: FeedKeysPerUser, Group: "accounts", Unit: "count", Default: 50, Min: 1, Max: 1000,
 			Label: "Feed keys per person", Help: "Personal feed links a person may have at the same time (one per feed reader or calendar app). Beyond it, an old one must be deleted first."},
+		Def{Key: KeysApprovals, Group: "keys", Unit: "count", Default: 20, Min: 1, Max: 100,
+			Label: "Approvals of a key action", Help: "How many approvals of other people a policy of a critical key action may ask for at most."},
+		Def{Key: KeysWaitHours, Group: "keys", Unit: "hours", Default: 720, Min: 1, Max: 8760,
+			Label: "Waiting time of a key action", Help: "The longest waiting time with veto a policy may set."},
+		Def{Key: KeysValidHours, Group: "keys", Unit: "hours", Default: 720, Min: 1, Max: 8760,
+			Label: "Validity of a request", Help: "The longest time a request for a key action may stay open."},
+		Def{Key: KeysApprovers, Group: "keys", Unit: "count", Default: 50, Min: 1, Max: 500,
+			Label: "Approvers of a policy", Help: "How many people, groups and roles each a policy may name as approvers."},
+		Def{Key: KeysRequestsListed, Group: "keys", Unit: "count", Default: 200, Min: 10, Max: 2000,
+			Label: "Listed requests", Help: "How many requests for key actions the list shows at most, open ones first."},
+		Def{Key: KeysEmergencyMax, Group: "keys", Unit: "count", Default: 10, Min: 2, Max: 255,
+			Label: "Shares of the emergency code", Help: "Into how many printed shares an emergency code may be split at most. At least two shares always give it back."},
+		Def{Key: SDKCallBody, Group: "requests", Unit: "kb", Default: 1024, Min: 1, Max: 65536,
+			Label: "Requests to SDK plugins", Help: "How large the body of a request to an SDK plugin may be. The wiki checks it before the plugin sees it."},
+		Def{Key: SDKCallAnswer, Group: "requests", Unit: "kb", Default: 10240, Min: 1, Max: 1048576,
+			Label: "Answers of SDK plugins", Help: "How large the answer of an SDK plugin may be. A larger answer is broken off."},
+		Def{Key: SDKMemoryMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 64, Max: 65536,
+			Label: "Memory of an SDK plugin", Help: "How much memory one SDK plugin may take (its data segment). Above it, the plugin gets no more memory. Applies from the next start of the plugin."},
+		Def{Key: SDKFileMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 1, Max: 1048576,
+			Label: "File size of an SDK plugin", Help: "How large one file of an SDK plugin may be. No plugin can fill the disk with one file. Applies from the next start of the plugin."},
+		Def{Key: SDKOpenFiles, Group: "plugins", Unit: "count", Default: 1024, Min: 64, Max: 65536,
+			Label: "Open files of an SDK plugin", Help: "How many files and connections one SDK plugin may have open at the same time. Applies from the next start of the plugin."},
+		Def{Key: SDKProcesses, Group: "plugins", Unit: "count", Default: 4096, Min: 64, Max: 1048576,
+			Label: "Processes of an SDK plugin", Help: "Above how many processes and threads of the plugins' Linux user an SDK plugin may start no more. This stops a fork bomb. Without the plugin runner the wiki's own threads count too. Applies from the next start of the plugin."},
+		Def{Key: SDKDBConnections, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 1000,
+			Label: "Database connections of an SDK plugin", Help: "How many connections to its own database one SDK plugin may have open at the same time. Applies from the next start of the plugin."},
+		Def{Key: SDKDBQuerySeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 1, Max: 86400,
+			Label: "Query time of an SDK plugin", Help: "How long one query of an SDK plugin to its own database may run. The wiki cancels a longer one; the plugin cannot change this. Applies from the next start of the plugin."},
+		Def{Key: SDKDBIdleTxSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 1, Max: 3600,
+			Label: "Open transaction of an SDK plugin", Help: "How long a transaction of an SDK plugin may stay open without a query. The wiki then ends the connection and the database rolls the transaction back. Applies from the next start of the plugin."},
+		Def{Key: SDKOutboxKB, Group: "plugins", Unit: "kb", Default: 64, Min: 1, Max: 1024,
+			Label: "Size of an outbox entry of an SDK plugin", Help: "How large one entry in the outbox of an SDK plugin may be (an audit event, later notifications and e-mail). A larger one fails the plugin's transaction. Applies from the next start of the plugin."},
+		Def{Key: SDKOutboxOpen, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,
+			Label: "Waiting outbox entries of an SDK plugin", Help: "How many entries in the outbox of an SDK plugin may wait at the same time. Beyond that, the plugin's next entry fails; a plugin that floods its outbox slows only itself down. Applies from the next start of the plugin."},
+		Def{Key: SDKOutboxPerMinute, Group: "plugins", Unit: "count", Default: 6000, Min: 1, Max: 1000000,
+			Label: "Outbox entries of an SDK plugin per minute", Help: "How many entries an SDK plugin may write into its outbox per minute. Applies from the next start of the plugin."},
+		Def{Key: SDKOutboxAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 100,
+			Label: "Attempts for an outbox entry of an SDK plugin", Help: "How often the wiki tries to take over an entry of an SDK plugin's outbox, with a growing wait in between. After that the entry is failed: never lost, an administrator retries or discards it. Applies from the next start of the plugin."},
+		Def{Key: SDKNotifyRecipients, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,
+			Label: "Recipients of a notification of an SDK plugin", Help: "How many people one notification of an SDK plugin may reach, with the members of its groups. A larger one fails and waits for an administrator."},
+		Def{Key: SDKMailRecipients, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,
+			Label: "Recipients of an e-mail of an SDK plugin", Help: "How many people one e-mail of an SDK plugin may reach, with the members of its groups. A larger one fails and waits for an administrator."},
+		Def{Key: SDKBulkPortion, Group: "plugins", Unit: "count", Default: 200, Min: 1, Max: 1000,
+			Label: "Subscribers in one portion of list mail of an SDK plugin", Help: "How many subscribers one entry of list mail may reach. With the entries per minute it bounds how fast a plugin sends its list mail."},
+		Def{Key: SDKMacroSeconds, Group: "plugins", Unit: "seconds", Default: 2, Min: 1, Max: 30,
+			Label: "Time for a block of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to render one of its blocks. After that the page shows a note instead of the block."},
+		Def{Key: SDKMacroKB, Group: "plugins", Unit: "kb", Default: 256, Min: 1, Max: 4096,
+			Label: "Size of a block of an SDK plugin", Help: "The largest HTML one block of an SDK plugin may give. A larger one is not shown."},
+		Def{Key: SDKMacroCache, Group: "plugins", Unit: "seconds", Default: 300, Min: 0, Max: 86400,
+			Label: "Keeping a block of an SDK plugin", Help: "How long the wiki reuses a rendered block of an SDK plugin before it asks again. The plugin may ask for a shorter time. 0: ask every time."},
+		Def{Key: EventCredit, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 10000,
+			Label: "Events an SDK plugin may hold unacknowledged", Help: "How many events the wiki gives an SDK plugin before it acknowledges them. The plugin asks for at most this many."},
+		Def{Key: EventAckSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 5, Max: 3600,
+			Label: "Time for an SDK plugin to acknowledge an event", Help: "An event that is not acknowledged in this time comes again."},
+		Def{Key: EventMaxAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 1000,
+			Label: "Deliveries of an event to an SDK plugin", Help: "After this many deliveries without acknowledgement the event is failed. It is never lost: an administrator retries or discards it."},
+		Def{Key: EventRetentionDays, Group: "plugins", Unit: "days", Default: 14, Min: 1, Max: 365,
+			Label: "How long events wait for an SDK plugin", Help: "Events an SDK plugin did not fetch in this time are removed. The plugin is then told to sync again fully."},
+		Def{Key: SDKPackageMB, Group: "plugins", Unit: "mb", Default: 256, Min: 1, Max: 4096,
+			Label: "Size of the package of an SDK plugin", Help: "How large the package of an SDK plugin may be, with all its files. A larger one is refused."},
+		Def{Key: SDKPackageFileMB, Group: "plugins", Unit: "mb", Default: 128, Min: 1, Max: 4096,
+			Label: "Size of one file in the package of an SDK plugin", Help: "How large one file in the package of an SDK plugin may be, such as its program."},
+		Def{Key: SDKPackageFiles, Group: "plugins", Unit: "count", Default: 1000, Min: 10, Max: 100000,
+			Label: "Files in the package of an SDK plugin", Help: "How many files the package of an SDK plugin may hold."},
+		Def{Key: SDKPackageKeepDays, Group: "plugins", Unit: "days", Default: 30, Min: 1, Max: 3650,
+			Label: "How long refused packages of SDK plugins stay", Help: "A refused package of an SDK plugin stays visible for this many days; then it and its file are deleted."},
+		Def{Key: SDKClusterWait, Group: "plugins", Unit: "seconds", Default: 120, Min: 10, Max: 3600,
+			Label: "Waiting for the nodes when installing an SDK plugin", Help: "In a cluster, how long installing a package waits for every node to check it. A node that does not answer in time makes the installation fail."},
+		Def{Key: SDKDBTempMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 1, Max: 1048576,
+			Label: "Temporary files of an SDK plugin", Help: "How large the temporary files of one database session of an SDK plugin may get (large sorts, for example). Needs a database user of the wiki that may set temp_file_limit. Applies from the next start of the plugin."},
+		Def{Key: SettingsCheck, Group: "database", Unit: "seconds", Default: 30, Min: 5, Max: 3600,
+			Label: "Comparing the settings", Help: "How often every server process compares its settings with the database. Each save announces itself at once; the comparison finds a change whose notice was lost."},
+		Def{Key: KeysBackupShares, Group: "keys", Unit: "count", Default: 10, Min: 2, Max: 255,
+			Label: "Shares of a key backup", Help: "Into how many printed shares a backup of the key file may be split at most. At least two shares always give it back."},
+		Def{Key: KeysBackupPassword, Group: "keys", Unit: "count", Default: 16, Min: 12, Max: 128,
+			Label: "Length of the recovery password", Help: "How many characters the password of a key backup needs at least."},
 		Def{Key: AuditSearchDays, Group: "audit", Unit: "days", Default: 90, Min: 1, Max: 3650,
 			Label: "Period of the text search", Help: "How far back the text search in before/after values of the audit log looks when no start date is given. With a start date any period is searched."},
 	)

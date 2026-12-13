@@ -37,7 +37,8 @@
     "radius": 12,
     "content_width": 73,
     "logo": "",
-    "headings": "large"
+    "headings": "large",
+    "heading_style": "plain"
   },
   "rows": [
     {

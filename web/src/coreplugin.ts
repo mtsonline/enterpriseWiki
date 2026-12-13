@@ -26,6 +26,10 @@ import { h } from './core/dom';
 import { optionsKey, shownNow, type BlockOptions } from './core/blockoptions';
 import { closableFrame, styleFrame } from './core/optionframes';
 export { tile } from './components/tile';
+/** Live editing over the relay of the server (Yjs), loaded only when used,
+ * so pages that nobody edits together do not load it. */
+export const loadCollab = (): Promise<typeof import('./editor/collab')> => import('./editor/collab');
+export type { Collab, Peer as CollabPeer } from './editor/collab';
 export { registerTaskSection, type TaskSection } from './views/tasks';
 export { logout } from './components/widgets';
 export { h, mount, append, trustedHTML, uid, fmtDate, srOnly } from './core/dom';
@@ -59,6 +63,7 @@ export { categorySelect, elementSelect, newCategory, newElement } from './compon
 export type { CategorySelect, ElementSelect } from './components/pickers';
 export { watchButton } from './components/watch';
 export { tagInput } from './components/tags';
+export { registerFileSource, registerMediumAction, type FileSource, type MediumAction, type UploadMeta } from './components/media';
 export { pickMedium, uploadDialog, uploadMedium, mediaURL, mediaViewer, mediaThumb, mediaDetails, openMedium, isImage } from './components/media';
 export { registerOfficeRenderer, officeButtons, officeURL, openOptions, officeAdminRender, officeReady } from './components/office';
 export type { OfficeRenderer } from './components/office';
@@ -68,11 +73,13 @@ export type { MarkdownEditor, MarkdownEditorOptions, EditorMode } from './editor
 export type { Peer } from './editor/collab';
 export { formatAttrs, parseAttrs } from './editor/attrs';
 export { macroDialog, loadMacros, registerMacroParamControl, getMacroParamControl } from './editor/macros';
+// where the drawing code (Excalidraw) finds its style sheet and fonts (plugin content.drawing)
+export { EXCALIDRAW_BASE } from './generated/excalidraw';
 export type { MacroParamContext, MacroParamControl } from './editor/macros';
 export { currentCategory } from './components/widgets';
 export { sourcesEditor, registerSourceKind } from './components/sources';
 export type { SourceKind } from './components/sources';
-export { subjectsEditor, userPicker, groupPicker, rolePicker, knownGroupsAndRoles, searchUsers } from './components/subjects';
+export { subjectsEditor, userPicker, groupPicker, rolePicker, knownGroupsAndRoles, searchUsers, groupName, groupsAt } from './components/subjects';
 export { choiceList, type Choice } from './components/choicelist';
 export { registerPersonAction, personName, enhancePeople, loadPerson, tParts, type Person, type PersonAction } from './components/person';
 export type { Subject } from './components/subjects';
@@ -1037,7 +1044,27 @@ export function registerWidgetControl(c: { id: string; type: string; key: string
 export function registerElementExtension(x: ElementExtension): void {
   elementExtensions.push(x);
   elementExtensions.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
-  registerSlot({ id: x.id, kind: 'element', position: x.placement === 'top' ? 'element-header' : 'element-footer', order: 100 + (x.order ?? 50), label: x.label ?? (() => x.id), render: (_p, _k, ctx) => (ctx?.view ? x.render(ctx.view) : null) });
+  registerSlot({ id: x.id, kind: 'element', position: x.placement === 'top' ? 'element-header' : 'element-footer', order: 100 + (x.order ?? 50), label: x.label ?? (() => x.id), render: (_p, _k, ctx) => (ctx?.view ? extensionOnce(x, ctx.view) : null) });
+}
+
+/** The sections of the page shown, per page view: the positions of a page
+ * are filled again after the navigation (blocks such as the editor title
+ * appear then), and a section must not load its data a second time for it.
+ * A new language or another person draws it anew. */
+const extensionSections = new WeakMap<object, Map<string, Promise<Node | null>>>();
+
+function extensionOnce(x: ElementExtension, view: import('./core/types').ElementView): Promise<Node | null> {
+  const m = extensionSections.get(view) ?? new Map<string, Promise<Node | null>>();
+  extensionSections.set(view, m);
+  const key = `${x.id}|${state.lang}|${state.user?.id ?? 0}`;
+  let p = m.get(key);
+  if (!p) {
+    p = Promise.resolve(x.render(view));
+    // a failed section may be tried again with the next filling
+    p.catch(() => m.delete(key));
+    m.set(key, p);
+  }
+  return p;
 }
 
 /** Renders all element extensions into container. */
@@ -1085,14 +1112,20 @@ export async function renderCategoryExtensions(container: HTMLElement, c: import
 // ---------------------------------------------------------------- category settings tabs
 
 /** A tab of the category settings (e.g. properties, appearance). visible
- * decides from the category (its permissions) whether the tab is shown. */
+ * decides from the category (its permissions) whether the tab is shown.
+ * render may return a part of the settings (dirty, save): it is then
+ * saved with Save below every tab like the tabs of the core (the
+ * settings are one unit); without, the tab acts on its own. */
 export interface CategorySettingsTab {
   id: string;
   order?: number;
   label: () => string;
   visible?: (c: import('./core/types').Category) => boolean;
-  render: (panel: HTMLElement, c: import('./core/types').Category) => Promise<void> | void;
+  render: (panel: HTMLElement, c: import('./core/types').Category) => Promise<CategorySettingsPart | void> | CategorySettingsPart | void;
 }
+
+/** A part of the category settings a plugin tab adds to the unit. */
+export interface CategorySettingsPart { dirty: () => boolean; save: () => Promise<void> }
 
 const categoryTabs: CategorySettingsTab[] = [];
 
@@ -1331,3 +1364,37 @@ export function pageActionButtons(target: PageTarget): HTMLElement[] {
   return out;
 }
 export { iconURL } from './core/icons';
+
+/** A page shown to a reader: an element or a category (with the site's start page, category 0). */
+export interface PageShown { kind: 'element' | 'category'; id: number }
+
+const pageShownListeners: ((p: PageShown) => void)[] = [];
+
+/** onPageShown runs fn each time a reader is shown an element or a category (e.g. statistics). */
+export function onPageShown(fn: (p: PageShown) => void): void {
+  pageShownListeners.push(fn);
+}
+
+/** A search the reader made, with the number of results. */
+export interface Searched { query: string; results: number }
+
+const searchedListeners: ((s: Searched) => void)[] = [];
+
+/** onSearched runs fn after each search with a term (e.g. statistics). */
+export function onSearched(fn: (s: Searched) => void): void {
+  searchedListeners.push(fn);
+}
+
+/** searched tells the listeners; a failing listener never breaks the search. */
+export function searched(s: Searched): void {
+  for (const fn of searchedListeners) {
+    try { fn(s); } catch (e) { console.error('search listener', e); }
+  }
+}
+
+/** pageShown tells the listeners; a failing listener never breaks the page. */
+export function pageShown(p: PageShown): void {
+  for (const fn of pageShownListeners) {
+    try { fn(p); } catch (e) { console.error('page shown listener', e); }
+  }
+}

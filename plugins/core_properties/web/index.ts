@@ -9,6 +9,7 @@ import { section } from './view';
 import { defsManager } from './defs';
 import { reportWidget, type Result } from './report';
 import { databaseWidget } from './database';
+import { pageBlockWidget } from './pageblock';
 import { registerControls } from './config';
 
 export function register(): void {
@@ -57,6 +58,7 @@ export function register(): void {
   registerElementExtension({ id: 'core.properties', order: 5, label: () => t('core.properties.block'), placement: 'top', render: section });
   registerWidget('core.properties.report', reportWidget);
   registerWidget('core.properties.database', databaseWidget);
+  registerWidget('core.properties.page', (root) => void pageBlockWidget(root));
   registerControls();
   registerAdminPage({ id: 'properties', area: 'content', label: () => t('props.admin_title'), permission: 'core.properties.admin', order: 40, render: (el) => defsManager(el, null) });
   registerCategorySettingsTab({

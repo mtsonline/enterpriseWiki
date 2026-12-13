@@ -56,3 +56,12 @@ test('a design saved before headings had a colour and a size keeps its look', ()
   assert.equal((old.tokens as Record<string, unknown>).heading, undefined, 'the design given is not changed');
   assert.ok(cssSafe(d), 'its CSS can be written');
 });
+
+test('the style of headings: from the settings, only one of the styles offered', () => {
+  assert.equal(withSettings(design, { heading_style: 'bar' }).tokens.heading_style, 'bar');
+  assert.equal(withSettings(design, { heading_style: 'x;}' }).tokens.heading_style, design.tokens.heading_style, 'an unknown style is left out');
+  const old = structuredClone(design) as unknown as { tokens: Record<string, unknown> };
+  delete old.tokens.heading_style;
+  assert.equal(normalized(old as unknown as Design).tokens.heading_style, 'plain', 'a design saved before keeps plain headings');
+  assert.equal(cssSafe({ ...design, tokens: { ...design.tokens, heading_style: 'shadow' } }), false, 'an unknown style never reaches the CSS');
+});

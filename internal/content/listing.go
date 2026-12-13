@@ -74,6 +74,8 @@ type ListedElement struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	HTML      string    `json:"html,omitempty"` // rendered content (WithContent)
+	// PreviewImage is the image set for link previews ("" = none set).
+	PreviewImage string `json:"preview_image,omitempty"`
 }
 
 // ListOptions selects elements of categories.
@@ -149,7 +151,7 @@ func (s *Service) ListIn(ctx context.Context, o ListOptions) ([]ListedElement, i
 		return nil, 0, err
 	}
 	rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id, e.type, d.lang, d.title, left(d.body_text, `+arg(2)+`), e.tags, e.position,
-			COALESCE(u.display_name, ''), e.created_at, e.updated_at, e.created_by
+			COALESCE(u.display_name, ''), e.created_at, e.updated_at, e.created_by, e.preview_image
 		FROM elements e JOIN categories c ON c.id = e.category_id
 		JOIN LATERAL (SELECT lang, title, body_text FROM search_docs WHERE element_id = e.id AND lang IN (`+arg(1)+`, e.original_lang)
 			ORDER BY (lang = `+arg(1)+`) DESC LIMIT 1) d ON true
@@ -161,7 +163,7 @@ func (s *Service) ListIn(ctx context.Context, o ListOptions) ([]ListedElement, i
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ListedElement, error) {
 		var e ListedElement
-		err := r.Scan(&e.ID, &e.CategoryID, &e.Type, &e.Lang, &e.Title, &e.Summary, &e.Tags, &e.Position, &e.Author, &e.CreatedAt, &e.UpdatedAt, &e.authorID)
+		err := r.Scan(&e.ID, &e.CategoryID, &e.Type, &e.Lang, &e.Title, &e.Summary, &e.Tags, &e.Position, &e.Author, &e.CreatedAt, &e.UpdatedAt, &e.authorID, &e.PreviewImage)
 		if len([]rune(e.Summary)) > o.SummaryLen {
 			rs := []rune(e.Summary)[:o.SummaryLen]
 			e.Summary = string(rs) + " …"

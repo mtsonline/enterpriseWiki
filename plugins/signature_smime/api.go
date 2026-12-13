@@ -17,6 +17,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/keys"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
@@ -42,15 +43,24 @@ type Cert struct {
 	// State: valid, future (not yet valid) or expired; DaysLeft until it expires.
 	State    string `json:"state"`
 	DaysLeft int    `json:"days_left"`
+	// Revocation: good, revoked or unknown (see revocation.go), with when
+	// and how it was checked
+	Revocation        string     `json:"revocation"`
+	RevocationSource  string     `json:"revocation_source,omitempty"`
+	RevocationReason  string     `json:"revocation_reason,omitempty"`
+	RevokedAt         *time.Time `json:"revoked_at,omitempty"`
+	RevocationChecked *time.Time `json:"revocation_checked,omitempty"`
 }
 
 const certCols = `c.id, c.user_id, COALESCE(NULLIF(u.display_name, ''), u.username, ''), c.label, c.emails, c.subject, c.issuer, c.serial, c.fingerprint,
-	c.not_before, c.not_after, c.trusted, c.sign_mail, c.seal, c.created_at`
+	c.not_before, c.not_after, c.trusted, c.sign_mail, c.seal, c.created_at,
+	c.revocation, c.revocation_source, c.revocation_reason, c.revoked_at, c.revocation_checked`
 
 func (p *Plugin) scanCert(r pgx.CollectableRow) (Cert, error) {
 	var c Cert
 	err := r.Scan(&c.ID, &c.UserID, &c.Owner, &c.Label, &c.Emails, &c.Subject, &c.Issuer, &c.Serial, &c.Fingerprint,
-		&c.NotBefore, &c.NotAfter, &c.Trusted, &c.SignMail, &c.Seal, &c.CreatedAt)
+		&c.NotBefore, &c.NotAfter, &c.Trusted, &c.SignMail, &c.Seal, &c.CreatedAt,
+		&c.Revocation, &c.RevocationSource, &c.RevocationReason, &c.RevokedAt, &c.RevocationChecked)
 	now := p.now()
 	switch {
 	case !now.Before(c.NotAfter):
@@ -155,7 +165,13 @@ func (p *Plugin) upload(ctx context.Context, in Upload) (*Cert, error) {
 	if err != nil {
 		return nil, apperr.BadRequest("file: not base64")
 	}
-	c, err := parseUpload(data, in.Password, p.now())
+	// "trusted": the certificate chains up to the system or to the trust
+	// list of the plugin (K2d)
+	roots, err := p.host.TrustPool(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c, err := parseUpload(data, in.Password, p.now(), roots)
 	if err != nil {
 		return nil, apperr.BadRequest("%s", err.Error())
 	}
@@ -283,6 +299,14 @@ func (p *Plugin) remove(ctx context.Context, id int64) error {
 		return err
 	}
 	return pgx.BeginFunc(ctx, p.host.DB, func(tx pgx.Tx) error {
+		// the key goes with its certificate (trigger): in the key log first
+		var ref string
+		if err := tx.QueryRow(ctx, `SELECT k.name || '@' || k.version FROM plugin_smime_certs c JOIN keys k ON k.id = c.key_id WHERE c.id=$1`, id).Scan(&ref); err != nil {
+			return err
+		}
+		if err := keys.AppendLog(ctx, tx, keys.EventDelete, ref, map[string]any{"certificate": c.Fingerprint}); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM plugin_smime_certs WHERE id=$1`, id); err != nil {
 			return err
 		}
@@ -308,6 +332,7 @@ func (p *Plugin) saveSettings(ctx context.Context, in Settings) (Settings, error
 		}
 		s := c.Settings[ID]
 		s["mail_signing"], s["on_expired"], s["personal"], s["seal_evidence"] = in.MailSigning, in.OnExpired, in.Personal, in.SealEvidence
+		s["revocation_private"] = in.RevocationPrivate
 		return nil
 	})
 	if err != nil {
@@ -401,6 +426,27 @@ func (p *Plugin) routes() {
 			return nil, err
 		}
 		return p.change(r.Context(), id, in)
+	})
+	// POST /certs/{id}/revocation checks the revocation now (who may change
+	// the certificate) and answers the certificate
+	// action: signature.smime.cert.revocation
+	host.Handle("POST", "/certs/{id}/revocation", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		ctx := r.Context()
+		c, err := p.get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if err := p.mayChange(ctx, c); err != nil {
+			return nil, err
+		}
+		if err := p.checkRevocationOf(ctx, id); err != nil {
+			return nil, err
+		}
+		return p.get(ctx, id)
 	})
 	// action: signature.smime.cert.delete
 	host.Handle("DELETE", "/certs/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/readability"
 )
@@ -33,7 +35,7 @@ type User struct {
 	Email       string     `json:"email"`
 	Language    string     `json:"language"`
 	Disabled    bool       `json:"disabled"`
-	LockedUntil *time.Time `json:"locked_until"`
+	LockedUntil *time.Time `json:"locked_until"` // after failed passwords or answers of a second factor
 	CreatedAt   time.Time  `json:"created_at"`
 	LastLoginAt *time.Time `json:"last_login_at"`
 	Groups      []int64    `json:"groups"`
@@ -44,19 +46,11 @@ type User struct {
 	AliasSource string  `json:"alias_source"`
 	// MFA: the person has set up a further factor.
 	MFA bool `json:"mfa"`
+	// UploadQuotaMB: the account's own upload quota in MB (0: no limit;
+	// nil: from its roles or the default)
+	UploadQuotaMB *int64 `json:"upload_quota_mb"`
 	// Networks the account may be used from (empty = anywhere).
 	Networks []string `json:"networks"`
-}
-
-func requireAdmin(ctx context.Context) error {
-	p := identity.From(ctx)
-	if p == nil {
-		return apperr.ErrUnauthorized
-	}
-	if !p.Admin() {
-		return apperr.ErrForbidden
-	}
-	return nil
 }
 
 func (s *Service) bump(ctx context.Context) { s.bus.Publish(ctx, "auth", "") }
@@ -77,8 +71,10 @@ func (s *Service) requireShared(ctx context.Context) error {
 
 // guardRoles prevents privilege escalation: who is not an administrator can
 // only assign roles (directly or through groups) without the admin flag and
-// with permissions they have themselves.
-func guardRoles(ctx context.Context, q db.Querier, roles, groups []int64) error {
+// with permissions they have themselves, and groups and roles whose
+// permission rules give nothing the caller lacks at their places
+// (decision of the project owner, 10.12.2026).
+func (s *Service) guardRoles(ctx context.Context, q db.Querier, roles, groups []int64) error {
 	p := identity.From(ctx)
 	if p.Admin() || (len(roles) == 0 && len(groups) == 0) {
 		return nil
@@ -105,16 +101,121 @@ func guardRoles(ctx context.Context, q db.Querier, roles, groups []int64) error 
 			}
 		}
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// the rules of these groups and roles (and of the roles of the groups),
+	// for a signed-in person who has only them; no user rule names it
+	var withGroupRoles []int64
+	if err := q.QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT x), '{}') FROM (
+			SELECT unnest($1::bigint[]) x UNION SELECT role_id FROM group_roles WHERE group_id = ANY($2)) r`, roles, groups).Scan(&withGroupRoles); err != nil {
+		return err
+	}
+	given := &identity.Principal{UserID: math.MaxInt64, Groups: groups, Roles: withGroupRoles}
+	where, err := s.exceedsByRules(ctx, given)
+	if err != nil {
+		return err
+	}
+	if where != "" {
+		return apperr.Forbidden("the group or role gives rights in %s that you do not have", where)
+	}
+	return nil
 }
 
-// guardTarget prevents changes to administrators by non-administrators.
+// guardTarget: who is not an administrator changes another account only
+// if it is no administrator (nor instance administrator) and has no
+// permission the caller lacks. Taking over an account (its password, its
+// addresses, its sign-ins, its second factor) must never give the caller
+// more rights than it has: the same rule as for assigning roles
+// (guardRoles). Every function that changes another account calls it.
 // With shared accounts, instance administrators count as administrators
 // of every site as well (they are, see principalCols).
 func (s *Service) guardTarget(ctx context.Context, q db.Querier, uid int64) error {
+	approver, err := s.checkTarget(ctx, q, uid)
+	if err != nil || !approver {
+		return err
+	}
+	return s.noticeApprover(ctx, q, uid)
+}
+
+// approverRoles: roles of the account u.id that let it approve key actions
+// (core.keys.approve or an administrator role, directly or through a
+// group; the same as eligibleSQL of internal/keys).
+const approverRoles = `SELECT 1 FROM roles r WHERE (r.is_admin OR 'core.keys.approve' = ANY(r.permissions)) AND (
+		r.id IN (SELECT role_id FROM user_roles WHERE user_id=u.id) OR
+		r.id IN (SELECT gr.role_id FROM group_roles gr JOIN user_groups ug ON ug.group_id=gr.group_id WHERE ug.user_id=u.id))`
+
+// checkTarget is the check of guardTarget without the notice (for reading
+// another account's settings); it reports whether the account approves
+// key actions. Such an account is changed only by an administrator
+// (decision of the project owner, 09.12.2026): someone who approves as
+// well could otherwise take it over and approve twice, which defeats the
+// four-eyes principle (security review R3).
+//
+// The account of an SDK plugin is changed by nobody here: the wiki keeps
+// it (created on installing, deleted with the plugin's data).
+func (s *Service) checkTarget(ctx context.Context, q db.Querier, uid int64) (bool, error) {
+	var approver, plugin bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users u WHERE u.id=$1 AND EXISTS (`+approverRoles+`)),
+		EXISTS (SELECT 1 FROM users WHERE id=$1 AND kind='plugin')`, uid).Scan(&approver, &plugin); err != nil {
+		return false, err
+	}
+	if plugin {
+		return false, apperr.Conflict("this is the account of an SDK plugin; the wiki keeps it with the plugin")
+	}
 	if identity.From(ctx).Admin() {
+		return approver, nil
+	}
+	if approver {
+		return true, apperr.Forbidden("the account approves key actions; only an administrator can change it")
+	}
+	return false, s.checkTargetPerms(ctx, q, uid)
+}
+
+// ApproverNotice stores, in the transaction q, the notice to the approvers
+// of key actions (others) that an administrator changes the account
+// target (see App: notifications in the wiki and by e-mail).
+type ApproverNotice func(ctx context.Context, q db.Querier, target int64, others []int64) error
+
+// SetApproverNotice sets how approvers are told about changes of one of
+// them.
+func (s *Service) SetApproverNotice(f ApproverNotice) { s.approverNotice = f }
+
+// noticeApprover tells the other approvers and writes the audit entry
+// before another account that approves key actions is changed. With a
+// transaction of the caller both go with the change; otherwise in a
+// transaction of their own first, so a notice is never lost (if the change
+// fails after it, the approvers learn of the attempt).
+func (s *Service) noticeApprover(ctx context.Context, q db.Querier, uid int64) error {
+	if identity.From(ctx).ID() == uid {
 		return nil
 	}
+	send := func(q db.Querier) error {
+		rows, err := q.Query(ctx, `SELECT u.id FROM users u WHERE NOT u.disabled AND u.id <> $1 AND EXISTS (`+approverRoles+`)`, uid)
+		if err != nil {
+			return err
+		}
+		others, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return err
+		}
+		if err := audit.Log(ctx, q, "user.approver_changed", "user", uid, nil, map[string]any{"told": len(others)}); err != nil {
+			return err
+		}
+		if s.approverNotice == nil {
+			return nil
+		}
+		return s.approverNotice(ctx, q, uid, others)
+	}
+	if tx, ok := q.(pgx.Tx); ok {
+		return send(tx)
+	}
+	return db.Tx(ctx, s.pool, func(tx pgx.Tx) error { return send(tx) })
+}
+
+// checkTargetPerms: the account is no administrator and has no permission
+// the caller lacks.
+func (s *Service) checkTargetPerms(ctx context.Context, q db.Querier, uid int64) error {
 	var admin bool
 	if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM roles r WHERE r.is_admin AND (
 			r.id IN (SELECT role_id FROM user_roles WHERE user_id=$1) OR
@@ -124,6 +225,45 @@ func (s *Service) guardTarget(ctx context.Context, q db.Querier, uid int64) erro
 	}
 	if admin {
 		return apperr.Forbidden("only administrators can change administrators")
+	}
+	// the permissions of the account: of its roles and of its groups' roles
+	rows, err := q.Query(ctx, `SELECT DISTINCT unnest(r.permissions) FROM roles r WHERE
+			r.id IN (SELECT role_id FROM user_roles WHERE user_id=$1) OR
+			r.id IN (SELECT gr.role_id FROM group_roles gr JOIN user_groups ug ON ug.group_id=gr.group_id WHERE ug.user_id=$1)`, uid)
+	if err != nil {
+		return err
+	}
+	perms, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	p := identity.From(ctx)
+	for _, k := range perms {
+		// a permission no longer declared (of a removed plugin) grants
+		// nothing
+		if d, ok := perm.Lookup(k); !ok || d.Scope != perm.Global {
+			continue
+		}
+		if !perm.HasP(p, k) {
+			return apperr.Forbidden("the account has the permission %s, which you do not have; only who has every permission of an account can change it", k)
+		}
+	}
+	// and the rights the permission rules give the account: a category
+	// manager is changed only by whoever manages there as well (decision
+	// of the project owner, 10.12.2026); disabled accounts too
+	targets, err := s.loadPrincipals(ctx, q, []int64{uid}, true)
+	if err != nil {
+		return err
+	}
+	if len(targets) == 0 {
+		return nil // no such account: the caller answers 404
+	}
+	where, err := s.exceedsByRules(ctx, targets[0])
+	if err != nil {
+		return err
+	}
+	if where != "" {
+		return apperr.Forbidden("the account has rights in %s that you do not have; only who has them can change it", where)
 	}
 	return nil
 }
@@ -136,12 +276,12 @@ func (s *Service) ListUsers(ctx context.Context, q string, limit, offset int) ([
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	rows, err := s.pool.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, u.locked_until,
+	rows, err := s.pool.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, GREATEST(u.locked_until, u.mfa_locked_until),
 			u.created_at, u.last_login_at,
 			COALESCE((SELECT array_agg(group_id ORDER BY group_id) FROM user_groups WHERE user_id=u.id), '{}'),
-			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source
-		FROM users u WHERE $1 = '' OR u.username ILIKE '%'||$1||'%' OR u.display_name ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%'
-			OR u.alias ILIKE '%'||$1||'%'
+			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source, u.upload_quota_mb
+		FROM users u WHERE u.kind = 'person' AND ($1 = '' OR u.username ILIKE '%'||$1||'%' OR u.display_name ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%'
+			OR u.alias ILIKE '%'||$1||'%')
 		ORDER BY u.username, u.provider LIMIT $2 OFFSET $3`, q, limit, offset)
 	if err != nil {
 		return nil, err
@@ -164,7 +304,7 @@ func (s *Service) ListUsers(ctx context.Context, q string, limit, offset int) ([
 func scanUser(r pgx.CollectableRow) (User, error) {
 	var u User
 	err := r.Scan(&u.ID, &u.Username, &u.Provider, &u.DisplayName, &u.Email, &u.Language, &u.Disabled, &u.LockedUntil,
-		&u.CreatedAt, &u.LastLoginAt, &u.Groups, &u.Roles, &u.Alias, &u.AliasSource)
+		&u.CreatedAt, &u.LastLoginAt, &u.Groups, &u.Roles, &u.Alias, &u.AliasSource, &u.UploadQuotaMB)
 	u.Handle = u.Username + "@" + u.Provider
 	return u, err
 }
@@ -174,10 +314,10 @@ func (s *Service) GetUser(ctx context.Context, id int64) (*User, error) {
 	if err := perm.Require(ctx, "core.users.manage"); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, u.locked_until,
+	rows, err := s.pool.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, GREATEST(u.locked_until, u.mfa_locked_until),
 			u.created_at, u.last_login_at,
 			COALESCE((SELECT array_agg(group_id ORDER BY group_id) FROM user_groups WHERE user_id=u.id), '{}'),
-			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source
+			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source, u.upload_quota_mb
 		FROM users u WHERE u.id=$1`, id)
 	if err != nil {
 		return nil, err
@@ -251,7 +391,7 @@ func (s *Service) createLocalUser(ctx context.Context, in NewUser) (*User, error
 		if err := setAdminPrimary(ctx, tx, id, in.Email); err != nil {
 			return err
 		}
-		if err := guardRoles(ctx, tx, in.Roles, in.Groups); err != nil {
+		if err := s.guardRoles(ctx, tx, in.Roles, in.Groups); err != nil {
 			return err
 		}
 		if err := setMembership(ctx, tx, id, in.Groups, in.Roles); err != nil {
@@ -306,6 +446,10 @@ type UserUpdate struct {
 	Roles       []int64 `json:"roles"`
 	Password    *string `json:"password"`
 	ResetMFA    bool    `json:"reset_mfa"` // removes all factors (MFA plugins)
+	// UploadQuotaMB: the account's own upload quota in MB (0: no limit;
+	// -1: none of its own, from its roles or the default). Only
+	// administrators set it.
+	UploadQuotaMB *int64 `json:"upload_quota_mb"`
 }
 
 // UpdateUser changes a user (admin only). The last active admin cannot be
@@ -316,7 +460,7 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, in UserUpdate) (*Use
 	}
 	// role assignments belong to the site; everything else is shared
 	if in.DisplayName != nil || in.Email != nil || in.Language != nil || in.Disabled != nil || in.Unlock ||
-		in.Groups != nil || in.Password != nil || in.ResetMFA {
+		in.Groups != nil || in.Password != nil || in.ResetMFA || in.UploadQuotaMB != nil {
 		if err := s.requireShared(ctx); err != nil {
 			return nil, err
 		}
@@ -324,6 +468,19 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, in UserUpdate) (*Use
 	before, err := s.GetUser(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if before.Provider == PluginProvider { // also refused by checkTarget; plainly before the update
+		return nil, apperr.Conflict("this is the account of an SDK plugin; the wiki keeps it with the plugin")
+	}
+	if in.UploadQuotaMB != nil {
+		if err := checkQuotaMB(in.UploadQuotaMB, -1); err != nil {
+			return nil, err
+		}
+		// a share of the storage: only administrators (a manager of
+		// users could raise their own)
+		if !identity.From(ctx).Admin() {
+			return nil, apperr.Forbidden("only administrators can set the upload quota")
+		}
 	}
 	var hash *string
 	if in.Password != nil {
@@ -345,8 +502,12 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, in UserUpdate) (*Use
 				disabled = COALESCE($4, disabled), disabled_by = CASE WHEN $4 IS NULL THEN disabled_by ELSE '' END,
 				password_hash = COALESCE($5, password_hash),
 				failed_logins = CASE WHEN $6 THEN 0 ELSE failed_logins END,
-				locked_until = CASE WHEN $6 THEN NULL ELSE locked_until END, updated_at = now()
-			WHERE id=$1`, id, in.DisplayName, in.Language, in.Disabled, hash, in.Unlock); err != nil {
+				locked_until = CASE WHEN $6 THEN NULL ELSE locked_until END,
+				mfa_failures = CASE WHEN $6 THEN 0 ELSE mfa_failures END,
+				mfa_locked_until = CASE WHEN $6 THEN NULL ELSE mfa_locked_until END,
+				upload_quota_mb = CASE WHEN $7::bigint IS NULL THEN upload_quota_mb WHEN $7 < 0 THEN NULL ELSE $7 END,
+				updated_at = now()
+			WHERE id=$1`, id, in.DisplayName, in.Language, in.Disabled, hash, in.Unlock, in.UploadQuotaMB); err != nil {
 			return err
 		}
 		if in.Email != nil {
@@ -358,7 +519,7 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, in UserUpdate) (*Use
 		if err := s.guardTarget(ctx, tx, id); err != nil {
 			return err
 		}
-		if err := guardRoles(ctx, tx, in.Roles, in.Groups); err != nil {
+		if err := s.guardRoles(ctx, tx, in.Roles, in.Groups); err != nil {
 			return err
 		}
 		if err := setMembership(ctx, tx, id, in.Groups, in.Roles); err != nil {
@@ -466,6 +627,30 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 		s.bus.Publish(ctx, "acl", "")
 	}
 	return err
+}
+
+// RuleGuard reports a place where target has more rights than caller from
+// the permission rules that name target (categories, elements, instances,
+// media; packages acl and media); "" when there is none.
+type RuleGuard func(ctx context.Context, caller, target *identity.Principal, within int64) (string, error)
+
+// SetRuleGuard sets how the rights from rules are compared (the rules
+// belong to packages acl and media). Without it, no account with rights
+// from rules can be changed by anyone but an administrator: nothing is
+// allowed that could not be checked.
+func (s *Service) SetRuleGuard(f RuleGuard) { s.ruleGuard = f }
+
+// exceedsByRules: target (rules naming it) has rights the caller lacks.
+// Administrators have all.
+func (s *Service) exceedsByRules(ctx context.Context, target *identity.Principal) (string, error) {
+	p := identity.From(ctx)
+	if p.Admin() {
+		return "", nil
+	}
+	if s.ruleGuard == nil {
+		return "the permission rules (not checked)", nil
+	}
+	return s.ruleGuard(ctx, p, target, 0)
 }
 
 // GrantFreezer fixes the permission rules a person gave at what they give
@@ -643,6 +828,9 @@ type Group struct {
 	Source      string  `json:"source"`
 	Members     int     `json:"members"`
 	Roles       []int64 `json:"roles"`
+	// CategoryID and Scope: a group of a category (see CategoryOf)
+	CategoryID *int64 `json:"category_id,omitempty"`
+	Scope      string `json:"scope,omitempty"`
 }
 
 // Role is a role; admin roles bypass ACL checks.
@@ -653,6 +841,9 @@ type Role struct {
 	IsAdmin     bool     `json:"is_admin"`
 	Members     int      `json:"members"`
 	Permissions []string `json:"permissions"`
+	// UploadQuotaMB: the upload quota of the members in MB (0: no limit;
+	// nil: the role sets none)
+	UploadQuotaMB *int64 `json:"upload_quota_mb"`
 }
 
 // GroupName is a group as people without core.groups.manage see it.
@@ -660,6 +851,8 @@ type GroupName struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	// CategoryID: a group of a category, published for the whole site
+	CategoryID *int64 `json:"category_id,omitempty"`
 }
 
 // Which users, groups or roles the caller may list (see ListScope).
@@ -697,23 +890,30 @@ func (s *Service) ListGroups(ctx context.Context) (any, error) {
 	if scope == ListNone {
 		return nil, listForbidden("groups")
 	}
+	// groups of a category: those published for the whole site, and for
+	// who manages groups all of this site (they are managed in their
+	// category); never those of another site
+	manage := perm.HasP(p, "core.groups.manage")
 	rows, err := s.pool.Query(ctx, `SELECT g.id, g.name, g.description, g.source,
 		(SELECT count(*) FROM user_groups WHERE group_id=g.id),
-		COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM group_roles WHERE group_id=g.id), '{}')
-		FROM groups g WHERE $1 OR g.id = ANY($2) ORDER BY g.name`, scope == ListAll, p.Groups)
+		COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM group_roles WHERE group_id=g.id), '{}'),
+		g.category_id, COALESCE(g.scope, '')
+		FROM groups g WHERE ($1 OR g.id = ANY($2))
+		AND (g.category_id IS NULL OR (g.category_site = $3 AND ($4 OR g.scope = 'global')))
+		ORDER BY g.name`, scope == ListAll, p.Groups, siteSchema(ctx), manage)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Group, error) {
 		var g Group
-		return g, r.Scan(&g.ID, &g.Name, &g.Description, &g.Source, &g.Members, &g.Roles)
+		return g, r.Scan(&g.ID, &g.Name, &g.Description, &g.Source, &g.Members, &g.Roles, &g.CategoryID, &g.Scope)
 	})
-	if err != nil || perm.HasP(p, "core.groups.manage") {
+	if err != nil || manage {
 		return list, err
 	}
 	out := make([]GroupName, len(list))
 	for i, g := range list {
-		out[i] = GroupName{g.ID, g.Name, g.Description}
+		out[i] = GroupName{g.ID, g.Name, g.Description, g.CategoryID}
 	}
 	return out, nil
 }
@@ -745,6 +945,19 @@ func (s *Service) SubjectsVisible(ctx context.Context, users, groups, roles []in
 	}
 	if err := check("groups", groups, p.Groups); err != nil {
 		return err
+	}
+	if len(groups) > 0 {
+		// a group of a category is chosen only where it may be used
+		// (content.Service: in its category); outside it only when it is
+		// published for this site
+		var n int
+		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM groups WHERE id = ANY($1) AND category_id IS NOT NULL
+			AND (scope <> 'global' OR category_site <> $2)`, groups, siteSchema(ctx)).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return apperr.Forbidden("this group belongs to a category and is not published for the whole site")
+		}
 	}
 	if err := check("roles", roles, p.Roles); err != nil {
 		return err
@@ -805,6 +1018,16 @@ func (s *Service) SaveGroup(ctx context.Context, id int64, name, description str
 	if name == "" {
 		return 0, apperr.BadRequest("name is required")
 	}
+	// " / " separates the category from the name of a group of a category:
+	// a group of the site never looks like one
+	if strings.Contains(name, CategorySeparator) {
+		return 0, apperr.BadRequest("the name of a group may not contain %q", CategorySeparator)
+	}
+	if id != 0 {
+		if err := s.notCategoryGroup(ctx, id); err != nil {
+			return 0, err
+		}
+	}
 	if s.requireShared(ctx) != nil { // site administrators only assign roles to existing groups
 		var curName, curDesc string
 		if id == 0 || s.pool.QueryRow(ctx, `SELECT name, description FROM groups WHERE id=$1`, id).Scan(&curName, &curDesc) != nil ||
@@ -813,11 +1036,11 @@ func (s *Service) SaveGroup(ctx context.Context, id int64, name, description str
 		}
 	}
 	err := db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := guardRoles(ctx, tx, roles, nil); err != nil {
+		if err := s.guardRoles(ctx, tx, roles, nil); err != nil {
 			return err
 		}
 		if id != 0 {
-			if err := guardRoles(ctx, tx, nil, []int64{id}); err != nil {
+			if err := s.guardRoles(ctx, tx, nil, []int64{id}); err != nil {
 				return err
 			}
 		}
@@ -859,6 +1082,9 @@ func (s *Service) SaveGroup(ctx context.Context, id int64, name, description str
 // DeleteGroup deletes a group and its ACL rules (admin only).
 func (s *Service) DeleteGroup(ctx context.Context, id int64) error {
 	if err := perm.Require(ctx, "core.groups.manage"); err != nil {
+		return err
+	}
+	if err := s.notCategoryGroup(ctx, id); err != nil {
 		return err
 	}
 	if err := s.requireShared(ctx); err != nil {
@@ -913,6 +1139,9 @@ func (s *Service) SetGroupMember(ctx context.Context, group, user int64, member 
 	if err := perm.Require(ctx, "core.groups.manage"); err != nil {
 		return false, err
 	}
+	if err := s.notCategoryGroup(ctx, group); err != nil {
+		return false, err
+	}
 	if err := s.requireShared(ctx); err != nil {
 		return false, err
 	}
@@ -928,7 +1157,7 @@ func (s *Service) SetGroupMember(ctx context.Context, group, user int64, member 
 		if err := s.guardTarget(ctx, tx, user); err != nil {
 			return err
 		}
-		if err := guardRoles(ctx, tx, nil, []int64{group}); err != nil {
+		if err := s.guardRoles(ctx, tx, nil, []int64{group}); err != nil {
 			return err
 		}
 		var tag pgconn.CommandTag
@@ -979,14 +1208,15 @@ func (s *Service) ListRoles(ctx context.Context) (any, error) {
 	if scope == ListNone {
 		return nil, listForbidden("roles")
 	}
-	rows, err := s.pool.Query(ctx, `SELECT r.id, r.name, r.description, r.is_admin, (SELECT count(*) FROM user_roles WHERE role_id=r.id), r.permissions
+	rows, err := s.pool.Query(ctx, `SELECT r.id, r.name, r.description, r.is_admin, (SELECT count(*) FROM user_roles WHERE role_id=r.id), r.permissions,
+			r.upload_quota_mb
 		FROM roles r WHERE $1 OR r.id = ANY($2) ORDER BY r.name`, scope == ListAll, p.Roles)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Role, error) {
 		var x Role
-		return x, r.Scan(&x.ID, &x.Name, &x.Description, &x.IsAdmin, &x.Members, &x.Permissions)
+		return x, r.Scan(&x.ID, &x.Name, &x.Description, &x.IsAdmin, &x.Members, &x.Permissions, &x.UploadQuotaMB)
 	})
 	if err != nil || perm.HasP(p, "core.roles.manage") {
 		return list, err
@@ -1004,6 +1234,10 @@ type RoleInput struct {
 	Description string   `json:"description"`
 	IsAdmin     bool     `json:"is_admin"`
 	Permissions []string `json:"permissions"` // global permissions (package perm)
+	// UploadQuotaMB: the members' upload quota in MB (0: no limit; -1:
+	// none; left out: unchanged, none for a new role). Only administrators
+	// set or change it.
+	UploadQuotaMB *int64 `json:"upload_quota_mb"`
 }
 
 // SaveRole creates (id==0) or updates a role (core.roles.manage). Who is not
@@ -1026,6 +1260,9 @@ func (s *Service) SaveRole(ctx context.Context, id int64, in RoleInput) (int64, 
 	if err := perm.Validate(perm.Global, in.Permissions); err != nil {
 		return 0, err
 	}
+	if err := checkQuotaMB(in.UploadQuotaMB, -1); err != nil {
+		return 0, err
+	}
 	p := identity.From(ctx)
 	if !p.Admin() {
 		if isAdmin {
@@ -1041,8 +1278,8 @@ func (s *Service) SaveRole(ctx context.Context, id int64, in RoleInput) (int64, 
 	err := db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		if id != 0 {
 			before = &Role{ID: id}
-			if err := tx.QueryRow(ctx, `SELECT name, description, is_admin, permissions FROM roles WHERE id=$1`, id).
-				Scan(&before.Name, &before.Description, &before.IsAdmin, &before.Permissions); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT name, description, is_admin, permissions, upload_quota_mb FROM roles WHERE id=$1`, id).
+				Scan(&before.Name, &before.Description, &before.IsAdmin, &before.Permissions, &before.UploadQuotaMB); err != nil {
 				return apperr.NotFound("role")
 			}
 			if !p.Admin() {
@@ -1056,12 +1293,30 @@ func (s *Service) SaveRole(ctx context.Context, id int64, in RoleInput) (int64, 
 				}
 			}
 		}
+		// the upload quota is a share of the storage: only administrators
+		// give or change it (a manager of roles could raise their own)
+		var old *int64
+		if before != nil {
+			old = before.UploadQuotaMB
+		}
+		quota := old
+		if in.UploadQuotaMB != nil {
+			quota = in.UploadQuotaMB
+			if *quota < 0 {
+				quota = nil
+			}
+		}
+		if !p.Admin() && !sameQuota(old, quota) {
+			return apperr.Forbidden("only administrators can set the upload quota")
+		}
 		var err error
 		if id == 0 {
-			err = tx.QueryRow(ctx, `INSERT INTO roles(name, description, is_admin, permissions) VALUES ($1,$2,$3,$4) RETURNING id`, name, description, isAdmin, in.Permissions).Scan(&id)
+			err = tx.QueryRow(ctx, `INSERT INTO roles(name, description, is_admin, permissions, upload_quota_mb) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+				name, description, isAdmin, in.Permissions, quota).Scan(&id)
 		} else {
 			var tag interface{ RowsAffected() int64 }
-			tag, err = tx.Exec(ctx, `UPDATE roles SET name=$2, description=$3, is_admin=$4, permissions=$5 WHERE id=$1`, id, name, description, isAdmin, in.Permissions)
+			tag, err = tx.Exec(ctx, `UPDATE roles SET name=$2, description=$3, is_admin=$4, permissions=$5, upload_quota_mb=$6 WHERE id=$1`,
+				id, name, description, isAdmin, in.Permissions, quota)
 			if err == nil && tag.RowsAffected() == 0 {
 				return apperr.NotFound("role")
 			}
@@ -1132,7 +1387,7 @@ func (s *Service) DeleteRole(ctx context.Context, id int64) error {
 			if err := tx.QueryRow(ctx, `SELECT is_admin, permissions FROM roles WHERE id=$1`, id).Scan(&admin, &perms); err != nil {
 				return apperr.NotFound("role")
 			}
-			if err := guardRoles(ctx, tx, []int64{id}, nil); err != nil {
+			if err := s.guardRoles(ctx, tx, []int64{id}, nil); err != nil {
 				return err
 			}
 		}
@@ -1366,6 +1621,12 @@ func (s *Service) AddSSHKey(ctx context.Context, name, publicKey string) (*SSHKe
 	if p == nil || p.UserID == 0 {
 		return nil, apperr.ErrUnauthorized
 	}
+	// an SSH key signs in with a full session: added only in the browser
+	// after a recent sign-in, never with a key (an API key would become a
+	// session) and never from an SSH session itself
+	if err := RequireFreshSession(ctx); err != nil {
+		return nil, err
+	}
 	_, fp, err := ParseAuthorizedKey(publicKey)
 	if err != nil {
 		return nil, apperr.BadRequest("%s", err.Error())
@@ -1417,4 +1678,49 @@ func (s *Service) DeleteSSHKey(ctx context.Context, id int64) error {
 		return apperr.NotFound("ssh key")
 	}
 	return audit.Log(ctx, s.pool, "sshkey.delete", "sshkey", id, nil, nil)
+}
+
+// CategorySeparator separates the category and the name of a group of a
+// category where it is shown ("Marketing / Editors").
+const CategorySeparator = " / "
+
+// siteSchema is the schema of the site of ctx: groups of a category name it
+// (groups.category_site), and the site schema sees it as current_schema().
+func siteSchema(ctx context.Context) string { return db.SiteSchema(identity.Site(ctx)) }
+
+// ErrCategoryGroup refuses the routes of the administration for a group of a
+// category: it is managed in its category (content.Service), with the
+// checks that belong to it there.
+var ErrCategoryGroup = apperr.Conflict("this group belongs to a category: manage it in the settings of the category")
+
+func (s *Service) notCategoryGroup(ctx context.Context, id int64) error {
+	var cat bool
+	if err := s.pool.QueryRow(ctx, `SELECT category_id IS NOT NULL FROM groups WHERE id=$1`, id).Scan(&cat); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperr.NotFound("group")
+		}
+		return err
+	}
+	if cat {
+		return ErrCategoryGroup
+	}
+	return nil
+}
+
+// checkQuotaMB checks an upload quota in MB: at least min (-1 for "none
+// of its own"), at most the largest value of the default.
+func checkQuotaMB(v *int64, min int64) error {
+	if v == nil {
+		return nil
+	}
+	d, _ := limits.Get(limits.UploadQuotaMB)
+	if *v < min || *v > d.Max {
+		return apperr.BadRequest("the upload quota must be between %d and %d MB", min, d.Max)
+	}
+	return nil
+}
+
+// sameQuota reports whether two upload quotas (nil: none) are equal.
+func sameQuota(a, b *int64) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }

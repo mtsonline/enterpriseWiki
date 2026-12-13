@@ -3,7 +3,6 @@ package auth_shib
 import (
 	"context"
 	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"time"
 
@@ -11,7 +10,6 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	"github.com/mtsonline/enterprisewiki/internal/keys"
-	"github.com/mtsonline/enterprisewiki/internal/secrets"
 )
 
 // spInventory names the key pair of the service provider in the inventory
@@ -21,36 +19,57 @@ import (
 // light is red with that honest note.
 func spInventory(host *coreplugin.Host) keys.Source {
 	return func(ctx context.Context) ([]keys.Item, error) {
-		var keyPEM, certPEM string
-		var nextKey, nextCert, prevKey, prevCert *string
-		var created time.Time
-		var nextCreated *time.Time
 		// acl: administrative inventory (core.keys.view), facts only, no key
-		err := host.DB.QueryRow(ctx, `SELECT key_pem, cert_pem, created_at, next_key_pem, next_cert_pem, next_created_at, prev_key_pem, prev_cert_pem
-			FROM plugin_shib_sp WHERE id=1`).Scan(&keyPEM, &certPEM, &created, &nextKey, &nextCert, &nextCreated, &prevKey, &prevCert)
+		r, err := readSPRow(ctx, host.DB, false)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil // made with the first sign-in
 		}
 		if err != nil {
 			return nil, err
 		}
-		item := func(id, purpose, key, cert string, created *time.Time) keys.Item {
+		ko := host.OwnKeys()
+		ids := []int64{r.current}
+		if r.next != nil {
+			ids = append(ids, *r.next)
+		}
+		if r.prev != nil {
+			ids = append(ids, *r.prev)
+		}
+		sealed, err := ko.Sealed(ctx, host.DB, ids)
+		if err != nil {
+			return nil, err
+		}
+		item := func(id, purpose string, keyID int64, created *time.Time) (keys.Item, error) {
 			it := keys.Item{ID: id, Kind: "key", Purpose: purpose, Algorithm: "?", Store: keys.StoreDatabase,
-				Protected: secrets.Sealed([]byte(key)), Created: created, Light: keys.Red, Advice: "auth.shib.keys_sp_advice"}
-			if b, _ := pem.Decode([]byte(cert)); b != nil {
-				if c, err := x509.ParseCertificate(b.Bytes); err == nil {
-					it.Algorithm, it.Light = keys.CertificateFacts(c, true, time.Now())
-					it.Expires = &c.NotAfter
-				}
+				Protected: sealed[keyID], Created: created, Light: keys.Red, Advice: "auth.shib.keys_sp_advice"}
+			k, err := ko.Get(ctx, host.DB, keyID)
+			if err != nil {
+				return it, err
 			}
-			return it
+			if c, err := x509.ParseCertificate(k.Public); err == nil {
+				it.Algorithm, it.Light = keys.CertificateFacts(c, true, time.Now())
+				it.Expires = &c.NotAfter
+			}
+			return it, nil
 		}
-		out := []keys.Item{item("auth.shib/sp", "auth.shib.keys_sp", keyPEM, certPEM, &created)}
-		if nextKey != nil && nextCert != nil {
-			out = append(out, item("auth.shib/sp-next", "auth.shib.keys_sp_next", *nextKey, *nextCert, nextCreated))
+		cur, err := item(spKeyName, "auth.shib.keys_sp", r.current, &r.createdAt)
+		if err != nil {
+			return nil, err
 		}
-		if prevKey != nil && prevCert != nil {
-			out = append(out, item("auth.shib/sp-previous", "auth.shib.keys_sp_previous", *prevKey, *prevCert, nil))
+		out := []keys.Item{cur}
+		if r.next != nil {
+			it, err := item(spKeyName+"-next", "auth.shib.keys_sp_next", *r.next, r.nextCreated)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, it)
+		}
+		if r.prev != nil {
+			it, err := item(spKeyName+"-previous", "auth.shib.keys_sp_previous", *r.prev, nil)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, it)
 		}
 		return out, nil
 	}

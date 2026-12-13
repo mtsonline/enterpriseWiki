@@ -136,6 +136,7 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 	}
 	pr := identity.From(ctx)
 	ch := &change{New: elementID == 0}
+	var groupRefs []int64 // values of the type group (checked below)
 	existing := map[string]Value{}
 	if elementID != 0 {
 		m, err := p.load(ctx, p.host.DB, []int64{elementID})
@@ -189,6 +190,9 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 			if err != nil {
 				return nil, err
 			}
+			if err := guardValue(ctx, k, elementID, categoryID, existing, tv); err != nil {
+				return nil, err
+			}
 			if tv == nil {
 				if d.Required {
 					return nil, apperr.BadRequest("%s is required", d.Label("en"))
@@ -197,6 +201,9 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 					ch.Del = append(ch.Del, k)
 				}
 				continue
+			}
+			if d.Type == "group" {
+				groupRefs = append(groupRefs, tv.Refs...)
 			}
 			ch.Set = append(ch.Set, setValue{Key: k, Type: d.Type, DefID: &d.ID, Raw: tv.Raw})
 			continue
@@ -207,6 +214,9 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 			if had {
 				if old.DefID == nil && !canFree() {
 					return nil, apperr.Forbidden("you may not change free properties here")
+				}
+				if err := guardValue(ctx, k, elementID, categoryID, existing, nil); err != nil {
+					return nil, err
 				}
 				ch.Del = append(ch.Del, k)
 			}
@@ -239,13 +249,25 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 		if err != nil {
 			return nil, err
 		}
+		if err := guardValue(ctx, k, elementID, categoryID, existing, tv); err != nil {
+			return nil, err
+		}
 		if tv == nil {
 			if had {
 				ch.Del = append(ch.Del, k)
 			}
 			continue
 		}
+		if tname == "group" {
+			groupRefs = append(groupRefs, tv.Refs...)
+		}
 		ch.Set = append(ch.Set, setValue{Key: k, Type: tname, Label: label, Raw: tv.Raw})
+	}
+	// a group of a category: only as a value of a page where it applies
+	if svc != nil {
+		if _, err := svc.SiteGroupsAt(ctx, categoryID, groupRefs); err != nil {
+			return nil, err
+		}
 	}
 	for k := range in.Free {
 		if _, ok := in.Values[k]; !ok {
@@ -645,8 +667,9 @@ func (p *Plugin) routesValues() {
 		if err := host.DB.QueryRow(ctx, `SELECT type FROM elements WHERE id=$1`, id).Scan(&typ); err != nil {
 			return nil, err
 		}
-		perms, _ := host.ACL.ElementPerms(ctx, identity.From(ctx), id, cat)
-		canEdit := perms&acl.Edit != 0
+		// as in the editor: also through the instance the element belongs to
+		_, editErr := host.Content.ElementAccess(ctx, id, acl.Edit)
+		canEdit := editErr == nil
 		items, err := p.visible(ctx, id, cat, typ, lang, canEdit)
 		if err != nil {
 			return nil, err
@@ -705,12 +728,14 @@ func (p *Plugin) routesValues() {
 			return nil, err
 		}
 		ctx := r.Context()
-		cat, err := host.Content.ElementCategory(ctx, id, acl.Edit)
+		// the same rights as saving the element in the editor (also those
+		// of the instance it was created through, e.g. a task list)
+		cat, err := host.Content.ElementAccess(ctx, id, acl.Edit)
 		if err != nil {
 			return nil, err
 		}
 		var typ string
-		// acl: checked above (ElementCategory)
+		// acl: checked above (ElementAccess)
 		if err := host.DB.QueryRow(ctx, `SELECT type FROM elements WHERE id=$1`, id).Scan(&typ); err != nil {
 			return nil, err
 		}
@@ -718,29 +743,8 @@ func (p *Plugin) routesValues() {
 		if err != nil {
 			return nil, err
 		}
-		ch, err := p.checkInput(ctx, host.Content, id, cat, typ, raw)
-		if err != nil {
+		if err := p.apply(ctx, id, cat, typ, raw); err != nil {
 			return nil, err
-		}
-		if ch != nil {
-			before, _ := p.load(ctx, host.DB, []int64{id})
-			err = db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
-				// acl: internal – row lock after the check
-				if _, err := tx.Exec(ctx, `SELECT 1 FROM elements WHERE id=$1 FOR UPDATE`, id); err != nil {
-					return err
-				}
-				if err := p.store(ctx, tx, id, ch); err != nil {
-					return err
-				}
-				if host.Webhooks != nil { // with the change: webhooks and workflows ("status becomes …")
-					host.Webhooks.EmitTx(ctx, tx, webhook.Event{Name: "element.properties", CategoryID: cat,
-						Object: webhook.Object{Type: "element", ID: id, URL: fmt.Sprintf("/e/%d", id)}, Data: map[string]any{"keys": ch.keys()}})
-				}
-				return audit.Log(ctx, tx, "element.properties", "element", id, map[string]any{"properties": before[id]}, ch)
-			})
-			if err != nil {
-				return nil, err
-			}
 		}
 		lang := r.URL.Query().Get("lang")
 		items, err := p.visible(ctx, id, cat, typ, lang, true)
@@ -821,6 +825,59 @@ func (p *Plugin) hiddenKeys(ctx context.Context, categoryID int64, typ string) (
 		}
 	}
 	return out, nil
+}
+
+// apply checks the values raw ({"values": {…}}) of element id as in the
+// editor (types, guards, who may change a property) and stores them with
+// their audit entry and webhooks in one transaction. The caller checked
+// the right to change the element.
+func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.RawMessage) error {
+	host := p.host
+	ch, err := p.checkInput(ctx, host.Content, id, cat, typ, raw)
+	if err != nil || ch == nil {
+		return err
+	}
+	before, _ := p.load(ctx, host.DB, []int64{id})
+	return db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
+		// acl: internal – row lock after the check
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM elements WHERE id=$1 FOR UPDATE`, id); err != nil {
+			return err
+		}
+		if err := p.store(ctx, tx, id, ch); err != nil {
+			return err
+		}
+		if host.Webhooks != nil { // with the change: webhooks and workflows ("status becomes …")
+			host.Webhooks.EmitTx(ctx, tx, webhook.Event{Name: "element.properties", CategoryID: cat,
+				Object: webhook.Object{Type: "element", ID: id, URL: fmt.Sprintf("/e/%d", id)}, Data: map[string]any{"keys": ch.keys()}})
+		}
+		return audit.Log(ctx, tx, "element.properties", "element", id, map[string]any{"properties": before[id]}, ch)
+	})
+}
+
+// SetValues changes properties of an element for a plugin that checked
+// the caller's right to do so itself (e.g. the status of a task changed
+// by the person it is assigned to, core.tasks): the values are checked as
+// in the editor and stored with audit entry and webhooks in one
+// transaction. The caller must be allowed to view the element.
+func SetValues(ctx context.Context, elementID int64, values map[string]json.RawMessage) error {
+	p := instances.Get(ctx)
+	if p == nil {
+		return apperr.NotFound("plugin core.properties")
+	}
+	cat, err := p.host.Content.ElementAccess(ctx, elementID, acl.View)
+	if err != nil {
+		return err
+	}
+	var typ string
+	// acl: checked above (ElementAccess)
+	if err := p.host.DB.QueryRow(ctx, `SELECT type FROM elements WHERE id=$1`, elementID).Scan(&typ); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(map[string]any{"values": values})
+	if err != nil {
+		return err
+	}
+	return p.apply(ctx, elementID, cat, typ, raw)
 }
 
 func readBody(r *http.Request) (json.RawMessage, error) {

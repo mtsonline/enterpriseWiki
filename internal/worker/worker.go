@@ -8,8 +8,10 @@ package worker
 
 import (
 	"context"
+	"fmt"
 	"hash/fnv"
 	"log/slog"
+	"runtime/debug"
 	"sort"
 	"sync"
 	"time"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // Job is a periodic job.
@@ -104,8 +107,16 @@ func (r *Registry) lockID(name string) int64 {
 	return int64(h.Sum64() >> 1)
 }
 
-// RunOnce runs a job now (also used by tests and the admin "run now").
-func (r *Registry) RunOnce(ctx context.Context, name string) error {
+// RunOnce runs a job now (also used by tests and the admin "run now"). A
+// panic in the job ends only this run, as an error: it never takes the
+// whole process down (security review T3).
+func (r *Registry) RunOnce(ctx context.Context, name string) (err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			r.log.Error("background job panicked", "job", name, "panic", v, "stack", string(debug.Stack()))
+			err = fmt.Errorf("job %s panicked: %v", name, v)
+		}
+	}()
 	if r.Site != "" {
 		ctx = identity.WithSite(ctx, r.Site)
 	}
@@ -158,7 +169,8 @@ func (r *Registry) Start(ctx context.Context) {
 		r.mu.Lock()
 		kick := r.kick[j.Name]
 		r.mu.Unlock()
-		go func(j *Job) {
+		// RunOnce recovers a panic of the job; safe.Go one of the loop
+		safe.Go(r.log, "job loop "+j.Name, func() {
 			// small initial delay so the server is up first
 			select {
 			case <-ctx.Done():
@@ -181,6 +193,6 @@ func (r *Registry) Start(ctx context.Context) {
 				case <-kick:
 				}
 			}
-		}(j)
+		})
 	}
 }

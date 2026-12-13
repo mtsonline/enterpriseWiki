@@ -23,10 +23,14 @@ import (
 	"crypto/ed25519"
 	"crypto/rsa"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Light is the quantum traffic light of an entry.
@@ -46,6 +50,10 @@ const (
 	StoreProgram  = "program"  // built into the program (public keys)
 	StoreNone     = "none"     // nothing secret (public keys, counts)
 	StoreUnsealed = "unsealed" // vault in the mode plain: no key at all
+	StoreConfig   = "config"   // a setting (config.yaml or of a plugin), not approved
+	StoreOpenBao  = "openbao"  // the Transit engine of OpenBao or Vault
+	StorePKCS11   = "pkcs11"   // an HSM through the helper ewiki-pkcs11
+	StoreTPM      = "tpm"      // the key file of the vault, bound to the TPM of the server
 )
 
 // Item is one entry of the inventory.
@@ -73,7 +81,10 @@ type Item struct {
 	Expires *time.Time `json:"expires,omitempty"`
 	// Retired: only verifies, no longer signs.
 	Retired *time.Time `json:"retired,omitempty"`
-	Light   Light      `json:"light"`
+	// Renewable: core.keys.manage may renew it now (a new version signs,
+	// the old one only verifies; see Registry.Renew).
+	Renewable bool  `json:"renewable,omitempty"`
+	Light     Light `json:"light"`
 	// Advice is a text key with what to do (empty: nothing to do).
 	Advice string `json:"advice,omitempty"`
 }
@@ -81,17 +92,77 @@ type Item struct {
 // Source lists the entries of one owner.
 type Source func(ctx context.Context) ([]Item, error)
 
+// Renewer makes a new version of a key and retires the old one (a key of
+// its owner; the registry checks the owner) inside tx: the transaction of
+// the approved request that asked for it, so a renewal happens exactly once.
+type Renewer func(ctx context.Context, tx pgx.Tx) error
+
 // Registry holds the sources of one app.
 type Registry struct {
 	mu      sync.Mutex
 	sources map[string][]Source
+	renew   map[string]Renewer // by key name (owner/name)
+	// actions are the critical actions that run only through an approved
+	// request (approvals.go); onRequest tells about each step
+	actions   map[string]Action
+	onRequest RequestEvent
+	bounds    func() Bounds
+	trust     []TrustPurpose // purposes with a trust list (trust.go)
 	// Enabled reports whether a plugin is enabled; sources of disabled
 	// plugins rest (nil: all count).
 	Enabled func(owner string) bool
 }
 
 // NewRegistry returns an empty registry.
-func NewRegistry() *Registry { return &Registry{sources: map[string][]Source{}} }
+func NewRegistry() *Registry {
+	return &Registry{sources: map[string][]Source{}, renew: map[string]Renewer{}}
+}
+
+// ErrNotRenewable: nobody registered how to renew that key.
+var ErrNotRenewable = errors.New("keys: this key cannot be renewed here")
+
+// RegisterRenewal says how the key name of owner is renewed (only names of
+// the owner: a plugin never renews the keys of another).
+func (r *Registry) RegisterRenewal(owner, name string, fn Renewer) error {
+	if OwnerOf(name) != owner {
+		return ErrNotOwner
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.renew[name] = fn
+	return nil
+}
+
+// Renew renews the key name now in tx (its renewer decides how). Only an
+// approved request calls it (approvals.go).
+func (r *Registry) Renew(ctx context.Context, tx pgx.Tx, name string) error {
+	r.mu.Lock()
+	fn := r.renew[name]
+	r.mu.Unlock()
+	owner := OwnerOf(name)
+	if fn == nil || (owner != "core" && r.Enabled != nil && !r.Enabled(owner)) {
+		return ErrNotRenewable
+	}
+	return fn(ctx, tx)
+}
+
+// CanRenew reports whether the key name can be renewed now.
+func (r *Registry) CanRenew(name string) bool {
+	r.mu.Lock()
+	fn := r.renew[name]
+	r.mu.Unlock()
+	owner := OwnerOf(name)
+	return fn != nil && (owner == "core" || r.Enabled == nil || r.Enabled(owner))
+}
+
+// renewable reports whether an entry of the inventory is a current key
+// that can be renewed.
+func (r *Registry) renewable(it Item) bool {
+	name, _, _ := strings.Cut(it.ID, "@")
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return it.Kind == "key" && it.Retired == nil && r.renew[name] != nil
+}
 
 // Register adds a source of owner ("core" or a plugin id).
 func (r *Registry) Register(owner string, src Source) {
@@ -126,6 +197,7 @@ func (r *Registry) Inventory(ctx context.Context) ([]Item, error) {
 				if owner != "core" || it.Owner == "" {
 					it.Owner = owner
 				}
+				it.Renewable = r.renewable(it)
 				out = append(out, it)
 			}
 		}

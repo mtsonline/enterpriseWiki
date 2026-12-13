@@ -14,7 +14,8 @@ import (
 // TestKeyStore: the key store (K1c) makes one key per name, even when two
 // ask at the same time; only the owner of a name signs with it; the secret
 // part is sealed by the vault and bound to its row; the seal of signatures
-// is a key of the store, listed in the inventory with its version.
+// is a key of the store, listed in the inventory with its version. Every
+// key names the driver that keeps it.
 func TestKeyStore(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
@@ -57,13 +58,13 @@ func TestKeyStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ed, ml := keys.VerifyHybrid(k.Public, []byte("message"), sig, "test"); !ed || !ml {
+	if ed, ml := keys.VerifyHybrid(k.Algorithm, k.Public, []byte("message"), sig, "test"); !ed || !ml {
 		t.Fatalf("signature does not verify: %v %v", ed, ml)
 	}
-	if _, ml := keys.VerifyHybrid(k.Public, []byte("message"), sig, "other"); ml {
+	if _, ml := keys.VerifyHybrid(k.Algorithm, k.Public, []byte("message"), sig, "other"); ml {
 		t.Fatal("the ML-DSA part verifies in another context")
 	}
-	if ed, _ := keys.VerifyHybrid(k.Public, []byte("changed"), sig, "test"); ed {
+	if ed, _ := keys.VerifyHybrid(k.Algorithm, k.Public, []byte("changed"), sig, "test"); ed {
 		t.Fatal("a changed message verifies")
 	}
 	// with a vault: the secret part is sealed and bound to its row; copied
@@ -98,6 +99,24 @@ func TestKeyStore(t *testing.T) {
 	}
 	if _, err := fresh.SignHybrid(ctx, e.app.DB, "core", b, []byte("x"), "test"); err == nil {
 		t.Fatal("a secret part opens at another row")
+	}
+	// every key names the driver that keeps it; a key of a store that is
+	// not set up here never signs (and is not taken for a sealed one)
+	if a.Driver != keys.DriverSealed {
+		t.Fatalf("driver of a new key: %q", a.Driver)
+	}
+	if _, err := e.app.DB.Exec(ctx, `UPDATE keys SET store='elsewhere' WHERE id=$1`, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := fresh.Current(ctx, e.app.DB, a.Name)
+	if err != nil || moved.Driver != "elsewhere" {
+		t.Fatalf("driver read back: %+v %v", moved, err)
+	}
+	if _, err := keys.NewStore(func() *secrets.Box { return box }).SignHybrid(ctx, e.app.DB, "core", moved, []byte("x"), "test"); err == nil {
+		t.Fatal("a key of a store that is not set up signs")
+	}
+	if _, err := e.app.DB.Exec(ctx, `UPDATE keys SET store=$2 WHERE id=$1`, a.ID, keys.DriverSealed); err != nil {
+		t.Fatal(err)
 	}
 
 	// the seal of signatures lives in the store; the inventory lists it

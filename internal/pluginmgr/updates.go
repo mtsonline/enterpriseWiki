@@ -16,6 +16,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // DefaultCoreRepo is the repository of the core.
@@ -183,28 +184,36 @@ func (m *Manager) CheckUpdates(ctx context.Context, coreVersion string, plugins 
 	sem := make(chan struct{}, 4)
 	for i := range items {
 		wg.Add(1)
-		go func(it *UpdateInfo) {
+		it := &items[i]
+		// the answers come from GitHub: a panic ends only this check
+		safe.Go(m.log, "update check", func() {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			or, ok := githubRepo(it.Repo)
-			if !ok {
-				it.Error = "not a GitHub repository"
-				return
-			}
-			tag, url, notes, err := m.latestRelease(ctx, or)
+			err := safe.Do(m.log, "update check", func() error {
+				or, ok := githubRepo(it.Repo)
+				if !ok {
+					it.Error = "not a GitHub repository"
+					return nil
+				}
+				tag, url, notes, err := m.latestRelease(ctx, or)
+				if err != nil {
+					it.Error = err.Error()
+					return nil
+				}
+				it.Tag, it.URL, it.Notes = tag, url, clip(notes, 2000)
+				it.Latest = strings.TrimPrefix(tag, "v")
+				it.Available = CompareVersions(tag, it.Current) > 0
+				if it.Available {
+					it.SecurityNotes = m.securityNotes(ctx, or, it.Current, tag, notes)
+					it.Security = it.SecurityNotes != ""
+				}
+				return nil
+			})
 			if err != nil {
-				it.Error = err.Error()
-				return
+				it.Error = "the check failed"
 			}
-			it.Tag, it.URL, it.Notes = tag, url, clip(notes, 2000)
-			it.Latest = strings.TrimPrefix(tag, "v")
-			it.Available = CompareVersions(tag, it.Current) > 0
-			if it.Available {
-				it.SecurityNotes = m.securityNotes(ctx, or, it.Current, tag, notes)
-				it.Security = it.SecurityNotes != ""
-			}
-		}(&items[i])
+		})
 	}
 	wg.Wait()
 	m.updates.report = &UpdateReport{CheckedAt: time.Now().UTC(), Items: items}

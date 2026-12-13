@@ -1,0 +1,624 @@
+// Package sdkplugins runs the SDK plugins of a wiki instance. For now these
+// are the plugins of the development mode (plugins.sdk_dev in config.yaml):
+// a program and its manifest, started without a package and without a
+// signature check, and shown as such in the administration. Installing
+// signed packages comes with phase P5.
+//
+// Every plugin runs through internal/sdkhost: its own process, confined by
+// Landlock, reaching other servers only through the host's proxy and only
+// the targets confirmed in config.yaml that its manifest asks for.
+package sdkplugins
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/mtsonline/enterprisewiki/internal/acl"
+	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/mail"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
+	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
+	"github.com/mtsonline/enterprisewiki/sdk/manifest"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+// Info is what the administration shows of a plugin.
+type Info struct {
+	ID      string            `json:"id"`
+	Version string            `json:"version"`
+	Name    map[string]string `json:"name"`
+	// Dev: started in the development mode, without a signature check.
+	Dev      bool     `json:"dev"`
+	Program  string   `json:"program"`
+	Net      []string `json:"net"`
+	Internal bool     `json:"allow_internal"`
+	// Grants are the confirmed grants other than net:.
+	Grants []string `json:"grants"`
+	// Error is why the plugin was not started (an invalid manifest, a
+	// target its manifest does not ask for, ...); empty when it runs.
+	Error string `json:"error,omitempty"`
+	// Actions are the plugin's declared actions (for the developer's
+	// console of the development mode).
+	Actions []ActionInfo `json:"actions"`
+	// SettingsSchema is the JSON schema of the plugin's settings (empty:
+	// it has none); the administration builds its form from it.
+	SettingsSchema string `json:"settings_schema,omitempty"`
+	// Status is the state of the running plugin; none in a process that
+	// does not run plugins (a command of the CLI asks its own process,
+	// the server runs them).
+	Status *sdkhost.Status `json:"status,omitempty"`
+	// Runner: started by the runner (another Linux user, no network)
+	// instead of from the wiki's process.
+	Runner bool `json:"runner"`
+	// Database: the plugin has its own database schema (manifest:
+	// database).
+	// Events are the event types the plugin subscribed to.
+	Events   []string `json:"events"`
+	Database bool     `json:"database"`
+	// Level and Package: installed from a package (plan P5c), with its
+	// level of trust and its record; empty in the development mode.
+	Level   string `json:"level,omitempty"`
+	Package int64  `json:"package,omitempty"`
+}
+
+// ActionInfo is a declared action as the administration shows it.
+type ActionInfo struct {
+	ID         string            `json:"id"`
+	Method     string            `json:"method"`
+	Path       string            `json:"path"`
+	Summary    map[string]string `json:"summary"`
+	Permission string            `json:"permission,omitempty"`
+	HasBody    bool              `json:"has_body"`
+}
+
+// entry is one configured plugin.
+type entry struct {
+	conf config.SDKDevPlugin
+	// installed: from a package (nil: the development mode)
+	installed   *Installed
+	info        Info
+	manifest    *pluginv1.Manifest
+	manifestRaw []byte
+	actions     []*action
+	plugin      runner
+	// settings is the schema of the plugin's settings (nil: none);
+	// settingsSum the settings it was last told about.
+	settings    *jsonschema.Schema
+	settingsSum [32]byte
+	// macros: the compiled parameters of each macro (macros.go)
+	macros map[string]*jsonschema.Schema
+}
+
+// runner is a started plugin (sdkhost.Plugin on Linux).
+type runner interface {
+	Status() sdkhost.Status
+	Stop()
+	ForwardHTTP(w http.ResponseWriter, r *http.Request, c sdkhost.Call) error
+	RenderMacro(ctx context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error)
+}
+
+// Manager loads, starts, lists and stops the SDK plugins of an instance.
+type Manager struct {
+	log *slog.Logger
+
+	mu      sync.Mutex
+	entries []*entry
+	opts    Options
+	// serving: this process runs the plugins (Start was called); plugins
+	// added later start at once
+	serving bool
+}
+
+// New makes a manager; nothing is read before Load, nothing starts
+// before Start.
+func New(log *slog.Logger) *Manager {
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Manager{log: log.With("area", "sdk-plugins")}
+}
+
+// Options of the plugins of an instance.
+type Options struct {
+	// Dir is where each plugin gets its own directory (<Dir>/<plugin-id>).
+	Dir string
+	// Launcher is the wiki's own program, which confines a plugin
+	// (sdkhost.SandboxMain).
+	Launcher string
+	// Backend answers the plugins' calls to the Host service.
+	Backend sdkhost.Backend
+	// People answers the plugins' calls to the People service.
+	People sdkhost.PeopleBackend
+	// Content answers the plugins' calls to the Content service.
+	Content sdkhost.ContentBackend
+	// Events holds the events the plugins subscribed to (nil: none).
+	Events sdkhost.EventStore
+	// HostVersion is told to the plugins.
+	HostVersion string
+	// SandboxOff runs the plugins without Landlock (plugins.sandbox: off).
+	SandboxOff bool
+	// Limits of each plugin; the zero value takes sdkhost.DefaultLimits.
+	Limits sdkhost.Limits
+	// Runner starts the plugins in the runner's service (plugins.runner);
+	// empty starts them from this process. Their directories then lie
+	// below its data directory instead of Dir.
+	Runner config.PluginRunner
+	// Database gives a plugin whose manifest asks for it its own database
+	// schema; migrations is the directory of its SQL files. Nil: this
+	// process cannot (such a plugin does not start).
+	Database func(pluginID, migrations string, grants, notifyKinds []string) sdkhost.Database
+}
+
+// LimitsFrom are the limits of the expert settings (memory, file size,
+// open files, processes) on top of the host's defaults.
+func LimitsFrom(c *config.Config) sdkhost.Limits {
+	l := sdkhost.DefaultLimits()
+	l.MemoryBytes = uint64(limits.Bytes(c, limits.SDKMemoryMB)) // #nosec G115 -- a positive limit
+	l.FileBytes = uint64(limits.Bytes(c, limits.SDKFileMB))     // #nosec G115 -- a positive limit
+	l.OpenFiles = uint64(limits.Value(c, limits.SDKOpenFiles))  // #nosec G115 -- a positive limit
+	l.Processes = uint64(limits.Value(c, limits.SDKProcesses))  // #nosec G115 -- a positive limit
+	return l
+}
+
+// Load reads and checks the configured plugins without starting them, so
+// that every process of the wiki (also a command of the CLI) can list
+// them. A plugin with an invalid configuration is listed with the reason.
+func (m *Manager) Load(list []config.SDKDevPlugin, o Options) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.entries != nil {
+		return
+	}
+	m.opts = o
+	m.entries = []*entry{}
+	seen := map[string]bool{}
+	for _, c := range list {
+		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal, Grants: slices.Clone(c.Grants),
+			Runner: o.Runner.Socket != ""}}
+		m.entries = append(m.entries, e)
+		if err := e.load(seen); err != nil {
+			e.info.Error = err.Error()
+			m.log.Error("SDK plugin not usable", "program", c.Program, "err", err)
+		}
+	}
+}
+
+func (e *entry) load(seen map[string]bool) error {
+	raw, err := os.ReadFile(e.conf.Manifest) // #nosec G304 -- a path from config.yaml
+	if err != nil {
+		return fmt.Errorf("manifest: %w", err)
+	}
+	mf, err := manifest.Load(raw)
+	if err != nil {
+		return err
+	}
+	e.manifest, e.manifestRaw = mf, raw
+	e.info.ID, e.info.Version, e.info.Name = mf.GetId(), mf.GetVersion(), mf.GetName().GetText()
+	e.info.SettingsSchema = mf.GetSettings().GetJson()
+	e.info.Database = mf.GetDatabase()
+	for _, ev := range mf.GetEvents() {
+		e.info.Events = append(e.info.Events, ev.GetType())
+	}
+	for _, a := range mf.GetActions() {
+		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
+			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != ""})
+	}
+	if seen[mf.GetId()] {
+		return fmt.Errorf("the plugin %s is configured twice", mf.GetId())
+	}
+	seen[mf.GetId()] = true
+	if err := checkGrants(mf, e.conf.Grants); err != nil {
+		return err
+	}
+	if err := checkNet(mf, e.conf.Net); err != nil {
+		return err
+	}
+	if err := CheckSupported(mf); err != nil {
+		return err
+	}
+	if err := checkEvents(mf, e.conf.Grants); err != nil {
+		return err
+	}
+	if e.macros, err = checkMacros(mf); err != nil {
+		return err
+	}
+	if e.actions, err = compileActions(mf); err != nil {
+		return err
+	}
+	if e.settings, err = compileSchema(mf.GetSettings().GetJson()); err != nil {
+		return fmt.Errorf("settings: %w", err)
+	}
+	if err := registerPermissions(mf); err != nil {
+		return err
+	}
+	registerNotificationKinds(mf)
+	if err := checkActionKeys(mf); err != nil {
+		return err
+	}
+	if st, err := os.Stat(e.conf.Program); err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0 {
+		return fmt.Errorf("program %s: not an executable file", e.conf.Program)
+	}
+	return nil
+}
+
+// Start starts every loaded plugin without an error: the server does this
+// when it starts. A plugin that cannot start is listed with the reason,
+// and the wiki starts anyway. Any other process (a command of the CLI)
+// starts a plugin only when a request first needs it (see Find), and
+// ends it with the process.
+func (m *Manager) Start() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.serving = true
+	for _, e := range m.entries {
+		m.startLocked(e)
+	}
+}
+
+// startLocked starts a loaded plugin that does not run yet; m.mu is held.
+func (m *Manager) startLocked(e *entry) {
+	if e.info.Error != "" || e.plugin != nil {
+		return
+	}
+	if err := m.startOne(e, m.opts); err != nil {
+		e.info.Error = err.Error()
+		m.log.Error("SDK plugin not started", "plugin", e.info.ID, "err", err)
+	}
+}
+
+func (m *Manager) startOne(e *entry, o Options) error {
+	if o.Dir == "" || !filepath.IsAbs(o.Dir) {
+		return errors.New("no directory for SDK plugins")
+	}
+	if e.installed != nil {
+		// a changed program never runs
+		if err := checkProgram(e.conf.Program, e.installed.ProgramSHA256); err != nil {
+			return err
+		}
+	}
+	sum := sha256.Sum256(e.manifestRaw)
+	c := e.conf
+	spec := sdkhost.Spec{
+		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
+		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, Content: o.Content, Events: o.Events,
+		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: o.Limits,
+		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
+		Granted: granted(c),
+	}
+	if e.manifest.GetDatabase() {
+		if o.Database == nil {
+			return errors.New("the plugin asks for its own database, which this process cannot give")
+		}
+		// the migrations lie next to the manifest (also in an unpacked package)
+		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest))
+	}
+	if o.Runner.Socket != "" {
+		sp, err := runnerSpawner(o.Runner)
+		if err != nil {
+			return err
+		}
+		spec.Spawner, spec.Group, spec.Dir = sp, true, filepath.Join(o.Runner.Data, e.info.ID)
+	}
+	p, err := start(spec, m.log)
+	if err != nil {
+		return err
+	}
+	e.plugin = p
+	if e.installed != nil {
+		m.log.Info("installed SDK plugin started", "plugin", e.info.ID, "version", e.info.Version, "level", e.installed.Level)
+		return nil
+	}
+	m.log.Warn("SDK plugin started in the development mode, without a signature check", "plugin", e.info.ID, "program", c.Program)
+	return nil
+}
+
+// WaitRunning waits until the plugin runs (or ctx ends). It fails at once
+// for a plugin that is unknown, not started, or switched off.
+func (m *Manager) WaitRunning(ctx context.Context, id string) error {
+	for {
+		var st *sdkhost.Status
+		known := false
+		for _, p := range m.List() {
+			if p.ID == id {
+				known, st = true, p.Status
+				if p.Error != "" {
+					return errors.New(p.Error)
+				}
+			}
+		}
+		switch {
+		case !known:
+			return fmt.Errorf("no SDK plugin %s is configured", id)
+		case st == nil:
+			return fmt.Errorf("the SDK plugin %s was not started", id)
+		case st.State == sdkhost.StateRunning:
+			return nil
+		case st.State == sdkhost.StateDisabled:
+			return fmt.Errorf("the SDK plugin %s is switched off: %s", id, st.Reason)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("the SDK plugin %s did not start in time", id)
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// Forward hands a matched, checked request to its plugin.
+func (m *Manager) Forward(mt *Match, w http.ResponseWriter, r *http.Request, c sdkhost.Call) error {
+	m.mu.Lock()
+	p := mt.entry.plugin
+	m.mu.Unlock()
+	if p == nil {
+		return errors.New("the plugin is not running")
+	}
+	return p.ForwardHTTP(w, r, c)
+}
+
+// registerPermissions makes the plugin's own permissions known to the
+// wiki, so that they can be checked and granted like those of core
+// plugins: global ones, and category ones that appear in the rights of a
+// category (perm.Register checks keys, scopes and presets). Instance
+// permissions of SDK plugins come later and are refused.
+func registerPermissions(mf *pluginv1.Manifest) error {
+	var defs []perm.Def
+	for _, d := range mf.GetPermissions() {
+		if d.GetInstance() != "" {
+			return fmt.Errorf("permission %s: permissions per instance are not supported for SDK plugins yet", d.GetKey())
+		}
+		label := d.GetLabel().GetText()["en"]
+		if label == "" {
+			label = d.GetKey()
+		}
+		scope := perm.Global
+		if d.GetScope() == pluginv1.Permission_SCOPE_CATEGORY {
+			scope = perm.Category
+		}
+		defs = append(defs, perm.Def{Key: d.GetKey(), Scope: scope, Label: label, Presets: d.GetPresets()})
+	}
+	if len(defs) == 0 {
+		return nil
+	}
+	return perm.Register(mf.GetId(), defs...)
+}
+
+// EventTypes are the events of the core a plugin can subscribe to (in the
+// manifest: events), each also as "<area>.*" (eventAreas).
+var EventTypes = []string{
+	"core.element.created", "core.element.updated", "core.element.deleted", "core.element.moved", "core.element.restored",
+	"core.category.created", "core.category.updated", "core.category.deleted", "core.category.moved", "core.category.restored",
+	"core.person.created", "core.person.disabled", "core.person.enabled", "core.person.deleted",
+	"core.mail.unsubscribed",
+}
+
+// eventAreas: the grant the administrator must confirm for the events of
+// each area (only ids travel; the plugin asks for details with its rights).
+var eventAreas = map[string]string{"core.element.": "content.read", "core.category.": "content.read", "core.person.": "users.read",
+	"core.mail.": "mail.send"}
+
+// checkEvents: the plugin subscribes only to events this host delivers,
+// without filters (not supported yet: a plugin must not rely on a filter
+// that does not run), and only with the confirmed grant of their area:
+// content.read for content, users.read for people.
+func checkEvents(mf *pluginv1.Manifest, grants []string) error {
+	for _, ev := range mf.GetEvents() {
+		t := ev.GetType()
+		area := ""
+		for a := range eventAreas {
+			if strings.HasPrefix(t, a) {
+				area = a
+			}
+		}
+		switch {
+		case ev.GetFilterJson() != "":
+			return fmt.Errorf("event %s: filters are not supported for SDK plugins yet", t)
+		case area == "" || (t != area+"*" && !slices.Contains(EventTypes, t)):
+			return fmt.Errorf("event %s: not one this host delivers (%s, or core.element.*, core.category.*, core.person.*)", t, strings.Join(EventTypes, ", "))
+		case !slices.Contains(grants, eventAreas[area]):
+			return fmt.Errorf("event %s: these events need the confirmed grant %s", t, eventAreas[area])
+		}
+	}
+	return nil
+}
+
+// subscribes reports whether the manifest subscribes to the event type.
+func subscribes(mf *pluginv1.Manifest, typ string) bool {
+	for _, ev := range mf.GetEvents() {
+		t := ev.GetType()
+		if t == typ || (strings.HasSuffix(t, ".*") && strings.HasPrefix(typ, strings.TrimSuffix(t, "*"))) {
+			return true
+		}
+	}
+	return false
+}
+
+// Subscribers are the usable plugins that subscribed to the event type.
+func (m *Manager) Subscribers(typ string) []string {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for _, e := range m.entries {
+		if e.info.Error == "" && e.manifest != nil && subscribes(e.manifest, typ) {
+			out = append(out, e.info.ID)
+		}
+	}
+	return out
+}
+
+// registerNotificationKinds declares the plugin's kinds of notifications
+// (checked by the manifest: in its namespace, with a label), so people can
+// switch their e-mails on and off in the profile.
+func registerNotificationKinds(mf *pluginv1.Manifest) {
+	for _, k := range mf.GetNotificationKinds() {
+		mail.RegisterKindText(k.GetKind(), k.GetLabel().GetText(), k.GetEmailDefault())
+	}
+}
+
+// notifyKinds are the kinds of notifications in the manifest.
+func notifyKinds(mf *pluginv1.Manifest) []string {
+	var out []string
+	for _, k := range mf.GetNotificationKinds() {
+		out = append(out, k.GetKind())
+	}
+	return out
+}
+
+// CheckSupported refuses what the contract describes but this host does
+// not offer or enforce yet: a plugin must never rely on something that
+// does not run (a required capability the host lacks, an extension
+// service it never calls, an inbound endpoint whose signature nobody
+// verifies, a body limit of its own).
+func CheckSupported(mf *pluginv1.Manifest) error {
+	for _, c := range mf.GetRequires() {
+		if !sdkhost.Offers(c) {
+			return fmt.Errorf("the plugin requires %s, which this wiki does not offer (it offers %s)", c, strings.Join(sdkhost.Capabilities(), ", "))
+		}
+	}
+	// Of the extension services, the host calls only Macros yet: a plugin
+	// that serves another would wait for calls that never come.
+	for _, s := range mf.GetServes() {
+		if s != ServesMacros {
+			return fmt.Errorf("serves %s: of the extension services, only %s is supported for SDK plugins yet", s, ServesMacros)
+		}
+	}
+	if len(mf.GetElementTypes()) > 0 {
+		return errors.New("element types are not supported for SDK plugins yet")
+	}
+	if _, err := checkMacros(mf); err != nil {
+		return err
+	}
+	for _, a := range mf.GetActions() {
+		switch {
+		case a.GetCategory() == pluginv1.Action_CATEGORY_PROTOCOL || a.GetInbound() != nil:
+			return fmt.Errorf("action %s: inbound endpoints for other systems are not supported for SDK plugins yet", a.GetId())
+		case a.GetSafety().GetBodyLimit() != "":
+			return fmt.Errorf("action %s: safety.body_limit is not supported for SDK plugins yet (the limit core.plugins.sdk_body_kb applies)", a.GetId())
+		}
+	}
+	return nil
+}
+
+// checkActionKeys: the permission of each action exists and fits its
+// scope (a global key for a global check, a category key for a check on a
+// category or element), so that no check can fail open or never pass.
+func checkActionKeys(mf *pluginv1.Manifest) error {
+	for _, a := range mf.GetActions() {
+		key := a.GetPermission().GetKey()
+		if key == "" {
+			continue
+		}
+		if a.GetPermission().GetScope() == pluginv1.Permission_SCOPE_CATEGORY {
+			if !acl.CategoryKey(key) {
+				return fmt.Errorf("action %s: %s is not a permission on categories", a.GetId(), key)
+			}
+			continue
+		}
+		if d, ok := perm.Lookup(key); !ok || d.Scope != perm.Global {
+			return fmt.Errorf("action %s: %s is not a known global permission", a.GetId(), key)
+		}
+	}
+	return nil
+}
+
+// checkGrants: every confirmed grant is one the manifest asks for.
+func checkGrants(mf *pluginv1.Manifest, confirmed []string) error {
+	asked := map[string]bool{}
+	for _, g := range mf.GetGrants() {
+		asked[g.GetKey()] = true
+	}
+	for _, g := range confirmed {
+		if !asked[g] {
+			return fmt.Errorf("grant %s is not one the manifest asks for", g)
+		}
+	}
+	return nil
+}
+
+// granted are the grants the plugin is told about in the handshake: the
+// confirmed ones and its confirmed network targets.
+func granted(c config.SDKDevPlugin) []string {
+	out := slices.Clone(c.Grants)
+	for _, t := range c.Net {
+		out = append(out, "net:"+t)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// checkNet: every confirmed target is one the manifest asks for (net:…).
+func checkNet(mf *pluginv1.Manifest, confirmed []string) error {
+	asked := map[string]bool{}
+	for _, g := range mf.GetGrants() {
+		if t, ok := strings.CutPrefix(g.GetKey(), "net:"); ok {
+			asked[strings.ToLower(t)] = true
+		}
+	}
+	for _, t := range confirmed {
+		if !asked[strings.ToLower(t)] {
+			return fmt.Errorf("net: %s is not a target the manifest asks for (net:%s)", t, t)
+		}
+	}
+	return nil
+}
+
+// List returns the configured plugins with their state, sorted by id
+// (none for a nil manager).
+func (m *Manager) List() []Info {
+	if m == nil {
+		return []Info{}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Info, 0, len(m.entries))
+	for _, e := range m.entries {
+		info := e.info
+		info.Net = slices.Clone(e.info.Net)
+		info.Actions = slices.Clone(e.info.Actions)
+		if info.Actions == nil {
+			info.Actions = []ActionInfo{}
+		}
+		if e.plugin != nil {
+			st := e.plugin.Status()
+			info.Status = &st
+		}
+		out = append(out, info)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// Stop ends every plugin (nothing for a nil manager).
+func (m *Manager) Stop() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	entries := m.entries
+	m.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, e := range entries {
+		if e.plugin != nil {
+			wg.Add(1)
+			safe.Go(m.log, "plugin stop", func() { defer wg.Done(); e.plugin.Stop() })
+		}
+	}
+	wg.Wait()
+}

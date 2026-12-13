@@ -2,6 +2,7 @@ package media
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +23,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
@@ -32,8 +35,9 @@ const (
 	View     Perm = 1 << iota // see / display it
 	Download                  // download the file
 	Edit                      // metadata, new versions, image editor
-	Manage                    // rights, download switch, watermark, delete
-	All      = View | Download | Edit | Manage
+	Manage                    // rights, download switch, watermark; includes Delete
+	Delete                    // delete it (core.files.delete; included in Manage)
+	All      = View | Download | Edit | Manage | Delete
 )
 
 // Strings returns the names of the set bits.
@@ -42,7 +46,7 @@ func (p Perm) Strings() []string {
 	for _, x := range []struct {
 		b Perm
 		n string
-	}{{View, "view"}, {Download, "download"}, {Edit, "edit"}, {Manage, "manage"}} {
+	}{{View, "view"}, {Download, "download"}, {Edit, "edit"}, {Delete, "delete"}, {Manage, "manage"}} {
 		if p&x.b != 0 {
 			out = append(out, x.n)
 		}
@@ -179,40 +183,175 @@ func (s *Service) load(ctx context.Context, id int64) (*Medium, error) {
 	return m, err
 }
 
-// catPerms maps category rights to media rights.
-func catPerms(p acl.Perm) Perm {
+// catPerms maps the rights in a category to media rights: viewing the
+// category shows its files; changing and deleting them are the single
+// permissions core.files.edit and core.files.delete (not editing pages,
+// decision of the project owner, 04.12.2026); Manage includes everything.
+func catPerms(p acl.Perm, actions []string) Perm {
 	var out Perm
 	if p&acl.View != 0 {
 		out |= View | Download
 	}
-	if p&(acl.Edit|acl.Create) != 0 {
+	if slices.Contains(actions, perm.FilesEdit) {
 		out |= Edit
 	}
+	if slices.Contains(actions, perm.FilesDelete) {
+		out |= Delete
+	}
 	if p&acl.Manage != 0 {
-		out |= Manage
+		out |= Edit | Delete | Manage
 	}
 	return out
 }
 
+// inCategory returns the media rights the caller has from a category.
+func (s *Service) inCategory(ctx context.Context, p *identity.Principal, categoryID int64) (Perm, acl.Perm, error) {
+	cat, err := s.acl.Perms(ctx, p, categoryID)
+	if err != nil {
+		return 0, 0, err
+	}
+	var acts []string
+	if cat&acl.View != 0 {
+		if acts, err = s.acl.Actions(ctx, p, categoryID); err != nil {
+			return 0, 0, err
+		}
+	}
+	return catPerms(cat, acts), cat, nil
+}
+
+// mayAdd reports whether the caller may add files to a category:
+// core.files.add or Manage there (administrators always).
+func (s *Service) mayAdd(ctx context.Context, p *identity.Principal, categoryID int64) bool {
+	if p != nil && (p.IsAdmin || p.InstanceAdmin) && p.Via != "apikey" {
+		return true
+	}
+	return s.acl.Can(ctx, p, categoryID, acl.Manage) || s.acl.CanAction(ctx, p, categoryID, perm.FilesAdd)
+}
+
 func (s *Service) ownPerms(ctx context.Context, p *identity.Principal, id int64) (Perm, error) {
-	rows, err := s.pool.Query(ctx, `SELECT subject_type, subject_id, perms FROM media_acl WHERE media_id=$1`, id)
+	rows, err := s.pool.Query(ctx, `SELECT media_id, subject_type, subject_id, perms FROM media_acl WHERE media_id=$1`, id)
 	if err != nil {
 		return 0, err
 	}
-	defer rows.Close()
-	var out Perm
-	for rows.Next() {
-		var st string
-		var sid *int64
+	rules, err := collectRules(rows)
+	if err != nil {
+		return 0, err
+	}
+	return rulesFor(rules, p), nil
+}
+
+// mediumRule is one own rule of a medium.
+type mediumRule struct {
+	media   int64
+	subject string
+	id      *int64
+	perms   Perm
+}
+
+func collectRules(rows pgx.Rows) ([]mediumRule, error) {
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (mediumRule, error) {
+		var x mediumRule
 		var bits int
-		if err := rows.Scan(&st, &sid, &bits); err != nil {
-			return 0, err
-		}
-		if matches(p, st, sid) {
-			out |= Perm(bits)
+		err := r.Scan(&x.media, &x.subject, &x.id, &bits)
+		x.perms = Perm(bits)
+		return x, err
+	})
+}
+
+// rulesFor is what the rules give p.
+func rulesFor(rules []mediumRule, p *identity.Principal) Perm {
+	var out Perm
+	for _, r := range rules {
+		if matches(p, r.subject, r.id) {
+			out |= r.perms
 		}
 	}
-	return out, rows.Err()
+	return out
+}
+
+// loadedRules are the own rules and uses of many media, read at once.
+type loadedRules struct {
+	rules map[int64][]mediumRule
+	used  map[int64][]mediumUse
+}
+
+func (l loadedRules) own(_ context.Context, p *identity.Principal, id int64) (Perm, error) {
+	return rulesFor(l.rules[id], p), nil
+}
+
+func (l loadedRules) uses(_ context.Context, id int64) ([]mediumUse, error) {
+	return l.used[id], nil
+}
+
+// VisibleNames returns the title (else the name) of each of the media ids
+// the caller may see, by the same rules as Get, with a fixed number of
+// queries however many ids there are (lists such as statistics).
+func (s *Service) VisibleNames(ctx context.Context, ids []int64) (map[int64]string, error) {
+	out := map[int64]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT `+cols+from+` WHERE m.id = ANY($1) AND m.deleted_at IS NULL`, ids)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (*Medium, error) { return scan(r) })
+	if err != nil {
+		return nil, err
+	}
+	src := loadedRules{rules: map[int64][]mediumRule{}, used: map[int64][]mediumUse{}}
+	var own, other []int64
+	for _, m := range list {
+		if m.OwnACL {
+			own = append(own, m.ID)
+		} else {
+			other = append(other, m.ID)
+		}
+	}
+	if len(own) > 0 {
+		rows, err := s.pool.Query(ctx, `SELECT media_id, subject_type, subject_id, perms FROM media_acl WHERE media_id = ANY($1)`, own)
+		if err != nil {
+			return nil, err
+		}
+		rules, err := collectRules(rows)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rules {
+			src.rules[r.media] = append(src.rules[r.media], r)
+		}
+	}
+	if len(other) > 0 {
+		// acl: checked per element in permsFrom (CanElement)
+		rows, err := s.pool.Query(ctx, `SELECT u.media_id, e.id, e.category_id FROM media_usage u JOIN elements e ON e.id = u.element_id
+			WHERE u.media_id = ANY($1) AND e.deleted_at IS NULL`, other)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var mid int64
+			var x mediumUse
+			if err := rows.Scan(&mid, &x.el, &x.cat); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			src.used[mid] = append(src.used[mid], x)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	for _, m := range list {
+		perms, err := s.permsFrom(ctx, m, src)
+		if err != nil {
+			return nil, err
+		}
+		if perms&View != 0 {
+			out[m.ID] = cmp.Or(m.Title, m.Name)
+		}
+	}
+	return out, nil
 }
 
 func matches(p *identity.Principal, st string, sid *int64) bool {
@@ -248,8 +387,55 @@ func contains(l []int64, v int64) bool {
 
 // Perms returns the rights of the caller on m (see docs/en/developer/media.md).
 func (s *Service) Perms(ctx context.Context, m *Medium) (Perm, error) {
+	return s.permsFrom(ctx, m, liveRules{s})
+}
+
+// ruleSource gives the rules a medium's permissions depend on beyond its
+// category: its own rules and the elements that embed it. liveRules reads
+// them for one medium; loadedRules holds them for many, read at once
+// (VisibleNames).
+type ruleSource interface {
+	own(ctx context.Context, p *identity.Principal, id int64) (Perm, error)
+	uses(ctx context.Context, id int64) ([]mediumUse, error)
+}
+
+// mediumUse is an element that embeds a medium, with its category.
+type mediumUse struct{ el, cat int64 }
+
+type liveRules struct{ s *Service }
+
+func (l liveRules) own(ctx context.Context, p *identity.Principal, id int64) (Perm, error) {
+	return l.s.ownPerms(ctx, p, id)
+}
+
+func (l liveRules) uses(ctx context.Context, id int64) ([]mediumUse, error) {
+	// acl: checked per element by the caller (CanElement)
+	rows, err := l.s.pool.Query(ctx, `SELECT e.id, e.category_id FROM media_usage u JOIN elements e ON e.id = u.element_id
+		WHERE u.media_id=$1 AND e.deleted_at IS NULL`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (mediumUse, error) {
+		var x mediumUse
+		return x, r.Scan(&x.el, &x.cat)
+	})
+}
+
+// permsFrom is Perms with the rules from src.
+func (s *Service) permsFrom(ctx context.Context, m *Medium, src ruleSource) (Perm, error) {
 	p := identity.From(ctx)
-	cat, err := s.acl.Perms(ctx, p, m.CategoryID)
+	if p != nil && p.Ceiling != nil {
+		// only what the ceiling may as well (identity.Capped)
+		own := *p
+		own.Ceiling = nil
+		a, err := s.permsFrom(identity.With(ctx, &own), m, src)
+		if err != nil {
+			return 0, err
+		}
+		b, err := s.permsFrom(identity.With(ctx, p.Ceiling), m, src)
+		return a & b, err
+	}
+	fromCat, _, err := s.inCategory(ctx, p, m.CategoryID)
 	if err != nil {
 		return 0, err
 	}
@@ -259,33 +445,23 @@ func (s *Service) Perms(ctx context.Context, m *Medium) (Perm, error) {
 	case admin:
 		out = All
 	case m.OwnACL:
-		if out, err = s.ownPerms(ctx, p, m.ID); err != nil {
+		if out, err = src.own(ctx, p, m.ID); err != nil {
 			return 0, err
 		}
+		if out&Manage != 0 {
+			out |= Delete // own rules from before the single right: manage deletes
+		}
 		if p != nil && p.Via == "apikey" { // keys never exceed their category limits
-			out &= catPerms(cat)
+			out &= fromCat
 		}
 	default:
-		out = catPerms(cat)
+		out = fromCat
 		if out&View == 0 {
 			// embedded in an element the caller may see
-			// acl: checked per element below (CanElement)
-			rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id FROM media_usage u JOIN elements e ON e.id = u.element_id
-				WHERE u.media_id=$1 AND e.deleted_at IS NULL`, m.ID)
+			uses, err := src.uses(ctx, m.ID)
 			if err != nil {
 				return 0, err
 			}
-			type use struct{ el, cat int64 }
-			var uses []use
-			for rows.Next() {
-				var x use
-				if err := rows.Scan(&x.el, &x.cat); err != nil {
-					rows.Close()
-					return 0, err
-				}
-				uses = append(uses, x)
-			}
-			rows.Close()
 			for _, x := range uses {
 				if s.acl.CanElement(ctx, p, x.el, x.cat, acl.View) {
 					out |= View | Download
@@ -469,11 +645,11 @@ func (s *Service) Upload(ctx context.Context, in UploadInput, r io.Reader) (*Med
 	if err != nil {
 		return nil, err
 	}
-	if catPerms(cat)&Edit == 0 && !(p != nil && p.IsAdmin) {
+	if !s.mayAdd(ctx, p, in.CategoryID) {
 		if cat&acl.View == 0 {
 			return nil, apperr.NotFound("category")
 		}
-		return nil, apperr.ErrForbidden
+		return nil, apperr.Forbidden("adding files needs the permission %q", perm.FilesAdd)
 	}
 	if err := in.Watermark.normalize(); err != nil {
 		return nil, err
@@ -558,8 +734,10 @@ func permOf(names []string) (Perm, error) {
 			p |= View | Download
 		case "edit":
 			p |= View | Edit
+		case "delete":
+			p |= View | Delete
 		case "manage":
-			p |= All
+			p |= View | Download | Edit | Manage // Delete comes with Manage (Perms)
 		default:
 			return 0, apperr.BadRequest("unknown right %q", n)
 		}
@@ -574,11 +752,10 @@ func (s *Service) checkRules(ctx context.Context, categoryID int64, in []Rule) (
 		return nil, nil
 	}
 	p := identity.From(ctx)
-	cat, err := s.acl.Perms(ctx, p, categoryID)
+	allowed, _, err := s.inCategory(ctx, p, categoryID)
 	if err != nil {
 		return nil, err
 	}
-	allowed := catPerms(cat)
 	if p != nil && (p.IsAdmin || p.InstanceAdmin) && p.Via != "apikey" {
 		allowed = All
 	}
@@ -672,7 +849,7 @@ func (s *Service) Update(ctx context.Context, id int64, in UpdateInput) (*Medium
 		return nil, err
 	}
 	if in.CategoryID != nil && *in.CategoryID != m.CategoryID {
-		if !s.acl.Can(ctx, identity.From(ctx), *in.CategoryID, acl.Create) && !s.acl.Can(ctx, identity.From(ctx), *in.CategoryID, acl.Edit) {
+		if !s.mayAdd(ctx, identity.From(ctx), *in.CategoryID) {
 			return nil, apperr.Forbidden("no right to add media to the target category")
 		}
 		m.CategoryID = *in.CategoryID
@@ -747,7 +924,7 @@ func (s *Service) Update(ctx context.Context, id int64, in UpdateInput) (*Medium
 
 // Delete moves a medium to the trash (right "manage").
 func (s *Service) Delete(ctx context.Context, id int64) error {
-	if _, _, err := s.require(ctx, id, Manage); err != nil {
+	if _, _, err := s.require(ctx, id, Delete); err != nil {
 		return err
 	}
 	p := identity.From(ctx)
@@ -1129,6 +1306,38 @@ func (s *Service) HashRestricted(ctx context.Context, hash string) bool {
 	return err != nil || restricted // fail closed
 }
 
+// RestrictedHashes are the files of hashes that belong to a medium with
+// settings of its own (own permissions, view only, watermark): such files
+// are delivered only through the media library. One query for all; on an
+// error every hash counts as restricted (fail closed).
+func (s *Service) RestrictedHashes(ctx context.Context, hashes []string) map[string]bool {
+	out := make(map[string]bool, len(hashes))
+	if len(hashes) == 0 {
+		return out
+	}
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT v.hash FROM media_versions v JOIN media m ON m.id = v.media_id
+		WHERE v.hash = ANY($1) AND m.deleted_at IS NULL AND (m.own_acl OR NOT m.download OR COALESCE(m.watermark->>'mode', 'none') <> 'none')`, hashes)
+	if err != nil {
+		for _, h := range hashes {
+			out[h] = true
+		}
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var h string
+		if rows.Scan(&h) == nil {
+			out[h] = true
+		}
+	}
+	if rows.Err() != nil {
+		for _, h := range hashes {
+			out[h] = true
+		}
+	}
+	return out
+}
+
 func cleanName(n string) string {
 	n = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(n, "/", "_"), `\`, "_"))
 	n = strings.Map(func(r rune) rune {
@@ -1174,4 +1383,59 @@ func (s *Service) principalName(ctx context.Context) string {
 		return p.DisplayName
 	}
 	return p.Username
+}
+
+// ExceedsOwn reports a medium with own rights (own_acl) where target has
+// more than caller from those rights, for a rule that names target (its
+// account, one of its groups or roles); "" when there is none. Part of the
+// rule that changing an account, or giving it a group or role, never gives
+// anyone more than they have (acl.Service.Exceeds, package auth). One
+// query, whatever the number of media.
+//
+// within (not 0) leaves out the media in that category and below (see
+// acl.Service.Exceeds).
+func (s *Service) ExceedsOwn(ctx context.Context, caller, target *identity.Principal, within int64) (string, error) {
+	if target == nil {
+		return "", nil
+	}
+	var cid int64
+	var cgroups, croles []int64
+	// an API key is narrowed by its category limits on media (Perms): its
+	// own rights are not counted here, so a key never takes over more
+	if caller != nil && caller.Via != "apikey" {
+		cid, cgroups, croles = caller.UserID, caller.Groups, caller.Roles
+	}
+	const match = `(a.subject_type = 'guest' OR (a.subject_type = 'authenticated' AND %[1]s > 0)
+		OR (a.subject_type = 'user' AND a.subject_id = %[1]s) OR (a.subject_type = 'group' AND a.subject_id = ANY(%[2]s))
+		OR (a.subject_type = 'role' AND a.subject_id = ANY(%[3]s)))`
+	q := `WITH named AS (
+			SELECT DISTINCT a.media_id FROM media_acl a JOIN media m ON m.id = a.media_id
+			WHERE m.own_acl AND ($7::bigint = 0 OR NOT EXISTS (SELECT 1 FROM categories c, categories w
+				WHERE c.id = m.category_id AND w.id = $7 AND c.path <@ w.path))
+				AND ((a.subject_type = 'user' AND a.subject_id = $1) OR (a.subject_type = 'group' AND a.subject_id = ANY($2))
+				OR (a.subject_type = 'role' AND a.subject_id = ANY($3))))
+		SELECT n.media_id FROM named n JOIN media_acl a ON a.media_id = n.media_id
+		GROUP BY n.media_id
+		HAVING (COALESCE(bit_or(a.perms) FILTER (WHERE ` + fmt.Sprintf(match, "$1", "$2", "$3") + `), 0)
+			& ~COALESCE(bit_or(a.perms) FILTER (WHERE ` + fmt.Sprintf(match, "$4", "$5", "$6") + `), 0)) <> 0
+		LIMIT 1`
+	var id int64
+	// acl: internal – compares the own rights of two people, returns an id only
+	err := s.pool.QueryRow(ctx, q, target.UserID, nonNil(target.Groups), nonNil(target.Roles), cid, nonNil(cgroups), nonNil(croles), within).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("medium %d", id), nil
+}
+
+// nonNil gives an empty list for nil (NULL in ANY gives no match either,
+// but an empty array is clearer).
+func nonNil(l []int64) []int64 {
+	if l == nil {
+		return []int64{}
+	}
+	return l
 }

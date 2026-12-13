@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -149,12 +150,6 @@ var StepTypes = []string{StepTask, StepApproval, StepUpload, StepCondition, Step
 // rights of the definer or starter (run by the worker, may be retried).
 func apiStep(t string) bool {
 	return in(t, StepHTTP, StepCreate, StepProps, StepSubflow, StepAccess, StepMember, StepMove, StepFile, StepCalendar)
-}
-
-// deferred steps are run by the background worker (they call other
-// systems or the wiki's API and may take a while).
-func (s *Step) deferred() bool {
-	return s.Type == StepWebhook || s.Type == StepParallel || s.Type == StepShell || apiStep(s.Type)
 }
 
 // Rule is a condition on the case data.
@@ -685,9 +680,12 @@ func (Type) EmptyBody() json.RawMessage {
 
 // Prepare implements content.Preparer: secrets of webhook steps are moved
 // out of the body into the secret store before the body is saved.
-func (Type) Prepare(ctx context.Context, _ *content.Service, _ int64, _, _ string, body json.RawMessage) (json.RawMessage, error) {
+func (Type) Prepare(ctx context.Context, svc *content.Service, categoryID int64, _, _ string, body json.RawMessage) (json.RawMessage, error) {
 	d, err := Decode(body)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkCategoryGroups(ctx, svc, categoryID, d); err != nil {
 		return nil, err
 	}
 	// changes of accounts: only who manages accounts may react to them
@@ -719,6 +717,12 @@ func (Type) Prepare(ctx context.Context, _ *content.Service, _ int64, _, _ strin
 		return body, nil
 	}
 	return json.Marshal(d)
+}
+
+// SameDefinition (content.Definer): the steps run as the person who last
+// changed anything but the description and the label of the start button.
+func (Type) SameDefinition(a, b json.RawMessage) bool {
+	return content.SameBodyExcept(a, b, "description", "start_label")
 }
 
 // SecretRefs implements content.SecretHolder.
@@ -967,6 +971,38 @@ func dateOrder(fields []Field, data map[string]any) error {
 		if later != "" && earlier != "" && later < earlier {
 			return apperr.BadRequest("%s must not be before %s", f.Label, labels[f.After])
 		}
+	}
+	return nil
+}
+
+// checkCategoryGroups: a group of a category handles steps only where it
+// applies (the category of the workflow); a step that puts people into a
+// group or takes them out changes groups of the site only (groups of a
+// category are managed in their category).
+func checkCategoryGroups(ctx context.Context, svc *content.Service, categoryID int64, d *Definition) error {
+	if svc == nil {
+		return nil
+	}
+	var ids, members []int64
+	for _, s := range d.Steps {
+		for _, a := range s.Assignees {
+			if a.Type == "group" && strings.HasPrefix(a.Value, "#") {
+				if id, err := strconv.ParseInt(a.Value[1:], 10, 64); err == nil {
+					ids = append(ids, id)
+				}
+			}
+		}
+		if s.Member != nil && s.Member.Group != 0 {
+			members = append(members, s.Member.Group)
+		}
+	}
+	if _, err := svc.SiteGroupsAt(ctx, categoryID, ids); err != nil {
+		return err
+	}
+	if cat, err := svc.CategoryGroupsAmong(ctx, members); err != nil {
+		return err
+	} else if len(cat) > 0 {
+		return apperr.BadRequest("a step that changes memberships changes groups of the site: group %d belongs to a category", cat[0])
 	}
 	return nil
 }

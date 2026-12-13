@@ -116,7 +116,7 @@ func TestSubjectNames(t *testing.T) {
 	var rights struct {
 		Rules []rule `json:"rules"`
 	}
-	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", blog.ID), map[string]any{"rules": []map[string]any{{"subject_type": "group", "subject_name": "Team North", "actions": []string{"content.blog.contribute"}}}}, &rights, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", blog.ID), map[string]any{"rules": []map[string]any{{"subject_type": "group", "subject_name": "Team North", "actions": []string{"content.blog.write"}}}}, &rights, 200)
 	if len(rights.Rules) != 1 || rights.Rules[0].SubjectID == nil || *rights.Rules[0].SubjectID != team.ID {
 		t.Fatalf("building block rule by group name: %+v", rights.Rules)
 	}

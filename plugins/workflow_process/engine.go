@@ -448,7 +448,7 @@ func (pl *Plugin) membersOf(ctx context.Context, q pgx.Tx, x *Instance, list []A
 	// groups and roles: "#ID" (stays valid when renamed) or the name
 	if len(groups) > 0 {
 		if err := collect(`SELECT DISTINCT ug.user_id FROM user_groups ug JOIN groups g ON g.id=ug.group_id JOIN users u ON u.id=ug.user_id
-			WHERE (lower(g.name) = ANY($1) OR '#' || g.id::text = ANY($1)) AND NOT u.disabled ORDER BY ug.user_id`, groups); err != nil {
+			WHERE ((lower(g.name) = ANY($1) AND g.category_id IS NULL) OR '#' || g.id::text = ANY($1)) AND NOT u.disabled ORDER BY ug.user_id`, groups); err != nil {
 			return nil, err
 		}
 	}

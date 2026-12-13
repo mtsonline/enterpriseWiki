@@ -1,0 +1,117 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+actions:
+  - id: site.stats.hit
+    category: CATEGORY_PROTOCOL
+    method: POST
+    path: hit
+    summary:
+      text:
+        en: "Report a page shown, counted as the settings say (always 204: the answer tells nothing)"
+        de: "Eine gezeigte Seite melden, gezählt wie eingestellt (immer 204: die Antwort verrät nichts)"
+    public: true
+    safety: {changes: true}
+  - id: site.stats.search
+    category: CATEGORY_PROTOCOL
+    method: POST
+    path: searched
+    summary:
+      text:
+        en: "Report a term searched for, counted as the settings say (always 204: the answer tells nothing)"
+        de: "Einen gesuchten Begriff melden, gezählt wie eingestellt (immer 204: die Antwort verrät nichts)"
+    public: true
+    safety: {changes: true}
+  - id: site.stats.summary
+    category: CATEGORY_ACTION
+    method: GET
+    path: summary
+    success_status: 200
+    summary:
+      text:
+        en: Show the reads per day and the pages read most (of those one may see)
+        de: Aufrufe je Tag und die meistgelesenen Seiten anzeigen (von denen, die man sehen darf)
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 366}}}'
+    cli: {command: [statistics, summary]}
+    ui: {entry: /app/admin/stats}
+    examples:
+      - name: default
+        given: ['core.plugins.enable#stats']
+        as: admin
+  - id: site.stats.elements.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}"
+    success_status: 200
+    summary:
+      text:
+        en: Show how often a page was read per day
+        de: Anzeigen, wie oft eine Seite je Tag gelesen wurde
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 366}}}'
+    cli: {command: [statistics, page], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        as: admin
+        given: ['core.plugins.enable#stats', 'core.elements.create#default']
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+  - id: site.stats.elements.readers
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}/readers"
+    success_status: 200
+    summary:
+      text:
+        en: Show who read a page (only people who agreed)
+        de: Anzeigen, wer eine Seite gelesen hat (nur Personen, die eingewilligt haben)
+    permission: {key: site.stats.readers, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 366}}}'
+    cli: {command: [statistics, readers], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        as: admin
+        given: ['core.plugins.enable#stats', 'core.elements.create#default']
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+  - id: site.stats.export
+    category: CATEGORY_ACTION
+    method: GET
+    path: export
+    success_status: 200
+    summary:
+      text:
+        en: Download the reads per day and page or category as CSV (of those one may see)
+        de: Die Aufrufe je Tag und Seite oder Kategorie als CSV herunterladen (von denen, die man sehen darf)
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 366}, "lang": {"type": "string", "maxLength": 20}}}'
+    cli: {command: [statistics, export]}
+    ui: {entry: /app/admin/stats}
+    examples:
+      - name: default
+        given: ['core.plugins.enable#stats']
+        as: admin
+  - id: site.stats.elements.public
+    category: CATEGORY_ACTION
+    method: PUT
+    path: "elements/{id}/public"
+    success_status: 200
+    summary:
+      text:
+        en: Show the numbers of the statistics blocks on a page to all its readers, or only to people who may see statistics
+        de: Die Zahlen der Statistik-Bausteine einer Seite allen Lesenden zeigen oder nur Personen mit Statistik-Recht
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["public"], "properties": {"public": {"type": "boolean"}}}'
+    safety: {changes: true}
+    cli: {command: [statistics, release], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        as: admin
+        given: ['core.plugins.enable#stats', 'core.elements.create#default']
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        body_json: '{"public": true}'

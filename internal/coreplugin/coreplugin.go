@@ -17,8 +17,11 @@ package coreplugin
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"github.com/mtsonline/enterprisewiki/internal/tplsettings"
 	"io/fs"
 	"log/slog"
@@ -31,7 +34,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
@@ -241,6 +243,9 @@ type Host struct {
 	IsEnabled func(pluginID string) bool
 	// Filters are the request filters of the app (RegisterRequestFilter).
 	Filters *RequestFilters
+	// Downloads tells plugins about files downloaded (OnDownload,
+	// Downloaded).
+	Downloads *Downloads
 	// Site is the name of the site this host belongs to ("main" for the
 	// first site). Each site gets its own plugin instance and host.
 	Site string
@@ -262,9 +267,35 @@ func (h *Host) Settings() map[string]any {
 	return s
 }
 
+// SiteFiles are the files at the root of the site a plugin may serve (for
+// search engines); everything else at the root belongs to the core.
+var SiteFiles = []string{"robots.txt", "sitemap.xml"}
+
+// HandleSiteFile serves one of the SiteFiles at the root of the site (GET
+// /robots.txt …) for crawlers: not an API route, the caller is a guest as
+// anybody, and it answers 404 while the plugin is disabled. Only one
+// plugin may serve a file (a second registration stops the start).
+func (h *Host) HandleSiteFile(name string, fn http.HandlerFunc) {
+	if !slices.Contains(SiteFiles, name) {
+		panic("plugin " + h.Manifest.ID + ": " + name + " is no site file")
+	}
+	id := h.Manifest.ID
+	// no API route (the action register lists API routes): a file of the site
+	h.Mux.HandleFunc(http.MethodGet+" /"+name, func(w http.ResponseWriter, r *http.Request) {
+		if !h.IsEnabled(id) {
+			http.NotFound(w, r)
+			return
+		}
+		fn(w, r)
+	})
+}
+
 // Handle registers an API route below /api/v1/x/<plugin-id>. The route
 // responds 404 while the plugin is disabled. Use identity.From(r.Context())
-// for the caller and the services for permission checks.
+// for the caller and the services for permission checks. A changing route
+// of the caller's own account (path /me or below: a second factor, a
+// deputy) refuses keys: a key never manages the account it belongs to
+// (security review R1).
 func (h *Host) Handle(method, path string, fn httpx.Handler) {
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
@@ -272,9 +303,14 @@ func (h *Host) Handle(method, path string, fn httpx.Handler) {
 	id := h.Manifest.ID
 	pattern := method + " /api/v1/x/" + id + path
 	httpx.RecordRoute(pattern)
+	own := method != http.MethodGet && method != http.MethodHead && (path == "/me" || strings.HasPrefix(path, "/me/"))
 	h.Mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		if !h.IsEnabled(id) {
 			httpx.WriteError(w, r, apperr.NotFound("plugin "+id))
+			return
+		}
+		if own && identity.From(r.Context()).ViaKey() {
+			httpx.WriteError(w, r, apperr.Forbidden("the account is managed only when signed in as the person, never with a key"))
 			return
 		}
 		httpx.JSON(fn)(w, r)
@@ -436,6 +472,36 @@ func (h *Host) RegisterRequestFilter(f RequestFilter) {
 	}
 }
 
+// OnDownload runs fn after each file downloaded while this plugin is on
+// (e.g. statistics). fn runs in the request: keep it short.
+func (h *Host) OnDownload(fn DownloadFunc) {
+	if h.Downloads != nil {
+		h.Downloads.add(h.Manifest.ID, fn)
+	}
+}
+
+// CountsViews makes the plugin the counter of page views on this site
+// while it is enabled (content.ViewSource): the core does not count
+// views then, and the insights of a category add the plugin's numbers to
+// the core's of earlier days.
+func (h *Host) CountsViews(src content.ViewSource) {
+	if h.Content == nil {
+		return
+	}
+	h.Content.SetViewSource(func() content.ViewSource {
+		if h.Active() {
+			return src
+		}
+		return nil
+	})
+}
+
+// Downloaded tells the plugins listening that the file of r was
+// delivered for download (kind and id of what holds it).
+func (h *Host) Downloaded(r *http.Request, kind string, id int64) {
+	h.Downloads.Delivered(r, h.IsEnabled, kind, id)
+}
+
 // RequirePerm returns 401/403 unless the caller of r has the global
 // permission key (declared in plugin.json; administrators have all).
 func (h *Host) RequirePerm(r *http.Request, key string) error {
@@ -476,6 +542,75 @@ func (h *Host) RegisterKeys(src keys.Source) {
 	if h.Keys != nil {
 		h.Keys.Register(h.Manifest.ID, src)
 	}
+}
+
+// RegisterTrustPurpose gives the plugin a trust list (key management K2d):
+// the certificate authorities it trusts besides those of the system,
+// changed only through approved requests. label is a text key.
+// onChange (may be nil) runs in the transaction of every change of the
+// list, with the new pool.
+func (h *Host) RegisterTrustPurpose(label string, onChange func(ctx context.Context, tx pgx.Tx, pool *x509.CertPool) error) {
+	if h.Keys != nil {
+		_ = h.Keys.RegisterTrustPurpose(keys.TrustPurpose{ID: h.Manifest.ID, Owner: h.Manifest.ID, Label: label, OnChange: onChange})
+	}
+}
+
+// TrustPool returns the system certificates plus the trust list of the
+// plugin, or nil while the list is empty (then a CA of its settings may
+// count, shown as not approved in the inventory).
+func (h *Host) TrustPool(ctx context.Context) (*x509.CertPool, error) {
+	return keys.TrustPool(ctx, h.DB, h.Manifest.ID)
+}
+
+// TrustTransport returns an HTTP transport that checks servers against the
+// system certificates plus the plugin's trust list (TrustPool). The list
+// is read again at most every trustTTL, so a change through an approved
+// request reaches the connections within that time; a new list starts new
+// connections (idle ones of the old list are closed).
+func (h *Host) TrustTransport() http.RoundTripper {
+	return &trustTransport{pool: h.TrustPool}
+}
+
+const trustTTL = 30 * time.Second
+
+type trustTransport struct {
+	pool func(ctx context.Context) (*x509.CertPool, error)
+
+	mu   sync.Mutex
+	tr   *http.Transport
+	last *x509.CertPool
+	at   time.Time
+}
+
+func (t *trustTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	tr, err := t.transport(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	return tr.RoundTrip(r)
+}
+
+func (t *trustTransport) transport(ctx context.Context) (*http.Transport, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.tr != nil && time.Since(t.at) < trustTTL {
+		return t.tr, nil
+	}
+	pool, err := t.pool(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t.at = time.Now()
+	if t.tr != nil && pool.Equal(t.last) {
+		return t.tr, nil
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool} // nil: the system certificates
+	if t.tr != nil {
+		t.tr.CloseIdleConnections()
+	}
+	t.tr, t.last = tr, pool
+	return tr, nil
 }
 
 // CanInstance reports whether the caller has the instance permission action
@@ -740,4 +875,46 @@ func (r *RequestFilters) Active(enabled func(string) bool) []RequestFilter {
 		}
 	}
 	return out
+}
+
+// DownloadFunc learns of a file downloaded: the request (who, which
+// browser) and the kind and id of what holds the file, after the
+// permission check and delivery.
+type DownloadFunc func(r *http.Request, kind string, id int64)
+
+// Downloads holds the listeners for downloads of the plugins of an app.
+type Downloads struct {
+	mu   sync.RWMutex
+	list []registeredDownload
+}
+
+type registeredDownload struct {
+	plugin string
+	fn     DownloadFunc
+}
+
+func (d *Downloads) add(plugin string, fn DownloadFunc) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.list = append(d.list, registeredDownload{plugin, fn})
+}
+
+// Delivered calls the listeners of the enabled plugins. Only the first
+// part of a file counts: a request for a later range (a download resumed
+// or read in pieces) is not a new download.
+func (d *Downloads) Delivered(r *http.Request, enabled func(string) bool, kind string, id int64) {
+	if d == nil {
+		return
+	}
+	if rg := r.Header.Get("Range"); rg != "" && !strings.HasPrefix(strings.TrimSpace(rg), "bytes=0-") {
+		return
+	}
+	d.mu.RLock()
+	list := slices.Clone(d.list)
+	d.mu.RUnlock()
+	for _, x := range list {
+		if enabled(x.plugin) {
+			x.fn(r, kind, id)
+		}
+	}
 }

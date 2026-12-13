@@ -33,6 +33,7 @@ core.plugins.install
 core.plugins.options
 core.plugins.remove
 core.plugins.restart
+core.plugins.sdk.revocations.take
 core.prerender
 core.properties.export.csv
 core.properties.export.xlsx

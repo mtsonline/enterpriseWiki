@@ -318,6 +318,26 @@ if [ "$(getvar EWIKI_HTTPS)" = proxy ] && { [ -z "$(getvar EWIKI_SECURITY)" ] ||
 		say "CrowdSec: off"
 	fi
 fi
+# the runner of SDK plugins (asked once; non-interactive: off): a service of
+# its own (profile plugins) that runs the plugins as another user, without network
+if [ -z "$(getvar EWIKI_PLUGINS)" ] || [ -n "$fresh" ]; then
+	plugins=off
+	if [ -t 0 ]; then
+		say "SDK plugins can run in a service of their own: another user than the wiki, no network."
+		case "$(ask 'Start SDK plugins with this runner (recommended once you use SDK plugins)? [y/n]' n)" in y|Y|yes|j|J|ja) plugins=runner ;; esac
+	fi
+	setvar EWIKI_PLUGINS "$plugins"
+fi
+if [ "$(getvar EWIKI_PLUGINS)" = runner ]; then
+	profiles="$(getvar COMPOSE_PROFILES)"
+	case ",$profiles," in *,plugins,*) ;; *) setvar COMPOSE_PROFILES "${profiles:+$profiles,}plugins" ;; esac
+	# never the wiki's own user id
+	[ -n "$(getvar EWIKI_PLUGIN_RUNNER_UID)" ] || setvar EWIKI_PLUGIN_RUNNER_UID "$(( uid == 10003 ? 10004 : 10003 ))"
+	setvar EWIKI_PLUGIN_RUNNER_SOCKET /plugins/run/runner.sock
+	setvar EWIKI_PLUGIN_RUNNER_SECRET_FILE /plugins/runner.secret
+	setvar EWIKI_PLUGIN_RUNNER_DATA /plugins/data
+	say "SDK plugins: started by the runner (service plugins)"
+fi
 # automatic updates (asked once; non-interactive: not set up). A self-built
 # image is updated from its source, so the question does not come up.
 if [ -t 0 ] && [ -z "$(getvar EWIKI_AUTO_UPDATE)" ] && [[ "${COMPOSE_FILE:-$(getvar COMPOSE_FILE)}" != *build* ]]; then
@@ -337,26 +357,42 @@ fi
 if [ "$(id -u)" = 0 ]; then chown "$uid:$gid" .env; fi
 
 # ---------------------------------------------------------------- folders
-dirs=(data data/postgres data/wiki data/caddy data/caddy/data data/caddy/config data/caddy/logs)
+dirs=(data data/postgres data/wiki data/caddy data/caddy/data data/caddy/config data/caddy/logs
+	data/plugins data/plugins/programs data/plugins/data data/plugins/run)
 for d in "${dirs[@]}"; do
 	[ -d "$d" ] || { mkdir -p "$d"; say "created $d"; }
 done
 # everything below ./data must belong to the user (e.g. after a move, or files of older containers)
 # (data/postgres/data: empty mount point that Docker creates for the images up to PostgreSQL 17;
 # data/crowdsec: CrowdSec runs as root in its container and keeps its own files)
-own_data() { find data \( -path data/postgres/data -o -path data/crowdsec \) -prune -o \( ! -uid "$uid" -o ! -gid "$gid" \) "$@"; }
+# (data/plugins/data and data/plugins/run: files of the plugins' runner, another user of the group)
+own_data() { find data \( -path data/postgres/data -o -path data/crowdsec -o -path data/plugins/data -o -path data/plugins/run \) -prune -o \( ! -uid "$uid" -o ! -gid "$gid" \) "$@"; }
 foreign="$(own_data -print -quit 2>/dev/null || true)"
 if [ -n "$foreign" ]; then
 	say "files in ./data belong to another user (e.g. $foreign) – changing the owner to $owner"
 	if [ "$(id -u)" = 0 ]; then
 		own_data -exec chown -h "$uid:$gid" {} +
 	elif command -v sudo >/dev/null; then
-		sudo find data \( -path data/postgres/data -o -path data/crowdsec \) -prune -o \( ! -uid "$uid" -o ! -gid "$gid" \) -exec chown -h "$uid:$gid" {} +
+		sudo find data \( -path data/postgres/data -o -path data/crowdsec -o -path data/plugins/data -o -path data/plugins/run \) -prune -o \( ! -uid "$uid" -o ! -gid "$gid" \) -exec chown -h "$uid:$gid" {} +
 	else
 		die "please run (as root): chown -R $uid:$gid $(pwd)/data"
 	fi
 fi
 chmod 700 data/postgres data/caddy
+# SDK plugins: the wiki puts programs there (the runner reads them); data
+# and sockets belong to the group of the wiki and the runner
+chmod 2750 data/plugins/programs
+chmod 2770 data/plugins/data data/plugins/run
+if [ ! -s data/plugins/runner.secret ]; then
+	(umask 077; random 48 > data/plugins/runner.secret)
+fi
+# the wiki and the runner (same group) read it; plugins cannot use it: the
+# runner obeys only the wiki's user
+chmod 440 data/plugins/runner.secret
+if [ "$(id -u)" = 0 ]; then
+	# the directories themselves (not the runner's files in them)
+	chown "$uid:$gid" data/plugins data/plugins/programs data/plugins/data data/plugins/run data/plugins/runner.secret
+fi
 if [ "$(getvar EWIKI_SECURITY)" = crowdsec ]; then
 	# CrowdSec runs as root in its container (its own files)
 	mkdir -p data/crowdsec/data data/crowdsec/config
@@ -377,7 +413,7 @@ fi
 # root created now or earlier); not ./data/crowdsec (CrowdSec runs as root
 # in its container) and the empty mount point of older PostgreSQL images
 if [ -n "$as_root" ]; then
-	find . \( -path ./data/crowdsec -o -path ./data/postgres/data \) -prune -o \( ! -uid "$uid" -o ! -gid "$gid" \) -exec chown -h "$uid:$gid" {} +
+	find . \( -path ./data/crowdsec -o -path ./data/postgres/data -o -path ./data/plugins/data -o -path ./data/plugins/run \) -prune -o \( ! -uid "$uid" -o ! -gid "$gid" \) -exec chown -h "$uid:$gid" {} +
 fi
 
 # the timer needs .env and ./data: set up last (systemd with root or sudo, else crontab)

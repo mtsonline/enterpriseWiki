@@ -12,6 +12,7 @@ Security first: Eine Version wird nur veröffentlicht, wenn alle Prüfungen grü
 | `TestSecurityBaseline` | Angriffe auf die HTTP-Schicht: Header/CSP, Cookie-Flags, Zugriffsrechte und Rechteausweitung, Injection, Path Traversal, gespeichertes XSS, Brute Force, X-Forwarded-For-Umgehung, Benutzer-Enumeration, Host-Header, CSRF, übergroße Anfragen | `internal/server/security_test.go` |
 | `TestContentHostileParams` | jeder Parameter jedes Bausteins und jede Bausteinoption mit Werten, die ausbrechen wollen (Markup, Attribute, Adressen, CSS, JSON); Antworten des HTTP-Bausteins und externe Feeds in jedem Format und jeder Darstellung; die fertige Seite darf nichts enthalten, was Skript ausführt, Markup einschleust oder fremde Stile lädt. Vorher muss jeder Baustein und jede Option mit gültigen Werten wirken, damit die feindlichen Werte nicht nur eine Fehlermeldung prüfen. Im Browser dasselbe für das CSS der Optionen (`blockoptions.test.ts`) | `internal/server/content_hostile_test.go` |
 | Weitere Tests | Trennung der Sites, zweiter Faktor, erlaubte Netze, Open Redirects (`SafeNext`), vertrauenswürdige Proxys | `m18_test.go`, `proxy_test.go`, `internal/auth` |
+| `scripts/test-docker-runner.sh` | der Läufer der SDK-Plugins in Docker Compose: ein Test-Plugin (`tests/plugins/probe`) versucht über das Wiki, die Dateien des Wikis und das Geheimnis des Läufers zu lesen, per TCP (auch zur Datenbank) und UDP zu verbinden, den Läufer zu steuern und ihm Signale zu senden; jeder Versuch muss scheitern, und es muss unter dem Benutzer des Läufers laufen | Job *Docker images* |
 | `scripts/test-docker-proxy.sh` | Eingaben von `docker-setup.sh` (auch bösartige), Proxy ohne Root-Rechte, schreibgeschütztes Dateisystem, Zertifikate nur für eigene Hostnamen | Job *Docker images* |
 
 Bei neuen Funktionen gehört ein Test für die Rechteprüfung dazu (wer darf es, wer nicht – auch über API-Keys und auf anderen Sites). Neue `#nosec`-Ausnahmen brauchen eine Begründung, warum kein Risiko besteht.
@@ -36,7 +37,7 @@ scripts/precheck.sh a11y          # nur die schnelle Prüfung der Barrierefreihe
 | `e2e` | Bauen, ein frisches Wiki mit eigener Datenbank und eigenem Port, alle Browser-Tests mit axe, `tools/uicoverage` |
 | `a11y` | Bauen, ein frisches Wiki auf dem Port nach `EWIKI_PRECHECK_PORT`, die schnelle Prüfung der Barrierefreiheit (siehe unten); nicht in `all` enthalten, `e2e` prüft dasselbe und mehr |
 | `security` | `govulncheck`, `gosec`, `npm audit` |
-| `docker` | Bauen des Images und die Docker-Tests (`test-docker-plugins.sh`, `test-docker-proxy.sh`); braucht ein laufendes Docker |
+| `docker` | Bauen des Images und die Docker-Tests (`test-docker-plugins.sh`, `test-docker-proxy.sh`, `test-docker-runner.sh`); braucht ein laufendes Docker |
 
 Die langen Teile laufen nebeneinander (`EWIKI_PRECHECK_JOBS`, Vorgabe: Zahl der CPUs, höchstens 4), jeder mit eigenem Protokoll; am Ende nennt das Skript die fehlgeschlagenen Tests. Es braucht einen PostgreSQL-Benutzer, der Datenbanken anlegen darf (`EWIKI_PRECHECK_PG`, Vorgabe `postgres://wiki:wiki@localhost:5432`), und entfernt seine Datenbanken wieder. Die Tests gegen echte Anmelde-, Office- und Suchsysteme bleiben in der CI (Jobs *Sign-in*, *Office*, *External search*); ihre Startskripte in `tests/auth`, `tests/office` und `tests/search` laufen mit Docker auch lokal.
 

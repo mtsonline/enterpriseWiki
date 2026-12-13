@@ -26,7 +26,9 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/server"
 	"github.com/mtsonline/enterprisewiki/internal/version"
 	"github.com/mtsonline/enterprisewiki/web"
@@ -149,12 +151,56 @@ Plugins
   plugin sources check SOURCE   origin level of a source (official, organisation, external)
   plugin sources external allow|forbid
                                 allow or forbid core plugins from external sources
+  plugin sdk list               SDK plugins of the development mode (plugins.sdk_dev) and
+                                errors in their configuration; whether they run: the
+                                server's interface or API
+  plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
+                                call an action of an SDK plugin (checked like any request)
+  plugin sdk inspect FILE.ewp    read the package of an SDK plugin as the wiki will: its
+                                files, grants and events (nothing is installed)
+  plugin sdk install FILE.ewp   hand in the package of an SDK plugin; it waits for an
+                                administrator's decision (never active by itself)
+  plugin sdk packages           the packages handed in: waiting and refused
+  plugin sdk refuse ID REASON   refuse a waiting package
+  plugin sdk approve ID [--grant G]... [--net TARGET]... [--allow-internal] [--data-change]
+                                install a waiting package with the grants and
+                                targets you confirm (what you leave out it does not get);
+                                a newer version updates the installed one, --data-change
+                                confirms that it changes stored data
+  plugin sdk disable|enable ID  switch an installed plugin off (its data stays) or on
+  plugin sdk rollback ID        go back from an installed plugin to its previous version
+                                (not after a version that changed stored data)
+  plugin sdk remove ID          remove an installed plugin; its data stays
+  plugin sdk keys               the keys the wiki trusts for packages (change them with a
+                                request of the action core.plugins.sdk.keys: keys request)
+  plugin sdk revocations [import FILE]
+                                the revocation list of the project the wiki has; import a
+                                newer one signed by the project (instance administrators)
+  plugin sdk outbox list PLUGIN [--state open|failed] | retry PLUGIN UID | discard PLUGIN UID
+                                the outbox of an SDK plugin: waiting or failed entries;
+                                try a failed one again or discard it (audit log)
+  plugin sdk events list PLUGIN [--state open|failed] | retry PLUGIN EVENT | discard PLUGIN EVENT
+                                the events of an SDK plugin: waiting or failed ones;
+                                deliver a failed one again or discard it (audit log)
+  plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off] [--mail-bulk on|off]
+                                what an SDK plugin may do beyond its grants: e-mail to other
+                                addresses, HTML and attachments in e-mails (audit log)
+  plugin sdk leftovers          what removed SDK plugins left behind: database, files,
+                                settings, events
+  plugin sdk delete-data PLUGIN --confirm PLUGIN [--own-backup]
+                                back up and delete what a removed SDK plugin left behind
+                                (instance administrators, recent sign-in)
+  plugin-runner --socket PATH --secret-file PATH --programs DIR --data DIR --wiki-uid UID [--sandbox off]
+                                the runner of SDK plugins: a service of its own under
+                                another Linux user, without network (plugins.runner)
   plugin generate               regenerate plugins/all/zz_generated.go
   plugin build                  rebuild the binary (scripts/build.sh)
 
 Configuration (config.yaml is the single source of truth)
   config show | config path | config validate
-  config get KEY                e.g. ewiki config get ui.site_name
+  config get KEY                e.g. ewiki config get ui.site_name (the value in force)
+  config export [FILE]          the settings as a settings file (secrets as placeholders)
+  config import FILE [--apply]  shows what a settings file changes; --apply changes it
   config set KEY VALUE          e.g. ewiki config set retention.trash_days 60
 
 E-mail queue
@@ -169,7 +215,14 @@ E-mail queue
 Signatures
   signature verify FILE [--offline]  check an exported signature (record, method, seal of this wiki)
   signature keys                public seal keys of the wiki (fingerprints)
-  smime list|add|set|remove|settings  S/MIME certificates and settings (plugin signature.smime, see ewiki smime)
+  keys backup make ID [FILE]    make the backup of the key file of an approved request
+                                (--as the person who asked; FILE: form password, the
+                                password from EWIKI_BACKUP_PASSWORD or stdin)
+  keys backup test FILE|--shares  test run of a backup (password or shares from stdin)
+  secrets restore-key FILE|--shares  write the key file of the vault from a backup
+  secrets tpm-wrap|tpm-unwrap        bind the key file of the vault to the TPM (secrets.tpm) or undo it
+                                (on the server, never over an existing key file)
+  smime list|add|set|remove|revocation|settings  S/MIME certificates, revocation check and settings (plugin signature.smime, see ewiki smime)
 
 Maintenance
   retention run                 apply retention rules now
@@ -261,8 +314,14 @@ func newLogger() *slog.Logger {
 }
 
 func (e *env) withApp(migrate bool, fn func(ctx context.Context, a *app.App) error) error {
+	return e.withAppSettings(migrate, nil, fn)
+}
+
+// withAppSettings is withApp with the first settings of a new installation
+// (see app.InstanceOptions.Settings).
+func (e *env) withAppSettings(migrate bool, settings map[string]any, fn func(ctx context.Context, a *app.App) error) error {
 	ctx := identity.WithSite(identity.With(context.Background(), identity.CLI()), e.siteName())
-	a, err := app.New(ctx, app.Options{ConfigPath: e.configPath, Log: e.log, Migrate: migrate, Site: e.siteName()})
+	a, err := app.New(ctx, app.Options{ConfigPath: e.configPath, Log: e.log, Migrate: migrate, Site: e.siteName(), Settings: settings})
 	if err != nil {
 		return err
 	}
@@ -306,18 +365,20 @@ func (e *env) serve(args []string) error {
 		Publish: a.Bus.Publish, Subscribe: a.Bus.Subscribe}, e.log)
 	srv := server.NewInstance(in, web.FS(), pm)
 	srv.Background = func(ctx context.Context, a *app.App) {
-		go a.Bus.Run(ctx)
-		go e.jobs(ctx, a)
+		safe.Go(e.log, "events", func() { a.Bus.Run(ctx) })
+		safe.Go(e.log, "maintenance", func() { e.jobs(ctx, a) })
 		a.Workers.Start(ctx)
 		if a.Site != "main" {
-			go e.watchConfig(ctx, a)
+			safe.Go(e.log, "watching the configuration", func() { e.watchConfig(ctx, a) })
 		}
 	}
 	a.PGVersion.LogStatus(ctx)
-	go pluginmgr.ReleaseRestartLease(ctx, a.DB, a.Config.Get().Server.Listen)
-	go pm.Watch(ctx, 10*time.Second)
-	go e.watchConfig(ctx, a)
-	go in.RunSync(ctx, 15*time.Second)
+	in.StartSDKPlugins() // stopped by in.Close
+	safe.Go(e.log, "restart lease", func() { pluginmgr.ReleaseRestartLease(ctx, a.DB, a.Config.Get().Server.Listen) })
+	safe.Go(e.log, "watching the plugin folder", func() { pm.Watch(ctx, 10*time.Second) })
+	safe.Go(e.log, "listening for settings", func() { in.ListenConfig(ctx) }) // changes of the settings in the database, at once
+	safe.Go(e.log, "watching the configuration", func() { e.watchConfig(ctx, a) })
+	safe.Go(e.log, "site sync", func() { in.RunSync(ctx, 15*time.Second) })
 	if err := srv.Run(ctx); err != nil {
 		return err
 	}
@@ -340,22 +401,60 @@ func (e *env) serve(args []string) error {
 	return nil
 }
 
-// watchConfig reloads config.yaml on SIGHUP and when the file changes.
+// watchConfig reloads the settings on SIGHUP, when a file changes and when
+// another node changed them in the database.
 func (e *env) watchConfig(ctx context.Context, a *app.App) {
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	defer signal.Stop(hup)
+	// the file is looked at every 3 seconds (a local stat); the database
+	// announces its changes (app.ListenConfig), and is compared besides
+	// in the interval of the expert setting core.settings.check_seconds,
+	// in case a notification was lost
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
+	wake := a.ConfigWake()
+	lastErr := ""
+	// the fingerprint of the fixed values: at the start, after a reload
+	// and every minute (the nodes of a cluster are compared with it)
+	report := func() {
+		if err := a.ReportConfig(ctx); err != nil && ctx.Err() == nil {
+			e.log.Warn("reporting the fingerprint of the configuration failed", "err", err)
+		}
+	}
+	report()
+	ticks := 0
+	lastDB := time.Now()
 	for {
+		hupped, checkDB := false, false
 		select {
 		case <-ctx.Done():
 			return
 		case <-hup:
+			hupped = true
+		case <-wake:
+			checkDB = true
 		case <-t.C:
-			if !a.Config.Changed() {
-				continue
+			if ticks++; ticks%20 == 0 {
+				report()
 			}
+			checkDB = time.Since(lastDB) >= time.Duration(limits.Value(a.Config.Get(), limits.SettingsCheck))*time.Second
+		}
+		if checkDB {
+			lastDB = time.Now()
+		}
+		changed, file, err := a.Config.Poll(checkDB)
+		// a database that cannot be read is reported once, not every time
+		if msg := fmt.Sprint(err); err != nil && msg != lastErr {
+			e.log.Error("reading the settings from the database failed, keeping the loaded ones", "err", err)
+			lastErr = msg
+		} else if err == nil && checkDB {
+			lastErr = ""
+		}
+		// SIGHUP reloads the files in any case
+		file = file || hupped
+		if !changed && !hupped {
+			continue
 		}
 		before := a.Config.Get()
 		if err := a.Config.Reload(); err != nil {
@@ -363,9 +462,11 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 			continue
 		}
 		e.log.Info("configuration reloaded")
+		report()
 		// changes from outside the wiki (ewiki config set, editing the
-		// file) are recorded: the keys only, values can be secrets
-		if keys := config.ChangedKeys(before, a.Config.Get()); len(keys) > 0 {
+		// file) are recorded: the keys only, values can be secrets; a
+		// change in the database was recorded by the node that made it
+		if keys := config.ChangedKeys(before, a.Config.Get()); file && len(keys) > 0 {
 			if err := audit.Log(identity.WithSite(ctx, a.Site), a.DB, "settings.file_changed", "settings", 0, nil, map[string]any{"keys": keys}); err != nil {
 				e.log.Error("audit of the changed configuration failed", "err", err)
 			}
@@ -378,7 +479,10 @@ func (e *env) watchConfig(ctx context.Context, a *app.App) {
 func (e *env) jobs(ctx context.Context, a *app.App) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
-	run := func() {
+	// round: a panic ends this round only, the next comes in an hour
+	var run func()
+	round := func() { _ = safe.Do(e.log, "maintenance", func() error { run(); return nil }) }
+	run = func() {
 		if a.Workers.Paused != nil && a.Workers.Paused() {
 			return // maintenance: nothing is cleaned up or deleted now
 		}
@@ -417,14 +521,14 @@ func (e *env) jobs(ctx context.Context, a *app.App) {
 	case <-ctx.Done():
 		return
 	case <-time.After(30 * time.Second):
-		run()
+		round()
 	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			run()
+			round()
 		}
 	}
 }
@@ -467,16 +571,51 @@ func (e *env) config(args []string) error {
 		if len(args) != 2 {
 			return errors.New("usage: ewiki config get KEY")
 		}
-		st, err := e.configStore()
-		if err != nil {
-			return err
+		// the value in force: config.yaml over the settings in the database
+		// (secrets masked); without the database the value of the file
+		var view struct {
+			Config config.Config `json:"config"`
+			Locked []string      `json:"locked"`
 		}
-		v, err := config.GetKey(st.Raw(), args[1])
+		err := e.withApp(false, func(ctx context.Context, a *app.App) error {
+			return cliAPI(ctx, a).do("GET", "/api/v1/admin/settings", nil, &view)
+		})
+		if err != nil {
+			e.eprintf("note: the database is not reachable (%v); showing the value of %s only\n", err, e.configPath)
+			st, err := e.configStore()
+			if err != nil {
+				return err
+			}
+			view.Config = *st.Raw()
+		}
+		v, err := config.GetKey(&view.Config, args[1])
 		if err != nil {
 			return err
 		}
 		e.println(v)
 		return nil
+	case "export":
+		// ewiki config export [FILE]: the settings file (kind: settings)
+		if len(args) > 2 {
+			return errors.New("usage: ewiki config export [FILE]")
+		}
+		var res struct{ File string }
+		if err := e.withApp(false, func(ctx context.Context, a *app.App) error {
+			return cliAPI(ctx, a).do("GET", "/api/v1/admin/settings/export", nil, &res)
+		}); err != nil {
+			return err
+		}
+		if len(args) == 1 {
+			_, err := e.stdout.Write([]byte(res.File))
+			return err
+		}
+		if err := os.WriteFile(args[1], []byte(res.File), 0o600); err != nil {
+			return err
+		}
+		e.printf("settings written to %s\n", args[1])
+		return nil
+	case "import":
+		return e.configImport(args[1:])
 	case "set":
 		if len(args) != 3 {
 			return errors.New("usage: ewiki config set KEY VALUE")
@@ -489,7 +628,7 @@ func (e *env) config(args []string) error {
 			return fmt.Errorf("%s applies to the whole instance: set it without --site", args[1])
 		}
 		// the operator on the server: values may reference the environment
-		if err := st.UpdateTrusted(func(c *config.Config) error { return config.SetKey(c, args[1], args[2]) }); err != nil {
+		if err := st.SetFixed(args[1], args[2]); err != nil {
 			return err
 		}
 		e.printf("%s updated (running servers reload it automatically)\n", args[1])
@@ -506,6 +645,54 @@ func (e *env) config(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown config command %q", args[0])
+}
+
+// configImport: ewiki config import FILE [--apply]. Without --apply it
+// only shows what would change.
+func (e *env) configImport(args []string) error {
+	apply := slices.Contains(args, "--apply")
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--apply" })
+	if len(args) != 1 {
+		return errors.New("usage: ewiki config import FILE [--apply]")
+	}
+	b, err := os.ReadFile(args[0]) // #nosec G304 -- the file the operator names
+	if err != nil {
+		return err
+	}
+	var res struct {
+		Changes []config.Change `json:"changes"`
+		Locked  []string        `json:"locked"`
+		Skipped []string        `json:"skipped"`
+		Applied bool            `json:"applied"`
+	}
+	if err := e.withApp(false, func(ctx context.Context, a *app.App) error {
+		return cliAPI(ctx, a).do("POST", "/api/v1/admin/settings/import", map[string]any{"file": string(b), "apply": apply}, &res)
+	}); err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(e.stdout, 0, 4, 2, ' ', 0)
+	rowln(tw, "SETTING\tNOW\tFROM THE FILE")
+	for _, c := range res.Changes {
+		row(tw, "%s\t%v\t%v\n", c.Key, c.Old, c.New)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	for _, k := range res.Locked {
+		e.printf("left out, set in config.yaml: %s\n", k)
+	}
+	for _, k := range res.Skipped {
+		e.printf("left out, not carried by a settings file: %s\n", k)
+	}
+	switch {
+	case len(res.Changes) == 0:
+		e.println("nothing to change")
+	case res.Applied:
+		e.printf("%d settings changed\n", len(res.Changes))
+	default:
+		e.println("nothing changed yet: run again with --apply")
+	}
+	return nil
 }
 
 // configStore returns the settings of the selected site (--site): the
@@ -605,6 +792,8 @@ func (e *env) dispatch(args []string) error {
 		err = e.scim(args[1:])
 	case "plugin":
 		err = e.plugin(args[1:])
+	case "plugin-runner":
+		err = e.pluginRunner(args[1:])
 	case "config":
 		err = e.config(args[1:])
 	case "mail":
@@ -639,6 +828,10 @@ func (e *env) dispatch(args []string) error {
 		err = e.licenseCmd(args[1:])
 	case "signature":
 		err = e.signatureCmd(args[1:])
+	case "keys":
+		err = e.keysCmd(args[1:])
+	case "secrets":
+		err = e.secretsCmd(args[1:])
 	case "smime":
 		err = e.smimeCmd(args[1:])
 	case "directory":

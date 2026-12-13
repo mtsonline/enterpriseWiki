@@ -151,24 +151,32 @@ func (e *env) callType(method, path string, body []byte, contentType, as string)
 	var code int
 	var out []byte
 	err := e.withApp(false, func(ctx context.Context, a *app.App) error {
-		p := identity.CLI()
-		if as != "" {
-			uid, err := lookupUser(ctx, a, as)
-			if err != nil {
-				return err
-			}
-			up, err := a.Auth.LoadPrincipal(ctx, uid)
-			if err != nil {
-				return err
-			}
-			// Exactly the user's rights: never the CLI superuser's.
-			up.Via = "cli-as"
-			p = up
+		p, err := e.principal(ctx, a, as)
+		if err != nil {
+			return err
 		}
 		code, out, hdr = serveInProcess(ctx, a, p, method, path, body, contentType)
 		return nil
 	})
 	return code, out, hdr, err
+}
+
+// principal is whom a command acts for: the CLI superuser, or with --as
+// exactly that user's rights, never the superuser's.
+func (e *env) principal(ctx context.Context, a *app.App, as string) (*identity.Principal, error) {
+	if as == "" {
+		return identity.CLI(), nil
+	}
+	uid, err := lookupUser(ctx, a, as)
+	if err != nil {
+		return nil, err
+	}
+	up, err := a.Auth.LoadPrincipal(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	up.Via = "cli-as"
+	return up, nil
 }
 
 func (e *env) readPassword(fromStdin bool, prompt string) (string, error) {
@@ -503,6 +511,231 @@ func userEmails(c apiClient, id int64) ([]auth.Email, error) {
 	return list, err
 }
 
+const pluginSDKUsage = `usage: ewiki plugin sdk list
+       ewiki plugin sdk inspect FILE.ewp
+       ewiki plugin sdk keys
+       ewiki plugin sdk revocations [import FILE]
+       ewiki plugin sdk install FILE.ewp
+       ewiki plugin sdk packages
+       ewiki plugin sdk refuse PACKAGE-ID REASON
+       ewiki plugin sdk approve PACKAGE-ID [--grant GRANT]... [--net TARGET]... [--allow-internal] [--data-change]
+       ewiki plugin sdk disable|enable|rollback|remove PACKAGE-ID
+       ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
+       ewiki plugin sdk outbox list PLUGIN [--state open|failed]
+       ewiki plugin sdk outbox retry|discard PLUGIN UID
+       ewiki plugin sdk events list PLUGIN [--state open|failed]
+       ewiki plugin sdk events retry|discard PLUGIN EVENT
+       ewiki plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off] [--mail-bulk on|off]
+       ewiki plugin sdk leftovers
+       ewiki plugin sdk delete-data PLUGIN --confirm PLUGIN [--own-backup]`
+
+// pluginSDK: the SDK plugins of the development mode, and calling their
+// actions through the API (the same checks as from the browser).
+func (e *env) pluginSDK(args []string) error {
+	if len(args) == 0 || (args[0] == "list" && len(args) == 1) {
+		return e.apiBody("GET", "/api/v1/admin/plugins/sdk", nil, "")
+	}
+	if args[0] == "install" && len(args) == 2 {
+		body, ct, err := multipartBody(nil, [][2]string{{"package", args[1]}})
+		if err != nil {
+			return err
+		}
+		return e.apiBodyType("POST", "/api/v1/admin/plugins/sdk/packages", body, ct, "")
+	}
+	if args[0] == "packages" && len(args) == 1 {
+		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/packages", nil, "")
+	}
+	if args[0] == "refuse" && len(args) == 3 {
+		id, err := strconv.ParseInt(args[1], 10, 64)
+		if err != nil || id <= 0 {
+			return errors.New(pluginSDKUsage)
+		}
+		body, err := json.Marshal(map[string]string{"reason": args[2]})
+		if err != nil {
+			return err
+		}
+		return e.apiBody("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/refuse", id), body, "")
+	}
+	if args[0] == "approve" && len(args) >= 2 {
+		id, err := strconv.ParseInt(args[1], 10, 64)
+		if err != nil || id <= 0 {
+			return errors.New(pluginSDKUsage)
+		}
+		in := struct {
+			Grants        []string `json:"grants"`
+			Net           []string `json:"net"`
+			AllowInternal bool     `json:"allow_internal"`
+			DataChange    bool     `json:"data_change"`
+		}{Grants: []string{}, Net: []string{}}
+		for i := 2; i < len(args); i++ {
+			switch {
+			case args[i] == "--allow-internal":
+				in.AllowInternal = true
+			case args[i] == "--data-change":
+				// an update that changes stored data: going back only
+				// through the backup
+				in.DataChange = true
+			case (args[i] == "--grant" || args[i] == "--net") && i+1 < len(args):
+				if args[i] == "--grant" {
+					in.Grants = append(in.Grants, args[i+1])
+				} else {
+					in.Net = append(in.Net, args[i+1])
+				}
+				i++
+			default:
+				return errors.New(pluginSDKUsage)
+			}
+		}
+		body, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		return e.apiBody("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/install", id), body, "")
+	}
+	if (args[0] == "disable" || args[0] == "enable" || args[0] == "rollback" || args[0] == "remove") && len(args) == 2 {
+		id, err := strconv.ParseInt(args[1], 10, 64)
+		if err != nil || id <= 0 {
+			return errors.New(pluginSDKUsage)
+		}
+		return e.apiBody("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/%s", id, args[0]), nil, "")
+	}
+	if args[0] == "keys" && len(args) == 1 {
+		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/keys", nil, "")
+	}
+	if args[0] == "revocations" && len(args) == 1 {
+		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/revocations", nil, "")
+	}
+	if args[0] == "revocations" && len(args) == 3 && args[1] == "import" {
+		body, ct, err := multipartBody(nil, [][2]string{{"list", args[2]}})
+		if err != nil {
+			return err
+		}
+		return e.apiBodyType("POST", "/api/v1/admin/plugins/sdk/revocations", body, ct, "")
+	}
+	if args[0] == "inspect" && len(args) == 2 {
+		body, ct, err := multipartBody(nil, [][2]string{{"package", args[1]}})
+		if err != nil {
+			return err
+		}
+		return e.apiBodyType("POST", "/api/v1/admin/plugins/sdk/package/inspect", body, ct, "")
+	}
+	if args[0] == "outbox" || args[0] == "events" {
+		return e.pluginSDKQueue(args[0], args[1:])
+	}
+	if args[0] == "options" {
+		return e.pluginSDKOptions(args[1:])
+	}
+	if args[0] == "leftovers" && len(args) == 1 {
+		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/leftovers", nil, "")
+	}
+	if args[0] == "delete-data" && len(args) >= 2 {
+		fs := flag.NewFlagSet("plugin sdk delete-data", flag.ContinueOnError)
+		confirm := fs.String("confirm", "", "the plugin id once more")
+		own := fs.Bool("own-backup", false, "you backed up the plugin's database yourself (only where pg_dump is missing)")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		body, err := json.Marshal(map[string]any{"confirm": *confirm, "own_backup": *own})
+		if err != nil {
+			return err
+		}
+		return e.apiBody("POST", "/api/v1/admin/plugins/sdk/"+url.PathEscape(args[1])+"/data/delete", body, "")
+	}
+	if args[0] != "call" || len(args) < 4 {
+		return errors.New(pluginSDKUsage)
+	}
+	plugin, method, path := args[1], strings.ToUpper(args[2]), strings.TrimPrefix(args[3], "/")
+	fs := flag.NewFlagSet("plugin sdk call", flag.ContinueOnError)
+	body := fs.String("json", "", "body of the request (JSON)")
+	as := fs.String("as", "", "act as this user (never more than the rights of the signed-in user)")
+	if err := fs.Parse(args[4:]); err != nil {
+		return err
+	}
+	switch method {
+	case "GET", "POST", "PUT", "PATCH", "DELETE":
+	default:
+		return errors.New(pluginSDKUsage)
+	}
+	var b []byte
+	if *body != "" {
+		b = []byte(*body)
+	}
+	// the API starts the plugin for this command's process when the call
+	// needs it (same data, own sockets) and ends it with the command
+	return e.apiBody(method, "/api/v1/x/"+url.PathEscape(plugin)+"/"+path, b, *as)
+}
+
+// pluginSDKQueue: the outbox or the events of an SDK plugin (queue), through
+// the API.
+func (e *env) pluginSDKQueue(queue string, args []string) error {
+	if len(args) < 2 {
+		return errors.New(pluginSDKUsage)
+	}
+	base := "/api/v1/admin/plugins/sdk/" + url.PathEscape(args[1]) + "/" + queue
+	switch {
+	case args[0] == "list":
+		fs := flag.NewFlagSet("plugin sdk "+queue+" list", flag.ContinueOnError)
+		state := fs.String("state", "failed", "open or failed")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		return e.apiBody("GET", base+"?state="+url.QueryEscape(*state), nil, "")
+	case args[0] == "retry" && len(args) == 3:
+		return e.apiBody("POST", base+"/"+url.PathEscape(args[2])+"/retry", nil, "")
+	case args[0] == "discard" && len(args) == 3:
+		return e.apiBody("DELETE", base+"/"+url.PathEscape(args[2]), nil, "")
+	}
+	return errors.New(pluginSDKUsage)
+}
+
+// pluginSDKOptions shows or changes what an SDK plugin may do beyond its
+// grants, through the API; switches not named keep their value.
+func (e *env) pluginSDKOptions(args []string) error {
+	if len(args) == 0 {
+		return errors.New(pluginSDKUsage)
+	}
+	path := "/api/v1/admin/plugins/sdk/" + url.PathEscape(args[0]) + "/options"
+	fs := flag.NewFlagSet("plugin sdk options", flag.ContinueOnError)
+	external := fs.String("mail-external", "", "on or off: e-mail to addresses of no person of the wiki")
+	html := fs.String("mail-html", "", "on or off: HTML in e-mails")
+	attachments := fs.String("mail-attachments", "", "on or off: attachments in e-mails")
+	bulk := fs.String("mail-bulk", "", "on or off: list mail to subscribers, with one-click unsubscribe")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *external == "" && *html == "" && *attachments == "" && *bulk == "" {
+		return e.apiBody("GET", path, nil, "")
+	}
+	code, out, err := e.call("GET", path, nil, "")
+	if err != nil {
+		return err
+	}
+	if code >= 400 {
+		e.ewrite(out) //nolint:errcheck
+		return fmt.Errorf("HTTP %d", code)
+	}
+	var cur map[string]bool
+	if err := json.Unmarshal(out, &cur); err != nil {
+		return err
+	}
+	for key, v := range map[string]string{"mail_external": *external, "mail_html": *html, "mail_attachments": *attachments, "mail_bulk": *bulk} {
+		switch v {
+		case "":
+		case "on":
+			cur[key] = true
+		case "off":
+			cur[key] = false
+		default:
+			return fmt.Errorf("--%s: on or off", strings.ReplaceAll(key, "_", "-"))
+		}
+	}
+	b, err := json.Marshal(cur)
+	if err != nil {
+		return err
+	}
+	return e.apiBody("PUT", path, b, "")
+}
+
 // externalWarning is shown before an external core plugin is installed.
 const externalWarning = `Warning: this source is neither official nor entered as trusted.
 The code was not reviewed by anyone and runs with full rights in the wiki:
@@ -517,6 +750,9 @@ func (e *env) plugin(args []string) error {
 	sub, args := args[0], args[1:]
 	if sub == "sources" {
 		return e.pluginSources(args)
+	}
+	if sub == "sdk" {
+		return e.pluginSDK(args)
 	}
 	fs := flag.NewFlagSet("plugin", flag.ContinueOnError)
 	ref := fs.String("ref", "", "git tag or branch")

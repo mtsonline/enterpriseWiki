@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -70,6 +71,9 @@ type Category struct {
 	HasChildren  bool       `json:"has_children"`
 	ElementCount int        `json:"element_count"`
 	Permissions  []string   `json:"permissions"`
+	// Parts: the parts of managing it the caller may do (all with manage;
+	// only on a single category, see GetCategory)
+	Parts []string `json:"parts,omitempty"`
 	// translations of title and description (see cattrans.go)
 	OriginalLang         string            `json:"original_lang"`
 	TextRev              int               `json:"text_rev"`
@@ -214,6 +218,9 @@ func (s *Service) GetCategory(ctx context.Context, id int64) (*Category, error) 
 	}
 	cs[0].URLs = s.Paths(ctx, "category", id)
 	cs[0].URL = cs[0].URLs[s.DefaultLanguage()]
+	if cs[0].Parts, err = s.acl.Parts(ctx, identity.From(ctx), id); err != nil {
+		return nil, err
+	}
 	return &cs[0], s.visibleChildren(ctx, cs)
 }
 
@@ -378,6 +385,54 @@ type CategoryInput struct {
 	Via int64 `json:"via,omitempty"`
 }
 
+// requireCreateBelow checks the permission to create a subcategory: the
+// part content of the parent. Own rules, guest visibility and the settings
+// of the update replace what is inherited, so they need what an update needs
+// (and own rules or guests manage itself) on the parent.
+func (s *Service) requireCreateBelow(ctx context.Context, parent int64, in CategoryInput) error {
+	if len(in.Rules) > 0 || in.GuestVisible != nil {
+		return s.require(ctx, parent, acl.Manage)
+	}
+	if err := s.requirePart(ctx, parent, "core.categories.content"); err != nil {
+		return err
+	}
+	if in.Template != nil || in.Classification != nil || in.Watermark != nil || in.Downloads != nil || in.EditorTools != nil {
+		return s.requireUpdate(ctx, parent, CategoryInput{Template: in.Template, Classification: in.Classification,
+			Watermark: in.Watermark, Downloads: in.Downloads, EditorTools: in.EditorTools})
+	}
+	return nil
+}
+
+// requireUpdate checks the parts of manage that the fields of an update
+// need: texts and addresses the part settings, the template the part look,
+// classification and file protection the part policy. Who sees the category
+// as a guest is a question of access and stays with manage itself.
+func (s *Service) requireUpdate(ctx context.Context, id int64, in CategoryInput) error {
+	if in.GuestVisible != nil {
+		return s.require(ctx, id, acl.Manage)
+	}
+	need := map[string]bool{}
+	if in.Titles != nil || in.Descriptions != nil || in.Tags != nil || in.Slug != nil || in.Position != nil ||
+		in.ShortURL != nil || in.ShortOnly != nil || in.Hidden != nil || in.Feed != nil || in.OriginalLang != nil {
+		need["core.categories.settings"] = true
+	}
+	if in.Template != nil {
+		need["core.categories.look"] = true
+	}
+	if in.Classification != nil || in.Watermark != nil || in.Downloads != nil || in.EditorTools != nil {
+		need["core.categories.policy"] = true
+	}
+	if len(need) == 0 {
+		need["core.categories.settings"] = true // an empty update still needs a part
+	}
+	for _, part := range slices.Sorted(maps.Keys(need)) {
+		if err := s.requirePart(ctx, id, part); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // CreateCategory creates a category below in.ParentID (nil = root, admin only).
 func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Category, error) {
 	var owner *int64
@@ -395,13 +450,17 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 		in = CategoryInput{ParentID: in.ParentID, Titles: in.Titles, Descriptions: in.Descriptions, Tags: in.Tags, Position: in.Position, Slug: in.Slug}
 	} else if in.ParentID == nil || *in.ParentID == 0 {
 		in.ParentID = nil
-		if err := s.requireTopLevel(ctx); err != nil {
-			return nil, err
+		// creating a top-level category: also with core.categories.create_top
+		// alone (the creator manages the new category, see creatorRules)
+		if !perm.Has(ctx, "core.categories.create_top") {
+			if err := s.requireTopLevel(ctx); err != nil {
+				return nil, err
+			}
 		}
 	} else if personal, _ := ctx.Value(personalSpaceKey{}).(bool); personal {
 		// a personal space in the category Personal (CreatePersonalSpace
 		// checked the permission core.spaces.personal)
-	} else if err := s.require(ctx, *in.ParentID, acl.Manage); err != nil {
+	} else if err := s.requireCreateBelow(ctx, *in.ParentID, in); err != nil {
 		return nil, err
 	} else if err := s.notArchived(ctx, *in.ParentID); err != nil {
 		return nil, err
@@ -557,7 +616,7 @@ func (s *Service) initialRules(ctx context.Context, parent *int64, in []RuleInpu
 		if r.Preset != "" {
 			bits, pa, ok := PresetPerms(r.Preset)
 			if !ok {
-				return nil, apperr.BadRequest("preset must be reader, editor or manager")
+				return nil, apperr.BadRequest("preset must be reader, editor, manager or guest")
 			}
 			r.Permissions, r.Actions = bits, slices.DeleteFunc(pa, func(a string) bool { return !free && !slices.Contains(acts, a) })
 		}
@@ -580,7 +639,12 @@ func (s *Service) initialRules(ctx context.Context, parent *int64, in []RuleInpu
 				}
 			}
 		}
-		if err := s.checkSubject(ctx, &r); err != nil {
+		// the rule is for a new category below parent (none: a top-level one)
+		at := place{cat: -1}
+		if parent != nil {
+			at = place{cat: *parent, below: true}
+		}
+		if err := s.checkSubject(ctx, at, &r); err != nil {
 			return nil, err
 		}
 		key := r.SubjectType
@@ -610,7 +674,8 @@ func creatorRules(ctx context.Context, tx pgx.Tx, id int64, guests bool) error {
 		}
 	}
 	if guests {
-		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, permissions) VALUES ($1,'guest',$2)`, id, acl.View); err != nil {
+		// guests: the template guest (view and what is marked for guests)
+		if _, err := tx.Exec(ctx, `INSERT INTO acl_rules(category_id, subject_type, permissions, actions) VALUES ($1,'guest',$2,$3)`, id, acl.View, perm.Preset(perm.Guest)); err != nil {
 			return err
 		}
 	}
@@ -646,7 +711,7 @@ func snapshotOf(titles, descs map[string]string, tags []string, slug string, par
 // UpdateCategory changes texts, tags, slug, position and the feed (the
 // default elements are placements: SetStartPage, SetPlacements).
 func (s *Service) UpdateCategory(ctx context.Context, id int64, in CategoryInput) (*Category, error) {
-	if err := s.require(ctx, id, acl.Manage); err != nil {
+	if err := s.requireUpdate(ctx, id, in); err != nil {
 		return nil, err
 	}
 	if in.Hidden != nil && !*in.Hidden {
@@ -859,7 +924,7 @@ func (s *Service) MoveCategory(ctx context.Context, id, newParent int64, positio
 		return nil, err
 	}
 	if newParent == 0 {
-		if err := s.requireTopLevel(ctx); err != nil {
+		if err := s.requireTop(ctx, perm.ArrangeTop); err != nil {
 			return nil, err
 		}
 	} else if err := s.require(ctx, newParent, acl.Manage); err != nil {
@@ -964,10 +1029,10 @@ func (s *Service) Reorder(ctx context.Context, parent int64, ids []int64) error 
 		return errSiteMove
 	}
 	if parent == 0 {
-		if err := s.requireTopLevel(ctx); err != nil {
+		if err := s.requireTop(ctx, perm.ArrangeTop); err != nil {
 			return err
 		}
-	} else if err := s.require(ctx, parent, acl.Manage); err != nil {
+	} else if err := s.requirePart(ctx, parent, "core.categories.content"); err != nil {
 		return err
 	}
 	return db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -1029,10 +1094,10 @@ func (s *Service) duplicateCategory(ctx context.Context, id, targetParent int64,
 		return nil, apperr.Forbidden("strictly confidential content is not copied")
 	}
 	if targetParent == 0 {
-		if err := s.requireTopLevel(ctx); err != nil {
+		if err := s.requireTop(ctx, perm.ArrangeTop); err != nil {
 			return nil, err
 		}
-	} else if err := s.require(ctx, targetParent, acl.Manage); err != nil {
+	} else if err := s.requirePart(ctx, targetParent, "core.categories.content"); err != nil {
 		return nil, err
 	} else if err := s.notArchived(ctx, targetParent); err != nil {
 		return nil, err
@@ -1274,7 +1339,7 @@ func (s *Service) copyElements(ctx context.Context, tx pgx.Tx, from, to int64, p
 			}
 			return err
 		}
-		nid, err := copyElement(ctx, tx, eid, to, "", true)
+		nid, err := copyElement(ctx, tx, eid, to, "", true, s.definerType(it.typ))
 		if err != nil {
 			return err
 		}
@@ -1288,7 +1353,7 @@ func (s *Service) copyElements(ctx context.Context, tx pgx.Tx, from, to int64, p
 // copyElement copies the latest revision of every language of element eid
 // (with its classification and hidden flag; with its own rules if
 // withRights, given by whoever copies).
-func copyElement(ctx context.Context, tx pgx.Tx, eid, to int64, titleSuffix string, withRights bool) (int64, error) {
+func copyElement(ctx context.Context, tx pgx.Tx, eid, to int64, titleSuffix string, withRights, definer bool) (int64, error) {
 	var nid int64
 	uid := nullID(ctx)
 	// acl: internal – copy; callers check the element
@@ -1302,10 +1367,13 @@ func copyElement(ctx context.Context, tx pgx.Tx, eid, to int64, titleSuffix stri
 			return 0, err
 		}
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, created_by)
-		SELECT $2, r.lang, 1, CASE WHEN r.source_rev IS NULL THEN NULL ELSE 1 END, r.title || $4::text, r.body, 'Copied from element #' || $1::bigint::text, $3
+	// the definition of a copy runs as whoever copies (content.Definer):
+	// copying needs the same rights as creating it (guardCopy)
+	if _, err := tx.Exec(ctx, `INSERT INTO element_revisions(element_id, lang, rev, source_rev, title, body, comment, created_by, definer_id)
+		SELECT $2, r.lang, 1, CASE WHEN r.source_rev IS NULL THEN NULL ELSE 1 END, r.title || $4::text, r.body, 'Copied from element #' || $1::bigint::text, $3,
+			CASE WHEN $5 THEN $3::bigint END
 		FROM element_revisions r WHERE r.element_id=$1::bigint AND r.rev = (SELECT max(rev) FROM element_revisions x WHERE x.element_id=$1::bigint AND x.lang=r.lang)`,
-		eid, nid, uid, titleSuffix); err != nil {
+		eid, nid, uid, titleSuffix, definer); err != nil {
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE elements e SET titles = (SELECT jsonb_object_agg(lang, title) FROM element_revisions WHERE element_id=$1 AND rev=1) WHERE id=$1`, nid); err != nil {
@@ -1332,7 +1400,7 @@ func copyElement(ctx context.Context, tx pgx.Tx, eid, to int64, titleSuffix stri
 
 // DeleteCategory moves a category, its subcategories and their elements to the trash.
 func (s *Service) DeleteCategory(ctx context.Context, id int64) error {
-	if err := s.require(ctx, id, acl.Manage); err != nil {
+	if err := s.requirePart(ctx, id, "core.categories.delete"); err != nil {
 		return err
 	}
 	if err := notSite(id, errSiteDelete); err != nil {
@@ -1346,7 +1414,7 @@ func (s *Service) DeleteCategory(ctx context.Context, id int64) error {
 		return err
 	}
 	if c.ParentID == nil {
-		if err := s.requireTopLevel(ctx); err != nil {
+		if err := s.requireTop(ctx, perm.DeleteTop); err != nil {
 			return err
 		}
 	}

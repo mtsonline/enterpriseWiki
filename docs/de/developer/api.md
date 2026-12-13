@@ -77,6 +77,8 @@ Verlangt das Konto einen zweiten Faktor, antwortet die Anmeldung mit `mfa_requir
 - **Dateien:** `POST /api/v1/files` (multipart, Feld `file`) liefert `{hash, name, mime, size}`. Ein Element `core.attachment` referenziert die Datei mit `{"file": {"hash": "…"}, "description": "…"}`. Heruntergeladen wird mit Rechteprüfung über `GET /api/v1/x/core.attachment/elements/{id}/file[?hash=…][&inline=1]`. Bilder sind zusätzlich unter `GET /api/v1/files/{hash}` abrufbar (für Bilder in Seiten).
 - **Medien auflisten:** `GET /api/v1/media?category=ID&recursive=1&q=&type=&sort=&used_by=&limit=&offset=` liefert nur Dateien, die Sie sehen dürfen. `type`: `image`, `video`, `audio`, `pdf`, `document`; `sort`: `updated` (Vorgabe, neueste zuerst), `name`, `size` (größte zuerst), `type`; `used_by=ID`: nur die Dateien, die diese Seite zeigt (nur für eine Seite, die Sie sehen dürfen). Der Baustein *Anhänge* nutzt dieselbe Liste.
 - **Suche:** `GET /api/v1/search?q=wort&tags=a,b&lang=de` liefert `snippet` als HTML-escaped Text mit `<mark>`. Mit `category=ID` wird nur in dieser Kategorie und ihren Unterkategorien gesucht (`recursive=0`: nur in der Kategorie).
+- **Suchmaschinen** (`site.seo`): `GET /robots.txt` und `GET /sitemap.xml` im Hauptverzeichnis der Website (keine API-Routen, keine Anmeldung) zeigen das Wiki so, wie ein Gast es sieht: Ein Wiki, in dem Gäste nichts sehen, antwortet mit `Disallow: /` und hat keine Sitemap (`404`). Die Sitemap nennt Kategorien und Seiten, die Gäste lesen dürfen (die neuesten `site.seo.sitemap_max`), nie verborgene, gelöschte oder archivierte; über `site.seo.sitemap_part` Adressen (höchstens 50.000) ist `/sitemap.xml` ein Verzeichnis der Teile `/sitemap.xml?part=1` … (ein Teil, den es nicht gibt: `404`); Seiten in mehreren Sprachen erhalten `xhtml:link`-Verweise mit `hreflang` (nur Sprachen, in denen die Seite geschrieben ist). Beide Dateien werden `site.seo.cache_seconds` lang behalten; eine Änderung der Einstellungen (`plugin_settings.site.seo`: `robots_disallow` ein Pfad je Zeile, `sitemap_off`) erstellt sie neu. `GET /api/v1/x/site.seo/status` (Recht `site.seo.manage`) liefert `guests`, `base_url`, `robots` (der Text wie jetzt), `sitemap`, `sitemap_entries`, `ignored`, `api_closed` und `api_closed_core` (Zeilen von `robots_disallow`, die kein Pfad sind und ausgelassen werden). `GET /api/v1/x/site.seo/elements/{id}/meta` (wer die Seite bearbeiten darf) und `GET`/`PUT /api/v1/x/site.seo/categories/{id}/meta` (wer die Kategorie verwalten darf) lesen und ändern die Einstellungen einer Seite oder Kategorie: `noindex`, `titles` und `descriptions` je Sprache (reiner Text in einer Zeile, höchstens 120 und 320 Zeichen; unbekannte Sprachen: `400`). Seiten speichern sie mit der Seite: `fields["site.seo"]` in `PUT /api/v1/elements/{id}`, in Entwürfen und beim Veröffentlichen. Sie ändern den Kopf der Seite für Gäste (Titel, Beschreibung, `<meta name="robots" content="noindex">` und den Header `X-Robots-Tag: noindex`, `<link rel="alternate" hreflang>` für die Sprachen, in denen die Seite geschrieben ist); nicht zu indexierende Seiten fehlen in der Sitemap. Plugins ändern den Kopf über `content.PageHeadHook` (`Host.Content.RegisterPageHeadHook`). **Eigene Weiterleitungen** (Recht `site.seo.manage`): `GET /api/v1/x/site.seo/redirects?q=&page=` (`items` mit `id`, `from`, `to`, `target_type` = `element`, `category`, `path` oder `url`, `status`, `hits`, `last_hit_at`; `total`; 100 je Seite), `POST …/redirects` mit `{from, to, status}` (`201`; `status` 301 oder 302, Vorgabe 301), `POST …/redirects/import` mit `{csv}` (Zeilen `from,to[,status]`, eine Kopfzeile `from,…` wird übersprungen; Antwort `{added, errors: [{line, error}]}`, bei einem Fehler wird nichts angelegt) und `DELETE …/redirects/{id}`. `from` ist ein Pfad der Website (nicht `/`, keine Adresse des Wikis selbst, nicht die Adresse einer Seite, die der Aufrufer sieht: `409`); `to` ist eine Seite (`/e/ID`, `/c/ID` oder ihr lesbarer Pfad: die Weiterleitung folgt Verschiebungen), ein anderer lokaler Pfad oder eine `http(s)`-Adresse der Website selbst oder eines Hosts aus `plugin_settings.site.seo.redirect_hosts`. Weiterleitungen zu einer anderen Weiterleitung werden abgelehnt (keine Ketten, keine Schleifen). Eine Adresse, die keine Seite ist (auch Namen mit Punkt, `/ueber-uns.html`), antwortet mit der Weiterleitung; ein Seitenziel wird nur Besuchern, die es sehen dürfen, mit seinem lesbaren Pfad genannt, sonst `/e/ID`. Plugins fügen Weiterleitungen über `content.Redirector` hinzu (`Host.Content.RegisterRedirector`). **Strukturierte Daten:** Der Kopf der Seiten für Gäste enthält JSON-LD von schema.org: `WebSite` (Name und Adresse) auf der Startseite, `BreadcrumbList` (die Kategorien über einer Seite, soweit Gäste sie sehen dürfen, und die Seite) auf anderen Seiten, `BlogPosting` (Titel, Beschreibung, Sprache, Adresse, Daten; kein Autor) für Beiträge, die über einen Blog angelegt wurden; Plugins fügen eigene Objekte über `PageHead.StructuredData` hinzu.
+- **Statistik** (`site.stats`, standardmäßig aus): `POST /api/v1/x/site.stats/hit` mit `{"kind": "element"|"category", "id": N}` meldet eine gezeigte Seite (auch von Gästen; immer `204`, die Antwort verrät nichts); gezählt wird, wie `plugin_settings.site.stats` es sagt (`guests`, `users`: `count`, `consent` oder `off`; `readers`; `respect_gpc`; `count_bots`; `exclude_groups`; `count_downloads`, `count_referrer`, `count_device`, `count_lang`, `count_country`, `count_asn`, `count_search`, jeweils an, außer `false`; `geo_country`, `geo_asn`: die Hashes hochgeladener Datenbanken der IP-Bereiche im Format MaxMind DB); die Meldung kann `ref` (Domain einer anderen Website, von der man kam) und `lang` (Sprache der Oberfläche) tragen. `POST /api/v1/x/site.stats/searched` mit `{"query": "…", "results": N}` meldet eine Suche (immer `204`; gezählt nach denselben Regeln, nur als Summe je Tag), und nur, wenn die aufrufende Person die Seite sehen darf. Mit dem Recht `site.stats.view`: `GET /api/v1/x/site.stats/summary?days=` (`per_day` mit `guests` und `users`, `top`: die meistgelesenen Seiten, die die aufrufende Person sehen darf; `downloads`: ebenso die am meisten heruntergeladenen Datei-Elemente; `media_downloads`: die am meisten heruntergeladenen Dateien der Medienbibliothek, nach ihren eigenen Regeln; `dims`: die häufigsten Werte je Art, `referrer`, `device`, `lang`, `country`, `asn`, `search` und `search_none`; `geo`: welche Datenbanken der IP-Bereiche genutzt werden, Suchbegriffe erst ab 3 Suchen) und `GET /api/v1/x/site.stats/elements/{id}?days=`; mit `site.stats.readers`: `GET /api/v1/x/site.stats/elements/{id}/readers?days=` (Personen, die eingewilligt haben, soweit die aufrufende Person sie sehen darf). `GET /api/v1/x/site.stats/export?days=&lang=` liefert die Summen je Tag und Seite oder Kategorie als CSV (`day`, `kind`, `id`, `title`, `guests`, `signed_in`), nur von denen, die die aufrufende Person sehen darf, höchstens `site.stats.export_rows` Zeilen. `PUT /api/v1/x/site.stats/elements/{id}/public` mit `{"public": true}` zeigt die Zahlen der Statistik-Bausteine (`::stats`) der Seite allen Lesenden, `false` nimmt das zurück (braucht `site.stats.view` und das Recht, die Seite zu ändern; Audit `site.stats.public` / `site.stats.private`). `days` ist 1 bis 366 (Vorgabe 30).
 - **Optionen platzierter Bausteine:** Jede Platzierung kann `options` tragen (Aussehen und Anzeige an ihrer Position). `GET /api/v1/block-options` (öffentlich) liefert das Schema: Gruppen, Optionen mit Art, Werten oder Bereich und ob ein Wert je Ansicht (`desktop`, `tablet`, `mobile`) möglich ist. Der Server prüft die Optionen bei `PUT /api/v1/placements/{level}`: unbekannte Optionen, Form und Bereich jedes Werts, Kontrast der Textfarbe auf ihrem Hintergrund (auch auf Verläufen und Bildern unter ihrer Überlagerung), Platz für Spalten in jeder Ansicht, eindeutige Anker; ein ausgeblendeter Baustein hat keine Optionen. CLI: `ewiki placement options`.
 - **Templates aus Daten:** `GET /api/v1/x/core.template/designs` (öffentlich) liefert die verwendbaren Templates mit ihrem Design; das Wiki baut daraus seine Seiten. `GET …/limits` liefert die Grenzen (dieselbe Datei, mit der der Server prüft). Mit `core.template.design`: `GET …/templates` (`?deleted=1`: der Papierkorb), `GET …/templates/{key}` (mit `used_by`), `POST …/check` (Probleme eines Designs, nichts wird gespeichert), `POST …/templates` (`names` und `design` oder `copy_of`), `PUT …/templates/{key}` (`version` muss die geladene sein, sonst 409), `DELETE …/templates/{key}` (in den Papierkorb, nicht solange verwendet; `?purge=1` endgültig aus dem Papierkorb), `POST …/templates/{key}/restore`, `GET …/templates/{key}/versions`, `GET …/templates/{key}/export`, `POST …/templates/import`, `PUT …/templates/{key}/rights` (`edit_subjects`, `manage_subjects`: Personen, Gruppen, Rollen oder alle Angemeldeten, die dieses Template ändern oder verwalten dürfen; leere Listen: alle Gestaltenden; ein leeres `edit_subjects` mit Personen in `manage_subjects`: nur diese; Verwalten umfasst die Rechte, den Papierkorb und das eigene CSS; Administratoren dürfen immer; niemand kann sich selbst das Verwalten nehmen; die Antwort von `GET …/templates/{key}` hat `may` und `subject_names`). Schriften: `GET …/fonts`, `POST …/fonts` (`name`, `license` eine von `OFL-1.1`, `Apache-2.0`, `MIT`, `other` mit `license_note`, `confirm: true`, `files`: 1 bis 8 Dateien, je `data` (WOFF2, WOFF, TTF oder OTF als base64; eine Schrift, keine Sammlung), `weight` (`400` oder ein Bereich `100 900`) und `style` (`normal`, `italic`)), `DELETE …/fonts/{id}` (409, solange ein Template sie verwendet, auch im Papierkorb), `GET …/fonts/{id}/css` (ihre `@font-face`-Regeln) und `GET …/fonts/{id}/files/{n}` (öffentlich, solange ein Template außerhalb des Papierkorbs sie hat, wie die Designs; sonst nur für Gestaltende). Ein Design verwendet eine hochgeladene Schrift als `own-ID` in `tokens.font` oder `tokens.heading_font`. IDs sind `core.template/<key>`; sie werden wie andere Template-IDs verwendet (`ui.template`, das Template einer Kategorie, die Platzierungsebene `template`). CLI: `ewiki site-template …`.
 - **Kategorieseite:** `GET /api/v1/categories/{id}/overview?lang=&page=&view=` liefert eine Seite der Übersicht einer Kategorie in ihrer Darstellung: `display` (`view`: `list`, `cards`, `tiles`, `tree`, `table`, `accordion`, `tabs`, `az`, `timeline`, `all`; `sort`: `manual`, `title`, `updated`, `created`; `page_size`, `subcategories`, `excerpt`; `columns`: bis zu 12 weitere Schlüssel der Tabelle, zum Beispiel Eigenschaften; `date`: `updated` oder `created` für die Zeitleiste), `items` (mit `excerpt` aus dem Textindex), `total`, `page`, `pages` und `category_titles`. `az` geht immer nach Titel, `timeline` nach ihrem Datum (neueste zuerst); `accordion`, `tabs` und `all` zeigen ganze Seiten, höchstens `core.categories.full` je Seite (Experteneinstellung). Nur Seiten, die Sie sehen dürfen; unsichtbare Seiten nur für Bearbeitende der Kategorie; mit `subcategories` auch die Seiten der Unterkategorien, die weder unsichtbar noch archiviert sind. Die Darstellung wird mit `PUT /api/v1/categories/{id}/settings` gesetzt (`display`; ohne: wie darüber) und gilt für die Unterkategorien weiter. CLI: `ewiki category overview ID`.
@@ -95,19 +97,24 @@ Verlangt das Konto einen zweiten Faktor, antwortet die Anmeldung mit `mfa_requir
 - **Zuletzt geändert:** `GET /api/v1/recent?limit=10&category=ID` listet zuletzt geänderte Seiten, `?by=me` die zuletzt von Ihnen bearbeiteten (neueste eigene Version zuerst); immer nur, was Sie sehen dürfen.
 - **Daten für Berichte:** `GET /api/v1/data` listet die Datenarten, die Bausteine und Plugins ablegen (Schema, `complete`). `GET /api/v1/data/{kind}?category=ID&state=open,decided&from=2026-01-01&to=…&person=ID&ref=ID&element=ID&lang=de&q=Wort&sort=-day&limit=50&offset=0` liefert die Einträge mit `total` (jeder mit `element_id`, `category_id`, `lang`, `rev`: die Fassung, aus der er stammt, `data`); `person=me`: die eigenen Einträge (nur angemeldet); `no_day=true`: nur Einträge ohne Tag; `elements=4,9`: nur von diesen Elementen (höchstens 1000); `prefer=de`: von jeder Seite nur die Einträge einer Sprachfassung (dieser Sprache, sonst der Originalsprache der Seite; die Berichte über Aufgaben, Termine und Entscheidungen und die Kalender tun das mit der Sprache der lesenden Person, damit eine Seite in zwei Sprachen einmal erscheint); nur von Elementen, die Sie sehen dürfen, nie aus dem Papierkorb, unsichtbare mit `hidden=true`; `direct=true` ohne Unterkategorien; `sort`: `day`, `-day`, `at`, `-at`, `when`, `-when` (nach Tag, dann Uhrzeit), `num`, `-num`, `label`, `state`, `page`; höchstens 500 je Antwort. `people` liefert die Namen der Personen in Feldern vom Typ `person` (ID → Name), nur von Personen, die Sie finden dürfen (Sie selbst, alle mit `core.users.list_all`, die Mitglieder Ihrer Gruppen mit `core.users.list_own`; nie für Gäste, nie deaktivierte Benutzer). `POST /api/v1/admin/data/rebuild` mit `{"kind": "…"}` (oder `{}` für alle) baut die Daten aus den neuesten Fassungen neu auf (`core.settings.manage`). **Aufgaben in Seiten:** Aufgabenpunkte (`- [ ] …`) mit `@Name` oder Datum (`:date{value=2026-11-30}`) werden als Datenart `core.html.task` abgelegt (Felder `title`, `day`, `state` `open`/`done`, `person`, `item` = Nummer des Aufgabenpunkts auf der Seite, ab 1 in der Reihenfolge der Seite, verschachtelte mitgezählt; ein Eintrag je Person; nicht in Bausteinen, die nur manchen zeigen). `POST /api/v1/x/core.html/tasks/{id}/{n}` mit `{"rev": 4, "done": true, "lang": "de"}` hakt Aufgabenpunkt `n` ab (mit `false` wieder offen): mit dem Recht, die Seite zu bearbeiten, jede Aufgabe, als Person der Aufgabe mit `core.html.task_done_own`; `rev` muss die neueste Fassung sein (sonst `409`); ohne `lang` die Originalsprache. Gespeichert wird eine neue Fassung, die nur dieses Kästchen ändert; die Antwort ist `{rev, state}`. CLI: `ewiki tasks done ID N --json '{"rev": 4, "done": true}'`, eigene Aufgaben mit `ewiki data query core.html.task --query person=me --query state=open`.
 - **Wartung:** `GET /api/v1/admin/maintenance` und `PUT /api/v1/admin/maintenance` mit `{"mode": "read_only", "message": {"de": "…"}, "until": "2026-11-23T18:00:00+01:00", "run_jobs": false}` (`mode` leer: aus; nur Administratoren). Während der Wartung beantwortet der Server Änderungen anderer mit `503` und dem Code `maintenance` (und `Retry-After`); `GET /api/v1/site` enthält `maintenance` (Modus, Text, Ende), `null`, wenn aus.
-- **Zustimmung:** `GET /api/v1/me/consent` (eigene Zustimmung zur Datenschutzerklärung), `POST /api/v1/me/consent` mit `{"kind": "privacy", "version": 1}` (nur die geltende Version, sonst `409`); `GET/PUT /api/v1/admin/consent` (Einstellungen, siehe Konfiguration `consent`); `GET /api/v1/admin/consents?version=&limit=&offset=` (Nachweis; `format=csv`). `GET /api/v1/site` enthält `consent` (`cookies`, `privacy`), `null`, wenn aus. Solange die Datenschutzerklärung nicht angenommen ist, bekommen Sitzungen `403` mit dem Code `consent_required`.
+- **Zustimmung:** `GET /api/v1/me/consent` (eigene Zustimmung zur Datenschutzerklärung, dazu `purposes`: jede erfragte freiwillige Einwilligung mit `granted` true, false oder `null`), `POST /api/v1/me/consent` mit `{"kind": "privacy", "version": 1}` (nur die geltende Version, sonst `409`) oder `{"kind": "purpose", "purpose": "site.stats.personal", "version": 1, "granted": true}` (zustimmen oder ablehnen, jederzeit); `GET/PUT /api/v1/admin/consent` (Einstellungen, siehe Konfiguration `consent`; ein `PUT` ohne `purposes` lässt sie unverändert); `GET /api/v1/admin/consent/purposes` (die Zwecke, die Plugins angemeldet haben, mit ihren Einstellungen); `GET /api/v1/admin/consents?version=&purpose=&limit=&offset=` (Nachweis, auch je Zweck; `format=csv`). `GET /api/v1/site` enthält `consent` (`cookies`, `privacy`, `purposes`), `null`, wenn aus. Solange die Datenschutzerklärung nicht angenommen ist, bekommen Sitzungen `403` mit dem Code `consent_required`. Gäste schicken die Zwecke, denen sie zugestimmt haben, im Kopf `X-Ewiki-Consent`.
+- **Einstellungen:** `GET /api/v1/admin/settings` und `PUT /api/v1/admin/settings` antworten mit `{config, path, locked, nodes, nodes_differ}`: `nodes` sind die Knoten, die sich in den letzten 10 Minuten gemeldet haben, mit dem Prüfwert ihrer Festwerte (`node`, `file_sum`, `seen_at`), `nodes_differ` ist wahr, wenn sie verschieden sind; `locked` nennt die Einstellungen, die `config.yaml` festlegt (und die nur dort stehen); eine Änderung daran ergibt `400`, Geheimnisse kommen maskiert (`********`, unverändert zurückgeschickt bleiben sie erhalten, solange ihr Ziel gleich bleibt). Gespeichert werden die Einstellungen in der Datenbank; `409` heißt, dass ein anderer Knoten mehr als dreimal hintereinander gleichzeitig gespeichert hat. `GET /api/v1/admin/settings/export` liefert `{file, name}` (eine Einstellungsdatei, `kind: settings`). `POST /api/v1/admin/settings/import` mit `{file, apply}` antwortet mit `{changes: [{key, old, new}], locked, skipped, applied}`; ohne `apply` ändert sich nichts. Beide brauchen das Recht `core.settings.manage`; Einzelheiten in [configuration.md](../admin/configuration.md).
 - **Hinweis auf lange Sätze:** `GET /api/v1/site` enthält `readability` (`mode` `off`/`offered`/`on`, `sentence_words`, `word_letters`, `max_kb`); die Einstellung der Website ist `ui.readability` in `PUT /api/v1/admin/settings` (nur Administratoren, geprüft: `400` außerhalb der Bereiche). Die eigene Wahl ist die Einstellung `readability` (`on`, `off`, `""` = wie die Website es vorgibt) in `PUT /api/v1/me`; `GET /api/v1/me/prefs` liefert außerdem `readability` mit `site` (dem Modus) und `active` (ob der Hinweis für die Person an ist). Gezählt wird im Browser; es gibt keine Route, die dafür Text bekommt.
 - **Elemente auflisten:** `GET /api/v1/elements?q=&type=&category=&recursive=1&sort=title|updated|created|type&limit=&offset=` liefert `{items, total}` mit `category_path` (nur sichtbare Elemente, für Administratoren alle).
 - **Kurz-URLs:** `short_url` bei `POST /elements`, `PATCH /elements/{id}`, `POST/PUT /categories` (leer = entfernen). `GET /api/v1/resolve?path=kalender` liefert `{type, id}`.
 - **Beobachten:** `PUT /api/v1/me/watches {"target_type": "category"|"element", "target_id": 12, "mode": "link"|"content", "recursive": true}`; Status für ein Ziel: `GET /api/v1/me/watches?target_type=element&target_id=5`.
 - **Feeds:** `GET /api/v1/feeds/categories/{id}?format=atom|rss&lang=de[&content=1]` (wenn in der Kategorie eingeschaltet), Blog/FAQ unter `/api/v1/x/content.blog|content.faq/elements/{id}/feed`. Feed-Reader ohne Anmeldung verwenden einen persönlichen Feed-Schlüssel als `&token=…`: `POST /api/v1/me/feed-keys {name}` erzeugt einen und gibt ihn einmal zurück (gespeichert wird nur sein Hash). Eine Person darf mehrere haben (Experteneinstellung `core.feeds.keys_per_user`); `GET /api/v1/me/feed-keys` listet sie ohne die Schlüssel, `DELETE /api/v1/me/feed-keys/{id}` löscht einen, `DELETE /api/v1/me/feed-keys` alle. Ein Schlüssel gilt nur für Feed- und Kalender-Routen, Schlüssel lassen sich nur mit einer Sitzung erzeugen, und nie mit mehr Rechten, als die Person hat. Wer Personen verwaltet (`core.users.manage`), listet und löscht die Schlüssel eines Kontos: `GET`/`DELETE /api/v1/admin/users/{id}/feed-keys`.
+- **Aufgabenlisten** (`core.tasks`): `GET /api/v1/x/core.tasks/elements/{id}/tasks?status=open,in_progress&done=1&mine=1&lang=de` gibt die Aufgaben (Seiten der Kategorie der Liste mit einem Status) nach Fälligkeit als Zeilen der Eigenschaftsabfrage zurück (`rows`, `columns`, `refs`, `total`; höchstens 500), mit `info` (`can_create`) und `can_assign`. Ohne `status` fehlen erledigte Aufgaben, außer mit `done=1`. `POST …/tasks` mit `{"title", "due", "status", "priority", "assignees", "category_id", "lang"}` legt eine Aufgabe im Auftrag der Liste an (braucht `core.tasks.write`; 201 mit `id`). Status und die anderen Werte ändern sich über `PUT /api/v1/x/core.properties/elements/{id}`. Eine Aufgabe anderen Personen zu geben oder wegzunehmen braucht auf jedem Weg `core.tasks.assign` (sonst 403); sich selbst ein- oder auszutragen nicht. Beim Ändern von Eigenschaften zählen die Rechte der Instanz, über die eine Seite angelegt wurde, wie beim Speichern. `PUT /api/v1/x/core.tasks/tasks/{id}/status` mit `{"status"}` ändert nur den Status: für alle, die die Aufgabe ändern dürfen, und für die Zuständigen mit `core.tasks.complete_assigned` ihrer Liste (die Antwort der Liste hat `can_complete_assigned`); sonst 403. CLI: `ewiki tasks list ID`, `ewiki tasks add ID`, `ewiki tasks status ID`.
+- **CAMPUSonline** (`uni.campusonline`): `GET /api/v1/x/uni.campusonline/elements/{id}/courses?lang=` listet die Lehrveranstaltungen eines Elements *Lehrveranstaltungen* (`courses` mit `uid`, `code`, `title`, `type`, `semester_hours`, `credits`, `language`; `truncated`, `semester`); `GET …/courses/{uid}` gibt die Details (`sections` als bereinigtes HTML, `lecturers`) nur zu einer Lehrveranstaltung dieser Liste (sonst 404). Beides darf, wer das Element lesen darf. Nicht eingerichtet: 409. `GET …/status` und `POST …/test` brauchen `uni.campusonline.manage`. CLI: `ewiki campusonline courses ID`, `ewiki campusonline course ID UID`.
 - **Quellen:** Felder wie `more_sources` (Blog, FAQ, Kalender), `sources` (Karussell) und der Makro-Parameter `source` nehmen Quellen als Text: `category:12+sub; category:7; tag:hr; type:core.html; elements:4,9; search:Urlaub; props:status = open && due <= today+7d`, je nach Stelle zusätzlich `feed:https://…` (Makro `news`), `calendar:ID` und `ical:https://…` (Kalender, Makro `events`). **Formulare** (`content.forms`): `GET …/elements/{id}/start` liefert das Token (signiert, mindestens 2 s alt, höchstens 24 h), den Zustand (`""`, `not_open`, `closed`, `sign_in`, `full`, `already`) und die vorausgefüllten Werte; `POST …/elements/{id}/submit` als `multipart/form-data` mit dem Teil `data` = `{"values": {ID: Wert}, "token": "…", "website": "", "nonce": "…"}` (`nonce` nur bei `pow_bits` aus `start`: SHA-256 von `token:nonce` beginnt mit so vielen Null-Bits; Wiederholgruppen als Liste von Objekten, Fehler dort als `GRUPPE.ZEILE.FELD`; Unterschrift als Text oder Datei `file.ID` (PNG)) und Dateien `file.FELD` (Kommentare `comment.FELD.N`) oder als JSON ohne Dateien; Antwort `201 {id, message}`, bei Fehlern `422 {"error": {"code": "invalid", "fields": [{field, code, param}]}}`. `search:` (Volltextsuche, max. 100 Treffer) und `props:` (Eigenschaften-Filter wie im Bericht, Filter durch `&&` getrennt, max. 200 Treffer; nur bei aktivem Eigenschaften-Plugin) werden mit den Rechten der Lesenden aufgelöst. Ein `-` vor einer Quelle schließt aus (`-tag:intern`), ein `+` verlangt sie zusätzlich (`+tag:top`); in JSON als `"mode": "exclude" | "require"`. `POST /api/v1/sources/preview` mit `{sources, category_id, lang}` liefert `{total, items}` (die ersten 5 Titel) mit den Rechten des Aufrufers (nur angemeldet). **Seiten von Makro-Listen:** Parameter `limit`, `paginate` (`yes`/`no`), `per_page`; `GET /api/v1/elements/{id}/macro/{index}?page=N&lang=` liefert nur dieses Makro (`{html}`), `GET /api/v1/elements/{id}?mp=INDEX-PAGE` die ganze Seite mit dieser Seite der Liste. Obergrenze: Einstellung `lists.max_items` (`PUT /api/v1/admin/settings` mit `{"lists": {"max_items": 2000}}`). Ungültige Angaben ergeben `400`. `GET /api/v1/x/content.events/calendars/{id}/events` liefert Termine weiterer Kalender (`source`, schreibgeschützt) und externe Termine (`external: true`, negative `id`) mit.
 - **Website-Vorlage je Kategorie:** `PUT /api/v1/categories/{id}` mit `{"template": "theme.cms"}` (nur aktive Vorlagen-Plugins, `""` = übernehmen; Recht *Verwalten*). Kategorien liefern `template` (eigene) und `effective_template` (die geltende, `""` = Site-Vorlage); `GET /api/v1/site` listet die aktiven Vorlagen unter `templates`.
 - **Rechte-Regeln:** Regeln einer Kategorie (`GET`/`POST /api/v1/categories/{id}/acl`) oder eines Elements (`GET`/`POST /api/v1/elements/{id}/acl`) ersetzen die von oben; `inherit` gibt es nicht mehr. Jede Regel liefert `granted_by` (wer sie vergeben hat, `null` = das System), `grantor_gone` (die vergebende Person wurde gelöscht), `effective` und `effective_actions` (was sie gerade gibt, höchstens was der Vergeber hat) und `limited`. `POST …/acl/adopt` kopiert die von oben geltenden Regeln (mit ihren Vergebern; `400`, wenn es schon Regeln gibt; bei einer Kategorie Recht *Verwalten*, bei einem Element *Rechte vergeben*). `DELETE /api/v1/admin/users/{id}` schreibt die Regeln, die die Person vergeben hat, vorher auf ihre aktuelle Wirkung fest (`grantor_gone`).
 - **Rechte einer Seite auf einmal speichern:** `PUT /api/v1/elements/{id}/acl` mit `classification` und wahlweise `rules` speichert beides in einer Transaktion (Dialog *Rechte* einer Seite). Die Liste funktioniert wie bei Kategorien: eigene Regeln mit `id`, übernommene Regeln der Kategorie mit `from` (die `id` aus `from_category` von `GET …/acl`, nur solange die Seite keine Regeln hat), neue ohne beides; fehlende Regeln werden entfernt. Jede Regel wird geprüft wie beim Hinzufügen; niemand nimmt sich selbst das Recht, Rechte zu vergeben (`400`); eine inzwischen geänderte Liste ergibt `409`. Ohne `rules` bleiben die Regeln, wie sie sind.
 - **Aufbewahrung je Kategorie und rechtliche Sperre:** `GET /api/v1/categories/{id}/retention` zeigt `own` (die hier gesetzten Werte oder `null`), `rule_from` (die Kategorie, deren Regel gilt; `0` = nur die der Website), `site`, `effective`, `legal_hold`, `legal_hold_note` und `held_by` (die Kategorie, deren Sperre gilt, sie selbst oder darüber; `0` = keine). `PUT` nimmt `{"retention": {"all_days", "daily_days", "weekly_days", "keep_days"}}` (jeder Wert optional, 0–36500; je Wert gilt der, der mehr behält), `{"inherit": true}` (Regel entfernen) und `{"legal_hold": true|false, "legal_hold_note": "…"}` (zum Setzen und Lösen ist ein Grund Pflicht; beides im Protokoll). Recht `core.settings.manage` und Sicht auf die Kategorie. `GET /api/v1/admin/retention/preview` zählt, was der nächste Lauf entfernen würde (`revisions`, `media_versions`, `trash`, `audit`, `categories`, die die Person sehen darf, `others`, `held`). CLI: `ewiki category retention get|set ID`, `ewiki retention preview`.
 - **Rechte einer Kategorie auf einmal speichern:** `PUT /api/v1/categories/{id}/acl` mit `{"rules": [...]}` ersetzt die eigenen Regeln in einer Transaktion (Tab *Berechtigungen* der Einstellungen). Eine eigene Regel steht mit `id` in der Liste, eine von oben übernommene mit `from` (die `id` der geerbten Regel; nur solange es keine eigenen Regeln gibt), eine neue ohne beides (`subject_type`, `subject_id` oder `subject_name`). Eigene Regeln, die fehlen, werden entfernt. Jede Regel wird geprüft wie beim Hinzufügen und Ändern; eine unveränderte Regel behält ihren Vergeber, eine geänderte oder neue vergibt die aufrufende Person. Wird eine Regel abgelehnt, bleibt alles, wie es war (`400`). Hat sich die Liste inzwischen geändert, kommt `409`. Höchstens 500 Regeln. Die Antwort sind die gespeicherten Regeln; leer, wenn sich die Person damit selbst den Zugang genommen hat. Recht *Verwalten*. CLI: `ewiki category acl set ID --json @regeln.json`.
-- **Bereiche und Einstellungen jeder Kategorie:** Bereiche sind die obersten Kategorien; ihre Adresse ist ihr Pfad oder eine Kurz-URL (kein Schlüssel mehr). Einstellungen jeder Kategorie, vererbt an die Unterkategorien: `GET`/`PUT /api/v1/categories/{id}/settings` mit `{"own_tree": true, "shortcuts": [{"label": {"de": "Formulare"}, "url": "/hr/formulare"}], "allowed_types": ["core.html"], "language": "de"}` (*Verwalten*). Als Vorlage anbieten: `PUT /api/v1/categories/{id}/template` mit `{"offered": true}` (*Verwalten*; nicht für die Kategorien *Website* und *Persönlich*). `GET /api/v1/categories/{id}` liefert dazu `space` (den Bereich der Kategorie oder `null`). Vorlagen: `GET /api/v1/categories/templates` (als Vorlage angebotene Kategorien, nur sichtbare); neue Kategorie aus einer Vorlage: `POST /api/v1/categories/from-template` mit `{"template_id": 5, "parent_id": 0, "titles": {"de": "Projekt X"}, "with_pages": false}` (`View` auf der Vorlage und das Recht zum Anlegen am Ziel). Archivieren: `POST /api/v1/categories/{id}/archive` mit `{"archived": true|false}` (*Verwalten*); Kategorien liefern `archived` (auch geerbt) und `archived_at`. Export: `GET /api/v1/categories/{id}/export` (JSON Lines, *Verwalten*); Import: `POST /api/v1/categories/import?parent=ID` mit der Datei als Body (`0` = neue oberste Kategorie), Antwort `{category_id, categories, elements, templates, skipped}`. Seitenvorlagen einer Kategorie (für sie und darunter): `space_id` beim Speichern, `GET /api/v1/templates?category=ID`. Persönlicher Bereich: `POST /api/v1/spaces/personal` (Berechtigung `core.spaces.personal`; `201`, wenn er angelegt wird, `200` mit dem vorhandenen) liefert die Kategorie; sie liegt in der Kategorie *Persönlich* (`personal_root`). `space` liefert `member` (eigene Rechte als Person, Gruppe oder Rolle) und `personal`. Zugriff anfordern: `POST /api/v1/access-requests` mit `{"type": "category"|"element", "id": 12, "message": "…"}` (immer `202` mit `{"sent": true}`, höchstens 10 pro Tag, sonst `429`); offene Anfragen `GET /api/v1/categories/{id}/access-requests` (*Verwalten*), beantworten `POST /api/v1/access-requests/{id}` mit `{"grant": true, "preset": "reader"|"editor"}` oder `{"grant": false}`. Einstufung: `PUT /api/v1/categories/{id}` mit `{"classification": 0..3}` (`-1` = wie darüber); Kategorien liefern `classification` und `effective_classification`. Aufrufe: `POST /api/v1/elements/{id}/view` (nur zählen, pro Seite und Tag); Auswertung: `GET /api/v1/categories/{id}/insights?days=30&lang=de` (*Verwalten*). Weitere Einstellungen: `allowed_macros` (leer = alle), `accent` (`#rrggbb`, Kontrast ≥ 4,5:1 zu Weiß, sonst `400`), `logo` (`/api/v1/files/…` oder `/api/v1/media/…`).
+- **Bereiche und Einstellungen jeder Kategorie:** Bereiche sind die obersten Kategorien; ihre Adresse ist ihr Pfad oder eine Kurz-URL (kein Schlüssel mehr). Einstellungen jeder Kategorie, vererbt an die Unterkategorien: `GET`/`PUT /api/v1/categories/{id}/settings` mit `{"own_tree": true, "shortcuts": [{"label": {"de": "Formulare"}, "url": "/hr/formulare"}], "allowed_types": ["core.html"], "language": "de"}` (Navigation, Logo, Farbe und Darstellung: Teil `core.categories.look`; Typen, Makros und Sprache: Teil `core.categories.policy`; jeder Teil nur für das, was sich ändert). Als Vorlage anbieten: `PUT /api/v1/categories/{id}/template` mit `{"offered": true}` (*Verwalten*; nicht für die Kategorien *Website* und *Persönlich*). `GET /api/v1/categories/{id}` liefert dazu `space` (den Bereich der Kategorie oder `null`) und `parts`, die Teile der Verwaltung, die die aufrufende Person darf (mit *Verwalten* alle). Vorlagen: `GET /api/v1/categories/templates` (als Vorlage angebotene Kategorien, nur sichtbare); neue Kategorie aus einer Vorlage: `POST /api/v1/categories/from-template` mit `{"template_id": 5, "parent_id": 0, "titles": {"de": "Projekt X"}, "with_pages": false}` (`View` auf der Vorlage und das Recht zum Anlegen am Ziel). Archivieren: `POST /api/v1/categories/{id}/archive` mit `{"archived": true|false}` (Teil `core.categories.archive`); Kategorien liefern `archived` (auch geerbt) und `archived_at`. Export: `GET /api/v1/categories/{id}/export` (JSON Lines, Teil `core.export.category`); Import: `POST /api/v1/categories/import?parent=ID` mit der Datei als Body (`0` = neue oberste Kategorie), Antwort `{category_id, categories, elements, templates, skipped}`. Seitenvorlagen einer Kategorie (für sie und darunter): `space_id` beim Speichern, `GET /api/v1/templates?category=ID`. Persönlicher Bereich: `POST /api/v1/spaces/personal` (Berechtigung `core.spaces.personal`; `201`, wenn er angelegt wird, `200` mit dem vorhandenen) liefert die Kategorie; sie liegt in der Kategorie *Persönlich* (`personal_root`). `space` liefert `member` (eigene Rechte als Person, Gruppe oder Rolle) und `personal`. Zugriff anfordern: `POST /api/v1/access-requests` mit `{"type": "category"|"element", "id": 12, "message": "…"}` (immer `202` mit `{"sent": true}`, höchstens 10 pro Tag, sonst `429`); offene Anfragen `GET /api/v1/categories/{id}/access-requests` (Teil `core.categories.members`), beantworten `POST /api/v1/access-requests/{id}` mit `{"grant": true, "preset": "reader"|"editor"}` oder `{"grant": false}`. Einstufung: `PUT /api/v1/categories/{id}` mit `{"classification": 0..3}` (`-1` = wie darüber); Kategorien liefern `classification` und `effective_classification`. Aufrufe: `POST /api/v1/elements/{id}/view` (nur zählen, pro Seite und Tag); Auswertung: `GET /api/v1/categories/{id}/insights?days=30&lang=de` (Teil `core.insights.view`). Weitere Einstellungen: `allowed_macros` (leer = alle), `accent` (`#rrggbb`, Kontrast ≥ 4,5:1 zu Weiß, sonst `400`), `logo` (`/api/v1/files/…` oder `/api/v1/media/…`).
+- **Kommentare:** `GET /api/v1/x/core.comments/elements/{id}/comments` antwortet `{"comments": […], "can_read": true, "can_comment": true}`; ohne `core.comments.read` ist die Liste leer und `can_read` ist `false`. Schreiben braucht `core.comments.write` (eine Antwort auch Lesen), den eigenen Kommentar ändern `core.comments.edit_own`, ihn löschen `core.comments.delete_own`, fremde löschen `core.comments.moderate`; jeder Kommentar nennt `can_edit`, `can_delete`, `pending` (wartet auf Freigabe) und `guest`. Die Liste nennt dazu `can_moderate` und `moderated`. Freigabe: `POST /api/v1/x/core.comments/comments/{id}/approve` (`core.comments.moderate`; `409`, wenn er nicht wartet). Einstellung eines Ortes: `GET /api/v1/x/core.comments/moderation?category=ID` oder `?element=ID` antwortet `{moderated, own, from, can_change}` (`from`: `element`, `category` oder `site`); `PUT` mit `{"category_id": 3, "moderated": true}` oder `{"element_id": 7, "moderated": null}` (null: wie darüber; `core.comments.moderate`). Ganze Website: `GET`/`PUT /api/v1/x/core.comments/settings` mit `{"moderation": true}` (`core.comments.settings`). Gäste senden `{"body": "…", "name": "…"}`; zu viele werden mit `429` abgelehnt.
+- **Gruppen einer Kategorie** (Teil `core.categories.members`): `GET /api/v1/categories/{id}/groups` (mit Mitgliedern), `POST /api/v1/categories/{id}/groups` mit `{"name": "Redaktion", "description": "…", "scope": "category"|"subtree"|"global"}` (`global` braucht `core.groups.publish`; `409` für einen Namen, den die Kategorie schon hat, `400` für einen Namen mit ` / `), `PUT /api/v1/category-groups/{id}` (dieselben Felder; eine engere Geltung ist `409`, solange Regeln außerhalb die Gruppe nennen), `DELETE /api/v1/category-groups/{id}` (mit den Regeln, die sie nennen), Mitglieder `PUT`/`DELETE /api/v1/category-groups/{id}/members/{user}` (`204`). Gruppen, die Regeln in einer Kategorie neben den Gruppen der Website nennen dürfen: `GET /api/v1/categories/{id}/usable-groups` (*Ansehen*). `GET /api/v1/groups` listet freigegebene Gruppen von Kategorien mit `category_id` und `category` (Titel, nur wenn die aufrufende Person die Kategorie sehen darf); die Routen unter `/api/v1/admin/groups` antworten bei Gruppen von Kategorien mit `409`.
 - **Eigenschaften-Erweiterungen:** `POST /api/v1/x/core.properties/query.csv|query.xlsx` mit einer Abfrage oder dem Body von `/report` (Excel ohne Formeln, streng vertrauliche Zeilen nie); `POST …/trend` mit `{"report": {…}, "key": "status", "weeks": 12}` → `{weeks, series:[{value, values}]}`; gespeicherte Ansichten `GET|POST …/databases/{id}/views`, `DELETE …/views/{id}`; Abos `GET|POST …/subscriptions`, `DELETE …/subscriptions/{id}` (`frequency`: `daily`|`weekly`). Mit `"export_mode": "original"` (Abfrage) bzw. dem Parameter `export_mode` (Bericht, Datenbank) werden Werte mit `=` zu Formeln und CSV-Zellen nicht geschützt. Kategorien: `"watermark": "auto"|"off"|""` und `"downloads": "auto"|"allow"|""` (`""` = wie darüber).
 - **Termine:** `POST /api/v1/x/content.events/calendars/{id}/events {"title", "starts_at", "ends_at", "all_day", "tz": "Europe/Vienna", "rrule": "FREQ=WEEKLY;BYDAY=MO", "registration": true, "capacity": 20, "reminders": [1440]}`; Termine eines Zeitraums mit `GET …/calendars/{id}/events?from=…&to=…` (Serien sind aufgelöst, `occurrences[].date` ist der Schlüssel für Anmeldungen). Anmelden: `POST …/events/{id}/registrations {"occurrence": "2026-11-23"}` (`interested: true` nur für Erinnerungen).
 - **E-Mail-Warteschlange (Admin):** `GET /api/v1/admin/mail` (Status mit Zählern pro Empfänger), `GET /api/v1/admin/mail/outbox?status=failed&q=…`, `GET /api/v1/admin/mail/outbox/{id}` (mit Empfängern und letzter Serverantwort).
@@ -193,6 +200,7 @@ actions:
 |---|---|
 | `PUT` | `/api/v1/me` |
 | `GET` | `/api/v1/me/prefs` |
+| `GET` | `/api/v1/me/quota` |
 | `PUT` | `/api/v1/scheme` |
 | `PUT` | `/api/v1/me/password` |
 | `GET` | `/api/v1/me/api-keys` |
@@ -241,6 +249,7 @@ actions:
 | `DELETE` | `/api/v1/media/{id}/versions` |
 | `POST` | `/api/v1/media/{id}/versions/{v}/restore` |
 | `GET` | `/api/v1/media/{id}/usage` |
+| `GET` | `/api/v1/media/{id}/text` |
 | `GET` | `/api/v1/media/{id}/acl` |
 | `GET` | `/api/v1/media/{id}/view` |
 | `GET` | `/api/v1/media/{id}/download` |
@@ -355,6 +364,13 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `PUT` | `/api/v1/categories/{id}/retention` |
 | `POST` | `/api/v1/categories/{id}/acl/adopt` |
 | `GET` | `/api/v1/categories/{id}/access-requests` |
+| `GET` | `/api/v1/categories/{id}/groups` |
+| `GET` | `/api/v1/categories/{id}/usable-groups` |
+| `POST` | `/api/v1/categories/{id}/groups` |
+| `PUT` | `/api/v1/category-groups/{id}` |
+| `DELETE` | `/api/v1/category-groups/{id}` |
+| `PUT` | `/api/v1/category-groups/{id}/members/{user}` |
+| `DELETE` | `/api/v1/category-groups/{id}/members/{user}` |
 | `POST` | `/api/v1/categories/{id}/archive` |
 | `DELETE` | `/api/v1/acl/{id}` |
 | `GET` | `/api/v1/categories/{id}/history` |
@@ -428,6 +444,11 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/elements/{id}/duplicate` |
 | `GET` | `/api/v1/elements/{id}/revisions` |
 | `GET` | `/api/v1/elements/{id}/revisions/{lang}/{rev}` |
+| `GET` | `/api/v1/elements/{id}/types` |
+| `PUT` | `/api/v1/elements/{id}/type` |
+| `GET` | `/api/v1/elements/{id}/lifecycle` |
+| `PUT` | `/api/v1/elements/{id}/lifecycle` |
+| `DELETE` | `/api/v1/elements/{id}/lifecycle` |
 | `POST` | `/api/v1/elements/{id}/restore` |
 | `POST` | `/api/v1/elements/{id}/view` |
 | `GET` | `/api/v1/elements` |
@@ -465,6 +486,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/me/consent` |
 | `GET` | `/api/v1/admin/consent` |
 | `PUT` | `/api/v1/admin/consent` |
+| `GET` | `/api/v1/admin/consent/purposes` |
 | `GET` | `/api/v1/admin/consents` |
 
 ### Übersetzungen & Sprachen
@@ -496,6 +518,8 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `PUT` | `/api/v1/admin/permissions/authenticated` |
 | `GET` | `/api/v1/admin/settings` |
 | `PUT` | `/api/v1/admin/settings` |
+| `GET` | `/api/v1/admin/settings/export` |
+| `POST` | `/api/v1/admin/settings/import` |
 | `GET` | `/api/v1/admin/retention/preview` |
 | `POST` | `/api/v1/admin/retention/run` |
 | `GET` | `/api/v1/admin/plugins` |
@@ -506,6 +530,34 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `DELETE` | `/api/v1/admin/plugins/{id}` |
 | `POST` | `/api/v1/admin/plugins/build` |
 | `POST` | `/api/v1/admin/plugins/origin` |
+| `GET` | `/api/v1/admin/plugins/sdk` |
+| `POST` | `/api/v1/admin/plugins/sdk/package/inspect` |
+| `GET` | `/api/v1/admin/plugins/sdk/keys` |
+| `GET` | `/api/v1/admin/plugins/sdk/revocations` |
+| `POST` | `/api/v1/admin/plugins/sdk/revocations` |
+| `GET` | `/api/v1/admin/plugins/sdk/packages` |
+| `POST` | `/api/v1/admin/plugins/sdk/packages` |
+| `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/refuse` |
+| `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/install` |
+| `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/disable` |
+| `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/enable` |
+| `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/rollback` |
+| `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/remove` |
+| `GET` | `/api/v1/admin/plugins/sdk/leftovers` |
+| `POST` | `/api/v1/admin/plugins/sdk/{plugin}/data/delete` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/outbox` |
+| `POST` | `/api/v1/admin/plugins/sdk/{id}/outbox/{uid}/retry` |
+| `DELETE` | `/api/v1/admin/plugins/sdk/{id}/outbox/{uid}` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/events` |
+| `POST` | `/api/v1/admin/plugins/sdk/{id}/events/{event}/retry` |
+| `DELETE` | `/api/v1/admin/plugins/sdk/{id}/events/{event}` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/options` |
+| `PUT` | `/api/v1/admin/plugins/sdk/{id}/options` |
+| `GET` | `/api/v1/x/{plugin}/{path...}` |
+| `POST` | `/api/v1/x/{plugin}/{path...}` |
+| `PUT` | `/api/v1/x/{plugin}/{path...}` |
+| `PATCH` | `/api/v1/x/{plugin}/{path...}` |
+| `DELETE` | `/api/v1/x/{plugin}/{path...}` |
 | `GET` | `/api/v1/admin/plugins/sources` |
 | `POST` | `/api/v1/admin/plugins/sources` |
 | `DELETE` | `/api/v1/admin/plugins/sources` |
@@ -529,6 +581,8 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/mail/outbox/{id}` |
 | `POST` | `/api/v1/admin/mail/outbox/{id}/retry` |
 | `DELETE` | `/api/v1/admin/mail/outbox/{id}` |
+| `GET` | `/api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}` |
+| `POST` | `/api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}` |
 | `GET` | `/api/v1/admin/jobs` |
 | `POST` | `/api/v1/admin/jobs/{name}/run` |
 | `GET` | `/api/v1/admin/cache` |
@@ -549,6 +603,27 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/secrets` |
 | `POST` | `/api/v1/admin/secrets/rewrap` |
 | `GET` | `/api/v1/admin/keys` |
+| `GET` | `/api/v1/admin/keys/cbom` |
+| `GET` | `/api/v1/admin/keys/policies` |
+| `PUT` | `/api/v1/admin/keys/policies` |
+| `GET` | `/api/v1/admin/keys/requests` |
+| `POST` | `/api/v1/admin/keys/requests` |
+| `POST` | `/api/v1/admin/keys/requests/{id}/sign` |
+| `POST` | `/api/v1/admin/keys/requests/{id}/votes` |
+| `POST` | `/api/v1/admin/keys/requests/{id}/cancel` |
+| `POST` | `/api/v1/admin/keys/requests/{id}/emergency` |
+| `GET` | `/api/v1/admin/keys/emergency` |
+| `GET` | `/api/v1/admin/keys/backup` |
+| `POST` | `/api/v1/admin/keys/requests/{id}/backup` |
+| `POST` | `/api/v1/admin/keys/backup/test` |
+| `GET` | `/api/v1/admin/keys/trust` |
+| `GET` | `/api/v1/admin/keys/log` |
+| `GET` | `/api/v1/admin/keys/log/verify` |
+| `GET` | `/api/v1/admin/keys/log/anchor` |
+| `PUT` | `/api/v1/admin/keys/log/anchor` |
+| `PUT` | `/api/v1/admin/keys/log/anchor/ots` |
+| `PUT` | `/api/v1/admin/keys/log/anchor/s3` |
+| `POST` | `/api/v1/admin/keys/log/anchor/run` |
 | `PUT` | `/api/v1/admin/limits` |
 | `GET` | `/api/v1/admin/content` |
 | `GET` | `/api/v1/admin/content/{type}` |
@@ -640,6 +715,11 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/x/core.comments/elements/{id}/comments` |
 | `PUT` | `/api/v1/x/core.comments/comments/{id}` |
 | `DELETE` | `/api/v1/x/core.comments/comments/{id}` |
+| `POST` | `/api/v1/x/core.comments/comments/{id}/approve` |
+| `GET` | `/api/v1/x/core.comments/moderation` |
+| `PUT` | `/api/v1/x/core.comments/moderation` |
+| `GET` | `/api/v1/x/core.comments/settings` |
+| `PUT` | `/api/v1/x/core.comments/settings` |
 | `DELETE` | `/api/v1/x/core.favorites/{type}/{id}` |
 | `PUT` | `/api/v1/x/core.favorites/order` |
 | `GET` | `/api/v1/x/core.favorites/` |
@@ -684,6 +764,9 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `PUT` | `/api/v1/x/core.reactions/settings` |
 | `POST` | `/api/v1/x/core.share/check` |
 | `POST` | `/api/v1/x/core.share/share` |
+| `GET` | `/api/v1/x/core.tasks/elements/{id}/tasks` |
+| `POST` | `/api/v1/x/core.tasks/elements/{id}/tasks` |
+| `PUT` | `/api/v1/x/core.tasks/tasks/{id}/status` |
 | `GET` | `/api/v1/x/example.notice/tones` |
 | `GET` | `/api/v1/x/macro.shell/commands` |
 | `POST` | `/api/v1/x/macro.shell/commands` |
@@ -707,6 +790,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/x/signature.smime/certs/{id}` |
 | `PATCH` | `/api/v1/x/signature.smime/certs/{id}` |
 | `DELETE` | `/api/v1/x/signature.smime/certs/{id}` |
+| `POST` | `/api/v1/x/signature.smime/certs/{id}/revocation` |
 | `GET` | `/api/v1/x/signature.smime/me` |
 | `POST` | `/api/v1/x/office.collabora/test` |
 | `POST` | `/api/v1/x/office.m365/test` |
@@ -716,6 +800,21 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/x/search.external/status` |
 | `POST` | `/api/v1/x/search.external/test` |
 | `POST` | `/api/v1/x/search.external/reindex` |
+| `GET` | `/api/v1/x/site.seo/status` |
+| `POST` | `/api/v1/x/site.stats/hit` |
+| `POST` | `/api/v1/x/site.stats/searched` |
+| `GET` | `/api/v1/x/site.stats/summary` |
+| `GET` | `/api/v1/x/site.stats/elements/{id}` |
+| `GET` | `/api/v1/x/site.stats/elements/{id}/readers` |
+| `GET` | `/api/v1/x/site.stats/export` |
+| `PUT` | `/api/v1/x/site.stats/elements/{id}/public` |
+| `GET` | `/api/v1/x/site.seo/elements/{id}/meta` |
+| `GET` | `/api/v1/x/site.seo/categories/{id}/meta` |
+| `PUT` | `/api/v1/x/site.seo/categories/{id}/meta` |
+| `GET` | `/api/v1/x/site.seo/redirects` |
+| `POST` | `/api/v1/x/site.seo/redirects` |
+| `POST` | `/api/v1/x/site.seo/redirects/import` |
+| `DELETE` | `/api/v1/x/site.seo/redirects/{id}` |
 | `GET` | `/api/v1/x/workflow.process/meta` |
 | `GET` | `/api/v1/x/core.waf/status` |
 | `GET` | `/api/v1/x/security.crowdsec/status` |
@@ -724,6 +823,46 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `DELETE` | `/api/v1/x/security.crowdsec/decisions/{id}` |
 | `GET` | `/api/v1/x/security.crowdsec/allowlist` |
 | `PUT` | `/api/v1/x/security.crowdsec/allowlist` |
+| `POST` | `/api/v1/x/chat.nextcloud/webhook` |
+| `GET` | `/api/v1/x/chat.nextcloud/me` |
+| `POST` | `/api/v1/x/chat.nextcloud/me/code` |
+| `PUT` | `/api/v1/x/chat.nextcloud/me` |
+| `DELETE` | `/api/v1/x/chat.nextcloud/me` |
+| `GET` | `/api/v1/x/chat.nextcloud/status` |
+| `POST` | `/api/v1/x/chat.nextcloud/test` |
+| `POST` | `/api/v1/x/chat.teams/messages` |
+| `GET` | `/api/v1/x/chat.teams/me` |
+| `POST` | `/api/v1/x/chat.teams/me/code` |
+| `PUT` | `/api/v1/x/chat.teams/me` |
+| `DELETE` | `/api/v1/x/chat.teams/me` |
+| `GET` | `/api/v1/x/chat.teams/status` |
+| `POST` | `/api/v1/x/chat.teams/test` |
+| `POST` | `/api/v1/x/call.bigbluebutton/calls` |
+| `GET` | `/api/v1/x/call.bigbluebutton/calls` |
+| `GET` | `/api/v1/x/call.bigbluebutton/calls/{id}/join` |
+| `GET` | `/api/v1/x/call.bigbluebutton/status` |
+| `POST` | `/api/v1/x/call.bigbluebutton/test` |
+| `GET` | `/api/v1/x/storage.nextcloud/me` |
+| `POST` | `/api/v1/x/storage.nextcloud/me/connect` |
+| `POST` | `/api/v1/x/storage.nextcloud/me/connect/finish` |
+| `DELETE` | `/api/v1/x/storage.nextcloud/me` |
+| `GET` | `/api/v1/x/storage.nextcloud/files` |
+| `POST` | `/api/v1/x/storage.nextcloud/import` |
+| `POST` | `/api/v1/x/storage.nextcloud/export` |
+| `POST` | `/api/v1/x/storage.nextcloud/test` |
+| `GET` | `/api/v1/x/uni.campusonline/status` |
+| `POST` | `/api/v1/x/uni.campusonline/test` |
+| `GET` | `/api/v1/x/uni.campusonline/elements/{id}/courses` |
+| `GET` | `/api/v1/x/uni.campusonline/elements/{id}/courses/{uid}` |
+| `GET` | `/api/v1/x/storage.m365/me` |
+| `POST` | `/api/v1/x/storage.m365/me/connect` |
+| `GET` | `/api/v1/x/storage.m365/callback` |
+| `DELETE` | `/api/v1/x/storage.m365/me` |
+| `GET` | `/api/v1/x/storage.m365/files` |
+| `POST` | `/api/v1/x/storage.m365/import` |
+| `POST` | `/api/v1/x/storage.m365/export` |
+| `GET` | `/api/v1/x/storage.m365/status` |
+| `POST` | `/api/v1/x/storage.m365/test` |
 | `GET` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `POST` | `/api/v1/x/workflow.process/elements/{id}/instances` |
 | `GET` | `/api/v1/x/workflow.process/instances/{id}` |

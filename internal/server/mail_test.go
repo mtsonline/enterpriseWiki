@@ -323,8 +323,29 @@ func TestMailBounces(t *testing.T) {
 	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM mail_recipients WHERE addr='gone@example.com'`).Scan(&rid); err != nil {
 		t.Fatal(err)
 	}
+	// the envelope sender of that recipient, with the wiki's mark
+	verp := ""
+	for _, f := range froms {
+		if strings.HasPrefix(f, fmt.Sprintf("bounces+m%dr%dt", id, rid)) {
+			verp = f
+		}
+	}
+	if verp == "" {
+		t.Fatalf("no marked VERP address of the recipient: %v", froms)
+	}
+	// a forged bounce: the right numbers, a made-up mark (and one with
+	// only the address) change nothing
+	forged := strings.ReplaceAll(fmt.Sprintf("From: MAILER-DAEMON@example.net\nTo: bounces+m%dr%dt0000000000000000@example.com\nSubject: Undelivered Mail Returned to Sender\n\nsorry\n", id, rid), "\n", "\r\n")
+	for _, b := range mail.ParseBounce([]byte(forged)) {
+		if ok, err := e.app.Mail.ApplyBounce(ctx, b); ok || err != nil {
+			t.Fatalf("a forged bounce matched: %v %v", ok, err)
+		}
+	}
+	if ok, err := e.app.Mail.ApplyBounce(ctx, mail.Bounce{Addr: "gone@example.com", Status: "5.1.1"}); ok || err != nil {
+		t.Fatalf("a bounce with only the address matched: %v %v", ok, err)
+	}
 	dsn := strings.ReplaceAll(fmt.Sprintf(`From: MAILER-DAEMON@example.net
-To: bounces+m%dr%d@example.com
+To: %s
 Subject: Undelivered Mail Returned to Sender
 MIME-Version: 1.0
 Content-Type: multipart/report; report-type=delivery-status; boundary="B"
@@ -346,11 +367,10 @@ Diagnostic-Code: smtp; 550 5.1.1 user unknown
 --B
 Content-Type: text/rfc822-headers
 
-X-Ewiki-Message: %d
 Subject: News
 
 --B--
-`, id, rid, id), "\n", "\r\n")
+`, verp), "\n", "\r\n")
 	delayed := strings.ReplaceAll(`From: MAILER-DAEMON@example.net
 To: bounces@example.com
 Subject: Delayed Mail (still being retried)
@@ -773,4 +793,38 @@ func (f *smtpFake) last(addr string) string {
 		return ""
 	}
 	return ms[len(ms)-1]
+}
+
+// TestMailListUnsubscribe: a message with an unsubscribe address carries
+// List-Unsubscribe and List-Unsubscribe-Post (RFC 8058) and has exactly
+// one recipient; only plain https addresses are taken (no header
+// injection through the address).
+func TestMailListUnsubscribe(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	c := &capture{}
+	e.app.Mail.SetTransport(c)
+	const leave = "https://wiki.example.com/api/v1/mail/unsubscribe/abc"
+	if _, err := e.app.Mail.Enqueue(ctx, e.app.DB, mail.Message{To: []string{"reader@example.com"}, Subject: "News", Text: "x", Unsubscribe: leave}); err != nil {
+		t.Fatal(err)
+	}
+	e.flushMail(t)
+	data := string(c.lastTo(t, "reader@example.com"))
+	if !strings.Contains(data, "List-Unsubscribe: <"+leave+">\r\n") || !strings.Contains(data, "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n") {
+		t.Fatalf("headers missing:\n%s", data)
+	}
+	for name, m := range map[string]mail.Message{
+		"two recipients": {To: []string{"a@example.com", "b@example.com"}, Unsubscribe: leave},
+		"with cc":        {To: []string{"a@example.com"}, Cc: []string{"b@example.com"}, Unsubscribe: leave},
+		"http":           {To: []string{"a@example.com"}, Unsubscribe: "http://wiki.example.com/x"},
+		"mailto":         {To: []string{"a@example.com"}, Unsubscribe: "mailto:x@example.com"},
+		"line break":     {To: []string{"a@example.com"}, Unsubscribe: leave + "\r\nBcc: evil@example.com"},
+		"bracket":        {To: []string{"a@example.com"}, Unsubscribe: leave + ">, <https://evil.example.com"},
+		"user info":      {To: []string{"a@example.com"}, Unsubscribe: "https://u:p@wiki.example.com/x"},
+	} {
+		m.Subject, m.Text = "x", "x"
+		if _, err := e.app.Mail.Enqueue(ctx, e.app.DB, m); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
 }

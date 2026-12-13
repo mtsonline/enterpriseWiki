@@ -141,6 +141,12 @@ func (m groupPeople) Render(ctx context.Context, mc content.MacroContext) (strin
 	if gid == 0 || hs == nil || !((groups == auth.ListAll && users == auth.ListAll) || (own && groups != auth.ListNone && users != auth.ListNone)) {
 		return hidden(mc.Lang, false), nil
 	}
+	// a group of a category: only on a page where it applies
+	if mc.Service != nil {
+		if _, err := mc.Service.SiteGroupsAt(ctx, mc.CategoryID, []int64{gid}); err != nil {
+			return hidden(mc.Lang, false), nil
+		}
+	}
 	layout := mc.Params["layout"]
 	if layout != "list" && layout != "table" {
 		layout = "cards"

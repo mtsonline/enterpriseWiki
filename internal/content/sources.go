@@ -300,6 +300,12 @@ func (s *Service) ResolveSources(ctx context.Context, list []Source) (*SourceSet
 	return set, nil
 }
 
+// ResolveNarrowingAny resolves sources that together narrow a list: an
+// element must match one of them (e.g. one of several types).
+func (s *Service) ResolveNarrowingAny(ctx context.Context, list []Source) (*SourceSet, error) {
+	return s.resolveSet(ctx, list, false)
+}
+
 // ResolveNarrowing resolves one source that only narrows a list
 // (exclusion or requirement).
 func (s *Service) ResolveNarrowing(ctx context.Context, src Source) (*SourceSet, error) {

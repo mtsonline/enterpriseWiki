@@ -152,7 +152,23 @@ export async function placementEditor(level: 'site' | 'type' | 'category' | 'ins
       status.textContent = t(c.input.checked ? 'placement.on_edit_on' : 'placement.on_edit_off', { block: b.label });
       draw(`${key}:onedit`);
     });
-    return c.el;
+    if (fixed) return c.el;
+    // "only while editing": not shown while the page is read
+    const only = checkbox(t('placement.edit_only'), o?.edit_only === true, { help: t('placement.edit_only_help') });
+    only.input.setAttribute('aria-label', `${t('placement.edit_only')}: ${b.label}`);
+    only.input.dataset.key = `${key}:editonly`;
+    only.input.addEventListener('change', () => {
+      takeOver(b.id);
+      const r = own.get(b.id)!.find((x) => x.position === pos);
+      if (r) {
+        const next = { ...(r.options ?? {}) };
+        if (only.input.checked) next.edit_only = true; else delete next.edit_only;
+        r.options = Object.keys(next).length ? next : undefined;
+      }
+      status.textContent = t(only.input.checked ? 'placement.edit_only_on' : 'placement.edit_only_off', { block: b.label });
+      draw(`${key}:editonly`);
+    });
+    return h('div', { class: 'ew-placement-editing' }, c.el, only.el);
   };
   // schematic: the view shown in the content, the device and the position chosen
   // a category: first its start page

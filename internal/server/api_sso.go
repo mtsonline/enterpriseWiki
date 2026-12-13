@@ -17,7 +17,9 @@ func (s *Server) routesSSO() {
 	h.RecordRoute("GET /api/v1/auth/sso/{provider}/start")
 	s.app.Mux.HandleFunc("GET /api/v1/auth/sso/{provider}/start", func(w http.ResponseWriter, r *http.Request) {
 		next := r.URL.Query().Get("next")
-		redirect, res, err := s.app.Auth.SSOStart(r.Context(), r.PathValue("provider"), r, next, s.isTrustedProxy(r), s.clientIP(r), r.UserAgent())
+		browser := auth.NewToken("")
+		s.setSSOCookie(w, browser)
+		redirect, res, err := s.app.Auth.SSOStart(r.Context(), r.PathValue("provider"), r, next, browser, s.isTrustedProxy(r), s.clientIP(r), r.UserAgent())
 		if err != nil {
 			s.ssoError(w, r, err)
 			return
@@ -29,7 +31,12 @@ func (s *Server) routesSSO() {
 		http.Redirect(w, r, redirect, http.StatusFound) // #nosec G710 -- URL of the configured identity provider, not from the request
 	})
 	callback := func(w http.ResponseWriter, r *http.Request) {
-		res, err := s.app.Auth.SSOCallback(r.Context(), r.PathValue("provider"), r, s.isTrustedProxy(r), s.clientIP(r), r.UserAgent())
+		var browser string
+		if c, err := r.Cookie(ssoCookie); err == nil {
+			browser = c.Value
+		}
+		s.clearSSOCookie(w)
+		res, err := s.app.Auth.SSOCallback(r.Context(), r.PathValue("provider"), r, browser, s.isTrustedProxy(r), s.clientIP(r), r.UserAgent())
 		if err != nil {
 			s.auditLogin(r, nil, "sso:"+r.PathValue("provider"), "", err)
 			s.ssoError(w, r, err)
@@ -71,4 +78,28 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, res *auth.SSO
 	s.auditLogin(r, res.Principal, "sso:"+r.PathValue("provider"), "", nil)
 	s.setCookie(w, res.Token, res.ExpiresAt)
 	http.Redirect(w, r, auth.SafeNext(res.Next), http.StatusSeeOther) // #nosec G710 -- SafeNext allows local paths only
+}
+
+// ssoCookie binds a single sign-on to the browser that started it (see
+// auth.SSOStart). The identity provider sends the browser back by a
+// redirect (OIDC) or a form POST from its own site (SAML): with HTTPS the
+// cookie is SameSite=None so that the POST carries it; it holds only a
+// random token, sent only to the sign-on routes. Without HTTPS browsers
+// refuse SameSite=None, so it is Lax there.
+const ssoCookie = "ewiki_sso"
+
+func (s *Server) setSSOCookie(w http.ResponseWriter, token string) {
+	secure := s.app.Config.Get().Server.SecureCookies
+	same := http.SameSiteLaxMode
+	if secure {
+		same = http.SameSiteNoneMode
+	}
+	// #nosec G124 -- HttpOnly, only to /api/v1/auth/sso, 10 minutes; SameSite=None only with Secure (see above)
+	http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: token, Path: "/api/v1/auth/sso", MaxAge: 600, HttpOnly: true, Secure: secure, SameSite: same})
+}
+
+func (s *Server) clearSSOCookie(w http.ResponseWriter) {
+	// #nosec G124 -- deletes the cookie
+	http.SetCookie(w, &http.Cookie{Name: ssoCookie, Value: "", Path: "/api/v1/auth/sso", MaxAge: -1, HttpOnly: true,
+		Secure: s.app.Config.Get().Server.SecureCookies})
 }

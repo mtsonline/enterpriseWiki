@@ -2,7 +2,7 @@
 
 Office-Dateien der Medienbibliothek (Texte, Tabellen, Präsentationen) lassen sich direkt im Browser in einem
 Office-Programm öffnen und bearbeiten. Jedes Programm ist ein eigenes Plugin; die Einstellungen liegen unter
-*Administration → Collabora Online / OnlyOffice / Microsoft 365* (oder in `config.yaml` unter `plugin_settings`).
+*Administration → Collabora Online / OnlyOffice / Microsoft 365* (oder als Festwerte in `config.yaml` unter `plugin_settings`).
 
 | Plugin | Schnittstelle | Schreibgeschützt ohne Download | Wasserzeichen des Betrachters |
 |---|---|---|---|

@@ -10,7 +10,8 @@
 // content, optional virus scanner), a signed token with a minimum age and a
 // hidden field keep bots out, and submissions are limited per address and
 // account. What happens with a submission is done with the rights of the
-// creator of the form, checked again at that moment.
+// person who saved the form's current version (whose rights saving checked
+// for every target), checked again at that moment.
 package content_forms
 
 import (
@@ -134,6 +135,12 @@ func (Type) Prepare(ctx context.Context, _ *content.Service, _ int64, _, _ strin
 	}
 	w.Secret, w.SecretRef = "", ref
 	return json.Marshal(f)
+}
+
+// SameDefinition (content.Definer): the targets run as the person who last
+// changed anything but the introduction.
+func (Type) SameDefinition(a, b json.RawMessage) bool {
+	return content.SameBodyExcept(a, b, "intro")
 }
 
 // SecretRefs implements content.SecretHolder.

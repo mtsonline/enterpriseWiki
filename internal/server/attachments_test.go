@@ -31,7 +31,7 @@ func TestAttachmentsAndCode(t *testing.T) {
 		clients[n] = e.client()
 	}
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": users["rea"], "permissions": 1}, nil, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": users["edi"], "permissions": 1 | 2 | 4}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": users["edi"], "permissions": 1 | 2 | 4, "actions": filing}, nil, 201)
 	for n, c := range clients {
 		c.login(n, "Passw0rd!Passw0rd")
 	}

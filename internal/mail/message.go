@@ -13,10 +13,13 @@ import (
 	"mime"
 	"mime/quotedprintable"
 	"net/mail"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
 )
 
 // Message is an e-mail to send.
@@ -35,11 +38,19 @@ type Message struct {
 	// text/calendar part, so mail clients show it as an invitation
 	// (Outlook: accept/decline, entry in the calendar).
 	Calendar string
+	// Attachments are files sent with the message (see the limits of the
+	// caller: the queue stores them with the message).
+	Attachments []Attachment
 	// Owner gets a report about permanently failed recipients (0 = the
 	// current user of the context, -1 = nobody).
 	Owner    int64
 	NoReport bool
 	Priority int // higher first
+	// Unsubscribe is the https address where the recipient leaves the list
+	// the message belongs to (RFC 2369, one click after RFC 8058): the
+	// message gets List-Unsubscribe and List-Unsubscribe-Post. Only for a
+	// message to exactly one recipient (each has an address of their own).
+	Unsubscribe string
 }
 
 // MaxRecipients limits To + Cc of one message.
@@ -122,6 +133,7 @@ type BuildInput struct {
 	To, Cc                  []string
 	Subject, Text, HTML     string // HTML optional (generated from Text if empty)
 	Calendar                string // optional iCalendar invitation (see Message.Calendar)
+	Attachments             []Attachment
 	Headers                 map[string]string
 	Now                     time.Time
 }
@@ -204,5 +216,75 @@ func buildParts(in BuildInput) (string, []byte) {
 		b.WriteString(enc + "\r\n")
 	}
 	b.WriteString("--" + boundary + "--\r\n")
+	if len(in.Attachments) == 0 {
+		return head, []byte(b.String())
+	}
+	// with attachments: the text and HTML (alternative) first, then each
+	// file, in one multipart/mixed entity (signed as a whole with S/MIME)
+	alt := b.String()
+	mixed := "ewiki-m-" + hex.EncodeToString(rnd)
+	b.Reset()
+	h("Content-Type", `multipart/mixed; boundary="`+mixed+`"`)
+	b.WriteString("\r\n--" + mixed + "\r\n" + alt)
+	for _, a := range in.Attachments {
+		name := attachmentName(a.Name)
+		// only the media type of the caller, no parameters of its own
+		ct, _, err := mime.ParseMediaType(a.ContentType)
+		if err != nil || strings.HasPrefix(ct, "multipart/") || strings.HasPrefix(ct, "message/") {
+			ct = "application/octet-stream"
+		}
+		b.WriteString("--" + mixed + "\r\n")
+		h("Content-Type", mime.FormatMediaType(ct, map[string]string{"name": name}))
+		h("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+		h("Content-Transfer-Encoding", "base64")
+		b.WriteString("\r\n")
+		enc := base64.StdEncoding.EncodeToString(a.Data)
+		for len(enc) > 76 {
+			b.WriteString(enc[:76] + "\r\n")
+			enc = enc[76:]
+		}
+		b.WriteString(enc + "\r\n")
+	}
+	b.WriteString("--" + mixed + "--\r\n")
 	return head, []byte(b.String())
+}
+
+// Attachment is a file sent with a message.
+type Attachment struct {
+	Name        string `json:"name"`
+	ContentType string `json:"content_type"`
+	Data        []byte `json:"data"`
+}
+
+// attachmentName is a file name safe for a header: the last path element,
+// without control characters, at most 200 characters; "attachment" if
+// nothing is left.
+func attachmentName(n string) string {
+	n = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == '/' || r == '\\' {
+			return -1
+		}
+		return r
+	}, n)
+	n = strings.TrimSpace(n)
+	if r := []rune(n); len(r) > 200 {
+		n = string(r[:200])
+	}
+	if n == "" || n == "." || n == ".." {
+		return "attachment"
+	}
+	return n
+}
+
+// checkUnsubscribe accepts only an absolute https address without user
+// information or spaces, short enough for a header line: the address goes
+// into List-Unsubscribe, which mail programs call by themselves.
+func checkUnsubscribe(raw string) error {
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil || len(raw) > 500 || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "",
+		strings.ContainsFunc(raw, func(r rune) bool { return r <= ' ' || r == '<' || r == '>' || r == 127 }):
+		return apperr.BadRequest("the unsubscribe address must be an https address of at most 500 characters")
+	}
+	return nil
 }

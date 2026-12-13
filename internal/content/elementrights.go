@@ -155,8 +155,10 @@ func (s *Service) checkElementGrant(ctx context.Context, e *Element, in *Element
 			in.Permissions, in.Actions = acl.View, perm.Preset(perm.Reader)
 		case perm.Editor:
 			in.Permissions, in.Actions = acl.View|acl.Edit|acl.Delete, perm.Preset(perm.Editor)
+		case perm.Guest:
+			in.Permissions, in.Actions = acl.View, perm.Preset(perm.Guest)
 		default:
-			return apperr.BadRequest("preset must be reader or editor")
+			return apperr.BadRequest("preset must be reader, editor or guest")
 		}
 	}
 	if in.Actions == nil {
@@ -168,7 +170,7 @@ func (s *Service) checkElementGrant(ctx context.Context, e *Element, in *Element
 	if in.Permissions&acl.View == 0 {
 		return apperr.BadRequest("a rule of a page always includes view")
 	}
-	if err := perm.Validate(perm.Category, in.Actions); err != nil {
+	if err := perm.ValidateElement(in.Actions); err != nil {
 		return err
 	}
 	switch in.SubjectType {
@@ -184,8 +186,8 @@ func (s *Service) checkElementGrant(ctx context.Context, e *Element, in *Element
 	default:
 		return apperr.BadRequest("subject_type must be user, group, role, guest or authenticated")
 	}
-	if in.SubjectType == "guest" && (in.Permissions != acl.View || len(in.Actions) > 0) {
-		return apperr.BadRequest("guests can only be granted view permission")
+	if in.SubjectType == "guest" && (in.Permissions != acl.View || !perm.ForGuests(in.Actions)) {
+		return apperr.BadRequest("guests can only be granted view and the permissions marked for guests")
 	}
 	p := identity.From(ctx)
 	if p.Admin() {
@@ -215,11 +217,11 @@ func (s *Service) checkElementGrant(ctx context.Context, e *Element, in *Element
 // newElementSubject checks that a new rule of a page may be for its person,
 // group or role (subjectChoosable); all signed-in people and guests need no
 // check. Changing a rule does not ask it again (the subject stays).
-func (s *Service) newElementSubject(ctx context.Context, in ElementRuleInput) error {
+func (s *Service) newElementSubject(ctx context.Context, cat int64, in ElementRuleInput) error {
 	if in.SubjectID == nil {
 		return nil
 	}
-	return s.subjectChoosable(ctx, in.SubjectType, *in.SubjectID)
+	return s.subjectChoosable(ctx, place{cat: cat}, in.SubjectType, *in.SubjectID)
 }
 
 // keepsGrant reports whether the caller still may give rights on e with the
@@ -232,8 +234,16 @@ func (s *Service) keepsGrant(ctx context.Context, e *Element, rules []acl.Elemen
 	if p.Admin() || (cat&acl.Manage != 0 && s.acl.ManagesByRule(ctx, p, e.CategoryID)) {
 		return true
 	}
+	// a rule the caller gave themselves never carries them (it gives at most
+	// what its grantor has, see acl): only rules of others count
+	restrict := s.acl.CanAction(ctx, p, e.CategoryID, acl.RestrictPages)
 	for _, r := range rules {
-		if r.Permissions&acl.Grant != 0 && acl.MatchesAny([]acl.Subject{{Type: r.SubjectType, ID: r.SubjectID}}, p) {
+		if !acl.MatchesAny([]acl.Subject{{Type: r.SubjectType, ID: r.SubjectID}}, p) || (r.GrantedBy != nil && *r.GrantedBy == p.ID()) {
+			continue
+		}
+		// give rights: by a rule with it, or with core.elements.restrict on
+		// the category by a rule that lets them view the page
+		if r.Permissions&acl.Grant != 0 || (restrict && r.Permissions&acl.View != 0) {
 			return true
 		}
 	}
@@ -249,7 +259,7 @@ func (s *Service) AddElementRule(ctx context.Context, id int64, in ElementRuleIn
 	if err := s.checkElementGrant(ctx, e, &in); err != nil {
 		return nil, err
 	}
-	if err := s.newElementSubject(ctx, in); err != nil {
+	if err := s.newElementSubject(ctx, e.CategoryID, in); err != nil {
 		return nil, err
 	}
 	r := &acl.ElementRule{ElementID: id, SubjectType: in.SubjectType, SubjectID: in.SubjectID, Permissions: in.Permissions, Actions: in.Actions, GrantedBy: grantor(ctx)}
@@ -469,8 +479,13 @@ func (s *Service) AdoptElementRules(ctx context.Context, id int64) (*ElementACL,
 			if bits&acl.View == 0 {
 				continue
 			}
+			// permissions given on categories only stay there
+			acts := slices.DeleteFunc(slices.Clone(r.Actions), func(a string) bool {
+				d, _ := perm.Lookup(a)
+				return d.ManagePart || d.CategoryOnly
+			})
 			if _, err := tx.Exec(ctx, `INSERT INTO element_rules(element_id, subject_type, subject_id, permissions, actions, created_by, grantor_gone)
-				VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, r.SubjectType, r.SubjectID, bits, r.Actions, r.GrantedBy, r.GrantorGone); err != nil {
+				VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, r.SubjectType, r.SubjectID, bits, acts, r.GrantedBy, r.GrantorGone); err != nil {
 				return err
 			}
 		}

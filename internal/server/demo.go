@@ -26,6 +26,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/content"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
@@ -618,7 +619,10 @@ func (s *Server) resetSite(ctx context.Context, confirm, password string) error 
 		return err
 	}
 	firstStart := !shared || others == 0 // the accounts belong to this site alone
-	err := pgx.BeginFunc(ctx, s.app.DB, func(tx pgx.Tx) error {
+	// TRUNCATE locks every table one after the other; a job that writes
+	// meanwhile can lock them the other way round. PostgreSQL then breaks
+	// one side off; if that is the reset, it runs again.
+	err := db.TxRetry(ctx, s.app.DB, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = current_schema()
 			AND tablename NOT IN ('schema_migrations', 'users') ORDER BY tablename`)
 		if err != nil {
@@ -671,6 +675,10 @@ func (s *Server) resetSite(ctx context.Context, confirm, password string) error 
 		d.Mode, d.Database, d.License, d.Sites, d.Server, d.Storage = c.Mode, c.Database, c.License, c.Sites, c.Server, c.Storage
 		d.I18n, d.Mail = c.I18n, c.Mail
 		d.UI.SiteName = c.UI.SiteName
+		// what config.yaml fixes stays as it is
+		if err := s.app.Config.CopyFixed(c, d); err != nil {
+			return err
+		}
 		*c = *d
 		return nil
 	}); err != nil {

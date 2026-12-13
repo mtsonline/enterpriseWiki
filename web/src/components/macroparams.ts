@@ -9,6 +9,7 @@ import { button, errorText, field, select } from './ui';
 import { mediaURL, pickMedium } from './media';
 import { categorySelect, elementSelect } from './pickers';
 import { groupPicker, userPicker } from './subjects';
+import { currentCategory } from './widgets';
 import type { Template } from './publishing';
 
 const num = (v: string): number => (/^[1-9][0-9]{0,17}$/.test(v.trim()) ? Number(v.trim()) : 0);
@@ -60,6 +61,7 @@ export const userControl: MacroParamControl = (value, ctx) => {
 
 /** A group (people blocks): the groups the person may list. */
 export const groupControl: MacroParamControl = (value, ctx) => later(value, ctx.label, async () => {
-  const g = await groupPicker({ label: ctx.label, initial: num(value) ? [num(value)] : [] });
+  // the groups that apply where the page lies
+  const g = await groupPicker({ label: ctx.label, initial: num(value) ? [num(value)] : [], category: currentCategory() });
   return { el: g.el, get: () => (g.value()[0] ? String(g.value()[0]) : '') };
 });

@@ -122,6 +122,9 @@ func (s *Service) SetProfile(ctx context.Context, uid int64, in map[string]strin
 		if err := s.requireShared(ctx); err != nil {
 			return nil, err
 		}
+		if err := s.guardTarget(ctx, s.pool, uid); err != nil {
+			return nil, err
+		}
 	}
 	cur, err := s.Profile(ctx, uid)
 	if err != nil {

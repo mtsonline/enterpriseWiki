@@ -1,0 +1,303 @@
+// SDK plugins of the development mode (plugins.sdk_dev in config.yaml): a
+// panel of the plugin administration for instance administrators. They run
+// as their own process, confined, without a signature check; the panel says
+// so plainly and shows why a plugin does not run.
+import { api, ApiError } from '../core/api';
+import { h } from '../core/dom';
+import { t } from '../core/i18n';
+import { toast } from '../core/announce';
+import { button, checkbox, confirmDialog, errorText, field, select, textArea, textInput } from '../components/ui';
+import { pluginSettingsForm, type SettingField } from '../components/settings';
+
+interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string }
+interface SdkAction { id: string; method: string; path: string; summary?: Record<string, string>; permission?: string; has_body: boolean }
+interface SdkPlugin {
+  id: string;
+  version: string;
+  name?: Record<string, string>;
+  dev: boolean;
+  program: string;
+  net: string[] | null;
+  allow_internal: boolean;
+  error?: string;
+  status?: SdkStatus;
+  actions: SdkAction[];
+  settings_schema?: string;
+  runner: boolean;
+  database: boolean;
+  events: string[] | null;
+  grants: string[] | null;
+}
+
+interface SchemaProp { type?: string; title?: string; description?: string; enum?: string[]; 'x-ewiki-i18n'?: Record<string, { title?: string; description?: string }> }
+
+/** A setting is secret by its name, as everywhere in the wiki. */
+const secretName = (k: string) => /password|secret/i.test(k) || /(_key|_token)$/i.test(k) || k.toLowerCase() === 'token';
+
+/** settingsFields builds the form fields from the plugin's JSON schema. */
+function settingsFields(schema: string, lang: string): SettingField[] {
+  let props: Record<string, SchemaProp> = {};
+  try { props = (JSON.parse(schema) as { properties?: Record<string, SchemaProp> }).properties ?? {}; } catch { return []; }
+  return Object.entries(props).map(([key, p]) => {
+    const tr = p['x-ewiki-i18n']?.[lang];
+    const f: SettingField = { key, label: tr?.title ?? p.title ?? key, help: tr?.description ?? p.description };
+    if (p.enum) { f.type = 'select'; f.options = p.enum.map((v) => ({ value: v, label: v })); }
+    else if (p.type === 'boolean') f.type = 'bool';
+    else if (p.type === 'integer' || p.type === 'number') f.type = 'number';
+    else if (secretName(key)) f.type = 'secret';
+    return f;
+  });
+}
+
+const STATE_BADGE: Record<string, string> = { running: 'ok', starting: 'info', restarting: 'warn', degraded: 'warn', disabled: 'danger', stopped: 'warn' };
+
+function stateCell(p: SdkPlugin): HTMLElement {
+  if (p.error) return h('td', null, h('span', { class: 'ew-badge ew-badge--danger' }, t('plugins.sdk.not_running')), ' ', p.error);
+  const s = p.status;
+  if (!s) return h('td', null, t('plugins.sdk.not_here'));
+  const known = s.state in STATE_BADGE;
+  return h('td', null, h('span', { class: `ew-badge ew-badge--${STATE_BADGE[s.state] ?? 'info'}` }, known ? t(`plugins.sdk.state.${s.state}`) : s.state),
+    s.reason ? ` ${s.reason}` : '', s.message ? ` ${s.message}` : '');
+}
+
+function sandboxCell(p: SdkPlugin): HTMLElement {
+  const s = p.status?.sandbox;
+  // where it runs: in the runner (another Linux user, no network) or in the wiki's process
+  const where = h('div', { class: 'ew-muted' }, t(p.runner ? 'plugins.sdk.in_runner' : 'plugins.sdk.in_wiki'),
+    // its own database schema, reached only through the wiki
+    p.database ? h('div', null, t('plugins.sdk.database')) : null);
+  if (!s) return h('td', null, '–', where);
+  if (s === 'off') return h('td', null, h('span', { class: 'ew-badge ew-badge--warn' }, t('plugins.sdk.sandbox_off')), where);
+  return h('td', null, t('plugins.sdk.sandbox_landlock', { abi: s.replace('landlock-', '') }), where);
+}
+
+/**
+ * console calls the actions of a running plugin, as a developer tries them
+ * out: the host checks the call like any other (permission, schemas).
+ */
+function actionConsole(p: SdkPlugin, lang: string): HTMLElement | null {
+  if (p.status?.state !== 'running' || !p.actions.length) return null;
+  const label = (a: SdkAction) => `${a.method} ${a.path} – ${a.summary?.[lang] ?? a.summary?.en ?? a.id}`;
+  const which = select(p.actions.map((a) => ({ value: a.id, label: label(a) })));
+  const params = h('div');
+  const body = textArea({ rows: 4, value: '{}' });
+  const bodyField = field(t('plugins.sdk.body'), body, { help: t('plugins.sdk.body_help') });
+  const out = h('pre', { class: 'ew-code', tabindex: '0' });
+  const result = h('div', { role: 'status', 'aria-live': 'polite' });
+  const inputs = new Map<string, HTMLInputElement>();
+  const show = () => {
+    const a = p.actions.find((x) => x.id === which.value)!;
+    inputs.clear();
+    params.replaceChildren(...(a.path.match(/\{[a-z][a-z0-9_]*\}/g) ?? []).map((m) => {
+      const name = m.slice(1, -1);
+      const input = textInput({ required: true });
+      inputs.set(name, input);
+      return field(name, input, { required: true });
+    }));
+    bodyField.hidden = !a.has_body;
+  };
+  which.addEventListener('change', show);
+  show();
+  const form = h('form', { class: 'ew-form', novalidate: true },
+    h('h3', null, t('plugins.sdk.try_title', { name: p.id })),
+    field(t('plugins.sdk.action'), which), params, bodyField,
+    h('div', { class: 'ew-form-actions' }, button(t('plugins.sdk.call'), () => undefined, { type: 'submit', variant: 'primary' })),
+    result);
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const a = p.actions.find((x) => x.id === which.value)!;
+    let path = a.path;
+    for (const [name, input] of inputs) {
+      if (!input.value.trim()) { input.focus(); return; }
+      path = path.replace(`{${name}}`, encodeURIComponent(input.value.trim()));
+    }
+    let payload: unknown = {};
+    if (a.has_body) {
+      try { payload = JSON.parse(body.value || '{}'); } catch { result.replaceChildren(h('p', { class: 'ew-form-alert' }, t('plugins.sdk.body_invalid'))); body.focus(); return; }
+    }
+    const url = `x/${encodeURIComponent(p.id)}/${path}`;
+    try {
+      const res = a.method === 'GET' ? await api.get(url) : a.method === 'POST' ? await api.post(url, payload)
+        : a.method === 'PUT' ? await api.put(url, payload) : a.method === 'PATCH' ? await api.patch(url, payload) : await api.del(url);
+      out.textContent = JSON.stringify(res ?? null, null, 2);
+      result.replaceChildren(h('p', null, t('plugins.sdk.answer_ok')), out);
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      out.textContent = e instanceof Error ? e.message : String(e);
+      result.replaceChildren(h('p', { class: 'ew-form-alert' }, t('plugins.sdk.answer_error', { status: String(status) })), out);
+    }
+  });
+  return form;
+}
+
+interface OutboxEntry { uid: string; kind: string; body: unknown; attempts: number; created_at: string; state: string; error?: string }
+interface OutboxView { open: number; failed: number; done: number; entries: OutboxEntry[] }
+
+/**
+ * outboxSection shows the outbox of a plugin with a database: how many
+ * entries wait, and the failed ones, each to try again or to discard
+ * (both in the audit log; discarding keeps the entry's content there).
+ */
+async function outboxSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (!p.database || p.error) return null;
+  const base = `admin/plugins/sdk/${encodeURIComponent(p.id)}/outbox`;
+  const section = h('section', { 'aria-labelledby': `outbox-${p.id}` });
+  const render = async (): Promise<void> => {
+    let v: OutboxView;
+    try { v = await api.get<OutboxView>(`${base}?state=failed`); } catch (e) {
+      // no database yet (the plugin never started): nothing to show
+      if (e instanceof ApiError && e.status === 404) { section.replaceChildren(); return; }
+      section.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e)));
+      return;
+    }
+    const act = async (e: OutboxEntry, discard: boolean): Promise<void> => {
+      if (discard && !(await confirmDialog(t('plugins.sdk.outbox.discard_confirm'), t('plugins.sdk.outbox.discard'), true))) return;
+      try {
+        const id = encodeURIComponent(p.id), uid = encodeURIComponent(e.uid);
+        if (discard) await api.del(`admin/plugins/sdk/${id}/outbox/${uid}`);
+        else await api.post(`admin/plugins/sdk/${id}/outbox/${uid}/retry`, {});
+        toast(t(discard ? 'plugins.sdk.outbox.discarded' : 'plugins.sdk.outbox.retried'));
+        await render();
+      } catch (err) { toast(errorText(err), 'error'); }
+    };
+    const heading = h('h3', { id: `outbox-${p.id}` }, t('plugins.sdk.outbox.title', { name: p.id }));
+    const counts = h('p', null, t('plugins.sdk.outbox.counts', { open: String(v.open), failed: String(v.failed), done: String(v.done) }));
+    if (!v.entries.length) {
+      section.replaceChildren(heading, counts);
+      return;
+    }
+    const headers = [t('plugins.sdk.outbox.created'), t('plugins.sdk.outbox.kind'), t('plugins.sdk.outbox.content'), t('plugins.sdk.outbox.error'), t('common.actions')];
+    section.replaceChildren(heading, counts,
+      h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.sdk.outbox.failed_caption', { name: p.id })),
+        h('thead', null, h('tr', null, ...headers.map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, ...v.entries.map((e) => h('tr', null,
+          h('td', null, new Date(e.created_at).toLocaleString(document.documentElement.lang || undefined)),
+          h('td', null, h('code', null, e.kind)),
+          h('td', null, h('pre', { class: 'ew-code', tabindex: '0' }, JSON.stringify(e.body, null, 2))),
+          h('td', null, e.error ?? '', h('div', { class: 'ew-muted' }, t('plugins.sdk.outbox.attempts', { n: String(e.attempts) }))),
+          h('td', null,
+            button(t('plugins.sdk.outbox.retry'), () => act(e, false), { ariaLabel: t('plugins.sdk.outbox.retry_label', { uid: e.uid }) }), ' ',
+            button(t('plugins.sdk.outbox.discard'), () => act(e, true), { variant: 'danger', ariaLabel: t('plugins.sdk.outbox.discard_label', { uid: e.uid }) })))))),
+      h('p', { class: 'ew-help', hidden: v.failed <= v.entries.length }, t('plugins.sdk.outbox.more', { n: String(v.entries.length) })));
+  };
+  await render();
+  return section;
+}
+
+interface EventEntry { id: number; type: string; site: string; object_kind: string; object_id: number; occurred_at: string; attempts: number; error?: string }
+interface EventsView { open: number; failed: number; oldest?: string; resync: string[]; entries: EventEntry[] }
+
+/**
+ * eventsSection shows the events a plugin subscribed to: how many wait and
+ * since when, a full sync it was asked for, and the failed ones, each to
+ * deliver again or to discard (both in the audit log).
+ */
+async function eventsSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (!p.events?.length || p.error) return null;
+  const id = encodeURIComponent(p.id);
+  const section = h('section', { 'aria-labelledby': `events-${p.id}` });
+  const lang = document.documentElement.lang || undefined;
+  const render = async (): Promise<void> => {
+    let v: EventsView;
+    try { v = await api.get<EventsView>(`admin/plugins/sdk/${id}/events?state=failed`); } catch (e) {
+      section.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e)));
+      return;
+    }
+    const act = async (e: EventEntry, discard: boolean): Promise<void> => {
+      if (discard && !(await confirmDialog(t('plugins.sdk.events.discard_confirm'), t('plugins.sdk.outbox.discard'), true))) return;
+      try {
+        if (discard) await api.del(`admin/plugins/sdk/${id}/events/${e.id}`);
+        else await api.post(`admin/plugins/sdk/${id}/events/${e.id}/retry`, {});
+        toast(t(discard ? 'plugins.sdk.events.discarded' : 'plugins.sdk.events.retried'));
+        await render();
+      } catch (err) { toast(errorText(err), 'error'); }
+    };
+    const heading = h('h3', { id: `events-${p.id}` }, t('plugins.sdk.events.title', { name: p.id }));
+    const counts = h('p', null, t('plugins.sdk.events.counts', { open: String(v.open), failed: String(v.failed) }),
+      v.oldest ? ` ${t('plugins.sdk.events.oldest', { time: new Date(v.oldest).toLocaleString(lang) })}` : '');
+    const resync = v.resync.length ? h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.sdk.events.resync', { types: v.resync.join(', ') })) : null;
+    const top: (Node | null)[] = [heading, counts, resync];
+    if (!v.entries.length) {
+      section.replaceChildren(...top.filter((x): x is Node => x !== null));
+      return;
+    }
+    const headers = [t('plugins.sdk.events.occurred'), t('plugins.sdk.events.type'), t('plugins.sdk.events.object'), t('plugins.sdk.outbox.error'), t('common.actions')];
+    section.replaceChildren(...top.filter((x): x is Node => x !== null),
+      h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.sdk.events.failed_caption', { name: p.id })),
+        h('thead', null, h('tr', null, ...headers.map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, ...v.entries.map((e) => h('tr', null,
+          h('td', null, new Date(e.occurred_at).toLocaleString(lang)),
+          h('td', null, h('code', null, e.type)),
+          h('td', null, `${e.object_kind} ${e.object_id}`, h('div', { class: 'ew-muted' }, e.site)),
+          h('td', null, e.error ?? '', h('div', { class: 'ew-muted' }, t('plugins.sdk.outbox.attempts', { n: String(e.attempts) }))),
+          h('td', null,
+            button(t('plugins.sdk.outbox.retry'), () => act(e, false), { ariaLabel: t('plugins.sdk.events.retry_label', { id: String(e.id) }) }), ' ',
+            button(t('plugins.sdk.outbox.discard'), () => act(e, true), { variant: 'danger', ariaLabel: t('plugins.sdk.events.discard_label', { id: String(e.id) }) })))))),
+      h('p', { class: 'ew-help', hidden: v.failed <= v.entries.length }, t('plugins.sdk.outbox.more', { n: String(v.entries.length) })));
+  };
+  await render();
+  return section;
+}
+
+interface SdkOptions { mail_external: boolean; mail_html: boolean; mail_attachments: boolean; mail_bulk: boolean }
+
+/**
+ * optionsSection holds what an administrator allows a plugin beyond its
+ * grants, for its e-mails (only a plugin with mail.send confirmed): other
+ * addresses, HTML, attachments, list mail to subscribers. All off by default; saving needs a recent
+ * sign-in and goes into the audit log.
+ */
+async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (p.error || !p.grants?.includes('mail.send')) return null;
+  const path = `admin/plugins/sdk/${encodeURIComponent(p.id)}/options`;
+  const cur = await api.get<SdkOptions>(path);
+  const external = checkbox(t('plugins.sdk.options.mail_external'), cur.mail_external, { help: t('plugins.sdk.options.mail_external_help') });
+  const html = checkbox(t('plugins.sdk.options.mail_html'), cur.mail_html, { help: t('plugins.sdk.options.mail_html_help') });
+  const attachments = checkbox(t('plugins.sdk.options.mail_attachments'), cur.mail_attachments, { help: t('plugins.sdk.options.mail_attachments_help') });
+  const bulk = checkbox(t('plugins.sdk.options.mail_bulk'), cur.mail_bulk, { help: t('plugins.sdk.options.mail_bulk_help') });
+  const form = h('form', { class: 'ew-form', novalidate: true },
+    h('fieldset', null, h('legend', null, t('plugins.sdk.options.title', { name: p.id })), external.el, html.el, attachments.el, bulk.el),
+    h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      await api.put(path, { mail_external: external.input.checked, mail_html: html.input.checked, mail_attachments: attachments.input.checked, mail_bulk: bulk.input.checked });
+      toast(t('common.saved'));
+    } catch (e) { toast(errorText(e), 'error'); }
+  });
+  return form;
+}
+
+/** settingsSection is the settings form of a plugin (null: it has none). */
+async function settingsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | null> {
+  if (!p.settings_schema || p.error) return null;
+  const fields = settingsFields(p.settings_schema, lang);
+  if (!fields.length) return null;
+  const form = await pluginSettingsForm(p.id, fields, t('plugins.sdk.settings_title', { name: p.id }));
+  return form.el;
+}
+
+/** sdkPlugins is the panel; null when no SDK plugin is configured. */
+export async function sdkPlugins(): Promise<HTMLElement | null> {
+  const data = await api.get<{ plugins: SdkPlugin[] }>('admin/plugins/sdk');
+  if (!data.plugins.length) return null;
+  const lang = document.documentElement.lang || 'en';
+  const headers = [t('common.name'), t('plugins.sdk.program'), t('plugins.sdk.state_title'), t('plugins.sdk.sandbox'), t('plugins.sdk.net')];
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'sdk-h' },
+    h('h2', { id: 'sdk-h' }, t('plugins.sdk.title')),
+    h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.sdk.dev_notice')),
+    h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.sdk.title')),
+      h('thead', null, h('tr', null, ...headers.map((x) => h('th', { scope: 'col' }, x)))),
+      h('tbody', null, ...data.plugins.map((p) => h('tr', null,
+        h('th', { scope: 'row' }, p.name?.[lang] ?? p.name?.en ?? p.id, p.id ? h('br') : null, p.id ? h('code', null, `${p.id} ${p.version}`) : null),
+        h('td', null, h('code', null, p.program)),
+        stateCell(p),
+        sandboxCell(p),
+        h('td', null, p.net?.length ? h('ul', { class: 'ew-plain-list' }, ...p.net.map((n) => h('li', null, h('code', null, n)))) : t('plugins.sdk.no_net'),
+          p.allow_internal ? h('p', { class: 'ew-help' }, t('plugins.sdk.internal_allowed')) : null))))),
+    ...(await Promise.all(data.plugins.map((p) => settingsSection(p, lang)))),
+    ...(await Promise.all(data.plugins.map((p) => optionsSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
+    ...data.plugins.map((p) => actionConsole(p, lang)));
+}

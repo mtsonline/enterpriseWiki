@@ -3,6 +3,8 @@ package storage
 import (
 	"bytes"
 	"compress/zlib"
+	"context"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -15,7 +17,7 @@ func TestPDFText(t *testing.T) {
 	pdf := []byte("%PDF-1.4\n4 0 obj << /Length 10 /Filter /FlateDecode >> stream\n")
 	pdf = append(pdf, cs.Bytes()...)
 	pdf = append(pdf, []byte("\nendstream endobj\n")...)
-	got := PDFText(pdf)
+	got := PDFText(context.Background(), pdf)
 	if !strings.Contains(got, "Hello (PDF) world") || !strings.Contains(got, "SplitText") {
 		t.Fatalf("%q", got)
 	}
@@ -38,5 +40,46 @@ func TestCleanName(t *testing.T) {
 		if got := CleanName(in); got != want {
 			t.Errorf("%q -> %q", in, got)
 		}
+	}
+}
+
+// TestPDFTextBomb (security review N6): a small PDF whose streams inflate
+// to masses of text is read within the limits – bounded text, bounded
+// memory – and a cancelled request stops it.
+func TestPDFTextBomb(t *testing.T) {
+	var content bytes.Buffer
+	content.WriteString("BT ")
+	for content.Len() < 32<<20 {
+		content.WriteString("(" + strings.Repeat("x", 200) + ") Tj ")
+	}
+	content.WriteString("ET")
+	var cs bytes.Buffer
+	zw, _ := zlib.NewWriterLevel(&cs, zlib.BestCompression)
+	zw.Write(content.Bytes())
+	zw.Close()
+	pdf := []byte("%PDF-1.4\n")
+	for i := 0; i < 30; i++ {
+		pdf = append(pdf, []byte("4 0 obj << /Length 10 /Filter /FlateDecode >> stream\n")...)
+		pdf = append(pdf, cs.Bytes()...)
+		pdf = append(pdf, []byte("\nendstream endobj\n")...)
+	}
+	if len(pdf) > 5<<20 {
+		t.Fatalf("the test PDF is %d bytes", len(pdf))
+	}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	got := PDFText(context.Background(), pdf)
+	runtime.ReadMemStats(&after)
+	if len(got) > pdfMaxCollected+1024 {
+		t.Fatalf("collected %d bytes of text, at most %d", len(got), pdfMaxCollected)
+	}
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 1<<30 {
+		t.Fatalf("allocated %d MB", alloc>>20)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := PDFText(ctx, pdf); got != "" {
+		t.Fatalf("a cancelled request collected %d bytes", len(got))
 	}
 }

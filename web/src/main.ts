@@ -1,6 +1,7 @@
 // Application bootstrap.
 import { dashboardView, registerDashboardTiles } from './views/dashboard';
 import { verifyEmailView } from './views/identity';
+import { unsubscribeView } from './views/unsubscribe';
 import { registerConfirmView, registerView } from './views/register';
 import { resetConfirmView, resetView } from './views/passwordReset';
 import './styles/base.css';
@@ -18,7 +19,8 @@ import { toast } from './core/announce';
 import { h, mount } from './core/dom';
 import { MAIN } from './core/templateSchema';
 import { loadMessages, t } from './core/i18n';
-import { onBeforeRender, onNavigate, rerender, route, setMain, setNotFound, start } from './core/router';
+import { keepTyped, typedIn } from './core/carryover';
+import { onBeforeRender, onBeforeShow, onNavigate, rerender, route, setMain, setNotFound, start } from './core/router';
 import { hasPerm, isAdmin, rememberedLang, state, stored } from './core/state';
 import type { Principal, Site } from './core/types';
 import { categoryTree, ctx, currentSpace, setSpace, editToggle, helpToggle, languageSwitcher, searchBox, userMenu } from './components/widgets';
@@ -32,7 +34,7 @@ import { brandHeader, printBrand } from './components/brand';
 import { ELEMENT_POSITIONS, applyTemplateLook, checkElementParts, hasTemplateSettings, loadTemplateSettings, positionContainer, refreshPositions, setPreviewTemplate, setTemplateSettingsDraft, templateSettingsOf, type TemplateSettingsState, registerPageAction, registerProfileSection, registerSlot, registerTemplate, previewTemplate, resolveTemplate, setPageTemplateSource, setShownTemplate, siteTemplate, triedTemplate } from './coreplugin';
 import { tryBar } from './components/trytemplate';
 import { closedPage, maintenanceBar } from './components/maintenance';
-import { cookieBanner, cookieSettingsBlock, privacyGate } from './components/consent';
+import { cookieBanner, cookieSettingsBlock, privacyGate, purposesSection } from './components/consent';
 import { instanceRightsButton } from './components/instanceRights';
 import { instanceLabelsButton } from './components/instanceLabels';
 import { placementEditor } from './components/placement';
@@ -71,6 +73,7 @@ function registerCore(): void {
   route('/app/login', loginView);
   route('/app/logout', logoutView);
   route('/app/verify-email', verifyEmailView);
+  route('/app/unsubscribe/:plugin/:sub/:mark', unsubscribeView);
   route('/app/register', registerView);
   route('/app/register/confirm', registerConfirmView);
   route('/app/password-reset', resetView);
@@ -102,6 +105,7 @@ function registerCore(): void {
   registerMacroParamControl('image', imageControl);
   registerMacroParamControl('user', userControl);
   registerMacroParamControl('group', groupControl);
+  registerProfileSection({ id: 'core.consents', order: 65, render: purposesSection });
   registerProfileSection({ id: 'core.placement', order: 60, render: async () => (state.site.personal_placement && state.user ? placementEditor('user', String(state.user.id)) : null) });
   // building blocks of the core: default positions; the administration,
   // categories and (if allowed) every person can place them elsewhere
@@ -177,12 +181,14 @@ async function boot(): Promise<void> {
     return;
   }
   // closed for maintenance: only the page that says so (signing in stays possible)
-  if (state.site.maintenance?.mode === 'closed' && !isAdmin() && !location.pathname.startsWith('/app/login')) {
+  // (and leaving list mail, which must always work)
+  const always = location.pathname.startsWith('/app/login') || location.pathname.startsWith('/app/unsubscribe/');
+  if (state.site.maintenance?.mode === 'closed' && !isAdmin() && !always) {
     closedPage(app);
     return;
   }
   // the privacy policy first, where it is asked for (not on the sign-in page)
-  if (!location.pathname.startsWith('/app/login')) await privacyGate();
+  if (!always) await privacyGate();
   document.documentElement.dataset.site = state.site.name;
   // explanations are shown or hidden for the person, on every page
   watchHelp();
@@ -255,6 +261,15 @@ async function boot(): Promise<void> {
     if (focused instanceof HTMLElement && layout.main.contains(focused)) focused.focus({ preventScroll: true });
   };
   onBeforeRender(() => { ctx.template = ''; setSpace(null); });
+  // the settings of the template of the new page arrive before it is shown
+  // (at most a few seconds): otherwise the page would be drawn again when
+  // they come, while somebody may already type ('ewiki:relayout' below)
+  onBeforeShow(async () => {
+    const next = resolveTemplate(previewTemplate() || ctx.template || siteTemplate());
+    if (next && !hasTemplateSettings(next.id)) {
+      await Promise.race([loadTemplateSettings(next.id).catch(() => undefined), new Promise((res) => { setTimeout(res, 4000); })]);
+    }
+  });
   // the page being built asks for the template of its category: its
   // positions and the layout of an element page come from that one, before
   // the frame of it is put around the page (useTemplate)
@@ -282,10 +297,13 @@ async function boot(): Promise<void> {
   start(layout.main);
   void showPopups();
   // Texts of the template itself (skip link, landmarks) follow the language.
+  // What a person has typed already is carried over into the page drawn
+  // anew (core/carryover.ts): nothing typed is lost.
   window.addEventListener('ewiki:relayout', () => {
+    const typed = typedIn(layout.main);
     layout = build();
     setMain(layout.main);
-    void rerender();
+    void rerender().then(() => keepTyped(layout.main, typed));
   });
 }
 

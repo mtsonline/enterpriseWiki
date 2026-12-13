@@ -1,15 +1,23 @@
-// Generic settings form for plugins: values live in config.yaml under
-// plugin_settings.<plugin-id> and are saved through PUT /api/v1/admin/settings.
+// Generic settings form for plugins: values live under
+// plugin_settings.<plugin-id> (stored in the database; config.yaml can fix
+// single values) and are saved through PUT /api/v1/admin/settings.
 import { api, uploadFile } from '../core/api';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
+import { groupPicker } from './subjects';
 import { button, checkbox, errorText, field, select, textArea, textInput } from './ui';
 
 export interface SettingField {
   key: string;
   label: string;
-  type?: 'text' | 'secret' | 'bool' | 'list' | 'map' | 'select' | 'textarea' | 'number' | 'image' | 'color';
+  /** notice: no value, a warning (label) shown while `when` holds;
+   * groups: ids of groups, chosen with the group picker; file: an
+   * uploaded file of any kind, stored as its SHA-256 (accept narrows the
+   * choice in the browser). */
+  type?: 'text' | 'secret' | 'bool' | 'list' | 'map' | 'select' | 'textarea' | 'number' | 'image' | 'color' | 'notice' | 'groups' | 'file';
+  /** file: the kinds of file offered in the browser (e.g. ".mmdb"). */
+  accept?: string;
   /** Default for color fields (string) and bool fields (boolean). */
   default?: string | boolean;
   help?: string;
@@ -58,10 +66,26 @@ function textToMap(s: string): Record<string, string> {
 type Settings = Record<string, unknown>;
 const instancesOf = (s: Settings): Settings[] => (Array.isArray(s.instances) ? s.instances.filter((x): x is Settings => !!x && typeof x === 'object') : []);
 
-/** The stored settings of a plugin (secrets masked). */
-export async function loadPluginSettings(pluginId: string): Promise<{ settings: Settings; path: string }> {
-  const res = await api.get<{ config: { plugin_settings?: Record<string, Settings> }; path: string }>('admin/settings');
-  return { settings: res.config.plugin_settings?.[pluginId] ?? {}, path: res.path };
+/** Whether the setting path is fixed by the file: it is a locked path or
+ * lies inside one (a locked section or list). */
+export function isLocked(locked: readonly string[] | undefined, path: string): boolean {
+  return (locked ?? []).some((p) => p === path || path.startsWith(`${p}.`));
+}
+
+/** A note listing the settings under the prefixes that config.yaml fixes
+ * (nothing when there are none): the server refuses changes to them. */
+export function lockedNote(locked: readonly string[] | undefined, path: string, ...prefixes: string[]): HTMLElement | null {
+  const keys = (locked ?? []).filter((k) => prefixes.length === 0 || prefixes.some((p) => k === p || k.startsWith(`${p}.`)));
+  if (keys.length === 0) return null;
+  return h('div', { class: 'ew-notice', role: 'note' }, h('p', null, t('settings.locked_note', { path })),
+    h('ul', null, ...keys.map((k) => h('li', null, h('code', null, k)))));
+}
+
+/** The stored settings of a plugin (secrets masked) and the settings that
+ * config.yaml fixes. */
+export async function loadPluginSettings(pluginId: string): Promise<{ settings: Settings; path: string; locked: string[] }> {
+  const res = await api.get<{ config: { plugin_settings?: Record<string, Settings> }; path: string; locked?: string[] }>('admin/settings');
+  return { settings: res.config.plugin_settings?.[pluginId] ?? {}, path: res.path, locked: res.locked ?? [] };
 }
 
 /** Saves the complete settings of a plugin. */
@@ -85,6 +109,11 @@ export async function pluginSettingsForm(pluginId: string, fields: SettingField[
     const v = stored[f.key];
     let el: HTMLElement;
     switch (f.type ?? 'text') {
+      case 'notice': {
+        // a warning about the values entered (e.g. passwords without TLS)
+        el = h('p', { class: 'ew-notice ew-notice--warning', role: 'status' }, f.label);
+        break;
+      }
       case 'bool': {
         const cb = checkbox(f.label, v === undefined ? f.default === true || f.key === 'keep_unmapped_groups' : v === true, { help: f.help });
         if (f.disabled && !cb.input.checked) cb.input.disabled = true;
@@ -103,6 +132,30 @@ export async function pluginSettingsForm(pluginId: string, fields: SettingField[
         const inp = textInput({ value: Array.isArray(v) ? v.join(', ') : String(v ?? ''), placeholder: f.placeholder });
         getters[f.key] = () => inp.value.split(',').map((x) => x.trim()).filter(Boolean);
         el = field(f.label, inp, { help: f.help });
+        break;
+      }
+      case 'file': {
+        // an uploaded file, stored as its SHA-256 (the plugin reads it)
+        let hash = typeof v === 'string' ? v : '';
+        const state0 = h('p', { class: 'ew-help', 'aria-live': 'polite' });
+        const draw = () => { state0.textContent = hash ? t('settings.file_set') : t('settings.no_file'); };
+        draw();
+        const file = h('input', { type: 'file', accept: f.accept ?? '', class: 'ew-input' }) as HTMLInputElement;
+        file.addEventListener('change', async () => {
+          const fl = file.files?.[0];
+          if (!fl) return;
+          try { hash = (await uploadFile(fl)).hash; draw(); toast(t('settings.file_uploaded')); } catch (e) { toast(errorText(e), 'error'); }
+        });
+        getters[f.key] = () => hash;
+        el = h('div', null, field(f.label, file, { help: f.help }), state0,
+          button(t('settings.remove_file'), () => { hash = ''; file.value = ''; draw(); }, { variant: 'link', ariaLabel: `${t('settings.remove_file')}: ${f.label}` }));
+        break;
+      }
+      case 'groups': {
+        const picker = await groupPicker({ label: f.label, multiple: true, help: f.help,
+          initial: Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [] });
+        getters[f.key] = () => picker.value();
+        el = picker.el;
         break;
       }
       case 'select': {
@@ -151,6 +204,16 @@ export async function pluginSettingsForm(pluginId: string, fields: SettingField[
         getters[f.key] = () => inp.value.trim();
         el = field(f.label, inp, { help: [f.help, f.type === 'secret' ? t('settings.secret_help') : ''].filter(Boolean).join(' ') });
       }
+    }
+    // a value config.yaml fixes is shown read-only (the server refuses changes)
+    const fixed = isLocked(loaded.locked, `plugin_settings.${pluginId}.${f.key}`) || (!!instance && isLocked(loaded.locked, `plugin_settings.${pluginId}.instances`));
+    if (fixed) {
+      const lid = `locked-${pluginId.replace(/[^a-z0-9]/gi, '-')}-${f.key}`;
+      for (const ctl of el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement>('input, textarea, select, button')) {
+        ctl.disabled = true;
+        ctl.setAttribute('aria-describedby', [ctl.getAttribute('aria-describedby'), lid].filter(Boolean).join(' '));
+      }
+      el = h('div', null, el, h('p', { class: 'ew-help', id: lid }, t('settings.locked_field', { path: res.path })));
     }
     if (f.warning) {
       // a permanent, clearly styled warning, announced with the control

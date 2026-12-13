@@ -590,6 +590,24 @@ func main() {
 				},
 			}
 		}},
+		{key: "drawing", en: "Drawings", de: "Zeichnungen", off: r.drawing == 0, build: func(tr trf) stationText {
+			return stationText{
+				intro: tr("Sketches, boxes, arrows and handwriting are drawn right in the wiki. Readers see a picture with a text for people who cannot see it.",
+					"Skizzen, Kästen, Pfeile und Handschrift zeichnen Sie direkt im Wiki. Lesende sehen ein Bild mit einem Text für Menschen, die es nicht sehen."),
+				how: []string{
+					tr("Switch on <em>Edit</em> and choose the button <em>Drawing</em> in the toolbar.", "Schalten Sie <em>Bearbeiten</em> ein und wählen Sie den Knopf <em>Zeichnung</em> in der Werkzeugleiste."),
+					tr("Choose <em>Draw</em>, draw and describe the drawing in one or two sentences.", "Wählen Sie <em>Zeichnen</em>, zeichnen Sie und beschreiben Sie die Zeichnung in ein oder zwei Sätzen."),
+					tr("Choose <em>Done</em>: the page shows the drawing. <em>Change drawing</em> opens it again.", "Wählen Sie <em>Fertig</em>: Die Seite zeigt die Zeichnung. <em>Zeichnung ändern</em> öffnet sie wieder."),
+				},
+				result: macro("drawing", map[string]string{"id": itoa(r.drawing)}, ""),
+				uses: []string{
+					tr("Explaining a process at a glance.", "Einen Ablauf auf einen Blick erklären."),
+					tr("A quick sketch of a room, a screen or a network.", "Eine schnelle Skizze eines Raums, einer Ansicht oder eines Netzes."),
+				},
+				tip: tr("A drawing is saved in the category of the page, like a picture. Every change is a new version.",
+					"Eine Zeichnung wird wie ein Bild in der Kategorie der Seite gespeichert. Jede Änderung ist eine neue Version."),
+			}
+		}},
 		{key: "rights", en: "Permissions and confidentiality", de: "Rechte und Vertraulichkeit", build: func(tr trf) stationText {
 			return stationText{
 				intro: tr("Permissions are set on categories and inherited downwards. A page can have rights of its own. Classified content is marked on every page and stays out of feeds.",

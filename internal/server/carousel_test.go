@@ -31,7 +31,7 @@ func TestCarousel(t *testing.T) {
 		t.Fatalf("internal feed fetched without allow_private: %d", code)
 	}
 	// both stages: config.yaml and the carousel setting (see TestCarouselPrivateFeedsNeedBothStages)
-	if err := e.app.Config.Update(func(x *config.Config) error { x.Feeds.AllowPrivate = true; return nil }); err != nil {
+	if err := e.app.Config.UpdateTrusted(func(x *config.Config) error { x.Feeds.AllowPrivate = true; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	admin.must("PUT", fmt.Sprintf("/api/v1/x/core.carousel/carousels/%d", c.ID), map[string]any{"name": "Home", "position": "content-top", "feeds": []string{feed.URL + "/rss"}, "enabled": true, "allow_private": true}, nil, 200)

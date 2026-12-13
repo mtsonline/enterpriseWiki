@@ -60,6 +60,10 @@ type Type struct {
 // TypeID implements content.ElementType.
 func (t *Type) TypeID() string { return TypeID }
 
+// ConvertsFrom implements content.Convertible: a block keeps its type
+// (the list of core.html is not inherited).
+func (t *Type) ConvertsFrom() []string { return nil }
+
 // Labels implements content.ElementType.
 func (t *Type) Labels() map[string]string { return map[string]string{"en": "Block", "de": "Baustein"} }
 

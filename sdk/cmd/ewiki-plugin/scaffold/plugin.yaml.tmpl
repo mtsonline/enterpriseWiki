@@ -1,0 +1,29 @@
+# The manifest of {{.ID}}: what the plugin is and what it brings. The wiki
+# reads it before the plugin runs; `ewiki-plugin lint` checks it the same
+# way. Every text in English and German.
+manifest_version: "1"
+id: {{.ID}}
+version: 0.1.0
+name:
+  text: {en: {{.Name}}, de: {{.Name}}}
+description:
+  text:
+    en: A new plugin of Enterprise Wiki.
+    de: Ein neues Plugin für Enterprise Wiki.
+author: {{.Author}}
+license: Apache-2.0
+sdk: ">=1.0"
+permissions:
+  - key: {{.ID}}.use
+    scope: SCOPE_GLOBAL
+    label: {text: {en: Use {{.Name}}, de: {{.Name}} nutzen}}
+actions:
+  - id: {{.ID}}.hello
+    category: CATEGORY_ACTION
+    method: GET
+    path: hello
+    summary: {text: {en: Say hello to the person who asks, de: Die fragende Person grüßen}}
+    signed_in: true
+    response:
+      json: '{"type": "object", "required": ["hello"], "properties": {"hello": {"type": "string"}}}'
+    success_status: 200

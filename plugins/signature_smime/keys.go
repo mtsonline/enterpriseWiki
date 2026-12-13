@@ -19,7 +19,7 @@ import (
 // and evidence), so RSA or ECDSA is yellow; expired or weak is red.
 func (p *Plugin) inventory(ctx context.Context) ([]keys.Item, error) {
 	// acl: administrative inventory (core.keys.view), facts only, no key
-	rows, err := p.host.DB.Query(ctx, `SELECT id, user_id IS NULL, chain, key_id, key_name, created_at, not_after FROM plugin_smime_certs ORDER BY id`)
+	rows, err := p.host.DB.Query(ctx, `SELECT id, user_id IS NULL, chain, key_id, key_name, created_at, not_after, revocation = 'revoked' FROM plugin_smime_certs ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -28,10 +28,11 @@ func (p *Plugin) inventory(ctx context.Context) ([]keys.Item, error) {
 		org               bool
 		chain, keyName    string
 		created, notAfter time.Time
+		revoked           bool
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
-		return x, r.Scan(&x.id, &x.org, &x.chain, &x.keyID, &x.keyName, &x.created, &x.notAfter)
+		return x, r.Scan(&x.id, &x.org, &x.chain, &x.keyID, &x.keyName, &x.created, &x.notAfter, &x.revoked)
 	})
 	if err != nil {
 		return nil, err
@@ -58,6 +59,9 @@ func (p *Plugin) inventory(ctx context.Context) ([]keys.Item, error) {
 				algorithm, l = keys.CertificateFacts(c, false, now)
 			}
 		}
+		if x.revoked {
+			l = keys.Red // taken back by its authority: it signs no more
+		}
 		if !x.org {
 			personal++
 			sealed = sealed && sealedKeys[x.keyID]
@@ -74,6 +78,9 @@ func (p *Plugin) inventory(ctx context.Context) ([]keys.Item, error) {
 			Store: keys.StoreDatabase, Protected: sealedKeys[x.keyID], Created: &created, Expires: &notAfter, Light: l}
 		if keys.Expired(&notAfter, now) {
 			it.Advice = "signature.smime.keys_renew"
+		}
+		if x.revoked {
+			it.Advice = "signature.smime.keys_revoked"
 		}
 		out = append(out, it)
 	}

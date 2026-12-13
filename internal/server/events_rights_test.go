@@ -7,8 +7,9 @@ import (
 )
 
 // TestEventCalendarRights: a calendar has permissions of its own (instance
-// permissions): contribute creates events and changes the own ones, edit
-// changes all, attendees sees the participants, manage changes the calendar
+// permissions): write creates events, edit_own and delete_own change and
+// delete the own ones, edit and delete all of them, attendees sees the
+// participants, manage changes the calendar
 // itself. The permissions to create and edit pages in its category are not
 // enough; rules of the calendar add to named permissions of the category;
 // nothing without seeing the calendar.
@@ -44,14 +45,15 @@ func TestEventCalendarRights(t *testing.T) {
 		}
 		admin.must("POST", acl, map[string]any{"subject_type": "user", "subject_id": users[u], "permissions": perms}, nil, 201)
 	}
-	// con contributes to calendar A only (a rule of the instance), edi edits
+	// con writes and changes or deletes the own events of calendar A only (a
+	// rule of the instance), edi writes, changes and deletes
 	// all events of every calendar in the category (a named permission of
 	// the category), att sees the participants of calendar A
 	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", calA.ID), map[string]any{"rules": []map[string]any{
-		{"subject_type": "user", "subject_id": users["con"], "actions": []string{"content.events.contribute"}},
+		{"subject_type": "user", "subject_id": users["con"], "actions": []string{"content.events.write", "content.events.edit_own", "content.events.delete_own"}},
 		{"subject_type": "user", "subject_id": users["att"], "actions": []string{"content.events.attendees"}},
 	}}, nil, 200)
-	admin.must("POST", acl, map[string]any{"subject_type": "user", "subject_id": users["edi"], "permissions": 1, "actions": []string{"content.events.edit"}}, nil, 201)
+	admin.must("POST", acl, map[string]any{"subject_type": "user", "subject_id": users["edi"], "permissions": 1, "actions": []string{"content.events.write", "content.events.edit", "content.events.delete"}}, nil, 201)
 
 	events := func(id int64) string { return fmt.Sprintf("/api/v1/x/content.events/calendars/%d/events", id) }
 	start := time.Now().Add(72 * time.Hour).Truncate(time.Hour)
@@ -73,7 +75,7 @@ func TestEventCalendarRights(t *testing.T) {
 	}
 	admin.must("POST", events(calA.ID), ev("Theirs"), &theirs, 201)
 	event := func(id int64) string { return fmt.Sprintf("/api/v1/x/content.events/events/%d", id) }
-	// contribute: the own events only
+	// the own events only
 	con.must("PUT", event(mine.ID), ev("Mine, changed"), nil, 200)
 	if code := con.do("PUT", event(theirs.ID), ev("Taken"), nil); code != 403 {
 		t.Fatalf("contributor changed another event: %d", code)
@@ -81,6 +83,18 @@ func TestEventCalendarRights(t *testing.T) {
 	if code := con.do("DELETE", event(theirs.ID), nil, nil); code != 403 {
 		t.Fatalf("contributor deleted another event: %d", code)
 	}
+	// changing the own events does not delete them (a permission of its own)
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", calA.ID), map[string]any{"rules": []map[string]any{
+		{"subject_type": "user", "subject_id": users["con"], "actions": []string{"content.events.write", "content.events.edit_own"}},
+		{"subject_type": "user", "subject_id": users["att"], "actions": []string{"content.events.attendees"}},
+	}}, nil, 200)
+	if code := con.do("DELETE", event(mine.ID), nil, nil); code != 403 {
+		t.Fatalf("deleting the own event without delete_own: %d", code)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", calA.ID), map[string]any{"rules": []map[string]any{
+		{"subject_type": "user", "subject_id": users["con"], "actions": []string{"content.events.write", "content.events.edit_own", "content.events.delete_own"}},
+		{"subject_type": "user", "subject_id": users["att"], "actions": []string{"content.events.attendees"}},
+	}}, nil, 200)
 	// a named permission on the category applies to every calendar there,
 	// also to one with rules of its own (they add to it)
 	edi.must("PUT", event(theirs.ID), ev("Edited"), nil, 200)

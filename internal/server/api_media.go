@@ -10,6 +10,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/feedfetch"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/media"
@@ -203,6 +204,15 @@ func (s *Server) routesMedia() {
 		}
 		return m().Usage(r.Context(), id)
 	})
+	// action: core.media.page_text
+	s.handle("GET /api/v1/media/{id}/text", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		return m().PageText(r.Context(), id, qInt(r, "page"))
+	})
 	// action: core.media.acl
 	s.handle("GET /api/v1/media/{id}/acl", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := pathID(r)
@@ -219,7 +229,8 @@ func (s *Server) routesMedia() {
 				h.WriteError(w, r, err)
 				return
 			}
-			d, err := m().Deliver(r.Context(), id, media.DeliverInput{Download: download, Version: qInt(r, "v"), Width: qInt(r, "w"), Page: qInt(r, "page")})
+			d, err := m().Deliver(r.Context(), id, media.DeliverInput{Download: download, Version: qInt(r, "v"), Width: qInt(r, "w"), Page: qInt(r, "page"),
+				Pages: r.URL.Query().Get("pages") == "1"})
 			if err != nil {
 				h.WriteError(w, r, err)
 				return
@@ -232,6 +243,9 @@ func (s *Server) routesMedia() {
 			// restricted or personalised content is never cached
 			cacheable := !d.ViewOnly && r.URL.Query().Get("v") == ""
 			storage.ServeBytes(w, r, d.Data, d.Mime, d.Name, d.Inline, cacheable)
+			if download {
+				s.app.Downloads.Delivered(r, s.app.Kernel.Enabled, "medium", id)
+			}
 		}
 	}
 	// action: core.media.view
@@ -300,6 +314,11 @@ func (s *Server) fileVisible(r *http.Request, hash string) (bool, int) {
 	if s.app.Media.HashRestricted(ctx, hash) {
 		return false, 0
 	}
+	// images of external feeds, kept by the wiki so that readers' browsers
+	// never ask the feed's server (feedfetch/images.go): public like the feed
+	if feedfetch.IsImage(ctx, s.app.DB, hash) {
+		return true, 0
+	}
 	p := identity.From(ctx)
 	if p != nil && p.UserID > 0 { // own uploads (e.g. the editor preview before saving)
 		var mine bool
@@ -311,8 +330,11 @@ func (s *Server) fileVisible(r *http.Request, hash string) (bool, int) {
 	refs, ok := s.legacy.get(s.app.Site + "|" + hash)
 	if !ok {
 		// acl: checked per element below (CanElement)
-		rows, err := s.app.DB.Query(ctx, `SELECT DISTINCT e.id, e.category_id FROM element_revisions v JOIN elements e ON e.id = v.element_id
-			WHERE e.deleted_at IS NULL AND strpos(v.body::text, $1) > 0 LIMIT 100`, hash)
+		// embedded in an element, or its image for link previews and feeds
+		rows, err := s.app.DB.Query(ctx, `SELECT e.id, e.category_id FROM element_revisions v JOIN elements e ON e.id = v.element_id
+			WHERE e.deleted_at IS NULL AND strpos(v.body::text, $1) > 0
+			UNION SELECT e.id, e.category_id FROM elements e WHERE e.deleted_at IS NULL AND e.preview_image = '/api/v1/files/' || $1
+			LIMIT 100`, hash)
 		if err != nil {
 			return false, 0
 		}

@@ -14,9 +14,10 @@ const accountEvent = (ev?: string) => !!ev && (ev.startsWith('user.') || ev.star
 /** A choice of the groups (by id); a number field when the list cannot be read. */
 function groupPicker(selected: number, onChange: (id: number) => void, opts: { any?: boolean } = {}): HTMLElement {
   const box = h('div');
-  void api.get<{ id: number; name: string }[]>('groups').then((gs) => {
+  // memberships change groups of the site (groups of a category are managed there)
+  void api.get<{ id: number; name: string; category_id?: number }[]>('groups').then((gs) => {
     const s = select([...(opts.any ? [{ value: '0', label: t('workflow.group_any') }] : [{ value: '0', label: t('workflow.group_choose') }]),
-      ...gs.map((g) => ({ value: String(g.id), label: g.name }))], String(selected || 0));
+      ...gs.filter((g) => !g.category_id).map((g) => ({ value: String(g.id), label: g.name }))], String(selected || 0));
     s.addEventListener('change', () => onChange(Number(s.value)));
     box.append(field(t('workflow.group'), s, { required: !opts.any }));
   }).catch(() => {

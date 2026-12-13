@@ -202,8 +202,53 @@ func ResetForTests(ctx context.Context, q Querier) error {
 			return err
 		}
 	}
+	// the databases and roles of SDK plugins belong to the whole server:
+	// dropped with the wiki's record of them, so test runs leave none behind
+	var plugins bool
+	if err := q.QueryRow(ctx, `SELECT to_regclass('public.sdk_plugin_db') IS NOT NULL`).Scan(&plugins); err != nil {
+		return err
+	}
+	if plugins {
+		if err := dropPluginRoles(ctx, q); err != nil {
+			return err
+		}
+	}
 	_, err = q.Exec(ctx, `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`)
 	return err
+}
+
+// dropPluginRoles drops the database and role of every SDK plugin the
+// wiki's database knows (tests only).
+func dropPluginRoles(ctx context.Context, q Querier) error {
+	rows, err := q.Query(ctx, `SELECT role_name FROM public.sdk_plugin_db`)
+	if err != nil {
+		return err
+	}
+	roles, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, r := range roles {
+		id := pgx.Identifier{r}.Sanitize()
+		if _, err := q.Exec(ctx, `DROP DATABASE IF EXISTS `+id+` WITH (FORCE)`); err != nil {
+			return err
+		}
+		var exists bool
+		if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)`, r).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			if _, err := q.Exec(ctx, `DROP OWNED BY `+id+`; DROP ROLE `+id); err != nil {
+				return err
+			}
+		}
+		// the role that owns the plugin's outbox
+		o := "ewo_" + strings.TrimPrefix(r, "ewp_")
+		if _, err := q.Exec(ctx, `DROP ROLE IF EXISTS `+pgx.Identifier{o}.Sanitize()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Querier is implemented by *pgxpool.Pool, *pgx.Conn and pgx.Tx.
@@ -224,6 +269,38 @@ func Tx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// txTries is how often TxRetry runs a transaction PostgreSQL broke off.
+const txTries = 5
+
+// TxRetry is Tx for work that may run into another transaction the other
+// way round (such as a TRUNCATE of many tables while jobs write): when
+// PostgreSQL breaks the transaction off to resolve a deadlock or a
+// serialization conflict, nothing of it was kept and the other side went
+// on, so it runs again, a few times, after short waits. fn must be safe to
+// run again.
+func TxRetry(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
+	wait := 50 * time.Millisecond
+	for try := 1; ; try++ {
+		err := Tx(ctx, pool, fn)
+		if err == nil || !IsConflict(err) || try == txTries {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+		wait *= 2
+	}
+}
+
+// IsConflict reports whether PostgreSQL broke a transaction off because of
+// a deadlock (40P01) or a serialization conflict (40001).
+func IsConflict(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && (pe.Code == "40P01" || pe.Code == "40001")
 }
 
 // IsUniqueViolation reports whether err is a unique constraint violation.

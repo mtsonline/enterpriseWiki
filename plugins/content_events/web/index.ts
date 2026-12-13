@@ -15,7 +15,7 @@ type View = 'month' | 'week' | 'list';
 interface Ev {
   id: number; calendar_id: number; title: string; description: string; description_html: string; location: string; url: string; category: string;
   starts_at: string; ends_at: string; all_day: boolean; tz: string; rrule: string; exdates: string[]; registration: boolean; capacity: number;
-  waitlist: boolean; reg_deadline: number; reminders: number[]; author: string; author_id?: number; can_edit: boolean; can_manage: boolean; external?: boolean; source?: string;
+  waitlist: boolean; reg_deadline: number; reminders: number[]; author: string; author_id?: number; can_edit: boolean; can_delete: boolean; can_manage: boolean; external?: boolean; source?: string;
   page_id?: number; page_title?: string; page_kind?: 'date' | 'task';
   overrides?: Record<string, Override>;
 }
@@ -196,6 +196,9 @@ async function showEvent(series: Ev, o: Occ, cfg: Config, reload: () => Promise<
         await act(() => api.put(`${BASE}/events/${e.id}`, { ...toInput(series), exdates: [...series.exdates, o.date] }), t('content.events.occurrence_cancelled'));
       }, { variant: 'danger' }));
     }
+  }
+  // deleting is a permission of its own (delete, or delete_own for one's own)
+  if (e.can_delete) {
     actions.push(button(t('common.delete'), async () => {
       if (!(await confirmDialog(t(e.rrule ? 'content.events.delete_series_confirm' : 'content.events.delete_confirm', { title: e.title }), t('common.delete'), true))) return;
       await act(() => api.del(`${BASE}/events/${e.id}`), t('content.events.deleted'));

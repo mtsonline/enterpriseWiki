@@ -18,7 +18,7 @@ func TestNotificationsAreNotLost(t *testing.T) {
 	admin.login("admin", adminPW)
 	var c cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Team"}}, &c, 201)
-	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 7}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 7, "actions": commenting}, nil, 201)
 	ids := map[string]int64{}
 	clients := map[string]*client{}
 	for _, name := range []string{"anna", "bert"} {

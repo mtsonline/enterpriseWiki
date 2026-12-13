@@ -258,6 +258,64 @@ func (s *Server) routesElements() {
 		}
 		return s.app.Content.GetRevision(r.Context(), id, r.PathValue("lang"), int(rev))
 	})
+	// action: core.elements.type_choices
+	s.handle("GET /api/v1/elements/{id}/types", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		return s.app.Content.TypeChoices(r.Context(), id)
+	})
+	// action: core.elements.change_type
+	s.handle("PUT /api/v1/elements/{id}/type", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Type string `json:"type"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.Content.ChangeType(r.Context(), id, in.Type)
+	})
+	// action: core.elements.lifecycle.get
+	s.handle("GET /api/v1/elements/{id}/lifecycle", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		l, err := s.app.Content.GetLifecycle(r.Context(), id)
+		if err != nil || l == nil {
+			return map[string]any{"lifecycle": nil}, err
+		}
+		return map[string]any{"lifecycle": l}, nil
+	})
+	// action: core.elements.lifecycle.set
+	s.handle("PUT /api/v1/elements/{id}/lifecycle", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var in content.LifecycleInput
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		l, err := s.app.Content.SetLifecycle(r.Context(), id, in)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"lifecycle": l}, nil
+	})
+	// action: core.elements.lifecycle.delete
+	s.handle("DELETE /api/v1/elements/{id}/lifecycle", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		return h.NoContent{}, s.app.Content.DeleteLifecycle(r.Context(), id)
+	})
 	// action: core.elements.restore
 	s.handle("POST /api/v1/elements/{id}/restore", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")

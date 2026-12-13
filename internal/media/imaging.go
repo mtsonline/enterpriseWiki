@@ -36,7 +36,7 @@ func CheckPixels(b []byte) error { return storage.CheckPixels(b) }
 
 // Decode reads an image after checking its dimensions.
 func Decode(b []byte) (image.Image, string, error) {
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(b))
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(b))
 	if err != nil {
 		return nil, "", err
 	}

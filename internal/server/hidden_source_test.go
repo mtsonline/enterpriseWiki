@@ -32,7 +32,7 @@ func TestHiddenCategoryAsSource(t *testing.T) {
 	page(private.ID, "Secret")
 	var u obj
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "rita", "password": "Passw0rd!Passw0rd"}, &u, 201)
-	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", blog.ID), map[string]any{"rules": []map[string]any{{"subject_type": "user", "subject_id": u.ID, "actions": []string{"content.blog.contribute"}}}}, nil, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", blog.ID), map[string]any{"rules": []map[string]any{{"subject_type": "user", "subject_id": u.ID, "actions": []string{"content.blog.write", "content.blog.edit_own", "content.blog.delete_own"}}}}, nil, 200)
 	rita := e.client()
 	rita.login("rita", "Passw0rd!Passw0rd")
 	var list struct {

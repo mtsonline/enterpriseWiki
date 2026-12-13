@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,6 +20,8 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
+	"github.com/mtsonline/enterprisewiki/internal/secrets"
 )
 
 // Service is the mail service.
@@ -32,6 +35,13 @@ type Service struct {
 	T func(ctx context.Context, lang, key string, params map[string]string) string
 	// Kick asks the worker to send now (set by the application).
 	Kick func()
+	// Trust returns the trust list of the purpose core.mail (nil: the list
+	// is empty, the CA of the settings counts); set by the application.
+	Trust func(ctx context.Context) (*x509.CertPool, error)
+	// Secrets seals the key of the bounce marks (bouncekey.go); set by the
+	// application. Without it messages go out without marks, and bounces
+	// match nothing.
+	Secrets *secrets.Box
 
 	signerMu sync.RWMutex
 	signer   Signer
@@ -59,7 +69,7 @@ func (s *Service) Transport() Transport {
 	switch c.Transport {
 	case "smtp":
 		if c.SMTP.Host != "" {
-			return smtpTransport{c.SMTP}
+			return smtpTransport{c.SMTP, s.Trust}
 		}
 	case "sendmail":
 		return sendmailTransport{sm}
@@ -69,7 +79,7 @@ func (s *Service) Transport() Transport {
 		return nil
 	default: // auto
 		if c.SMTP.Host != "" {
-			return smtpTransport{c.SMTP}
+			return smtpTransport{c.SMTP, s.Trust}
 		}
 		if executable(sm) {
 			return sendmailTransport{sm}
@@ -196,6 +206,14 @@ func (s *Service) prepare(m *Message) error {
 	if len(m.To)+len(m.Cc) > MaxRecipients {
 		return apperr.BadRequest("at most %d recipients per message", MaxRecipients)
 	}
+	if m.Unsubscribe != "" {
+		if len(m.To) != 1 || len(m.Cc) != 0 {
+			return apperr.BadRequest("a message with an unsubscribe address has exactly one recipient")
+		}
+		if err := checkUnsubscribe(m.Unsubscribe); err != nil {
+			return err
+		}
+	}
 	if m.ReplyTo != "" {
 		if m.ReplyTo, err = ParseAddress(m.ReplyTo); err != nil {
 			return apperr.BadRequest("%s", err.Error())
@@ -271,9 +289,13 @@ func (s *Service) Enqueue(ctx context.Context, q db.Querier, m Message) (int64, 
 		ownerID = &owner
 	}
 	var id int64
-	err := q.QueryRow(ctx, `INSERT INTO mail_outbox(status, from_addr, from_name, reply_to, to_addrs, cc_addrs, subject, body_text, body_html, source, ref, owner_id, report, priority, body_calendar)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, status, m.From, m.FromName, m.ReplyTo, m.To, m.Cc, m.Subject, m.Text, m.HTML,
-		m.Source, m.Ref, ownerID, !m.NoReport, m.Priority, m.Calendar).Scan(&id)
+	attachments := m.Attachments
+	if attachments == nil {
+		attachments = []Attachment{}
+	}
+	err := q.QueryRow(ctx, `INSERT INTO mail_outbox(status, from_addr, from_name, reply_to, to_addrs, cc_addrs, subject, body_text, body_html, source, ref, owner_id, report, priority, body_calendar, attachments, list_unsubscribe)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`, status, m.From, m.FromName, m.ReplyTo, m.To, m.Cc, m.Subject, m.Text, m.HTML,
+		m.Source, m.Ref, ownerID, !m.NoReport, m.Priority, m.Calendar, attachments, m.Unsubscribe).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -299,23 +321,24 @@ func (s *Service) SendNow(ctx context.Context, m Message) error {
 	if t == nil {
 		return apperr.BadRequest("no mail server is configured (mail.transport / mail.smtp.host) and no sendmail binary was found")
 	}
-	data, err := s.render(ctx, BuildInput{From: m.From, FromName: m.FromName, ReplyTo: m.ReplyTo, To: m.To, Cc: m.Cc, Subject: m.Subject, Text: m.Text, HTML: m.HTML, Calendar: m.Calendar, Now: time.Now()}, 0)
+	data, err := s.render(ctx, BuildInput{From: m.From, FromName: m.FromName, ReplyTo: m.ReplyTo, To: m.To, Cc: m.Cc, Subject: m.Subject, Text: m.Text, HTML: m.HTML, Calendar: m.Calendar, Attachments: m.Attachments, Now: time.Now()}, 0)
 	if err != nil {
 		return apperr.BadRequest("the message cannot be signed: %s", err.Error())
 	}
-	return t.Send(ctx, Envelope{From: s.envelopeFrom(m.From, 0, 0), Recipients: append(append([]string{}, m.To...), m.Cc...), Data: data})
+	return t.Send(ctx, Envelope{From: s.envelopeFrom(m.From, 0, 0, nil), Recipients: append(append([]string{}, m.To...), m.Cc...), Data: data})
 }
 
 // envelopeFrom is the SMTP envelope sender (Return-Path): the bounce
-// address (with VERP token per recipient) or the From address.
-func (s *Service) envelopeFrom(from string, msgID, rcptID int64) string {
+// address (with a signed VERP token per recipient, when there is a key) or
+// the From address.
+func (s *Service) envelopeFrom(from string, msgID, rcptID int64, key []byte) string {
 	b := s.cfg.Get().Mail.Bounce
 	if b.Address == "" {
 		return from
 	}
-	if b.VERP && rcptID > 0 {
+	if b.VERP && rcptID > 0 && key != nil {
 		if i := strings.LastIndex(b.Address, "@"); i > 0 {
-			return fmt.Sprintf("%s+m%dr%d%s", b.Address[:i], msgID, rcptID, b.Address[i:])
+			return fmt.Sprintf("%s+m%dr%dt%s%s", b.Address[:i], msgID, rcptID, bounceTag(key, msgID, rcptID), b.Address[i:])
 		}
 	}
 	return b.Address
@@ -338,6 +361,8 @@ type claimed struct {
 	to, cc                  []string
 	subject, text, html     string
 	calendar                string
+	attachments             []Attachment
+	unsubscribe             string
 	ownerID                 *int64
 	report                  bool
 }
@@ -410,16 +435,20 @@ func (s *Service) Process(ctx context.Context) (int, error) {
 	var wg sync.WaitGroup
 	for w := 0; w < conc; w++ {
 		wg.Add(1)
-		go func() {
+		safe.Go(s.log, "mail sending", func() {
 			defer wg.Done()
-			n, err := s.work(ctx, t, lim)
+			var n int
+			err := safe.Do(s.log, "mail sending", func() (err error) {
+				n, err = s.work(ctx, t, lim)
+				return err
+			})
 			mu.Lock()
 			total += n
 			if err != nil && firstErr == nil && ctx.Err() == nil {
 				firstErr = err
 			}
 			mu.Unlock()
-		}()
+		})
 	}
 	wg.Wait()
 	return total, firstErr
@@ -475,14 +504,14 @@ func (s *Service) claim(ctx context.Context, n int) ([]claimed, error) {
 	rows, err := s.pool.Query(ctx, `UPDATE mail_outbox o SET lease_until = now() + $2::interval
 		WHERE o.id IN (SELECT id FROM mail_outbox WHERE status='queued' AND next_attempt_at <= now()
 			AND (lease_until IS NULL OR lease_until < now()) ORDER BY priority DESC, id LIMIT $1 FOR UPDATE SKIP LOCKED)
-		RETURNING o.id, o.from_addr, o.from_name, o.reply_to, o.to_addrs, o.cc_addrs, o.subject, o.body_text, o.body_html, o.owner_id, o.report, o.body_calendar`,
+		RETURNING o.id, o.from_addr, o.from_name, o.reply_to, o.to_addrs, o.cc_addrs, o.subject, o.body_text, o.body_html, o.owner_id, o.report, o.body_calendar, o.attachments, o.list_unsubscribe`,
 		n, fmt.Sprintf("%d seconds", int(LeaseTime.Seconds())))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (claimed, error) {
 		var c claimed
-		return c, r.Scan(&c.id, &c.from, &c.fromName, &c.replyTo, &c.to, &c.cc, &c.subject, &c.text, &c.html, &c.ownerID, &c.report, &c.calendar)
+		return c, r.Scan(&c.id, &c.from, &c.fromName, &c.replyTo, &c.to, &c.cc, &c.subject, &c.text, &c.html, &c.ownerID, &c.report, &c.calendar, &c.attachments, &c.unsubscribe)
 	})
 }
 
@@ -518,8 +547,27 @@ func (s *Service) deliver(ctx context.Context, sess Session, m claimed) (sent in
 	if err != nil {
 		return 0, false, err
 	}
-	data, err := s.render(ctx, BuildInput{From: m.from, FromName: m.fromName, ReplyTo: m.replyTo, To: m.to, Cc: m.cc, Subject: m.subject, Text: m.text, HTML: m.html, Calendar: m.calendar,
-		Headers: map[string]string{"X-Ewiki-Message": strconv.FormatInt(m.id, 10)}, Now: time.Now()}, m.id)
+	// the mark of bounces: without a key the message still goes out, its
+	// bounces then match nothing (logged)
+	var headers map[string]string
+	key, kerr := s.bounceKey(ctx)
+	if kerr != nil {
+		s.log.Warn("mail: no key for the bounce marks, bounces of this message cannot be matched", "message", m.id, "err", kerr)
+		key = nil
+	} else {
+		headers = map[string]string{"X-Ewiki-Message": strconv.FormatInt(m.id, 10) + "." + bounceTag(key, m.id, 0)}
+	}
+	if m.unsubscribe != "" {
+		// one click to leave the list (RFC 8058): mail programs offer it
+		// next to the sender and send the POST themselves
+		if headers == nil {
+			headers = map[string]string{}
+		}
+		headers["List-Unsubscribe"] = "<" + m.unsubscribe + ">"
+		headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+	}
+	data, err := s.render(ctx, BuildInput{From: m.from, FromName: m.fromName, ReplyTo: m.replyTo, To: m.to, Cc: m.cc, Subject: m.subject, Text: m.text, HTML: m.html, Calendar: m.calendar, Attachments: m.attachments,
+		Headers: headers, Now: time.Now()}, m.id)
 	if err != nil {
 		// cannot be signed now (e.g. expired certificate with "hold"): stays queued
 		s.holdMessage(context.WithoutCancel(ctx), m.id, "S/MIME: "+err.Error())
@@ -543,7 +591,7 @@ func (s *Service) deliver(ctx context.Context, sess Session, m claimed) (sent in
 		if len(g) == 1 && b.VERP {
 			rid = g[0].id
 		}
-		env := Envelope{From: s.envelopeFrom(m.from, m.id, rid), Data: data}
+		env := Envelope{From: s.envelopeFrom(m.from, m.id, rid, key), Data: data}
 		for _, r := range g {
 			env.Recipients = append(env.Recipients, r.addr)
 		}
@@ -803,13 +851,18 @@ type User struct {
 	Notify map[string]bool `json:"notify"`
 }
 
-// Wants reports whether the user receives notifications of kind (default on).
-func (u User) Wants(kind string) bool {
+// Wants reports whether the user receives notifications of kind by
+// e-mail: the kind is on and the user has an address.
+func (u User) Wants(kind string) bool { return u.Email != "" && u.KindOn(kind) }
+
+// KindOn reports whether the user switched notifications of kind on in the
+// profile (default: as declared with RegisterKind or RegisterKindOff).
+func (u User) KindOn(kind string) bool {
 	v, ok := u.Notify[kind]
 	if !ok {
 		v = DefaultOn(kind)
 	}
-	return u.Email != "" && v
+	return v
 }
 
 // Users loads active users with their address, language and preferences.
@@ -835,8 +888,9 @@ func (s *Service) Users(ctx context.Context, q db.Querier, ids []int64) ([]User,
 var (
 	kindsMu sync.RWMutex
 	kinds   = []string{"tasks", "cases", "comments", "watches"}
-	labels  = map[string]string{} // kinds of plugins -> UI label key (core: notify.kind.<kind>)
-	offs    = map[string]bool{}   // e-mails off until a user switches them on (e.g. reactions)
+	labels  = map[string]string{}            // kinds of plugins -> UI label key (core: notify.kind.<kind>)
+	texts   = map[string]map[string]string{} // kinds of SDK plugins -> label per language (from the manifest)
+	offs    = map[string]bool{}              // e-mails off until a user switches them on (e.g. reactions)
 )
 
 // RegisterKind declares a kind of notification with its label key; on
@@ -849,6 +903,37 @@ func RegisterKind(kind, labelKey string, on bool) {
 		kinds = append(kinds, kind)
 	}
 	labels[kind] = labelKey
+}
+
+// RegisterKindText declares a kind of notification of an SDK plugin,
+// whose label comes per language from its manifest (no UI key).
+func RegisterKindText(kind string, label map[string]string, on bool) {
+	kindsMu.Lock()
+	defer kindsMu.Unlock()
+	offs[kind] = !on
+	if !slices.Contains(kinds, kind) {
+		kinds = append(kinds, kind)
+	}
+	delete(labels, kind)
+	texts[kind] = maps.Clone(label)
+}
+
+// KindTexts returns the labels per language of the kinds of SDK plugins.
+func KindTexts() map[string]map[string]string {
+	kindsMu.RLock()
+	defer kindsMu.RUnlock()
+	out := make(map[string]map[string]string, len(texts))
+	for k, v := range texts {
+		out[k] = maps.Clone(v)
+	}
+	return out
+}
+
+// KnownKind reports whether kind is registered.
+func KnownKind(kind string) bool {
+	kindsMu.RLock()
+	defer kindsMu.RUnlock()
+	return slices.Contains(kinds, kind)
 }
 
 // NotificationKinds returns the kinds users can switch on and off.

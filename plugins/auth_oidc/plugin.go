@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -60,8 +61,13 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 // "oidc-<id>") and an admin check endpoint (?instance=<provider id>).
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	replay := host.Auth.ReplayCache("oidc")
+	// the identity providers are checked against the system certificates
+	// plus the trust list "OpenID Connect" (key management, changed only
+	// through approved requests)
+	host.RegisterTrustPurpose("keys.trust.auth.oidc", nil)
+	client := &http.Client{Transport: host.TrustTransport(), Timeout: 20 * time.Second}
 	set := auth.NewInstanceSet("oidc", host.Settings, func(id string, s func() map[string]any) *Provider {
-		return &Provider{id: id, settings: s, replay: replay}
+		return &Provider{id: id, settings: s, replay: replay, client: client}
 	})
 	coreplugin.RegisterRedirectInstances(host, set)
 	// action: auth.oidc.check
@@ -89,6 +95,7 @@ type Provider struct {
 	id       string // "oidc" or "oidc-<instance>"
 	settings func() map[string]any
 	replay   *auth.ReplayCache
+	client   *http.Client // for every call to the provider (trust list)
 	mu       sync.Mutex
 	cached   *oidc.Provider
 	issuer   string
@@ -110,6 +117,15 @@ func (p *Provider) Settings() map[string]any { return p.settings() }
 // Name implements auth.RedirectProvider.
 func (p *Provider) Name() string { return auth.Setting(p.settings(), "name", "Single sign-on") }
 
+// with makes every call of the OpenID and OAuth libraries under ctx use
+// the client of the provider (checked against the trust list).
+func (p *Provider) with(ctx context.Context) context.Context {
+	if p.client == nil {
+		return ctx
+	}
+	return oidc.ClientContext(ctx, p.client)
+}
+
 // provider returns the (cached, 1h) discovery document and the OAuth2 config.
 func (p *Provider) provider(ctx context.Context, s map[string]any) (*oidc.Provider, *oauth2.Config, error) {
 	issuer := auth.Setting(s, "issuer", "")
@@ -121,7 +137,7 @@ func (p *Provider) provider(ctx context.Context, s map[string]any) (*oidc.Provid
 	if p.cached == nil || p.issuer != issuer || time.Since(p.at) > time.Hour {
 		dctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		prov, err := oidc.NewProvider(dctx, issuer)
+		prov, err := oidc.NewProvider(p.with(dctx), issuer)
 		if err != nil {
 			return nil, nil, fmt.Errorf("discovery %s: %w", issuer, err)
 		}
@@ -150,7 +166,18 @@ func (p *Provider) Start(ctx context.Context, r *http.Request, req *auth.SSORequ
 // ID token (signature, issuer, audience, expiry, nonce) and map the claims.
 func (p *Provider) Callback(ctx context.Context, r *http.Request, req *auth.SSORequest) (*auth.ExternalIdentity, error) {
 	if e := r.FormValue("error"); e != "" {
-		return nil, apperr.BadRequest("the identity provider reported: %s %s", e, r.FormValue("error_description"))
+		// only a known error code reaches the login page; the provider's
+		// free text (error_description) is in the request anybody can
+		// craft, so it goes to the log only (security review N9)
+		desc := r.FormValue("error_description")
+		if len(desc) > 300 {
+			desc = desc[:300]
+		}
+		slog.Warn("OIDC sign-in refused by the identity provider", "error", clipCode(e), "description", desc)
+		if !oauthErrors[e] {
+			e = "unknown"
+		}
+		return nil, apperr.BadRequest("the identity provider refused the sign-in (%s)", e)
 	}
 	s := p.settings()
 	prov, cfg, err := p.provider(ctx, s)
@@ -158,7 +185,7 @@ func (p *Provider) Callback(ctx context.Context, r *http.Request, req *auth.SSOR
 		return nil, err
 	}
 	cfg.RedirectURL = req.CallbackURL
-	tctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	tctx, cancel := context.WithTimeout(p.with(ctx), 20*time.Second)
 	defer cancel()
 	tok, err := cfg.Exchange(tctx, r.FormValue("code"), oauth2.VerifierOption(req.Verifier))
 	if err != nil {
@@ -262,7 +289,7 @@ func (p *Provider) HandleLogout(ctx context.Context, r *http.Request, _ string) 
 	if err != nil {
 		return nil, nil, err
 	}
-	tctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	tctx, cancel := context.WithTimeout(p.with(ctx), 20*time.Second)
 	defer cancel()
 	tok, err := prov.Verifier(&oidc.Config{ClientID: cfg.ClientID}).Verify(tctx, raw)
 	if err != nil {
@@ -355,4 +382,21 @@ func sanitize(u string) string {
 		u = strings.ToValidUTF8(u[:128], "")
 	}
 	return u
+}
+
+// oauthErrors are the error codes of OAuth 2.0 (RFC 6749, 4.1.2.1) and
+// OpenID Connect (Core 1.0, 3.1.2.6) an authorization response may carry.
+var oauthErrors = map[string]bool{
+	"invalid_request": true, "unauthorized_client": true, "access_denied": true, "unsupported_response_type": true,
+	"invalid_scope": true, "server_error": true, "temporarily_unavailable": true, "interaction_required": true,
+	"login_required": true, "account_selection_required": true, "consent_required": true, "invalid_request_uri": true,
+	"invalid_request_object": true, "request_not_supported": true, "request_uri_not_supported": true, "registration_not_supported": true,
+}
+
+// clipCode keeps an error code readable in the log.
+func clipCode(s string) string {
+	if len(s) > 64 {
+		return s[:64]
+	}
+	return s
 }

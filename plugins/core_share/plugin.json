@@ -4,12 +4,47 @@
   "version": "1.0.0",
   "description": "Share pages and categories with users, groups and roles: they get a notification in the wiki and an e-mail. Sharing does not change permissions – people who may not see the page are not notified.",
   "author": "Enterprise Wiki",
-  "kinds": ["general"],
+  "kinds": [
+    "general"
+  ],
   "frontend": true,
   "permissions": [
-    {"key": "core.share.use", "scope": "global", "label": "Share pages", "description": "Notify users, groups and roles about a page or category they may see.", "presets": ["authenticated"]}
+    {
+      "key": "core.share.use",
+      "scope": "global",
+      "label": "Share pages",
+      "description": "Notify users, groups and roles about a page or category they may see.",
+      "presets": [
+        "authenticated"
+      ]
+    }
   ],
   "element_parts": [
-    {"id": "core.share", "position": "element-toolbar"}
+    {
+      "id": "core.share",
+      "position": "element-toolbar"
+    }
+  ],
+  "limits": [
+    {
+      "key": "core.share.max_recipients",
+      "group": "requests",
+      "unit": "count",
+      "default": 2000,
+      "min": 1,
+      "max": 100000,
+      "label": "People of one share",
+      "help": "With how many people one share may go out at most."
+    },
+    {
+      "key": "core.share.recipients_per_hour",
+      "group": "requests",
+      "unit": "count",
+      "default": 2000,
+      "min": 1,
+      "max": 1000000,
+      "label": "Shares per person and hour",
+      "help": "With how many people in all one person may share within an hour. This stops mass mail through sharing."
+    }
   ]
 }

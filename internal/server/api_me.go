@@ -51,6 +51,14 @@ func (s *Server) routesMe() {
 		return map[string]any{"prefs": cur, "options": auth.PrefOptions(),
 			"readability": map[string]any{"site": mode, "active": readability.Active(mode, cur["readability"])}}, nil
 	})
+	// action: core.me.quota
+	s.handle("GET /api/v1/me/quota", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		p := identity.From(r.Context())
+		if p == nil || p.UserID == 0 {
+			return nil, apperr.ErrUnauthorized
+		}
+		return s.app.Files.QuotaOf(r.Context(), s.app.DB, p.UserID)
+	})
 	// action: core.me.password
 	s.handle("PUT /api/v1/me/password", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in struct {

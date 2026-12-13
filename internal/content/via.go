@@ -32,7 +32,10 @@ type InstanceScoper interface {
 }
 
 // instanceKey returns the instance permission of typ whose key ends in
-// "."+name (manage, edit, contribute); "" if the type has none.
+// "."+name; "" if the type has none. The single permissions of an instance
+// with content (decision of the project owner, 04.12.2026): write (new
+// content), edit_own and delete_own (one's own), edit and delete (all),
+// manage (settings, sections, permissions) and admin.
 func instanceKey(typ, name string) string {
 	for _, k := range perm.InstanceKeys(typ) {
 		if strings.HasSuffix(k, "."+name) {
@@ -87,17 +90,17 @@ func (s *Service) requireVia(ctx context.Context, via, categoryID int64, typ str
 	if s.acl.Archived(ctx, categoryID) {
 		return acl.Instance{}, apperr.BadRequest("the category is archived (read-only)")
 	}
-	if key := instanceKey(inst.Type, "contribute"); key == "" || !s.acl.CanInstance(ctx, p, inst, key) {
-		return acl.Instance{}, apperr.Forbidden("writing here needs the permission %q of this %s", instanceKey(inst.Type, "contribute"), inst.Type)
+	if key := instanceKey(inst.Type, "write"); key == "" || !s.acl.CanInstance(ctx, p, inst, key) {
+		return acl.Instance{}, apperr.Forbidden("writing here needs the permission %q of this %s", instanceKey(inst.Type, "write"), inst.Type)
 	}
 	return inst, nil
 }
 
 // instancePerms adds what instance permissions allow on element e that was
-// created through an instance: with "edit" changing and deleting it, with
-// "contribute" only for the own elements. Only while the element is still
-// in the scope of the instance, never in archived categories and never
-// without seeing it.
+// created through an instance: changing it with "edit" (or "edit_own" for
+// one's own), deleting it with "delete" (or "delete_own" for one's own).
+// Only while the element is still in the scope of the instance, never in
+// archived categories and never without seeing it.
 func (s *Service) instancePerms(ctx context.Context, e *Element, cat acl.Perm) acl.Perm {
 	// rules of the element replace those of the category: the instance's
 	// permissions do not apply either
@@ -108,23 +111,113 @@ func (s *Service) instancePerms(ctx context.Context, e *Element, cat acl.Perm) a
 	if p == nil || p.UserID <= 0 || s.acl.Archived(ctx, e.CategoryID) {
 		return acl.None
 	}
-	inst, err := s.Instance(ctx, *e.OwnerInstance)
-	if err != nil {
+	g := s.grantOf(ctx, *e.OwnerInstance)
+	if g == nil {
 		return acl.None
+	}
+	return g.perms(e, p.UserID)
+}
+
+// instanceGrant is what the caller may do through an instance: its scope
+// and the caller's instance permissions (loaded once, used for many
+// elements of the instance).
+type instanceGrant struct {
+	inst  acl.Instance
+	scope *InstanceScope
+	acts  []string
+}
+
+// grantOf loads the grant of instance id for the caller (nil: none, also
+// when the caller may not see the instance).
+func (s *Service) grantOf(ctx context.Context, id int64) *instanceGrant {
+	inst, err := s.Instance(ctx, id)
+	if err != nil {
+		return nil
 	}
 	scope, err := s.scopeOf(ctx, inst)
-	if err != nil || scope == nil || !slices.Contains(scope.Categories, e.CategoryID) || !slices.Contains(scope.Types, e.Type) {
-		return acl.None
+	if err != nil || scope == nil {
+		return nil
 	}
-	acts, err := s.acl.InstanceActions(ctx, p, inst)
+	acts, err := s.acl.InstanceActions(ctx, identity.From(ctx), inst)
 	if err != nil {
+		return nil
+	}
+	return &instanceGrant{inst: inst, scope: scope, acts: acts}
+}
+
+// perms are the permissions the grant gives user uid on element e (which
+// must belong to the instance): only inside its scope and for its types.
+func (g *instanceGrant) perms(e *Element, uid int64) acl.Perm {
+	if !slices.Contains(g.scope.Categories, e.CategoryID) || !slices.Contains(g.scope.Types, e.Type) {
 		return acl.None
 	}
-	if slices.Contains(acts, instanceKey(inst.Type, "edit")) ||
-		(slices.Contains(acts, instanceKey(inst.Type, "contribute")) && e.CreatedByID != nil && *e.CreatedByID == p.UserID) {
-		return acl.Edit | acl.Delete
+	own := e.CreatedByID != nil && *e.CreatedByID == uid
+	has := func(name string) bool {
+		k := instanceKey(g.inst.Type, name)
+		return k != "" && slices.Contains(g.acts, k)
 	}
-	return acl.None
+	var out acl.Perm
+	if has("edit") || (own && has("edit_own")) {
+		out |= acl.Edit
+	}
+	if has("delete") || (own && has("delete_own")) {
+		out |= acl.Delete
+	}
+	return out
+}
+
+// ElementAccess checks want on element id like ElementCategory, but counts
+// the permissions of the instance the element was created through (a blog
+// post, a task: see elementPerms), and returns its category. For plugins
+// that change parts of an element (e.g. its properties): the same rights
+// as saving it in the editor.
+func (s *Service) ElementAccess(ctx context.Context, id int64, want acl.Perm) (int64, error) {
+	e, err := s.loadElement(ctx, s.pool, id, false)
+	if err != nil {
+		if identity.From(ctx) == nil {
+			return 0, apperr.ErrUnauthorized
+		}
+		return 0, err
+	}
+	if err := s.requireElement(ctx, e, want); err != nil {
+		return 0, err
+	}
+	return e.CategoryID, nil
+}
+
+// InstanceEditable returns which of the elements ids the caller may change
+// through the instance they were created through (on top of the rights of
+// their categories, which the caller checks itself). Each instance is
+// loaded once, so a long list costs a few queries only.
+func (s *Service) InstanceEditable(ctx context.Context, ids []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	p := identity.From(ctx)
+	if p == nil || p.UserID <= 0 || len(ids) == 0 {
+		return out, nil
+	}
+	els, err := s.loadElements(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	view, err := s.acl.ElementFilter(ctx, p, acl.View)
+	if err != nil {
+		return nil, err
+	}
+	grants := map[int64]*instanceGrant{}
+	for id, e := range els {
+		if e.OwnerInstance == nil || e.OwnRules || !view.Allows(e.ID, e.CategoryID) || s.acl.Archived(ctx, e.CategoryID) {
+			continue
+		}
+		g, ok := grants[*e.OwnerInstance]
+		if !ok {
+			g = s.grantOf(ctx, *e.OwnerInstance)
+			grants[*e.OwnerInstance] = g
+		}
+		if g != nil && g.perms(e, p.UserID)&acl.Edit != 0 {
+			out[id] = true
+		}
+	}
+	return out, nil
 }
 
 // elementPerms are the caller's permissions on element e: those of its
@@ -169,11 +262,11 @@ func (s *Service) requireElement(ctx context.Context, e *Element, want acl.Perm)
 
 // requireMove checks moving element e to categoryID: Delete on the source
 // and Create on the target, or – for an element created through an
-// instance – its instance permissions, as long as both categories belong
-// to the instance.
+// instance – changing it there (edit, or edit_own for one's own), as long
+// as both categories belong to the instance.
 func (s *Service) requireMove(ctx context.Context, e *Element, categoryID int64) error {
 	if e.OwnerInstance != nil {
-		if s.elementPerms(ctx, e)&acl.Delete != 0 {
+		if s.instancePerms(ctx, e, s.elementPerms(ctx, e))&acl.Edit != 0 {
 			if inst, err := s.Instance(ctx, *e.OwnerInstance); err == nil {
 				if scope, err := s.scopeOf(ctx, inst); err == nil && scope != nil && slices.Contains(scope.Categories, categoryID) {
 					if err := s.require(ctx, categoryID, acl.View); err != nil {
@@ -236,4 +329,20 @@ func (s *Service) requireViaCategory(ctx context.Context, via, parentID int64) (
 		return acl.Instance{}, apperr.Forbidden("adding sections needs the permission %q of this %s", instanceKey(inst.Type, "manage"), inst.Type)
 	}
 	return inst, nil
+}
+
+type viaKey struct{}
+
+// withVia records the checked instance a new element is created on behalf
+// of, for the checks of its fields (see ViaFrom).
+func withVia(ctx context.Context, instanceID int64) context.Context {
+	return context.WithValue(ctx, viaKey{}, instanceID)
+}
+
+// ViaFrom returns the instance a new element is being created on behalf
+// of (0: none). It is set only after requireVia accepted the instance, so
+// field checks (e.g. who may assign tasks) can rely on it.
+func ViaFrom(ctx context.Context) int64 {
+	id, _ := ctx.Value(viaKey{}).(int64)
+	return id
 }

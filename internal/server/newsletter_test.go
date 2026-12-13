@@ -21,7 +21,7 @@ func TestNewsletterFlow(t *testing.T) {
 		admin.must("POST", "/api/v1/elements/preview", map[string]any{"type": "core.html", "lang": "de", "body": map[string]any{"format": format, "source": src}}, &res, 200)
 		return res.HTML
 	}
-	block := `::newsletter{address="https://news.example.com/subscribe" hidden="list=7"}`
+	block := `::newsletter-signup-external{address="https://news.example.com/subscribe" hidden="list=7"}`
 	formAction := func() string {
 		resp, _ := admin.raw("/api/v1/auth/me", nil)
 		c := resp.Header.Get("Content-Security-Policy")
@@ -60,7 +60,7 @@ func TestNewsletterFlow(t *testing.T) {
 		t.Errorf("form-action: %q", fa)
 	}
 	// another provider stays refused
-	if h := preview("markdown", `::newsletter{address="https://other.example.com/s"}`); !strings.Contains(h, "ew-macro-error") || strings.Contains(h, "<form") {
+	if h := preview("markdown", `::newsletter-signup-external{address="https://other.example.com/s"}`); !strings.Contains(h, "ew-macro-error") || strings.Contains(h, "<form") {
 		t.Errorf("other provider: %s", h)
 	}
 	// own HTML cannot build a form to it (forms and their fields are removed)

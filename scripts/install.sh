@@ -3,7 +3,7 @@
 #
 #   sudo ./scripts/install.sh [INSTALL_DIR]        (default /opt/enterprisewiki)
 #
-# Requirements: git, Go >= 1.24, Node.js >= 20 (with npm), PostgreSQL >= 14
+# Requirements: git, Go >= 1.27, Node.js >= 22 (with npm), PostgreSQL >= 16
 # (reachable; the database must exist). The source tree stays in INSTALL_DIR so
 # plugins can be installed and the binary rebuilt from the admin UI.
 set -euo pipefail

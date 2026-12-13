@@ -2,7 +2,7 @@ package server
 
 // The ways into the demo: the start page of the site for visitors (what
 // the wiki is good for, in words, no technical details), the first page of
-// the demo area (the two areas) and the parts outside the pages (menu,
+// the demo area (the three areas) and the parts outside the pages (menu,
 // contact block, carousel).
 
 import (
@@ -66,7 +66,7 @@ var landingHighlights = []struct{ icon, en, enText, de, deText string }{
 // the demo deletes the page and gives the category Website its look and
 // arrangement back (directly, like the removal: no trace in the log).
 func landingPage(d *demoRun, r *demoRefs) {
-	links := []string{cURL(r.company), cURL(r.handbook), cURL(r.faq), cURL(r.forms), stationOr(r, "events", cURL(r.tour)), stationOr(r, "website", cURL(r.tour))}
+	links := []string{cURL(r.company), cURL(r.handbook), cURL(r.faq), cURL(r.forms), cURL(r.university), stationOr(r, "website", cURL(r.tour))}
 	build := func(tr trf) string {
 		var b strings.Builder
 		// the opening: the promise and the two ways in (the logo is only in the
@@ -89,9 +89,9 @@ func landingPage(d *demoRun, r *demoRefs) {
 		}
 		b.WriteString(macro("grid", map[string]string{"desktop": "3", "tablet": "2", "mobile": "1"}, strings.Join(hl, "<hr>")))
 		b.WriteString(macro("section", map[string]string{"background": "light", "width": "normal", "align": "center"},
-			`<h2>`+tr("Two ways into the demo", "Zwei Wege in die Demo")+`</h2><p>`+
-				tr("The example company shows the wiki at work. The tour explains every feature, station by station.", "Die Beispiel-Firma zeigt das Wiki im Einsatz. Der Rundgang erklärt jede Funktion, Station für Station.")+`</p>`+
-				macro("buttons", map[string]string{"text1": tr("Example company", "Beispiel-Firma"), "link1": cURL(r.company), "text2": tr("Tour", "Rundgang"), "link2": cURL(r.tour), "align": "center"}, "")))
+			`<h2>`+tr("Three ways into the demo", "Drei Wege in die Demo")+`</h2><p>`+
+				tr("The example company shows the wiki at work. The tour explains every feature, station by station. The university shows a staff portal in a template of its own.", "Die Beispiel-Firma zeigt das Wiki im Einsatz. Der Rundgang erklärt jede Funktion, Station für Station. Die Hochschule zeigt ein Beschäftigten-Portal in einem eigenen Template.")+`</p>`+
+				macro("buttons", map[string]string{"text1": tr("Example company", "Beispiel-Firma"), "link1": cURL(r.company), "text2": tr("Tour", "Rundgang"), "link2": cURL(r.tour), "text3": tr("University", "Hochschule"), "link3": cURL(r.university), "align": "center"}, "")))
 		return b.String()
 	}
 	short := "welcome"
@@ -165,20 +165,23 @@ func stationOr(r *demoRefs, key, alt string) string {
 	return alt
 }
 
-// demoHome is the first page of the demo area (/demo): the two areas.
+// demoHome is the first page of the demo area (/demo): the three areas.
 func demoHome(d *demoRun, r *demoRefs) {
-	r.home = d.pageF(r.root, "Two ways into the demo", "Zwei Wege in die Demo", func(tr trf) string {
+	r.home = d.pageF(r.root, "Three ways into the demo", "Drei Wege in die Demo", func(tr trf) string {
 		box := func(icon, en, de, link, textEN, textDE string) string {
 			return macro("iconbox", map[string]string{"name": icon, "size": "l", "decorative": "true", "title": tr(en, de), "link": link}, `<p>`+tr(textEN, textDE)+`</p>`)
 		}
 		return `<p>` + tr("This demo shows Enterprise Wiki with example content. Choose how you want to look around:", "Diese Demo zeigt das Enterprise Wiki mit Beispielinhalten. Wählen Sie, wie Sie sich umsehen möchten:") + `</p>` +
-			macro("grid", map[string]string{"desktop": "2", "tablet": "2", "mobile": "1"},
+			macro("grid", map[string]string{"desktop": "3", "tablet": "2", "mobile": "1"},
 				box("building-community", "Example company: "+companyEN, "Beispiel-Firma: "+companyDE, cURL(r.company),
 					"The intranet of an IT service company – news, teams, handbook, holiday request, job application and more. The features explain themselves where they are used.",
 					"Das Intranet eines IT-Dienstleisters – Neuigkeiten, Teams, Handbuch, Urlaubsantrag, Bewerbung und mehr. Die Funktionen erklären sich dort, wo sie genutzt werden.")+`<hr>`+
 					box("route-2", "Tour of the features", "Rundgang durch die Funktionen", cURL(r.tour),
 						"Station by station: what a feature is, how it is done, what it looks like and what it is good for.",
-						"Station für Station: was eine Funktion ist, wie sie geht, wie sie aussieht und wofür sie gut ist.")) +
+						"Station für Station: was eine Funktion ist, wie sie geht, wie sie aussieht und wofür sie gut ist.")+`<hr>`+
+					box("school", "Example university", "Beispiel-Hochschule", cURL(r.university),
+						"The staff portal of a university in the template “Wiki / University”: announcements, an organisation handbook as cards and guides.",
+						"Das Beschäftigten-Portal einer Hochschule im Template „Wiki / Hochschule“: Mitteilungen, ein Organisationshandbuch als Karten und Anleitungen.")) +
 			`<h2>` + tr("Try everything", "Alles ausprobieren") + `</h2><p>` +
 			tr("Everything here may be changed – switch on Edit at the top. The ", "Alles hier darf verändert werden – schalten Sie oben Bearbeiten ein. Die ") +
 			`<a href="/">` + tr("start page of the site", "Startseite der Site") + `</a>` + tr(" shows what visitors see first.", " zeigt, was Besucherinnen und Besucher zuerst sehen.") + `</p>` +

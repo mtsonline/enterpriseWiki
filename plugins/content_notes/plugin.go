@@ -54,6 +54,10 @@ func (t *Type) Labels() map[string]string {
 	return map[string]string{"en": "Shared notes", "de": "Gemeinsame Notizen"}
 }
 
+// ConvertsFrom implements content.Convertible: a page (same body) may
+// become shared notes.
+func (t *Type) ConvertsFrom() []string { return []string{"core.html"} }
+
 // EmptyBody implements content.ElementType.
 func (t *Type) EmptyBody() json.RawMessage {
 	return json.RawMessage(`{"format":"markdown","source":""}`)

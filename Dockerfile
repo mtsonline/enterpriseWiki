@@ -2,7 +2,7 @@
 # and "full" (docker build --target full).
 # The build stages run on the build machine (BUILDPLATFORM) and cross-compile
 # for the target (multi-arch images: linux/amd64, linux/arm64).
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS web
 WORKDIR /src
 COPY web/package.json web/package-lock.json web/
 RUN cd web && npm ci --no-audit --no-fund
@@ -12,11 +12,13 @@ COPY plugins plugins
 COPY internal/content/blockoptions.json internal/content/blockoptions.json
 RUN cd web && node build.mjs
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS backend
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS backend
 ARG TARGETOS=linux
 ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
+# the SDK module is used through a replace directive (./sdk)
+COPY sdk/go.mod sdk/go.sum sdk/
 # retried: the module proxy occasionally drops connections
 RUN for i in 1 2 3; do go mod download && exit 0; sleep 10; done; exit 1
 COPY . .
@@ -37,7 +39,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 # administration or copied into /data/plugins are built into /data/bin (see
 # internal/pluginmgr/image.go). Built for the target platform (native
 # esbuild, Go toolchain of the target).
-FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS node
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS node
 # the frontend modules of the full image, for its platform (esbuild brings a
 # native binary): plugins are built with build.mjs, so the image gets them
 # without npm and without the type checker – both bring components of their
@@ -48,7 +50,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund \
  && rm -rf node_modules/typescript node_modules/@typescript node_modules/.bin/tsc node_modules/.bin/tsserver
 
-FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS full
+FROM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS full
 # security fixes of Alpine reach the image at once, also before a new base
 # image is published (the base stays pinned by digest); PACKAGES_REFRESH
 # changes with every published build, so a cached layer never keeps old
@@ -56,13 +58,15 @@ FROM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d
 ARG PACKAGES_REFRESH=none
 RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
  && apk upgrade --no-cache \
- && apk add --no-cache ca-certificates tzdata poppler-utils git bash libstdc++ libgcc libatomic \
+ && apk add --no-cache ca-certificates tzdata poppler-utils postgresql19-client git bash libstdc++ libgcc libatomic \
  && adduser -D -H -u 10001 ewiki \
  && mkdir -p /data && chown ewiki /data
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 WORKDIR /opt/ewiki/src
 COPY --from=node /src/web/node_modules web/node_modules
 COPY go.mod go.sum ./
+# the SDK module is used through a replace directive (./sdk)
+COPY sdk/go.mod sdk/go.sum sdk/
 # modules of the core, served as a local module proxy: builds work offline
 # unless a plugin needs further modules
 ENV GOMODCACHE=/opt/ewiki/gomod GOTOOLCHAIN=local
@@ -85,6 +89,34 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10m CMD wget -qO- http://
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["serve"]
 
+# ---------------------------------------------------------------- pkcs11
+# Helper image for the key store driver "pkcs11" (ghcr.io/…/enterprisewiki:
+# pkcs11): only ewiki-pkcs11, which loads the PKCS#11 module of an HSM. It
+# runs as a user of its own, next to the wiki, and shares a socket with it
+# (docs: Security, keys in an HSM). glibc, because the modules of HSM
+# vendors are built for it; the module itself is mounted by the operator.
+FROM golang:1.27@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS pkcs11-build
+WORKDIR /src
+# the helper uses only the standard library: nothing is downloaded
+COPY go.mod go.sum ./
+# the SDK module is used through a replace directive (./sdk)
+COPY sdk/go.mod sdk/go.sum sdk/
+COPY cmd/ewiki-pkcs11 ./cmd/ewiki-pkcs11
+COPY internal/keys/p11proto ./internal/keys/p11proto
+RUN GOPROXY=off GOFLAGS=-mod=mod CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/ewiki-pkcs11 ./cmd/ewiki-pkcs11
+
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS pkcs11
+ARG PACKAGES_REFRESH=none
+RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
+ && apt-get update && apt-get -y upgrade && rm -rf /var/lib/apt/lists/* \
+ && groupadd -g 10002 ewiki-pkcs11 && useradd -u 10002 -g 10002 -M -s /usr/sbin/nologin ewiki-pkcs11 \
+ && install -d -o 10002 -g 10002 -m 0755 /run/ewiki-pkcs11
+# the program belongs to root: the helper's own user cannot replace it
+COPY --from=pkcs11-build --chown=0:0 --chmod=0755 /out/ewiki-pkcs11 /usr/local/bin/ewiki-pkcs11
+COPY --chown=0:0 --chmod=0644 cmd/ewiki-pkcs11/include/NOTICE /usr/share/doc/ewiki-pkcs11/NOTICE
+USER ewiki-pkcs11
+ENTRYPOINT ["/usr/local/bin/ewiki-pkcs11"]
+
 # ---------------------------------------------------------------- lite
 # Lite image (default, ghcr.io/…/enterprisewiki:latest): only the binary.
 # Plugins can be enabled and disabled; installing needs the full image.
@@ -96,7 +128,7 @@ FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25d
 ARG PACKAGES_REFRESH=none
 RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
  && apk upgrade --no-cache \
- && apk add --no-cache ca-certificates tzdata poppler-utils \
+ && apk add --no-cache ca-certificates tzdata poppler-utils postgresql19-client \
  && adduser -D -H -u 10001 ewiki \
  && mkdir -p /data && chown ewiki /data
 COPY --from=backend /out/ewiki /usr/local/bin/ewiki

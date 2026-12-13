@@ -1,0 +1,9 @@
+/* Courses of CAMPUSonline (colours from the theme). */
+.ewco-count { color: var(--ew-text-muted); margin: .25rem 0 .5rem; }
+.ewco-table { width: 100%; }
+.ewco-table th[scope="row"] { font-weight: 400; text-align: start; }
+.ewco-meta { color: var(--ew-text-muted); }
+.ewco-details h3 { font-size: 1.05rem; margin: 1rem 0 .35rem; }
+.ewco-text { overflow-wrap: anywhere; }
+.ewco-lecturers { margin: 0; padding-inline-start: 1.25rem; }
+.ewco-editor textarea { font-family: monospace; }

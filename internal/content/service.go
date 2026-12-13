@@ -7,10 +7,13 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -53,18 +56,25 @@ type Service struct {
 	kinds    instanceKindRegistry
 	hooks    []Hook
 	durable  []durableHook // see changes.go
+	inTx     []TxHook      // see changes.go
 	actorCtx func(ctx context.Context, uid int64) context.Context
 	// subjectInView tells whether the caller may choose a person, group or
 	// role for a rule (see SetSubjectCheck)
 	subjectInView func(ctx context.Context, kind string, id int64) bool
+	// ruleGuard compares the rights from rules (SetRuleGuard)
+	ruleGuard func(ctx context.Context, caller, target *identity.Principal, within int64) (string, error)
 
-	views     viewCounter
-	resolvers map[string]SourceResolver
+	views viewCounter
+	// viewSource is the active counter of a plugin, if any (SetViewSource)
+	viewSource atomic.Pointer[func() ViewSource]
+	resolvers  map[string]SourceResolver
 
 	mu             sync.Mutex
 	tplSources     []templateSource
 	publishOptions map[string]publishOption
 	fields         map[string]elementField
+	headHooks      []pageHeadHook
+	redirectors    []redirector
 }
 
 // New creates the content service.
@@ -83,6 +93,13 @@ func (s *Service) SetTemplateFunc(f func(string) bool) { s.templateOK = f }
 // that exists may be chosen.
 func (s *Service) SetSubjectCheck(f func(ctx context.Context, kind string, id int64) bool) {
 	s.subjectInView = f
+}
+
+// SetRuleGuard sets how the rights from permission rules are compared
+// (packages acl and media): a place where target has more than caller, or
+// "". Without it, only administrators add members to groups of categories.
+func (s *Service) SetRuleGuard(f func(ctx context.Context, caller, target *identity.Principal, within int64) (string, error)) {
+	s.ruleGuard = f
 }
 
 // SetTemplatePositionsFunc wires the positions of template plugins.
@@ -113,17 +130,30 @@ func (s *Service) OnChange(h Hook) { s.hooks = append(s.hooks, h) }
 // fire reports a change that is committed. Where the change was written
 // to the queue of durable hooks in its own transaction use fireNoted.
 func (s *Service) fire(ctx context.Context, event, etype string, id int64) {
-	s.fireNoted(ctx, 0, event, etype, id)
+	s.fireAfter(ctx, false, 0, event, etype, id)
 }
 
-// fireNoted is fire for a change whose queue entry (note) was committed
-// with it; entry 0: it is queued now, before the caller gets the answer.
+// fireNoted is fire for a change that was noted (note) in its own
+// transaction; entry is the queue's entry (0: no durable hooks).
 func (s *Service) fireNoted(ctx context.Context, entry int64, event, etype string, id int64) {
+	s.fireAfter(ctx, true, entry, event, etype, id)
+}
+
+// fireAfter runs what follows from a committed change. A change not noted
+// in its own transaction is noted now, before the caller gets the answer.
+func (s *Service) fireAfter(ctx context.Context, noted bool, entry int64, event, etype string, id int64) {
 	dctx := context.WithoutCancel(ctx) // a closed browser must not cancel what follows from a stored change
-	if entry == 0 && len(s.durable) > 0 {
+	if !noted && (len(s.durable) > 0 || len(s.inTx) > 0) {
 		var err error
 		for try := 0; try < 3; try++ { // the change is stored already: insist
-			if entry, err = s.note(dctx, s.pool, event, etype, id); err == nil {
+			// one transaction: the hooks of the transaction and the queue's
+			// entry together, so a repetition doubles nothing
+			err = pgx.BeginFunc(dctx, s.pool, func(tx pgx.Tx) error {
+				var err error
+				entry, err = s.note(dctx, tx, event, etype, id)
+				return err
+			})
+			if err == nil {
 				break
 			}
 			time.Sleep(time.Duration(try+1) * 100 * time.Millisecond)
@@ -159,6 +189,20 @@ func (s *Service) require(ctx context.Context, categoryID int64, want acl.Perm) 
 		return apperr.NotFound("category")
 	}
 	return apperr.ErrForbidden
+}
+
+// requirePart checks that the caller may do one part of managing category
+// id (acl.Service.CanPart): with manage or with the part granted alone.
+func (s *Service) requirePart(ctx context.Context, categoryID int64, part string) error {
+	if s.acl.CanPart(ctx, identity.From(ctx), categoryID, part) {
+		return nil
+	}
+	return s.require(ctx, categoryID, acl.Manage) // the right error (401, 404 or 403)
+}
+
+// RequirePart is requirePart for the server and plugins.
+func (s *Service) RequirePart(ctx context.Context, categoryID int64, part string) error {
+	return s.requirePart(ctx, categoryID, part)
 }
 
 // Require checks that the caller has want on category id (for plugins).
@@ -219,21 +263,16 @@ func (s *Service) ElementPerms(ctx context.Context, id, cat int64) acl.Perm {
 	return got
 }
 
+// CanAction reports whether the caller has the category permission action
+// on category cat.
+func (s *Service) CanAction(ctx context.Context, cat int64, action string) bool {
+	return s.acl.CanAction(ctx, identity.From(ctx), cat, action)
+}
+
 // CanElementAction reports whether the caller has the category permission
 // action on element id in category cat (the element's own rights apply).
 func (s *Service) CanElementAction(ctx context.Context, id, cat int64, action string) bool {
 	return s.acl.CanElementAction(ctx, identity.From(ctx), id, cat, action)
-}
-
-func requireAdmin(ctx context.Context) error {
-	p := identity.From(ctx)
-	if p == nil {
-		return apperr.ErrUnauthorized
-	}
-	if !p.Admin() {
-		return apperr.ErrForbidden
-	}
-	return nil
 }
 
 // Languages returns the configured content languages.

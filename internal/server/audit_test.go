@@ -19,7 +19,7 @@ import (
 
 func TestAuditLog(t *testing.T) {
 	e := setup(t)
-	if err := e.app.Config.Update(func(c *config.Config) error { c.Webhooks.AllowPrivate = true; return nil }); err != nil {
+	if err := e.app.Config.UpdateTrusted(func(c *config.Config) error { c.Webhooks.AllowPrivate = true; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	admin := e.client()

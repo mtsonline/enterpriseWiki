@@ -1,0 +1,52 @@
+{
+  "id": "uni.campusonline",
+  "name": "CAMPUSonline",
+  "version": "1.0.0",
+  "description": "Shows data of the campus management system CAMPUSonline in the wiki through its Public REST API: the element type \"Courses\" lists the courses of organisations in a semester, with their descriptions and lecturers. The wiki signs in with a client of its own (OAuth 2.0 client credentials), asks only with the filters of an element and keeps the answers for a short time.",
+  "author": "Enterprise Wiki",
+  "kinds": [
+    "element",
+    "integration"
+  ],
+  "frontend": true,
+  "permissions": [
+    {
+      "key": "uni.campusonline.manage",
+      "scope": "global",
+      "label": "Manage CAMPUSonline",
+      "description": "Settings and connection test of CAMPUSonline."
+    }
+  ],
+  "limits": [
+    {
+      "key": "uni.campusonline.cache_seconds",
+      "group": "requests",
+      "unit": "seconds",
+      "default": 900,
+      "min": 60,
+      "max": 86400,
+      "label": "Keep answers of CAMPUSonline",
+      "help": "How long the wiki keeps a list or the details of a course before it asks CAMPUSonline again (seconds)."
+    },
+    {
+      "key": "uni.campusonline.max_courses",
+      "group": "requests",
+      "unit": "count",
+      "default": 100,
+      "min": 10,
+      "max": 500,
+      "label": "Courses per element",
+      "help": "The most courses an element of type Courses shows."
+    },
+    {
+      "key": "uni.campusonline.timeout_s",
+      "group": "requests",
+      "unit": "seconds",
+      "default": 15,
+      "min": 2,
+      "max": 60,
+      "label": "Waiting for CAMPUSonline",
+      "help": "How long the wiki waits for an answer of CAMPUSonline (seconds)."
+    }
+  ]
+}

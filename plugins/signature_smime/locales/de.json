@@ -69,5 +69,19 @@
  "plugin.name.signature.smime": "S/MIME",
  "signature.smime.keys_org": "S/MIME-Zertifikat der Organisation",
  "signature.smime.keys_personal": "Persönliche S/MIME-Zertifikate",
- "signature.smime.keys_renew": "Zertifikat erneuern (ein neues hochladen)."
+ "signature.smime.keys_renew": "Zertifikat erneuern (ein neues hochladen).",
+ "signature.smime.revoked": "von der Zertifizierungsstelle am {date} widerrufen: signiert nicht mehr",
+ "signature.smime.not_revoked": "nicht widerrufen (geprüft am {date})",
+ "signature.smime.revocation_unknown": "Widerruf ließ sich nicht prüfen: {reason}",
+ "signature.smime.revocation_pending": "Widerruf noch nicht geprüft",
+ "signature.smime.d_revocation": "Widerruf",
+ "signature.smime.check_revocation": "Jetzt prüfen",
+ "signature.smime.set_revocation_private": "Sperrlisten dürfen an internen Adressen liegen",
+ "signature.smime.set_revocation_private_help": "Nur für eine Zertifizierungsstelle Ihrer Organisation in Ihrem Netz. Die Adressen stammen aus hochgeladenen Zertifikaten, deshalb ist das in der Vorgabe aus.",
+ "signature.smime.revoked_title": "S/MIME-Zertifikat widerrufen",
+ "signature.smime.revoked_body": "Die Zertifizierungsstelle hat das S/MIME-Zertifikat {label} am {date} widerrufen. Es signiert nicht mehr; laden Sie ein neues hoch.",
+ "signature.smime.keys_revoked": "Von der Zertifizierungsstelle widerrufen: Zertifikat ersetzen.",
+ "limit.signature.smime.revocation_mb": "Größe einer Sperrliste",
+ "limit.signature.smime.revocation_mb.help": "Obergrenze für eine Sperrliste oder eine OCSP-Antwort einer Stelle, die ein Zertifikat ausgestellt hat.",
+ "limits.group.signatures": "Signaturen"
 }

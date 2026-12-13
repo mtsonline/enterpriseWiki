@@ -1,6 +1,6 @@
 # Anmeldung einrichten: LDAP, OpenID Connect, Shibboleth/SAML, Mehrfaktor
 
-Alle Anmeldeverfahren sind Plugins. Konfiguriert werden sie unter *Administration → LDAP / Active Directory*, *OpenID Connect* bzw. *Shibboleth / SAML* oder direkt in `config.yaml` unter `plugin_settings`. Ein Verfahren erscheint erst auf der Login-Seite, wenn es konfiguriert ist.
+Alle Anmeldeverfahren sind Plugins. Konfiguriert werden sie unter *Administration → LDAP / Active Directory*, *OpenID Connect* bzw. *Shibboleth / SAML* oder mit Festwerten in `config.yaml` unter `plugin_settings` ([configuration.md](configuration.md)). Ein Verfahren erscheint erst auf der Login-Seite, wenn es konfiguriert ist.
 
 Grundregeln für alle Verfahren:
 
@@ -133,7 +133,7 @@ plugin_settings:
     group_attribute: memberOf
 ```
 
-- `ldap://` mit `start_tls: true` ist ebenso möglich.
+- `ldap://` mit `start_tls: true` ist ebenso möglich. Ohne TLS (`ldap://` ohne `start_tls` zu einem anderen Computer) gehen Passwörter und Verzeichnisdaten unverschlüsselt über das Netz: Die Einstellungsseite und die Übersicht der Administration (*Anmeldung über das Netz*) warnen davor, und das Protokoll des Servers nennt jede solche Verbindung.
 - **Warnung zu `insecure_skip_verify`:** Damit prüft das Wiki nicht, ob es wirklich mit Ihrem Verzeichnis-Server spricht. Ein Angreifer im Netz kann sich als Server ausgeben und die Passwörter aller Personen mitlesen, die sich anmelden. Die Einstellung gibt es für Umgebungen ohne prüfbares Zertifikat. Nutzen Sie sie nur, wenn es nicht anders geht, und nur in einem Netz, dem Sie vertrauen. Besser ist fast immer, das Zertifikat der Zertifizierungsstelle oder das selbst signierte Zertifikat des Servers als `ca_cert` einzutragen. Die Oberfläche zeigt die Warnung neben der Einstellung; jede Verbindung ohne Prüfung steht als Warnung im Server-Protokoll.
 - Eine eigene Zertifizierungsstelle (zum Beispiel die Unternehmens-CA) tragen Sie als `ca_cert` ein (PEM oder Pfad zur Datei). Das Serverzertifikat braucht den Servernamen als alternativen Namen (SAN); Zertifikate nur mit CN werden abgelehnt.
 - `memberOf` nennt nur die **direkten** Gruppen. **Verschachtelte Gruppen** (eine Gruppe in einer Gruppe) findet das AD mit einer eigenen Suchregel; dafür `group_attribute` leer lassen und `group_base_dn: DC=corp,DC=example,DC=com` sowie `group_filter: (member:1.2.840.113556.1.4.1941:={dn})` setzen.
@@ -280,11 +280,12 @@ Im Verzeichnis tragen Sie als **Tenant-URL** `<server.base_url>/scim/v2` und als
 - **Name und Adressen** kommen aus dem Verzeichnis: Die Anmeldung überschreibt sie bei bereitgestellten Konten nicht. Adressen aus SCIM gelten als bestätigt. Sendet das Verzeichnis eine Adresse nicht mehr, wird sie entfernt. Eine Adresse, die ein anderes Konto bestätigt hat, wird abgelehnt (409).
 - **Sperren** (`active: false`) beendet alle Sitzungen sofort. **Löschen** sperrt das Konto (Standard) oder löscht es (`--on-delete delete`).
 - Unterstützt: Users und Groups mit GET (Filter `attribut eq "wert"` auf `userName`, `externalId`, `emails.value`, `displayName`, `id`; Paging), POST, PUT, PATCH (wie von Entra ID und Okta gesendet), DELETE. Nicht unterstützt: Bulk, Sortierung, ETags. Attribute, die das Wiki nicht kennt (z. B. die Enterprise-Erweiterung), werden ignoriert.
+- **Wer es einrichtet:** Nur Administratoren legen Zugänge an und erneuern ihre Tokens. Denn ein Token ändert die Adressen und den Zustand jedes Kontos seines Anmeldeverfahrens, auch von Konten mit Rechten, die Benutzer-Verwalter nicht haben. Benutzer-Verwalter sehen die Zugänge und dürfen einen löschen, zum Beispiel wenn sein Token bekannt geworden ist. Ändert das Verzeichnis ein Konto, das Schlüssel-Aktionen freigibt (Benutzername, Adressen, Sperren oder Löschen), erfahren es die anderen Freigebenden, wie bei einer Änderung durch einen Administrator.
 - Sicherheit: Nur das Token des Zugangs authentifiziert, keine Sitzung und kein API-Key. Gespeichert wird nur sein Hash. Nach 30 falschen Tokens in 5 Minuten wird die IP-Adresse vorübergehend abgewiesen. Jede Änderung steht im Audit-Log als `scim:<Name>`. Bei mehreren Sites mit gemeinsamen Konten gibt es SCIM nur auf der Haupt-Site.
 
 ## Anmeldeseite
 
-Unter *Administration → Einstellungen → Anmeldeseite* (API `GET/PUT /api/v1/admin/auth/login`, CLI `ewiki login-page`). Die Einstellungen gelten sofort und stehen in `config.yaml` unter `login`.
+Unter *Administration → Einstellungen → Anmeldeseite* (API `GET/PUT /api/v1/admin/auth/login`, CLI `ewiki login-page`). Die Einstellungen gelten sofort und stehen in der Datenbank unter `login` (Festwerte in `config.yaml`).
 
 - **Benutzername und Passwort** prüfen alle Anbieter ohne eigene Anmeldeseite (lokal, LDAP) im selben Formular. Dafür gibt es keinen eigenen Knopf.
 - **Anbieter mit eigener Anmeldeseite** (OpenID Connect, SAML) bekommen je einen Knopf. Je Anbieter einstellbar: Reihenfolge (kleinere Zahl weiter oben, −1000 bis 1000), Text des Knopfs (höchstens 80 Zeichen, leer: Name des Anbieters) und ob der Knopf gezeigt wird.
@@ -386,7 +387,7 @@ plugin_settings:
 **Ablauf.** Zuerst prüft das Anmeldeverfahren die Person (oder ein Passkey als Faktor 1). Braucht die Anmeldung weitere Faktoren, entsteht noch keine Sitzung, sondern eine wartende Anmeldung: 10 Minuten gültig, höchstens 5 Versuche, nur einmal verwendbar. Erst der letzte Faktor erzeugt die Sitzung. Bei Single Sign-on schickt das Wiki den Browser dafür auf `/app/login?mfa=1`; die wartende Anmeldung steckt in einem kurzlebigen HttpOnly-Cookie, nicht in der Adresse. Hat eine Person für eine Stufe keinen Faktor eingerichtet, entfällt diese Stufe – außer `mfa_required` verlangt mehr.
 
 - **Einrichten:** *Mein Profil → Anmeldefaktoren* zeigt die eigene Kette und die Faktoren zum Einrichten. Einrichten und Entfernen geht nur im Browser (nicht mit einem API-Key) und nur bis 15 Minuten nach der Anmeldung, und nur für Faktoren der eigenen Kette.
-- **Sicherheitsschlüssel:** Signatur, Herkunft (Origin) und Relying-Party-ID werden geprüft. Ein Schlüssel, dessen Zähler zurückspringt (Hinweis auf eine Kopie), wird abgewiesen und protokolliert. WebAuthn braucht einen Domainnamen (keine IP-Adresse); Standard ist der Host von `server.base_url`, abweichend `plugin_settings."mfa.webauthn".rp_id` und `origins`.
+- **Sicherheitsschlüssel:** Signatur, Herkunft (Origin) und Relying-Party-ID werden geprüft. Ein Schlüssel, dessen Zähler zurückspringt (Hinweis auf eine Kopie), wird abgewiesen und protokolliert. WebAuthn braucht einen Domainnamen (keine IP-Adresse); Standard ist der Host von `server.base_url`, abweichend `plugin_settings."mfa.webauthn".rp_id` und `origins`. Ohne Domainnamen bietet die Anmeldeseite keine Passkeys an.
 - **Zurücksetzen:** Bei verlorenem Gerät entfernt ein Administrator unter *Benutzer → Bearbeiten → Alle Faktoren zurücksetzen* App, E-Mail-Codes und Sicherheitsschlüssel. Per CLI: `ewiki user mfa-reset NAME`.
 - **API:** `POST /api/v1/auth/login` antwortet bei weiteren Faktoren mit `401 mfa_required`; `detail` enthält das Token der wartenden Anmeldung. Danach `POST /api/v1/auth/mfa/info` (aktuelle Stufe: `verify` oder `enroll`, Faktornummer, Alternativen), `…/mfa/challenge` (E-Mail-Code senden, WebAuthn-Optionen), `…/mfa/verify` bzw. `…/mfa/enroll/begin` und `…/enroll/finish`. Jede Antwort ist entweder die nächste Stufe (`done: false`) oder die Sitzung (`done: true`). Die Kette verwalten `GET`/`PUT /api/v1/admin/mfa`, die eigenen Faktoren `GET /api/v1/me/mfa` und `POST /api/v1/me/mfa/{faktor}/begin|finish`.
 

@@ -77,6 +77,7 @@ func TestTeamAndProfile(t *testing.T) {
 		HTML string `json:"html"`
 	}
 	e.client().must("GET", fmt.Sprintf("/api/v1/elements/%d", team.ID), nil, &view, 200)
+	view.HTML = revealMails(t, view.HTML)
 	for _, want := range []string{"<strong>people</strong>", `<h2 class="ewt-group-name">Sales</h2>`, "Head of Sales", `href="tel:+431234"`, "/api/v1/files/" + hash,
 		"<strong>cycling</strong>", `<span class="ewt-photo ewt-initials" aria-hidden="true">AA</span>`, "IT, Sales"} {
 		if !strings.Contains(view.HTML, want) {

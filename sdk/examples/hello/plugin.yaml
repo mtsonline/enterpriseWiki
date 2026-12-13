@@ -1,0 +1,116 @@
+# The smallest SDK plugin: it answers the handshake, starts, stops and
+# reports that it lives. It is the example of the SDK and the plugin the
+# tests of the host start as a real process.
+manifest_version: "1"
+id: example.hello
+version: 1.0.0
+name:
+  text: {en: Hello (example plugin), de: Hallo (Beispiel-Plugin)}
+description:
+  text:
+    en: The smallest SDK plugin. It starts and reports that it lives.
+    de: Das kleinste SDK-Plugin. Es startet und meldet, dass es lebt.
+author: Enterprise Wiki
+license: Apache-2.0
+sdk: ">=1.0"
+settings:
+  json: |
+    {"type": "object", "additionalProperties": false,
+     "properties": {"greeting": {"type": "string", "maxLength": 40, "title": "Greeting",
+                                 "x-ewiki-i18n": {"de": {"title": "Gruß"}}},
+                    "api_token": {"type": "string", "maxLength": 200, "title": "Token of a service (an example of a secret)",
+                                  "x-ewiki-i18n": {"de": {"title": "Token eines Dienstes (Beispiel für ein Geheimnis)"}}}}}
+permissions:
+  - key: example.hello.use
+    scope: SCOPE_GLOBAL
+    label: {text: {en: Use the echo of the example plugin, de: Das Echo des Beispiel-Plugins nutzen}}
+  - key: example.hello.summary
+    scope: SCOPE_CATEGORY
+    label: {text: {en: See the summary of the example plugin, de: Die Zusammenfassung des Beispiel-Plugins sehen}}
+    presets: [reader]
+actions:
+  - id: example.hello.summary
+    category: CATEGORY_ACTION
+    method: GET
+    path: categories/{category}/summary
+    summary: {text: {en: Summary of a category, de: Zusammenfassung einer Kategorie}}
+    permission: {key: example.hello.summary, scope: SCOPE_CATEGORY, category_param: category}
+    path_params:
+      json: '{"type": "object", "required": ["category"], "properties": {"category": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 200
+  - id: example.hello.element
+    category: CATEGORY_ACTION
+    method: GET
+    path: elements/{element}/summary
+    summary: {text: {en: Summary of an element, de: Zusammenfassung eines Elements}}
+    permission: {key: example.hello.summary, scope: SCOPE_CATEGORY, category_param: "element:element"}
+    path_params:
+      json: '{"type": "object", "required": ["element"], "properties": {"element": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 200
+  - id: example.hello.greeting
+    category: CATEGORY_ACTION
+    method: GET
+    path: greeting
+    summary: {text: {en: Say hello to the person who asks, de: Die fragende Person grüßen}}
+    signed_in: true
+    response:
+      json: '{"type": "object", "properties": {"hello": {"type": "string"}}}'
+    success_status: 200
+  - id: example.hello.echo
+    category: CATEGORY_ACTION
+    method: POST
+    path: echo
+    summary: {text: {en: Send a short text back, de: Einen kurzen Text zurückschicken}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 100}}}'
+    response:
+      json: '{"type": "object", "properties": {"text": {"type": "string"}, "by": {"type": "string"}}}'
+    success_status: 200
+  - id: example.hello.note.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: note
+    summary: {text: {en: Set the note of this plugin process, de: Die Notiz dieses Plugin-Prozesses setzen}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}}}'
+    success_status: 200
+  - id: example.hello.note.append
+    category: CATEGORY_ACTION
+    method: PATCH
+    path: note
+    summary: {text: {en: Add text to the note, de: Text an die Notiz anhängen}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}}}'
+    success_status: 200
+  - id: example.hello.note.clear
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: note
+    summary: {text: {en: Clear the note, de: Die Notiz leeren}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    success_status: 204
+  - id: example.hello.forget
+    category: CATEGORY_ACTION
+    method: POST
+    path: forget
+    summary: {text: {en: Forget the note and the counted changes (an example of a critical action), de: Notiz und gezählte Änderungen vergessen (Beispiel einer kritischen Aktion)}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true, recent_sign_in: true}
+    success_status: 204
+# a block for pages: rendered by the plugin without a person (the same for
+# every reader); the wiki checks the settings and cleans the HTML
+serves: [Macros]
+macros:
+  - name: greeting
+    label: {text: {en: Greeting (example plugin), de: Gruß (Beispiel-Plugin)}}
+    description: {text: {en: A greeting in the language of the page., de: Ein Gruß in der Sprache der Seite.}}
+    group: text
+    params:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+    rendering: RENDERING_STATIC

@@ -3,9 +3,6 @@ package keys
 import (
 	"context"
 	"crypto"
-	"crypto/ed25519"
-	"crypto/mldsa"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"strconv"
@@ -22,20 +19,11 @@ import (
 // The key store (concept "key management", phase K1c): one table for the
 // keys of the core and the plugins. Every key has a name after the
 // namespace rule (core/seal, auth.shib/sp, signature.smime/org) and
-// versions; the secret part is sealed by the vault, bound to its row
-// (AAD keys:<id>), and never leaves this package. Callers sign with a
+// versions; the secret part is kept by the driver named in the row
+// (driver.go: sealed by the vault in the row, or in an external store)
+// and never leaves this package. Callers sign with a
 // key by its name; whoever asks must own the name (Owner of the name:
 // the part before the slash). Public keys and certificates are open.
-
-// Algorithms of the store.
-const (
-	// HybridSig is Ed25519 together with ML-DSA-65: a signature is valid
-	// only if both parts are (safe against quantum computers as far as
-	// known today, and against a flaw in either method). The public key is
-	// the Ed25519 key followed by the ML-DSA-65 key; the secret part the
-	// two seeds.
-	HybridSig = "hybrid-sig-v1"
-)
 
 // Errors of the store.
 var (
@@ -49,6 +37,8 @@ type Stored struct {
 	Name        string     `json:"name"`
 	Version     int        `json:"version"`
 	Algorithm   string     `json:"algorithm"`
+	Driver      string     `json:"store"`
+	Handle      string     `json:"-"` // where an external store keeps it
 	Public      []byte     `json:"public"`
 	Certificate string     `json:"certificate,omitempty"`
 	Purpose     string     `json:"purpose"`
@@ -88,14 +78,45 @@ type Store struct {
 	// Box returns the vault that seals the secret parts (nil: plain).
 	Box func() *secrets.Box
 
+	drivers map[string]Driver // by name (column keys.store)
+	make    func() string     // the name of the driver of new hybrid keys
+
 	mu       sync.RWMutex
-	cache    map[int64]*hybrid       // opened secret parts, by id
 	certKeys map[int64]crypto.Signer // opened keys of certificates (x509.go), by id
 }
 
-// NewStore returns a store sealing with box.
+// NewStore returns a store sealing with box; new keys are sealed in the
+// database (DriverSealed).
 func NewStore(box func() *secrets.Box) *Store {
-	return &Store{Box: box, cache: map[int64]*hybrid{}, certKeys: map[int64]crypto.Signer{}}
+	s := &Store{Box: box, certKeys: map[int64]crypto.Signer{}}
+	sealed := newSealedDriver(s.box)
+	s.drivers = map[string]Driver{sealed.Name(): sealed}
+	s.make = sealed.Name
+	return s
+}
+
+// AddDriver sets up another driver: its keys sign, and it can be chosen
+// for new keys. Called while the program starts.
+func (s *Store) AddDriver(d Driver) { s.drivers[d.Name()] = d }
+
+// MakeIn chooses the driver of new keys by its name, read for every new
+// key (secrets.key_store in config.yaml; empty: sealed in the database).
+func (s *Store) MakeIn(name func() string) {
+	s.make = func() string {
+		if n := name(); n != "" {
+			return n
+		}
+		return DriverSealed
+	}
+}
+
+// driver returns the driver of key k, or an error for one this program
+// does not know (a key made by a driver that is not set up here).
+func (s *Store) driver(k *Stored) (Driver, error) {
+	if d := s.drivers[k.Driver]; d != nil {
+		return d, nil
+	}
+	return nil, fmt.Errorf("keys: %s is kept in the store %q, which is not set up", k.Ref(), k.Driver)
 }
 
 func init() {
@@ -115,11 +136,11 @@ func (s *Store) box() *secrets.Box {
 
 func aad(id int64) string { return secrets.AAD("keys", strconv.FormatInt(id, 10)) }
 
-const storedCols = `id, name, version, algorithm, public, coalesce(certificate, ''), purpose, created_at, not_after, retired_at`
+const storedCols = `id, name, version, algorithm, store, coalesce(handle, ''), public, coalesce(certificate, ''), purpose, created_at, not_after, retired_at`
 
 func scanStored(r pgx.Row) (*Stored, error) {
 	var k Stored
-	if err := r.Scan(&k.ID, &k.Name, &k.Version, &k.Algorithm, &k.Public, &k.Certificate, &k.Purpose, &k.Created, &k.NotAfter, &k.Retired); err != nil {
+	if err := r.Scan(&k.ID, &k.Name, &k.Version, &k.Algorithm, &k.Driver, &k.Handle, &k.Public, &k.Certificate, &k.Purpose, &k.Created, &k.NotAfter, &k.Retired); err != nil {
 		return nil, err
 	}
 	return &k, nil
@@ -165,35 +186,7 @@ func (s *Store) All(ctx context.Context, q db.Querier) ([]Stored, error) {
 	})
 }
 
-// hybrid is an opened key of the algorithm HybridSig.
-type hybrid struct {
-	ed ed25519.PrivateKey
-	ml *mldsa.PrivateKey
-}
-
-func openHybrid(seed []byte) (*hybrid, []byte, error) {
-	if len(seed) != ed25519.SeedSize+mldsa.PrivateKeySize {
-		return nil, nil, errors.New("keys: hybrid key of the wrong size")
-	}
-	ed := ed25519.NewKeyFromSeed(seed[:ed25519.SeedSize])
-	ml, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed[ed25519.SeedSize:])
-	if err != nil {
-		return nil, nil, err
-	}
-	pub := append(append([]byte{}, ed.Public().(ed25519.PublicKey)...), ml.PublicKey().Bytes()...)
-	return &hybrid{ed: ed, ml: ml}, pub, nil
-}
-
-// SplitHybrid returns the Ed25519 and the ML-DSA-65 part of a public key
-// of the algorithm HybridSig.
-func SplitHybrid(public []byte) (ed, ml []byte, err error) {
-	if len(public) != ed25519.PublicKeySize+mldsa.MLDSA65().PublicKeySize() {
-		return nil, nil, errors.New("keys: hybrid public key of the wrong size")
-	}
-	return public[:ed25519.PublicKeySize], public[ed25519.PublicKeySize:], nil
-}
-
-// EnsureHybrid returns the current HybridSig key of name, creating the
+// EnsureHybrid returns the current hybrid key of name, creating the
 // first version when there is none. owner must own the name. It runs in
 // tx with a lock on the name, so two callers never create two keys.
 func (s *Store) EnsureHybrid(ctx context.Context, tx pgx.Tx, owner, name, purpose string) (*Stored, error) {
@@ -213,11 +206,49 @@ func (s *Store) EnsureHybrid(ctx context.Context, tx pgx.Tx, owner, name, purpos
 	if k, err := s.Current(ctx, tx, name); err == nil || !errors.Is(err, ErrNoKey) {
 		return k, err
 	}
-	seed := make([]byte, ed25519.SeedSize+mldsa.PrivateKeySize)
-	if _, err := rand.Read(seed); err != nil {
+	k, err = s.newHybrid(ctx, tx, name, purpose)
+	if err != nil {
 		return nil, err
 	}
-	h, pub, err := openHybrid(seed)
+	return k, AppendLog(ctx, tx, EventCreate, k.Ref(), map[string]any{"algorithm": k.Algorithm, "purpose": purpose})
+}
+
+// RotateHybrid renews the hybrid key name of owner: a new version signs
+// from now on, the versions before it are retired (they only verify; the
+// evidence they sealed keeps naming them). It runs in tx with the lock of
+// the name, so two renewals never run side by side.
+func (s *Store) RotateHybrid(ctx context.Context, tx pgx.Tx, owner, name string) (*Stored, error) {
+	if OwnerOf(name) != owner {
+		return nil, ErrNotOwner
+	}
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('keys:' || $1))`, name); err != nil {
+		return nil, err
+	}
+	cur, err := s.Current(ctx, tx, name)
+	if err != nil {
+		return nil, err // nothing to renew yet: the first version is made when it is used
+	}
+	if !IsHybrid(cur.Algorithm) {
+		return nil, fmt.Errorf("keys: %s is no hybrid signing key", cur.Ref())
+	}
+	k, err := s.newHybrid(ctx, tx, name, cur.Purpose)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE keys SET retired_at = now() WHERE name = $1 AND id <> $2 AND retired_at IS NULL`, name, k.ID); err != nil {
+		return nil, err
+	}
+	return k, AppendLog(ctx, tx, EventRenew, k.Ref(), map[string]any{"retired": cur.Ref(), "algorithm": k.Algorithm})
+}
+
+// newHybrid creates the next version of the hybrid key name with the
+// driver for new keys (the caller holds the lock of the name).
+func (s *Store) newHybrid(ctx context.Context, tx pgx.Tx, name, purpose string) (*Stored, error) {
+	d := s.drivers[s.make()]
+	if d == nil {
+		return nil, fmt.Errorf("keys: the key store %q for new keys is not set up", s.make())
+	}
+	alg, err := d.Algorithm(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -225,63 +256,25 @@ func (s *Store) EnsureHybrid(ctx context.Context, tx pgx.Tx, owner, name, purpos
 	if err := tx.QueryRow(ctx, `SELECT coalesce(max(version), 0) + 1 FROM keys WHERE name=$1`, name).Scan(&version); err != nil {
 		return nil, err
 	}
-	// the row first: the seal is bound to its id
-	k, err = scanStored(tx.QueryRow(ctx, `INSERT INTO keys(name, version, algorithm, public, private, purpose) VALUES ($1,$2,$3,$4,'',$5) RETURNING `+storedCols,
-		name, version, HybridSig, pub, purpose))
+	// the row first: a sealed secret part is bound to its id
+	k, err := scanStored(tx.QueryRow(ctx, `INSERT INTO keys(name, version, algorithm, store, public, private, purpose) VALUES ($1,$2,$3,$4,'','',$5) RETURNING `+storedCols,
+		name, version, alg, d.Name(), purpose))
 	if err != nil {
 		return nil, err
 	}
-	sealed, err := s.box().Seal(seed, aad(k.ID))
+	pub, err := d.Create(ctx, tx, k)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE keys SET private=$2 WHERE id=$1`, k.ID, sealed); err != nil {
-		return nil, err
+	if _, _, err := SplitHybrid(pub); err != nil {
+		return nil, fmt.Errorf("keys: the store %s gave %w", d.Name(), err)
 	}
-	s.mu.Lock()
-	s.cache[k.ID] = h
-	s.mu.Unlock()
-	return k, nil
+	// the row as the driver left it (its reference to the key included)
+	return scanStored(tx.QueryRow(ctx, `UPDATE keys SET public=$2 WHERE id=$1 RETURNING `+storedCols, k.ID, pub))
 }
 
-// hybridKey opens the secret part of key id (cached after the first time).
-func (s *Store) hybridKey(ctx context.Context, q db.Querier, k *Stored) (*hybrid, error) {
-	s.mu.RLock()
-	h := s.cache[k.ID]
-	s.mu.RUnlock()
-	if h != nil {
-		return h, nil
-	}
-	if k.Algorithm != HybridSig {
-		return nil, fmt.Errorf("keys: %s is no %s key", k.Ref(), HybridSig)
-	}
-	var sealed []byte
-	// keys: the secret part of a key the caller owns (checked by SignHybrid)
-	if err := q.QueryRow(ctx, `SELECT private FROM keys WHERE id=$1`, k.ID).Scan(&sealed); err != nil {
-		return nil, err
-	}
-	seed, err := s.box().Open(sealed, aad(k.ID))
-	if err != nil {
-		return nil, fmt.Errorf("keys: %s: %w", k.Ref(), err)
-	}
-	h, _, err = openHybrid(seed)
-	if err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	s.cache[k.ID] = h
-	s.mu.Unlock()
-	return h, nil
-}
-
-// HybridSignature is a signature of the algorithm HybridSig.
-type HybridSignature struct {
-	Ed25519 []byte
-	MLDSA   []byte
-}
-
-// SignHybrid signs msg with the key k (a HybridSig key owner owns). The
-// ML-DSA part uses context (separating the uses of one key).
+// SignHybrid signs msg with the key k (a hybrid key owner owns) for the
+// use context (separating the uses of one key), after the algorithm of k.
 func (s *Store) SignHybrid(ctx context.Context, q db.Querier, owner string, k *Stored, msg []byte, context string) (HybridSignature, error) {
 	if OwnerOf(k.Name) != owner {
 		return HybridSignature{}, ErrNotOwner
@@ -289,41 +282,33 @@ func (s *Store) SignHybrid(ctx context.Context, q db.Querier, owner string, k *S
 	if k.Retired != nil {
 		return HybridSignature{}, fmt.Errorf("keys: %s is retired: it only verifies", k.Ref())
 	}
-	h, err := s.hybridKey(ctx, q, k)
+	parts, err := hybridParts(k.Algorithm, msg, context)
+	if err != nil {
+		return HybridSignature{}, fmt.Errorf("keys: %s: %w", k.Ref(), err)
+	}
+	d, err := s.driver(k)
 	if err != nil {
 		return HybridSignature{}, err
 	}
-	ml, err := h.ml.Sign(rand.Reader, msg, &mldsa.Options{Context: context})
+	h, err := d.Signer(ctx, q, k)
 	if err != nil {
 		return HybridSignature{}, err
 	}
-	return HybridSignature{Ed25519: ed25519.Sign(h.ed, msg), MLDSA: ml}, nil
-}
-
-// VerifyHybrid reports whether sig is a valid signature of msg by the
-// public key of a HybridSig key: both parts must be valid.
-func VerifyHybrid(public, msg []byte, sig HybridSignature, context string) (edOK, mlOK bool) {
-	ed, ml, err := SplitHybrid(public)
-	if err != nil {
-		return false, false
-	}
-	edOK = ed25519.Verify(ed, msg, sig.Ed25519)
-	if pk, err := mldsa.NewPublicKey(mldsa.MLDSA65(), ml); err == nil {
-		mlOK = mldsa.Verify(pk, msg, sig.MLDSA, &mldsa.Options{Context: context}) == nil
-	}
-	return edOK, mlOK
+	return h.SignParts(parts)
 }
 
 // Forget drops the opened secret parts (after the vault changed).
 func (s *Store) Forget() {
+	for _, d := range s.drivers {
+		d.Forget()
+	}
 	s.mu.Lock()
-	s.cache = map[int64]*hybrid{}
 	s.certKeys = map[int64]crypto.Signer{}
 	s.mu.Unlock()
 }
 
 // algorithmName is the method of an algorithm of the store as shown.
-var algorithmName = map[string]string{HybridSig: "Ed25519 + ML-DSA-65"}
+var algorithmName = map[string]string{HybridSig: "Ed25519 + ML-DSA-65", HybridSigV2: "Ed25519 + ML-DSA-65"}
 
 // Inventory lists the keys of the store for the inventory: every version,
 // its owner taken from its name. A hybrid key is green; one whose secret
@@ -341,7 +326,7 @@ func (s *Store) Inventory(ctx context.Context, q db.Querier) ([]Item, error) {
 	for rows.Next() {
 		var k Stored
 		var private []byte
-		if err := rows.Scan(&k.ID, &k.Name, &k.Version, &k.Algorithm, &k.Public, &k.Certificate, &k.Purpose, &k.Created, &k.NotAfter, &k.Retired, &private); err != nil {
+		if err := rows.Scan(&k.ID, &k.Name, &k.Version, &k.Algorithm, &k.Driver, &k.Handle, &k.Public, &k.Certificate, &k.Purpose, &k.Created, &k.NotAfter, &k.Retired, &private); err != nil {
 			return nil, err
 		}
 		alg := algorithmName[k.Algorithm]
@@ -349,9 +334,13 @@ func (s *Store) Inventory(ctx context.Context, q db.Querier) ([]Item, error) {
 			alg = k.Algorithm
 		}
 		created := k.Created
-		it := Item{ID: k.Ref(), Owner: OwnerOf(k.Name), Kind: "key", Purpose: k.Purpose, Algorithm: alg, Store: StoreDatabase,
-			Protected: secrets.Sealed(private), Created: &created, Expires: k.NotAfter, Retired: k.Retired, Light: Green}
-		if k.Algorithm != HybridSig {
+		kept := k.Driver
+		if d := s.drivers[k.Driver]; d != nil {
+			kept = d.Kept()
+		}
+		it := Item{ID: k.Ref(), Owner: OwnerOf(k.Name), Kind: "key", Purpose: k.Purpose, Algorithm: alg, Store: kept,
+			Protected: k.Driver != DriverSealed || secrets.Sealed(private), Created: &created, Expires: k.NotAfter, Retired: k.Retired, Light: Green}
+		if !IsHybrid(k.Algorithm) {
 			it.Light = Yellow
 		}
 		if Expired(k.NotAfter, time.Now()) && k.Retired == nil {
