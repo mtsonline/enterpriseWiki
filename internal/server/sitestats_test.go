@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -41,6 +42,7 @@ func TestSiteStats(t *testing.T) {
 		req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/x/site.stats/hit", strings.NewReader(fmt.Sprintf(`{"kind":%q,"id":%d}`, kind, id)))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Requested-With", "ewiki")
+		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")
 		for i := 0; i+1 < len(header); i += 2 {
 			req.Header.Set(header[i], header[i+1])
 		}
@@ -186,6 +188,186 @@ func TestSiteStats(t *testing.T) {
 	if len(el.PerDay) != 1 || el.PerDay[0].Users != 3 {
 		t.Fatalf("one page: %+v", el)
 	}
+
+	// the export: CSV of the pages and categories the caller may see
+	var role, vera struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Statistics readers", "permissions": []string{"site.stats.view"}}, &role, 201)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "vera", "password": "Vera-Passw0rd!x", "display_name": "Vera", "roles": []int64{role.ID}}, &vera, 201)
+	veraC := e.client()
+	veraC.login("vera", "Vera-Passw0rd!x")
+	settings(map[string]any{})
+	hit(admin, secret.ID)
+	hitKind(admin, "category", closed.ID)
+	flush()
+	code, body, hdr := admin.fetch(t, "/api/v1/x/site.stats/export?days=7&lang=en")
+	if code != 200 || !strings.HasPrefix(hdr.Get("Content-Type"), "text/csv") || !strings.HasPrefix(string(body), "day,kind,id,title,guests,signed_in\n") ||
+		!strings.Contains(string(body), ",element,"+fmt.Sprint(page.ID)+",Read me,") || !strings.Contains(string(body), ",category,"+fmt.Sprint(open.ID)+",Open,") ||
+		!strings.Contains(string(body), ",Secret,") || !strings.Contains(string(body), ",Closed,") {
+		t.Fatalf("export of the administrator: %d %s", code, body)
+	}
+	code, body, _ = veraC.fetch(t, "/api/v1/x/site.stats/export?days=7")
+	if code != 200 || strings.Contains(string(body), fmt.Sprintf(",element,%d,", secret.ID)) || strings.Contains(string(body), fmt.Sprintf(",category,%d,", closed.ID)) ||
+		!strings.Contains(string(body), ",Read me,") {
+		t.Fatalf("export shows what the caller may not see: %d %s", code, body)
+	}
+	if code, _, _ := lena.fetch(t, "/api/v1/x/site.stats/export"); code != 403 {
+		t.Fatalf("export without the permission: %d", code)
+	}
+
+	// programs that say they are one are not counted unless switched on
+	settings(map[string]any{})
+	g0 := count(page.ID, "guest")
+	hit(guest, page.ID, "User-Agent", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
+	hit(guest, page.ID, "User-Agent", "") // none at all
+	flush()
+	if count(page.ID, "guest") != g0 {
+		t.Fatal("a bot was counted")
+	}
+	settings(map[string]any{"count_bots": true})
+	hit(guest, page.ID, "User-Agent", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
+	flush()
+	if count(page.ID, "guest") != g0+1 {
+		t.Fatal("a bot was not counted although switched on")
+	}
+
+	// besides the pages: the domain one came from (not the wiki's own, not
+	// a malformed one), the kind of device, the language; terms searched for
+	// from 3 searches on; each can be switched off
+	settings(map[string]any{})
+	post := func(c *client, path, body string, header ...string) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/x/site.stats/"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Requested-With", "ewiki")
+		req.Header.Set("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148")
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		res, err := c.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != 204 {
+			t.Fatalf("%s: %d", path, res.StatusCode)
+		}
+	}
+	own := strings.TrimPrefix(strings.TrimPrefix(e.app.Config.Get().Server.BaseURL, "http://"), "https://")
+	own, _, _ = strings.Cut(own, ":")
+	post(guest, "hit", fmt.Sprintf(`{"kind":"element","id":%d,"ref":"www.Example.ORG","lang":"de"}`, page.ID))
+	post(guest, "hit", fmt.Sprintf(`{"kind":"element","id":%d,"ref":%q,"lang":"de"}`, page.ID, own))
+	post(guest, "hit", fmt.Sprintf(`{"kind":"element","id":%d,"ref":"evil.example/<script>","lang":"x<y"}`, page.ID))
+	post(guest, "hit", fmt.Sprintf(`{"kind":"element","id":%d,"ref":"news.example.com"}`, secret.ID)) // not visible: nothing
+	for range 3 {
+		post(guest, "searched", `{"query":"  Holiday   PLAN ","results":4}`)
+	}
+	post(guest, "searched", `{"query":"rare name","results":0}`)
+	post(guest, "searched", `{"query":"","results":0}`)
+	for range 3 {
+		post(guest, "searched", `{"query":"nothing here","results":0}`)
+	}
+	flush()
+	var dims struct {
+		Dims map[string][]struct {
+			Value string `json:"value"`
+			Count int64  `json:"count"`
+		} `json:"dims"`
+	}
+	admin.must("GET", "/api/v1/x/site.stats/summary?days=1", nil, &dims, 200)
+	find := func(dim, value string) int64 {
+		for _, d := range dims.Dims[dim] {
+			if d.Value == value {
+				return d.Count
+			}
+		}
+		return 0
+	}
+	if find("referrer", "example.org") != 1 || len(dims.Dims["referrer"]) != 1 {
+		t.Fatalf("referrers: %+v", dims.Dims["referrer"])
+	}
+	if find("device", "phone") != 3 || find("lang", "de") != 2 || len(dims.Dims["lang"]) != 1 {
+		t.Fatalf("device and language: %+v", dims.Dims)
+	}
+	if find("search", "holiday plan") != 3 || find("search", "rare name") != 0 || find("search_none", "nothing here") != 3 || find("search_none", "rare name") != 0 {
+		t.Fatalf("search terms: %+v", dims.Dims)
+	}
+	var stored int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT count FROM plugin_stats_dims WHERE dim = 'search' AND value = 'rare name'`).Scan(&stored); err != nil || stored != 1 {
+		t.Fatalf("a rare term is kept as a sum (only not shown): %d %v", stored, err)
+	}
+	settings(map[string]any{"count_referrer": false, "count_device": false, "count_lang": false, "count_search": false})
+	post(guest, "hit", fmt.Sprintf(`{"kind":"element","id":%d,"ref":"other.example.net","lang":"fr"}`, page.ID))
+	post(guest, "searched", `{"query":"holiday plan","results":4}`)
+	flush()
+	admin.must("GET", "/api/v1/x/site.stats/summary?days=1", nil, &dims, 200)
+	if find("referrer", "other.example.net") != 0 || find("lang", "fr") != 0 || find("device", "phone") != 3 || find("search", "holiday plan") != 3 {
+		t.Fatalf("counted although switched off: %+v", dims.Dims)
+	}
+	// searches follow the rules of the pages (here: guests not counted)
+	settings(map[string]any{"guests": "off"})
+	post(guest, "searched", `{"query":"holiday plan","results":4}`)
+	flush()
+	admin.must("GET", "/api/v1/x/site.stats/summary?days=1", nil, &dims, 200)
+	if find("search", "holiday plan") != 3 {
+		t.Fatal("a search counted although guests are not counted")
+	}
+	settings(map[string]any{})
+
+	// files downloaded: counted per file element under the same rules,
+	// not as reads; a preview (inline) or a later part is no download
+	_, pdf := admin.upload(t, "Plan.pdf", MinimalPDF("plan"))
+	var file elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.attachment", "title": "Plan file",
+		"body": map[string]any{"file": map[string]string{"hash": pdf.Hash, "name": pdf.Name}}}, &file, 201)
+	get := func(c *client, query string, header ...string) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/v1/x/core.attachment/elements/%d/file%s", e.srv.URL, file.ID, query), nil)
+		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		res, err := c.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, res.Body)
+		_ = res.Body.Close()
+		if res.StatusCode != 200 && res.StatusCode != 206 {
+			t.Fatalf("download: %d", res.StatusCode)
+		}
+	}
+	readsBefore := count(file.ID, "guest")
+	get(guest, "")
+	get(guest, "?inline=1")
+	get(guest, "", "Range", "bytes=10-")
+	get(guest, "", "User-Agent", "curl/8.11.0")
+	flush()
+	var downloads int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT coalesce(sum(count), 0) FROM plugin_stats_daily WHERE object_kind = 'attachment' AND object_id = $1`, file.ID).Scan(&downloads); err != nil || downloads != 1 {
+		t.Fatalf("downloads counted: %d %v", downloads, err)
+	}
+	if count(file.ID, "guest") != readsBefore {
+		t.Fatal("a download counted as a read")
+	}
+	var dl struct {
+		Downloads []struct {
+			ID    int64 `json:"id"`
+			Count int64 `json:"count"`
+		} `json:"downloads"`
+	}
+	admin.must("GET", "/api/v1/x/site.stats/summary?days=1", nil, &dl, 200)
+	if len(dl.Downloads) != 1 || dl.Downloads[0].ID != file.ID || dl.Downloads[0].Count != 1 {
+		t.Fatalf("downloads in the summary: %+v", dl)
+	}
+	settings(map[string]any{"count_downloads": false})
+	get(guest, "")
+	flush()
+	if err := e.app.DB.QueryRow(ctx, `SELECT coalesce(sum(count), 0) FROM plugin_stats_daily WHERE object_kind = 'attachment' AND object_id = $1`, file.ID).Scan(&downloads); err != nil || downloads != 1 {
+		t.Fatalf("downloads counted although switched off: %d %v", downloads, err)
+	}
+	settings(map[string]any{})
 
 	// members of an excluded group are never counted
 	var staff, otto struct {

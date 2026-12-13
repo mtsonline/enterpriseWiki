@@ -102,7 +102,11 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		host.Files.Serve(w, r, f, b.File.Name, r.URL.Query().Get("inline") == "1")
+		inline := r.URL.Query().Get("inline") == "1"
+		host.Files.Serve(w, r, f, b.File.Name, inline)
+		if !inline {
+			host.Downloaded(r, "attachment", id)
+		}
 		return h.Handled{}, nil
 	})
 	return nil

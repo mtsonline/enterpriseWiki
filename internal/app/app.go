@@ -49,18 +49,20 @@ type App struct {
 	// Filters are the request filters of the plugins (for example the web
 	// application firewall), checked by the server for every request.
 	Filters *coreplugin.RequestFilters
-	Config  *config.Store
-	DB      *pgxpool.Pool
-	Bus     *events.Bus
-	Auth    *auth.Service
-	ACL     *acl.Service
-	Content *content.Service
-	I18n    *i18n.Service
-	Files   *storage.Store
-	Media   *media.Service
-	Mail    *mail.Service
-	Feeds   *feedfetch.Cache
-	Watch   *watch.Service
+	// Downloads are the listeners of the plugins for files downloaded.
+	Downloads *coreplugin.Downloads
+	Config    *config.Store
+	DB        *pgxpool.Pool
+	Bus       *events.Bus
+	Auth      *auth.Service
+	ACL       *acl.Service
+	Content   *content.Service
+	I18n      *i18n.Service
+	Files     *storage.Store
+	Media     *media.Service
+	Mail      *mail.Service
+	Feeds     *feedfetch.Cache
+	Watch     *watch.Service
 	// Webhooks sends HTTP notifications about events.
 	// PGVersion checks the PostgreSQL version (log, e-mails).
 	PGVersion *pgversion.Notifier
@@ -169,7 +171,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Config: cfg, DB: pool, Log: log, Mux: http.NewServeMux(), Filters: &coreplugin.RequestFilters{}, Root: in.Root, Site: site, Instance: in, Scope: identity.NewScope()}
+	a := &App{Config: cfg, DB: pool, Log: log, Mux: http.NewServeMux(), Filters: &coreplugin.RequestFilters{}, Downloads: &coreplugin.Downloads{}, Root: in.Root, Site: site, Instance: in, Scope: identity.NewScope()}
 	if site != "main" {
 		if err := in.Shared.QueryRow(ctx, `SELECT accounts = 'separate' FROM sites WHERE name=$1`, site).Scan(&a.SeparateAccounts); err != nil {
 			pool.Close()
@@ -474,7 +476,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.registerCoreKeys(in.Secrets)
 	a.registerKeyActions()
 	base := coreplugin.Host{Keys: a.Keys, KeyStore: a.KeyStore, Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
-		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Scope: a.Scope, OnClose: a.OnClose}
+		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Downloads: a.Downloads, Scope: a.Scope, OnClose: a.OnClose}
 	if err := a.Kernel.Setup(base, a.I18n); err != nil {
 		a.close()
 		return nil, err

@@ -8824,7 +8824,9 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await d.getByRole('button', { name: agree ? /^(agree|zustimmen)$/i : /^(decline|ablehnen)$/i }).click();
     await d.waitFor({ state: 'detached' });
   };
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  // a browser without a screen names itself so (HeadlessChrome) and would not be counted as a reader
+  const userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36';
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true, userAgent });
   try {
     // the administration switches the two purposes and the cookie banner on
     await page.goto(`${BASE}/app/admin/consent`);
@@ -8886,7 +8888,7 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await p2.close();
 
     // a guest: the purposes are in the cookie banner; counted after choosing
-    const g = await ctx.browser().newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+    const g = await ctx.browser().newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true, userAgent });
     try {
       const gp = await g.newPage();
       await gp.goto(`${BASE}/e/${el.id}`);
@@ -8914,7 +8916,15 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
       if (await entry.count()) break;
       assert.ok(Date.now() < deadline, 'the reads are counted');
     }
+    // the other counts: the device of the two readers (a browser on a desktop)
+    await page.getByRole('table', { name: /^(device|gerät)$/i }).getByRole('rowheader', { name: /^desktop$/i }).waitFor();
     await a11y('statistics');
+    // the CSV of the days chosen
+    const dl = page.waitForEvent('download');
+    await page.getByRole('link', { name: /^(download as csv|als csv herunterladen)$/i }).click();
+    const file = await dl;
+    assert.match(file.suggestedFilename(), /^statistics(-30-days)?\.csv$/);
+    assert.match(readFileSync(await file.path(), 'utf8'), new RegExp(`,element,${el.id},${title},`));
     await entry.click();
     const dlg = page.getByRole('dialog', { name: title });
     await dlg.getByRole('table', { name: /^(reads per day|aufrufe je tag)$/i }).waitFor();
