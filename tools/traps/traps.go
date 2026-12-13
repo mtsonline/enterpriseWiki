@@ -4554,8 +4554,8 @@ var traps = []trap{
 	{
 		ID: "sdkhost.content-grant", About: "an SDK plugin reads content without the grant content.read",
 		File: "internal/sdkhost/content.go",
-		Old:  "\tif !slices.Contains(s.p.spec.Granted, \"content.read\") {",
-		New:  "\tif !slices.Contains(s.p.spec.Granted, \"content.read\") && false {",
+		Old:  "\tif !slices.Contains(s.p.spec.Granted, grant) {",
+		New:  "\tif !slices.Contains(s.p.spec.Granted, grant) && false {",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestContentChecks$",
 	},
 	{
