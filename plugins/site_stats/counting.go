@@ -2,8 +2,6 @@ package site_stats
 
 import (
 	"context"
-	"encoding/json"
-	"math"
 	"net/http"
 	"slices"
 	"strings"

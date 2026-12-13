@@ -4582,8 +4582,8 @@ var traps = []trap{
 	{
 		ID: "insights.core-counts-twice", About: "the core counts views while the statistics plugin counts them too",
 		File: "internal/content/insights.go",
-		Old:  "\tif !count || s.activeViewSource() != nil {",
-		New:  "\tif !count {",
+		Old:  "\tif src := s.activeViewSource(); src != nil && src.Covers(ctx, id) {",
+		New:  "\tif src := s.activeViewSource(); src != nil && src.Covers(ctx, id) && false {",
 		Pkg:  "./internal/server/", Tests: "^TestInsightsWithStats$",
 	},
 	{
@@ -4634,6 +4634,34 @@ var traps = []trap{
 		Old:  "\tctx = audit.ThroughPlugin(identity.With(identity.WithScope(identity.WithSite(ctx, a.Site), a.Scope), p), q.PluginID)",
 		New:  "\tctx = identity.With(identity.WithScope(identity.WithSite(ctx, a.Site), a.Scope), p)",
 		Pkg:  "./internal/server/", Tests: "^TestSDKContentWrite$",
+	},
+	{
+		ID: "stats.instance-manage", About: "a manager of a category creates statistics without site.stats.manage",
+		File: "plugins/site_stats/instance.go",
+		Old:  "func (t *instanceType) CheckCreate(ctx context.Context, _ *content.Service, categoryID int64) error {\n\tif err := perm.Require(ctx, ManagePerm); err != nil {",
+		New:  "func (t *instanceType) CheckCreate(ctx context.Context, _ *content.Service, categoryID int64) error {\n\tif err := perm.Require(ctx, ManagePerm); err != nil && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStatsInstances$",
+	},
+	{
+		ID: "stats.instance-twice", About: "a category gets two statistics",
+		File: "plugins/site_stats/instance.go",
+		Old:  "\tif active != 0 {",
+		New:  "\tif active != 0 && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStatsInstances$",
+	},
+	{
+		ID: "stats.instance-nearest", About: "the statistics of a higher category count a page although a lower category has its own",
+		File: "plugins/site_stats/scope.go",
+		Old:  "\tfor i := len(p) - 1; i >= 0; i-- {",
+		New:  "\tfor i := 0; i < len(p); i++ {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStatsInstances$",
+	},
+	{
+		ID: "stats.instance-stale", About: "deleted statistics keep counting until the cache runs out",
+		File: "plugins/site_stats/plugin.go",
+		Old:  "\thost.Content.OnChange(func(context.Context, string, string, int64) { s.scope.clear() })",
+		New:  "\thost.Content.OnChange(func(context.Context, string, string, int64) {})",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStatsInstances$",
 	},
 	{
 		ID: "sdkhost.people-emails", About: "an e-mail address reaches an SDK plugin without the grant emails.read",
@@ -4750,8 +4778,8 @@ var traps = []trap{
 	{
 		ID: "stats.hidden-counted", About: "the statistics count a page the reader may not see",
 		File: "plugins/site_stats/counting.go",
-		Old:  "\t_, err := s.host.Content.ElementCategory(ctx, id, acl.View)\n\treturn err == nil",
-		New:  "\t_, _ = s.host.Content.ElementCategory(ctx, id, acl.View)\n\treturn true",
+		Old:  "\tcategory, err := s.host.Content.ElementCategory(ctx, id, acl.View)\n\treturn category, err == nil",
+		New:  "\tcategory, _ := s.host.Content.ElementCategory(ctx, id, acl.View)\n\treturn category, true",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{
@@ -4771,14 +4799,14 @@ var traps = []trap{
 	{
 		ID: "stats.hidden-category", About: "the statistics count a category the reader may not see",
 		File: "plugins/site_stats/counting.go",
-		Old:  "\t\treturn s.host.ACL.Can(ctx, identity.From(ctx), id, acl.View)",
-		New:  "\t\treturn id > 0",
+		Old:  "\t\treturn id, s.host.ACL.Can(ctx, identity.From(ctx), id, acl.View)",
+		New:  "\t\treturn id, id > 0",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{
 		ID: "stats.group-counted", About: "the statistics count members of a group the administration excluded",
 		File: "plugins/site_stats/counting.go",
-		Old:  "\t\tuser && slices.ContainsFunc(p.Groups, func(g int64) bool { return slices.Contains(st.ExcludeGroups, g) }):",
+		Old:  "\t\tuser && slices.ContainsFunc(p.Groups, func(g int64) bool { return slices.Contains(st.Exclude, g) }):",
 		New:  "\t\tuser && slices.ContainsFunc(p.Groups, func(int64) bool { return false }):",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
