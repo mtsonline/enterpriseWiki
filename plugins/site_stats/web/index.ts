@@ -12,7 +12,7 @@ const ID = 'site.stats';
 interface Day { day: string; guests: number; users: number }
 interface Top { id: number; titles: Record<string, string>; count: number }
 interface DimCount { value: string; count: number }
-interface Summary { days: number; per_day: Day[]; top: Top[]; downloads: Top[]; dims: Record<string, DimCount[]>; geo?: Record<string, boolean> }
+interface Summary { days: number; per_day: Day[]; top: Top[]; downloads: Top[]; media_downloads?: Top[]; dims: Record<string, DimCount[]>; geo?: Record<string, boolean> }
 
 /** the kinds of counts besides the pages, in the order shown */
 const DIMS = ['referrer', 'device', 'lang', 'country', 'asn', 'search', 'search_none'] as const;
@@ -101,7 +101,10 @@ async function render(el: HTMLElement): Promise<void> {
       s.top.length ? h('ol', null, ...s.top.map((p) => h('li', null,
         button(`${titleOf(p.titles, p.id)} (${p.count})`, () => { void pageDialog(p, n); }, { variant: 'subtle' })))) : h('p', null, t('site.stats.none')),
       h('h2', null, t('site.stats.downloads')),
-      s.downloads?.length ? h('ol', null, ...s.downloads.map((d) => h('li', null, h('a', { href: `/e/${d.id}` }, titleOf(d.titles, d.id)), ` (${d.count})`))) : h('p', null, t('site.stats.none')),
+      s.downloads?.length || s.media_downloads?.length ? h('ol', null,
+        ...(s.downloads ?? []).map((d) => h('li', null, h('a', { href: `/e/${d.id}` }, titleOf(d.titles, d.id)), ` (${d.count})`)),
+        ...(s.media_downloads ?? []).map((d) => h('li', null, h('a', { href: `/app/media?open=${d.id}` }, titleOf(d.titles, d.id)), ` (${d.count}, ${t('site.stats.media_library')})`)))
+        : h('p', null, t('site.stats.none')),
       h('h2', null, t('site.stats.more')), h('p', { class: 'ew-help' }, t('site.stats.more_help')),
       ...DIMS.map((d) => dimTable(d, s.dims?.[d] ?? [], s.geo)));
   };

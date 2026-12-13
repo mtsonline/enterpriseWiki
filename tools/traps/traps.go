@@ -4776,6 +4776,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSiteStatsBlock$",
 	},
 	{
+		ID: "media.visible-own-rules", About: "a list of media read at once ignores the own rules of a file",
+		File: "internal/media/service.go",
+		Old:  "\treturn rulesFor(l.rules[id], p), nil",
+		New:  "\treturn All, nil",
+		Pkg:  "./internal/server/", Tests: "^TestMediaVisibleNames$",
+	},
+	{
+		ID: "media.visible-embedded", About: "a list of media read at once takes the pages that embed another file for those of a file",
+		File: "internal/media/service.go",
+		Old:  "\treturn l.used[id], nil",
+		New:  "\tvar all []mediumUse\n\tfor _, u := range l.used {\n\t\tall = append(all, u...)\n\t}\n\treturn all, nil",
+		Pkg:  "./internal/server/", Tests: "^TestMediaVisibleNames$",
+	},
+	{
+		ID: "stats.media-view-download", About: "the statistics count a file of the media library shown in a page as a download",
+		File: "internal/server/api_media.go",
+		Old:  "\t\t\tif download {\n\t\t\t\ts.app.Downloads.Delivered(r, s.app.Kernel.Enabled, \"medium\", id)",
+		New:  "\t\t\tif download || !download {\n\t\t\t\ts.app.Downloads.Delivered(r, s.app.Kernel.Enabled, \"medium\", id)",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
+	},
+	{
 		ID: "stats.readers-kept", About: "who read a page is kept after the person withdrew the consent",
 		File: "plugins/site_stats/counting.go",
 		Old:  "\t_, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers r WHERE NOT EXISTS (",

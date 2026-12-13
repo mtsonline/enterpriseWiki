@@ -3,7 +3,7 @@
 -- address, no cookie.
 CREATE TABLE plugin_stats_daily (
     day         date NOT NULL,
-    object_kind text NOT NULL CHECK (object_kind IN ('element', 'category', 'attachment')), -- attachment: a file element downloaded
+    object_kind text NOT NULL CHECK (object_kind IN ('element', 'category', 'attachment', 'medium')), -- attachment, medium: a file element or a file of the media library downloaded
     object_id   bigint NOT NULL CHECK (object_id >= 0),
     audience    text NOT NULL CHECK (audience IN ('guest', 'user')),
     count       bigint NOT NULL CHECK (count > 0),

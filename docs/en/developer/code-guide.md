@@ -71,7 +71,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`tplsettings`](../../../internal/tplsettings/) | the settings a template declares (colours, fonts, logos …): description, checks of the values, effective values |
 | [`mail`](../../../internal/mail/) | outbox in the database, worker with retries, SMTP, sendmail |
 | [`markdown`](../../../internal/markdown/) | Markdown of pages with block directives, HTML to Markdown |
-| [`media`](../../../internal/media/) | media library: files in categories, versions, rights, watermarks, image editor |
+| [`media`](../../../internal/media/) | media library: files in categories, versions, rights, watermarks, image editor; the rights of many files with a fixed number of queries (`VisibleNames`, same rules as `Get` through `permsFrom`) |
 | [`netguard`](../../../internal/netguard/) | HTTP clients that refuse internal addresses (SSRF protection) |
 | [`netlist`](../../../internal/netlist/) | lists of allowed addresses, networks and host names |
 | [`notify`](../../../internal/notify/) | notifications in the wiki (bell) and by e-mail |
