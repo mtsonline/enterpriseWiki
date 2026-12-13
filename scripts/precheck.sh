@@ -11,8 +11,8 @@
 #
 # Parts:
 #   fast      gofmt, generated plugin imports, go vet, plugin contract,
-#             the Pro plugins when ../enterprisewiki-pro (or EWIKI_PRO_DIR)
-#             is there (tests/pro/test.sh), licences, documentation, traps
+#             the Pro plugins (tools/procheck, tests/pro/test.sh pro),
+#             licences, documentation, traps
 #             fit, npm release age, build, typecheck and unit tests of the
 #             frontend
 #   go        all Go tests with the race detector against PostgreSQL, the
@@ -80,11 +80,9 @@ if want fast; then
 	go run ./tools/genplugins && git diff --quiet -- plugins/all || fail "generated plugin imports changed (go run ./tools/genplugins; commit plugins/all)"
 	go vet ./... || fail "go vet"
 	(cd sdk && go vet ./... && go test -count=1 ./... && go run ./tools/protocheck && go run ./tools/protogen -check) || fail "plugin contract (sdk tests, sdk/tools/protocheck, protogen)"
-	# the Pro plugins, when their repository is checked out next to this one
-	pro="${EWIKI_PRO_DIR:-../enterprisewiki-pro}"
-	if [ -d "$pro/plugins" ]; then
-		tests/pro/test.sh "$pro" || fail "Pro plugins (tests/pro/test.sh $pro)"
-	fi
+	# the Pro plugins: kept apart from the core, built and tested against the SDK
+	go run ./tools/procheck || fail "Pro plugins and core mixed (tools/procheck)"
+	tests/pro/test.sh pro || fail "Pro plugins (tests/pro/test.sh pro)"
 	go run ./tools/notices -check || fail "licences (tools/notices)"
 	go run ./tools/docscheck || fail "documentation (tools/docscheck)"
 	go run ./tools/traps -fit || fail "a trap no longer fits the code (tools/traps -fit)"

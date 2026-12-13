@@ -182,6 +182,10 @@ Plugins
   plugin sdk events list PLUGIN [--state open|failed] | retry PLUGIN EVENT | discard PLUGIN EVENT
                                 the events of an SDK plugin: waiting or failed ones;
                                 deliver a failed one again or discard it (audit log)
+  plugin sdk jobs PLUGIN         the jobs of an SDK plugin with their latest runs
+  plugin sdk run-job PLUGIN JOB [--dry-run]
+                                start a job of an SDK plugin by hand (where its manifest
+                                allows it) and wait for its end; audit log
   plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off] [--mail-bulk on|off]
                                 what an SDK plugin may do beyond its grants: e-mail to other
                                 addresses, HTML and attachments in e-mails (audit log)

@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Checks and tests the Pro plugins (repository enterprisewiki-pro) against
-# the SDK of this commit, as the wiki does with any SDK plugin: every
+# Checks and tests the Pro plugins (pro/plugins/<id>/) against the SDK of
+# this commit, as the wiki does with any SDK plugin: every
 # plugins/<id>/ with its own go.mod is built in a Go workspace with sdk/,
 # then gofmt, go vet, the race detector, gosec, ewiki-plugin lint --strict
 # (texts in English and German, permissive licences, migrations, no
 # secrets) and ewiki-plugin test (handshake, Start, Ping, its actions,
-# Stop). Used by the CI job "Pro plugins" and by scripts/precheck.sh when
-# the repository is checked out next to this one.
+# Stop). Used by the CI job "Pro plugins" and by scripts/precheck.sh.
 #
-# Usage: tests/pro/test.sh DIR
+# Usage: tests/pro/test.sh pro
 set -euo pipefail
 
 core="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -39,4 +38,4 @@ for mod in "$pro"/plugins/*/go.mod; do
 		"$work/ewiki-plugin" test ${EWIKI_PRO_TEST_DB:+--database "$EWIKI_PRO_TEST_DB"} .
 	)
 done
-[ "$found" = 1 ] || echo "no Pro plugins yet: the checkout works, nothing to test"
+[ "$found" = 1 ] || echo "no Pro plugins yet: nothing to test"

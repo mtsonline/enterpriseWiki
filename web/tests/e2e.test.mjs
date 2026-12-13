@@ -501,6 +501,9 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const row = panel.locator('tr', { hasText: 'example.hello' });
   await row.locator('.ew-badge', { hasText: /^(running|läuft)$/i }).waitFor();
   await row.getByText(/landlock/i).waitFor();
+  // every kind of plugin has its group, the signature plugins too (they were missing)
+  await page.getByRole('heading', { level: 2, name: /^(signatures|signaturen)$/i }).waitFor();
+  await page.getByRole('table', { name: /^(signatures|signaturen)$/i }).getByText('signature.smime').waitFor();
   await a11y('SDK plugins of the development mode');
 
   // settings from the schema of the manifest: checked by the host and by
@@ -516,6 +519,22 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await settings.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).waitFor();
   await a11y('SDK plugin settings');
+
+  // the jobs of the plugin: schedule, a run by hand and its summary in the history
+  const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
+  await jobsBox.getByText(/only by its schedule|nur nach ihrem zeitplan/i).waitFor();
+  await jobsBox.getByRole('button', { name: /^(run now: the job greet|jetzt ausführen: die aufgabe greet)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /greet/ }).waitFor();
+  for (let i = 0; i < 50; i++) {
+    const jobs = await call('GET', '/api/v1/admin/plugins/sdk/example.hello/jobs');
+    if (jobs.find((j) => j.name === 'greet')?.runs.some((r) => r.manual && r.ok)) break;
+    await page.waitForTimeout(200);
+  }
+  await page.reload();
+  await idle();
+  const greetRuns = page.getByRole('table', { name: /^(latest runs of|letzte läufe von) greet$/i });
+  await greetRuns.getByRole('cell', { name: /^greeted, started by admin$/ }).waitFor();
+  await a11y('jobs of an SDK plugin');
 
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });

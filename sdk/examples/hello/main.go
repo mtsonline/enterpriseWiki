@@ -270,6 +270,25 @@ func (h *hello) RenderElement(_ context.Context, req *pluginv1.RenderElementRequ
 	return &pluginv1.RenderElementResponse{Html: html, Text: word + " " + c.To}, nil
 }
 
+// RunJob runs one of the plugin's jobs (manifest: jobs). The summary is
+// what the administration shows in the history of the job.
+func (h *hello) RunJob(_ context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error) {
+	who := "the schedule"
+	if p := req.GetTriggeredBy().GetPerson(); p != nil {
+		who = p.GetUsername()
+	}
+	switch req.GetName() {
+	case "greet":
+		if req.GetDryRun() {
+			return &pluginv1.RunJobResponse{Summary: "would greet (a trial run), started by " + who}, nil
+		}
+		return &pluginv1.RunJobResponse{Summary: "greeted, started by " + who}, nil
+	case "count":
+		return &pluginv1.RunJobResponse{Summary: "counted for the site " + req.GetSite()}, nil
+	}
+	return nil, status.Error(codes.NotFound, "no such job")
+}
+
 func main() {
 	err := plugin.Serve(plugin.Info{ID: "example.hello", Version: "1.0.0", Manifest: manifest},
 		func(h *plugin.Host) pluginv1.PluginServer { return &hello{host: h} })
