@@ -584,9 +584,12 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const fields = page.getByRole('group', { name: /grußkarte|greeting card/i });
   await fields.waitFor();
   await a11y('the fields of an element type of an SDK plugin');
+  // refused by the plugin's own rule (the 400 is expected here)
+  const loggedCard = errors.length;
   await fields.getByLabel(/^(to whom|an wen)/i).fill('nobody');
   await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
   await page.locator('.ew-form-alert', { hasText: /somebody to greet/ }).waitFor();
+  errors.splice(loggedCard, errors.length - loggedCard, ...errors.slice(loggedCard).filter((e) => !/status of 400/.test(e)));
   await fields.getByLabel(/^(to whom|an wen)/i).fill('Quokka');
   await fields.getByLabel(/^(mood|stimmung)/i).selectOption('happy');
   await fields.getByLabel(/^(stars|sterne)/i).fill('4');
