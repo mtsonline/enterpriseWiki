@@ -17,7 +17,7 @@ import (
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
-// sdkContent answers the SDK plugins' reading calls to the Content service
+// sdkContent answers the SDK plugins' calls to the Content service
 // with exactly the rules of the API for the person of the call token (an
 // API key's limits and --as hold, because the call token carries the
 // identity of the request):
@@ -29,7 +29,11 @@ import (
 //     (content.ListIn with sources): the category must be visible, then
 //     only the elements the person may view, without hidden ones;
 //   - categories as GET /api/v1/categories/{id} and GET /api/v1/categories
-//     show them.
+//     show them;
+//   - creating, saving and moving to the trash through the same functions
+//     as the API (rights, checks of the element type, limits, audit and
+//     what follows in one transaction); the audit entries name the plugin
+//     (via plugin:<id>) and keep the person as the actor.
 //
 // Without a person (the plugin's account) nothing is found. What the
 // caller may not see answers like what does not exist.
@@ -39,17 +43,19 @@ type sdkContent struct{ in *Instance }
 var errNothing = status.Error(codes.NotFound, "not found")
 
 // as returns the site of the call and a context that acts for its person
-// on that site; ok is false for the plugin's account or an unknown site.
-func (b sdkContent) as(ctx context.Context, c *sdkhost.Caller) (*App, context.Context, bool) {
-	if c == nil {
+// on that site, with the audit entries naming the plugin; ok is false for
+// the plugin's account or an unknown site.
+func (b sdkContent) as(ctx context.Context, q sdkhost.ContentQuery) (*App, context.Context, bool) {
+	if q.Caller == nil {
 		return nil, nil, false
 	}
-	p, ok := c.Identity.(*identity.Principal)
-	a := b.in.Site(c.Site)
+	p, ok := q.Caller.Identity.(*identity.Principal)
+	a := b.in.Site(q.Caller.Site)
 	if !ok || p == nil || a == nil {
 		return nil, nil, false
 	}
-	return a, identity.With(identity.WithScope(identity.WithSite(ctx, a.Site), a.Scope), p), true
+	ctx = audit.ThroughPlugin(identity.With(identity.WithScope(identity.WithSite(ctx, a.Site), a.Scope), p), q.PluginID)
+	return a, ctx, true
 }
 
 // contentError turns the wiki's answers into gRPC codes; a refusal (401,
@@ -62,8 +68,10 @@ func contentError(err error) error {
 		return errNothing
 	case http.StatusTooManyRequests:
 		return status.Error(codes.ResourceExhausted, msg)
-	case http.StatusBadRequest:
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity:
 		return status.Error(codes.InvalidArgument, msg)
+	case http.StatusConflict:
+		return status.Error(codes.Aborted, "conflict: "+msg)
 	}
 	return err
 }
@@ -77,8 +85,8 @@ func categoryRef(id int64) *pluginv1.ObjectRef {
 }
 
 // GetElement returns an element as the API shows it to the caller.
-func (b sdkContent) GetElement(ctx context.Context, c *sdkhost.Caller, id int64, withBody bool) (*pluginv1.Element, error) {
-	a, ctx, ok := b.as(ctx, c)
+func (b sdkContent) GetElement(ctx context.Context, q sdkhost.ContentQuery, id int64, withBody bool) (*pluginv1.Element, error) {
+	a, ctx, ok := b.as(ctx, q)
 	if !ok {
 		return nil, errNothing
 	}
@@ -89,6 +97,11 @@ func (b sdkContent) GetElement(ctx context.Context, c *sdkhost.Caller, id int64,
 	if a.Config.Get().Audit.LogViews {
 		_ = audit.Log(ctx, a.DB, "element.view", "element", id, nil, map[string]string{"lang": v.ShownLang})
 	}
+	return element(v), nil
+}
+
+// element converts an element as the API shows it to the caller.
+func element(v *content.ElementView) *pluginv1.Element {
 	out := &pluginv1.Element{Ref: elementRef(v.ID), Type: v.Type, Category: categoryRef(v.CategoryID),
 		Title: &pluginv1.LocalizedText{Text: map[string]string{v.ShownLang: v.Title}}, Html: v.HTML,
 		Tags: v.Tags, Revision: int64(v.Rev), CreatedAt: timestamppb.New(v.CreatedAt), UpdatedAt: timestamppb.New(v.UpdatedAt),
@@ -99,13 +112,13 @@ func (b sdkContent) GetElement(ctx context.Context, c *sdkhost.Caller, id int64,
 	if v.UpdatedByID != nil { // only for readers who may open the person
 		out.UpdatedBy = &pluginv1.PersonRef{Id: *v.UpdatedByID, DisplayName: v.UpdatedBy}
 	}
-	return out, nil
+	return out
 }
 
 // ListElements lists the elements of a visible category that the caller
 // may view, in the order of the category (position).
-func (b sdkContent) ListElements(ctx context.Context, c *sdkhost.Caller, category int64, recursive bool, types []string, offset, size int) ([]*pluginv1.Element, int, error) {
-	a, ctx, ok := b.as(ctx, c)
+func (b sdkContent) ListElements(ctx context.Context, q sdkhost.ContentQuery, category int64, recursive bool, types []string, offset, size int) ([]*pluginv1.Element, int, error) {
+	a, ctx, ok := b.as(ctx, q)
 	if !ok {
 		return nil, -1, errNothing
 	}
@@ -161,8 +174,8 @@ func category(c content.Category) *pluginv1.Category {
 }
 
 // GetCategory returns a category as the API shows it to the caller.
-func (b sdkContent) GetCategory(ctx context.Context, c *sdkhost.Caller, id int64) (*pluginv1.Category, error) {
-	a, ctx, ok := b.as(ctx, c)
+func (b sdkContent) GetCategory(ctx context.Context, q sdkhost.ContentQuery, id int64) (*pluginv1.Category, error) {
+	a, ctx, ok := b.as(ctx, q)
 	if !ok {
 		return nil, errNothing
 	}
@@ -175,8 +188,8 @@ func (b sdkContent) GetCategory(ctx context.Context, c *sdkhost.Caller, id int64
 
 // ListCategories lists the visible categories below parent (0: the top
 // level), as the navigation of the wiki shows them.
-func (b sdkContent) ListCategories(ctx context.Context, c *sdkhost.Caller, parent int64) ([]*pluginv1.Category, error) {
-	a, ctx, ok := b.as(ctx, c)
+func (b sdkContent) ListCategories(ctx context.Context, q sdkhost.ContentQuery, parent int64) ([]*pluginv1.Category, error) {
+	a, ctx, ok := b.as(ctx, q)
 	if !ok {
 		return nil, errNothing
 	}
@@ -189,4 +202,72 @@ func (b sdkContent) ListCategories(ctx context.Context, c *sdkhost.Caller, paren
 		out = append(out, category(x))
 	}
 	return out, nil
+}
+
+// CreateElement creates an element as POST /api/v1/elements does: the
+// right to create in the category, the element type's checks and limits,
+// the audit entry (naming the plugin) and what follows, in one
+// transaction. A repeated key returns the element created first.
+func (b sdkContent) CreateElement(ctx context.Context, q sdkhost.ContentQuery, in sdkhost.NewElement) (*pluginv1.Element, error) {
+	a, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return nil, errNothing
+	}
+	input := content.ElementInput{CategoryID: in.Category, Type: in.Type, Lang: in.Lang, Title: in.Title, Body: in.Body, Tags: in.Tags}
+	if in.Key != "" {
+		input.Once = &content.CreateKey{Scope: "plugin:" + q.PluginID, Key: in.Key}
+	}
+	v, err := a.Content.CreateElement(ctx, input)
+	if err != nil {
+		return nil, contentError(err)
+	}
+	return element(v), nil
+}
+
+// UpdateElement saves a new revision as PUT /api/v1/elements/{id} does:
+// the right to edit, the revision the change starts from (a conflict
+// otherwise), the element type's checks, the audit entry naming the
+// plugin. What the request leaves out keeps its value.
+func (b sdkContent) UpdateElement(ctx context.Context, q sdkhost.ContentQuery, in sdkhost.ChangedElement) (*pluginv1.Element, error) {
+	a, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return nil, errNothing
+	}
+	// the current title and body of the language, for what stays
+	e, _, title, body, err := a.Content.LatestRevision(ctx, in.ID, in.Lang)
+	if err != nil {
+		return nil, contentError(err)
+	}
+	base := int(in.Base)
+	save := content.SaveInput{Lang: in.Lang, Title: title, Body: body, Comment: in.Comment, BaseRev: &base}
+	if in.Title != nil {
+		save.Title = *in.Title
+	}
+	if in.Body != nil {
+		save.Body = in.Body
+	}
+	if in.SetTags {
+		save.Tags = append([]string{}, in.Tags...) // empty, not nil: no tags
+	}
+	if save.Lang == "" {
+		save.Lang = e.OriginalLang
+	}
+	v, err := a.Content.SaveElement(ctx, in.ID, save)
+	if err != nil {
+		return nil, contentError(err)
+	}
+	return element(v), nil
+}
+
+// TrashElement moves an element to the trash as DELETE
+// /api/v1/elements/{id} does, with its rights and audit entry.
+func (b sdkContent) TrashElement(ctx context.Context, q sdkhost.ContentQuery, id int64) error {
+	a, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return errNothing
+	}
+	if err := a.Content.DeleteElement(ctx, id); err != nil {
+		return contentError(err)
+	}
+	return nil
 }

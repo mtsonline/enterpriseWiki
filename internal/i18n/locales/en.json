@@ -1860,6 +1860,8 @@
  "audit.via.system": "System",
  "audit.via.guest": "Guest",
  "audit.via.test": "Test",
+ "audit.via.plugin": "Plugin",
+ "audit.via.plugin_for": "Plugin {id} on behalf of the person",
  "audit.action.access.denied": "Access denied",
  "audit.action.acl.add": "Right granted",
  "audit.action.acl.delete": "Right removed",

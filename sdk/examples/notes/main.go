@@ -251,6 +251,57 @@ func (n *notes) mux() http.Handler {
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "title": e.GetTitle().GetText()[e.GetLanguage()], "type": e.GetType(),
 			"category": cat, "path": e.GetPath(), "html": e.GetHtml()})
 	})
+	// a page from a note (Content service): created, changed and trashed
+	// with the rights of the person who asks; a repeated key returns the
+	// page created first
+	mux.HandleFunc("POST /pages", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Category int64  `json:"category"`
+			Title    string `json:"title"`
+			Text     string `json:"text"`
+			Key      string `json:"key"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "invalid body", http.StatusBadRequest)
+			return
+		}
+		e, err := n.host.Content.CreateElement(plugin.ForCall(r.Context()), &pluginv1.CreateElementRequest{
+			Type: "core.html", Category: &pluginv1.ObjectRef{Kind: "category", Id: strconv.FormatInt(in.Category, 10)},
+			Title: &pluginv1.LocalizedText{Text: map[string]string{"en": in.Title}}, BodyJson: htmlBody(in.Text), IdempotencyKey: in.Key})
+		if err != nil {
+			contentError(w, err)
+			return
+		}
+		writePage(w, http.StatusCreated, e)
+	})
+	mux.HandleFunc("PUT /pages/{page}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Base int64  `json:"base"`
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "invalid body", http.StatusBadRequest)
+			return
+		}
+		body := htmlBody(in.Text)
+		e, err := n.host.Content.UpdateElement(plugin.ForCall(r.Context()), &pluginv1.UpdateElementRequest{
+			Ref: &pluginv1.ObjectRef{Kind: "element", Id: r.PathValue("page")}, BaseRevision: in.Base, BodyJson: &body,
+			Comment: "from a note"})
+		if err != nil {
+			contentError(w, err)
+			return
+		}
+		writePage(w, http.StatusOK, e)
+	})
+	mux.HandleFunc("DELETE /pages/{page}", func(w http.ResponseWriter, r *http.Request) {
+		_, err := n.host.Content.TrashElement(plugin.ForCall(r.Context()), &pluginv1.TrashElementRequest{
+			Ref: &pluginv1.ObjectRef{Kind: "element", Id: r.PathValue("page")}})
+		if err != nil {
+			contentError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	// subscribers of the circular: who is added gets list mail until they
 	// leave (the address to leave is in every message, made by the wiki)
 	mux.HandleFunc("POST /subscribers", func(w http.ResponseWriter, r *http.Request) {
@@ -582,12 +633,30 @@ func peopleError(w http.ResponseWriter, err error) {
 	}
 }
 
+// htmlBody is the body of a page of the type core.html with the text as
+// one paragraph (escaped).
+func htmlBody(text string) string {
+	b, _ := json.Marshal(map[string]string{"format": "html", "source": "<p>" + html.EscapeString(text) + "</p>"})
+	return string(b)
+}
+
+// writePage answers with the id and revision of a page.
+func writePage(w http.ResponseWriter, code int, e *pluginv1.Element) {
+	id, _ := strconv.ParseInt(e.GetRef().GetId(), 10, 64)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "revision": e.GetRevision()})
+}
+
 // contentError answers a refusal of the Content service: nothing found
-// (or nothing the person may see) is 404, anything else 502.
+// (or nothing the person may see) is 404, a change on an older revision
+// 409, anything else 502.
 func contentError(w http.ResponseWriter, err error) {
 	switch status.Code(err) {
 	case codes.NotFound:
 		http.Error(w, "not found", http.StatusNotFound)
+	case codes.Aborted:
+		http.Error(w, status.Convert(err).Message(), http.StatusConflict)
 	case codes.InvalidArgument:
 		http.Error(w, status.Convert(err).Message(), http.StatusBadRequest)
 	default:

@@ -239,6 +239,20 @@ CREATE TABLE url_aliases (
 );
 CREATE INDEX url_aliases_target ON url_aliases(target_type, target_id);
 
+-- Keys of creations that may be repeated (an SDK plugin's idempotency_key):
+-- a repetition with the same key within 24 hours returns the element
+-- created first instead of a second one. Old keys are deleted on the next
+-- creation of their scope; a key goes with its element.
+CREATE TABLE element_create_keys (
+    scope       text NOT NULL,          -- whose keys: "plugin:<id>"
+    key         text NOT NULL,
+    element_id  bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (scope, key)
+);
+CREATE INDEX element_create_keys_age ON element_create_keys (scope, created_at);
+CREATE INDEX element_create_keys_element ON element_create_keys (element_id);
+
 -- Every save creates a new immutable revision per language.
 CREATE TABLE element_revisions (
     id          bigserial PRIMARY KEY,

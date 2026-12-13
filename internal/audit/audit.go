@@ -82,6 +82,16 @@ func ClientIP(ctx context.Context) string {
 	return r.ip
 }
 
+type pluginKey struct{}
+
+// ThroughPlugin marks what is logged with ctx as done through an SDK
+// plugin on behalf of the person of ctx: the actor stays the person, and
+// the entry names the plugin ("via" plugin:<id>), so that the log shows
+// which plugin changed something in someone's name.
+func ThroughPlugin(ctx context.Context, pluginID string) context.Context {
+	return context.WithValue(ctx, pluginKey{}, pluginID)
+}
+
 // WithRequest stores the client's IP address and browser in ctx.
 func WithRequest(ctx context.Context, ip, userAgent string) context.Context {
 	if len(userAgent) > 300 {
@@ -201,9 +211,12 @@ func Log(ctx context.Context, q db.Querier, action, entityType string, entityID 
 	}
 	req, _ := ctx.Value(reqKey{}).(request)
 	via := "system"
-	if p != nil && p.Via != "" {
+	switch plugin, _ := ctx.Value(pluginKey{}).(string); {
+	case plugin != "":
+		via = "plugin:" + plugin
+	case p != nil && p.Via != "":
 		via = p.Via
-	} else if p == nil && req.ip != "" {
+	case p == nil && req.ip != "":
 		via = "guest"
 	}
 	_, err := q.Exec(ctx, `INSERT INTO audit_log(user_id, actor, action, entity_type, entity_id, before, after, ip, user_agent, via)

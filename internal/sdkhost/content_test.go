@@ -22,12 +22,12 @@ type fakeContent struct {
 	cats  int
 }
 
-func (f *fakeContent) GetElement(context.Context, *Caller, int64, bool) (*pluginv1.Element, error) {
+func (f *fakeContent) GetElement(context.Context, ContentQuery, int64, bool) (*pluginv1.Element, error) {
 	f.calls++
 	return &pluginv1.Element{}, nil
 }
 
-func (f *fakeContent) ListCategories(context.Context, *Caller, int64) ([]*pluginv1.Category, error) {
+func (f *fakeContent) ListCategories(context.Context, ContentQuery, int64) ([]*pluginv1.Category, error) {
 	f.calls++
 	out := make([]*pluginv1.Category, f.cats)
 	for i := range out {
