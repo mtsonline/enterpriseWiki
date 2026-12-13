@@ -2,7 +2,7 @@
 
 Ein **SDK-Plugin** läuft als eigener Prozess, vom Wiki abgeschottet, und spricht mit dem Wiki nur über den stabilen Vertrag `ewiki.plugin.v1` (gRPC über Unix-Sockets). Es nutzt nur das SDK in `sdk/` (eigenes Go-Modul unter Apache-2.0), nie die internen Pakete des Wikis. Core-Plugins, die ins Wiki kompiliert werden, beschreibt [plugins.md](plugins.md).
 
-**Stand:** SDK-Plugins laufen im **Entwicklungsmodus** eines Wikis (Programm und Manifest in `config.yaml`) oder werden als signierte Pakete installiert (siehe *Paket bauen*). Der Wirt bietet die Fähigkeiten `host@1` (Rechte prüfen und Einstellungen), `actions@1` (Anfragen an die Aktionen des Plugins) `events@1` (Ereignisse des Wikis; Folgen gehen über den Ausgang der eigenen Datenbank) und `people@1` (Personen und Gruppen, siehe unten). `GetLicense`, `Status`, `Translate` und `Events.Enqueue` antworten vorerst mit *unimplemented*. Zugriff auf Inhalte, Dateien und die übrigen Erweiterungspunkte des Vertrags gibt es noch nicht. Die nächsten Schritte stehen in der Roadmap.
+**Stand:** SDK-Plugins laufen im **Entwicklungsmodus** eines Wikis (Programm und Manifest in `config.yaml`) oder werden als signierte Pakete installiert (siehe *Paket bauen*). Der Wirt bietet die Fähigkeiten `host@1` (Rechte prüfen und Einstellungen), `actions@1` (Anfragen an die Aktionen des Plugins), `events@1` (Ereignisse des Wikis; Folgen gehen über den Ausgang der eigenen Datenbank), `people@1` (Personen und Gruppen, siehe unten) und `content@1` (Seiten und Kategorien lesen, siehe unten). `GetLicense`, `Status`, `Translate` und `Events.Enqueue` antworten vorerst mit *unimplemented*. Inhalte schreiben, Dateien und die übrigen Erweiterungspunkte des Vertrags gibt es noch nicht. Die nächsten Schritte stehen in der Roadmap.
 
 ## Was Sie brauchen
 
@@ -188,6 +188,21 @@ p, err := b.host.People.Resolve(plugin.ForCall(r.Context()), &pluginv1.ResolveRe
 - **`ListPeople`:** nur die Verweise (Kennung, Handle, Name) aktiver Personen, die die Person finden darf, mit einer Suche ab zwei Zeichen (sonst `InvalidArgument`; Personen mit `core.users.manage` brauchen keine). Seiten zu höchstens 100, weiter mit `next_cursor`. `include_disabled` wird abgelehnt.
 - **`ListGroups`, `GetGroup`:** die Gruppen, die die Person auflisten darf; die Zahl der Mitglieder nur mit `core.groups.manage`. **`ListMembers`** (auch `ListPeople` mit `group`) braucht beide Rechte und `core.groups.manage`.
 - **Noch nicht:** `GetPersonData` und `PutPersonData` (Daten des Plugins zu Personen) antworten mit *unimplemented*; `Person.groups`, `language`, `time_zone` und `last_seen_at` bleiben leer; `federated` findet nur die Personen dieses Wikis, weil es noch keine Partner-Wikis gibt.
+
+## Inhalte
+
+Mit dem bestätigten Recht `content.read` liest ein Plugin Seiten und Kategorien über `Host.Content` (Fähigkeit `content@1`). Geben Sie `plugin.ForCall(ctx)` mit: Der Wirt antwortet mit genau dem, was die Person der Anfrage sehen darf, nach denselben Regeln wie die API. Ohne das findet das eigene Konto des Plugins nichts.
+
+```go
+e, err := b.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{
+	Ref: &pluginv1.ObjectRef{Kind: "element", Id: "17"}})
+```
+
+- **`GetElement`:** ein Element, das die Person sehen darf, so wie `GET /api/v1/elements/{id}` es zeigt: Titel, Typ, Kategorie, Schlagwörter, Version, Zeiten, Adresse und das HTML für diese Person. `body_json` nur mit `with_body` und dem Recht zum Bearbeiten. `updated_by` nur, wenn die Person diese Person öffnen darf. Der Aufruf wird protokolliert, wenn der Administrator Aufrufe protokolliert.
+- **`ListElements`:** die Elemente einer Kategorie, die die Person sehen darf, in der Reihenfolge der Kategorie, ohne versteckte Elemente; mit `recursive` auch die der Unterkategorien, mit `types` nur diese Typen (höchstens 20). Ohne HTML und Inhalt. Seiten zu höchstens 100, weiter mit `next_cursor`.
+- **`GetCategory`, `ListCategories`:** eine Kategorie oder die Kategorien unter einer übergeordneten (ohne: die oberste Ebene), so wie die Navigation sie zeigt. Kategorien der obersten Ebene sind Bereiche (`space`, `key`). `ListCategories` liefert keine Adresse (`path`).
+- **Nicht gefunden:** Was die Person nicht sehen darf, ergibt `NotFound`, wie etwas, das es nicht gibt.
+- **Noch nicht:** frühere Versionen (`revision`), `updated_since` und `properties_json` (bleibt leer). `QueryElements`, `CreateElement`, `UpdateElement`, `TrashElement`, `ListRevisions`, `Search`, Kommentare, `ResolveSource` und die Daten des Plugins zu Elementen antworten mit *unimplemented*.
 
 ## Ereignisse des Wikis
 

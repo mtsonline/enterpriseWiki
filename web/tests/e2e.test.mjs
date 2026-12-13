@@ -830,6 +830,18 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
   await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
   await form.getByRole('status').getByText(/"handle": "admin@local"/).waitFor();
   await a11y('SDK plugin console with people of the host');
+  // pages through the host (Content service), as the administrator may
+  // see them: the pages of a category and one page
+  const noteCat = await call('POST', '/api/v1/categories', { titles: { en: `Noted ${run}` } });
+  const notePage = await call('POST', '/api/v1/elements', { category_id: noteCat.id, type: 'core.html', title: `About ${run}`, body: { format: 'html', source: '<p>Worth a note</p>' } });
+  await form.getByLabel(/^(action|aktion)$/i).selectOption('example.notes.pages');
+  await form.getByLabel(/^category/).fill(String(noteCat.id));
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await form.getByRole('status').getByText(`"title": "About ${run}"`).waitFor();
+  await form.getByLabel(/^(action|aktion)$/i).selectOption('example.notes.page');
+  await form.getByLabel(/^page/).fill(String(notePage.id));
+  await form.getByRole('button', { name: /^(call|aufrufen)$/i }).click();
+  await form.getByRole('status').getByText(/Worth a note/).waitFor();
   // the audit entry arrives through the outbox, under the plugin's account
   let entry;
   for (let i = 0; i < 75 && !entry; i++) {

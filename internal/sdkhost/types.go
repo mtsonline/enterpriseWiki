@@ -104,6 +104,21 @@ type PeopleBackend interface {
 	ListMembers(ctx context.Context, q PeopleQuery, group, after int64, size int) ([]*pluginv1.Person, error)
 }
 
+// ContentBackend reads content with exactly the rights of the person of
+// the call (capability content@1); what that person may not see answers
+// like what does not exist.
+type ContentBackend interface {
+	GetElement(ctx context.Context, c *Caller, id int64, withBody bool) (*pluginv1.Element, error)
+	// ListElements lists the elements of a category (with its
+	// subcategories if recursive; only of the given types, if any), at
+	// most size from offset; next is the next offset or -1 when there is
+	// nothing more.
+	ListElements(ctx context.Context, c *Caller, category int64, recursive bool, types []string, offset, size int) (list []*pluginv1.Element, next int, err error)
+	GetCategory(ctx context.Context, c *Caller, id int64) (*pluginv1.Category, error)
+	// ListCategories lists the categories below parent (0: the top).
+	ListCategories(ctx context.Context, c *Caller, parent int64) ([]*pluginv1.Category, error)
+}
+
 // PeopleQuery is whom a People call acts for and what the plugin may see.
 type PeopleQuery struct {
 	PluginID string
@@ -154,6 +169,9 @@ type Spec struct {
 	Backend Backend
 	// People answers the People service (nil: "unimplemented").
 	People PeopleBackend
+	// Content answers the plugin's calls to the Content service (nil: not
+	// offered).
+	Content ContentBackend
 	// Events serves Events.Subscribe (nil: the plugin gets no events).
 	Events EventStore
 	// Sandbox confines the plugin's process (see sandbox.go).

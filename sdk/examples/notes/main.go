@@ -212,6 +212,45 @@ func (n *notes) mux() http.Handler {
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": p.GetRef().GetId(), "handle": p.GetRef().GetUsername(),
 			"name": p.GetRef().GetDisplayName(), "email": p.GetRef().GetEmail(), "card": json.RawMessage(cardOrEmpty(p.GetProfileJson()))})
 	})
+	// pages to write a note about (Content service): the host answers with
+	// exactly the pages the person who asks may see
+	mux.HandleFunc("GET /categories/{category}/pages", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		req := &pluginv1.ListElementsRequest{Category: &pluginv1.ObjectRef{Kind: "category", Id: r.PathValue("category")},
+			Recursive: q.Get("sub") == "true", Page: &pluginv1.PageRequest{Size: 20, Cursor: q.Get("cursor")}}
+		if t := q.Get("type"); t != "" {
+			req.Types = []string{t}
+		}
+		res, err := n.host.Content.ListElements(plugin.ForCall(r.Context()), req)
+		if err != nil {
+			contentError(w, err)
+			return
+		}
+		type page struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+			Type  string `json:"type"`
+		}
+		out := []page{}
+		for _, e := range res.GetElements() {
+			out = append(out, page{e.GetRef().GetId(), e.GetTitle().GetText()[e.GetLanguage()], e.GetType()})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"pages": out, "next": res.GetPage().GetNextCursor()})
+	})
+	mux.HandleFunc("GET /pages/{page}", func(w http.ResponseWriter, r *http.Request) {
+		e, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{
+			Ref: &pluginv1.ObjectRef{Kind: "element", Id: r.PathValue("page")}})
+		if err != nil {
+			contentError(w, err)
+			return
+		}
+		id, _ := strconv.ParseInt(e.GetRef().GetId(), 10, 64)
+		cat, _ := strconv.ParseInt(e.GetCategory().GetId(), 10, 64)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "title": e.GetTitle().GetText()[e.GetLanguage()], "type": e.GetType(),
+			"category": cat, "path": e.GetPath(), "html": e.GetHtml()})
+	})
 	// subscribers of the circular: who is added gets list mail until they
 	// leave (the address to leave is in every message, made by the wiki)
 	mux.HandleFunc("POST /subscribers", func(w http.ResponseWriter, r *http.Request) {
@@ -538,6 +577,19 @@ func peopleError(w http.ResponseWriter, err error) {
 		http.Error(w, status.Convert(err).Message(), http.StatusBadRequest)
 	case codes.ResourceExhausted:
 		http.Error(w, "too many people looked up", http.StatusTooManyRequests)
+	default:
+		http.Error(w, "the wiki did not answer", http.StatusBadGateway)
+	}
+}
+
+// contentError answers a refusal of the Content service: nothing found
+// (or nothing the person may see) is 404, anything else 502.
+func contentError(w http.ResponseWriter, err error) {
+	switch status.Code(err) {
+	case codes.NotFound:
+		http.Error(w, "not found", http.StatusNotFound)
+	case codes.InvalidArgument:
+		http.Error(w, status.Convert(err).Message(), http.StatusBadRequest)
 	default:
 		http.Error(w, "the wiki did not answer", http.StatusBadGateway)
 	}

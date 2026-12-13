@@ -91,6 +91,12 @@ type Host struct {
 	// ForCall(ctx) to act for that person; without it the plugin's
 	// account finds nobody.
 	People pluginv1.PeopleClient
+	// Content is the Content service of the host (capability content@1):
+	// elements and categories as the person of the call may see them.
+	// Pass ForCall(ctx) to act for that person; without it the plugin's
+	// account finds nothing. It answers the reading calls; the others
+	// say "unimplemented" until the wiki offers them.
+	Content pluginv1.ContentClient
 	// Granted and Capabilities are the answer of the handshake.
 	Granted      []string
 	Capabilities []string
@@ -195,7 +201,8 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 		}))
 	impl := newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
 		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken(), databaseURL: hello.GetDatabaseUrl(),
-		events: pluginv1.NewEventsClient(conn), People: pluginv1.NewPeopleClient(conn)})
+		events: pluginv1.NewEventsClient(conn), People: pluginv1.NewPeopleClient(conn),
+		Content: pluginv1.NewContentClient(conn)})
 	pluginv1.RegisterPluginServer(srv, impl)
 	// extension services the plugin implements (manifest: serves)
 	if m, ok := impl.(pluginv1.MacrosServer); ok {

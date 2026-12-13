@@ -2,7 +2,7 @@
 
 An **SDK plugin** runs as a process of its own, confined by the wiki, and talks to the wiki only through the stable contract `ewiki.plugin.v1` (gRPC over Unix sockets). It uses only the SDK in `sdk/` (its own Go module under Apache-2.0), never the wiki's internal packages. Core plugins, which are compiled into the wiki, are described in [plugins.md](plugins.md).
 
-**State:** SDK plugins run in the **development mode** of a wiki (program and manifest in `config.yaml`) or are installed as signed packages (see *Packaging*). The host offers the capabilities `host@1` (permission checks and settings), `actions@1` (requests to the plugin's actions) `events@1` (events of the wiki; consequences go through the outbox of the own database) and `people@1` (people and groups, see below). `GetLicense`, `Status`, `Translate` and `Events.Enqueue` answer *unimplemented* for now. Access to content, files and the other extension points of the contract is not available yet. The roadmap lists the next steps.
+**State:** SDK plugins run in the **development mode** of a wiki (program and manifest in `config.yaml`) or are installed as signed packages (see *Packaging*). The host offers the capabilities `host@1` (permission checks and settings), `actions@1` (requests to the plugin's actions), `events@1` (events of the wiki; consequences go through the outbox of the own database), `people@1` (people and groups, see below) and `content@1` (reading pages and categories, see below). `GetLicense`, `Status`, `Translate` and `Events.Enqueue` answer *unimplemented* for now. Writing content, files and the other extension points of the contract are not available yet. The roadmap lists the next steps.
 
 ## What you need
 
@@ -188,6 +188,21 @@ p, err := b.host.People.Resolve(plugin.ForCall(r.Context()), &pluginv1.ResolveRe
 - **`ListPeople`:** only the references (id, handle, name) of active people the person may find, with a search of at least two characters (`InvalidArgument` otherwise; people with `core.users.manage` need none). Pages of at most 100, continued with `next_cursor`. `include_disabled` is refused.
 - **`ListGroups`, `GetGroup`:** the groups the person may list; the member count only with `core.groups.manage`. **`ListMembers`** (also `ListPeople` with `group`) needs both grants and `core.groups.manage`.
 - **Not yet:** `GetPersonData` and `PutPersonData` (data of the plugin about people) answer *unimplemented*; `Person.groups`, `language`, `time_zone` and `last_seen_at` stay empty; `federated` finds only this wiki's people, because there are no partner wikis yet.
+
+## Content
+
+With the confirmed grant `content.read` a plugin reads pages and categories through `Host.Content` (capability `content@1`). Pass `plugin.ForCall(ctx)`: the host answers with exactly what the person of the request may see, by the same rules as the API. Without it the plugin's own account finds nothing.
+
+```go
+e, err := b.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{
+	Ref: &pluginv1.ObjectRef{Kind: "element", Id: "17"}})
+```
+
+- **`GetElement`:** an element the person may view, as `GET /api/v1/elements/{id}` shows it: title, type, category, tags, revision, times, address and the HTML for this person. `body_json` only with `with_body` and the right to edit. `updated_by` only where the person may open that person. A view is logged when the administrator logs views.
+- **`ListElements`:** the elements of a category the person may view, in the order of the category, without hidden elements; with `recursive` also those of the subcategories, with `types` only those types (at most 20). Without the HTML and the body. Pages of at most 100, continued with `next_cursor`.
+- **`GetCategory`, `ListCategories`:** a category, or the categories below a parent (none: the top level), as the navigation shows them. Top-level categories are spaces (`space`, `key`). `ListCategories` gives no address (`path`).
+- **Not found:** what the person may not view answers `NotFound`, like what does not exist.
+- **Not yet:** past revisions (`revision`), `updated_since` and `properties_json` (stays empty). `QueryElements`, `CreateElement`, `UpdateElement`, `TrashElement`, `ListRevisions`, `Search`, comments, `ResolveSource` and the data of the plugin about elements answer *unimplemented*.
 
 ## Events of the wiki
 
