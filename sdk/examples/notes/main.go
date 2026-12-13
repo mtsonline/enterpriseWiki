@@ -650,13 +650,15 @@ func writePage(w http.ResponseWriter, code int, e *pluginv1.Element) {
 
 // contentError answers a refusal of the Content service: nothing found
 // (or nothing the person may see) is 404, a change on an older revision
-// 409, anything else 502.
+// 409, a grant the administrator did not confirm 403, anything else 502.
 func contentError(w http.ResponseWriter, err error) {
 	switch status.Code(err) {
 	case codes.NotFound:
 		http.Error(w, "not found", http.StatusNotFound)
 	case codes.Aborted:
 		http.Error(w, status.Convert(err).Message(), http.StatusConflict)
+	case codes.PermissionDenied:
+		http.Error(w, status.Convert(err).Message(), http.StatusForbidden)
 	case codes.InvalidArgument:
 		http.Error(w, status.Convert(err).Message(), http.StatusBadRequest)
 	default:

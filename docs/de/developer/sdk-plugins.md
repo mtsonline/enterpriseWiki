@@ -173,7 +173,7 @@ tx.Commit()
 - **Reihenfolge:** Einträge mit demselben `ordering_key` übernimmt das Wiki der Reihe nach. Ein fehlgeschlagener Eintrag hält die späteren nicht auf.
 - **Grenzen** (Experteneinstellungen): Größe eines Eintrags (Vorgabe 64 KiB), wartende Einträge (10 000), neue Einträge je Minute (6000). Darüber scheitert der Aufruf und damit die Transaktion des Plugins.
 - **Fehlschläge:** Das Wiki versucht einen Eintrag bis zu zehnmal, mit wachsender Wartezeit. Danach gilt er als fehlgeschlagen und geht nicht verloren: Ein Administrator versucht ihn erneut oder verwirft ihn. Ein Eintrag, dessen Recht nicht mehr bestätigt ist oder der die Regeln verletzt, schlägt sofort fehl. Das Wiki prüft jeden Eintrag beim Übernehmen noch einmal selbst.
-- Im Entwicklungsmodus bestätigt `grants` in `plugins.sdk_dev` die Rechte: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read, users.read, emails.read]}]`.
+- Im Entwicklungsmodus bestätigt `grants` in `plugins.sdk_dev` die Rechte: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read, content.write, users.read, emails.read]}]`.
 
 ## Personen und Gruppen
 

@@ -173,7 +173,7 @@ tx.Commit()
 - **Order:** the wiki takes over entries with the same `ordering_key` one after the other. A failed entry does not hold back the later ones.
 - **Limits** (expert settings): size of an entry (default 64 KiB), waiting entries (10,000), new entries per minute (6,000). Beyond them the call fails, and so does the plugin's transaction.
 - **Failures:** the wiki tries an entry up to ten times, with a growing wait. Then it is failed and not lost: an administrator tries it again or discards it. An entry whose grant is no longer confirmed, or that breaks the rules, fails at once. The wiki checks every entry again itself when taking it over.
-- In the development mode, `grants` in `plugins.sdk_dev` confirms the grants: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read, users.read, emails.read]}]`.
+- In the development mode, `grants` in `plugins.sdk_dev` confirms the grants: `[{program: …, manifest: …, grants: [audit.write, notify.send, mail.send, content.read, content.write, users.read, emails.read]}]`.
 
 ## People and groups
 
