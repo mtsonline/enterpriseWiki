@@ -1695,5 +1695,7 @@
  "min_count is between 0 and 1000": "min_count liegt zwischen 0 und 1000",
  "scope is site, category or element": "scope ist site, category oder element",
  "visit_days is between 1 and %d": "visit_days liegt zwischen 1 und %d",
- "visit_hours is 1, 6 or 24": "visit_hours ist 1, 6 oder 24"
+ "visit_hours is 1, 6 or 24": "visit_hours ist 1, 6 oder 24",
+ "format is json or csv": "format ist json oder csv",
+ "lang: a language tag": "lang: ein Sprachkürzel"
 }
