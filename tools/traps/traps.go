@@ -4636,10 +4636,10 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKContentWrite$",
 	},
 	{
-		ID: "stats.instance-manage", About: "a manager of a category creates statistics without site.stats.manage",
+		ID: "stats.instance-manage", About: "a manager of a category changes statistics without site.stats.manage",
 		File: "plugins/site_stats/instance.go",
-		Old:  "func (t *instanceType) CheckCreate(ctx context.Context, _ *content.Service, categoryID int64) error {\n\tif err := perm.Require(ctx, ManagePerm); err != nil {",
-		New:  "func (t *instanceType) CheckCreate(ctx context.Context, _ *content.Service, categoryID int64) error {\n\tif err := perm.Require(ctx, ManagePerm); err != nil && false {",
+		Old:  "oldBody, newBody json.RawMessage) error {\n\tif err := perm.Require(ctx, ManagePerm); err != nil {",
+		New:  "oldBody, newBody json.RawMessage) error {\n\tif err := perm.Require(ctx, ManagePerm); err != nil && false {",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStatsInstances$",
 	},
 	{

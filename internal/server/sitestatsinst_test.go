@@ -90,6 +90,22 @@ func TestSiteStatsInstances(t *testing.T) {
 	if code := admin.do("POST", "/api/v1/elements", map[string]any{"category_id": top.ID, "type": "site.stats", "lang": "en", "title": "Twice"}, nil); code != 409 {
 		t.Fatalf("second statistics in one category: %d", code)
 	}
+	// nor change, move or delete them
+	var topStats struct {
+		ID  int64 `json:"id"`
+		Rev int   `json:"rev"`
+	}
+	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM elements WHERE type = 'site.stats' AND category_id = $1`, top.ID).Scan(&topStats.ID); err != nil {
+		t.Fatal(err)
+	}
+	manager.must("GET", fmt.Sprintf("/api/v1/elements/%d?lang=en", topStats.ID), nil, &topStats, 200)
+	if code := manager.do("PUT", fmt.Sprintf("/api/v1/elements/%d", topStats.ID), map[string]any{"lang": "en", "title": "Statistics",
+		"body": map[string]any{"guests": "off"}, "base_rev": topStats.Rev}, nil); code != 403 {
+		t.Fatalf("a manager changed statistics: %d", code)
+	}
+	if code := manager.do("DELETE", fmt.Sprintf("/api/v1/elements/%d", topStats.ID), nil, nil); code != 403 {
+		t.Fatalf("a manager deleted statistics: %d", code)
+	}
 	lowerStats := statsInstance(t, admin, sub.ID)
 	lowerStats(map[string]any{"guests": "off"})
 	hit(upper.ID)
