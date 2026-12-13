@@ -104,19 +104,59 @@ type PeopleBackend interface {
 	ListMembers(ctx context.Context, q PeopleQuery, group, after int64, size int) ([]*pluginv1.Person, error)
 }
 
-// ContentBackend reads content with exactly the rights of the person of
-// the call (capability content@1); what that person may not see answers
-// like what does not exist.
+// ContentBackend reads and writes content with exactly the rights of the
+// person of the call (capability content@1); what that person may not see
+// answers like what does not exist.
 type ContentBackend interface {
-	GetElement(ctx context.Context, c *Caller, id int64, withBody bool) (*pluginv1.Element, error)
+	GetElement(ctx context.Context, q ContentQuery, id int64, withBody bool) (*pluginv1.Element, error)
 	// ListElements lists the elements of a category (with its
 	// subcategories if recursive; only of the given types, if any), at
 	// most size from offset; next is the next offset or -1 when there is
 	// nothing more.
-	ListElements(ctx context.Context, c *Caller, category int64, recursive bool, types []string, offset, size int) (list []*pluginv1.Element, next int, err error)
-	GetCategory(ctx context.Context, c *Caller, id int64) (*pluginv1.Category, error)
+	ListElements(ctx context.Context, q ContentQuery, category int64, recursive bool, types []string, offset, size int) (list []*pluginv1.Element, next int, err error)
+	GetCategory(ctx context.Context, q ContentQuery, id int64) (*pluginv1.Category, error)
 	// ListCategories lists the categories below parent (0: the top).
-	ListCategories(ctx context.Context, c *Caller, parent int64) ([]*pluginv1.Category, error)
+	ListCategories(ctx context.Context, q ContentQuery, parent int64) ([]*pluginv1.Category, error)
+	// CreateElement creates an element as the API does (grant
+	// content.write); a repetition with the same key returns the element
+	// created first.
+	CreateElement(ctx context.Context, q ContentQuery, in NewElement) (*pluginv1.Element, error)
+	// UpdateElement saves a new revision as the API does; base is the
+	// revision the plugin started from.
+	UpdateElement(ctx context.Context, q ContentQuery, in ChangedElement) (*pluginv1.Element, error)
+	// TrashElement moves an element to the trash as the API does.
+	TrashElement(ctx context.Context, q ContentQuery, id int64) error
+}
+
+// ContentQuery is whom a Content call acts for.
+type ContentQuery struct {
+	PluginID string
+	// Caller is the person of the call token; the host never passes nil.
+	Caller *Caller
+}
+
+// NewElement is a checked CreateElement request.
+type NewElement struct {
+	Type     string
+	Category int64
+	Lang     string // the language of the title; "" for the category's
+	Title    string
+	Body     []byte // JSON; nil for the type's empty body
+	Tags     []string
+	Key      string // idempotency key; "" for none
+}
+
+// ChangedElement is a checked UpdateElement request; nil fields keep
+// their value.
+type ChangedElement struct {
+	ID      int64
+	Base    int64
+	Lang    string // the language of the title; "" for the original language
+	Title   *string
+	Body    []byte // JSON; nil keeps the body
+	Tags    []string
+	SetTags bool
+	Comment string
 }
 
 // PeopleQuery is whom a People call acts for and what the plugin may see.

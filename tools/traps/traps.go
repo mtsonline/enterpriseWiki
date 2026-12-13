@@ -4554,8 +4554,8 @@ var traps = []trap{
 	{
 		ID: "sdkhost.content-grant", About: "an SDK plugin reads content without the grant content.read",
 		File: "internal/sdkhost/content.go",
-		Old:  "\tif !slices.Contains(s.p.spec.Granted, \"content.read\") {",
-		New:  "\tif !slices.Contains(s.p.spec.Granted, \"content.read\") && false {",
+		Old:  "\tif !slices.Contains(s.p.spec.Granted, grant) {",
+		New:  "\tif !slices.Contains(s.p.spec.Granted, grant) && false {",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestContentChecks$",
 	},
 	{
@@ -4578,6 +4578,34 @@ var traps = []trap{
 		Old:  "\tif len(types) > 0 {",
 		New:  "\tif len(types) > 0 && false {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKContent$",
+	},
+	{
+		ID: "sdkhost.content-write-grant", About: "an SDK plugin creates pages with the grant content.read only",
+		File: "internal/sdkhost/content.go",
+		Old:  "*pluginv1.CreateElementRequest) (*pluginv1.Element, error) {\n\tq, b, err := s.query(ctx, \"content.write\")",
+		New:  "*pluginv1.CreateElementRequest) (*pluginv1.Element, error) {\n\tq, b, err := s.query(ctx, \"content.read\")",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestContentWriteChecks$",
+	},
+	{
+		ID: "sdkcontent.base-ignored", About: "a change of an SDK plugin overwrites a newer revision silently",
+		File: "internal/app/sdkcontent.go",
+		Old:  "Comment: in.Comment, BaseRev: &base}",
+		New:  "Comment: in.Comment}; _ = base",
+		Pkg:  "./internal/server/", Tests: "^TestSDKContentWrite$",
+	},
+	{
+		ID: "content.create-key-unstored", About: "a repeated creation with the same key makes a second page",
+		File: "internal/content/elements.go",
+		Old:  "\t\tif err := storeCreateKey(ctx, tx, in.Once, id); err != nil {",
+		New:  "\t\tif err := storeCreateKey(ctx, tx, nil, id); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKContentWrite$",
+	},
+	{
+		ID: "sdkcontent.audit-plugin", About: "the audit log does not show that a plugin changed a page in someone's name",
+		File: "internal/app/sdkcontent.go",
+		Old:  "\tctx = audit.ThroughPlugin(identity.With(identity.WithScope(identity.WithSite(ctx, a.Site), a.Scope), p), q.PluginID)",
+		New:  "\tctx = identity.With(identity.WithScope(identity.WithSite(ctx, a.Site), a.Scope), p)",
+		Pkg:  "./internal/server/", Tests: "^TestSDKContentWrite$",
 	},
 	{
 		ID: "sdkhost.people-emails", About: "an e-mail address reaches an SDK plugin without the grant emails.read",

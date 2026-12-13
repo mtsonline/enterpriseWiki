@@ -1860,6 +1860,8 @@
  "audit.via.system": "System",
  "audit.via.guest": "Gast",
  "audit.via.test": "Test",
+ "audit.via.plugin": "Plugin",
+ "audit.via.plugin_for": "Plugin {id} im Namen der Person",
  "audit.area.auth": "Anmeldung",
  "audit.area.user": "Benutzer",
  "audit.area.group": "Gruppen",
