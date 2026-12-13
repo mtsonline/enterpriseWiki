@@ -492,8 +492,12 @@ func notifyKinds(mf *pluginv1.Manifest) []string {
 // not offer or enforce yet: a plugin must never rely on something that
 // does not run (a required capability the host lacks, an extension
 // service it never calls, an inbound endpoint whose signature nobody
-// verifies, a body limit of its own).
+// verifies, a body limit of its own, a field of the manifest it does
+// nothing with).
 func CheckSupported(mf *pluginv1.Manifest) error {
+	if err := checkManifestFields(mf); err != nil {
+		return err
+	}
 	for _, c := range mf.GetRequires() {
 		if !sdkhost.Offers(c) {
 			return fmt.Errorf("the plugin requires %s, which this wiki does not offer (it offers %s)", c, strings.Join(sdkhost.Capabilities(), ", "))

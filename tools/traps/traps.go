@@ -5035,6 +5035,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKElementTypes$",
 	},
 	{
+		ID: "sdkplugins.manifest-fields", About: "a manifest may set fields the host does nothing with (a job, a statement about personal data), and they are silently ignored",
+		File: "internal/sdkplugins/sdkplugins.go",
+		Old:  "\tif err := checkManifestFields(mf); err != nil {\n\t\treturn err\n\t}\n",
+		New:  "",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestManifestFields$",
+	},
+	{
 		ID: "sdk.manifest-changing-get", About: "a plugin manifest declares a change on a reading method, which has no CSRF protection",
 		File: "sdk/manifest/manifest.go",
 		Old:  "\t\tcase a.GetSafety().GetChanges() && (a.GetMethod() == \"GET\" || a.GetMethod() == \"HEAD\"):",
