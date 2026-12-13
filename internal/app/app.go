@@ -221,6 +221,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Content = content.New(pool, a.ACL, a.Bus, cfg, log)
 	// macros of SDK plugins, as they come and go (sdkmacros.go)
 	a.Content.SetMacroSource(sdkMacroSource{a})
+	a.Content.SetTypeSource(sdkTypeSource{a})
 	// new rules only for people, groups and roles the caller may list
 	a.Content.SetSubjectCheck(func(ctx context.Context, kind string, id int64) bool {
 		return a.Auth.SubjectInView(ctx, kind, id) == nil
