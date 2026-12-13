@@ -77,6 +77,8 @@ func TestConvertMacrosOfApps(t *testing.T) {
 			[]string{`data-macro="pdf"`, q(`"medium":"/.ewiki-import/file/f-1"`), q(`"height":"250"`)}, []string{`import-missing`}},
 		{"attached spreadsheet has no preview block", mac("view-file", `<ac:parameter ac:name="name"><ri:attachment ri:filename="x.xlsx"/></ac:parameter>`, ""),
 			[]string{`data-macro="import-missing"`}, []string{`data-macro="pdf"`}},
+		{"section with columns of different widths", mac("section", "", mac("column", par("width", "30%"), `<p>a</p>`)+mac("column", par("width", "70%"), `<p>b</p>`)),
+			[]string{`data-macro="grid"`, q(`"widths":"1 2"`), `<p>a</p><hr><p>b</p>`}, nil},
 		{"unknown macro that limits readers by its name", mac("authors-only-block", "", `<p>for authors</p>`), []string{`data-macro="import-missing"`, q(`"restricted":true`), `<p>for authors</p>`}, nil},
 		{"unknown macro without such a name", mac("fancy-frame", "", `<p>for all</p>`), []string{`data-macro="import-missing"`, `<p>for all</p>`}, []string{`restricted`}},
 		{"parameter without a value loses nothing", mac("expand", par("title", "T")+par("unknown-setting", ""), `<p>x</p>`), []string{`data-macro="expand"`}, []string{`_import`}},

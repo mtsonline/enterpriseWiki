@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-04",
+ "version": "2026-12-13",
  "elements": [
   {
    "element": "ac:structured-macro",
@@ -150,7 +150,7 @@
    "element": "ac:layout",
    "state": "partial",
    "target": "grid",
-   "note": "Page layout: sections with one to five cells. A section with several cells becomes the grid of the wiki with one part per cell; a section with one cell is plain content. Missing in the wiki: cells of different widths (the kind of the section travels with the block), more than five cells."
+   "note": "Page layout: sections with one to five cells. A section with several cells becomes the grid of the wiki with one part per cell, with the shares of the cells for the layouts with a narrow and a wide cell; a section with one cell is plain content. Missing in the wiki: more than five cells."
   },
   {
    "element": "ac:layout-section",

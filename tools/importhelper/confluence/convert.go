@@ -302,7 +302,11 @@ func (c *converter) render(b *strings.Builder, n *node, inline bool) {
 		if len(cells) > 5 {
 			c.lose("layout with more than 5 cells")
 		}
-		c.block(b, "grid", map[string]any{"desktop": itoa(min(len(cells), 5)), "_import": map[string]any{"source": "layout", "type": n.attr("ac:type")}}, strings.Join(cells, "<hr>"), false)
+		grid := map[string]any{"desktop": itoa(min(len(cells), 5)), "_import": map[string]any{"source": "layout", "type": n.attr("ac:type")}}
+		if w := layoutShares[n.attr("ac:type")]; w != "" && len(strings.Fields(w)) == len(cells) && c.gridHasWidths() {
+			grid["widths"] = w
+		}
+		c.block(b, "grid", grid, strings.Join(cells, "<hr>"), false)
 	case n.name == "ac:emoticon":
 		b.WriteString(esc(emoticon(n)))
 	case n.name == "ac:inline-comment-marker":
@@ -1012,7 +1016,11 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		if len(cells) > 5 {
 			c.lose("section with more than 5 columns (the grid wraps after 5)")
 		}
-		c.block(b, "grid", map[string]any{"desktop": itoa(min(len(cells), 5)), "_import": map[string]any{"source": "section", "widths": widths, "params": params}}, strings.Join(cells, "<hr>"), false)
+		grid := map[string]any{"desktop": itoa(min(len(cells), 5)), "_import": map[string]any{"source": "section", "widths": widths, "params": params}}
+		if w := gridShares(widths); w != "" && len(cells) <= 5 && c.gridHasWidths() {
+			grid["widths"] = w
+		}
+		c.block(b, "grid", grid, strings.Join(cells, "<hr>"), false)
 		return
 	case "details":
 		names := c.details(n, params)
@@ -1230,6 +1238,48 @@ func (c *converter) parts(n *node, pm *PartsMapping, out map[string]any, target 
 		out["label"] = first
 	}
 	return strings.Join(parts, "<hr>")
+}
+
+// layoutShares are the shares of the cells of the page layouts of the
+// source with cells of different widths, in the form of the grid ("1 2").
+var layoutShares = map[string]string{"two_left_sidebar": "1 2", "two_right_sidebar": "2 1", "three_with_sidebars": "1 2 1"}
+
+func (c *converter) gridHasWidths() bool {
+	g := c.wiki.Macro("grid")
+	return g != nil && g.Param("widths") != nil
+}
+
+var columnWidth = regexp.MustCompile(`^(\d{1,4})(?:\.\d+)?\s*(px|%)?$`)
+
+// gridShares turns the widths of the columns of a section (all in pixels
+// or all in percent) into the shares of the grid: whole numbers from 1 to
+// 5, the narrowest column keeping at least a fifth of the row (the rule
+// of the wiki). "" when the widths are not all given or do not fit.
+func gridShares(widths []string) string {
+	nums, unit := make([]float64, len(widths)), ""
+	for i, w := range widths {
+		m := columnWidth.FindStringSubmatch(strings.ToLower(strings.TrimSpace(w)))
+		if m == nil || i > 0 && m[2] != unit {
+			return ""
+		}
+		unit = m[2]
+		n, _ := strconv.Atoi(m[1])
+		if n == 0 {
+			return ""
+		}
+		nums[i] = float64(n)
+	}
+	lo := slices.Min(nums)
+	shares, same, least, sum := make([]string, len(nums)), true, 5, 0
+	for i, n := range nums {
+		s := min(int(n/lo+0.5), 5)
+		shares[i], least, sum = strconv.Itoa(s), min(least, s), sum+s
+		same = same && s == 1
+	}
+	if same || float64(least)/float64(sum)*5 < 1 {
+		return ""
+	}
+	return strings.Join(shares, " ")
 }
 
 // codeLanguages are names of languages of the source that the code block

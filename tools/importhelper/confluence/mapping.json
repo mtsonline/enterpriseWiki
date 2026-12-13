@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-13.1",
+ "version": "2026-12-13.2",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -159,19 +159,20 @@
   },
   {
    "source": "section",
-   "state": "design",
+   "state": "partial",
    "target": "grid",
    "params": {},
-   "note": "Section with columns becomes a grid with one part per column; the widths of the columns go to the parameter widths. Border (border) is missing. The conversion of nested macros to parts is not designed yet."
+   "note": "Section with columns becomes a grid with one part per column. Widths of the columns given in pixels or percent become the shares of the grid (whole numbers from 1 to 5; the narrowest column keeps at least a fifth of the row). Lost: the border (border); widths that do not fit this rule (the columns are equal then, the widths travel with the block)."
   },
   {
    "source": "column",
-   "state": "design",
+   "state": "partial",
    "target": "grid",
    "params": {
     "width": "widths"
    },
-   "note": "See section."
+   "note": "See section.",
+   "as": "part"
   },
   {
    "source": "code",
