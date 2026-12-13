@@ -20,6 +20,7 @@
 package site_stats
 
 import (
+	"context"
 	"embed"
 	"io/fs"
 
@@ -76,6 +77,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	s.routes()
 	host.OnDownload(s.countDownload)
 	host.CountsViews(viewSource{s})
+	host.RegisterElementType(&instanceType{s})
+	// a change of an instance or of a category: read the instances again
+	host.Content.OnChange(func(context.Context, string, string, int64) { s.scope.clear() })
 	host.RegisterMacro(statsMacro{s})
 	host.RegisterWorker("flush", flushEvery, s.flush)
 	host.RegisterWorker("cleanup", cleanupEvery, s.cleanup)

@@ -1,10 +1,13 @@
 // Statistics: every page and category shown is reported to the server,
-// which counts it as the administration set (anonymous sums by default;
-// with consent where asked for). The page under Administration → Content
-// holds the settings and the counts; a page of the list opens its reads
-// per day and, with the permission, who read it (only people who agreed).
+// which counts it as the instance of its area says (an element of the type
+// site.stats in the category or above it; anonymous sums by default, with
+// consent where asked for). The page under Administration → Content holds
+// the instances, the databases of countries and networks and the counts; a
+// page of the list opens its reads per day and, with the permission, who
+// read it (only people who agreed).
 import {
-  api, button, errorText, fmtDate, h, hasPerm, mount, onPageShown, onSearched, openDialog, pageHeader, pluginSettingsForm, registerAdminPage, registerWidget, select, state, t, toast,
+  api, button, checkbox, errorText, field, fmtDate, groupPicker, h, hasPerm, mount, onPageShown, onSearched, openDialog, pageHeader, pluginSettingsForm, registerAdminPage,
+  registerEditor, registerWidget, select, state, t, toast, type EditorInstance,
 } from '@ewiki/coreplugin';
 
 const ID = 'site.stats';
@@ -64,27 +67,73 @@ async function pageDialog(p: Top, days: number): Promise<void> {
   openDialog(name, h('div', null, ...parts));
 }
 
-async function render(el: HTMLElement): Promise<void> {
+interface Instance { id: number; title: string; category_id: number; category: string }
+
+/** The settings of one instance (the editor of an element site.stats). */
+function createInstanceEditor(container: HTMLElement, raw: unknown): EditorInstance {
+  const b = (raw ?? {}) as Record<string, unknown>;
   const modes = [
     { value: 'count', label: t('site.stats.mode_count') }, { value: 'consent', label: t('site.stats.mode_consent') }, { value: 'off', label: t('site.stats.mode_off') },
   ];
+  const guests = select(modes, String(b.guests ?? 'count'));
+  const users = select(modes, String(b.users ?? 'count'));
+  const flag = (key: string, label: string, def: boolean, help?: string) => {
+    const cb = checkbox(label, b[key] === undefined ? def : b[key] === true, help ? { help } : undefined);
+    return { key, cb };
+  };
+  const flags = [
+    flag('readers', t('site.stats.readers'), false, t('site.stats.readers_help')),
+    flag('respect_gpc', t('site.stats.respect_gpc'), true, t('site.stats.respect_gpc_help')),
+    flag('count_bots', t('site.stats.count_bots'), false, t('site.stats.count_bots_help')),
+    flag('count_downloads', t('site.stats.count_downloads'), true, t('site.stats.count_downloads_help')),
+    flag('count_referrer', t('site.stats.count_referrer'), true, t('site.stats.count_referrer_help')),
+    flag('count_device', t('site.stats.count_device'), true),
+    flag('count_lang', t('site.stats.count_lang'), true),
+    flag('count_country', t('site.stats.count_country'), true),
+    flag('count_asn', t('site.stats.count_asn'), true),
+    flag('count_search', t('site.stats.count_search'), true, t('site.stats.count_search_help')),
+  ];
+  let groups: number[] = Array.isArray(b.exclude_groups) ? b.exclude_groups.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+  let picker: { value: () => number[] } | null = null;
+  const groupBox = h('div');
+  void groupPicker({ label: t('site.stats.exclude_groups'), multiple: true, initial: groups }).then((p) => { picker = p; mount(groupBox, p.el); })
+    .catch((e) => toast(errorText(e), 'error'));
+  mount(container, h('div', { class: 'ew-form' },
+    h('p', { class: 'ew-help' }, t('site.stats.instance_help')),
+    field(t('site.stats.guests'), guests, { help: t('site.stats.consent_hint') }), field(t('site.stats.users'), users),
+    ...flags.map((f) => f.cb.el), groupBox));
+  return {
+    getBody: () => {
+      if (picker) groups = picker.value();
+      const out: Record<string, unknown> = { guests: guests.value, users: users.value, exclude_groups: groups };
+      for (const f of flags) out[f.key] = f.cb.input.checked;
+      return out;
+    },
+  };
+}
+
+async function render(el: HTMLElement): Promise<void> {
+  // the databases of countries and networks are the only settings of the
+  // plugin itself; what is counted is set in each instance
   const form = await pluginSettingsForm(ID, [
-    { key: 'guests', label: t('site.stats.guests'), type: 'select', options: modes, help: t('site.stats.consent_hint') },
-    { key: 'users', label: t('site.stats.users'), type: 'select', options: modes },
-    { key: 'readers', label: t('site.stats.readers'), type: 'bool', help: t('site.stats.readers_help') },
-    { key: 'respect_gpc', label: t('site.stats.respect_gpc'), type: 'bool', default: true, help: t('site.stats.respect_gpc_help') },
-    { key: 'count_bots', label: t('site.stats.count_bots'), type: 'bool', help: t('site.stats.count_bots_help') },
-    { key: 'count_downloads', label: t('site.stats.count_downloads'), type: 'bool', default: true, help: t('site.stats.count_downloads_help') },
-    { key: 'count_referrer', label: t('site.stats.count_referrer'), type: 'bool', default: true, help: t('site.stats.count_referrer_help') },
-    { key: 'count_device', label: t('site.stats.count_device'), type: 'bool', default: true },
-    { key: 'count_lang', label: t('site.stats.count_lang'), type: 'bool', default: true },
-    { key: 'count_country', label: t('site.stats.count_country'), type: 'bool', default: true },
-    { key: 'count_asn', label: t('site.stats.count_asn'), type: 'bool', default: true },
     { key: 'geo_country', label: t('site.stats.geo_country'), type: 'file', accept: '.mmdb', help: t('site.stats.geo_help') },
     { key: 'geo_asn', label: t('site.stats.geo_asn'), type: 'file', accept: '.mmdb', help: t('site.stats.geo_help') },
-    { key: 'count_search', label: t('site.stats.count_search'), type: 'bool', default: true, help: t('site.stats.count_search_help') },
-    { key: 'exclude_groups', label: t('site.stats.exclude_groups'), type: 'groups' },
   ], t('site.stats.settings'));
+  const list = h('div', { 'aria-live': 'polite' });
+  const loadInstances = async () => {
+    const r = await api.get<{ instances: Instance[] }>(`x/${ID}/instances?lang=${encodeURIComponent(state.lang)}`);
+    const site = r.instances.some((x) => x.category_id === 0);
+    mount(list,
+      r.instances.length ? h('ul', null, ...r.instances.map((x) => h('li', null, h('a', { href: `/e/${x.id}` }, x.title), ` (${x.category})`)))
+        : h('p', null, t('site.stats.no_instances')),
+      !site && hasPerm(`${ID}.manage`) ? button(t('site.stats.create_site'), async () => {
+        try {
+          const e = await api.post<{ id: number }>('elements', { category_id: 0, type: ID, title: t('site.stats.title') });
+          toast(t('site.stats.created'));
+          location.assign(`/e/${e.id}`);
+        } catch (err) { toast(errorText(err), 'error'); }
+      }, { variant: 'primary' }) : '');
+  };
   const days = select([7, 30, 90, 365].map((n) => ({ value: String(n), label: String(n) })), '30', 'stats-days');
   const out = h('div', { 'aria-live': 'polite' });
   // the CSV of the span chosen, titles in the language of the interface
@@ -109,9 +158,10 @@ async function render(el: HTMLElement): Promise<void> {
       ...DIMS.map((d) => dimTable(d, s.dims?.[d] ?? [], s.geo)));
   };
   days.addEventListener('change', () => { csvLink(); load().catch((e) => toast(errorText(e), 'error')); });
-  mount(el, pageHeader(t('site.stats.title')), h('p', null, t('site.stats.help')), form.el,
+  mount(el, pageHeader(t('site.stats.title')), h('p', null, t('site.stats.help')),
+    h('h2', null, t('site.stats.instances')), h('p', { class: 'ew-help' }, t('site.stats.instances_help')), list, form.el,
     h('h2', null, t('site.stats.per_day')), h('label', null, `${t('site.stats.days')} `, days), h('p', null, csv), out);
-  await load();
+  await Promise.all([loadInstances(), load()]);
 }
 
 /** The release of a statistics block: who may see statistics and change
@@ -137,6 +187,7 @@ function publicWidget(el: HTMLElement): void {
 }
 
 export function register(): void {
+  registerEditor(ID, createInstanceEditor);
   registerWidget('site.stats.public', publicWidget);
   // every page shown is reported; the server decides what is counted
   // the site a reader came from: only on the first page of a visit (the

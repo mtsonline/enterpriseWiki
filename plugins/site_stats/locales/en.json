@@ -71,5 +71,13 @@
  "site.stats.release_on": "Show the numbers to all readers",
  "site.stats.release_off": "Show them only to people who may see statistics",
  "site.stats.release_saved": "Saved.",
- "site.stats.media_library": "media library"
+ "site.stats.media_library": "media library",
+ "site.stats.instance_help": "These statistics count their category and everything below it, unless a category below has statistics of its own. In the category Website they count the whole site, the search terms and the downloads from the media library.",
+ "site.stats.instances": "Statistics of the areas",
+ "site.stats.instances_help": "Statistics are placed in a category, or in the category Website for the whole site. Each sets what is counted there. Where none applies, the plugin counts nothing and the wiki's own counter counts the views.",
+ "site.stats.no_instances": "There are no statistics yet. Nothing is counted by the plugin.",
+ "site.stats.create_site": "Create statistics for the whole site",
+ "site.stats.created": "The statistics are created.",
+ "perm.site.stats.manage": "Manage statistics",
+ "perm.site.stats.manage_help": "Create statistics for a category or the whole site, and set what they count. Managers of a category do not have it by default."
 }

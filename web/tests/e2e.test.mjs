@@ -8864,6 +8864,7 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
   // a browser without a screen names itself so (HeadlessChrome) and would not be counted as a reader
   const userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36';
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true, userAgent });
+  let statsID = 0;
   try {
     // the administration switches the two purposes and the cookie banner on
     await page.goto(`${BASE}/app/admin/consent`);
@@ -8883,16 +8884,26 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await answer(page, counting, false);
     await answer(page, readers, false);
     await page.getByRole('region', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i }).getByRole('button', { name: /^(only necessary|nur notwendige)$/i }).click();
+    // no statistics yet: the administration creates those of the whole site
+    await idle();
+    await page.getByText(/^(there are no statistics yet|es gibt noch keine statistik)/i).waitFor();
+    await a11y('statistics without instances');
+    await page.getByRole('button', { name: /^(create statistics for the whole site|statistik für die ganze website anlegen)$/i }).click();
+    await page.waitForURL((u) => /^\/e\/\d+/.test(u.pathname));
+    statsID = Number(new URL(page.url()).pathname.split('/')[2]);
     // counted only after consent, readers kept; a group never counted
+    await page.goto(`${BASE}/e/${statsID}/edit`);
     await idle();
     await page.getByLabel(/^(guests|gäste)$/i).selectOption('consent');
     await page.getByLabel(/^(signed-in people|angemeldete personen)$/i).selectOption('consent');
     await page.getByLabel(/^(keep who read a page|speichern, wer eine seite gelesen hat)/i).check();
     await page.getByText(/^(groups that are never counted|gruppen, die nie gezählt werden)$/i).first().waitFor();
     await a11y('statistics settings');
-    const put = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/settings') && r.request().method() === 'PUT');
-    await page.locator('form', { has: page.locator('legend', { hasText: /^(what is counted|was gezählt wird)$/i }) }).getByRole('button', { name: /^(save|speichern)$/i }).click();
+    const put = page.waitForResponse((r) => r.url().endsWith(`/api/v1/elements/${statsID}`) && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
     assert.equal((await put).status(), 200);
+    await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+    await page.getByText(/^(these statistics count the whole site|diese statistik zählt die ganze website)/i).waitFor();
 
     // a person agrees to both and reads the page
     const p2 = await ctx.newPage();
@@ -8995,6 +9006,7 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
   } finally {
     await ctx.close();
     await call('PUT', '/api/v1/admin/consent', { cookies: { enabled: false }, purposes: { 'site.stats.counting': { enabled: false }, 'site.stats.readers': { enabled: false } } }).catch(() => undefined);
+    if (statsID) await call('DELETE', `/api/v1/elements/${statsID}`).catch(() => undefined);
     await call('POST', '/api/v1/admin/plugins/site.stats/disable').catch(() => undefined);
     await page.evaluate(() => localStorage.removeItem('ewiki.consent.cookies'));
   }

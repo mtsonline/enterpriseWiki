@@ -33,75 +33,47 @@ const (
 	modeOff     = "off"     // not counted
 )
 
-// settings are the administration's choices (plugin_settings.site.stats).
+// settings is what applies to one report: the settings of the instance
+// that counts it, and the uploaded databases of countries and networks
+// (the only settings of the plugin itself).
 type settings struct {
-	Guests, Users string // a mode
-	Readers       bool   // keep who read a page (with consent, purpose site.stats.readers)
-	RespectGPC    bool   // a browser that asks not to be followed is not counted
-	CountBots     bool   // count programs that say they are one (default: no)
-	ExcludeGroups []int64
-	// what is counted besides the pages (each on unless switched off):
-	// the site a reader came from (domain only), the kind of device, the
-	// language of the interface, and the terms searched for
-	Referrer, Device, Lang, Search bool
-	Downloads                      bool // files downloaded (file elements)
-	// countries and networks, from the uploaded databases (file hashes)
-	Country, ASN       bool
-	GeoCountry, GeoASN string
+	instSettings
+	GeoCountry, GeoASN string // file hashes
 }
 
-func (s *site) settings() settings {
+// globalGeo returns the hashes of the uploaded databases.
+func (s *site) globalGeo() (country, asn string) {
 	m := s.host.Settings()
-	mode := func(key string) string {
-		switch v, _ := m[key].(string); v {
-		case modeConsent, modeOff:
-			return v
-		}
-		return modeCount
-	}
-	on := func(key string) bool {
-		v, ok := m[key].(bool)
-		return !ok || v
-	}
-	out := settings{Guests: mode("guests"), Users: mode("users"), RespectGPC: true,
-		Referrer: on("count_referrer"), Device: on("count_device"), Lang: on("count_lang"), Search: on("count_search"),
-		Downloads: on("count_downloads"), Country: on("count_country"), ASN: on("count_asn")}
-	out.GeoCountry, _ = m["geo_country"].(string)
-	out.GeoASN, _ = m["geo_asn"].(string)
-	if v, ok := m["readers"].(bool); ok {
-		out.Readers = v
-	}
-	if v, ok := m["respect_gpc"].(bool); ok {
-		out.RespectGPC = v
-	}
-	if v, ok := m["count_bots"].(bool); ok {
-		out.CountBots = v
-	}
-	if list, ok := m["exclude_groups"].([]any); ok {
-		for _, x := range list {
-			if g, ok := groupID(x); ok {
-				out.ExcludeGroups = append(out.ExcludeGroups, g)
-			}
-		}
-	}
-	return out
+	country, _ = m["geo_country"].(string)
+	asn, _ = m["geo_asn"].(string)
+	return country, asn
 }
 
-// groupID reads the id of a group from the settings: a number as JSON
-// (float64) or YAML (int) gives it, positive and whole.
-func groupID(x any) (int64, bool) {
-	switch v := x.(type) {
-	case int:
-		return int64(v), v > 0
-	case int64:
-		return v, v > 0
-	case float64:
-		return int64(v), v > 0 && v == math.Trunc(v) && v <= math.MaxInt64
-	case json.Number:
-		n, err := v.Int64()
-		return n, err == nil && n > 0
+// settingsOf adds the databases to the settings of an instance.
+func (s *site) settingsOf(in instance) settings {
+	st := settings{instSettings: in.settings}
+	st.GeoCountry, st.GeoASN = s.globalGeo()
+	return st
+}
+
+// settingsFor returns the settings of the instance that counts a
+// category; ok is false where no instance counts.
+func (s *site) settingsFor(ctx context.Context, category int64) (settings, bool, error) {
+	in, ok, err := s.scope.forCategory(ctx, category)
+	if err != nil || !ok {
+		return settings{}, false, err
 	}
-	return 0, false
+	return s.settingsOf(in), true, nil
+}
+
+// siteSettings returns the settings of the instance of the whole site,
+// which alone counts what belongs to no category.
+func (s *site) siteSettings(ctx context.Context) (settings, bool, error) {
+	in, ok, err := s.scope.forSite(ctx)
+	if err != nil || !ok {
+		return settings{}, false, err
+	}
+	return s.settingsOf(in), true, nil
 }
 
 // key is one daily sum.
@@ -121,7 +93,8 @@ type read struct {
 
 // site is the plugin on one site, with the counts not written yet.
 type site struct {
-	host *coreplugin.Host
+	host  *coreplugin.Host
+	scope *scope
 
 	mu       sync.Mutex
 	counts   map[key]int64
@@ -133,7 +106,7 @@ type site struct {
 }
 
 func newSite(host *coreplugin.Host) *site {
-	return &site{host: host, counts: map[key]int64{}, reads: map[read]bool{}, dims: map[dimKey]int64{}}
+	return &site{host: host, scope: &scope{db: host.DB}, counts: map[key]int64{}, reads: map[read]bool{}, dims: map[dimKey]int64{}}
 }
 
 // hit is what the application reports when it shows a page.
@@ -158,9 +131,16 @@ func (s *site) countHit(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, apperr.BadRequest("kind is element or category, id a number")
 	}
 	ctx := r.Context()
-	st := s.settings()
+	category, visible := s.categoryOf(ctx, in.Kind, in.ID)
+	if !visible {
+		return httpx.NoContent{}, nil
+	}
+	st, ok, err := s.settingsFor(ctx, category)
+	if err != nil || !ok {
+		return httpx.NoContent{}, err
+	}
 	audience, ok, err := s.counted(r, st)
-	if err != nil || !ok || !s.visible(ctx, in.Kind, in.ID) {
+	if err != nil || !ok {
 		return httpx.NoContent{}, err
 	}
 	p := identity.From(ctx)
@@ -222,7 +202,7 @@ func (s *site) counted(r *http.Request, st settings) (string, bool, error) {
 	case mode == modeOff,
 		st.RespectGPC && useragent.NoTracking(r.Header.Get("Sec-GPC"), r.Header.Get("DNT")),
 		!st.CountBots && useragent.IsBot(r.UserAgent()),
-		user && slices.ContainsFunc(p.Groups, func(g int64) bool { return slices.Contains(st.ExcludeGroups, g) }):
+		user && slices.ContainsFunc(p.Groups, func(g int64) bool { return slices.Contains(st.Exclude, g) }):
 		return audience, false, nil
 	}
 	if mode == modeConsent {
@@ -236,8 +216,23 @@ func (s *site) counted(r *http.Request, st settings) (string, bool, error) {
 // or of the media library (medium); the core checked the permission and
 // delivered it. Counted under the same rules as a page.
 func (s *site) countDownload(r *http.Request, kind string, objectID int64) {
-	st := s.settings()
-	if (kind != "attachment" && kind != "medium") || !st.Downloads {
+	ctx := r.Context()
+	var st settings
+	var ok bool
+	var err error
+	switch kind {
+	case "attachment": // a file element: the instance of its category
+		category, visible := s.categoryOf(ctx, "element", objectID)
+		if !visible {
+			return
+		}
+		st, ok, err = s.settingsFor(ctx, category)
+	case "medium": // the media library belongs to no category
+		st, ok, err = s.siteSettings(ctx)
+	default:
+		return
+	}
+	if err != nil || !ok || !st.Downloads {
 		return
 	}
 	audience, ok, err := s.counted(r, st)
@@ -249,14 +244,15 @@ func (s *site) countDownload(r *http.Request, kind string, objectID int64) {
 	}
 }
 
-// visible reports whether the reader may see the element or category: what
-// one may not see is never counted (and the answer does not tell).
-func (s *site) visible(ctx context.Context, kind string, id int64) bool {
+// categoryOf returns the category of an element (or the category itself)
+// if the reader may see it: what one may not see is never counted (and
+// the answer does not tell).
+func (s *site) categoryOf(ctx context.Context, kind string, id int64) (int64, bool) {
 	if kind == "category" {
-		return s.host.ACL.Can(ctx, identity.From(ctx), id, acl.View)
+		return id, s.host.ACL.Can(ctx, identity.From(ctx), id, acl.View)
 	}
-	_, err := s.host.Content.ElementCategory(ctx, id, acl.View)
-	return err == nil
+	category, err := s.host.Content.ElementCategory(ctx, id, acl.View)
+	return category, err == nil
 }
 
 // add keeps a count (and who read) and reports whether so many wait that

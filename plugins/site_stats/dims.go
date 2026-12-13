@@ -96,10 +96,11 @@ func (s *site) countSearch(w http.ResponseWriter, r *http.Request) (any, error) 
 	if in.Results < 0 {
 		return nil, apperr.BadRequest("results is a number of 0 or more")
 	}
-	st := s.settings()
+	// the search belongs to no category: the instance of the whole site
+	st, ok, err := s.siteSettings(r.Context())
 	t := term(in.Query)
-	if !st.Search || t == "" {
-		return httpx.NoContent{}, nil
+	if err != nil || !ok || !st.Search || t == "" {
+		return httpx.NoContent{}, err
 	}
 	if _, ok, err := s.counted(r, st); err != nil || !ok {
 		return httpx.NoContent{}, err

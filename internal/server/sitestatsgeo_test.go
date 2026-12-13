@@ -57,10 +57,13 @@ func TestSiteStatsGeo(t *testing.T) {
 	_, asn := admin.upload(t, "asn.mmdb", geoDatabase(t, "DBIP-ASN-Lite (compat=GeoLite2-ASN)", mmdbtype.Map{
 		"autonomous_system_number": mmdbtype.Uint32(64500), "autonomous_system_organization": mmdbtype.String("Example\nNet")}))
 	_, notDB := admin.upload(t, "note.txt", []byte("not a database"))
+	// the databases are settings of the plugin, what is counted those of
+	// the statistics of the whole site
 	settings := func(v map[string]any) {
 		t.Helper()
 		admin.must("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": map[string]any{"site.stats": v}}, nil, 200)
 	}
+	counting := statsInstance(t, admin, 0)
 	hit := func() {
 		t.Helper()
 		req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/x/site.stats/hit", strings.NewReader(fmt.Sprintf(`{"kind":"element","id":%d}`, page.ID)))
@@ -107,11 +110,12 @@ func TestSiteStatsGeo(t *testing.T) {
 		t.Fatalf("an address was kept: %d %v", addresses, err)
 	}
 	// switched off; a file that is no database
-	settings(map[string]any{"geo_country": country.Hash, "geo_asn": asn.Hash, "count_country": false})
+	counting(map[string]any{"count_country": false})
 	hit()
 	if s := sum(); s.Dims["country"][0].Count != 1 || s.Dims["asn"][0].Count != 2 {
 		t.Fatalf("country counted although switched off: %+v", s)
 	}
+	counting(map[string]any{})
 	settings(map[string]any{"geo_country": notDB.Hash})
 	hit()
 	if s := sum(); s.Geo["country"] || s.Dims["country"][0].Count != 1 {
