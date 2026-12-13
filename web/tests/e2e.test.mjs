@@ -523,7 +523,7 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   // the jobs of the plugin: schedule, a run by hand and its summary in the history
   const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
   await jobsBox.getByText(/only by its schedule|nur nach ihrem zeitplan/i).waitFor();
-  await jobsBox.getByRole('button', { name: /^(run the job greet now|die aufgabe greet jetzt ausführen)$/i }).click();
+  await jobsBox.getByRole('button', { name: /^(run now: the job greet|jetzt ausführen: die aufgabe greet)$/i }).click();
   await page.locator('.ew-toasts', { hasText: /greet/ }).waitFor();
   for (let i = 0; i < 50; i++) {
     const jobs = await call('GET', '/api/v1/admin/plugins/sdk/example.hello/jobs');

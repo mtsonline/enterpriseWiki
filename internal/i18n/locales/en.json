@@ -674,7 +674,7 @@
  "plugins.sdk.jobs.per_site": "Once for every site.",
  "plugins.sdk.jobs.schedule_only": "This job runs only by its schedule.",
  "plugins.sdk.jobs.run": "Run now",
- "plugins.sdk.jobs.run_label": "Run the job {name} now",
+ "plugins.sdk.jobs.run_label": "Run now: the job {name}",
  "plugins.sdk.jobs.trial": "Trial run",
  "plugins.sdk.jobs.trial_label": "Trial run of the job {name}",
  "plugins.sdk.jobs.started": "The job {name} was started. Its result appears in the list.",
