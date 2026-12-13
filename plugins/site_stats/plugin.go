@@ -53,8 +53,13 @@ func init() {
 	consent.Register(consent.Purpose{ID: purposeCounting, Plugin: id,
 		Title: map[string]string{"en": "Statistics of reading", "de": "Statistik des Lesens"},
 		Text: map[string]string{
-			"en": "The wiki counts how often each page is read, as anonymous sums per day. Your name, address and device are not stored.",
-			"de": "Das Wiki zählt, wie oft jede Seite gelesen wird, als anonyme Summen je Tag. Ihr Name, Ihre Adresse und Ihr Gerät werden nicht gespeichert."}})
+			"en": "The wiki counts how often each page is read, with coarse properties such as the browser, the system and the city. Your name and address are not stored.",
+			"de": "Das Wiki zählt, wie oft jede Seite gelesen wird, mit groben Merkmalen wie Browser, System und Stadt. Ihr Name und Ihre Adresse werden nicht gespeichert."}})
+	consent.Register(consent.Purpose{ID: purposeDevice, Plugin: id,
+		Title: map[string]string{"en": "Properties of your device", "de": "Merkmale Ihres Geräts"},
+		Text: map[string]string{
+			"en": "With each page read, the wiki notes the size of the screen and the window, the pixel density, light or dark mode, touch, reduced motion and the time zone. Your name and address are not stored.",
+			"de": "Zu jeder gelesenen Seite notiert das Wiki Bildschirm- und Fenstergröße, Pixeldichte, hellen oder dunklen Modus, Touch, reduzierte Bewegung und die Zeitzone. Ihr Name und Ihre Adresse werden nicht gespeichert."}})
 	consent.Register(consent.Purpose{ID: purposeReaders, Plugin: id,
 		Title: map[string]string{"en": "Who read a page", "de": "Wer eine Seite gelesen hat"},
 		Text: map[string]string{

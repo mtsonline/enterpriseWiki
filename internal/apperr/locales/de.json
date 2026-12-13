@@ -1686,5 +1686,14 @@
  "field %s: not a number": "Feld %s: keine Zahl",
  "the fields of this element are not valid": "Die Felder dieses Elements sind nicht gültig",
  "the element is not valid: %s": "Das Element ist nicht gültig: %s",
- "the plugin rendered more than the limit %s allows": "Das Plugin hat mehr erzeugt, als der Grenzwert %s erlaubt"
+ "the plugin rendered more than the limit %s allows": "Das Plugin hat mehr erzeugt, als der Grenzwert %s erlaubt",
+ "at most %d filters": "Höchstens %d Filter",
+ "device_props is off, consent or always": "device_props ist off, consent oder always",
+ "dim: one of %s": "dim: eines von %s",
+ "filter: property:value, a property other than the one asked": "filter: Merkmal:Wert, ein anderes Merkmal als das gefragte",
+ "id: the category or page": "id: die Kategorie oder Seite",
+ "min_count is between 0 and 1000": "min_count liegt zwischen 0 und 1000",
+ "scope is site, category or element": "scope ist site, category oder element",
+ "visit_days is between 1 and %d": "visit_days liegt zwischen 1 und %d",
+ "visit_hours is 1, 6 or 24": "visit_hours ist 1, 6 oder 24"
 }

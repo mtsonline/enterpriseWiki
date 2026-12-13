@@ -51,6 +51,16 @@
       "help": "How many days the wiki keeps who read which page (only of people who agreed)."
     },
     {
+      "key": "site.stats.visits_days",
+      "group": "requests",
+      "unit": "days",
+      "default": 365,
+      "min": 1,
+      "max": 3650,
+      "label": "Keep single visits at most",
+      "help": "The longest any statistics keep single visits; each statistics may keep them shorter."
+    },
+    {
       "key": "site.stats.pending",
       "group": "requests",
       "unit": "count",

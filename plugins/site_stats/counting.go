@@ -2,6 +2,7 @@ package site_stats
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -32,26 +33,31 @@ const (
 )
 
 // settings is what applies to one report: the settings of the instance
-// that counts it, and the uploaded databases of countries and networks
-// (the only settings of the plugin itself).
+// that counts it, and the uploaded databases of countries, networks and
+// cities (the only settings of the plugin itself).
 type settings struct {
 	instSettings
-	GeoCountry, GeoASN string // file hashes
+	instance                    int64  // the id of the statistics
+	GeoCountry, GeoASN, GeoCity string // file hashes
 }
 
+// geoFiles are the hashes of the uploaded databases.
+type geoFiles struct{ country, asn, city string }
+
 // globalGeo returns the hashes of the uploaded databases.
-func (s *site) globalGeo() (country, asn string) {
+func (s *site) globalGeo() geoFiles {
 	m := s.host.Settings()
-	country, _ = m["geo_country"].(string)
-	asn, _ = m["geo_asn"].(string)
-	return country, asn
+	var g geoFiles
+	g.country, _ = m["geo_country"].(string)
+	g.asn, _ = m["geo_asn"].(string)
+	g.city, _ = m["geo_city"].(string)
+	return g
 }
 
 // settingsOf adds the databases to the settings of an instance.
 func (s *site) settingsOf(in instance) settings {
-	st := settings{instSettings: in.settings}
-	st.GeoCountry, st.GeoASN = s.globalGeo()
-	return st
+	g := s.globalGeo()
+	return settings{instSettings: in.settings, instance: in.id, GeoCountry: g.country, GeoASN: g.asn, GeoCity: g.city}
 }
 
 // settingsFor returns the settings of the instance that counts a
@@ -98,13 +104,15 @@ type site struct {
 	counts   map[key]int64
 	reads    map[read]bool
 	dims     map[dimKey]int64
+	pageDims map[pageDimKey]int64
+	visits   []visit
 	flushing sync.Mutex // one write at a time
 
-	geoCountry, geoASN geoDB
+	geoCountry, geoASN, geoCity geoDB
 }
 
 func newSite(host *coreplugin.Host) *site {
-	return &site{host: host, scope: &scope{db: host.DB}, counts: map[key]int64{}, reads: map[read]bool{}, dims: map[dimKey]int64{}}
+	return &site{host: host, scope: &scope{db: host.DB}, counts: map[key]int64{}, reads: map[read]bool{}, dims: map[dimKey]int64{}, pageDims: map[pageDimKey]int64{}}
 }
 
 // hit is what the application reports when it shows a page.
@@ -115,6 +123,8 @@ type hit struct {
 	// a visit only); Lang: the language of the interface
 	Ref  string `json:"ref,omitempty"`
 	Lang string `json:"lang,omitempty"`
+	// Device: what the page read from the device (only with consent)
+	Device device `json:"device"`
 }
 
 // countHit counts one page shown, if the settings and the reader allow it.
@@ -141,39 +151,54 @@ func (s *site) countHit(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil || !ok {
 		return httpx.NoContent{}, err
 	}
-	p := identity.From(ctx)
 	user := audience == "user"
 	cfg := s.host.Config.Get().Consent
-	day := time.Now().UTC().Format(time.DateOnly)
+	now := time.Now()
+	day := now.UTC().Format(time.DateOnly)
 	var who *read
 	if user && st.Readers && in.Kind == "element" {
 		if ok, err := consent.Given(ctx, s.host.DB, cfg, purposeReaders); err != nil {
 			return nil, err
 		} else if ok {
-			who = &read{day, in.ID, p.UserID}
+			who = &read{day, in.ID, identity.From(ctx).UserID}
 		}
 	}
+	// the properties of this page shown: the site-wide sums (dims), the
+	// sums per page and, where kept, the visit with all of them
+	p := props{}
 	var dims []dimKey
-	if st.Referrer {
-		if d := s.referrer(in.Ref); d != "" {
-			dims = append(dims, dimKey{day, dimReferrer, d})
+	site := func(dim, value string) {
+		if value != "" {
+			p.set(dim, value)
+			dims = append(dims, dimKey{day, dim, value})
 		}
+	}
+	if st.Referrer {
+		site(dimReferrer, s.referrer(in.Ref))
 	}
 	if st.Device {
-		dims = append(dims, dimKey{day, dimDevice, deviceOf(r.UserAgent())})
+		site(dimDevice, deviceOf(r.UserAgent()))
 	}
 	if st.Lang && langRE.MatchString(in.Lang) {
-		dims = append(dims, dimKey{day, dimLang, strings.ToLower(in.Lang)})
+		site(dimLang, strings.ToLower(in.Lang))
 	}
-	if country, network := s.geoValues(ctx, st); country != "" || network != "" {
-		if country != "" {
-			dims = append(dims, dimKey{day, dimCountry, country})
-		}
-		if network != "" {
-			dims = append(dims, dimKey{day, dimASN, network})
-		}
+	country, network, city := s.geoValues(ctx, st)
+	site(dimCountry, country)
+	site(dimASN, network)
+	p.set(dimCity, city)
+	browserProps(st, r, p)
+	if err := s.deviceProps(ctx, st, in.Device, p); err != nil {
+		return nil, err
 	}
-	if s.add(key{day, in.Kind, in.ID, audience}, who, dims...) {
+	pageDims := make([]pageDimKey, 0, len(p))
+	for dim, value := range p {
+		pageDims = append(pageDims, pageDimKey{day, in.Kind, in.ID, dim, cleanValue(value)})
+	}
+	var v *visit
+	if st.Visits {
+		v = &visit{roundTime(now, st.VisitHours), st.instance, in.Kind, in.ID, audience, p}
+	}
+	if s.add(key{day, in.Kind, in.ID, audience}, who, dims...) || s.addDetail(pageDims, v) {
 		s.flushSoon(r)
 	}
 	return httpx.NoContent{}, nil
@@ -253,6 +278,19 @@ func (s *site) categoryOf(ctx context.Context, kind string, id int64) (int64, bo
 	return category, err == nil
 }
 
+// batch is what waits to be written.
+type batch struct {
+	counts   map[key]int64
+	reads    map[read]bool
+	dims     map[dimKey]int64
+	pageDims map[pageDimKey]int64
+	visits   []visit
+}
+
+func (b batch) empty() bool {
+	return len(b.counts) == 0 && len(b.reads) == 0 && len(b.dims) == 0 && len(b.pageDims) == 0 && len(b.visits) == 0
+}
+
 // add keeps a count (and who read) and reports whether so many wait that
 // they should be written now.
 func (s *site) add(k key, who *read, dims ...dimKey) bool {
@@ -267,63 +305,84 @@ func (s *site) add(k key, who *read, dims ...dimKey) bool {
 	for _, d := range dims {
 		s.dims[d]++
 	}
-	return int64(len(s.counts)+len(s.reads)+len(s.dims)) >= s.host.Limit(id+".pending")
+	return s.full()
 }
 
-func (s *site) take() (map[key]int64, map[read]bool, map[dimKey]int64) {
+// addDetail keeps the properties of a page shown and the visit, and
+// reports whether so many wait that they should be written now.
+func (s *site) addDetail(pageDims []pageDimKey, v *visit) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c, r, d := s.counts, s.reads, s.dims
-	s.counts, s.reads, s.dims = map[key]int64{}, map[read]bool{}, map[dimKey]int64{}
-	return c, r, d
+	for _, d := range pageDims {
+		s.pageDims[d]++
+	}
+	if v != nil {
+		s.visits = append(s.visits, *v)
+	}
+	return s.full()
 }
 
-// flush writes the waiting counts, each kind in one statement. If writing
-// fails, the counts go back to wait for the next time (nothing is lost
-// while the process runs).
+// full reports whether the limit of waiting counts is reached (s.mu held).
+func (s *site) full() bool {
+	return int64(len(s.counts)+len(s.reads)+len(s.dims)+len(s.pageDims)+len(s.visits)) >= s.host.Limit(id+".pending")
+}
+
+// take hands over what waits.
+func (s *site) take() batch {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b := batch{s.counts, s.reads, s.dims, s.pageDims, s.visits}
+	s.counts, s.reads, s.dims, s.pageDims, s.visits = map[key]int64{}, map[read]bool{}, map[dimKey]int64{}, map[pageDimKey]int64{}, nil
+	return b
+}
+
+// flush writes what waits in one transaction; if that fails, it waits
+// again for the next try (nothing counted is lost).
 func (s *site) flush(ctx context.Context) error {
 	s.flushing.Lock()
 	defer s.flushing.Unlock()
-	counts, reads, dims := s.take()
-	if len(counts) == 0 && len(reads) == 0 && len(dims) == 0 {
+	b := s.take()
+	if b.empty() {
 		return nil
 	}
-	err := s.write(ctx, counts, reads, dims)
+	err := s.write(ctx, b)
 	if err != nil {
 		s.mu.Lock()
-		for k, n := range counts {
+		for k, n := range b.counts {
 			s.counts[k] += n
 		}
-		for r := range reads {
+		for r := range b.reads {
 			s.reads[r] = true
 		}
-		for d, n := range dims {
+		for d, n := range b.dims {
 			s.dims[d] += n
 		}
+		for d, n := range b.pageDims {
+			s.pageDims[d] += n
+		}
+		s.visits = append(b.visits, s.visits...)
 		s.mu.Unlock()
 	}
 	return err
 }
 
-// write stores the waiting counts in one transaction: written all or
-// none, so a retry never counts twice.
-func (s *site) write(ctx context.Context, counts map[key]int64, reads map[read]bool, dims map[dimKey]int64) error {
+func (s *site) write(ctx context.Context, b batch) error {
 	tx, err := s.host.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := writeTx(ctx, tx, counts, reads, dims); err != nil {
+	if err := writeTx(ctx, tx, b); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
-func writeTx(ctx context.Context, tx pgx.Tx, counts map[key]int64, reads map[read]bool, dims map[dimKey]int64) error {
-	if len(dims) > 0 {
+func writeTx(ctx context.Context, tx pgx.Tx, b batch) error {
+	if len(b.dims) > 0 {
 		var days, names, values []string
 		var ns []int64
-		for d, n := range dims {
+		for d, n := range b.dims {
 			days, names, values, ns = append(days, d.day), append(names, d.dim), append(values, d.value), append(ns, n)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO plugin_stats_dims (day, dim, value, count)
@@ -333,10 +392,10 @@ func writeTx(ctx context.Context, tx pgx.Tx, counts map[key]int64, reads map[rea
 			return err
 		}
 	}
-	if len(counts) > 0 {
+	if len(b.counts) > 0 {
 		var days, kinds, audiences []string
 		var ids, ns []int64
-		for k, n := range counts {
+		for k, n := range b.counts {
 			days, kinds, ids, audiences, ns = append(days, k.day), append(kinds, k.kind), append(ids, k.objectID), append(audiences, k.audience), append(ns, n)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO plugin_stats_daily (day, object_kind, object_id, audience, count)
@@ -346,10 +405,10 @@ func writeTx(ctx context.Context, tx pgx.Tx, counts map[key]int64, reads map[rea
 			return err
 		}
 	}
-	if len(reads) > 0 {
+	if len(b.reads) > 0 {
 		var days []string
 		var elements, users []int64
-		for r := range reads {
+		for r := range b.reads {
 			days, elements, users = append(days, r.day), append(elements, r.elementID), append(users, r.userID)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO plugin_stats_readers (day, element_id, user_id)
@@ -358,7 +417,46 @@ func writeTx(ctx context.Context, tx pgx.Tx, counts map[key]int64, reads map[rea
 			return err
 		}
 	}
+	if len(b.pageDims) > 0 {
+		var days, kinds, names, values []string
+		var ids, ns []int64
+		for d, n := range b.pageDims {
+			days, kinds, ids, names, values, ns = append(days, d.day), append(kinds, d.kind), append(ids, d.objectID), append(names, d.dim), append(values, d.value), append(ns, n)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO plugin_stats_page_dims (day, object_kind, object_id, dim, value, count)
+			SELECT d::date, k, i, m, v, n FROM unnest($1::text[], $2::text[], $3::bigint[], $4::text[], $5::text[], $6::bigint[]) AS x(d, k, i, m, v, n)
+			ON CONFLICT (day, object_kind, object_id, dim, value) DO UPDATE SET count = plugin_stats_page_dims.count + EXCLUDED.count`,
+			days, kinds, ids, names, values, ns); err != nil {
+			return err
+		}
+	}
+	if len(b.visits) > 0 {
+		var ats []time.Time
+		var kinds, audiences []string
+		var instances, ids []int64
+		var all [][]byte
+		for _, v := range b.visits {
+			raw, err := json.Marshal(v.props)
+			if err != nil {
+				return err
+			}
+			ats, instances, kinds, ids, audiences, all = append(ats, v.at), append(instances, v.instance), append(kinds, v.kind), append(ids, v.objectID), append(audiences, v.audience), append(all, raw)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO plugin_stats_visits (at, instance_id, object_kind, object_id, audience, props)
+			SELECT a, s, k, i, u, p::jsonb FROM unnest($1::timestamptz[], $2::bigint[], $3::text[], $4::bigint[], $5::text[], $6::text[]) AS x(a, s, k, i, u, p)`,
+			ats, instances, kinds, ids, audiences, bytesToStrings(all)); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+func bytesToStrings(list [][]byte) []string {
+	out := make([]string, len(list))
+	for i, b := range list {
+		out[i] = string(b)
+	}
+	return out
 }
 
 // cleanup removes what is kept longer than allowed, and who read a page of
@@ -372,6 +470,9 @@ func (s *site) cleanup(ctx context.Context) error {
 		return err
 	}
 	if _, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers WHERE day < current_date - $1::int`, s.host.Limit(id+".readers_days")); err != nil {
+		return err
+	}
+	if err := s.cleanupDetail(ctx); err != nil {
 		return err
 	}
 	// releases of pages that no longer exist

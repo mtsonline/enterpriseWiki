@@ -24,9 +24,11 @@ import (
 const (
 	dimCountry = "country" // ISO 3166 code
 	dimASN     = "asn"     // "AS<number> <organisation>"
+	dimCity    = "city"    // "<city>, <ISO 3166 code>" (English name)
 
 	maxGeoBytes = 256 << 20 // the largest database read into memory
 	maxOrg      = 120       // the longest name of a network kept
+	maxCity     = 100       // the longest name of a city kept
 )
 
 var countryRE = regexp.MustCompile(`^[A-Z]{2}$`)
@@ -90,16 +92,20 @@ type geoRecord struct {
 	Country struct {
 		ISOCode string `maxminddb:"iso_code"`
 	} `maxminddb:"country"`
-	ASN uint32 `maxminddb:"autonomous_system_number"`
-	Org string `maxminddb:"autonomous_system_organization"`
+	ASN  uint32 `maxminddb:"autonomous_system_number"`
+	Org  string `maxminddb:"autonomous_system_organization"`
+	City struct {
+		Names map[string]string `maxminddb:"names"`
+	} `maxminddb:"city"`
 }
 
-// geoValues are the country and the network of the reader of ctx, as far
-// as the databases know them (empty otherwise).
-func (s *site) geoValues(ctx context.Context, st settings) (country, network string) {
+// geoValues are the country, the network and the city of the reader of
+// ctx, as far as the databases know them and the statistics count them
+// (empty otherwise).
+func (s *site) geoValues(ctx context.Context, st settings) (country, network, city string) {
 	addr, err := netip.ParseAddr(audit.ClientIP(ctx))
 	if err != nil {
-		return "", ""
+		return "", "", ""
 	}
 	addr = addr.Unmap()
 	warn := s.host.Log.Warn
@@ -119,7 +125,31 @@ func (s *site) geoValues(ctx context.Context, st settings) (country, network str
 			}
 		}
 	}
-	return country, network
+	if st.City {
+		if r := s.geoCity.get(ctx, s.host.Files, st.GeoCity, warn); r != nil {
+			var rec geoRecord
+			if r.Lookup(addr).Decode(&rec) == nil {
+				city = cityName(rec.City.Names["en"], rec.Country.ISOCode)
+			}
+		}
+	}
+	return country, network, city
+}
+
+// cityName is "<city>, <country>", the name without control characters
+// and at most maxCity characters long; "" without a name.
+func cityName(name, country string) string {
+	clean := strings.Join(strings.FieldsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+	if rs := []rune(clean); len(rs) > maxCity {
+		clean = string(rs[:maxCity])
+	}
+	if clean == "" {
+		return ""
+	}
+	if countryRE.MatchString(country) {
+		return clean + ", " + country
+	}
+	return clean
 }
 
 // networkName is "AS<number> <organisation>", the name without control
@@ -134,10 +164,11 @@ func networkName(asn uint32, org string) string {
 
 // geoLoaded reports which databases are in use (for an honest page).
 func (s *site) geoLoaded(ctx context.Context) map[string]bool {
-	country, asn := s.globalGeo()
+	g := s.globalGeo()
 	warn := s.host.Log.Warn
 	return map[string]bool{
-		dimCountry: s.geoCountry.get(ctx, s.host.Files, country, warn) != nil,
-		dimASN:     s.geoASN.get(ctx, s.host.Files, asn, warn) != nil,
+		dimCountry: s.geoCountry.get(ctx, s.host.Files, g.country, warn) != nil,
+		dimASN:     s.geoASN.get(ctx, s.host.Files, g.asn, warn) != nil,
+		dimCity:    s.geoCity.get(ctx, s.host.Files, g.city, warn) != nil,
 	}
 }

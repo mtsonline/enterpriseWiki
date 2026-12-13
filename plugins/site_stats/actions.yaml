@@ -133,3 +133,22 @@ actions:
       - name: default
         given: ['core.plugins.enable#stats']
         as: admin
+  - id: site.stats.props
+    category: CATEGORY_ACTION
+    method: GET
+    path: props
+    success_status: 200
+    summary:
+      text:
+        en: Show how often each value of a property was seen on the pages of the site, a category or a page, narrowed to other properties
+        de: Zeigen, wie oft jeder Wert eines Merkmals auf den Seiten der Website, einer Kategorie oder einer Seite vorkam, eingeschränkt auf andere Merkmale
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "required": ["dim"], "properties": {"dim": {"type": "string", "maxLength": 40}, "days": {"type": "integer", "minimum": 1, "maximum": 366}, "scope": {"type": "string", "enum": ["site", "category", "element"]}, "id": {"type": "integer", "minimum": 1}, "filter": {"type": "array", "maxItems": 5, "items": {"type": "string", "maxLength": 300}}, "format": {"type": "string", "enum": ["json", "csv"]}}}'
+    cli: {command: [statistics, props]}
+    ui: {entry: /app/admin/stats}
+    examples:
+      - name: default
+        given: ['core.plugins.enable#stats']
+        as: admin
+        query_json: '{"dim": "browser"}'

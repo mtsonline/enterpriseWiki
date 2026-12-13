@@ -8923,6 +8923,8 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await page.getByLabel(/^(guests|gäste)$/i).selectOption('consent');
     await page.getByLabel(/^(signed-in people|angemeldete personen)$/i).selectOption('consent');
     await page.getByLabel(/^(keep who read a page|speichern, wer eine seite gelesen hat)/i).check();
+    // few readers in the test: show every value (the default hides rare ones)
+    await page.getByLabel(/^(hide values seen fewer times than|werte ausblenden, die seltener vorkommen als)/i).fill('0');
     await page.getByText(/^(groups that are never counted|gruppen, die nie gezählt werden)$/i).first().waitFor();
     await a11y('statistics settings');
     const put = page.waitForResponse((r) => r.url().endsWith(`/api/v1/elements/${statsID}`) && r.request().method() === 'PUT');
@@ -8993,6 +8995,22 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     // the other counts: the device of the two readers (a browser on a desktop)
     await page.getByRole('table', { name: /^(device|gerät)$/i }).getByRole('rowheader', { name: /^desktop$/i }).waitFor();
     await a11y('statistics');
+    // the properties of the visits: the browser of the two readers, then
+    // combined with the system (from the single visits)
+    const props = page.locator('section.ews-props');
+    await props.getByLabel(/^(property|merkmal)$/i).selectOption('browser');
+    await props.getByRole('button', { name: /^(show|anzeigen)$/i }).click();
+    await props.getByRole('table', { name: /^browser$/i }).getByRole('rowheader', { name: /^Chrome$/ }).waitFor();
+    await props.getByLabel(/^(property|merkmal)$/i).selectOption('os');
+    await props.getByLabel(/^(property 1|merkmal 1)$/i).selectOption('browser');
+    await props.getByLabel(/^(value 1|wert 1)$/i).fill('Chrome');
+    await props.getByRole('button', { name: /^(show|anzeigen)$/i }).click();
+    await props.getByText(/^(from the single visits|aus den einzelbesuchen)/i).waitFor();
+    await props.getByRole('table', { name: /^(operating system|betriebssystem)$/i }).getByRole('rowheader', { name: /^Linux$/ }).waitFor();
+    // the CSV of these values: its own link name, with the filter
+    const propsCSV = props.getByRole('link', { name: /^(download these values as csv|diese werte als csv herunterladen)$/i });
+    assert.match(await propsCSV.getAttribute('href'), /dim=os&.*filter=browser%3AChrome&format=csv$/);
+    await a11y('properties of the visits');
     // the CSV of the days chosen
     const dl = page.waitForEvent('download');
     await page.getByRole('link', { name: /^(download as csv|als csv herunterladen)$/i }).click();
