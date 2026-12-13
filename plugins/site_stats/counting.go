@@ -18,6 +18,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/useragent"
 )
 
 const (
@@ -101,19 +102,6 @@ func groupID(x any) (int64, bool) {
 		return n, err == nil && n > 0
 	}
 	return 0, false
-}
-
-// botMarks are parts of the browser name (User-Agent) of programs that
-// read pages: search engines, previews of links, tools and browsers run
-// without a screen. A program that hides is not found; the counts stay
-// a guide, not a proof.
-var botMarks = []string{"bot", "crawl", "spider", "slurp", "archiver", "facebookexternalhit", "embedly", "preview",
-	"headless", "lighthouse", "python-", "curl/", "wget/", "go-http-client", "okhttp", "java/", "libwww", "httpclient", "scrapy", "phantomjs"}
-
-// isBot reports whether a browser name is one of a program (or empty).
-func isBot(ua string) bool {
-	ua = strings.ToLower(ua)
-	return ua == "" || slices.ContainsFunc(botMarks, func(m string) bool { return strings.Contains(ua, m) })
 }
 
 // key is one daily sum.
@@ -232,8 +220,8 @@ func (s *site) counted(r *http.Request, st settings) (string, bool, error) {
 	}
 	switch {
 	case mode == modeOff,
-		st.RespectGPC && (r.Header.Get("Sec-GPC") == "1" || r.Header.Get("DNT") == "1"),
-		!st.CountBots && isBot(r.UserAgent()),
+		st.RespectGPC && useragent.NoTracking(r.Header.Get("Sec-GPC"), r.Header.Get("DNT")),
+		!st.CountBots && useragent.IsBot(r.UserAgent()),
 		user && slices.ContainsFunc(p.Groups, func(g int64) bool { return slices.Contains(st.ExcludeGroups, g) }):
 		return audience, false, nil
 	}

@@ -56,18 +56,3 @@ func TestTerm(t *testing.T) {
 		t.Errorf("length: %d", len(got))
 	}
 }
-
-// TestIsBot finds programs that name themselves, and none at all.
-func TestIsBot(t *testing.T) {
-	for ua, want := range map[string]bool{
-		"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)": true,
-		"curl/8.11.0": true,
-		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 HeadlessChrome/159.0": true,
-		"": true,
-		"Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0": false,
-	} {
-		if got := isBot(ua); got != want {
-			t.Errorf("isBot(%q) = %v", ua, got)
-		}
-	}
-}

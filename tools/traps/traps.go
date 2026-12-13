@@ -4580,6 +4580,34 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKContent$",
 	},
 	{
+		ID: "insights.core-counts-twice", About: "the core counts views while the statistics plugin counts them too",
+		File: "internal/content/insights.go",
+		Old:  "\tif !count || s.activeViewSource() != nil {",
+		New:  "\tif !count {",
+		Pkg:  "./internal/server/", Tests: "^TestInsightsWithStats$",
+	},
+	{
+		ID: "insights.plugin-days-missing", About: "the insights of a category leave out the views the statistics plugin counted",
+		File: "internal/content/insights.go",
+		Old:  "\t\tout.ViewsPerDay = addDays(out.ViewsPerDay, extra)",
+		New:  "\t\tout.ViewsPerDay = addDays(out.ViewsPerDay, nil); _ = extra",
+		Pkg:  "./internal/server/", Tests: "^TestInsightsWithStats$",
+	},
+	{
+		ID: "insights.bots-counted", About: "the core counts views of programs and of browsers that ask not to be tracked",
+		File: "internal/server/api_categories.go",
+		Old:  "\t\tcount := !useragent.IsBot(r.UserAgent()) && !useragent.NoTracking(r.Header.Get(\"Sec-GPC\"), r.Header.Get(\"DNT\"))",
+		New:  "\t\tcount := !useragent.IsBot(\"Mozilla\")",
+		Pkg:  "./internal/server/", Tests: "^TestInsights$",
+	},
+	{
+		ID: "insights.source-when-off", About: "a switched-off statistics plugin keeps the core from counting",
+		File: "internal/coreplugin/coreplugin.go",
+		Old:  "\th.Content.SetViewSource(func() content.ViewSource {\n\t\tif h.Active() {",
+		New:  "\th.Content.SetViewSource(func() content.ViewSource {\n\t\tif h.Active() || true {",
+		Pkg:  "./internal/server/", Tests: "^TestInsightsWithStats$",
+	},
+	{
 		ID: "sdkhost.content-write-grant", About: "an SDK plugin creates pages with the grant content.read only",
 		File: "internal/sdkhost/content.go",
 		Old:  "*pluginv1.CreateElementRequest) (*pluginv1.Element, error) {\n\tq, b, err := s.query(ctx, \"content.write\")",
@@ -4729,7 +4757,7 @@ var traps = []trap{
 	{
 		ID: "stats.gpc-ignored", About: "the statistics count a browser that asks not to be tracked",
 		File: "plugins/site_stats/counting.go",
-		Old:  "\t\tst.RespectGPC && (r.Header.Get(\"Sec-GPC\") == \"1\" || r.Header.Get(\"DNT\") == \"1\"),",
+		Old:  "\t\tst.RespectGPC && useragent.NoTracking(r.Header.Get(\"Sec-GPC\"), r.Header.Get(\"DNT\")),",
 		New:  "\t\tst.RespectGPC && false,",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
@@ -4757,8 +4785,8 @@ var traps = []trap{
 	{
 		ID: "stats.bot-counted", About: "the statistics count programs that name themselves although switched off",
 		File: "plugins/site_stats/counting.go",
-		Old:  "\t\t!st.CountBots && isBot(r.UserAgent()),",
-		New:  "\t\t!st.CountBots && isBot(\"Mozilla\"),",
+		Old:  "\t\t!st.CountBots && useragent.IsBot(r.UserAgent()),",
+		New:  "\t\t!st.CountBots && useragent.IsBot(\"Mozilla\"),",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{
