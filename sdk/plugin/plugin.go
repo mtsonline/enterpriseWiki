@@ -208,6 +208,9 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	if m, ok := impl.(pluginv1.MacrosServer); ok {
 		pluginv1.RegisterMacrosServer(srv, m)
 	}
+	if t, ok := impl.(pluginv1.ElementTypesServer); ok {
+		pluginv1.RegisterElementTypesServer(srv, t)
+	}
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})

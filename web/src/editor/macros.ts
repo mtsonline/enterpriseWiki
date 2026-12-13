@@ -53,7 +53,8 @@ export function getMacroParamControl(name: string): MacroParamControl | undefine
   return customControls.get(name);
 }
 
-function paramControl(p: MacroParam, value: string, ctx: Omit<MacroParamContext, 'label' | 'required'>): { el: HTMLElement; get: () => string } {
+/** A control for one parameter (also the fields of element types of SDK plugins). */
+export function paramControl(p: MacroParam, value: string, ctx: Omit<MacroParamContext, 'label' | 'required'>): { el: HTMLElement; get: () => string } {
   const name = label(p.labels) || p.name;
   if (p.type.startsWith('custom:')) {
     const f = customControls.get(p.type.slice(7));

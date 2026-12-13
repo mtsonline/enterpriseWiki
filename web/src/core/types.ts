@@ -34,6 +34,9 @@ export interface ElementTypeInfo {
   instance: boolean;
   /** UI texts each instance may change (its "Labels") */
   instance_labels?: string[];
+  /** a type of an SDK plugin: the type of the core it builds on, and its fields */
+  extends?: string;
+  fields?: MacroParam[];
 }
 
 export interface Site {

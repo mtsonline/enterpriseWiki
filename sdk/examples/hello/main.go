@@ -36,6 +36,7 @@ var manifest []byte
 type hello struct {
 	pluginv1.UnimplementedPluginServer
 	pluginv1.UnimplementedMacrosServer
+	pluginv1.UnimplementedElementTypesServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -220,6 +221,53 @@ func (h *hello) RenderMacro(_ context.Context, req *pluginv1.RenderMacroRequest)
 	}
 	html := fmt.Sprintf(`<p class="example-hello">%s, <strong>%s</strong>!</p>`, word, htmlpkg.EscapeString(p.To))
 	return &pluginv1.RenderMacroResponse{Html: html, Text: word + ", " + p.To + "!", MaxAgeSeconds: 3600}, nil
+}
+
+// card is the fields of the element type example.hello.card.
+type card struct {
+	To    string  `json:"to"`
+	Mood  string  `json:"mood"`
+	Stars float64 `json:"stars"`
+}
+
+func readCard(body string) (card, error) {
+	var b struct {
+		Fields card `json:"fields"`
+	}
+	err := json.Unmarshal([]byte(body), &b)
+	return b.Fields, err
+}
+
+// ValidateElement checks a greeting card before it is saved: the host
+// checked the fields against the schema already; the plugin adds its own
+// rule (nobody greets "nobody").
+func (h *hello) ValidateElement(_ context.Context, req *pluginv1.ValidateElementRequest) (*pluginv1.ValidateElementResponse, error) {
+	c, err := readCard(req.GetBodyJson())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "body")
+	}
+	if strings.EqualFold(c.To, "nobody") {
+		return &pluginv1.ValidateElementResponse{Problems: []*pluginv1.ErrorInfo{{Code: "nobody", Field: "to", Message: "a card needs somebody to greet"}}}, nil
+	}
+	return &pluginv1.ValidateElementResponse{}, nil
+}
+
+// RenderElement renders the card when it is saved (without a person; the
+// host cleans the HTML and keeps it with the version).
+func (h *hello) RenderElement(_ context.Context, req *pluginv1.RenderElementRequest) (*pluginv1.RenderElementResponse, error) {
+	c, err := readCard(req.GetBodyJson())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "body")
+	}
+	word := "Greetings to"
+	if req.GetLanguage() == "de" {
+		word = "Grüße an"
+	}
+	stars := strings.Repeat("★", int(c.Stars))
+	// the script shows (and the tests of the wiki check) that the host
+	// cleans what a plugin renders: it never reaches a reader
+	html := fmt.Sprintf(`<p class="example-hello-card">%s <strong>%s</strong> %s</p><script>alert(1)</script>`, word, htmlpkg.EscapeString(c.To), stars)
+	return &pluginv1.RenderElementResponse{Html: html, Text: word + " " + c.To}, nil
 }
 
 func main() {

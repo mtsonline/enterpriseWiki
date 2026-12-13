@@ -328,6 +328,8 @@
  "common.yes": "Yes",
  "edit.mode_disabled": "Edit mode switched off",
  "edit.mode_enabled": "Edit mode switched on",
+ "editor.type_fields": "Fields of {name}",
+ "editor.field_required": "Please fill in {name}.",
  "editor.invalid_json": "The content is not valid JSON.",
  "element.comment": "Change note",
  "element.comment_help": "Optional: describe your change for the history.",
