@@ -107,9 +107,23 @@ func TestPrivacyOverview(t *testing.T) {
 	if _, ok := byKey["core.comments.comments"]; !ok {
 		t.Fatal("the kinds of the core plugins are listed")
 	}
-	// only the own entries: the administrator's changes are not counted for pia
-	if c := byKey["core.audit"]; *c.Entries > 5 {
-		t.Fatalf("entries of others counted: %d", *c.Entries)
+	// only the own entries: what the administrator wrote counts for the
+	// administrator, never for pia
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Admin's"}}, &c, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Admin's page", "body": htmlBody("<p>a</p>")}, nil, 201)
+	pia.must("GET", "/api/v1/me/privacy", nil, &mine, 200)
+	var adminMine struct {
+		Kinds []kind `json:"kinds"`
+	}
+	admin.must("GET", "/api/v1/me/privacy", nil, &adminMine, 200)
+	for i, k := range mine.Kinds {
+		if k.Key == "core.content" && *k.Entries != 0 {
+			t.Fatalf("the content of others counted for pia: %d", *k.Entries)
+		}
+		if a := adminMine.Kinds[i]; a.Key == "core.content" && *a.Entries < 2 {
+			t.Fatalf("the administrator's own content: %d", *a.Entries)
+		}
 	}
 	var reg struct {
 		Kinds []kind `json:"kinds"`
