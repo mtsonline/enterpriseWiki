@@ -4562,12 +4562,29 @@ async function openPosition(pos, view) {
 }
 
 /** Calls the API with the browser session (the page must be on the wiki). */
-const call = (method, path, body) => page.evaluate(async ([method, path, body]) => {
+const callOnce = (method, path, body) => page.evaluate(async ([method, path, body]) => {
   const res = await __e2eFetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'ewiki' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
   if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${text}`);
   return text ? JSON.parse(text) : null;
 }, [method, path, body]);
+
+/**
+ * call is callOnce; a reading call (GET) that a reload of the page cut off
+ * (some views reload themselves shortly after saving, such as the settings)
+ * is asked again once the page has loaded. A changing call is never
+ * repeated: it may have reached the server already.
+ */
+const call = async (method, path, body) => {
+  try {
+    return await callOnce(method, path, body);
+  } catch (e) {
+    if (method !== 'GET' || !/Execution context was destroyed/.test(String(e))) throw e;
+    await page.waitForLoadState('load');
+    await idle();
+    return callOnce(method, path, body);
+  }
+};
 
 let m6Cat = 0;
 async function m6Category() {
