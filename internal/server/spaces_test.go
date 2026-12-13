@@ -914,7 +914,28 @@ func TestClassification(t *testing.T) {
 	}
 }
 
-// TestInsights: views per page and day, popular and outdated pages, contributors.
+// view reports a page shown (POST /api/v1/elements/{id}/view) with the
+// browser name of a browser, or the headers given, and checks the answer.
+func view(t *testing.T, e *env, c *client, id int64, want int, header ...string) {
+	t.Helper()
+	req, _ := http.NewRequest("POST", fmt.Sprintf("%s/api/v1/elements/%d/view", e.srv.URL, id), nil)
+	req.Header.Set("X-Requested-With", "ewiki")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != want {
+		t.Fatalf("view of %d: %d, want %d", id, res.StatusCode, want)
+	}
+}
+
+// TestInsights: views per page and day (not of programs, not of browsers
+// that ask not to be tracked), popular and outdated pages, contributors.
 func TestInsights(t *testing.T) {
 	e := setup(t)
 	admin := e.client()
@@ -930,12 +951,14 @@ func TestInsights(t *testing.T) {
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Secret"}}, &secret, 201)
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": secret.ID, "type": "core.html", "title": "Hidden", "body": htmlBody("<p>x</p>")}, &hidden, 201)
 	for i := 0; i < 3; i++ {
-		guest.must("POST", fmt.Sprintf("/api/v1/elements/%d/view", a.ID), nil, nil, 204)
+		view(t, e, guest, a.ID, 204)
 	}
-	guest.must("POST", fmt.Sprintf("/api/v1/elements/%d/view", b.ID), nil, nil, 204)
-	if code := guest.do("POST", fmt.Sprintf("/api/v1/elements/%d/view", hidden.ID), nil, nil); code < 400 {
-		t.Fatalf("view of a hidden page counted: %d", code)
-	}
+	view(t, e, guest, b.ID, 204)
+	view(t, e, guest, hidden.ID, 404)
+	// programs and browsers that ask not to be tracked are not counted
+	view(t, e, guest, b.ID, 204, "User-Agent", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
+	view(t, e, guest, b.ID, 204, "Sec-GPC", "1")
+	view(t, e, guest, b.ID, 204, "DNT", "1")
 	if err := e.app.Content.FlushViews(context.Background()); err != nil {
 		t.Fatal(err)
 	}

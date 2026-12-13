@@ -480,6 +480,22 @@ func (h *Host) OnDownload(fn DownloadFunc) {
 	}
 }
 
+// CountsViews makes the plugin the counter of page views on this site
+// while it is enabled (content.ViewSource): the core does not count
+// views then, and the insights of a category add the plugin's numbers to
+// the core's of earlier days.
+func (h *Host) CountsViews(src content.ViewSource) {
+	if h.Content == nil {
+		return
+	}
+	h.Content.SetViewSource(func() content.ViewSource {
+		if h.Active() {
+			return src
+		}
+		return nil
+	})
+}
+
 // Downloaded tells the plugins listening that the file of r was
 // delivered for download (kind and id of what holds it).
 func (h *Host) Downloaded(r *http.Request, kind string, id int64) {

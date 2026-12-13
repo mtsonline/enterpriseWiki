@@ -4729,8 +4729,8 @@ var traps = []trap{
 	{
 		ID: "stats.bot-counted", About: "the statistics count programs that name themselves although switched off",
 		File: "plugins/site_stats/counting.go",
-		Old:  "\t\t!st.CountBots && isBot(r.UserAgent()),",
-		New:  "\t\t!st.CountBots && isBot(\"Mozilla\"),",
+		Old:  "\t\t!st.CountBots && useragent.IsBot(r.UserAgent()),",
+		New:  "\t\t!st.CountBots && useragent.IsBot(\"Mozilla\"),",
 		Pkg:  "./internal/server/", Tests: "^TestSiteStats$",
 	},
 	{

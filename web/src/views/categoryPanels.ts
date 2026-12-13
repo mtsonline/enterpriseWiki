@@ -159,7 +159,7 @@ export async function appearanceSettings(panel: HTMLElement, c: Category, ancest
 }
 
 interface InsightRow { id: number; title: string; views?: number; updated_at: string }
-interface Insights { days: number; pages: number; new_pages: number; views: number; views_per_day: { day: string; views: number }[]; popular: InsightRow[]; stale: InsightRow[]; contributors: { name: string; versions: number }[] }
+interface Insights { days: number; pages: number; new_pages: number; views: number; counted: 'core' | 'plugin'; views_per_day: { day: string; views: number }[]; popular: InsightRow[]; downloads: number; top_downloads: InsightRow[]; stale: InsightRow[]; contributors: { name: string; versions: number }[] }
 
 /** Evaluation of a category with everything below it (views per page and day only, no people). */
 export async function insightsPanel(panel: HTMLElement, c: Category): Promise<void> {
@@ -182,7 +182,10 @@ export async function insightsPanel(panel: HTMLElement, c: Category): Promise<vo
       h('ul', { class: 'ew-stats' },
         h('li', null, h('strong', null, String(d.views)), ' ', t('insights.views')),
         h('li', null, h('strong', null, String(d.pages)), ' ', t('insights.pages')),
-        h('li', null, h('strong', null, String(d.new_pages)), ' ', t('insights.new_pages'))),
+        h('li', null, h('strong', null, String(d.new_pages)), ' ', t('insights.new_pages')),
+        d.counted === 'plugin' ? h('li', null, h('strong', null, String(d.downloads)), ' ', t('insights.downloads')) : ''),
+      // while the statistics plugin counts: by its rules, added to the core's earlier days
+      d.counted === 'plugin' ? h('p', { class: 'ew-help' }, t('insights.counted_plugin')) : '',
       // views per day: bars with the numbers as text (also readable without the picture)
       d.views_per_day.length ? h('figure', { class: 'ew-bars' },
         h('figcaption', null, t('insights.per_day')),
@@ -191,6 +194,7 @@ export async function insightsPanel(panel: HTMLElement, c: Category): Promise<vo
           h('span', { class: 'ew-bars-bar', style: `--w:${Math.round((x.views / max) * 100)}%`, 'aria-hidden': 'true' }),
           h('span', { class: 'ew-bars-value' }, String(x.views)))))) : '',
       table(t('insights.popular'), [t('common.title'), t('insights.views')], d.popular.map((r) => [link(r), String(r.views ?? 0)])),
+      d.counted === 'plugin' ? table(t('insights.top_downloads'), [t('common.title'), t('insights.downloads')], d.top_downloads.map((r) => [link(r), String(r.views ?? 0)])) : '',
       table(t('insights.stale'), [t('common.title'), t('insights.updated')], d.stale.map((r) => [link(r), fmtDay(r.updated_at)])),
       table(t('insights.contributors'), [t('common.name'), t('insights.versions')], d.contributors.map((x) => [x.name, String(x.versions)])));
   };

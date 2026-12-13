@@ -361,6 +361,18 @@ func TestSiteStats(t *testing.T) {
 	if len(dl.Downloads) != 1 || dl.Downloads[0].ID != file.ID || dl.Downloads[0].Count != 1 {
 		t.Fatalf("downloads in the summary: %+v", dl)
 	}
+	// and in the insights of the category, with the file
+	var ins struct {
+		Downloads    int `json:"downloads"`
+		TopDownloads []struct {
+			ID    int64 `json:"id"`
+			Views int   `json:"views"`
+		} `json:"top_downloads"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/insights?days=30&lang=en", open.ID), nil, &ins, 200)
+	if ins.Downloads != 1 || len(ins.TopDownloads) != 1 || ins.TopDownloads[0].ID != file.ID || ins.TopDownloads[0].Views != 1 {
+		t.Fatalf("downloads in the insights: %+v", ins)
+	}
 	// a file of the media library: its download counts, its view does not
 	_, medium := admin.uploadMedium(t, "/api/v1/media", map[string]any{"category_id": open.ID, "title": "Team photo"}, "team.png", testPNG(8, 8))
 	for _, path := range []string{"download", "view"} {
@@ -459,5 +471,91 @@ func TestSiteStats(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/plugins/site.stats/enable", nil, nil, 204)
 	if m, l := asked(); m != 2 || l != 2 {
 		t.Fatalf("on again: asked for %d, listed %d", m, l)
+	}
+}
+
+// TestInsightsWithStats: while the statistics plugin is enabled it counts
+// the views instead of the core, and the insights of a category add its
+// numbers (and the downloads of files) to the core's of earlier days;
+// switched off, the core counts again and nothing is lost.
+func TestInsightsWithStats(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	admin := e.client()
+	admin.login("admin", adminPW)
+	guest := e.client()
+	var open cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}}, &open, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	var page elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.html", "title": "Read me", "body": htmlBody("<p>a</p>")}, &page, 201)
+	coreViews := func() int {
+		t.Helper()
+		if err := e.app.Content.FlushViews(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := e.app.DB.QueryRow(ctx, `SELECT coalesce(sum(views), 0)::int FROM element_views WHERE element_id = $1`, page.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	type insights struct {
+		Counted string `json:"counted"`
+		Views   int    `json:"views"`
+		Popular []struct {
+			ID    int64 `json:"id"`
+			Views int   `json:"views"`
+		} `json:"popular"`
+	}
+	get := func() insights {
+		t.Helper()
+		var in insights
+		admin.must("GET", fmt.Sprintf("/api/v1/categories/%d/insights?days=30&lang=en", open.ID), nil, &in, 200)
+		return in
+	}
+	// the core counts first
+	view(t, e, guest, page.ID, 204)
+	view(t, e, guest, page.ID, 204)
+	if n := coreViews(); n != 2 {
+		t.Fatalf("core views: %d", n)
+	}
+	// the plugin on: the core does not count any more, the plugin does
+	admin.must("POST", "/api/v1/admin/plugins/site.stats/enable", nil, nil, 204)
+	view(t, e, guest, page.ID, 204)
+	if n := coreViews(); n != 2 {
+		t.Fatalf("the core counted while the plugin counts: %d", n)
+	}
+	for range 3 {
+		req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/x/site.stats/hit", strings.NewReader(fmt.Sprintf(`{"kind":"element","id":%d}`, page.ID)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Requested-With", "ewiki")
+		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")
+		res, err := guest.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+	}
+	if err := e.app.Workers.RunOnce(ctx, "site.stats.flush"); err != nil {
+		t.Fatal(err)
+	}
+	// both counters added up, nothing twice
+	if in := get(); in.Counted != "plugin" || in.Views != 5 || len(in.Popular) != 1 || in.Popular[0].ID != page.ID || in.Popular[0].Views != 5 {
+		t.Fatalf("insights with the plugin: %+v", in)
+	}
+	// the plugin off: the core counts again; the plugin's days are kept
+	// in its tables for when it is switched on again
+	admin.must("POST", "/api/v1/admin/plugins/site.stats/disable", nil, nil, 204)
+	view(t, e, guest, page.ID, 204)
+	if n := coreViews(); n != 3 {
+		t.Fatalf("the core does not count again: %d", n)
+	}
+	if in := get(); in.Counted != "core" || in.Views != 3 {
+		t.Fatalf("insights without the plugin: %+v", in)
+	}
+	admin.must("POST", "/api/v1/admin/plugins/site.stats/enable", nil, nil, 204)
+	if in := get(); in.Counted != "plugin" || in.Views != 6 {
+		t.Fatalf("the plugin's days after switching it on again: %+v", in)
 	}
 }

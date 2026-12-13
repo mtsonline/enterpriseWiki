@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -63,8 +64,10 @@ type Service struct {
 	// ruleGuard compares the rights from rules (SetRuleGuard)
 	ruleGuard func(ctx context.Context, caller, target *identity.Principal, within int64) (string, error)
 
-	views     viewCounter
-	resolvers map[string]SourceResolver
+	views viewCounter
+	// viewSource is the active counter of a plugin, if any (SetViewSource)
+	viewSource atomic.Pointer[func() ViewSource]
+	resolvers  map[string]SourceResolver
 
 	mu             sync.Mutex
 	tplSources     []templateSource
