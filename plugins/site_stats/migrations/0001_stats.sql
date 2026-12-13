@@ -42,3 +42,37 @@ CREATE TABLE plugin_stats_public (
     released_by bigint NOT NULL,
     released_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Single visits (statistics with visits switched on): one row per page
+-- shown, for questions across all properties ("readers from Vienna with
+-- Safari"). Never a name, an address or an identifier; the time rounded
+-- (visit_hours of the statistics), the properties as the statistics
+-- allow (props: referrer, country, city, asn, device, browser,
+-- browser_version, os, lang, and with consent screen, viewport, dpr,
+-- scheme, touch, motion, tz). Deleted after visit_days of the statistics.
+CREATE TABLE plugin_stats_visits (
+    id          bigserial PRIMARY KEY,
+    at          timestamptz NOT NULL,
+    instance_id bigint NOT NULL,
+    object_kind text NOT NULL CHECK (object_kind IN ('element', 'category')),
+    object_id   bigint NOT NULL CHECK (object_id >= 0),
+    audience    text NOT NULL CHECK (audience IN ('guest', 'user')),
+    props       jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(props) = 'object')
+);
+CREATE INDEX plugin_stats_visits_object ON plugin_stats_visits (object_kind, object_id, at);
+CREATE INDEX plugin_stats_visits_instance ON plugin_stats_visits (instance_id, at);
+CREATE INDEX plugin_stats_visits_props ON plugin_stats_visits USING gin (props jsonb_path_ops);
+
+-- Daily sums of each property per page or category (what stays after the
+-- single visits are deleted): kept 400 days per day, then as sums per
+-- month (day = the first of the month).
+CREATE TABLE plugin_stats_page_dims (
+    day         date NOT NULL,
+    object_kind text NOT NULL CHECK (object_kind IN ('element', 'category')),
+    object_id   bigint NOT NULL CHECK (object_id >= 0),
+    dim         text NOT NULL CHECK (length(dim) BETWEEN 1 AND 40),
+    value       text NOT NULL CHECK (length(value) BETWEEN 1 AND 253),
+    count       bigint NOT NULL CHECK (count > 0),
+    PRIMARY KEY (day, object_kind, object_id, dim, value)
+);
+CREATE INDEX plugin_stats_page_dims_object ON plugin_stats_page_dims (object_kind, object_id, dim, day);
