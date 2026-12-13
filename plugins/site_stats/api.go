@@ -24,7 +24,7 @@ const (
 	maxDays = 366
 	// maxInstances bounds the list of instances
 	maxInstances = 1000
-	topMax  = 20
+	topMax       = 20
 )
 
 func (s *site) routes() {
