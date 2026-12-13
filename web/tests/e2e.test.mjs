@@ -8932,6 +8932,29 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await a11y('reads of one page', page);
     await page.keyboard.press('Escape');
     await dlg.waitFor({ state: 'detached' });
+
+    // the block on a page: shown to who may see statistics, released for all readers
+    const blockPage = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Block ${run}`, body: { format: 'markdown', source: `Walrus ${run}\n\n::stats{days=30}\n` } });
+    await page.goto(`${BASE}/e/${blockPage.id}`);
+    const block = page.locator('main section.ews-block');
+    await block.getByText(/^(\d+ reads in the last 30 days|\d+ Aufrufe in den letzten 30 Tagen)$/).waitFor();
+    await a11y('statistics block');
+    const released = page.waitForResponse((r) => r.url().endsWith(`/api/v1/x/site.stats/elements/${blockPage.id}/public`) && r.request().method() === 'PUT');
+    await block.getByRole('button', { name: /^(show the numbers to all readers|zahlen allen lesenden zeigen)$/i }).click();
+    assert.equal((await released).status(), 200);
+    await block.getByText(/^(the numbers of this page are shown to all its readers\.|die zahlen dieser seite sehen alle, die sie lesen dürfen\.)$/i).waitFor();
+    const g2 = await ctx.browser().newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true, userAgent });
+    try {
+      const gp = await g2.newPage();
+      await gp.goto(`${BASE}/e/${blockPage.id}`);
+      await gp.locator('main').getByText(`Walrus ${run}`).waitFor();
+      const banner = gp.getByRole('region', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i });
+      if (await banner.count()) await banner.getByRole('button', { name: /^(only necessary|nur notwendige)$/i }).click();
+      await gp.locator('main section.ews-block').getByText(/^(\d+ reads in the last 30 days|\d+ Aufrufe in den letzten 30 Tagen)$/).waitFor();
+      assert.equal(await gp.locator('main [data-ew-widget="site.stats.public"]').count(), 0, 'guests cannot change the release');
+    } finally {
+      await g2.close();
+    }
   } finally {
     await ctx.close();
     await call('PUT', '/api/v1/admin/consent', { cookies: { enabled: false }, purposes: { 'site.stats.counting': { enabled: false }, 'site.stats.readers': { enabled: false } } }).catch(() => undefined);

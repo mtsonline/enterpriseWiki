@@ -391,6 +391,11 @@ func (s *site) cleanup(ctx context.Context) error {
 	if _, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers WHERE day < current_date - $1::int`, s.host.Limit(id+".readers_days")); err != nil {
 		return err
 	}
+	// releases of pages that no longer exist
+	// acl: internal – cleanup of the plugin's own table
+	if _, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_public p WHERE NOT EXISTS (SELECT 1 FROM elements e WHERE e.id = p.element_id)`); err != nil {
+		return err
+	}
 	version := 0
 	for _, a := range consent.Active(s.host.Config.Get().Consent, nil) {
 		if a.ID == purposeReaders {

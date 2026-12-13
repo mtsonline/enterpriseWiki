@@ -1666,5 +1666,6 @@
  "purpose not found": "Zweck nicht gefunden",
  "the text of this consent has changed; please read the current version": "Der Text dieser Einwilligung hat sich geändert; bitte lesen Sie die aktuelle Fassung",
  "kind is element or category, id a number": "kind ist element oder category, id eine Zahl",
- "results is a number of 0 or more": "results ist eine Zahl ab 0"
+ "results is a number of 0 or more": "results ist eine Zahl ab 0",
+ "say whether the numbers are public (public: true or false)": "Geben Sie an, ob die Zahlen öffentlich sind (public: true oder false)"
 }

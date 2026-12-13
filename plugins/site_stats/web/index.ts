@@ -4,7 +4,7 @@
 // holds the settings and the counts; a page of the list opens its reads
 // per day and, with the permission, who read it (only people who agreed).
 import {
-  api, button, errorText, fmtDate, h, hasPerm, mount, onPageShown, onSearched, openDialog, pageHeader, pluginSettingsForm, registerAdminPage, select, state, t, toast,
+  api, button, errorText, fmtDate, h, hasPerm, mount, onPageShown, onSearched, openDialog, pageHeader, pluginSettingsForm, registerAdminPage, registerWidget, select, state, t, toast,
 } from '@ewiki/coreplugin';
 
 const ID = 'site.stats';
@@ -111,7 +111,30 @@ async function render(el: HTMLElement): Promise<void> {
   await load();
 }
 
+/** The release of a statistics block: who may see statistics and change
+ * the page shows the numbers of its blocks to all readers, or takes it back. */
+function publicWidget(el: HTMLElement): void {
+  const id = Number(el.dataset.element);
+  let on = el.dataset.public === '1';
+  const status = h('p', { class: 'ew-help', 'aria-live': 'polite' });
+  const btn = button('', async () => {
+    try {
+      const r = await api.put<{ public: boolean }>(`x/${ID}/elements/${id}/public`, { public: !on });
+      on = r.public;
+      draw();
+      toast(t('site.stats.release_saved'));
+    } catch (e) { toast(errorText(e), 'error'); }
+  }, { variant: 'subtle' });
+  const draw = () => {
+    status.textContent = on ? t('site.stats.released') : t('site.stats.not_released');
+    btn.textContent = on ? t('site.stats.release_off') : t('site.stats.release_on');
+  };
+  draw();
+  el.replaceChildren(status, btn);
+}
+
 export function register(): void {
+  registerWidget('site.stats.public', publicWidget);
   // every page shown is reported; the server decides what is counted
   // the site a reader came from: only on the first page of a visit (the
   // browser keeps the first referrer for all pages the application shows),

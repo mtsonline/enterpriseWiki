@@ -34,3 +34,11 @@ CREATE TABLE plugin_stats_dims (
     PRIMARY KEY (day, dim, value)
 );
 CREATE INDEX plugin_stats_dims_dim ON plugin_stats_dims (dim, day);
+
+-- Pages whose statistics blocks show their numbers to all readers,
+-- released by someone who may see statistics and change the page.
+CREATE TABLE plugin_stats_public (
+    element_id  bigint PRIMARY KEY,
+    released_by bigint NOT NULL,
+    released_at timestamptz NOT NULL DEFAULT now()
+);

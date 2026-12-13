@@ -42,6 +42,10 @@ func (s *site) routes() {
 	// a term searched for: counted as the settings say (always 204)
 	// action: site.stats.search
 	s.host.Handle("POST", "/searched", s.countSearch)
+	// release the numbers of the statistics blocks on a page to all who
+	// may read it (public: true), or take the release back
+	// action: site.stats.elements.public
+	s.host.Handle("PUT", "/elements/{id}/public", s.setPublic)
 	// the sums per day and page or category as CSV (of those the caller
 	// may see)
 	// action: site.stats.export
@@ -78,7 +82,7 @@ func (s *site) summary(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	ctx := r.Context()
 	n, from := days(r)
-	perDay, err := s.daySums(r, from, "", 0)
+	perDay, err := s.daySums(ctx, from, "", 0)
 	if err != nil {
 		return nil, err
 	}
@@ -201,8 +205,8 @@ func (s *site) topDims(ctx context.Context, from time.Time) (map[string][]DimCou
 // daySums are the sums per day from from on, of one object or of all
 // pages and categories (kind empty; downloads are not reads); every day of
 // the span is there, also without counts.
-func (s *site) daySums(r *http.Request, from time.Time, kind string, objectID int64) ([]Day, error) {
-	rows, err := s.host.DB.Query(r.Context(), `SELECT day, coalesce(sum(count) FILTER (WHERE audience = 'guest'), 0), coalesce(sum(count) FILTER (WHERE audience = 'user'), 0)
+func (s *site) daySums(ctx context.Context, from time.Time, kind string, objectID int64) ([]Day, error) {
+	rows, err := s.host.DB.Query(ctx, `SELECT day, coalesce(sum(count) FILTER (WHERE audience = 'guest'), 0), coalesce(sum(count) FILTER (WHERE audience = 'user'), 0)
 		FROM plugin_stats_daily WHERE day >= $1 AND (($2 = '' AND object_kind IN ('element', 'category')) OR (object_kind = $2 AND object_id = $3)) GROUP BY day`, from, kind, objectID)
 	if err != nil {
 		return nil, err
@@ -253,7 +257,7 @@ func (s *site) element(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	n, from := days(r)
-	perDay, err := s.daySums(r, from, "element", eid)
+	perDay, err := s.daySums(r.Context(), from, "element", eid)
 	return map[string]any{"id": eid, "days": n, "per_day": perDay}, err
 }
 

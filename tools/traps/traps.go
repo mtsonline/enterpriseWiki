@@ -4755,6 +4755,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSiteStatsGeo$",
 	},
 	{
+		ID: "stats.block-shown", About: "the statistics block shows its numbers to readers who may not see statistics, without a release",
+		File: "plugins/site_stats/macro.go",
+		Old:  "\tif !may && !public {\n\t\treturn \"\", nil // not shown at all (the default)",
+		New:  "\tif false && !may && !public {\n\t\treturn \"\", nil // not shown at all (the default)",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStatsBlock$",
+	},
+	{
+		ID: "stats.release-edit", About: "someone who may not change a page releases the numbers of its statistics",
+		File: "plugins/site_stats/macro.go",
+		Old:  "\tif _, err := s.host.Content.ElementCategory(ctx, eid, acl.Edit); err != nil {",
+		New:  "\tif _, err := s.host.Content.ElementCategory(ctx, eid, acl.View); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStatsBlock$",
+	},
+	{
+		ID: "stats.block-hidden-pages", About: "the statistics block of a category counts and lists pages the reader may not see",
+		File: "plugins/site_stats/macro.go",
+		Old:  "\tf, err := s.host.ACL.ElementFilter(ctx, mc.Principal, acl.View)",
+		New:  "\tf, err := s.host.ACL.ElementFilter(ctx, &identity.Principal{IsAdmin: true}, acl.View)",
+		Pkg:  "./internal/server/", Tests: "^TestSiteStatsBlock$",
+	},
+	{
 		ID: "stats.readers-kept", About: "who read a page is kept after the person withdrew the consent",
 		File: "plugins/site_stats/counting.go",
 		Old:  "\t_, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers r WHERE NOT EXISTS (",
