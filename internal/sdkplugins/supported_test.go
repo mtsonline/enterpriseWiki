@@ -196,3 +196,14 @@ func TestManifestFields(t *testing.T) {
 		}
 	}
 }
+
+// TestManifestKinds: the kinds of an SDK plugin are those of the core
+// plugins; another is refused.
+func TestManifestKinds(t *testing.T) {
+	if err := CheckSupported(&pluginv1.Manifest{Id: "acme.x", Kinds: []string{"integration", "macro"}}); err != nil {
+		t.Fatalf("known kinds: %v", err)
+	}
+	if err := CheckSupported(&pluginv1.Manifest{Id: "acme.x", Kinds: []string{"magic"}}); err == nil {
+		t.Fatal("an unknown kind: accepted")
+	}
+}

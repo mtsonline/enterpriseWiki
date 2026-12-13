@@ -2556,6 +2556,7 @@
  "plugins.kind.general": "Erweiterung",
  "plugins.group.auth": "Anmeldung",
  "plugins.group.mfa": "Zweiter Faktor (MFA)",
+ "plugins.group.signature": "Signaturen",
  "plugins.group.element": "Seitentypen",
  "plugins.group.macro": "Bausteine",
  "plugins.group.workflow": "Abläufe",

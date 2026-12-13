@@ -28,6 +28,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
@@ -69,6 +70,9 @@ type Info struct {
 	Events []string `json:"events"`
 	// Jobs are the names of the plugin's jobs (manifest: jobs).
 	Jobs []string `json:"jobs"`
+	// Kinds are the types of the plugin (manifest: kinds, the list of the
+	// core plugins); the administration orders by the first one.
+	Kinds []string `json:"kinds"`
 	// Database: the plugin has its own database schema (manifest:
 	// database).
 	Database bool `json:"database"`
@@ -224,6 +228,7 @@ func (e *entry) load(seen map[string]bool) error {
 	for _, j := range mf.GetJobs() {
 		e.info.Jobs = append(e.info.Jobs, j.GetName())
 	}
+	e.info.Kinds = slices.Clone(mf.GetKinds())
 	for _, a := range mf.GetActions() {
 		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
 			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != ""})
@@ -525,6 +530,11 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	}
 	if err := checkJobs(mf); err != nil {
 		return err
+	}
+	for _, k := range mf.GetKinds() {
+		if !slices.Contains(coreplugin.PluginKinds, k) {
+			return fmt.Errorf("kinds: %q is not one of %s", k, strings.Join(coreplugin.PluginKinds, ", "))
+		}
 	}
 	for _, a := range mf.GetActions() {
 		switch {

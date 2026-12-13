@@ -2556,6 +2556,7 @@
  "plugins.kind.general": "Extension",
  "plugins.group.auth": "Sign-in",
  "plugins.group.mfa": "Second factor (MFA)",
+ "plugins.group.signature": "Signatures",
  "plugins.group.element": "Page types",
  "plugins.group.macro": "Blocks",
  "plugins.group.workflow": "Workflows",

@@ -8,6 +8,7 @@ import { t } from '../core/i18n';
 import { toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, select, textArea, textInput } from '../components/ui';
 import { pluginSettingsForm, type SettingField } from '../components/settings';
+import { KIND_ORDER } from './pluginKinds';
 
 interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string }
 interface SdkAction { id: string; method: string; path: string; summary?: Record<string, string>; permission?: string; has_body: boolean }
@@ -27,6 +28,7 @@ interface SdkPlugin {
   database: boolean;
   events: string[] | null;
   jobs: string[] | null;
+  kinds: string[] | null;
   grants: string[] | null;
 }
 
@@ -337,7 +339,10 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
   const data = await api.get<{ plugins: SdkPlugin[] }>('admin/plugins/sdk');
   if (!data.plugins.length) return null;
   const lang = document.documentElement.lang || 'en';
-  const headers = [t('common.name'), t('plugins.sdk.program'), t('plugins.sdk.state_title'), t('plugins.sdk.sandbox'), t('plugins.sdk.net')];
+  const headers = [t('common.name'), t('plugins.kinds'), t('plugins.sdk.program'), t('plugins.sdk.state_title'), t('plugins.sdk.sandbox'), t('plugins.sdk.net')];
+  // ordered like the core plugins: by the first kind, then by id
+  const rank = (p: SdkPlugin) => KIND_ORDER.indexOf(p.kinds?.[0] ?? 'general');
+  data.plugins.sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
   return h('section', { class: 'ew-panel', 'aria-labelledby': 'sdk-h' },
     h('h2', { id: 'sdk-h' }, t('plugins.sdk.title')),
     h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.sdk.dev_notice')),
@@ -345,6 +350,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
       h('thead', null, h('tr', null, ...headers.map((x) => h('th', { scope: 'col' }, x)))),
       h('tbody', null, ...data.plugins.map((p) => h('tr', null,
         h('th', { scope: 'row' }, p.name?.[lang] ?? p.name?.en ?? p.id, p.id ? h('br') : null, p.id ? h('code', null, `${p.id} ${p.version}`) : null),
+        h('td', null, (p.kinds?.length ? p.kinds : ['general']).map((k) => t(`plugins.kind.${k}`)).join(', ')),
         h('td', null, h('code', null, p.program)),
         stateCell(p),
         sandboxCell(p),

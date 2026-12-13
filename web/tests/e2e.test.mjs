@@ -501,6 +501,9 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const row = panel.locator('tr', { hasText: 'example.hello' });
   await row.locator('.ew-badge', { hasText: /^(running|läuft)$/i }).waitFor();
   await row.getByText(/landlock/i).waitFor();
+  // every kind of plugin has its group, the signature plugins too (they were missing)
+  await page.getByRole('heading', { level: 2, name: /^(signatures|signaturen)$/i }).waitFor();
+  await page.getByRole('table', { name: /^(signatures|signaturen)$/i }).getByText('signature.smime').waitFor();
   await a11y('SDK plugins of the development mode');
 
   // settings from the schema of the manifest: checked by the host and by
