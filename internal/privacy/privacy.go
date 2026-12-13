@@ -32,8 +32,27 @@ type Kind struct {
 	// Texts by language, for kinds whose texts come with them (the
 	// manifest of an SDK plugin).
 	Texts map[string]Texts `json:"-"`
-	// Columns that hold the person, as "table.column".
+	// Columns that hold the person, as "table.column": the id of the
+	// account; "table.column:handle" for a column with the person's
+	// handle (user name@provider), "table.column:email" for one with an
+	// e-mail address and "table.column:name" for one with a name as it was
+	// written (shown, not counted: the entry is counted by its account
+	// column).
 	Columns []string `json:"columns"`
+}
+
+// How a column holds the person.
+const (
+	ByAccount = ""       // the id of the account
+	ByHandle  = "handle" // the user name
+	ByEmail   = "email"  // an e-mail address
+	ByName    = "name"   // a name as written (a display name, a guest's name)
+)
+
+// SplitColumn returns the table.column and how it holds the person.
+func SplitColumn(c string) (column, by string) {
+	column, by, _ = strings.Cut(c, ":")
+	return column, by
 }
 
 // Texts describe a kind in one language.
@@ -82,8 +101,9 @@ func (r *Registry) Register(k Kind) error {
 		return fmt.Errorf("personal data %s: no texts", k.Key)
 	}
 	for _, c := range k.Columns {
-		if !columnRe.MatchString(c) {
-			return fmt.Errorf("personal data %s: %q is not table.column", k.Key, c)
+		col, by := SplitColumn(c)
+		if !columnRe.MatchString(col) || (by != ByAccount && by != ByHandle && by != ByEmail && by != ByName) {
+			return fmt.Errorf("personal data %s: %q is not table.column or table.column:handle|email|name", k.Key, c)
 		}
 	}
 	r.mu.Lock()
@@ -92,14 +112,16 @@ func (r *Registry) Register(k Kind) error {
 		return fmt.Errorf("personal data %s is declared twice", k.Key)
 	}
 	for _, c := range k.Columns {
-		if other, ok := r.owner[c]; ok {
-			return fmt.Errorf("personal data %s: the column %s belongs to %s already", k.Key, c, other)
+		col, _ := SplitColumn(c)
+		if other, ok := r.owner[col]; ok {
+			return fmt.Errorf("personal data %s: the column %s belongs to %s already", k.Key, col, other)
 		}
 	}
 	k.Columns = slices.Clone(k.Columns)
 	r.kinds[k.Key] = k
 	for _, c := range k.Columns {
-		r.owner[c] = k.Key
+		col, _ := SplitColumn(c)
+		r.owner[col] = k.Key
 	}
 	return nil
 }

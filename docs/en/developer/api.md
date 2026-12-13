@@ -265,6 +265,7 @@ actions:
 | `GET` | `/api/v1/media/viewers` |
 | `GET` | `/api/v1/media/{id}/open` |
 | `POST` | `/api/v1/media/{id}/open` |
+| `GET` | `/api/v1/me/privacy` |
 | `GET` | `/api/v1/me/sessions` |
 | `DELETE` | `/api/v1/me/sessions` |
 | `DELETE` | `/api/v1/me/sessions/{id}` |
@@ -583,6 +584,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `DELETE` | `/api/v1/admin/mail/outbox/{id}` |
 | `GET` | `/api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}` |
 | `POST` | `/api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}` |
+| `GET` | `/api/v1/admin/privacy` |
 | `GET` | `/api/v1/admin/jobs` |
 | `POST` | `/api/v1/admin/jobs/{name}/run` |
 | `GET` | `/api/v1/admin/cache` |

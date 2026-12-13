@@ -5,9 +5,10 @@ package privacy
 // core plugins are declared by the plugins (Host.RegisterPersonalData).
 var coreKinds = []Kind{
 	{Key: "core.account", TextKey: "privacy.core.account", Columns: []string{
-		"users.id", "users.email", "user_emails.user_id", "user_emails.email", "user_identities.user_id", "identity_changes.user_id",
+		"users.id", "users.username:name", "users.email:email", "user_emails.user_id", "user_emails.email:email", "user_identities.user_id", "identity_changes.user_id",
 		"user_groups.user_id", "user_roles.user_id", "instance_admins.user_id",
-		"registrations_pending.email", "identity_links.email",
+		"registrations_pending.email:email", "identity_links.email:email", "identity_links.username:name",
+		"identity_changes.username:name", "user_identities.username:name",
 	}},
 	{Key: "core.signin", TextKey: "privacy.core.signin", Columns: []string{
 		"sessions.user_id", "auth_challenges.user_id", "mfa_enroll.user_id", "mfa_pending.user_id",

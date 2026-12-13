@@ -1,7 +1,9 @@
 package server_test
 
 import (
+	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -57,10 +59,80 @@ func TestPersonalDataComplete(t *testing.T) {
 	all := sql.String()
 	for _, k := range reg.Kinds() {
 		for _, c := range k.Columns {
+			c, _ = privacy.SplitColumn(c)
 			table, col, _ := strings.Cut(c, ".")
 			if !slices.Contains(found, c) && !(strings.Contains(all, "CREATE TABLE "+table+" (") && strings.Contains(all, "\n    "+col+" ")) {
 				t.Errorf("%s declares %s, which no table has", k.Key, c)
 			}
 		}
+	}
+}
+
+// TestPrivacyOverview: a person sees every kind of personal data with the
+// number of their own entries, in their language; only their own; the
+// administration gets the record of processing activities as JSON and
+// CSV; others get neither.
+func TestPrivacyOverview(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "pia", "password": "Pw-pia-Passw0rd!xy", "language": "de", "roles": []int64{}}, nil, 201)
+	pia := e.client()
+	pia.login("pia", "Pw-pia-Passw0rd!xy")
+	type kind struct {
+		Key     string   `json:"key"`
+		Plugin  string   `json:"plugin"`
+		Entries *int64   `json:"entries"`
+		Enabled bool     `json:"enabled"`
+		Columns []string `json:"columns"`
+		Texts   struct {
+			What, Purpose, Basis, Retention, Recipients string
+		} `json:"texts"`
+	}
+	var mine struct {
+		Kinds []kind `json:"kinds"`
+	}
+	pia.must("GET", "/api/v1/me/privacy", nil, &mine, 200)
+	byKey := map[string]kind{}
+	for _, k := range mine.Kinds {
+		byKey[k.Key] = k
+		if k.Entries == nil || k.Texts.What == "" || k.Texts.Purpose == "" || k.Texts.Retention == "" || len(k.Columns) != 0 {
+			t.Fatalf("a kind for the person: %+v", k)
+		}
+	}
+	acc, sig := byKey["core.account"], byKey["core.signin"]
+	if *acc.Entries < 1 || *sig.Entries < 1 || !strings.HasPrefix(acc.Texts.What, "Ihr Konto") {
+		t.Fatalf("account and sign-in of the person, in German: %+v %+v", acc, sig)
+	}
+	if _, ok := byKey["core.comments.comments"]; !ok {
+		t.Fatal("the kinds of the core plugins are listed")
+	}
+	// only the own entries: the administrator's changes are not counted for pia
+	if c := byKey["core.audit"]; *c.Entries > 5 {
+		t.Fatalf("entries of others counted: %d", *c.Entries)
+	}
+	var reg struct {
+		Kinds []kind `json:"kinds"`
+	}
+	admin.must("GET", "/api/v1/admin/privacy?lang=en", nil, &reg, 200)
+	if len(reg.Kinds) != len(mine.Kinds) || reg.Kinds[0].Key != "core.account" || len(reg.Kinds[0].Columns) == 0 || reg.Kinds[0].Entries != nil {
+		t.Fatalf("the register: %+v", reg.Kinds[0])
+	}
+	req, _ := http.NewRequest("GET", e.srv.URL+"/api/v1/admin/privacy?format=csv&lang=de", nil)
+	res, err := admin.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	body := string(b)
+	if res.StatusCode != 200 || !strings.Contains(res.Header.Get("Content-Type"), "text/csv") || !strings.Contains(body, "core.account") || !strings.Contains(body, "Ihr Konto") {
+		t.Fatalf("CSV: %d %s", res.StatusCode, body[:min(len(body), 300)])
+	}
+	if code := pia.do("GET", "/api/v1/admin/privacy", nil, nil); code != 403 {
+		t.Fatalf("the register for someone else: %d", code)
+	}
+	if code := e.client().do("GET", "/api/v1/me/privacy", nil, nil); code != 401 {
+		t.Fatalf("a guest: %d", code)
 	}
 }

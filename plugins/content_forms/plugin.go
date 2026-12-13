@@ -83,7 +83,7 @@ func hostOf(ctx context.Context) *coreplugin.Host { return hosts.Get(ctx) }
 
 // Setup implements coreplugin.SetupPlugin.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
-	host.RegisterPersonalData("submissions", "plugin_form_submissions.user_id")
+	host.RegisterPersonalData("submissions", "plugin_form_submissions.user_id", "plugin_form_submissions.author:name")
 	p.host = host
 	p.limiter = newLimiter()
 	hosts.Set(host, host)

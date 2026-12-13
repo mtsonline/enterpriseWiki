@@ -41,7 +41,8 @@ var (
 		"user_id": true, "uid": true, "created_by": true, "updated_by": true, "deleted_by": true,
 		"changed_by": true, "actor_id": true, "author_id": true, "owner_id": true, "person_id": true,
 		"set_by": true, "handled_by": true, "requested_by": true, "decided_by": true, "publish_by": true,
-		"started_by": true, "definer_id": true, "email": true,
+		"started_by": true, "definer_id": true, "email": true, "approved_by": true, "author": true,
+		"username": true, "deputy_id": true,
 	}
 	constraintWords = map[string]bool{"PRIMARY": true, "UNIQUE": true, "CHECK": true, "FOREIGN": true, "CONSTRAINT": true, "EXCLUDE": true}
 )

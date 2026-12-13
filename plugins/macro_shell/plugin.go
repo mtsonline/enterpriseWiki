@@ -85,7 +85,7 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 
 // Setup registers the macro and the approval API.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
-	host.RegisterPersonalData("commands", "plugin_shell_commands.requested_by", "plugin_shell_commands.decided_by")
+	host.RegisterPersonalData("commands", "plugin_shell_commands.requested_by", "plugin_shell_commands.decided_by:handle")
 	p.host = host
 	host.RegisterMacro(&macro{p: p})
 

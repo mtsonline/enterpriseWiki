@@ -1,0 +1,101 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/privacy"
+)
+
+// PrivacyKind is a kind of personal data as a person or the
+// administration sees it: its texts in one language, and for the person
+// how many entries of theirs it holds.
+type PrivacyKind struct {
+	Key     string        `json:"key"`
+	Plugin  string        `json:"plugin,omitempty"`
+	Texts   privacy.Texts `json:"texts"`
+	Columns []string      `json:"columns,omitempty"`
+	Entries *int64        `json:"entries,omitempty"`
+	Enabled bool          `json:"enabled"`
+}
+
+// privacyTexts returns the texts of a kind in lang (English where a
+// translation is missing).
+func (a *App) privacyTexts(ctx context.Context, k privacy.Kind, lang string) privacy.Texts {
+	if k.TextKey == "" {
+		if t, ok := k.Texts[lang]; ok {
+			return t
+		}
+		return k.Texts["en"]
+	}
+	t := func(f string) string { return a.I18n.T(ctx, lang, k.TextKey+"."+f, nil) }
+	return privacy.Texts{What: t("what"), Purpose: t("purpose"), Basis: t("basis"), Retention: t("retention"), Recipients: t("recipients")}
+}
+
+// PrivacyRegister lists the kinds of personal data in lang, for the
+// record of processing activities: with their columns, and whether their
+// plugin is switched on.
+func (a *App) PrivacyRegister(ctx context.Context, lang string) []PrivacyKind {
+	kinds := a.Privacy.Kinds()
+	out := make([]PrivacyKind, 0, len(kinds))
+	for _, k := range kinds {
+		out = append(out, PrivacyKind{Key: k.Key, Plugin: k.Plugin, Texts: a.privacyTexts(ctx, k, lang), Columns: k.Columns,
+			Enabled: k.Plugin == "" || a.Kernel.Enabled(k.Plugin)})
+	}
+	return out
+}
+
+// PrivacyOverview lists the kinds of personal data in lang with how many
+// entries of the person uid each holds, counted in one query: by the id
+// of the account, the handle or the e-mail addresses, as each column holds
+// the person.
+func (a *App) PrivacyOverview(ctx context.Context, uid int64, lang string) ([]PrivacyKind, error) {
+	kinds := a.PrivacyRegister(ctx, lang)
+	var parts []string
+	type ref struct{ kind int }
+	var refs []ref
+	for i, k := range kinds {
+		for _, c := range k.Columns {
+			column, by := privacy.SplitColumn(c)
+			table, col, _ := strings.Cut(column, ".")
+			// identifiers come from the register, checked against
+			// table.column there; quoted all the same
+			t, cl := pgx.Identifier{table}.Sanitize(), pgx.Identifier{col}.Sanitize()
+			var q string
+			switch by {
+			case privacy.ByAccount:
+				q = fmt.Sprintf("(SELECT count(*) FROM %s WHERE %s = $1)", t, cl)
+			case privacy.ByHandle:
+				q = fmt.Sprintf("(SELECT count(*) FROM %s WHERE %s = (SELECT username || '@' || provider FROM users WHERE id = $1))", t, cl)
+			case privacy.ByEmail:
+				q = fmt.Sprintf("(SELECT count(*) FROM %s WHERE lower(%s) IN (SELECT lower(email) FROM users WHERE id = $1 UNION SELECT lower(email) FROM user_emails WHERE user_id = $1))", t, cl)
+			default:
+				continue // a name as written: counted by the account column of the entry
+			}
+			parts = append(parts, q)
+			refs = append(refs, ref{kind: i})
+		}
+	}
+	counts := make([]int64, len(parts))
+	if len(parts) > 0 {
+		dest := make([]any, len(counts))
+		for i := range counts {
+			dest[i] = &counts[i]
+		}
+		if err := a.DB.QueryRow(ctx, "SELECT "+strings.Join(parts, ", "), uid).Scan(dest...); err != nil {
+			return nil, err
+		}
+	}
+	for i := range kinds {
+		var zero int64
+		kinds[i].Entries = &zero
+		kinds[i].Columns = nil
+	}
+	for i, r := range refs {
+		*kinds[r.kind].Entries += counts[i]
+	}
+	return kinds, nil
+}
