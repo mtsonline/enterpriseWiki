@@ -120,7 +120,7 @@ func TestSiteStatsProps(t *testing.T) {
 	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_stats_visits`).Scan(&visits); err != nil || visits != 5 {
 		t.Fatalf("visits: %d %v", visits, err)
 	}
-	settings(map[string]any{"visits": false})
+	settings(map[string]any{"visits": false, "min_count": 0})
 	hit(other.ID, firefox, "")
 	flush()
 	var after int64

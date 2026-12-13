@@ -1679,5 +1679,14 @@
  "at most %d groups to leave out": "Höchstens %d Gruppen, die nicht gezählt werden",
  "invalid statistics: %v": "Ungültige Statistik: %v",
  "statistics have one language: their settings are not translated": "Eine Statistik hat eine Sprache: Ihre Einstellungen werden nicht übersetzt",
- "this category has statistics already; change those": "Diese Kategorie hat schon eine Statistik. Ändern Sie diese"
+ "this category has statistics already; change those": "Diese Kategorie hat schon eine Statistik. Ändern Sie diese",
+ "at most %d filters": "Höchstens %d Filter",
+ "device_props is off, consent or always": "device_props ist off, consent oder always",
+ "dim: one of %s": "dim: eines von %s",
+ "filter: property:value, a property other than the one asked": "filter: Merkmal:Wert, ein anderes Merkmal als das gefragte",
+ "id: the category or page": "id: die Kategorie oder Seite",
+ "min_count is between 0 and 1000": "min_count liegt zwischen 0 und 1000",
+ "scope is site, category or element": "scope ist site, category oder element",
+ "visit_days is between 1 and %d": "visit_days liegt zwischen 1 und %d",
+ "visit_hours is 1, 6 or 24": "visit_hours ist 1, 6 oder 24"
 }

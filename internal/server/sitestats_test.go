@@ -475,7 +475,8 @@ func TestSiteStats(t *testing.T) {
 		}
 		return mine, listed
 	}
-	if m, l := asked(); m != 2 || l != 2 {
+	// asked: the two switched on; listed: all three (also the device)
+	if m, l := asked(); m != 2 || l != 3 {
 		t.Fatalf("on: asked for %d, listed %d", m, l)
 	}
 	admin.must("POST", "/api/v1/admin/plugins/site.stats/disable", nil, nil, 204)
@@ -483,7 +484,7 @@ func TestSiteStats(t *testing.T) {
 		t.Fatalf("off: asked for %d, listed %d", m, l)
 	}
 	admin.must("POST", "/api/v1/admin/plugins/site.stats/enable", nil, nil, 204)
-	if m, l := asked(); m != 2 || l != 2 {
+	if m, l := asked(); m != 2 || l != 3 {
 		t.Fatalf("on again: asked for %d, listed %d", m, l)
 	}
 }
