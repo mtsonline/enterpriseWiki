@@ -4993,6 +4993,20 @@ var traps = []trap{
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckMacros$",
 	},
 	{
+		ID: "procheck.core-uses-pro", About: "the core may import a Pro plugin (and compile it in) without the check noticing",
+		File: "tools/procheck/main.go",
+		Old:  "\t\t\tcase !inPro && (isPro(path, proModules) ||",
+		New:  "\t\t\tcase false && !inPro && (isPro(path, proModules) ||",
+		Pkg:  "./tools/procheck/", Tests: "^TestProcheck$",
+	},
+	{
+		ID: "procheck.pro-uses-core", About: "a Pro plugin may import packages of the core instead of only the SDK",
+		File: "tools/procheck/main.go",
+		Old:  "\t\t\tcase inPro && (path == core.module ||",
+		New:  "\t\t\tcase false && inPro && (path == core.module ||",
+		Pkg:  "./tools/procheck/", Tests: "^TestProcheck$",
+	},
+	{
 		ID: "sdk.manifest-changing-get", About: "a plugin manifest declares a change on a reading method, which has no CSRF protection",
 		File: "sdk/manifest/manifest.go",
 		Old:  "\t\tcase a.GetSafety().GetChanges() && (a.GetMethod() == \"GET\" || a.GetMethod() == \"HEAD\"):",
