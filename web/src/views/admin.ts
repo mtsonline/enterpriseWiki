@@ -1,4 +1,5 @@
 // Administration: users, groups, roles, plugins, settings, languages, audit.
+import { KIND_ORDER } from './pluginKinds';
 import { editorToolsField } from '../components/editorTools';
 import { profileCardForm } from '../components/profilecard';
 import { personName } from '../components/person';
@@ -541,7 +542,6 @@ async function useTemplate(id: string): Promise<void> {
   } catch (e) { toast(errorText(e), 'error'); }
 }
 
-const KIND_ORDER = ['auth', 'mfa', 'element', 'macro', 'workflow', 'menu', 'template', 'office', 'storage', 'search', 'notification', 'integration', 'general'];
 
 async function plugins(panel: HTMLElement): Promise<void> {
   const data = await api.get<PluginsResponse>('admin/plugins');

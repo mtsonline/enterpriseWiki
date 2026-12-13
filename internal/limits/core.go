@@ -75,6 +75,8 @@ const (
 	SDKMacroSeconds     = "core.plugins.sdk_macro_seconds"
 	SDKMacroKB          = "core.plugins.sdk_macro_kb"
 	SDKMacroCache       = "core.plugins.sdk_macro_cache_seconds"
+	SDKJobMinSeconds    = "core.plugins.job_min_seconds"
+	SDKJobSeconds       = "core.plugins.sdk_job_seconds"
 	EventCredit         = "core.plugins.event_credit" // #nosec G101 -- the key of a limit, not a credential
 	EventAckSeconds     = "core.plugins.event_ack_seconds"
 	EventMaxAttempts    = "core.plugins.event_max_attempts"
@@ -211,6 +213,10 @@ func init() {
 			Label: "Size of a block of an SDK plugin", Help: "The largest HTML one block of an SDK plugin may give. A larger one is not shown."},
 		Def{Key: SDKMacroCache, Group: "plugins", Unit: "seconds", Default: 300, Min: 0, Max: 86400,
 			Label: "Keeping a block of an SDK plugin", Help: "How long the wiki reuses a rendered block of an SDK plugin before it asks again. The plugin may ask for a shorter time. 0: ask every time."},
+		Def{Key: SDKJobMinSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 10, Max: 86400,
+			Label: "Shortest interval of a job of an SDK plugin", Help: "A job of an SDK plugin runs at most this often, even when its manifest asks for a shorter interval."},
+		Def{Key: SDKJobSeconds, Group: "plugins", Unit: "seconds", Default: 600, Min: 1, Max: 86400,
+			Label: "Longest run of a job of an SDK plugin", Help: "The wiki ends a run of a job of an SDK plugin after this time. A shorter time in its manifest comes first."},
 		Def{Key: EventCredit, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 10000,
 			Label: "Events an SDK plugin may hold unacknowledged", Help: "How many events the wiki gives an SDK plugin before it acknowledges them. The plugin asks for at most this many."},
 		Def{Key: EventAckSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 5, Max: 3600,

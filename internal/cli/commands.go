@@ -526,6 +526,8 @@ const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk events list PLUGIN [--state open|failed]
        ewiki plugin sdk events retry|discard PLUGIN EVENT
        ewiki plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off] [--mail-bulk on|off]
+       ewiki plugin sdk jobs PLUGIN
+       ewiki plugin sdk run-job PLUGIN JOB [--dry-run]
        ewiki plugin sdk leftovers
        ewiki plugin sdk delete-data PLUGIN --confirm PLUGIN [--own-backup]`
 
@@ -624,6 +626,17 @@ func (e *env) pluginSDK(args []string) error {
 	}
 	if args[0] == "options" {
 		return e.pluginSDKOptions(args[1:])
+	}
+	if args[0] == "jobs" && len(args) == 2 {
+		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/"+url.PathEscape(args[1])+"/jobs", nil, "")
+	}
+	if args[0] == "run-job" && (len(args) == 3 || (len(args) == 4 && args[3] == "--dry-run")) {
+		// waits for the end: the run would end with this process
+		body, err := json.Marshal(map[string]bool{"wait": true, "dry_run": len(args) == 4})
+		if err != nil {
+			return err
+		}
+		return e.apiBody("POST", "/api/v1/admin/plugins/sdk/"+url.PathEscape(args[1])+"/jobs/"+url.PathEscape(args[2])+"/run", body, "")
 	}
 	if args[0] == "leftovers" && len(args) == 1 {
 		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/leftovers", nil, "")
