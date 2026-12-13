@@ -361,6 +361,37 @@ func TestSiteStats(t *testing.T) {
 	if len(dl.Downloads) != 1 || dl.Downloads[0].ID != file.ID || dl.Downloads[0].Count != 1 {
 		t.Fatalf("downloads in the summary: %+v", dl)
 	}
+	// a file of the media library: its download counts, its view does not
+	_, medium := admin.uploadMedium(t, "/api/v1/media", map[string]any{"category_id": open.ID, "title": "Team photo"}, "team.png", testPNG(8, 8))
+	for _, path := range []string{"download", "view"} {
+		req, _ := http.NewRequest("GET", fmt.Sprintf("%s/api/v1/media/%d/%s", e.srv.URL, medium.ID, path), nil)
+		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0")
+		res, err := guest.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, res.Body)
+		_ = res.Body.Close()
+		if res.StatusCode != 200 {
+			t.Fatalf("medium %s: %d", path, res.StatusCode)
+		}
+	}
+	flush()
+	var md struct {
+		Media []struct {
+			ID     int64             `json:"id"`
+			Titles map[string]string `json:"titles"`
+			Count  int64             `json:"count"`
+		} `json:"media_downloads"`
+	}
+	admin.must("GET", "/api/v1/x/site.stats/summary?days=1", nil, &md, 200)
+	if len(md.Media) != 1 || md.Media[0].ID != medium.ID || md.Media[0].Count != 1 || md.Media[0].Titles["en"] != "Team photo" {
+		t.Fatalf("media downloads in the summary: %+v", md)
+	}
+	if _, body, _ := admin.fetch(t, "/api/v1/x/site.stats/export?days=1"); !strings.Contains(string(body), fmt.Sprintf(",medium,%d,Team photo,1,0", medium.ID)) {
+		t.Fatalf("media downloads in the export: %s", body)
+	}
+
 	settings(map[string]any{"count_downloads": false})
 	get(guest, "")
 	flush()

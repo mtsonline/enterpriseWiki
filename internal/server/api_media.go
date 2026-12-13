@@ -243,6 +243,9 @@ func (s *Server) routesMedia() {
 			// restricted or personalised content is never cached
 			cacheable := !d.ViewOnly && r.URL.Query().Get("v") == ""
 			storage.ServeBytes(w, r, d.Data, d.Mime, d.Name, d.Inline, cacheable)
+			if download {
+				s.app.Downloads.Delivered(r, s.app.Kernel.Enabled, "medium", id)
+			}
 		}
 	}
 	// action: core.media.view

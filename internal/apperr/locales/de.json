@@ -1670,5 +1670,6 @@
  "the settings of this block are not valid": "Die Einstellungen dieses Bausteins sind nicht gültig",
  "the settings of this block are not valid: %s": "Die Einstellungen dieses Bausteins sind nicht gültig: %s",
  "this block has no settings": "Dieser Baustein hat keine Einstellungen",
- "this block is not available right now": "Dieser Baustein ist gerade nicht verfügbar"
+ "this block is not available right now": "Dieser Baustein ist gerade nicht verfügbar",
+ "say whether the numbers are public (public: true or false)": "Geben Sie an, ob die Zahlen öffentlich sind (public: true oder false)"
 }

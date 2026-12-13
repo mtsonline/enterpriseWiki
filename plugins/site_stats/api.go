@@ -42,6 +42,10 @@ func (s *site) routes() {
 	// a term searched for: counted as the settings say (always 204)
 	// action: site.stats.search
 	s.host.Handle("POST", "/searched", s.countSearch)
+	// release the numbers of the statistics blocks on a page to all who
+	// may read it (public: true), or take the release back
+	// action: site.stats.elements.public
+	s.host.Handle("PUT", "/elements/{id}/public", s.setPublic)
 	// the sums per day and page or category as CSV (of those the caller
 	// may see)
 	// action: site.stats.export
@@ -70,15 +74,16 @@ type Top struct {
 }
 
 // summary: the sums per day over all pages and categories, the pages read
-// most and the files downloaded most in the span (of those the caller may
-// see), and the values of the other counts.
+// most and the files downloaded most in the span (file elements and files
+// of the media library, of those the caller may see), and the values of
+// the other counts.
 func (s *site) summary(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err := s.host.RequirePerm(r, id+".view"); err != nil {
 		return nil, err
 	}
 	ctx := r.Context()
 	n, from := days(r)
-	perDay, err := s.daySums(r, from, "", 0)
+	perDay, err := s.daySums(ctx, from, "", 0)
 	if err != nil {
 		return nil, err
 	}
@@ -91,11 +96,15 @@ func (s *site) summary(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	media, err := s.topOf(ctx, "medium", from)
+	if err != nil {
+		return nil, err
+	}
 	dims, err := s.topDims(ctx, from)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"days": n, "per_day": perDay, "top": top, "downloads": downloads, "dims": dims, "geo": s.geoLoaded(ctx, s.settings())}, nil
+	return map[string]any{"days": n, "per_day": perDay, "top": top, "downloads": downloads, "media_downloads": media, "dims": dims, "geo": s.geoLoaded(ctx, s.settings())}, nil
 }
 
 // topOf are the elements of a kind (element: pages read, attachment: files
@@ -118,6 +127,20 @@ func (s *site) topOf(ctx context.Context, kind string, from time.Time) ([]Top, e
 	ids := make([]int64, len(cands))
 	for i, c := range cands {
 		ids[i] = c.id
+	}
+	if kind == "medium" {
+		// files of the media library: their own rules (title in every language)
+		names, err := s.host.Media.VisibleNames(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		top := []Top{}
+		for _, c := range cands {
+			if n, ok := names[c.id]; ok && len(top) < topMax {
+				top = append(top, Top{ID: c.id, Titles: map[string]string{"en": n}, Count: c.n})
+			}
+		}
+		return top, nil
 	}
 	seen, err := s.host.Content.VisibleElements(ctx, ids)
 	if err != nil {
@@ -201,8 +224,8 @@ func (s *site) topDims(ctx context.Context, from time.Time) (map[string][]DimCou
 // daySums are the sums per day from from on, of one object or of all
 // pages and categories (kind empty; downloads are not reads); every day of
 // the span is there, also without counts.
-func (s *site) daySums(r *http.Request, from time.Time, kind string, objectID int64) ([]Day, error) {
-	rows, err := s.host.DB.Query(r.Context(), `SELECT day, coalesce(sum(count) FILTER (WHERE audience = 'guest'), 0), coalesce(sum(count) FILTER (WHERE audience = 'user'), 0)
+func (s *site) daySums(ctx context.Context, from time.Time, kind string, objectID int64) ([]Day, error) {
+	rows, err := s.host.DB.Query(ctx, `SELECT day, coalesce(sum(count) FILTER (WHERE audience = 'guest'), 0), coalesce(sum(count) FILTER (WHERE audience = 'user'), 0)
 		FROM plugin_stats_daily WHERE day >= $1 AND (($2 = '' AND object_kind IN ('element', 'category')) OR (object_kind = $2 AND object_id = $3)) GROUP BY day`, from, kind, objectID)
 	if err != nil {
 		return nil, err
@@ -253,7 +276,7 @@ func (s *site) element(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	n, from := days(r)
-	perDay, err := s.daySums(r, from, "element", eid)
+	perDay, err := s.daySums(r.Context(), from, "element", eid)
 	return map[string]any{"id": eid, "days": n, "per_day": perDay}, err
 }
 
@@ -350,13 +373,22 @@ func (s *site) export(w http.ResponseWriter, r *http.Request) (any, error) {
 	if more {
 		list = list[:max]
 	}
-	var els, cats []int64
+	var els, cats, media []int64
 	for _, x := range list {
-		if x.kind == "element" || x.kind == "attachment" { // a file is an element too
+		switch x.kind {
+		case "element", "attachment": // a file element is an element too
 			els = append(els, x.id)
-		} else {
+		case "medium":
+			media = append(media, x.id)
+		default:
 			cats = append(cats, x.id)
 		}
+	}
+	slices.Sort(media)
+	media = slices.Compact(media)
+	mediaNames, err := s.host.Media.VisibleNames(ctx, media)
+	if err != nil {
+		return nil, err
 	}
 	slices.Sort(els)
 	els = slices.Compact(els)
@@ -396,8 +428,13 @@ func (s *site) export(w http.ResponseWriter, r *http.Request) (any, error) {
 	_ = cw.Write([]string{"day", "kind", "id", "title", "guests", "signed_in"})
 	for _, x := range list {
 		t, ok := elTitles[x.id], seenEls[x.id]
-		if x.kind == "category" {
+		switch x.kind {
+		case "category":
 			t, ok = catTitles[x.id], okCat[x.id]
+		case "medium":
+			var n string
+			n, ok = mediaNames[x.id]
+			t = map[string]string{"en": n}
 		}
 		if !ok {
 			continue

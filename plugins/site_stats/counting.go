@@ -244,11 +244,12 @@ func (s *site) counted(r *http.Request, st settings) (string, bool, error) {
 	return audience, true, nil
 }
 
-// countDownload counts a file downloaded (the core checked the permission
-// and delivered it) under the same rules as a page.
+// countDownload counts a file downloaded, of a file element (attachment)
+// or of the media library (medium); the core checked the permission and
+// delivered it. Counted under the same rules as a page.
 func (s *site) countDownload(r *http.Request, kind string, objectID int64) {
 	st := s.settings()
-	if kind != "attachment" || !st.Downloads {
+	if (kind != "attachment" && kind != "medium") || !st.Downloads {
 		return
 	}
 	audience, ok, err := s.counted(r, st)
@@ -389,6 +390,11 @@ func (s *site) cleanup(ctx context.Context) error {
 		return err
 	}
 	if _, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers WHERE day < current_date - $1::int`, s.host.Limit(id+".readers_days")); err != nil {
+		return err
+	}
+	// releases of pages that no longer exist
+	// acl: internal – cleanup of the plugin's own table
+	if _, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_public p WHERE NOT EXISTS (SELECT 1 FROM elements e WHERE e.id = p.element_id)`); err != nil {
 		return err
 	}
 	version := 0

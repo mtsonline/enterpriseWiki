@@ -2,6 +2,7 @@ package media
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -228,24 +229,129 @@ func (s *Service) mayAdd(ctx context.Context, p *identity.Principal, categoryID 
 }
 
 func (s *Service) ownPerms(ctx context.Context, p *identity.Principal, id int64) (Perm, error) {
-	rows, err := s.pool.Query(ctx, `SELECT subject_type, subject_id, perms FROM media_acl WHERE media_id=$1`, id)
+	rows, err := s.pool.Query(ctx, `SELECT media_id, subject_type, subject_id, perms FROM media_acl WHERE media_id=$1`, id)
 	if err != nil {
 		return 0, err
 	}
-	defer rows.Close()
-	var out Perm
-	for rows.Next() {
-		var st string
-		var sid *int64
+	rules, err := collectRules(rows)
+	if err != nil {
+		return 0, err
+	}
+	return rulesFor(rules, p), nil
+}
+
+// mediumRule is one own rule of a medium.
+type mediumRule struct {
+	media   int64
+	subject string
+	id      *int64
+	perms   Perm
+}
+
+func collectRules(rows pgx.Rows) ([]mediumRule, error) {
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (mediumRule, error) {
+		var x mediumRule
 		var bits int
-		if err := rows.Scan(&st, &sid, &bits); err != nil {
-			return 0, err
-		}
-		if matches(p, st, sid) {
-			out |= Perm(bits)
+		err := r.Scan(&x.media, &x.subject, &x.id, &bits)
+		x.perms = Perm(bits)
+		return x, err
+	})
+}
+
+// rulesFor is what the rules give p.
+func rulesFor(rules []mediumRule, p *identity.Principal) Perm {
+	var out Perm
+	for _, r := range rules {
+		if matches(p, r.subject, r.id) {
+			out |= r.perms
 		}
 	}
-	return out, rows.Err()
+	return out
+}
+
+// loadedRules are the own rules and uses of many media, read at once.
+type loadedRules struct {
+	rules map[int64][]mediumRule
+	used  map[int64][]mediumUse
+}
+
+func (l loadedRules) own(_ context.Context, p *identity.Principal, id int64) (Perm, error) {
+	return rulesFor(l.rules[id], p), nil
+}
+
+func (l loadedRules) uses(_ context.Context, id int64) ([]mediumUse, error) {
+	return l.used[id], nil
+}
+
+// VisibleNames returns the title (else the name) of each of the media ids
+// the caller may see, by the same rules as Get, with a fixed number of
+// queries however many ids there are (lists such as statistics).
+func (s *Service) VisibleNames(ctx context.Context, ids []int64) (map[int64]string, error) {
+	out := map[int64]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT `+cols+from+` WHERE m.id = ANY($1) AND m.deleted_at IS NULL`, ids)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (*Medium, error) { return scan(r) })
+	if err != nil {
+		return nil, err
+	}
+	src := loadedRules{rules: map[int64][]mediumRule{}, used: map[int64][]mediumUse{}}
+	var own, other []int64
+	for _, m := range list {
+		if m.OwnACL {
+			own = append(own, m.ID)
+		} else {
+			other = append(other, m.ID)
+		}
+	}
+	if len(own) > 0 {
+		rows, err := s.pool.Query(ctx, `SELECT media_id, subject_type, subject_id, perms FROM media_acl WHERE media_id = ANY($1)`, own)
+		if err != nil {
+			return nil, err
+		}
+		rules, err := collectRules(rows)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rules {
+			src.rules[r.media] = append(src.rules[r.media], r)
+		}
+	}
+	if len(other) > 0 {
+		// acl: checked per element in permsFrom (CanElement)
+		rows, err := s.pool.Query(ctx, `SELECT u.media_id, e.id, e.category_id FROM media_usage u JOIN elements e ON e.id = u.element_id
+			WHERE u.media_id = ANY($1) AND e.deleted_at IS NULL`, other)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var mid int64
+			var x mediumUse
+			if err := rows.Scan(&mid, &x.el, &x.cat); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			src.used[mid] = append(src.used[mid], x)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	for _, m := range list {
+		perms, err := s.permsFrom(ctx, m, src)
+		if err != nil {
+			return nil, err
+		}
+		if perms&View != 0 {
+			out[m.ID] = cmp.Or(m.Title, m.Name)
+		}
+	}
+	return out, nil
 }
 
 func matches(p *identity.Principal, st string, sid *int64) bool {
@@ -281,16 +387,52 @@ func contains(l []int64, v int64) bool {
 
 // Perms returns the rights of the caller on m (see docs/en/developer/media.md).
 func (s *Service) Perms(ctx context.Context, m *Medium) (Perm, error) {
+	return s.permsFrom(ctx, m, liveRules{s})
+}
+
+// ruleSource gives the rules a medium's permissions depend on beyond its
+// category: its own rules and the elements that embed it. liveRules reads
+// them for one medium; loadedRules holds them for many, read at once
+// (VisibleNames).
+type ruleSource interface {
+	own(ctx context.Context, p *identity.Principal, id int64) (Perm, error)
+	uses(ctx context.Context, id int64) ([]mediumUse, error)
+}
+
+// mediumUse is an element that embeds a medium, with its category.
+type mediumUse struct{ el, cat int64 }
+
+type liveRules struct{ s *Service }
+
+func (l liveRules) own(ctx context.Context, p *identity.Principal, id int64) (Perm, error) {
+	return l.s.ownPerms(ctx, p, id)
+}
+
+func (l liveRules) uses(ctx context.Context, id int64) ([]mediumUse, error) {
+	// acl: checked per element by the caller (CanElement)
+	rows, err := l.s.pool.Query(ctx, `SELECT e.id, e.category_id FROM media_usage u JOIN elements e ON e.id = u.element_id
+		WHERE u.media_id=$1 AND e.deleted_at IS NULL`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (mediumUse, error) {
+		var x mediumUse
+		return x, r.Scan(&x.el, &x.cat)
+	})
+}
+
+// permsFrom is Perms with the rules from src.
+func (s *Service) permsFrom(ctx context.Context, m *Medium, src ruleSource) (Perm, error) {
 	p := identity.From(ctx)
 	if p != nil && p.Ceiling != nil {
 		// only what the ceiling may as well (identity.Capped)
 		own := *p
 		own.Ceiling = nil
-		a, err := s.Perms(identity.With(ctx, &own), m)
+		a, err := s.permsFrom(identity.With(ctx, &own), m, src)
 		if err != nil {
 			return 0, err
 		}
-		b, err := s.Perms(identity.With(ctx, p.Ceiling), m)
+		b, err := s.permsFrom(identity.With(ctx, p.Ceiling), m, src)
 		return a & b, err
 	}
 	fromCat, _, err := s.inCategory(ctx, p, m.CategoryID)
@@ -303,7 +445,7 @@ func (s *Service) Perms(ctx context.Context, m *Medium) (Perm, error) {
 	case admin:
 		out = All
 	case m.OwnACL:
-		if out, err = s.ownPerms(ctx, p, m.ID); err != nil {
+		if out, err = src.own(ctx, p, m.ID); err != nil {
 			return 0, err
 		}
 		if out&Manage != 0 {
@@ -316,23 +458,10 @@ func (s *Service) Perms(ctx context.Context, m *Medium) (Perm, error) {
 		out = fromCat
 		if out&View == 0 {
 			// embedded in an element the caller may see
-			// acl: checked per element below (CanElement)
-			rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id FROM media_usage u JOIN elements e ON e.id = u.element_id
-				WHERE u.media_id=$1 AND e.deleted_at IS NULL`, m.ID)
+			uses, err := src.uses(ctx, m.ID)
 			if err != nil {
 				return 0, err
 			}
-			type use struct{ el, cat int64 }
-			var uses []use
-			for rows.Next() {
-				var x use
-				if err := rows.Scan(&x.el, &x.cat); err != nil {
-					rows.Close()
-					return 0, err
-				}
-				uses = append(uses, x)
-			}
-			rows.Close()
 			for _, x := range uses {
 				if s.acl.CanElement(ctx, p, x.el, x.cat, acl.View) {
 					out |= View | Download

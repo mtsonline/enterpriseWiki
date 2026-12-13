@@ -64,5 +64,12 @@
  "site.stats.geo_none": "No database is set (see the settings above).",
  "site.stats.geo_notice": "IP data from the uploaded database; for DB-IP Lite: IP Geolocation by DB-IP (db-ip.com), CC BY 4.0.",
  "site.stats.dim.country": "Country",
- "site.stats.dim.asn": "Network"
+ "site.stats.dim.asn": "Network",
+ "site.stats.block_total": "{n} reads in the last {days} days",
+ "site.stats.released": "The numbers of this page are shown to all its readers.",
+ "site.stats.not_released": "Only people who may see statistics see these numbers.",
+ "site.stats.release_on": "Show the numbers to all readers",
+ "site.stats.release_off": "Show them only to people who may see statistics",
+ "site.stats.release_saved": "Saved.",
+ "site.stats.media_library": "media library"
 }

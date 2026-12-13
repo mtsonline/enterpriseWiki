@@ -4,7 +4,7 @@
 // holds the settings and the counts; a page of the list opens its reads
 // per day and, with the permission, who read it (only people who agreed).
 import {
-  api, button, errorText, fmtDate, h, hasPerm, mount, onPageShown, onSearched, openDialog, pageHeader, pluginSettingsForm, registerAdminPage, select, state, t, toast,
+  api, button, errorText, fmtDate, h, hasPerm, mount, onPageShown, onSearched, openDialog, pageHeader, pluginSettingsForm, registerAdminPage, registerWidget, select, state, t, toast,
 } from '@ewiki/coreplugin';
 
 const ID = 'site.stats';
@@ -12,7 +12,7 @@ const ID = 'site.stats';
 interface Day { day: string; guests: number; users: number }
 interface Top { id: number; titles: Record<string, string>; count: number }
 interface DimCount { value: string; count: number }
-interface Summary { days: number; per_day: Day[]; top: Top[]; downloads: Top[]; dims: Record<string, DimCount[]>; geo?: Record<string, boolean> }
+interface Summary { days: number; per_day: Day[]; top: Top[]; downloads: Top[]; media_downloads?: Top[]; dims: Record<string, DimCount[]>; geo?: Record<string, boolean> }
 
 /** the kinds of counts besides the pages, in the order shown */
 const DIMS = ['referrer', 'device', 'lang', 'country', 'asn', 'search', 'search_none'] as const;
@@ -101,7 +101,10 @@ async function render(el: HTMLElement): Promise<void> {
       s.top.length ? h('ol', null, ...s.top.map((p) => h('li', null,
         button(`${titleOf(p.titles, p.id)} (${p.count})`, () => { void pageDialog(p, n); }, { variant: 'subtle' })))) : h('p', null, t('site.stats.none')),
       h('h2', null, t('site.stats.downloads')),
-      s.downloads?.length ? h('ol', null, ...s.downloads.map((d) => h('li', null, h('a', { href: `/e/${d.id}` }, titleOf(d.titles, d.id)), ` (${d.count})`))) : h('p', null, t('site.stats.none')),
+      s.downloads?.length || s.media_downloads?.length ? h('ol', null,
+        ...(s.downloads ?? []).map((d) => h('li', null, h('a', { href: `/e/${d.id}` }, titleOf(d.titles, d.id)), ` (${d.count})`)),
+        ...(s.media_downloads ?? []).map((d) => h('li', null, h('a', { href: `/app/media?open=${d.id}` }, titleOf(d.titles, d.id)), ` (${d.count}, ${t('site.stats.media_library')})`)))
+        : h('p', null, t('site.stats.none')),
       h('h2', null, t('site.stats.more')), h('p', { class: 'ew-help' }, t('site.stats.more_help')),
       ...DIMS.map((d) => dimTable(d, s.dims?.[d] ?? [], s.geo)));
   };
@@ -111,7 +114,30 @@ async function render(el: HTMLElement): Promise<void> {
   await load();
 }
 
+/** The release of a statistics block: who may see statistics and change
+ * the page shows the numbers of its blocks to all readers, or takes it back. */
+function publicWidget(el: HTMLElement): void {
+  const id = Number(el.dataset.element);
+  let on = el.dataset.public === '1';
+  const status = h('p', { class: 'ew-help', 'aria-live': 'polite' });
+  const btn = button('', async () => {
+    try {
+      const r = await api.put<{ public: boolean }>(`x/${ID}/elements/${id}/public`, { public: !on });
+      on = r.public;
+      draw();
+      toast(t('site.stats.release_saved'));
+    } catch (e) { toast(errorText(e), 'error'); }
+  }, { variant: 'subtle' });
+  const draw = () => {
+    status.textContent = on ? t('site.stats.released') : t('site.stats.not_released');
+    btn.textContent = on ? t('site.stats.release_off') : t('site.stats.release_on');
+  };
+  draw();
+  el.replaceChildren(status, btn);
+}
+
 export function register(): void {
+  registerWidget('site.stats.public', publicWidget);
   // every page shown is reported; the server decides what is counted
   // the site a reader came from: only on the first page of a visit (the
   // browser keeps the first referrer for all pages the application shows),
