@@ -8970,8 +8970,7 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await a11y('consents in the profile', p2);
     // what the wiki keeps about the person: every kind, with the number of their entries
     const keeps = p2.getByRole('region', { name: /^(what the wiki keeps about you|was das wiki über sie speichert)$/i });
-    await keeps.getByText(/^(account|konto)$/i).first().waitFor();
-    await keeps.locator('details', { hasText: /^(account|konto)/i }).first().locator('summary').click();
+    await keeps.locator('details', { hasText: /^(account|konto) \(/i }).first().locator('summary').click();
     await keeps.getByText(/^(legal basis|rechtsgrundlage)$/i).first().waitFor();
     await a11y('what the wiki keeps about a person', p2);
     const withdrawn = p2.waitForResponse((r) => r.url().endsWith('/api/v1/me/consent') && r.request().method() === 'POST');
