@@ -125,6 +125,7 @@ func check(root string) ([]string, error) {
 	var problems []string
 	proModules := map[string]string{} // module path -> directory
 	var goFiles []string
+	// #nosec G703 -- root is the repository this tool checks (its argument), walked read-only
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -191,7 +192,7 @@ func check(root string) ([]string, error) {
 }
 
 func readGoMod(path string) (goMod, error) {
-	data, err := os.ReadFile(path) // #nosec G304 -- a go.mod of the repository being checked
+	data, err := os.ReadFile(path) // #nosec G304 G703 -- a go.mod of the repository being checked
 	if err != nil {
 		return goMod{}, err
 	}
