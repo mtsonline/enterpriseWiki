@@ -56,6 +56,10 @@ func (s *site) routes() {
 	// see
 	// action: site.stats.instances
 	s.host.Handle("GET", "/instances", s.instances)
+	// how often each value of a property was seen on the pages of a scope,
+	// narrowed to other properties (JSON or CSV)
+	// action: site.stats.props
+	s.host.Handle("GET", "/props", s.props)
 }
 
 // InstanceRow is an instance in the list of the administration.
