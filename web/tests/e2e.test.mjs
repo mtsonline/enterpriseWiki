@@ -8824,7 +8824,9 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await d.getByRole('button', { name: agree ? /^(agree|zustimmen)$/i : /^(decline|ablehnen)$/i }).click();
     await d.waitFor({ state: 'detached' });
   };
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  // a browser without a screen names itself so (HeadlessChrome) and would not be counted as a reader
+  const userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36';
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true, userAgent });
   try {
     // the administration switches the two purposes and the cookie banner on
     await page.goto(`${BASE}/app/admin/consent`);
@@ -8886,7 +8888,7 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await p2.close();
 
     // a guest: the purposes are in the cookie banner; counted after choosing
-    const g = await ctx.browser().newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+    const g = await ctx.browser().newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true, userAgent });
     try {
       const gp = await g.newPage();
       await gp.goto(`${BASE}/e/${el.id}`);
@@ -8914,7 +8916,15 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
       if (await entry.count()) break;
       assert.ok(Date.now() < deadline, 'the reads are counted');
     }
+    // the other counts: the device of the two readers (a browser on a desktop)
+    await page.getByRole('table', { name: /^(device|gerät)$/i }).getByRole('rowheader', { name: /^desktop$/i }).waitFor();
     await a11y('statistics');
+    // the CSV of the days chosen
+    const dl = page.waitForEvent('download');
+    await page.getByRole('link', { name: /^(download as csv|als csv herunterladen)$/i }).click();
+    const file = await dl;
+    assert.match(file.suggestedFilename(), /^statistics(-30-days)?\.csv$/);
+    assert.match(readFileSync(await file.path(), 'utf8'), new RegExp(`,element,${el.id},${title},`));
     await entry.click();
     const dlg = page.getByRole('dialog', { name: title });
     await dlg.getByRole('table', { name: /^(reads per day|aufrufe je tag)$/i }).waitFor();
@@ -8922,6 +8932,29 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await a11y('reads of one page', page);
     await page.keyboard.press('Escape');
     await dlg.waitFor({ state: 'detached' });
+
+    // the block on a page: shown to who may see statistics, released for all readers
+    const blockPage = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Block ${run}`, body: { format: 'markdown', source: `Walrus ${run}\n\n::stats{days=30}\n` } });
+    await page.goto(`${BASE}/e/${blockPage.id}`);
+    const block = page.locator('main section.ews-block');
+    await block.getByText(/^(\d+ reads in the last 30 days|\d+ Aufrufe in den letzten 30 Tagen)$/).waitFor();
+    await a11y('statistics block');
+    const released = page.waitForResponse((r) => r.url().endsWith(`/api/v1/x/site.stats/elements/${blockPage.id}/public`) && r.request().method() === 'PUT');
+    await block.getByRole('button', { name: /^(show the numbers to all readers|zahlen allen lesenden zeigen)$/i }).click();
+    assert.equal((await released).status(), 200);
+    await block.getByText(/^(the numbers of this page are shown to all its readers\.|die zahlen dieser seite sehen alle, die sie lesen dürfen\.)$/i).waitFor();
+    const g2 = await ctx.browser().newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true, userAgent });
+    try {
+      const gp = await g2.newPage();
+      await gp.goto(`${BASE}/e/${blockPage.id}`);
+      await gp.locator('main').getByText(`Walrus ${run}`).waitFor();
+      const banner = gp.getByRole('region', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i });
+      if (await banner.count()) await banner.getByRole('button', { name: /^(only necessary|nur notwendige)$/i }).click();
+      await gp.locator('main section.ews-block').getByText(/^(\d+ reads in the last 30 days|\d+ Aufrufe in den letzten 30 Tagen)$/).waitFor();
+      assert.equal(await gp.locator('main [data-ew-widget="site.stats.public"]').count(), 0, 'guests cannot change the release');
+    } finally {
+      await g2.close();
+    }
   } finally {
     await ctx.close();
     await call('PUT', '/api/v1/admin/consent', { cookies: { enabled: false }, purposes: { 'site.stats.counting': { enabled: false }, 'site.stats.readers': { enabled: false } } }).catch(() => undefined);

@@ -74,6 +74,8 @@ func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); 
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	s := newSite(host)
 	s.routes()
+	host.OnDownload(s.countDownload)
+	host.RegisterMacro(statsMacro{s})
 	host.RegisterWorker("flush", flushEvery, s.flush)
 	host.RegisterWorker("cleanup", cleanupEvery, s.cleanup)
 	if host.OnClose != nil {
