@@ -433,6 +433,18 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 		}
 	}
 	b.WriteString("<" + name)
+	coloured := false
+	if (name == "td" || name == "th") && c.wiki.HTML.KeepsAttribute(name, "data-ew-bg") {
+		// the background of a cell: a colour of the palette of the wiki
+		// by its name, else the free colour (the wiki sets the text colour)
+		if class, free := cellColour(n); class != "" {
+			b.WriteString(` class="` + class + `"`)
+			coloured = true
+		} else if free != "" {
+			b.WriteString(` data-ew-bg="` + free + `"`)
+			coloured = true
+		}
+	}
 	names := make([]string, 0, len(n.attrs))
 	for a := range n.attrs {
 		names = append(names, a)
@@ -458,8 +470,13 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 					b.WriteString(" " + attr + `="` + esc(val) + `"`)
 					continue
 				}
+				if coloured && prop == "background-color" {
+					continue
+				}
 				c.lose("style " + styleName(prop) + " on " + n.name)
 			}
+			continue
+		case a == "data-highlight-colour" && coloured:
 			continue
 		case !c.wiki.HTML.KeepsAttribute(n.name, a) || silentAttrs[a]:
 			if !silentAttrs[a] {
@@ -929,15 +946,52 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 	switch name {
 	case "code", "noformat":
 		// a code block of the wiki text: <pre data-lang><code>
-		b.WriteString("<pre")
+		// the info of the block: the language, then "lines" for line numbers
+		info := ""
 		if lang := strings.ToLower(params["language"]); codeLang.MatchString(lang) && lang != "none" {
-			b.WriteString(` data-lang="` + lang + `"`)
-		}
-		b.WriteString("><code>" + body + "</code></pre>")
-		for p := range params {
-			if p != "language" {
-				c.lose("parameter " + name + "/" + p)
+			if to, ok := codeLanguages[lang]; ok {
+				lang = to
 			}
+			info = lang
+		}
+		if params["linenumbers"] == "true" {
+			info = strings.TrimSpace(info + " lines")
+		}
+		var code strings.Builder
+		code.WriteString("<pre")
+		if info != "" {
+			code.WriteString(` data-lang="` + info + `"`)
+		}
+		code.WriteString("><code>" + body + "</code></pre>")
+		title := strings.TrimSpace(params["title"])
+		switch {
+		case params["collapse"] == "true" && c.wiki.Macro("expand") != nil:
+			// collapsed code opens on a click, under its title
+			if title == "" {
+				title = "Code"
+			}
+			c.block(b, "expand", map[string]any{"title": title}, code.String(), false)
+		case title != "":
+			b.WriteString("<p><strong>" + esc(title) + "</strong></p>" + code.String())
+		default:
+			b.WriteString(code.String())
+		}
+		for p, v := range params {
+			switch p {
+			case "language", "linenumbers", "title", "collapse":
+			default:
+				if v != "" {
+					c.lose("parameter " + name + "/" + p)
+				}
+			}
+		}
+		return
+	case "view-file", "viewpdf":
+		if !c.pdf(b, n, params) {
+			// no PDF, or the file is not in the export: the wiki has no
+			// preview for other files yet
+			c.lose("macro " + identifier(kMacroName, name) + " for a file that is no PDF of the export (kept as " + importfile.BlockMissing + ")")
+			c.block(b, importfile.BlockMissing, map[string]any{"source": "macro " + name, "params": params}, "", false)
 		}
 		return
 	case "html", "html-include":
@@ -961,7 +1015,16 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		c.block(b, "grid", map[string]any{"desktop": itoa(min(len(cells), 5)), "_import": map[string]any{"source": "section", "widths": widths, "params": params}}, strings.Join(cells, "<hr>"), false)
 		return
 	case "details":
-		c.details(n, params)
+		names := c.details(n, params)
+		if c.wiki.Macro("pageproperties") != nil && len(names) > 0 {
+			// the rows are properties of the element now; at their place
+			// the block of the wiki shows them (hidden: nothing is shown)
+			if params["hidden"] != "true" {
+				c.block(b, "pageproperties", map[string]any{"show": "all", "layout": "table",
+					"_import": map[string]any{"source": "details", "group": params["id"], "names": names}}, "", false)
+			}
+			return
+		}
 	case "mail-form":
 		if c.formPrefix != "" && c.form(b, n, params, body) {
 			return
@@ -1036,6 +1099,9 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		if _, given := out[k]; !given {
 			out[k] = v
 		}
+	}
+	if name == "panel" {
+		c.panelLook(target, params, out)
 	}
 	if name == "status-handy" && target.Param("color") != nil {
 		// the app keeps the colours of its statuses in its own tables;
@@ -1164,6 +1230,51 @@ func (c *converter) parts(n *node, pm *PartsMapping, out map[string]any, target 
 		out["label"] = first
 	}
 	return strings.Join(parts, "<hr>")
+}
+
+// codeLanguages are names of languages of the source that the code block
+// of the wiki knows under another name.
+var codeLanguages = map[string]string{
+	"js": "javascript", "c#": "csharp", "cs": "csharp", "py": "python", "sh": "bash", "shell": "bash",
+	"yml": "yaml", "html/xml": "xml", "html": "xml", "ts": "typescript", "rb": "ruby", "ps": "powershell",
+	"powershell": "powershell", "actionscript3": "actionscript", "text": "plaintext", "plain": "plaintext",
+}
+
+// pdf shows an attached PDF with the block of the wiki for PDF files.
+// Other kinds of files (office documents) have no preview block yet.
+func (c *converter) pdf(b *strings.Builder, n *node, params map[string]string) bool {
+	if c.wiki.Macro("pdf") == nil {
+		return false
+	}
+	for _, k := range n.kids {
+		if k.name != "ac:parameter" || k.attr("ac:name") != "name" {
+			continue
+		}
+		att := k.child("ri:attachment")
+		if att == nil || !strings.HasSuffix(strings.ToLower(att.attr("ri:filename")), ".pdf") {
+			return false
+		}
+		ref := c.target(k)
+		if !strings.HasPrefix(ref, importfile.RefPrefix+"file/") {
+			return false
+		}
+		out := map[string]any{"medium": ref}
+		if page := params["page"]; digits.MatchString(page) {
+			out["page"] = page
+		}
+		lost := map[string]string{}
+		for p, v := range params {
+			if p != "name" && p != "page" && v != "" {
+				lost[p] = v
+			}
+		}
+		if len(lost) > 0 {
+			out["_import"] = map[string]any{"source": "view-file", "params": lost}
+		}
+		c.block(b, "pdf", out, "", false)
+		return true
+	}
+	return false
 }
 
 // partLink writes the link a part leads to as its last paragraph. The
@@ -1339,10 +1450,10 @@ func (c *converter) special(b *strings.Builder, n *node, mm *MacroMapping, param
 // in the first cell of a row and the value in the second, or a row of
 // names above a row of values. They become properties of the element; the
 // box itself is converted like every other macro.
-func (c *converter) details(n *node, params map[string]string) {
+func (c *converter) details(n *node, params map[string]string) (names []string) {
 	table := findElement(n.child("ac:rich-text-body"), "table", 0)
 	if table == nil {
-		return
+		return nil
 	}
 	var rows [][]*node
 	var collect func(*node)
@@ -1370,6 +1481,7 @@ func (c *converter) details(n *node, params map[string]string) {
 	add := func(name, value *node) {
 		if key := strings.Join(strings.Fields(name.plain()), " "); key != "" {
 			c.props = append(c.props, importfile.Property{Group: params["id"], Name: key, Value: strings.TrimSpace(c.inner(value, true)), Hidden: params["hidden"] == "true"})
+			names = append(names, key)
 		}
 	}
 	across := len(rows) >= 2 && len(rows[0]) > 0
@@ -1384,16 +1496,16 @@ func (c *converter) details(n *node, params map[string]string) {
 				add(name, rows[1][i])
 			}
 		}
-		return
+		return names
 	}
 	for _, cells := range rows {
 		if len(cells) >= 2 {
 			add(cells[0], cells[1])
 		}
 	}
+	return names
 }
 
-// findElement returns the first element with this name inside a node.
 func findElement(n *node, name string, depth int) *node {
 	if n == nil || depth > 50 {
 		return nil
@@ -1455,6 +1567,15 @@ func (c *converter) paramValue(p *capabilities.Param, name, v string) string {
 	for _, o := range p.Options {
 		if strings.EqualFold(o, v) {
 			return o
+		}
+	}
+	if slices.Contains(p.Options, "red") && slices.Contains(p.Options, "blue") {
+		// a colour written as CSS where the wiki offers names: the nearest
+		if h := hexColour6(v); h != "" {
+			if name := colourName(h); slices.Contains(p.Options, name) {
+				return name
+			}
+			return ""
 		}
 	}
 	if slices.Contains(p.Options, "s") && slices.Contains(p.Options, "m") && slices.Contains(p.Options, "l") {

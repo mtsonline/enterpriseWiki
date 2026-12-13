@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.7",
+ "version": "2026-12-13.1",
  "entries": [
   {
    "source": "wp:paragraph",
@@ -1633,97 +1633,97 @@
    "source": "[sourcecode]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[code]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[php]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[css]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[js]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[javascript]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[html]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[xml]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[sql]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[python]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[bash]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[java]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[csharp]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[cpp]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[ruby]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[perl]",
    "state": "partial",
    "as": "code",
-   "note": "Code shown with colours becomes a code block; the language and line numbers are lost."
+   "note": "Code shown with colours becomes a code block of the wiki with its language and, when set, line numbers."
   },
   {
    "source": "[membership]",

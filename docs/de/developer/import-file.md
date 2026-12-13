@@ -113,7 +113,13 @@ Der Inhalt ist HTML, wie das Wiki es speichert. Der Import-Helper schreibt nur, 
 | `/.ewiki-import/file/<ref>` | Adresse der Datei (in `src` und `href`). |
 | `/.ewiki-import/user/<ref>` | Erwähnung der Person. Ein Link mit dem Text `@` wird zur Erwähnung des zugeordneten Kontos. |
 
-Dieselben Adressen stehen in Parametern von Blöcken (zum Beispiel `page`, `category`, `user`). Die Adressen sind absichtlich relative Pfade: Der Sanitizer behält relative Adressen und entfernt unbekannte Schemata.
+Dieselben Adressen stehen in Parametern von Blöcken (zum Beispiel `page`, `category`, `user`). Die Adressen sind absichtlich relative Pfade: Der Sanitizer behält relative Adressen und entfernt unbekannte Schemata. Auch der Parameter `medium` des Blocks `pdf` trägt die Adresse einer Datei (`/.ewiki-import/file/f-…`); der Import setzt dafür das Medium der Medienbibliothek ein.
+
+Was der Import an Blöcken aus der Quelle nachzieht:
+
+- **`pageproperties`** steht an der Stelle einer Eigenschaften-Box der Quelle, mit `show: all`. `_import.names` nennt die Namen der Zeilen dieser Box, `_import.group` ihre Kennung. Hat eine Seite mehrere solche Boxen, stellt der Import jeden Block auf `show: selected` und trägt in `keys` die Schlüssel der Eigenschaften ein, die er für diese Namen angelegt hat.
+- **Farbige Tabellenzellen** kommen in den zwei Formen des Wikis an: eine Farbe der Palette als Klasse `ew-cell--<name>`, eine freie Farbe als `data-ew-bg="#rrggbb"`.
+- **`panel` mit Farben** kommt als Typ `neutral` an. Hintergrund und Rahmen stehen in `options` (Textform der Block-Optionen), immer mit `text_color` Schwarz oder Weiß, je nachdem, was mehr Kontrast hat; die Titelzeile trägt in `title_color` das nächste Farbpaar.
 
 ### Parameter `_import`
 

@@ -117,6 +117,14 @@ func shortcodeAttrs(n *xhtml.Node) map[string]string {
 
 // mapped converts a shortcode the mapping knows. It reports false when
 // the shortcode stays a marked block.
+// codeShortcodeLanguages are the shortcodes named like the language of
+// their code; codeLanguage is the form of a language the wiki keeps.
+var (
+	codeShortcodeLanguages = map[string]bool{"php": true, "css": true, "js": true, "javascript": true, "html": true, "xml": true,
+		"sql": true, "python": true, "bash": true, "java": true, "csharp": true, "cpp": true, "ruby": true, "perl": true}
+	codeLanguage = regexp.MustCompile(`^[a-z0-9+#._-]{1,30}$`)
+)
+
 func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs map[string]string, inner []*xhtml.Node, inline bool, depth int) bool {
 	render := func(nodes []*xhtml.Node) string {
 		var in strings.Builder
@@ -231,9 +239,28 @@ func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs ma
 		if inline {
 			b.WriteString("<code>" + esc(text) + "</code>")
 		} else {
-			b.WriteString("<pre><code>" + html.EscapeString(text) + "</code></pre>")
+			// the info of the code block: the language (an attribute, or
+			// the name of the shortcode itself), then "lines"
+			lang := strings.ToLower(attrs["language"])
+			if lang == "" {
+				lang = strings.ToLower(attrs["lang"])
+			}
+			if lang == "" && codeShortcodeLanguages[name] {
+				lang = name
+			}
+			info := ""
+			if codeLanguage.MatchString(lang) {
+				info = lang
+			}
+			if v := strings.ToLower(attrs["gutter"] + attrs["linenumbers"] + attrs["line_numbers"]); v == "true" || v == "1" || v == "on" {
+				info = strings.TrimSpace(info + " lines")
+			}
+			b.WriteString("<pre")
+			if info != "" {
+				b.WriteString(` data-lang="` + info + `"`)
+			}
+			b.WriteString("><code>" + html.EscapeString(text) + "</code></pre>")
 		}
-		c.lose("shortcode " + safe + " (became a code block; language and line numbers lost)")
 	case AsTitled:
 		if title := setting(m, attrs, "title"); title != "" && !inline {
 			b.WriteString("<h3>" + esc(title) + "</h3>")

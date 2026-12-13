@@ -62,6 +62,21 @@ func TestConvertMacrosOfApps(t *testing.T) {
 			[]string{`<a href="/.ewiki-import/ref/e-77">there</a>`}, nil},
 		{"status with the colours of the app", `<p>` + mac("status-handy", par("Status", "Done")+par("id", "9"), "") + `</p>`,
 			[]string{`<span data-macro="status"`, q(`"color":"green"`), q(`"background":"#36B37E"`), q(`"colour":"#ffffff"`)}, nil},
+		{"panel with colours", mac("panel", par("title", "T")+par("bgColor", "#FFEBE6")+par("borderColor", "navy")+par("borderWidth", "2")+par("titleBGColor", "#0052CC")+par("titleColor", "white"), `<p>x</p>`),
+			[]string{`data-macro="panel"`, q(`"type":"neutral"`), q(`"title_color":"blue"`), q(`"options":"bg_color:%23ffebe6 border_color:%23000080 border_style:solid border_width:2 text_color:%23000000"`), q(`"titleColor":"white"`)}, nil},
+		{"panel without a border on a dark background", mac("panel", par("bgColor", "152241")+par("borderWidth", "0"), `<p>x</p>`),
+			[]string{q(`"options":"bg_color:%23152241 border_style:none text_color:%23ffffff"`)}, []string{`_import`}},
+		{"hidden excerpt", mac("excerpt", par("hidden", "true"), `<p>x</p>`), []string{`data-macro="excerpt"`, q(`"hidden":"true"`)}, []string{`_import`}},
+		{"code with line numbers and a title", `<ac:structured-macro ac:name="code"><ac:parameter ac:name="language">js</ac:parameter><ac:parameter ac:name="linenumbers">true</ac:parameter><ac:parameter ac:name="title">a.js</ac:parameter><ac:plain-text-body><![CDATA[let a]]></ac:plain-text-body></ac:structured-macro>`,
+			[]string{`<p><strong>a.js</strong></p><pre data-lang="javascript lines"><code>let a</code></pre>`}, nil},
+		{"collapsed code", `<ac:structured-macro ac:name="code"><ac:parameter ac:name="collapse">true</ac:parameter><ac:parameter ac:name="title">Long</ac:parameter><ac:plain-text-body><![CDATA[x]]></ac:plain-text-body></ac:structured-macro>`,
+			[]string{`data-macro="expand"`, q(`"title":"Long"`), `<pre><code>x</code></pre>`}, nil},
+		{"cell colours", `<table><tbody><tr><td class="highlight-grey" data-highlight-colour="grey">a</td><th data-highlight-colour="#ABF5D1">b</th><td style="background-color: rgb(255, 235, 230);">c</td><td data-highlight-colour="nonsense">d</td></tr></tbody></table>`,
+			[]string{`<td class="ew-cell--grey">a</td>`, `<th data-ew-bg="#abf5d1">b</th>`, `<td data-ew-bg="#ffebe6">c</td>`, `<td>d</td>`}, []string{`highlight`}},
+		{"attached PDF", mac("view-file", `<ac:parameter ac:name="name"><ri:attachment ri:filename="x.PDF"/></ac:parameter>`+par("height", "250"), ""),
+			[]string{`data-macro="pdf"`, q(`"medium":"/.ewiki-import/file/f-1"`), q(`"height":"250"`)}, []string{`import-missing`}},
+		{"attached spreadsheet has no preview block", mac("view-file", `<ac:parameter ac:name="name"><ri:attachment ri:filename="x.xlsx"/></ac:parameter>`, ""),
+			[]string{`data-macro="import-missing"`}, []string{`data-macro="pdf"`}},
 		{"unknown macro that limits readers by its name", mac("authors-only-block", "", `<p>for authors</p>`), []string{`data-macro="import-missing"`, q(`"restricted":true`), `<p>for authors</p>`}, nil},
 		{"unknown macro without such a name", mac("fancy-frame", "", `<p>for all</p>`), []string{`data-macro="import-missing"`, `<p>for all</p>`}, []string{`restricted`}},
 		{"parameter without a value loses nothing", mac("expand", par("title", "T")+par("unknown-setting", ""), `<p>x</p>`), []string{`data-macro="expand"`}, []string{`_import`}},
@@ -172,8 +187,11 @@ func TestConvertPageProperties(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "<td>1</td>") {
-		t.Errorf("the box itself must stay in the page: %s", out)
+	// at the place of the box the block of the wiki shows the properties;
+	// a hidden box shows nothing
+	if strings.Count(out, `data-macro="pageproperties"`) != 1 || strings.Contains(out, "<td>") ||
+		!strings.Contains(out, `&#34;names&#34;:[&#34;A&#34;,&#34;B&#34;]`) || strings.Contains(out, "import-missing") {
+		t.Errorf("the block of the properties: %s", out)
 	}
 	if len(c.props) != 4 {
 		t.Fatalf("properties: %+v", c.props)
@@ -183,7 +201,7 @@ func TestConvertPageProperties(t *testing.T) {
 		p[1].Name != "Status" || !strings.Contains(p[1].Value, `data-macro="status"`) || p[2].Name != "A" || p[2].Value != "1" || p[3].Name != "B" || p[3].Value != "2" || p[2].Hidden {
 		t.Errorf("properties: %+v", p)
 	}
-	if c.losses["macro status"] > 1 || len(c.losses) == 0 {
+	if len(c.losses) != 0 {
 		t.Errorf("losses: %v", c.losses)
 	}
 }

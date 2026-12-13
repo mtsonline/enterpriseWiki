@@ -786,6 +786,9 @@ func elementPlace(name string, attrs map[string]int, targets map[string]*Element
 	}
 	w := report.MacroWiki{State: StateMapped}
 	for attr := range attrs {
+		if attr == "data-highlight-colour" && html.KeepsAttribute(name, "data-ew-bg") {
+			continue // the colour of a cell is written in the form of the wiki
+		}
 		if !html.KeepsAttribute(name, attr) {
 			w.MissingParameters = append(w.MissingParameters, attr)
 		}

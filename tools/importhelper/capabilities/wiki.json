@@ -824,6 +824,24 @@
    ]
   },
   {
+   "name": "drawing",
+   "plugin": "content.drawing",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "id",
+     "type": "custom:drawing",
+     "required": true
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
    "name": "embed",
    "plugin": "core.layout",
    "has_body": false,
@@ -899,6 +917,10 @@
     {
      "name": "name",
      "type": "text"
+    },
+    {
+     "name": "hidden",
+     "type": "bool"
     },
     {
      "name": "options",
@@ -1366,6 +1388,19 @@
      ]
     },
     {
+     "name": "color",
+     "type": "select",
+     "options": [
+      "",
+      "red",
+      "orange",
+      "green",
+      "blue",
+      "purple",
+      "grey"
+     ]
+    },
+    {
      "name": "label",
      "type": "text"
     },
@@ -1403,6 +1438,19 @@
       "s",
       "l",
       "xl"
+     ]
+    },
+    {
+     "name": "color",
+     "type": "select",
+     "options": [
+      "",
+      "red",
+      "orange",
+      "green",
+      "blue",
+      "purple",
+      "grey"
      ]
     },
     {
@@ -1473,6 +1521,19 @@
       "s",
       "l",
       "xl"
+     ]
+    },
+    {
+     "name": "color",
+     "type": "select",
+     "options": [
+      "",
+      "red",
+      "orange",
+      "green",
+      "blue",
+      "purple",
+      "grey"
      ]
     },
     {
@@ -1750,7 +1811,7 @@
    ]
   },
   {
-   "name": "newsletter",
+   "name": "newsletter-signup-external",
    "plugin": "core.layout",
    "has_body": true,
    "inline": false,
@@ -1813,6 +1874,56 @@
    ]
   },
   {
+   "name": "pageproperties",
+   "plugin": "core.properties",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "show",
+     "type": "select",
+     "options": [
+      "all",
+      "selected"
+     ]
+    },
+    {
+     "name": "keys",
+     "type": "text"
+    },
+    {
+     "name": "layout",
+     "type": "select",
+     "options": [
+      "table",
+      "list",
+      "inline"
+     ]
+    },
+    {
+     "name": "labels",
+     "type": "bool"
+    },
+    {
+     "name": "empty",
+     "type": "bool"
+    },
+    {
+     "name": "title",
+     "type": "text"
+    },
+    {
+     "name": "page",
+     "type": "number"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
    "name": "pagetree",
    "plugin": "core.macros",
    "has_body": false,
@@ -1866,12 +1977,50 @@
       "note",
       "tip",
       "warning",
-      "success"
+      "success",
+      "neutral"
      ]
     },
     {
      "name": "title",
      "type": "text"
+    },
+    {
+     "name": "title_color",
+     "type": "select",
+     "options": [
+      "",
+      "grey",
+      "blue",
+      "green",
+      "yellow",
+      "red",
+      "orange",
+      "purple",
+      "teal"
+     ]
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
+   "name": "pdf",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "medium",
+     "type": "custom:medium.pdf",
+     "required": true
+    },
+    {
+     "name": "page",
+     "type": "number"
     },
     {
      "name": "options",
@@ -2784,6 +2933,10 @@
    "plugin": "content.category"
   },
   {
+   "id": "content.drawing",
+   "plugin": "content.drawing"
+  },
+  {
    "id": "content.events",
    "plugin": "content.events"
   },
@@ -2798,6 +2951,10 @@
   {
    "id": "content.handbook",
    "plugin": "content.handbook"
+  },
+  {
+   "id": "content.link",
+   "plugin": "content.link"
   },
   {
    "id": "content.notes",
@@ -2832,8 +2989,16 @@
    "plugin": "core.menu"
   },
   {
+   "id": "core.tasks",
+   "plugin": "core.tasks"
+  },
+  {
    "id": "example.notice",
    "plugin": "example.notice"
+  },
+  {
+   "id": "uni.campusonline.courses",
+   "plugin": "uni.campusonline"
   },
   {
    "id": "workflow.process",
@@ -3123,6 +3288,8 @@
    ],
    "li": [
     "class",
+    "data-checked",
+    "data-type",
     "dir",
     "id",
     "lang",
@@ -3153,6 +3320,7 @@
    ],
    "pre": [
     "class",
+    "data-lang",
     "dir",
     "id",
     "lang",
@@ -3251,6 +3419,7 @@
     "align",
     "class",
     "colspan",
+    "data-ew-bg",
     "dir",
     "height",
     "id",
@@ -3274,6 +3443,7 @@
     "align",
     "class",
     "colspan",
+    "data-ew-bg",
     "dir",
     "height",
     "id",
@@ -3326,6 +3496,8 @@
    ],
    "ul": [
     "class",
+    "data-checked",
+    "data-type",
     "dir",
     "id",
     "lang",
@@ -3352,11 +3524,31 @@
   ],
   "named": [
    {
+    "key": "call.bigbluebutton.call",
+    "scope": "global"
+   },
+   {
+    "key": "call.bigbluebutton.manage",
+    "scope": "global"
+   },
+   {
+    "key": "chat.nextcloud.manage",
+    "scope": "global"
+   },
+   {
+    "key": "chat.teams.manage",
+    "scope": "global"
+   },
+   {
     "key": "content.blog.admin",
     "scope": "category"
    },
    {
-    "key": "content.blog.contribute",
+    "key": "content.blog.delete",
+    "scope": "category"
+   },
+   {
+    "key": "content.blog.delete_own",
     "scope": "category"
    },
    {
@@ -3364,7 +3556,15 @@
     "scope": "category"
    },
    {
+    "key": "content.blog.edit_own",
+    "scope": "category"
+   },
+   {
     "key": "content.blog.manage",
+    "scope": "category"
+   },
+   {
+    "key": "content.blog.write",
     "scope": "category"
    },
    {
@@ -3376,7 +3576,11 @@
     "scope": "category"
    },
    {
-    "key": "content.events.contribute",
+    "key": "content.events.delete",
+    "scope": "category"
+   },
+   {
+    "key": "content.events.delete_own",
     "scope": "category"
    },
    {
@@ -3384,7 +3588,15 @@
     "scope": "category"
    },
    {
+    "key": "content.events.edit_own",
+    "scope": "category"
+   },
+   {
     "key": "content.events.manage",
+    "scope": "category"
+   },
+   {
+    "key": "content.events.write",
     "scope": "category"
    },
    {
@@ -3392,7 +3604,11 @@
     "scope": "category"
    },
    {
-    "key": "content.faq.contribute",
+    "key": "content.faq.delete",
+    "scope": "category"
+   },
+   {
+    "key": "content.faq.delete_own",
     "scope": "category"
    },
    {
@@ -3400,7 +3616,15 @@
     "scope": "category"
    },
    {
+    "key": "content.faq.edit_own",
+    "scope": "category"
+   },
+   {
     "key": "content.faq.manage",
+    "scope": "category"
+   },
+   {
+    "key": "content.faq.write",
     "scope": "category"
    },
    {
@@ -3464,7 +3688,71 @@
     "scope": "global"
    },
    {
+    "key": "core.categories.archive",
+    "scope": "category"
+   },
+   {
+    "key": "core.categories.arrange_top",
+    "scope": "global"
+   },
+   {
+    "key": "core.categories.content",
+    "scope": "category"
+   },
+   {
+    "key": "core.categories.create_top",
+    "scope": "global"
+   },
+   {
+    "key": "core.categories.delete",
+    "scope": "category"
+   },
+   {
+    "key": "core.categories.delete_top",
+    "scope": "global"
+   },
+   {
+    "key": "core.categories.look",
+    "scope": "category"
+   },
+   {
+    "key": "core.categories.members",
+    "scope": "category"
+   },
+   {
+    "key": "core.categories.policy",
+    "scope": "category"
+   },
+   {
+    "key": "core.categories.settings",
+    "scope": "category"
+   },
+   {
+    "key": "core.categories.settings_top",
+    "scope": "global"
+   },
+   {
+    "key": "core.comments.delete_own",
+    "scope": "category"
+   },
+   {
+    "key": "core.comments.edit_own",
+    "scope": "category"
+   },
+   {
     "key": "core.comments.moderate",
+    "scope": "category"
+   },
+   {
+    "key": "core.comments.read",
+    "scope": "category"
+   },
+   {
+    "key": "core.comments.settings",
+    "scope": "global"
+   },
+   {
+    "key": "core.comments.write",
     "scope": "category"
    },
    {
@@ -3472,8 +3760,32 @@
     "scope": "global"
    },
    {
+    "key": "core.elements.delete_own",
+    "scope": "category"
+   },
+   {
+    "key": "core.elements.restrict",
+    "scope": "category"
+   },
+   {
+    "key": "core.export.category",
+    "scope": "category"
+   },
+   {
     "key": "core.favorites.use",
     "scope": "global"
+   },
+   {
+    "key": "core.files.add",
+    "scope": "category"
+   },
+   {
+    "key": "core.files.delete",
+    "scope": "category"
+   },
+   {
+    "key": "core.files.edit",
+    "scope": "category"
    },
    {
     "key": "core.groups.list_all",
@@ -3488,11 +3800,27 @@
     "scope": "global"
    },
    {
+    "key": "core.groups.publish",
+    "scope": "global"
+   },
+   {
     "key": "core.html.task_done_own",
     "scope": "category"
    },
    {
     "key": "core.i18n.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.insights.view",
+    "scope": "category"
+   },
+   {
+    "key": "core.keys.approve",
+    "scope": "global"
+   },
+   {
+    "key": "core.keys.manage",
     "scope": "global"
    },
    {
@@ -3580,12 +3908,56 @@
     "scope": "global"
    },
    {
+    "key": "core.tasks.admin",
+    "scope": "category"
+   },
+   {
+    "key": "core.tasks.assign",
+    "scope": "category"
+   },
+   {
+    "key": "core.tasks.complete_assigned",
+    "scope": "category"
+   },
+   {
+    "key": "core.tasks.contribute",
+    "scope": "category"
+   },
+   {
+    "key": "core.tasks.delete",
+    "scope": "category"
+   },
+   {
+    "key": "core.tasks.delete_own",
+    "scope": "category"
+   },
+   {
+    "key": "core.tasks.edit",
+    "scope": "category"
+   },
+   {
+    "key": "core.tasks.edit_own",
+    "scope": "category"
+   },
+   {
+    "key": "core.tasks.manage",
+    "scope": "category"
+   },
+   {
+    "key": "core.tasks.write",
+    "scope": "category"
+   },
+   {
     "key": "core.template.design",
     "scope": "global"
    },
    {
     "key": "core.templates.global",
     "scope": "global"
+   },
+   {
+    "key": "core.templates.manage",
+    "scope": "category"
    },
    {
     "key": "core.trash.manage",
@@ -3633,6 +4005,30 @@
    },
    {
     "key": "signature.smime.manage",
+    "scope": "global"
+   },
+   {
+    "key": "site.seo.manage",
+    "scope": "global"
+   },
+   {
+    "key": "site.stats.readers",
+    "scope": "global"
+   },
+   {
+    "key": "site.stats.view",
+    "scope": "global"
+   },
+   {
+    "key": "storage.m365.manage",
+    "scope": "global"
+   },
+   {
+    "key": "storage.nextcloud.manage",
+    "scope": "global"
+   },
+   {
+    "key": "uni.campusonline.manage",
     "scope": "global"
    },
    {

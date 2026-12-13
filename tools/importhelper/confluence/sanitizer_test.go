@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"encoding/json"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"os"
 	"path/filepath"
 	"strings"
@@ -160,4 +161,19 @@ func TestSanitizerKeepsConvertedBodies(t *testing.T) {
 		_ = zr.Close()
 	}
 	t.Logf("%d bodies of %d import files checked, %d changed by the sanitizer", bodies, len(files), changed)
+}
+
+// The options of a block written for a panel with colours pass the check
+// of the wiki, which refuses a background without a readable text colour.
+func TestPanelOptionsFitTheWiki(t *testing.T) {
+	for _, bg := range []string{"#ffebe6", "#152241", "#777777", "#ffffff", "#000000", "#0052cc"} {
+		text := optionsText(map[string]string{"bg_color": bg, "text_color": textOn(bg), "border_style": "dashed", "border_width": "3", "border_color": "#000080"})
+		o, err := content.DecodeBlockOptions(text)
+		if err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
+		if err := content.CheckBlockOptions(o); err != nil {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
 }

@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-04.6",
+ "version": "2026-12-13.1",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -82,12 +82,17 @@
   },
   {
    "source": "panel",
-   "state": "design",
+   "state": "partial",
    "target": "panel",
    "params": {
-    "title": "title"
+    "title": "title",
+    "bgColor": "-",
+    "borderColor": "-",
+    "borderStyle": "-",
+    "borderWidth": "-",
+    "titleBGColor": "-"
    },
-   "note": "Decided 2026-12-03: the wiki panel gets a type without icon and meaning (neutral); background and border go to the block options, the colours of the title line to two new values; a colour that fails the contrast check is replaced by the nearest one that passes and named in the import report. Waits for the wiki."
+   "note": "Box without icon and meaning: becomes the panel of the wiki with the type neutral. Background and border go to the options of the block, with the text colour of more contrast (black or white); the background of the title bar becomes the nearest colour pair of the wiki. Contrast goes before the exact colours (decided 2026-12-03). Lost: the text colour of the title bar (titleColor), which the colour pair decides."
   },
   {
    "source": "expand",
@@ -100,13 +105,14 @@
   },
   {
    "source": "excerpt",
-   "state": "partial",
+   "state": "mapped",
    "target": "excerpt",
    "params": {
     "name": "name",
-    "atlassian-macro-output-type": "-"
+    "atlassian-macro-output-type": "-",
+    "hidden": "hidden"
    },
-   "note": "Missing: hidden excerpt (hidden)."
+   "note": "The excerpt of a page, also one that only shows where it is included (hidden)."
   },
   {
    "source": "excerpt-include",
@@ -169,15 +175,17 @@
   },
   {
    "source": "code",
-   "state": "design",
+   "state": "partial",
    "params": {},
-   "note": "Code becomes a code block of the wiki text (language, line numbers). Title, theme, first line number and collapsing need a check against the code block of the wiki."
+   "note": "Becomes a code block of the wiki text with language and line numbers. A title stays as a bold line above the code; collapsed code becomes text that opens on a click, named like the title. Lost: theme, first line number.",
+   "as": "code"
   },
   {
    "source": "noformat",
-   "state": "design",
+   "state": "partial",
    "params": {},
-   "note": "Becomes a code block without a language. Without the panel (nopanel) needs a check."
+   "note": "Becomes a code block without a language. Lost: without the panel (nopanel).",
+   "as": "code"
   },
   {
    "source": "attachments",
@@ -308,9 +316,10 @@
   },
   {
    "source": "details",
-   "state": "design",
+   "state": "partial",
    "params": {},
-   "note": "Decided 2026-12-03: every row becomes a property of the element; at the place of the macro a new block of the wiki shows the chosen properties (all or selected, several blocks per page). hidden leaves the block out. Waits for the wiki."
+   "note": "Every row becomes a property of the element; at the place of the macro the block pageproperties of the wiki shows the properties (decided 2026-12-03). hidden leaves the block out. The block shows all properties of the page; the names of the rows of this macro and its id travel with the block, so that the import can narrow it to the chosen ones when a page has several such macros.",
+   "target": "pageproperties"
   },
   {
    "source": "detailssummary",
@@ -484,8 +493,13 @@
   },
   {
    "source": "viewpdf",
-   "state": "missing",
-   "params": {}
+   "state": "partial",
+   "params": {
+    "name": "medium",
+    "page": "page"
+   },
+   "target": "pdf",
+   "note": "Preview of an attached file inside the page. A PDF becomes the PDF block of the wiki (pages to turn, with a text version). Lost: the height. Other kinds of files (office documents) have no preview block in the wiki yet and stay a marked block with the file."
   },
   {
    "source": "viewdoc",
@@ -504,9 +518,13 @@
   },
   {
    "source": "view-file",
-   "state": "missing",
-   "params": {},
-   "note": "Preview of an attached file inside the page."
+   "state": "partial",
+   "params": {
+    "name": "medium",
+    "page": "page"
+   },
+   "note": "Preview of an attached file inside the page. A PDF becomes the PDF block of the wiki (pages to turn, with a text version). Lost: the height. Other kinds of files (office documents) have no preview block in the wiki yet and stay a marked block with the file.",
+   "target": "pdf"
   },
   {
    "source": "jira",
@@ -1271,10 +1289,11 @@
    "params": {
     "name": "name",
     "MultiExcerptName": "name",
-    "atlassian-macro-output-type": "-"
+    "atlassian-macro-output-type": "-",
+    "hidden": "hidden"
    },
    "set": null,
-   "note": "Named excerpt. Missing: hidden excerpts (hidden), fallback."
+   "note": "Named excerpt, also hidden. Missing: fallback."
   },
   {
    "source": "multiexcerpt-include-macro",

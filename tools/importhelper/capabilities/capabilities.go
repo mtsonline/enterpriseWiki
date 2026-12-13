@@ -79,6 +79,9 @@ var ProbeAttributes = map[string]string{
 	"name": "example", "rel": "nofollow", "rowspan": "2", "scope": "col", "span": "2",
 	"src": "https://example.com/a.png", "start": "3", "style": "color: #aa0000; background-color: #eeeeee",
 	"target": "_blank", "title": "text", "type": "a", "valign": "top", "width": "100",
+	// what the wiki writes itself: the free background of a table cell, the
+	// info of a code block, the state of a task
+	"data-ew-bg": "#aabbcc", "data-lang": "go lines", "data-type": "taskList", "data-checked": "true",
 }
 
 // ProbeHTML returns the markup that tests whether the wiki keeps an element

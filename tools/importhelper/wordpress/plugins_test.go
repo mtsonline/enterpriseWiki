@@ -197,7 +197,7 @@ func TestPluginContent(t *testing.T) {
 		`<div data-macro="expand" data-params="{&#34;_import&#34;:{&#34;params&#34;:{&#34;title&#34;:&#34;SECRET question&#34;},&#34;source&#34;:&#34;shortcode vc_toggle&#34;},&#34;title&#34;:&#34;SECRET question&#34;}">SECRET answer</div>`,
 		`<div data-macro="divider"`,
 		`<div data-macro="toc"`,
-		`<pre><code>&lt;?php echo &#34;SECRET code&#34;; ?&gt;</code></pre>`,
+		`<pre data-lang="php"><code>&lt;?php echo &#34;SECRET code&#34;; ?&gt;</code></pre>`,
 		`&#34;complete&#34;:false,&#34;form&#34;:&#34;/.ewiki-import/ref/e-70&#34;,&#34;params&#34;:{&#34;id&#34;:&#34;70&#34;,&#34;title&#34;:&#34;SECRET form&#34;},&#34;source&#34;:&#34;shortcode contact-form-7&#34;}"><a href="/.ewiki-import/ref/e-70">SECRET form</a></div>`,
 	} {
 		if !strings.Contains(body, want) {
