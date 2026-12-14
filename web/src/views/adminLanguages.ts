@@ -12,7 +12,7 @@ import { toast } from '../core/announce';
 import { button, confirmDialog, errorText, field, pageHeader, select, textArea, textInput } from '../components/ui';
 import { langName } from '../components/widgets';
 
-interface LangStatus { lang: string; total: number; translated: number; outdated: number; missing: number; percent: number; default: boolean; can_translate: boolean }
+interface LangStatus { lang: string; total: number; translated: number; outdated: number; missing: number; percent: number; default: boolean; can_translate: boolean; pack?: string }
 interface UIString { key: string; source: string; plural: boolean; forms?: string[]; reference: Record<string, string>; value: Record<string, string>; custom?: string[]; status: 'file' | 'custom' | 'outdated' | 'missing'; hash: string }
 interface SetResult { written: number; removed: number; unchanged: number; unknown?: string[] }
 
@@ -32,7 +32,9 @@ export async function languagesAdmin(panel: HTMLElement, query: URLSearchParams)
     h('td', null, h('progress', { max: '100', value: String(l.percent), 'aria-label': t('languages.progress_of', { lang: langName(l.lang) }) }),
       ` ${t('languages.percent', { percent: l.percent, translated: l.translated, total: l.total })}`,
       l.outdated ? h('span', { class: 'ew-badge ew-badge--warn' }, ` ${t('languages.n_outdated', { n: l.outdated })}`) : null,
-      l.missing ? h('span', { class: 'ew-badge' }, ` ${t('languages.n_missing', { n: l.missing })}`) : null),
+      l.missing ? h('span', { class: 'ew-badge' }, ` ${t('languages.n_missing', { n: l.missing })}`) : null,
+      // a language pack of the operator (folder locales of the data folder)
+      l.pack ? h('p', { class: 'ew-help' }, t('languages.pack', { file: l.pack })) : null),
     h('td', { class: 'ew-actions' },
       l.can_translate ? h('a', { href: `/app/admin/languages?edit=${l.lang}` }, t('languages.translate'), h('span', { class: 'sr-only' }, ` ${langName(l.lang)}`)) : null,
       manage && !l.default ? button(t('common.remove'), async () => {

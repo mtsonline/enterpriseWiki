@@ -64,7 +64,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`feedfetch`](../../../internal/feedfetch/) | reading external feeds with protection against internal addresses |
 | [`geodb`](../../../internal/geodb/) | the databases of IP ranges of the statistics (DB-IP Lite): fetching only from download.db-ip.com, checking a file before it is used; used by [`tools/geodata`](../../../tools/geodata/main.go) (shipped with the build, `scripts/geodata.sh`) and by the monthly update of `site.stats` ([`plugins/site_stats/geoupdate.go`](../../../plugins/site_stats/geoupdate.go); the sources in [`geoship.go`](../../../plugins/site_stats/geoship.go)) |
 | [`httpx`](../../../internal/httpx/) | small HTTP helpers: JSON answers, query parameters |
-| [`i18n`](../../../internal/i18n/) | texts of core and plugins, completeness, import and export of translations |
+| [`i18n`](../../../internal/i18n/) | texts of core and plugins, completeness, import and export of translations; language packs of the data folder read at the start in [`packs.go`](../../../internal/i18n/packs.go) |
 | [`identity`](../../../internal/identity/) | the person behind a request (`Principal`); `Capped` limits a person to what a second one may as well (`Ceiling`: a workflow step as its starter, capped by the workflow's author), checked in `perm.HasP`, the rights of `acl` and of `media` |
 | [`kernel`](../../../internal/kernel/) | which plugins are active, their order and dependencies |
 | [`license`](../../../internal/license/) | offline check of license keys |

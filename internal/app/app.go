@@ -492,6 +492,9 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		a.close()
 		return nil, err
 	}
+	// language packs of the operator, after every component registered its
+	// texts (only known keys are taken); the same folder for every site
+	a.I18n.LoadPacks(filepath.Join(in.Config.Get().Storage.Path, "locales"), log)
 	return a, nil
 }
 

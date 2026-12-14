@@ -4590,5 +4590,6 @@
  "privacy.erasure_confirm": "Antrag von {name} bestätigen",
  "privacy.erasure_reject": "Antrag von {name} ablehnen",
  "privacy.erasure_reject_reason": "Grund für {name}",
- "privacy.erasure_decided": "Entschieden von {who} am {date}"
+ "privacy.erasure_decided": "Entschieden von {who} am {date}",
+ "languages.pack": "Sprachpaket {file} aus dem Datenordner (beim Start gelesen)."
 }

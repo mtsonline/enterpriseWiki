@@ -4590,5 +4590,6 @@
  "privacy.erasure_confirm": "Confirm the request of {name}",
  "privacy.erasure_reject": "Reject the request of {name}",
  "privacy.erasure_reject_reason": "Reason for {name}",
- "privacy.erasure_decided": "Decided by {who} on {date}"
+ "privacy.erasure_decided": "Decided by {who} on {date}",
+ "languages.pack": "Language pack {file} from the data folder (read at the start)."
 }
