@@ -7697,8 +7697,8 @@ var traps = []trap{
 	{
 		ID: "erase.this-site-only", About: "the erasure leaves the person's data on the other sites",
 		File: "internal/app/privacyerasure.go",
-		Old:  "\t\tfor i, s := range a.privacySites() {\n\t\t\tvar skip map[string]bool\n",
-		New:  "\t\tfor i, s := range a.privacySites()[:1] {\n\t\t\tvar skip map[string]bool\n",
+		Old:  "\t\tfor i, s := range a.privacySites() {\n\t\t\tif i == 0 {\n",
+		New:  "\t\tfor i, s := range a.privacySites()[:1] {\n\t\t\tif i == 0 {\n",
 		Pkg:  "./internal/server/", Tests: "^TestPrivacyErasure$",
 	},
 	{
@@ -7714,6 +7714,27 @@ var traps = []trap{
 		Old:  "SET state = 'done', handle = '', email = '',",
 		New:  "SET state = 'done',",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPrivacy$",
+	},
+	{
+		ID: "allsites.deleted-site-fails", About: "a site deleted meanwhile breaks the overview",
+		File: "internal/app/privacy.go",
+		Old:  "if err != nil && a.siteGone(ctx, s) {",
+		New:  "if err != nil && a.siteGone(ctx, s) && s == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyAllSites$",
+	},
+	{
+		ID: "allsites.deleted-site-copy-fails", About: "a site deleted meanwhile breaks the copy",
+		File: "internal/app/privacyexport.go",
+		Old:  "if err != nil && a.siteGone(ctx, s) {",
+		New:  "if err != nil && a.siteGone(ctx, s) && s == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyAllSites$",
+	},
+	{
+		ID: "erase.deleted-site-fails", About: "a site deleted meanwhile makes the erasure fail",
+		File: "internal/app/privacyerasure.go",
+		Old:  "\t\t\tif err != nil && a.siteGone(ctx, s) {\n\t\t\t\tcontinue\n\t\t\t}\n",
+		New:  "\t\t\tif err != nil && a.siteGone(ctx, s) && s == nil {\n\t\t\t\tcontinue\n\t\t\t}\n",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyErasure$",
 	},
 	{
 		ID: "allsites.separate-included", About: "a site with accounts of its own counts as the same person",

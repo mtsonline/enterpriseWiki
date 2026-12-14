@@ -181,6 +181,9 @@ func (a *App) buildPrivacyExport(ctx context.Context, id, uid int64) error {
 			dir, skip = "sites/"+s.Site+"/", shared
 		}
 		files, entries, err := s.privacyFiles(ctx, uid, handle, emails, lang, maxRows, skip)
+		if err != nil && a.siteGone(ctx, s) {
+			continue // deleted meanwhile: its data went with it
+		}
 		if err != nil {
 			return fmt.Errorf("site %s: %w", s.Site, err)
 		}
@@ -351,6 +354,19 @@ func (a *App) privacySites() []*App {
 		}
 	}
 	return out
+}
+
+// siteGone reports whether the site s was disabled or deleted after the
+// list of sites was read (here, or on another node that drops its schema):
+// its tables may be gone, and its data no longer count. Any error means
+// not gone, so a real failure is not hidden.
+func (a *App) siteGone(ctx context.Context, s *App) bool {
+	if s == a || a.Instance == nil {
+		return false
+	}
+	var open bool
+	err := a.Instance.Shared.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sites WHERE name = $1 AND NOT disabled)`, s.Site).Scan(&open)
+	return err == nil && !open
 }
 
 // sharedTables are the tables of the schema shared by the sites (the

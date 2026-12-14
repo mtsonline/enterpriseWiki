@@ -253,6 +253,9 @@ func (a *App) ErasePreview(ctx context.Context, uid int64, lang string, choices 
 			skip = shared
 		}
 		cols, plugins, err := s.eraseColumns(ctx, lang, skip)
+		if err != nil && a.siteGone(ctx, s) {
+			continue // deleted meanwhile: its data went with it
+		}
 		if err != nil {
 			return nil, fmt.Errorf("site %s: %w", s.Site, err)
 		}
@@ -293,6 +296,9 @@ func (a *App) ErasePreview(ctx context.Context, uid int64, lang string, choices 
 			dest[j] = &counts[j]
 		}
 		if err := s.DB.QueryRow(ctx, "SELECT "+strings.Join(parts, ", "), args...).Scan(dest...); err != nil {
+			if a.siteGone(ctx, s) {
+				continue
+			}
 			return nil, fmt.Errorf("site %s: %w", s.Site, err)
 		}
 		for j, st := range steps {
@@ -383,22 +389,26 @@ func (a *App) ErasePerson(ctx context.Context, uid int64, in EraseInput) (*Erase
 	res := &EraseResult{Steps: []EraseStep{}, Plugins: []string{}}
 	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
 		for i, s := range a.privacySites() {
-			var skip map[string]bool
-			if i > 0 {
-				skip = shared
-				// the other site's tables in this transaction: its schema first
-				if _, err := tx.Exec(ctx, `SELECT set_config('search_path', $1, true)`, pgx.Identifier{db.SiteSchema(s.Site)}.Sanitize()+", "+db.SharedSchema); err != nil {
-					return err
-				}
-			}
-			cols, plugins, err := s.eraseColumns(ctx, t.lang, skip)
-			if err != nil {
-				return fmt.Errorf("site %s: %w", s.Site, err)
-			}
 			if i == 0 {
+				cols, plugins, err := s.eraseColumns(ctx, t.lang, nil)
+				if err != nil {
+					return fmt.Errorf("site %s: %w", s.Site, err)
+				}
 				res.Plugins = plugins
+				steps, err := s.eraseSite(ctx, tx, uid, t, cols, in.Choices)
+				if err != nil {
+					return fmt.Errorf("site %s: %w", s.Site, err)
+				}
+				res.Steps = append(res.Steps, steps...)
+				continue
 			}
-			steps, err := s.eraseSite(ctx, tx, uid, t, cols, in.Choices)
+			// another site, in a savepoint of its own: a site deleted
+			// meanwhile (its data went with it) is left out, any other
+			// failure undoes everything
+			steps, err := a.eraseOtherSite(ctx, tx, s, uid, t, shared, in.Choices)
+			if err != nil && a.siteGone(ctx, s) {
+				continue
+			}
 			if err != nil {
 				return fmt.Errorf("site %s: %w", s.Site, err)
 			}
@@ -446,6 +456,29 @@ func (a *App) ErasePerson(ctx context.Context, uid int64, in EraseInput) (*Erase
 		a.Workers.Trigger("privacy.erase_plugins")
 	}
 	return res, nil
+}
+
+// eraseOtherSite erases the person's data on the site s (not this one)
+// in a savepoint of tx, with s's tables first on the search path and
+// without the shared tables (erased with this site).
+func (a *App) eraseOtherSite(ctx context.Context, tx pgx.Tx, s *App, uid int64, t eraseTargetInfo, shared map[string]bool, choices map[string]string) ([]EraseStep, error) {
+	cols, _, err := s.eraseColumns(ctx, t.lang, shared)
+	if err != nil {
+		return nil, err
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = sp.Rollback(ctx) }() // after Commit: nothing to undo
+	if _, err := sp.Exec(ctx, `SELECT set_config('search_path', $1, true)`, pgx.Identifier{db.SiteSchema(s.Site)}.Sanitize()+", "+db.SharedSchema); err != nil {
+		return nil, err
+	}
+	steps, err := s.eraseSite(ctx, sp, uid, t, cols, choices)
+	if err != nil {
+		return nil, err
+	}
+	return steps, sp.Commit(ctx)
 }
 
 // eraseSite erases the person's data of one site in tx: names and

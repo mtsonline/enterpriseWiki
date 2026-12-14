@@ -366,6 +366,7 @@ legend { font-weight: 700; padding: 0 .25rem; }
 .ew-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid var(--ew-border); }
 .ew-dialog-head h2 { margin: 0; font-size: 1.2rem; min-width: 0; overflow-wrap: anywhere; }
 .ew-dialog-body { padding: 1rem; overflow: auto; max-height: calc(100vh - 10rem); }
+.ew-erase-plan { max-height: 45vh; overflow: auto; }
 .ew-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; padding-top: .75rem; }
 .ew-toasts { position: fixed; bottom: 1rem; right: 1rem; display: grid; gap: .5rem; z-index: 2000; }
 .ew-toast { background: var(--ew-toast-bg); color: var(--ew-toast-text); padding: .7rem 1rem; border-radius: var(--ew-radius); box-shadow: 0 4px 14px rgba(0,0,0,.25); max-width: 28rem; }
