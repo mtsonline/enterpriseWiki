@@ -55,6 +55,8 @@ var (
 		"POST /api/v1/me/mfa/{method}/finish": true,
 		"DELETE /api/v1/me/sessions":          true,
 		"DELETE /api/v1/me/sessions/{id}":     true,
+		// a copy of all one's data: never through a key
+		"POST /api/v1/me/privacy/exports": true,
 	}
 	meEveryday = map[string]bool{
 		"PUT /api/v1/me/notifications":          true,
