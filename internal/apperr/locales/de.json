@@ -374,7 +374,7 @@
  "check for updates first": "Bitte zuerst nach Updates suchen",
  "choices: empty, too long or duplicate value %q": "Auswahlwerte: leer, zu lang oder doppelt: %q",
  "choices: invalid label": "Auswahlwerte: ungültige Beschriftung",
- "choices: unknown colour %q": "Auswahlwerte: unbekannte Farbe %q",
+ "choices: unknown colour %q (a colour of the palette or #rrggbb)": "choices: unbekannte Farbe %q (eine Farbe der Palette oder #rrggbb)",
  "choose a category": "Bitte eine Kategorie wählen",
  "choose a category (here is no category of its own)": "Wählen Sie eine Kategorie (hier gibt es keine eigene)",
  "choose a category and a page template": "Bitte eine Kategorie und eine Seitenvorlage wählen",

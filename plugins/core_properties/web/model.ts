@@ -1,5 +1,5 @@
 // Types of the properties API and the display of values.
-import { api, fmtDate, h, state, t } from '@ewiki/coreplugin';
+import { api, fmtDate, h, state, t, textOn } from '@ewiki/coreplugin';
 
 export const BASE = 'x/core.properties';
 
@@ -89,13 +89,31 @@ export function plainValue(type: string, v: unknown, o: Options | undefined, ref
   return String(v);
 }
 
+/**
+ * statusBadge draws a status: a colour of the palette as its class (the
+ * template maps it to accessible colours), a free colour (#rrggbb) as
+ * background with black or white text, whichever contrasts more (textOn,
+ * the rule of cell colours). With these two one of them always reaches at
+ * least 4.58:1 (WCAG 1.4.3 asks 4.5:1). The colours are set through the style object, which the content
+ * security policy allows (no style attributes in the markup).
+ */
+export function statusBadge(color: string | undefined, label: string): HTMLElement {
+  const free = /^#[0-9a-f]{6}$/i.test(color ?? '');
+  const el = h('span', { class: free ? 'ew-status ew-status--free' : `ew-status ew-status--${color || 'grey'}` }, label);
+  if (free) {
+    el.style.backgroundColor = color as string;
+    el.style.color = textOn(color as string);
+  }
+  return el;
+}
+
 /** A value as shown on pages and in reports. */
 export function formatValue(type: string, v: unknown, o: Options | undefined, refs: Record<string, Ref>): Node {
   if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return h('span', { class: 'ewprop-empty' }, '—');
   switch (type) {
     case 'status': {
       const c = o?.choices?.find((x) => x.value === v);
-      return h('span', { class: `ew-status ew-status--${c?.color || 'grey'}` }, choiceLabel(c, String(v)));
+      return statusBadge(c?.color, choiceLabel(c, String(v)));
     }
     case 'multiselect':
       return h('span', { class: 'ewprop-tags' }, ...(v as string[]).map((x) => h('span', { class: 'ew-badge' }, choiceLabel(o?.choices?.find((c) => c.value === x), x))));

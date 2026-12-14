@@ -359,5 +359,8 @@
  "props.personal_delete_confirm": "Delete the status {name}? Its values on pages stay, as free properties with its name.",
  "limit.core.properties.personal_defs": "Personal properties of a person",
  "limit.core.properties.personal_defs.help": "How many personal status properties one person may define in the profile.",
- "limits.group.properties": "Properties"
+ "limits.group.properties": "Properties",
+ "props.color.custom": "Own colour",
+ "props.choice_own_color": "Own colour of the choice",
+ "props.color_contrast": "Contrast {ratio}:1"
 }

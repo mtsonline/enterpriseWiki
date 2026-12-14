@@ -7365,4 +7365,11 @@ var traps = []trap{
 		New:  "",
 		Pkg:  "./internal/server/", Tests: "^TestPropertiesPersonal$",
 	},
+	{
+		ID: "properties.free-color-unchecked", About: "any text is accepted as the colour of a status",
+		File: "plugins/core_properties/types.go",
+		Old:  "\t\t} else if c.Color != \"\" && !slices.Contains(Palette, c.Color) {",
+		New:  "\t\t} else if false {",
+		Pkg:  "./plugins/core_properties/", Tests: "^TestStatusColors$",
+	},
 }

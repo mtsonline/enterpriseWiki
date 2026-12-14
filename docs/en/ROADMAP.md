@@ -140,7 +140,7 @@ Business Source License 1.1 with free private use by natural persons, license ke
 - **Readable addresses** `/<categories>/<page>` **per language** with history: renamed and moved pages and changed short URLs redirect permanently (301); the address bar shows the address in the language of the user. Can be switched off (`ui.readable_urls`), per page "Only this short URL".
 - **"Page not found"** shows deleted pages (with trash link) and "Did you mean?" suggestions.
 - **Favourites** (`core.favorites`): star, list at a position of the template and in the profile.
-- **Page properties** (`core.properties`) with macro "Page properties report". **Personal statuses (14.12.2026):** statuses of one person, defined in the profile, placed on pages by their owner only, seen by every reader; first part of the toggleable status (next: free colours, values per block, the toggleable block `status`).
+- **Page properties** (`core.properties`) with macro "Page properties report". **Personal statuses (14.12.2026):** statuses of one person, defined in the profile, placed on pages by their owner only, seen by every reader; first part of the toggleable status. **Free colours (14.12.2026):** own colours for the choices of a status, with black or white text of at least 4.5:1. Next: values per block, the toggleable block `status`.
 - **Carousel** (`core.carousel`): news through "As news" when publishing, own slides, external RSS/Atom feeds; accessible (pause, keyboard, reduced motion); own slides in every language of the wiki.
 - **Mega menu** (`core.megamenu`, optional) as a display for menus; menu entries have descriptions.
 - SDK: category and profile extensions, areas above the page content, reaction bars, menu displays; notification kinds with e-mail off by default.

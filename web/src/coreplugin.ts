@@ -72,6 +72,7 @@ export type { WidgetFactory } from './core/widgets';
 export type { MarkdownEditor, MarkdownEditorOptions, EditorMode } from './editor/editor';
 export type { Peer } from './editor/collab';
 export { formatAttrs, parseAttrs } from './editor/attrs';
+export { textOn } from './editor/schema';
 export { macroDialog, loadMacros, registerMacroParamControl, getMacroParamControl } from './editor/macros';
 // where the drawing code (Excalidraw) finds its style sheet and fonts (plugin content.drawing)
 export { EXCALIDRAW_BASE } from './generated/excalidraw';

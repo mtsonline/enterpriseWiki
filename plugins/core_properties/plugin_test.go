@@ -86,3 +86,21 @@ func TestParseFilters(t *testing.T) {
 		t.Fatalf("%+v %v", src, err)
 	}
 }
+
+// TestStatusColors: a status takes a colour of the palette or a free one
+// (#rrggbb, stored in lower case); nothing else gets into the page.
+func TestStatusColors(t *testing.T) {
+	st, _ := TypeByID("status")
+	for color, want := range map[string]string{"green": "green", "#3366CC": "#3366cc", "#000000": "#000000", "": ""} {
+		o := Options{Choices: []Choice{{Value: "a", Color: color}}}
+		if err := CheckOptions(st, &o); err != nil || o.Choices[0].Color != want {
+			t.Errorf("%q: %q %v", color, o.Choices[0].Color, err)
+		}
+	}
+	for _, bad := range []string{"#12345", "#1234567", "magenta", "red; background:url(x)", "javascript:alert(1)", "#gggggg", "rgb(1,2,3)"} {
+		o := Options{Choices: []Choice{{Value: "a", Color: bad}}}
+		if err := CheckOptions(st, &o); err == nil {
+			t.Errorf("%q is refused", bad)
+		}
+	}
+}
