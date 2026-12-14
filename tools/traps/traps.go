@@ -7354,7 +7354,7 @@ var traps = []trap{
 	{
 		ID: "languages.pack", About: "a plugin may bring a language pack that changes the texts of the core and of other plugins",
 		File: "internal/sdkplugins/languages.go",
-		Old:  "\t\tcase d.GetPack():\n\t\t\treturn fmt.Errorf(\"languages: %s is a language pack; packs (texts of the core and of other plugins) are not supported for SDK plugins yet\", lang)\n",
+		Old:  "\t\tcase d.GetPack():\n\t\t\treturn fmt.Errorf(\"languages: %s is a language pack; plugins bring only their own texts, language packs go into the folder locales of the wiki's data folder\", lang)\n",
 		New:  "",
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestLanguages$",
 	},
