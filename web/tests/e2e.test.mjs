@@ -4562,12 +4562,29 @@ async function openPosition(pos, view) {
 }
 
 /** Calls the API with the browser session (the page must be on the wiki). */
-const call = (method, path, body) => page.evaluate(async ([method, path, body]) => {
+const callOnce = (method, path, body) => page.evaluate(async ([method, path, body]) => {
   const res = await __e2eFetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'ewiki' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
   if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${text}`);
   return text ? JSON.parse(text) : null;
 }, [method, path, body]);
+
+/**
+ * call is callOnce; a reading call (GET) that a reload of the page cut off
+ * (some views reload themselves shortly after saving, such as the settings)
+ * is asked again once the page has loaded. A changing call is never
+ * repeated: it may have reached the server already.
+ */
+const call = async (method, path, body) => {
+  try {
+    return await callOnce(method, path, body);
+  } catch (e) {
+    if (method !== 'GET' || !/Execution context was destroyed/.test(String(e))) throw e;
+    await page.waitForLoadState('load');
+    await idle();
+    return callOnce(method, path, body);
+  }
+};
 
 let m6Cat = 0;
 async function m6Category() {
@@ -8936,6 +8953,10 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await idle();
     await page.getByText(/^(there are no statistics yet|es gibt noch keine statistik)/i).waitFor();
     await a11y('statistics without instances');
+    // the databases of IP ranges: none in the test build, said so; the monthly update is off by default
+    await page.getByRole('heading', { name: /^(databases of ip ranges in use|genutzte datenbanken der ip-bereiche)$/i }).waitFor();
+    await page.getByText(/^(country|land): (none|keine)$/i).waitFor();
+    assert.equal(await page.getByLabel(/^(update the shipped databases every month|mitgelieferte datenbanken monatlich aktualisieren)/i).isChecked(), false);
     await page.getByRole('button', { name: /^(create statistics for the whole site|statistik für die ganze website anlegen)$/i }).click();
     await page.waitForURL((u) => /^\/e\/\d+/.test(u.pathname));
     statsID = Number(new URL(page.url()).pathname.split('/')[2]);

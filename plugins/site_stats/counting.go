@@ -15,6 +15,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/consent"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
+	"github.com/mtsonline/enterprisewiki/internal/geodb"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/useragent"
@@ -33,24 +34,46 @@ const (
 )
 
 // settings is what applies to one report: the settings of the instance
-// that counts it, and the uploaded databases of countries, networks and
-// cities (the only settings of the plugin itself).
+// that counts it, and the databases of countries, networks and cities in
+// use (their sources are the only settings of the plugin itself).
 type settings struct {
 	instSettings
 	instance                    int64  // the id of the statistics
-	GeoCountry, GeoASN, GeoCity string // file hashes
+	GeoCountry, GeoASN, GeoCity string // sources: file hashes or shippedKey
 }
 
-// geoFiles are the hashes of the uploaded databases.
-type geoFiles struct{ country, asn, city string }
+// geoFiles are the sources of the databases in use and where they come
+// from (geoUploaded, geoUpdated, geoShipped or geoNone), by dimension.
+type geoFiles struct {
+	country, asn, city string
+	source             map[string]string
+}
 
-// globalGeo returns the hashes of the uploaded databases.
+// globalGeo picks the source of each database: uploaded, else fetched by
+// the update, else shipped (geoship.go).
 func (s *site) globalGeo() geoFiles {
 	m := s.host.Settings()
-	var g geoFiles
-	g.country, _ = m["geo_country"].(string)
-	g.asn, _ = m["geo_asn"].(string)
-	g.city, _ = m["geo_city"].(string)
+	updated := s.updatedGeo()
+	g := geoFiles{source: map[string]string{}}
+	pick := func(dim string, k geodb.Kind, setting string) string {
+		if h, _ := m[setting].(string); h != "" {
+			g.source[dim] = geoUploaded
+			return h
+		}
+		if u := updated[k]; u.hash != "" {
+			g.source[dim] = geoUpdated
+			return u.hash
+		}
+		if s.shipped(k) {
+			g.source[dim] = geoShipped
+			return shippedKey(k)
+		}
+		g.source[dim] = geoNone
+		return ""
+	}
+	g.country = pick(dimCountry, geodb.Country, "geo_country")
+	g.asn = pick(dimASN, geodb.ASN, "geo_asn")
+	g.city = pick(dimCity, geodb.City, "geo_city")
 	return g
 }
 
@@ -109,10 +132,12 @@ type site struct {
 	flushing sync.Mutex // one write at a time
 
 	geoCountry, geoASN, geoCity geoDB
+	geo                         geoSources
 }
 
 func newSite(host *coreplugin.Host) *site {
-	return &site{host: host, scope: &scope{db: host.DB}, counts: map[key]int64{}, reads: map[read]bool{}, dims: map[dimKey]int64{}, pageDims: map[pageDimKey]int64{}}
+	return &site{host: host, scope: &scope{db: host.DB}, counts: map[key]int64{}, reads: map[read]bool{}, dims: map[dimKey]int64{}, pageDims: map[pageDimKey]int64{},
+		geoCountry: geoDB{kind: geodb.Country}, geoASN: geoDB{kind: geodb.ASN}, geoCity: geoDB{kind: geodb.City}}
 }
 
 // hit is what the application reports when it shows a page.
