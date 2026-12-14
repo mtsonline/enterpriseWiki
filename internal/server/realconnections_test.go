@@ -140,6 +140,9 @@ func TestRealPluginConnection(t *testing.T) {
 		if replay.Request.URL.Query().Get("connected") != "" {
 			t.Fatal("a sign-in was used twice")
 		}
+		if st, _ := pia.send("GET", "/api/v1/plugins/connections/consent/"+state, nil); st != 404 {
+			t.Fatalf("a used sign-in is still there: %d", st)
+		}
 	}
 	connect()
 	if st, out := account(pia); st != 200 || out["account"] != "pia" {
