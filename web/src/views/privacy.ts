@@ -235,7 +235,7 @@ export async function privacySection(): Promise<HTMLElement> {
   // id "privacy": the notification that a copy is ready links here
   const sec = h('section', { class: 'ew-section', id: 'privacy', 'aria-labelledby': 'pv-h' }, h('h2', { id: 'pv-h' }, t('privacy.mine_title')));
   try {
-    const r = await api.get<{ kinds: PrivacyKind[] }>('me/privacy');
+    const r = await api.get<{ kinds: PrivacyKind[]; disabled_sites?: string[] }>('me/privacy');
     // kinds with entries first; the others folded, they say what would be kept
     // kinds of extensions (SDK plugins) keep their data themselves: no number, listed with the others that have entries
     const withEntries = r.kinds.filter((k) => k.sdk || (k.entries ?? 0) > 0);
@@ -246,7 +246,10 @@ export async function privacySection(): Promise<HTMLElement> {
       k.by_site && Object.keys(k.by_site).length > 1 ? h('p', { class: 'ew-help' }, t('privacy.by_site', {
         list: Object.entries(k.by_site).sort(([a], [b]) => a.localeCompare(b)).map(([s, n]) => `${s}: ${n}`).join(', ') })) : null,
       kindDetails(k));
-    sec.append(h('p', { class: 'ew-help' }, t('privacy.mine_help')), ...withEntries.map(item));
+    sec.append(h('p', { class: 'ew-help' }, t('privacy.mine_help')),
+      // sites switched off still hold the person's data: counted, and named
+      ...(r.disabled_sites?.length ? [h('p', { class: 'ew-help' }, t('privacy.disabled_sites', { list: r.disabled_sites.join(', ') }))] : []),
+      ...withEntries.map(item));
     if (without.length) sec.append(h('h3', null, t('privacy.without_entries')), ...without.map(item));
   } catch (e) {
     sec.append(h('p', { role: 'alert' }, errorText(e)));

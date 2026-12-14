@@ -83,20 +83,21 @@ func (a *App) sdkPrivacyKinds(lang string) []PrivacyKind {
 
 // PrivacyOverview lists the kinds of personal data in lang with how many
 // entries of the person uid each holds, on every site the person acts on
-// (privacySites: with accounts of the instance, all sites sharing them;
-// the shared tables counted once), with the count per site.
-func (a *App) PrivacyOverview(ctx context.Context, uid int64, lang string) ([]PrivacyKind, error) {
-	kinds, err := a.privacyCounts(ctx, uid, lang, nil)
+// (privacySiteList: with accounts of the instance, all sites sharing them,
+// disabled ones too; the shared tables counted once), with the count per
+// site; disabled names the disabled sites among them.
+func (a *App) PrivacyOverview(ctx context.Context, uid int64, lang string) (kinds []PrivacyKind, disabled []string, err error) {
+	sites, closeSites, err := a.privacySiteList(ctx)
+	defer closeSites()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	sites := a.privacySites()
+	kinds, err = a.privacyCounts(ctx, uid, lang, nil)
+	if err != nil {
+		return nil, nil, err
+	}
 	if len(sites) == 1 {
-		return kinds, nil
-	}
-	shared, err := a.sharedTables(ctx)
-	if err != nil {
-		return nil, err
+		return kinds, nil, nil
 	}
 	at := map[string]int{}
 	for i, k := range kinds {
@@ -105,13 +106,17 @@ func (a *App) PrivacyOverview(ctx context.Context, uid int64, lang string) ([]Pr
 			kinds[i].BySite = map[string]int64{a.Site: *k.Entries}
 		}
 	}
-	for _, s := range sites[1:] {
-		more, err := s.privacyCounts(ctx, uid, lang, shared)
+	for _, ps := range sites[1:] {
+		s := ps.app
+		more, err := s.privacyCounts(ctx, uid, lang, ps.skip)
 		if err != nil && a.siteGone(ctx, s) {
 			continue // deleted meanwhile: its data went with it
 		}
 		if err != nil {
-			return nil, fmt.Errorf("site %s: %w", s.Site, err)
+			return nil, nil, fmt.Errorf("site %s: %w", s.Site, err)
+		}
+		if ps.disabled {
+			disabled = append(disabled, s.Site)
 		}
 		for _, k := range more {
 			if k.Entries == nil || *k.Entries == 0 {
@@ -130,7 +135,7 @@ func (a *App) PrivacyOverview(ctx context.Context, uid int64, lang string) ([]Pr
 			kinds[i].BySite[s.Site] = *k.Entries
 		}
 	}
-	return kinds, nil
+	return kinds, disabled, nil
 }
 
 // privacyCounts counts the entries of the person uid in each kind of this
