@@ -248,7 +248,7 @@ export async function privacySection(): Promise<HTMLElement> {
       kindDetails(k));
     sec.append(h('p', { class: 'ew-help' }, t('privacy.mine_help')),
       // sites switched off still hold the person's data: counted, and named
-      r.disabled_sites?.length ? h('p', { class: 'ew-help' }, t('privacy.disabled_sites', { list: r.disabled_sites.join(', ') })) : null,
+      ...(r.disabled_sites?.length ? [h('p', { class: 'ew-help' }, t('privacy.disabled_sites', { list: r.disabled_sites.join(', ') }))] : []),
       ...withEntries.map(item));
     if (without.length) sec.append(h('h3', null, t('privacy.without_entries')), ...without.map(item));
   } catch (e) {
