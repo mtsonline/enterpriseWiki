@@ -138,6 +138,7 @@ var adminPerms = []struct{ prefix, perm string }{
 	{"/api/v1/admin/consent", "core.settings.manage"},
 	{"/api/v1/admin/privacy", "core.settings.manage"},
 	{"/api/v1/admin/privacy/erase-requests", "core.users.manage"},
+	{"/api/v1/admin/privacy/erase", "core.users.manage"},
 	{"/api/v1/admin/consents", "core.audit.view"},
 	{"/api/v1/admin/languages", "core.i18n.manage"},
 	{"/api/v1/admin/retention", "core.settings.manage"},

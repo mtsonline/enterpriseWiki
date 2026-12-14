@@ -131,6 +131,26 @@ CREATE TABLE sdk_job_runs (
 );
 CREATE UNIQUE INDEX sdk_job_runs_running ON sdk_job_runs(plugin_id, job, site) WHERE finished_at IS NULL;
 CREATE INDEX sdk_job_runs_latest ON sdk_job_runs(plugin_id, job, site, started_at DESC);
+-- What SDK plugins still have to erase after a person was erased (the
+-- guided erasure, privacy step 3 B): written in the transaction of the
+-- erasure, asked again until each plugin confirms; then handle and e-mail
+-- are emptied, the row stays as the record. No reference to users: the
+-- account is gone.
+CREATE TABLE privacy_erase_plugins (
+    plugin_id   text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 200),
+    user_id     bigint NOT NULL,
+    handle      text NOT NULL DEFAULT '',          -- for the plugin; emptied once it confirmed
+    email       text NOT NULL DEFAULT '',          -- likewise
+    state       text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'done')),
+    attempts    int NOT NULL DEFAULT 0,
+    next_at     timestamptz NOT NULL DEFAULT now(),
+    last_error  text NOT NULL DEFAULT '' CHECK (length(last_error) <= 2000),
+    erased      bigint,                             -- what the plugin reported
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    done_at     timestamptz,
+    PRIMARY KEY (plugin_id, user_id)
+);
+CREATE INDEX privacy_erase_plugins_due ON privacy_erase_plugins(next_at) WHERE state = 'open';
 -- Event types of a plugin whose events were removed unread after the
 -- retention period (core.plugins.event_retention_days): the plugin is told
 -- to sync them again fully, on every new stream until it says it did.

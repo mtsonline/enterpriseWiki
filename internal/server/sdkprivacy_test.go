@@ -128,4 +128,54 @@ func TestSDKPrivacy(t *testing.T) {
 	if len(plugins) != 1 || plugins[0]["error"] != nil {
 		t.Fatalf("an empty part is no error: %v", plugins)
 	}
+
+	// the guided erasure: a second administrator writes the note and is
+	// erased; the plugin forgets the note in the job after the erasure
+	var roles []struct {
+		ID      int64 `json:"id"`
+		IsAdmin bool  `json:"is_admin"`
+	}
+	admin.must("GET", "/api/v1/roles", nil, &roles, 200)
+	var adminRole int64
+	for _, r := range roles {
+		if r.IsAdmin {
+			adminRole = r.ID
+		}
+	}
+	var ada struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ada", "password": "Pw-ada-Passw0rd!xy", "roles": []int64{adminRole}}, &ada, 201)
+	adaC := e.client()
+	adaC.login("ada", "Pw-ada-Passw0rd!xy")
+	adaC.must("PUT", "/api/v1/x/example.hello/note", map[string]any{"text": "Note of ada."}, nil, 200)
+	var preview struct {
+		Plugins []string `json:"plugins"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/admin/privacy/erase/%d/preview", ada.ID), nil, &preview, 200)
+	if len(preview.Plugins) != 1 || preview.Plugins[0] != "example.hello" {
+		t.Fatalf("the plugin in the preview: %v", preview.Plugins)
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/admin/privacy/erase/%d", ada.ID), map[string]any{"reason": "Left the company."}, nil, 200)
+	type state struct {
+		Plugin string `json:"plugin"`
+		User   int64  `json:"user"`
+		State  string `json:"state"`
+		Erased *int64 `json:"erased"`
+	}
+	var list struct {
+		Plugins []state `json:"plugins"`
+	}
+	if err := e.app.RunPrivacyErasePlugins(ctx); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("GET", "/api/v1/admin/privacy/erase-plugins", nil, &list, 200)
+	if len(list.Plugins) != 1 || list.Plugins[0].Plugin != "example.hello" || list.Plugins[0].User != ada.ID || list.Plugins[0].State != "done" ||
+		list.Plugins[0].Erased == nil || *list.Plugins[0].Erased != 1 {
+		t.Fatalf("the plugin erased its part: %+v", list.Plugins)
+	}
+	var kept int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM privacy_erase_plugins WHERE user_id = $1 AND (handle <> '' OR email <> '')`, ada.ID).Scan(&kept); err != nil || kept != 0 {
+		t.Fatalf("handle and e-mail emptied after the plugin confirmed: %d %v", kept, err)
+	}
 }

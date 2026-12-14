@@ -20,6 +20,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/notify"
@@ -162,110 +163,46 @@ func (a *App) buildPrivacyExport(ctx context.Context, id, uid int64) error {
 	maxRows := int(limits.Value(a.Config.Get(), limits.PrivacyExportRows))
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	type entry struct {
-		Key  string `json:"key"`
-		Name string `json:"name"`
-		File string `json:"file"`
-		Rows int    `json:"entries"`
-	}
-	var index []entry
-	// the file of each kind, written once the titles are in
-	type file struct {
-		key  string
-		data map[string]any
-		all  map[string][]map[string]any
-	}
-	var files []file
-	register := a.PrivacyRegister(ctx, lang)
-	// the columns of each table that hold a person: in a row found for
-	// this person, those holding someone else are emptied (Art. 15 (4)
-	// GDPR: a copy must not reveal others)
-	people := map[string][]string{}
-	for _, k := range register {
-		for _, c := range k.Columns {
-			column, _ := privacy.SplitColumn(c)
-			table, _, _ := strings.Cut(column, ".")
-			people[table] = append(people[table], c)
-		}
-	}
 	var emails []string
 	if err := a.DB.QueryRow(ctx, `SELECT array_agg(DISTINCT lower(e)) FROM (SELECT email AS e FROM users WHERE id = $1 UNION SELECT email FROM user_emails WHERE user_id = $1) x`, uid).Scan(&emails); err != nil {
 		return err
 	}
-	for _, k := range register {
-		if k.SDK {
-			continue // the plugin keeps it: fetched below (exportPluginData)
-		}
-		data := map[string]any{"kind": k.Key, "texts": k.Texts}
-		tables := map[string][]map[string]any{}
-		var cut []string
-		withheld := map[string][]string{}
-		n := 0
-		for _, c := range k.Columns {
-			column, by := privacy.SplitColumn(c)
-			if by == privacy.ByName {
-				continue // found through the account column of the same rows
-			}
-			table, col, _ := strings.Cut(column, ".")
-			rows, left, more, err := a.personRows(ctx, table, col, by, uid, handle, maxRows)
-			if err != nil {
-				return fmt.Errorf("%s: %w", column, err)
-			}
-			for _, r := range rows {
-				if !privacy.OwnRows(c) {
-					// shared with others (a page they edited, a request
-					// they decided): a reference, not the content, which
-					// the person may no longer be allowed to read
-					referenceOnly(r, col)
-				}
-				hideOthers(r, people[table], uid, handle, emails)
-			}
-			if more {
-				cut = append(cut, column)
-			}
-			if len(left) > 0 {
-				withheld[column] = left
-			}
-			if len(rows) > 0 {
-				tables[column] = rows
-				n += len(rows)
-			}
-		}
-		data["rows"] = tables
-		if len(withheld) > 0 {
-			// the copy names what it left out and why (privacy.Withheld)
-			data["withheld"] = withheld
-		}
-		if len(cut) > 0 {
-			// honest about the limit: these tables held more entries
-			data["incomplete"] = map[string]any{"columns": cut, "limit": maxRows, "limit_key": limits.PrivacyExportRows}
-		}
-		files = append(files, file{key: k.Key, data: data, all: tables})
-		index = append(index, entry{Key: k.Key, Name: k.Texts.Name, File: k.Key + ".json", Rows: n})
-	}
-	// the titles of the pages and categories the rows name, only where
-	// the person may still see them (one lookup for all rows)
-	all := map[string][]map[string]any{} // by table
-	for _, f := range files {
-		for column, rows := range f.all {
-			table, _, _ := strings.Cut(column, ".")
-			all[table] = append(all[table], rows...)
-		}
-	}
-	if err := a.addTitles(ctx, uid, lang, all); err != nil {
+	// every site the person acts on: this one (its files at the top, the
+	// account's data with them), then the others with the same accounts,
+	// each in a folder of its own and without the shared tables
+	shared, err := a.sharedTables(ctx)
+	if err != nil {
 		return err
 	}
-	for _, f := range files {
-		b, err := json.MarshalIndent(f.data, "", "  ")
-		if err != nil {
-			return err
+	var index []privacyIndexEntry
+	for _, s := range a.privacySites() {
+		dir, skip := "", map[string]bool(nil)
+		if s != a {
+			dir, skip = "sites/"+s.Site+"/", shared
 		}
-		w, err := zw.Create(f.key + ".json")
-		if err != nil {
-			return err
+		files, entries, err := s.privacyFiles(ctx, uid, handle, emails, lang, maxRows, skip)
+		if err != nil && a.siteGone(ctx, s) {
+			continue // deleted meanwhile: its data went with it
 		}
-		if _, err := w.Write(b); err != nil {
-			return err
+		if err != nil {
+			return fmt.Errorf("site %s: %w", s.Site, err)
+		}
+		for _, f := range files {
+			b, err := json.MarshalIndent(f.data, "", "  ")
+			if err != nil {
+				return err
+			}
+			w, err := zw.Create(dir + f.key + ".json")
+			if err != nil {
+				return err
+			}
+			if _, err := w.Write(b); err != nil {
+				return err
+			}
+		}
+		for _, e := range entries {
+			e.Site, e.File = s.Site, dir+e.File
+			index = append(index, e)
 		}
 	}
 	// the parts SDK plugins keep in their own databases
@@ -286,7 +223,11 @@ func (a *App) buildPrivacyExport(ctx context.Context, id, uid int64) error {
 	page.WriteString(`<!DOCTYPE html><html lang="` + esc(lang) + `"><meta charset="utf-8"><title>` + tr("privacy.export_title") + `</title>` +
 		`<h1>` + tr("privacy.export_title") + `</h1><p>` + tr("privacy.export_readme") + `</p><ul>`)
 	for _, e := range index {
-		page.WriteString(fmt.Sprintf(`<li><a href="%s">%s</a> (%s)</li>`, esc(e.File), esc(e.Name),
+		site := "" // another site with the same accounts: named
+		if e.Site != a.Site {
+			site = " – " + esc(a.I18n.T(ctx, lang, "sites.site", nil)) + " " + esc(e.Site)
+		}
+		page.WriteString(fmt.Sprintf(`<li><a href="%s">%s</a>%s (%s)</li>`, esc(e.File), esc(e.Name), site,
 			esc(a.I18n.T(ctx, lang, "privacy.entries_n", map[string]string{"n": fmt.Sprint(e.Rows)}))))
 	}
 	page.WriteString(`</ul>`)
@@ -380,6 +321,160 @@ func (a *App) personRows(ctx context.Context, table, col, by string, uid int64, 
 		}
 	}
 	return list, slices.Sorted(maps.Keys(left)), more, nil
+}
+
+// privacyIndexEntry is one kind of data of one site in index.json.
+type privacyIndexEntry struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+	Site string `json:"site"`
+	File string `json:"file"`
+	Rows int    `json:"entries"`
+}
+
+// privacyFile is the file of one kind, written once the titles are in.
+type privacyFile struct {
+	key  string
+	data map[string]any
+	all  map[string][]map[string]any
+}
+
+// privacySites are the sites whose data belong to a person of this site:
+// with accounts of the instance, every site that shares them (this one
+// first); with accounts of its own, this site only (a person of another
+// site is another person).
+func (a *App) privacySites() []*App {
+	out := []*App{a}
+	if a.SeparateAccounts || a.Instance == nil {
+		return out
+	}
+	for _, s := range a.Instance.Sites() {
+		if s != a && !s.SeparateAccounts {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// siteGone reports whether the site s was disabled or deleted after the
+// list of sites was read (here, or on another node that drops its schema):
+// its tables may be gone, and its data no longer count. Any error means
+// not gone, so a real failure is not hidden.
+func (a *App) siteGone(ctx context.Context, s *App) bool {
+	if s == a || a.Instance == nil {
+		return false
+	}
+	var open bool
+	err := a.Instance.Shared.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sites WHERE name = $1 AND NOT disabled)`, s.Site).Scan(&open)
+	return err == nil && !open
+}
+
+// sharedTables are the tables of the schema shared by the sites (the
+// accounts and what belongs to them): read once, from the site asked.
+func (a *App) sharedTables(ctx context.Context) (map[string]bool, error) {
+	rows, err := a.DB.Query(ctx, `SELECT relname FROM pg_class WHERE relnamespace = $1::regnamespace AND relkind IN ('r', 'p')`, db.SharedSchema)
+	if err != nil {
+		return nil, err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, n := range names {
+		out[n] = true
+	}
+	return out, nil
+}
+
+// privacyFiles gathers the person's data of this site, kind by kind of its
+// register, without the tables in skip, with the titles of what the rows
+// name checked against the person's rights here.
+func (a *App) privacyFiles(ctx context.Context, uid int64, handle string, emails []string, lang string, maxRows int, skip map[string]bool) ([]privacyFile, []privacyIndexEntry, error) {
+	var files []privacyFile
+	var index []privacyIndexEntry
+	register := a.PrivacyRegister(ctx, lang)
+	// the columns of each table that hold a person: in a row found for
+	// this person, those holding someone else are emptied (Art. 15 (4)
+	// GDPR: a copy must not reveal others)
+	people := map[string][]string{}
+	for _, k := range register {
+		for _, c := range k.Columns {
+			column, _ := privacy.SplitColumn(c)
+			table, _, _ := strings.Cut(column, ".")
+			people[table] = append(people[table], c)
+		}
+	}
+	for _, k := range register {
+		if k.SDK {
+			continue // the plugin keeps it: fetched once for all sites (exportPluginData)
+		}
+		data := map[string]any{"kind": k.Key, "site": a.Site, "texts": k.Texts}
+		tables := map[string][]map[string]any{}
+		var cut []string
+		withheld := map[string][]string{}
+		n := 0
+		for _, c := range k.Columns {
+			column, by := privacy.SplitColumn(c)
+			if by == privacy.ByName || by == privacy.ByText {
+				continue // found through the account column of the same rows
+			}
+			table, col, _ := strings.Cut(column, ".")
+			if skip[table] {
+				continue // shared by the sites: in the copy once, with the site asked
+			}
+			rows, left, more, err := a.personRows(ctx, table, col, by, uid, handle, maxRows)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", column, err)
+			}
+			for _, r := range rows {
+				if !privacy.OwnRows(c) {
+					// shared with others (a page they edited, a request
+					// they decided): a reference, not the content, which
+					// the person may no longer be allowed to read
+					referenceOnly(r, col)
+				}
+				hideOthers(r, people[table], uid, handle, emails)
+			}
+			if more {
+				cut = append(cut, column)
+			}
+			if len(left) > 0 {
+				withheld[column] = left
+			}
+			if len(rows) > 0 {
+				tables[column] = rows
+				n += len(rows)
+			}
+		}
+		if n == 0 && skip != nil {
+			continue // another site: only the kinds it holds something of
+		}
+		data["rows"] = tables
+		if len(withheld) > 0 {
+			// the copy names what it left out and why (privacy.Withheld)
+			data["withheld"] = withheld
+		}
+		if len(cut) > 0 {
+			// honest about the limit: these tables held more entries
+			data["incomplete"] = map[string]any{"columns": cut, "limit": maxRows, "limit_key": limits.PrivacyExportRows}
+		}
+		files = append(files, privacyFile{key: k.Key, data: data, all: tables})
+		index = append(index, privacyIndexEntry{Key: k.Key, Name: k.Texts.Name, File: k.Key + ".json", Rows: n})
+	}
+	// the titles of the pages and categories the rows name, only where
+	// the person may still see them here (one lookup for all rows)
+	all := map[string][]map[string]any{} // by table
+	for _, f := range files {
+		for column, rows := range f.all {
+			table, _, _ := strings.Cut(column, ".")
+			all[table] = append(all[table], rows...)
+		}
+	}
+	if err := a.addTitles(ctx, uid, lang, all); err != nil {
+		return nil, nil, err
+	}
+	return files, index, nil
 }
 
 // addTitles names the pages and categories of the rows of a copy (by
@@ -520,7 +615,7 @@ func hideOthers(row map[string]any, columns []string, uid int64, handle string, 
 			if s, _ := v.(string); !slices.Contains(emails, strings.ToLower(s)) {
 				row[col] = nil
 			}
-		case privacy.ByName:
+		case privacy.ByName, privacy.ByText:
 			if !own {
 				row[col] = nil
 			}

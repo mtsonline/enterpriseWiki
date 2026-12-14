@@ -1009,6 +1009,61 @@ actions:
         as: member
         path_params_json: '{"id": "${given.core.me.privacy.erase.request#other.id}"}'
         body_json: '{"note": "The data are needed for an open contract."}'
+  - id: core.privacy.erase.preview
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/privacy/erase/{user}/preview
+    success_status: 200
+    summary:
+      text:
+        en: Show what the erasure of a person would do, on every site with the same accounts
+        de: Zeigen, was das Löschen einer Person bewirken würde, auf jeder Site mit denselben Konten
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "properties": {"delete": {"type": "string", "maxLength": 2000}}}'
+    cli: {command: [privacy, erase-preview], args: [user]}
+    ui: {entry: /app/admin/erasure}
+    examples:
+      - name: default
+        given: ['core.users.create#default']
+        as: member
+        path_params_json: '{"user": "${given.core.users.create#default.id}"}'
+  - id: core.privacy.erase.run
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/privacy/erase/{user}
+    body:
+      json: '{"type": "object", "properties": {"request": {"type": "integer", "minimum": 1}, "reason": {"type": "string", "maxLength": 2000}, "delete": {"type": "string", "maxLength": 2000}}}'
+    success_status: 200
+    summary:
+      text:
+        en: Erase a person (their data on every site with the same accounts, and the account), with a confirmed request or a reason
+        de: Eine Person löschen (ihre Daten auf jeder Site mit denselben Konten und das Konto), mit bestätigtem Antrag oder einem Grund
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true, recent_sign_in: true, audit_event: privacy.erase}
+    cli: {command: [privacy, erase], args: [user]}
+    ui: {entry: /app/admin/erasure}
+    examples:
+      - name: default
+        given: ['core.users.create#default']
+        as: admin
+        path_params_json: '{"user": "${given.core.users.create#default.id}"}'
+        body_json: '{"reason": "Left the organisation."}'
+  - id: core.privacy.erase.plugins
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/privacy/erase-plugins
+    success_status: 200
+    summary:
+      text:
+        en: List what extensions still erase of erased persons, and what they erased
+        de: Auflisten, was Erweiterungen von gelöschten Personen noch löschen und was sie gelöscht haben
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [privacy, erase-plugins]}
+    ui: {entry: /app/admin/erasure}
+    examples:
+      - name: default
+        as: member
   - id: core.jobs.list
     category: CATEGORY_ACTION
     method: GET
