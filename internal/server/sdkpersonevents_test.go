@@ -22,10 +22,16 @@ func TestSDKPersonEvents(t *testing.T) {
 	}
 	dir := t.TempDir()
 	manifest := filepath.Join(dir, "plugin.yaml")
-	// the example's list of events gets the people's events, and a grant for them
-	extra := "grants:\n  - key: users.read\n    reason:\n      text: {en: Greets new people., de: Begrüßt neue Personen.}\n"
-	raw = bytes.Replace(raw, []byte("\nevents:\n"), []byte("\nevents:\n  - type: core.person.*\n"), 1)
-	if err := os.WriteFile(manifest, append(raw, []byte(extra)...), 0o600); err != nil {
+	// the example's lists of events and grants get the people's events and
+	// the grant for them
+	grant := "\ngrants:\n  - key: users.read\n    reason:\n      text: {en: Greets new people., de: Begrüßt neue Personen.}\n"
+	for _, r := range [][2]string{{"\nevents:\n", "\nevents:\n  - type: core.person.*\n"}, {"\ngrants:\n", grant}} {
+		if !bytes.Contains(raw, []byte(r[0])) {
+			t.Fatalf("the example manifest has no %q", r[0])
+		}
+		raw = bytes.Replace(raw, []byte(r[0]), []byte(r[1]), 1)
+	}
+	if err := os.WriteFile(manifest, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	copyHelloTexts(t, dir)
