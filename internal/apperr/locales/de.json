@@ -1734,6 +1734,7 @@
  "reason: at most 2000 characters": "Grund: höchstens 2000 Zeichen",
  "choice of %s: delete or anonymize": "Wahl für %s: löschen oder anonymisieren",
  "the request is %s; only a confirmed request is carried out": "Der Antrag ist %s; ausgeführt wird nur ein bestätigter Antrag",
+<<<<<<< HEAD
  "client_id: 1 to 512 characters": "client_id: 1 bis 512 Zeichen",
  "client_secret: at most %d characters, no line breaks": "client_secret: höchstens %d Zeichen, keine Zeilenumbrüche",
  "connection not found": "Verbindung nicht gefunden",
@@ -1748,4 +1749,12 @@
  "this connection signs in at the service; it takes no key": "Diese Verbindung meldet sich beim Dienst an; sie nimmt keinen Schlüssel",
  "this connection uses a key; it has no client": "Diese Verbindung nutzt einen Schlüssel; sie hat keinen Client",
  "this connection uses a key; it is entered, not signed in": "Diese Verbindung nutzt einen Schlüssel; er wird eingegeben, nicht angemeldet"
+=======
+ "%q is not a key of element_data of the plugin": "%q ist kein Schlüssel von element_data des Plugins",
+ "the value is a JSON object": "Der Wert ist ein JSON-Objekt",
+ "the value does not match the schema of the key": "Der Wert passt nicht zum Schema des Schlüssels",
+ "base_version is 0 or a version": "base_version ist 0 oder eine Version",
+ "the value changed meanwhile; read it again": "Der Wert wurde inzwischen geändert; bitte erneut lesen",
+ "value not found": "Wert nicht gefunden"
+>>>>>>> sdk-element-data
 }
