@@ -128,7 +128,9 @@ interface ErasePluginState { plugin: string; user: number; state: 'open' | 'done
  */
 export async function eraseDialog(user: { id: number; name: string }, request: number | null, done: () => void): Promise<void> {
   const chosen = new Set<string>();
-  const table = h('div');
+  // the plan can be long: a region of its own that scrolls and takes the
+  // keyboard focus (a scrolling area must be reachable without a mouse)
+  const table = h('div', { class: 'ew-erase-plan', role: 'region', tabindex: '0', 'aria-label': t('privacy.erase_preview', { name: user.name }) });
   const alert = h('p', { role: 'alert' });
   const rid = `er-why-${user.id}`;
   const reason = h('textarea', { id: rid, rows: '2', maxlength: '2000', required: request ? undefined : true }) as HTMLTextAreaElement;
