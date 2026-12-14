@@ -232,6 +232,13 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// macros of SDK plugins, as they come and go (sdkmacros.go)
 	a.Content.SetMacroSource(sdkMacroSource{a})
 	a.Content.SetTypeSource(sdkTypeSource{a})
+	// values of SDK plugins on elements (element_data), as they come and go
+	a.Content.SetPluginKinds(func(all bool) []content.DataKind {
+		if a.Instance == nil || a.Instance.SDK == nil {
+			return nil
+		}
+		return a.Instance.SDK.ElementDataKinds(all)
+	})
 	// new rules only for people, groups and roles the caller may list
 	a.Content.SetSubjectCheck(func(ctx context.Context, kind string, id int64) bool {
 		return a.Auth.SubjectInView(ctx, kind, id) == nil

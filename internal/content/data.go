@@ -83,6 +83,23 @@ type DataKind struct {
 	MaxPerElement int `json:"max_per_element"`
 	// Plugin owns the kind (set when registered)
 	Plugin string `json:"plugin"`
+	// Opaque: a kind of an SDK plugin (plugindata.go); reports show only
+	// its fields with a column, the others are the plugin's
+	Opaque bool `json:"opaque,omitempty"`
+	// Portable: values of an SDK plugin that go with a copy or an export
+	Portable bool `json:"portable,omitempty"`
+	// Validate checks a value against the plugin's schema (SDK plugins)
+	Validate func(raw []byte) error `json:"-"`
+}
+
+// reported is the kind as reports show it: of an opaque kind only the
+// fields with a column.
+func (k DataKind) reported() DataKind {
+	if !k.Opaque {
+		return k
+	}
+	k.Fields = slices.DeleteFunc(slices.Clone(k.Fields), func(f DataField) bool { return f.Column == "" })
+	return k
 }
 
 // DataUse is one use of a block in the text (for DataMacro.Data).
@@ -175,6 +192,8 @@ type dataRegistry struct {
 	mu         sync.RWMutex
 	kinds      map[string]DataKind
 	extractors map[string]extractorReg
+	// plugin gives the kinds of SDK plugins (plugindata.go)
+	plugin func(all bool) []DataKind
 }
 
 type extractorReg struct {
@@ -274,6 +293,9 @@ func (s *Service) DataKinds() []DataKind {
 			out = append(out, k)
 		}
 	}
+	for _, k := range s.pluginKinds() {
+		out = append(out, k.reported())
+	}
 	sort.Slice(out, func(a, b int) bool { return out[a].Kind < out[b].Kind })
 	return out
 }
@@ -285,7 +307,14 @@ func (s *Service) DataKinds() []DataKind {
 func (s *Service) PersonFields() (kinds, keys []string) {
 	s.data.mu.RLock()
 	defer s.data.mu.RUnlock()
+	all := make([]DataKind, 0, len(s.data.kinds))
 	for _, k := range s.data.kinds {
+		all = append(all, k)
+	}
+	for _, k := range s.pluginKindsOf(true) {
+		all = append(all, k)
+	}
+	for _, k := range all {
 		for _, f := range k.Fields {
 			if f.Type == DataPerson {
 				kinds = append(kinds, k.Kind)
@@ -301,7 +330,11 @@ func (s *Service) DataKindOf(kind string) (DataKind, bool) {
 	s.data.mu.RLock()
 	defer s.data.mu.RUnlock()
 	k, ok := s.data.kinds[kind]
-	if !ok || !s.pluginOn(k.Plugin) {
+	if !ok {
+		k, ok = s.pluginKinds()[kind]
+		return k, ok
+	}
+	if !s.pluginOn(k.Plugin) {
 		return DataKind{}, false
 	}
 	return k, true
@@ -989,14 +1022,14 @@ func (s *Service) QueryData(ctx context.Context, q DataQuery) (*DataResult, erro
 	if len(q.Prefer) > 35 {
 		return nil, apperr.BadRequest("language: at most 35 characters")
 	}
-	args := []any{k.Kind, q.Category, q.Direct, q.Element, q.Lang, q.States, q.From, q.To, q.Person, q.Ref, q.Q, q.Hidden, q.NoDay, q.Elements, q.Prefer}
+	args := []any{k.Kind, q.Category, q.Direct, q.Element, q.Lang, q.States, q.From, q.To, q.Person, q.Ref, q.Q, q.Hidden, q.NoDay, q.Elements, q.Prefer, k.Opaque}
 	where := `d.kind = $1::text AND e.deleted_at IS NULL
 		AND ($2::bigint = 0 OR ($3::bool AND e.category_id = $2::bigint) OR (NOT $3::bool AND e.category_id IN (SELECT c.id FROM categories c WHERE c.path <@ (SELECT path FROM categories WHERE id = $2::bigint))))
-		AND ($4::bigint = 0 OR e.id = $4::bigint) AND ($5::text = '' OR d.lang = $5::text)
+		AND ($4::bigint = 0 OR e.id = $4::bigint) AND ($5::text = '' OR d.lang = $5::text OR d.lang = '')
 		AND (COALESCE(cardinality($6::text[]), 0) = 0 OR d.state = ANY($6::text[]))
 		AND ($7::text = '' OR d.day >= $7::text::date) AND ($8::text = '' OR d.day <= $8::text::date)
 		AND ($9::bigint = 0 OR d.person = $9::bigint) AND ($10::bigint = 0 OR d.ref = $10::bigint)
-		AND ($11::text = '' OR d.label ILIKE '%' || $11::text || '%' OR d.data::text ILIKE '%' || $11::text || '%')
+		AND ($11::text = '' OR d.label ILIKE '%' || $11::text || '%' OR (NOT $16::bool AND d.data::text ILIKE '%' || $11::text || '%'))
 		AND ($12::bool OR NOT e.hidden) AND (NOT $13::bool OR d.day IS NULL)
 		AND (COALESCE(cardinality($14::bigint[]), 0) = 0 OR e.id = ANY($14::bigint[]))
 		AND ($15::text = '' OR d.lang = COALESCE(
@@ -1025,7 +1058,18 @@ func (s *Service) QueryData(ctx context.Context, q DataQuery) (*DataResult, erro
 			return x, err
 		}
 		x.Path = fmt.Sprintf("/e/%d", x.ElementID)
-		return x, json.Unmarshal(raw, &x.Data)
+		if err := json.Unmarshal(raw, &x.Data); err != nil {
+			return x, err
+		}
+		if k.Opaque {
+			// a kind of an SDK plugin: only the fields it gives to reports
+			for key := range x.Data {
+				if !slices.ContainsFunc(k.Fields, func(f DataField) bool { return f.Key == key && f.Column != "" }) {
+					delete(x.Data, key)
+				}
+			}
+		}
+		return x, nil
 	})
 	if err != nil {
 		return nil, err
@@ -1051,7 +1095,7 @@ func (s *Service) QueryData(ctx context.Context, q DataQuery) (*DataResult, erro
 	if err != nil {
 		return nil, err
 	}
-	return &DataResult{Kind: k, Items: items, Total: total, Complete: ver == k.Version && done, People: people}, nil
+	return &DataResult{Kind: k.reported(), Items: items, Total: total, Complete: ver == k.Version && done, People: people}, nil
 }
 
 // RebuildData builds the entries of the blocks of kinds that are new or

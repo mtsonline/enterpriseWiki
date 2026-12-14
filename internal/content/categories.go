@@ -1346,6 +1346,9 @@ func (s *Service) copyElements(ctx context.Context, tx pgx.Tx, from, to int64, p
 		if err := s.writeMacroDataAll(ctx, tx, nid); err != nil {
 			return err
 		}
+		if err := s.copyPluginValues(ctx, tx, eid, nid); err != nil {
+			return err
+		}
 	}
 	return nil
 }

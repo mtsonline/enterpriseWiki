@@ -71,7 +71,7 @@ func main() {
 
 `plugin.yaml` beschreibt alles, was der Wirt prüft, bevor das Plugin eine Anfrage sieht. Der Wirt lehnt ein Manifest mit unbekannten Feldern, Namen außerhalb des Namensraums des Plugins oder Pfaden ab, die den API-Teil des Plugins verlassen. `manifest.Load` im SDK prüft genauso; ein Unit-Test Ihres Plugins kann also sein eigenes Manifest laden.
 
-**Felder, die dieses Wiki anbietet:** Der Vertrag beschreibt mehr, als der Wirt bisher anbietet. Dieses Wiki setzt `manifest_version`, `id`, `version`, `name`, `description`, `author`, `homepage`, `license`, `sdk`, `requires`, `optional`, `serves`, `grants`, `permissions`, `limits`, `settings`, `actions`, `notification_kinds`, `database`, `events`, `element_types`, `macros`, `jobs`, `kinds` (die Arten der Core-Plugins; die Administration ordnet nach der ersten), `keys`, `personal_data`, `person_data`, `emits`, `settings_per_site`, `resources`, `connections` und `languages` (ohne Sprachpakete) um. Ein Manifest mit einem anderen gesetzten Feld (zum Beispiel `languages`) wird mit dem Namen des Feldes abgelehnt, nie angenommen und ohne Wirkung gelassen. Die Liste wächst, wenn der Wirt mehr kann; sie steht in `checkManifestFields` in `internal/sdkplugins/manifestfields.go`, und ein Test macht jedes neue Feld des Vertrags zu einer Entscheidung.
+**Felder, die dieses Wiki anbietet:** Der Vertrag beschreibt mehr, als der Wirt bisher anbietet. Dieses Wiki setzt `manifest_version`, `id`, `version`, `name`, `description`, `author`, `homepage`, `license`, `sdk`, `requires`, `optional`, `serves`, `grants`, `permissions`, `limits`, `settings`, `actions`, `notification_kinds`, `database`, `events`, `element_types`, `macros`, `jobs`, `kinds` (die Arten der Core-Plugins; die Administration ordnet nach der ersten), `keys`, `personal_data`, `person_data`, `element_data`, `emits`, `settings_per_site`, `resources`, `connections` und `languages` (ohne Sprachpakete) um. Ein Manifest mit einem anderen gesetzten Feld (zum Beispiel `languages`) wird mit dem Namen des Feldes abgelehnt, nie angenommen und ohne Wirkung gelassen. Die Liste wächst, wenn der Wirt mehr kann; sie steht in `checkManifestFields` in `internal/sdkplugins/manifestfields.go`, und ein Test macht jedes neue Feld des Vertrags zu einer Entscheidung.
 
 - **`id`, `version`, `name`, `sdk`:** Die ID hat mindestens zwei Teile (zum Beispiel acme.board) und beginnt nie mit `core.`. Jedes Recht, jede Aktion und jede Einstellung trägt sie als Präfix.
 - **`permissions`:** die eigenen Rechte des Plugins. Rechte mit `SCOPE_GLOBAL` bekommen Rollen. Rechte mit `SCOPE_CATEGORY` vergeben die Regeln einer Kategorie; `presets` nimmt sie in Vorlagen wie `reader` auf. Rechte für Instanz-Administratoren gehören dem Kern.
@@ -213,7 +213,22 @@ e, err := b.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetEl
 - **`TrashElement`** (Recht `content.write`): in den Papierkorb wie `DELETE /api/v1/elements/{id}`; nichts wird endgültig gelöscht.
 - **Audit-Protokoll:** Änderungen behalten die Person als Handelnde und nennen das Plugin als Weg (`via` `plugin:<id>`).
 - **Nicht gefunden:** Was die Person nicht sehen darf, ergibt `NotFound`, wie etwas, das es nicht gibt.
-- **Noch nicht:** frühere Versionen (`revision`), `updated_since` und `properties_json` (bleibt leer). `QueryElements`, `ListRevisions`, `Search`, Kommentare, `ResolveSource` und die Daten des Plugins zu Elementen antworten mit *unimplemented*.
+- **`GetElementData`, `PutElementData`, `DeleteElementData`:** der eigene Wert des Plugins an einem Element, gespeichert vom Wiki (Manifest `element_data`, siehe unten). Lesen braucht `content.read` und das Recht, das Element zu sehen. Schreiben und Entfernen brauchen `content.write` und das Recht, es zu bearbeiten.
+- **Noch nicht:** frühere Versionen (`revision`), `updated_since` und `properties_json` (bleibt leer). `QueryElements`, `ListRevisions`, `Search`, Kommentare und `ResolveSource` antworten mit *unimplemented*.
+
+**Werte an Elementen, die das Wiki speichert (`element_data`):** Ein Plugin speichert einen Wert je Element und Schlüssel, für das Element als Ganzes (nicht je Sprache). Jeder Schlüssel hat das JSON-Schema eines flachen Objekts mit `"additionalProperties": false`. Beim Laden des Plugins wird es in Felder übersetzt:
+
+| Schema einer Eigenschaft | Feld |
+|---|---|
+| `string` mit `maxLength` (höchstens 10000) | Text; über 500 Zeichen ein langer Text |
+| `string` mit `enum` | Auswahl |
+| `string` mit `format: date` / `date-time` | Tag / Zeitpunkt |
+| `number`, `integer` | Zahl |
+| `boolean` | Ja oder Nein |
+| `array` aus Texten | Liste |
+| `integer` mit `x-ewiki-type: person` / `page` | eine Person / eine Seite über ihre Nummer |
+
+Was sich nicht übersetzen lässt (Objekte, mehrere Typen, ein Text ohne `maxLength`), wird mit dem Namen der Eigenschaft abgelehnt. `x-ewiki-column` (`state`, `day`, `at`, `person`, `num`, `ref`, `label`, je einmal und mit passendem Typ) gibt ein Feld für Berichte frei. Die Berichte des Wikis (`GET /api/v1/data/<plugin>.<schlüssel>`) zeigen nur diese Felder, nur für Elemente, die die lesende Person sehen darf. Eine Suche dort sieht nur die Bezeichnung an. Die anderen Felder bleiben die des Plugins. `title` oder `x-ewiki-labels` (je Sprache) benennt ein Feld und den Schlüssel. `PutElementData` schreibt einen Wert: geprüft gegen das Schema, höchstens 32 KB. `base_version` 0 legt ihn an, sonst muss es die gelesene Version sein (ein Konflikt ergibt *aborted*). Jede Änderung steht mit Person und Plugin im Audit-Protokoll (`plugin.element_data.put`, `.delete`). Beim Speichern des Elements bleibt der Wert erhalten; mit dem Element wird er gelöscht. Mit `portable: true` nimmt eine Kopie des Elements ihn mit. Ebenso ein Export seines Bereichs, aber ohne die Felder einer Person oder Seite: Ihre Nummern bedeuten in einem anderen Wiki etwas anderes. Ein Import übernimmt einen Wert nur, wenn der Schlüssel bekannt ist und der Wert noch passt. Personen in diesen Feldern werden mit der Person gelöscht (siehe *Geführtes Löschen* in der Admin-Doku). Höchstens 20 Schlüssel mit je 50 Feldern. Das Beispiel-Plugin `notes` speichert eine Prüfmarke an einer Seite (`pages/{page}/review`).
 
 ## Ereignisse des Wikis
 
