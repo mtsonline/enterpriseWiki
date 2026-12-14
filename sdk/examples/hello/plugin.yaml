@@ -24,6 +24,11 @@ settings:
 # each site may have its own greeting; what a site does not set, it has
 # from the main site
 settings_per_site: true
+# what the plugin needs and accepts: less memory than the wiki's limit and
+# small requests (the wiki enforces both)
+resources:
+  memory_mb: 512
+  max_request_kb: 4
 # an event of another plugin, by its exact name (example.notes, emits)
 events:
   - type: example.notes.note.added

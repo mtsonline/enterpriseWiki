@@ -104,7 +104,8 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	c := s.app.Config.Get()
-	maxBody := limits.Bytes(c, limits.SDKCallBody)
+	// the expert setting, or less where the manifest asks for less
+	maxBody := m.MaxRequest(pluginID, limits.Bytes(c, limits.SDKCallBody))
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
 	if err != nil {
 		return apperr.BadRequest("the request could not be read")

@@ -71,7 +71,7 @@ func main() {
 
 `plugin.yaml` describes everything the host checks before the plugin sees a request. The host refuses a manifest with unknown fields, names outside the plugin's namespace, or paths that leave the plugin's part of the API. `manifest.Load` in the SDK runs the same checks, so a unit test of your plugin can load its own manifest.
 
-**Fields this wiki offers:** the contract describes more than the host offers yet. This wiki acts on `manifest_version`, `id`, `version`, `name`, `description`, `author`, `homepage`, `license`, `sdk`, `requires`, `optional`, `serves`, `grants`, `permissions`, `limits`, `settings`, `actions`, `notification_kinds`, `database`, `events`, `element_types`, `macros`, `jobs`, `kinds` (the kinds of the core plugins; the administration orders by the first), `keys`, `personal_data`, `emits` and `settings_per_site`. A manifest that sets any other field (for example `languages`) is refused with the name of the field, never accepted and left without effect. The list grows as the host learns more; `checkManifestFields` in `internal/sdkplugins/manifestfields.go` holds it, and a test makes every new field of the contract a decision.
+**Fields this wiki offers:** the contract describes more than the host offers yet. This wiki acts on `manifest_version`, `id`, `version`, `name`, `description`, `author`, `homepage`, `license`, `sdk`, `requires`, `optional`, `serves`, `grants`, `permissions`, `limits`, `settings`, `actions`, `notification_kinds`, `database`, `events`, `element_types`, `macros`, `jobs`, `kinds` (the kinds of the core plugins; the administration orders by the first), `keys`, `personal_data`, `emits`, `settings_per_site` and `resources`. A manifest that sets any other field (for example `languages`) is refused with the name of the field, never accepted and left without effect. The list grows as the host learns more; `checkManifestFields` in `internal/sdkplugins/manifestfields.go` holds it, and a test makes every new field of the contract a decision.
 
 - **`id`, `version`, `name`, `sdk`:** the id has at least two parts (such as acme.board) and never starts with `core.`. Every permission, action and setting carries it as a prefix.
 - **`permissions`:** the plugin's own permissions. `SCOPE_GLOBAL` permissions are given to roles. `SCOPE_CATEGORY` permissions are given in the rules of a category; `presets` adds them to presets such as `reader`. Permissions for instance administrators belong to the core.
@@ -260,6 +260,17 @@ Timed tasks are listed in the manifest under `jobs`; the host starts each with `
 - **Who:** the schedule runs a job with the plugin's own account (`triggered_by` of kind `KIND_PLUGIN`); a run by hand names the person.
 - **`manual`:** instance administrators may start the job by hand in *Administration → Plugins*, also as a trial run (`dry_run`), with `POST /api/v1/admin/plugins/sdk/{id}/jobs/{job}/run` or `ewiki plugin sdk run-job PLUGIN JOB [--dry-run]`. A run by hand does not move the schedule. A job without `manual` runs only by its schedule.
 - **History:** the answer's `summary` (at most 2,000 characters) and any error are kept for the newest 50 runs of each job and site; the administration shows them, as do `GET /api/v1/admin/plugins/sdk/{id}/jobs` and `ewiki plugin sdk jobs PLUGIN`. Nothing runs while the wiki is in maintenance mode, unless jobs are allowed there.
+
+## Resources
+
+A plugin may ask for tighter limits than the wiki's in its manifest (`resources`):
+
+- **`memory_mb`:** the memory of the process (the limit of its data segment). More than the expert setting `core.plugins.sdk_memory_mb` allows refuses the plugin, naming the setting: it would not get what it says it needs.
+- **`call_timeout_ms`:** the time of one call of the host to the plugin, at most the host's 30 seconds; more refuses the plugin.
+- **`max_concurrent_calls`:** calls of the host at the same time; the smaller of this and the host's 32 applies.
+- **`max_request_kb`:** the largest request body the wiki passes on; the smaller of this and `core.plugins.sdk_body_kb` applies. A larger request gets `413` from the wiki and never reaches the plugin.
+- `cpu_percent`, `files_quota_mb` and `kv_quota_kb` are not enforced yet; a manifest that sets them is refused rather than promised something.
+- The example plugin `hello` asks for 512 MB and requests of up to 4 KB.
 
 ## The sandbox
 

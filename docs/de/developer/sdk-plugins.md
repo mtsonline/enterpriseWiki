@@ -71,7 +71,7 @@ func main() {
 
 `plugin.yaml` beschreibt alles, was der Wirt prüft, bevor das Plugin eine Anfrage sieht. Der Wirt lehnt ein Manifest mit unbekannten Feldern, Namen außerhalb des Namensraums des Plugins oder Pfaden ab, die den API-Teil des Plugins verlassen. `manifest.Load` im SDK prüft genauso; ein Unit-Test Ihres Plugins kann also sein eigenes Manifest laden.
 
-**Felder, die dieses Wiki anbietet:** Der Vertrag beschreibt mehr, als der Wirt bisher anbietet. Dieses Wiki setzt `manifest_version`, `id`, `version`, `name`, `description`, `author`, `homepage`, `license`, `sdk`, `requires`, `optional`, `serves`, `grants`, `permissions`, `limits`, `settings`, `actions`, `notification_kinds`, `database`, `events`, `element_types`, `macros`, `jobs`, `kinds` (die Arten der Core-Plugins; die Administration ordnet nach der ersten), `keys`, `personal_data`, `emits` und `settings_per_site` um. Ein Manifest mit einem anderen gesetzten Feld (zum Beispiel `languages`) wird mit dem Namen des Feldes abgelehnt, nie angenommen und ohne Wirkung gelassen. Die Liste wächst, wenn der Wirt mehr kann; sie steht in `checkManifestFields` in `internal/sdkplugins/manifestfields.go`, und ein Test macht jedes neue Feld des Vertrags zu einer Entscheidung.
+**Felder, die dieses Wiki anbietet:** Der Vertrag beschreibt mehr, als der Wirt bisher anbietet. Dieses Wiki setzt `manifest_version`, `id`, `version`, `name`, `description`, `author`, `homepage`, `license`, `sdk`, `requires`, `optional`, `serves`, `grants`, `permissions`, `limits`, `settings`, `actions`, `notification_kinds`, `database`, `events`, `element_types`, `macros`, `jobs`, `kinds` (die Arten der Core-Plugins; die Administration ordnet nach der ersten), `keys`, `personal_data`, `emits`, `settings_per_site` und `resources` um. Ein Manifest mit einem anderen gesetzten Feld (zum Beispiel `languages`) wird mit dem Namen des Feldes abgelehnt, nie angenommen und ohne Wirkung gelassen. Die Liste wächst, wenn der Wirt mehr kann; sie steht in `checkManifestFields` in `internal/sdkplugins/manifestfields.go`, und ein Test macht jedes neue Feld des Vertrags zu einer Entscheidung.
 
 - **`id`, `version`, `name`, `sdk`:** Die ID hat mindestens zwei Teile (zum Beispiel acme.board) und beginnt nie mit `core.`. Jedes Recht, jede Aktion und jede Einstellung trägt sie als Präfix.
 - **`permissions`:** die eigenen Rechte des Plugins. Rechte mit `SCOPE_GLOBAL` bekommen Rollen. Rechte mit `SCOPE_CATEGORY` vergeben die Regeln einer Kategorie; `presets` nimmt sie in Vorlagen wie `reader` auf. Rechte für Instanz-Administratoren gehören dem Kern.
@@ -260,6 +260,17 @@ Zeitgesteuerte Aufgaben stehen im Manifest unter `jobs`; der Wirt startet jede m
 - **Wer:** Nach Zeitplan läuft eine Aufgabe mit dem eigenen Konto des Plugins (`triggered_by` der Art `KIND_PLUGIN`); ein Lauf von Hand nennt die Person.
 - **`manual`:** Administratoren der Instanz können die Aufgabe unter *Administration → Plugins* von Hand starten, auch als Probelauf (`dry_run`), mit `POST /api/v1/admin/plugins/sdk/{id}/jobs/{job}/run` oder `ewiki plugin sdk run-job PLUGIN JOB [--dry-run]`. Ein Lauf von Hand verschiebt den Zeitplan nicht. Eine Aufgabe ohne `manual` läuft nur nach Zeitplan.
 - **Verlauf:** Die `summary` der Antwort (höchstens 2.000 Zeichen) und ein Fehler bleiben für die letzten 50 Läufe jeder Aufgabe und Site erhalten; die Administration zeigt sie, ebenso `GET /api/v1/admin/plugins/sdk/{id}/jobs` und `ewiki plugin sdk jobs PLUGIN`. Im Wartungsmodus läuft nichts, außer Aufgaben sind dort erlaubt.
+
+## Ressourcen
+
+Ein Plugin kann in seinem Manifest engere Grenzen verlangen als die des Wikis (`resources`):
+
+- **`memory_mb`:** der Speicher des Prozesses (die Grenze seines Datensegments). Mehr als die Experteneinstellung `core.plugins.sdk_memory_mb` erlaubt, lehnt das Plugin ab und nennt die Einstellung: Es bekäme nicht, was es nach eigener Angabe braucht.
+- **`call_timeout_ms`:** die Zeit eines Aufrufs des Wirts beim Plugin, höchstens die 30 Sekunden des Wirts; mehr lehnt das Plugin ab.
+- **`max_concurrent_calls`:** gleichzeitige Aufrufe des Wirts; es gilt der kleinere Wert davon und den 32 des Wirts.
+- **`max_request_kb`:** der größte Inhalt einer Anfrage, den das Wiki weitergibt; es gilt der kleinere Wert davon und `core.plugins.sdk_body_kb`. Eine größere Anfrage bekommt vom Wiki `413` und erreicht das Plugin nie.
+- `cpu_percent`, `files_quota_mb` und `kv_quota_kb` werden noch nicht durchgesetzt; ein Manifest, das sie setzt, wird abgelehnt, statt ihm etwas zu versprechen.
+- Das Beispiel-Plugin `hello` verlangt 512 MB und Anfragen bis 4 KB.
 
 ## Die Abschottung
 

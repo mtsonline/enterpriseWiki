@@ -198,7 +198,7 @@ func ResetForTests(ctx context.Context, q Querier) error {
 	}
 	rows.Close()
 	for _, n := range names {
-		if _, err := q.Exec(ctx, `DROP SCHEMA `+pgx.Identifier{n}.Sanitize()+` CASCADE`); err != nil {
+		if err := execTryAgain(ctx, q, `DROP SCHEMA `+pgx.Identifier{n}.Sanitize()+` CASCADE`); err != nil {
 			return err
 		}
 	}
@@ -213,7 +213,19 @@ func ResetForTests(ctx context.Context, q Querier) error {
 			return err
 		}
 	}
-	_, err = q.Exec(ctx, `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`)
+	return execTryAgain(ctx, q, `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`)
+}
+
+// execTryAgain runs sql and runs it again when PostgreSQL chose it as the
+// victim of a deadlock (tests only): the wiki of a test may still finish
+// background work on these tables while they are dropped.
+func execTryAgain(ctx context.Context, q Querier, sql string) error {
+	var err error
+	for range 5 {
+		if _, err = q.Exec(ctx, sql); !IsConflict(err) {
+			return err
+		}
+	}
 	return err
 }
 
