@@ -1009,6 +1009,9 @@ func (s *Service) DuplicateElement(ctx context.Context, id, categoryID int64, wi
 		if err := s.writeMacroDataAll(ctx, tx, nid); err != nil {
 			return err
 		}
+		if err := s.copyPluginValues(ctx, tx, id, nid); err != nil {
+			return err
+		}
 		// acl: internal – next position only
 		if _, err := tx.Exec(ctx, `UPDATE elements SET position=(SELECT COALESCE(max(position)+1,0) FROM elements WHERE category_id=$2) WHERE id=$1`, nid, categoryID); err != nil {
 			return err

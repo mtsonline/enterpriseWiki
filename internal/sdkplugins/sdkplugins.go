@@ -118,6 +118,8 @@ type entry struct {
 	types map[string]*jsonschema.Schema
 	// personData: the compiled schema of each key of person_data (persondata.go)
 	personData map[string]*jsonschema.Schema
+	// elementData: the checked keys of element_data (elementdata.go)
+	elementData map[string]elementDataDef
 	// emits: the compiled payload of each event the plugin emits (emits.go)
 	emits map[string]*jsonschema.Schema
 	// texts: the plugin's own texts by language (languages.go)
@@ -277,6 +279,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if e.personData, err = checkPersonData(mf); err != nil {
+		return err
+	}
+	if e.elementData, err = checkElementData(mf); err != nil {
 		return err
 	}
 	if e.emits, err = checkEmits(mf); err != nil {
@@ -582,6 +587,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if _, err := checkPersonData(mf); err != nil {
+		return err
+	}
+	if _, err := checkElementData(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {

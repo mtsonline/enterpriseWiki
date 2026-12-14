@@ -271,3 +271,57 @@ func (b sdkContent) TrashElement(ctx context.Context, q sdkhost.ContentQuery, id
 	}
 	return nil
 }
+
+// elementData converts a plugin's value on an element.
+func elementData(id int64, key string, v *content.PluginValue) *pluginv1.ElementData {
+	return &pluginv1.ElementData{Element: elementRef(id), Key: key, ValueJson: string(v.Value), Version: v.Version}
+}
+
+// GetElementData reads the plugin's value of key on an element the caller
+// may view (content.GetPluginValue).
+func (b sdkContent) GetElementData(ctx context.Context, q sdkhost.ContentQuery, id int64, key string) (*pluginv1.ElementData, error) {
+	a, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return nil, errNothing
+	}
+	v, err := a.Content.GetPluginValue(ctx, q.PluginID, id, key)
+	if err != nil {
+		return nil, contentError(err)
+	}
+	return elementData(id, key, v), nil
+}
+
+// PutElementData writes the plugin's value of key on an element the
+// caller may edit, checked against the key's schema, with an audit entry
+// naming the plugin (content.PutPluginValue). The demo visitor, whose
+// account all visitors share, changes nothing.
+func (b sdkContent) PutElementData(ctx context.Context, q sdkhost.ContentQuery, id int64, key, valueJSON string, base int64) (*pluginv1.ElementData, error) {
+	a, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return nil, errNothing
+	}
+	if p, _ := q.Caller.Identity.(*identity.Principal); p.DemoVisitor {
+		return nil, status.Error(codes.PermissionDenied, "the demo account cannot change this")
+	}
+	v, err := a.Content.PutPluginValue(ctx, q.PluginID, id, key, []byte(valueJSON), base)
+	if err != nil {
+		return nil, contentError(err)
+	}
+	return elementData(id, key, v), nil
+}
+
+// DeleteElementData removes the plugin's value of key from an element the
+// caller may edit (content.DeletePluginValue).
+func (b sdkContent) DeleteElementData(ctx context.Context, q sdkhost.ContentQuery, id int64, key string) error {
+	a, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return errNothing
+	}
+	if p, _ := q.Caller.Identity.(*identity.Principal); p.DemoVisitor {
+		return status.Error(codes.PermissionDenied, "the demo account cannot change this")
+	}
+	if err := a.Content.DeletePluginValue(ctx, q.PluginID, id, key); err != nil {
+		return contentError(err)
+	}
+	return nil
+}
