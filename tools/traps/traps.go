@@ -5115,7 +5115,7 @@ var traps = []trap{
 		ID: "privacy.erase-reject-silent", About: "a request is rejected without a reason for the person",
 		File: "internal/app/privacyerase.go",
 		Old:  "\t\tif note, err = eraseText(\"note\", note); err != nil {\n\t\t\treturn EraseRequest{}, err\n\t\t}\n",
-		New:  "",
+		New:  "\t\t_ = err // the trap: no reason checked\n",
 		Pkg:  "./internal/server/", Tests: "^TestPrivacyErase$",
 	},
 	{
