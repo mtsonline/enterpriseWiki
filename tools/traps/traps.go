@@ -7492,6 +7492,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestLanguagePacks$",
 	},
 	{
+		ID: "exporttitles.unchecked", About: "the copy of one's data names pages the person may no longer see",
+		File: "internal/app/privacyexport.go",
+		Old:  "`SELECT id, titles FROM elements WHERE id = ANY($1)`, seen)",
+		New:  "`SELECT id, titles FROM elements WHERE id = ANY($1)`, ids[\"element\"])",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyExportTitles$",
+	},
+	{
+		ID: "exporttitles.unmarked", About: "a reference to a page the person no longer sees does not say so",
+		File: "internal/app/privacyexport.go",
+		Old:  "\t\t\tr.row[r.kind+\"_visible\"] = false\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyExportTitles$",
+	},
+	{
+		ID: "exporttitles.category-unchecked", About: "the copy of one's data names categories the person may not see",
+		File: "internal/app/privacyexport.go",
+		Old:  "cats, err := a.Content.VisibleCategoryTitles(pctx, ids[\"category\"])",
+		New:  "cats, err := a.Content.VisibleCategoryTitles(identity.With(pctx, identity.CLI()), ids[\"category\"])",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyExportTitles$",
+	},
+	{
 		ID: "sdkprivacy.without-serves", About: "an SDK plugin declares personal data without serving Privacy",
 		File: "internal/sdkplugins/personaldata.go",
 		Old:  "\tcase len(defs) > 0 && !serves:\n\t\treturn errors.New(\"personal_data needs serves: [Privacy]\")\n",

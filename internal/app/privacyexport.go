@@ -20,6 +20,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/notify"
 	"github.com/mtsonline/enterprisewiki/internal/privacy"
@@ -168,6 +169,13 @@ func (a *App) buildPrivacyExport(ctx context.Context, id, uid int64) error {
 		Rows int    `json:"entries"`
 	}
 	var index []entry
+	// the file of each kind, written once the titles are in
+	type file struct {
+		key  string
+		data map[string]any
+		all  map[string][]map[string]any
+	}
+	var files []file
 	register := a.PrivacyRegister(ctx, lang)
 	// the columns of each table that hold a person: in a row found for
 	// this person, those holding someone else are emptied (Art. 15 (4)
@@ -232,18 +240,33 @@ func (a *App) buildPrivacyExport(ctx context.Context, id, uid int64) error {
 			// honest about the limit: these tables held more entries
 			data["incomplete"] = map[string]any{"columns": cut, "limit": maxRows, "limit_key": limits.PrivacyExportRows}
 		}
-		b, err := json.MarshalIndent(data, "", "  ")
+		files = append(files, file{key: k.Key, data: data, all: tables})
+		index = append(index, entry{Key: k.Key, Name: k.Texts.Name, File: k.Key + ".json", Rows: n})
+	}
+	// the titles of the pages and categories the rows name, only where
+	// the person may still see them (one lookup for all rows)
+	all := map[string][]map[string]any{} // by table
+	for _, f := range files {
+		for column, rows := range f.all {
+			table, _, _ := strings.Cut(column, ".")
+			all[table] = append(all[table], rows...)
+		}
+	}
+	if err := a.addTitles(ctx, uid, lang, all); err != nil {
+		return err
+	}
+	for _, f := range files {
+		b, err := json.MarshalIndent(f.data, "", "  ")
 		if err != nil {
 			return err
 		}
-		w, err := zw.Create(k.Key + ".json")
+		w, err := zw.Create(f.key + ".json")
 		if err != nil {
 			return err
 		}
 		if _, err := w.Write(b); err != nil {
 			return err
 		}
-		index = append(index, entry{Key: k.Key, Name: k.Texts.Name, File: k.Key + ".json", Rows: n})
 	}
 	// the parts SDK plugins keep in their own databases
 	plugins := a.exportPluginData(ctx, zw, uid, handle, emails, fmt.Sprintf("privacy-export-%d", id))
@@ -359,6 +382,98 @@ func (a *App) personRows(ctx context.Context, table, col, by string, uid int64, 
 	return list, slices.Sorted(maps.Keys(left)), more, nil
 }
 
+// addTitles names the pages and categories of the rows of a copy (by
+// table) for the person uid (decision of 14.12.2026: an id alone means
+// little to the person): a page or category itself, a row with element_id
+// or category_id, or an audit entry about an element or a category gets
+// the title in the person's language, only if the person may see it now;
+// otherwise it says that it is no longer visible. The title comes from the
+// page or category itself, never from the row (an audit entry may hold an
+// old, now confidential title).
+func (a *App) addTitles(ctx context.Context, uid int64, lang string, byTable map[string][]map[string]any) error {
+	type ref struct {
+		row  map[string]any
+		kind string // element | category
+		id   int64
+	}
+	var refs []ref
+	ids := map[string][]int64{}
+	add := func(r map[string]any, kind string, v any) {
+		if id, ok := asID(v); ok {
+			refs = append(refs, ref{r, kind, id})
+			ids[kind] = append(ids[kind], id)
+		}
+	}
+	for table, rows := range byTable {
+		for _, r := range rows {
+			switch table {
+			case "elements":
+				add(r, "element", r["id"])
+			case "categories":
+				add(r, "category", r["id"])
+			}
+			add(r, "element", r["element_id"])
+			add(r, "category", r["category_id"])
+			if t, _ := r["entity_type"].(string); t == "element" || t == "category" {
+				add(r, t, r["entity_id"])
+			}
+		}
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	p, err := a.Auth.LoadPrincipal(ctx, uid)
+	if err != nil {
+		return err
+	}
+	pctx := identity.With(ctx, p)
+	titles := map[string]map[int64]string{"element": {}, "category": {}}
+	if len(ids["element"]) > 0 {
+		visible, err := a.Content.VisibleElements(pctx, ids["element"])
+		if err != nil {
+			return err
+		}
+		var seen []int64
+		for id := range visible {
+			seen = append(seen, id)
+		}
+		// acl: only the elements VisibleElements allowed for the person
+		rows, err := a.DB.Query(ctx, `SELECT id, titles FROM elements WHERE id = ANY($1)`, seen)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			var t map[string]string
+			if err := rows.Scan(&id, &t); err != nil {
+				return err
+			}
+			titles["element"][id] = pickLang(t, lang)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
+	if len(ids["category"]) > 0 {
+		cats, err := a.Content.VisibleCategoryTitles(pctx, ids["category"])
+		if err != nil {
+			return err
+		}
+		for id, t := range cats {
+			titles["category"][id] = pickLang(t, lang)
+		}
+	}
+	for _, r := range refs {
+		if t, ok := titles[r.kind][r.id]; ok {
+			r.row[r.kind+"_title"] = t
+		} else {
+			r.row[r.kind+"_visible"] = false
+		}
+	}
+	return nil
+}
+
 // referenceColumnRe matches the columns a reference to a shared row keeps:
 // ids, times, and what kind of entry it is.
 var referenceColumnRe = regexp.MustCompile(`^(id|at|rev|revision|version|kind|type|state|status|action|via|ip|user_agent|entity_type|method|purpose|vote)$|_id$|_at$`)
@@ -411,6 +526,15 @@ func hideOthers(row map[string]any, columns []string, uid int64, handle string, 
 			}
 		}
 	}
+}
+
+// asID reads a positive id from a value of to_jsonb.
+func asID(v any) (int64, bool) {
+	f, ok := v.(float64)
+	if !ok || f < 1 || f != float64(int64(f)) {
+		return 0, false
+	}
+	return int64(f), true
 }
 
 // isID reports whether a value from to_jsonb is the account id uid.
