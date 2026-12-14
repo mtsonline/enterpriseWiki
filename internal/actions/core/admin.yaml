@@ -1046,7 +1046,7 @@ actions:
     examples:
       - name: default
         given: ['core.users.create#default']
-        as: member
+        as: admin
         path_params_json: '{"user": "${given.core.users.create#default.id}"}'
         body_json: '{"reason": "Left the organisation."}'
   - id: core.privacy.erase.plugins
