@@ -7481,7 +7481,7 @@ var traps = []trap{
 		ID: "packs.empty-taken", About: "an empty text of a language pack blanks a text of the interface",
 		File: "internal/i18n/packs.go",
 		Old:  "if strings.TrimSpace(v) == \"\" || !s.knownKey(k) {",
-		New:  "if !s.knownKey(k) {",
+		New:  "if strings.TrimSpace(k) == \"\" || !s.knownKey(k) {",
 		Pkg:  "./internal/server/", Tests: "^TestLanguagePacks$",
 	},
 	{
