@@ -395,7 +395,8 @@ func (h *hello) ValidateElement(_ context.Context, req *pluginv1.ValidateElement
 }
 
 // RenderElement renders the card when it is saved (without a person; the
-// host cleans the HTML and keeps it with the version).
+// host cleans the HTML and keeps it with the version, with the values of
+// element_data it gives).
 func (h *hello) RenderElement(_ context.Context, req *pluginv1.RenderElementRequest) (*pluginv1.RenderElementResponse, error) {
 	c, err := readCard(req.GetBodyJson())
 	if err != nil {
@@ -409,7 +410,21 @@ func (h *hello) RenderElement(_ context.Context, req *pluginv1.RenderElementRequ
 	// the script shows (and the tests of the wiki check) that the host
 	// cleans what a plugin renders: it never reaches a reader
 	html := fmt.Sprintf(`<p class="example-hello-card">%s <strong>%s</strong> %s</p><script>alert(1)</script>`, word, htmlpkg.EscapeString(c.To), stars)
-	return &pluginv1.RenderElementResponse{Html: html, Text: word + " " + c.To}, nil
+	// what the card says, kept by the wiki with this version for reports
+	// (element_data "card"; only the fields that are set)
+	data := map[string]any{"to": c.To}
+	if c.Mood != "" {
+		data["mood"] = c.Mood
+	}
+	if c.Stars > 0 {
+		data["stars"] = c.Stars
+	}
+	value, err := json.Marshal(data)
+	if err != nil {
+		return nil, err
+	}
+	return &pluginv1.RenderElementResponse{Html: html, Text: word + " " + c.To,
+		Data: []*pluginv1.ElementDataEntry{{Key: "card", ValueJson: string(value)}}}, nil
 }
 
 // RunJob runs one of the plugin's jobs (manifest: jobs). The summary is

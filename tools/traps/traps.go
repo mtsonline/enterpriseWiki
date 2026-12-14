@@ -5133,6 +5133,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKElementData$",
 	},
 	{
+		ID: "elemdata.render-dropped", About: "the values an element type gives with a version are not kept",
+		File: "internal/app/sdkelements.go",
+		Old:  "\t\tif b.Rendered.Data, err = x.renderedData(res.GetData()); err != nil {",
+		New:  "\t\tif _, err = x.renderedData(res.GetData()); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKElementTypes$",
+	},
+	{
+		ID: "elemdata.render-piled", About: "saving a version again keeps the values of the version before next to the new ones",
+		File: "internal/content/plugindata.go",
+		Old:  "DELETE FROM element_data WHERE element_id = $1 AND lang = $2 AND source = $3`, id, lang, SourceType)",
+		New:  "DELETE FROM element_data WHERE element_id = $1 AND lang = $2 AND source = $3 AND false`, id, lang, SourceType)",
+		Pkg:  "./internal/server/", Tests: "^TestSDKElementTypes$",
+	},
+	{
 		ID: "privacy.others-counted", About: "the overview of a person counts the entries of everybody",
 		File: "internal/app/privacy.go",
 		Old:  "q = fmt.Sprintf(\"(SELECT count(*) FROM %s WHERE %s = $1)\", t, cl)",
