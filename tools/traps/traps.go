@@ -5166,6 +5166,8 @@ var traps = []trap{
 		Old:  "if err := audit.Log(ctx, tx, \"link_preview.publish\", \"element\", id, nil,",
 		New:  "if err := audit.Log(ctx, tx, \"link_preview.fetched\", \"element\", id, nil,",
 		Pkg:  "./internal/server/", Tests: "^TestRealPluginConnection$",
+	},
+	{
 		ID: "privacy.data-fields-uncounted", About: "a person only in a field of the type person in data of blocks is left out of the overview and the copy",
 		File: "internal/app/privacy.go",
 		Old:  "return \"(x.person = \" + uid + \" OR EXISTS",
