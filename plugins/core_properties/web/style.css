@@ -113,3 +113,13 @@
 .ewprop-choice-color { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .ewprop-choice-color input[type="color"] { inline-size: 2.75rem; block-size: 2.75rem; padding: 0; }
 .ewprop-color-preview { display: inline-flex; align-items: center; gap: .25rem; }
+/* a switchable status: a button with a menu of its choices */
+.ewprop-status-wrap { position: relative; display: inline-block; }
+.ewprop-status-button { cursor: pointer; font: inherit; min-block-size: 24px; }
+.ewprop-status-button:focus-visible { outline: 2px solid var(--ew-focus, currentColor); outline-offset: 2px; }
+.ewprop-status-menu { position: absolute; inset-block-start: 100%; inset-inline-start: 0; z-index: 30; display: flex; flex-direction: column; min-inline-size: 10rem;
+  margin-block-start: .25rem; padding: .25rem; background: var(--ew-surface); color: var(--ew-text); border: 1px solid var(--ew-border); border-radius: 4px; box-shadow: 0 4px 12px rgb(0 0 0 / .15); }
+.ewprop-status-item { text-align: start; padding: .4rem .6rem; min-block-size: 24px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; border-radius: 3px; }
+.ewprop-status-item[aria-checked="true"] { font-weight: 700; }
+.ewprop-status-item[aria-checked="true"]::before { content: "✓ "; }
+.ewprop-status-item:hover, .ewprop-status-item:focus-visible { background: var(--ew-hover); outline: 2px solid var(--ew-focus, currentColor); outline-offset: -2px; }

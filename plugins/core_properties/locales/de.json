@@ -362,5 +362,12 @@
  "limits.group.properties": "Eigenschaften",
  "props.color.custom": "Eigene Farbe",
  "props.choice_own_color": "Eigene Farbe des Werts",
- "props.color_contrast": "Kontrast {ratio}:1"
+ "props.color_contrast": "Kontrast {ratio}:1",
+ "props.status_change": "{name}: {value}, ändern",
+ "props.status_switched": "{name} ist jetzt {value}.",
+ "props.status_fixed": "Keine: ein fester Text",
+ "props.status_mine": "{name} (meiner)",
+ "props.status_property_help": "Der Status zeigt den aktuellen Wert dieser Eigenschaft. Wer die Seite bearbeiten darf, schaltet ihn in der Ansicht um, ohne neue Version.",
+ "props.status_own_value": "Eigener Wert für diese Stelle",
+ "props.status_own_value_help": "Zum Beispiel für einen Status in einer Tabellenzeile: Jede Stelle behält ihren eigenen Wert der Eigenschaft."
 }
