@@ -57,6 +57,9 @@ var (
 		"DELETE /api/v1/me/sessions/{id}":     true,
 		// a copy of all one's data: never through a key
 		"POST /api/v1/me/privacy/exports": true,
+		// a request to delete one's data and its withdrawal: never through a key
+		"POST /api/v1/me/privacy/erase-requests":        true,
+		"DELETE /api/v1/me/privacy/erase-requests/{id}": true,
 	}
 	meEveryday = map[string]bool{
 		"PUT /api/v1/me/notifications":          true,
