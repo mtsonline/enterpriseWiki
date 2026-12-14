@@ -9020,9 +9020,9 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     const copy = keeps.getByRole('link', { name: /^(download the copy of|kopie vom) /i });
     await copy.waitFor({ timeout: 60000 });
     assert.match(await copy.getAttribute('href'), /^\/api\/v1\/me\/privacy\/exports\/\d+\/file$/);
-    const zip = await p2.request.get(`${BASE}${await copy.getAttribute('href')}`);
-    assert.equal(zip.status(), 200);
-    assert.equal(zip.headers()['content-type'], 'application/zip');
+    // downloaded through the page, as a person does it
+    const [zip] = await Promise.all([p2.waitForEvent('download'), copy.click()]);
+    assert.match(zip.suggestedFilename(), /^personal-data-\d+\.zip$/);
     await a11y('copy of personal data', p2);
     // a request to delete the person's data; an administrator rejects it with a reason
     await keeps.getByLabel(/^(why do you want your data deleted\?|warum sollen ihre daten gelöscht werden\?)$/i).fill('I am leaving.');
