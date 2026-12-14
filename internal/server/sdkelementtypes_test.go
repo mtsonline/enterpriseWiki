@@ -110,6 +110,28 @@ func TestSDKElementTypes(t *testing.T) {
 		!strings.Contains(stored, "Greetings to") || strings.Contains(stored, "script") || strings.Contains(stored, "Forged") {
 		t.Fatalf("stored: %q %v", stored, err)
 	}
+	// what the rendering gave, kept with the version (element_data "card")
+	cardData := func() (n int, state *string, num *float64, label *string) {
+		t.Helper()
+		err := e.app.DB.QueryRow(context.Background(), `SELECT count(*) OVER (), state, num, label FROM element_data WHERE element_id=$1 AND kind='example.hello.card' AND source='type'`, card.ID).Scan(&n, &state, &num, &label)
+		if err != nil {
+			t.Fatalf("the values of the card: %v", err)
+		}
+		return
+	}
+	if n, state, num, label := cardData(); n != 1 || state == nil || *state != "calm" || num == nil || *num != 3 || label == nil || *label != "<b>Ann</b>" {
+		t.Fatalf("the values of the card: %d %v %v %v", n, state, num, label)
+	}
+	var rep struct {
+		Items []struct {
+			Lang string         `json:"lang"`
+			Data map[string]any `json:"data"`
+		} `json:"items"`
+	}
+	admin.must("GET", "/api/v1/data/example.hello.card", nil, &rep, 200)
+	if len(rep.Items) != 1 || rep.Items[0].Lang != "en" || rep.Items[0].Data["mood"] != "calm" {
+		t.Fatalf("the report of cards: %+v", rep.Items)
+	}
 	// found by the search with what the plugin rendered
 	var hits struct {
 		Elements []struct {
@@ -126,6 +148,10 @@ func TestSDKElementTypes(t *testing.T) {
 	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", card.ID), nil, &card, 200)
 	if !strings.Contains(card.HTML, "<strong>Bo</strong> ★</p>") {
 		t.Fatalf("rendered anew: %s", card.HTML)
+	}
+	// and its values replaced, not added
+	if n, state, num, label := cardData(); n != 1 || state != nil || num == nil || *num != 1 || *label != "Bo" {
+		t.Fatalf("the values after saving again: %d %v %v %v", n, state, num, label)
 	}
 	// the plugin stopped: the page stays readable, from what was stored
 	e.app.Instance.SDK.Stop()

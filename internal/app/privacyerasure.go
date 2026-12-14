@@ -317,6 +317,9 @@ func (a *App) ErasePreview(ctx context.Context, uid int64, lang string, choices 
 type eraseTargetInfo struct {
 	handle, email, lang string
 	emails              []string
+	// dataKinds and dataKeys: the fields of the type person in data of
+	// blocks, as pairs (kind, field), of every registered kind
+	dataKinds, dataKeys []string
 }
 
 func (a *App) eraseTarget(ctx context.Context, uid int64) (eraseTargetInfo, error) {
@@ -326,6 +329,9 @@ func (a *App) eraseTarget(ctx context.Context, uid int64) (eraseTargetInfo, erro
 		FROM users u WHERE id = $1`, uid).Scan(&t.handle, &t.email, &t.lang, &t.emails)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return t, apperr.NotFound("user")
+	}
+	if a.Content != nil {
+		t.dataKinds, t.dataKeys = a.Content.PersonFields()
 	}
 	return t, err
 }
@@ -546,6 +552,9 @@ func (a *App) eraseSite(ctx context.Context, tx pgx.Tx, uid int64, t eraseTarget
 			return nil, err
 		}
 	}
+	if err := eraseDataPersons(ctx, tx, uid, t, cols, run); err != nil {
+		return nil, err
+	}
 	for _, c := range cols {
 		action, _, _ := c.action(choices)
 		stays := c.own && c.parentCol != "" // rows others depend on: the reference goes, the row stays
@@ -559,6 +568,29 @@ func (a *App) eraseSite(ctx context.Context, tx pgx.Tx, uid int64, t eraseTarget
 		}
 	}
 	return steps, nil
+}
+
+// eraseDataPersons removes the person from the fields of the type person
+// in the JSON of data of blocks (decision of 14.12.2026); the column
+// element_data.person is emptied with the other references. Only where
+// the site has the table (cols holds its column).
+func eraseDataPersons(ctx context.Context, tx pgx.Tx, uid int64, t eraseTargetInfo, cols []eraseColumn,
+	run func(c eraseColumn, action, sql string, args ...any) error) error {
+	if len(t.dataKinds) == 0 {
+		return nil
+	}
+	for _, c := range cols {
+		if c.table != "element_data" || c.col != "person" {
+			continue
+		}
+		c.col = "data"
+		return run(c, EraseAnonymize, `UPDATE element_data d
+			SET data = d.data - ARRAY(SELECT f.key FROM unnest($2::text[], $3::text[]) f(kind, key)
+				WHERE f.kind = d.kind AND d.data -> f.key = to_jsonb($1::bigint)), updated_at = now()
+			WHERE EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) f(kind, key)
+				WHERE f.kind = d.kind AND d.data -> f.key = to_jsonb($1::bigint))`, uid, t.dataKinds, t.dataKeys)
+	}
+	return nil
 }
 
 // erasePluginsBatch is how many plugins one run of the job asks at most.

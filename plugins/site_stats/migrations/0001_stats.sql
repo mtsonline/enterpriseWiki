@@ -39,7 +39,7 @@ CREATE INDEX plugin_stats_dims_dim ON plugin_stats_dims (dim, day);
 -- released by someone who may see statistics and change the page.
 CREATE TABLE plugin_stats_public (
     element_id  bigint PRIMARY KEY,
-    released_by bigint NOT NULL,
+    released_by bigint,                 -- emptied when the account is erased
     released_at timestamptz NOT NULL DEFAULT now()
 );
 

@@ -90,7 +90,7 @@ func (x CheckContentResponse_Verdict) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CheckContentResponse_Verdict.Descriptor instead.
 func (CheckContentResponse_Verdict) EnumDescriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{8, 0}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{9, 0}
 }
 
 type ValidateElementRequest struct {
@@ -287,8 +287,15 @@ type RenderElementResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// HTML, cleaned by the host; plain text for the search index and
 	// screen readers.
-	Html          string `protobuf:"bytes,1,opt,name=html,proto3" json:"html,omitempty"`
-	Text          string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Html string `protobuf:"bytes,1,opt,name=html,proto3" json:"html,omitempty"`
+	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// Values of the plugin's element_data that belong to this version of
+	// the element (its language): kept with the version, in the same
+	// transaction, and replaced by the next save of that language. Each key
+	// must be one of the plugin's element_data; each value is checked
+	// against its schema (a value that does not match refuses the save).
+	// At most 20.
+	Data          []*ElementDataEntry `protobuf:"bytes,3,rep,name=data,proto3" json:"data,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -337,6 +344,66 @@ func (x *RenderElementResponse) GetText() string {
 	return ""
 }
 
+func (x *RenderElementResponse) GetData() []*ElementDataEntry {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+// ElementDataEntry: a value of element_data that a rendering gives.
+type ElementDataEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	ValueJson     string                 `protobuf:"bytes,2,opt,name=value_json,json=valueJson,proto3" json:"value_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ElementDataEntry) Reset() {
+	*x = ElementDataEntry{}
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ElementDataEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ElementDataEntry) ProtoMessage() {}
+
+func (x *ElementDataEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ElementDataEntry.ProtoReflect.Descriptor instead.
+func (*ElementDataEntry) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ElementDataEntry) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *ElementDataEntry) GetValueJson() string {
+	if x != nil {
+		return x.ValueJson
+	}
+	return ""
+}
+
 type RenderMacroRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Context *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
@@ -355,7 +422,7 @@ type RenderMacroRequest struct {
 
 func (x *RenderMacroRequest) Reset() {
 	*x = RenderMacroRequest{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[4]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -367,7 +434,7 @@ func (x *RenderMacroRequest) String() string {
 func (*RenderMacroRequest) ProtoMessage() {}
 
 func (x *RenderMacroRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[4]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -380,7 +447,7 @@ func (x *RenderMacroRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenderMacroRequest.ProtoReflect.Descriptor instead.
 func (*RenderMacroRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{4}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RenderMacroRequest) GetContext() *CallContext {
@@ -438,7 +505,7 @@ type RenderMacroResponse struct {
 
 func (x *RenderMacroResponse) Reset() {
 	*x = RenderMacroResponse{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[5]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -450,7 +517,7 @@ func (x *RenderMacroResponse) String() string {
 func (*RenderMacroResponse) ProtoMessage() {}
 
 func (x *RenderMacroResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[5]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -463,7 +530,7 @@ func (x *RenderMacroResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenderMacroResponse.ProtoReflect.Descriptor instead.
 func (*RenderMacroResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{5}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RenderMacroResponse) GetHtml() string {
@@ -504,7 +571,7 @@ type CheckContentRequest struct {
 
 func (x *CheckContentRequest) Reset() {
 	*x = CheckContentRequest{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[6]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -516,7 +583,7 @@ func (x *CheckContentRequest) String() string {
 func (*CheckContentRequest) ProtoMessage() {}
 
 func (x *CheckContentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[6]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -529,7 +596,7 @@ func (x *CheckContentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckContentRequest.ProtoReflect.Descriptor instead.
 func (*CheckContentRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{6}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CheckContentRequest) GetContext() *CallContext {
@@ -593,7 +660,7 @@ type FileRef struct {
 
 func (x *FileRef) Reset() {
 	*x = FileRef{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[7]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -605,7 +672,7 @@ func (x *FileRef) String() string {
 func (*FileRef) ProtoMessage() {}
 
 func (x *FileRef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[7]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -618,7 +685,7 @@ func (x *FileRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileRef.ProtoReflect.Descriptor instead.
 func (*FileRef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{7}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *FileRef) GetRef() *ObjectRef {
@@ -662,7 +729,7 @@ type CheckContentResponse struct {
 
 func (x *CheckContentResponse) Reset() {
 	*x = CheckContentResponse{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[8]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -674,7 +741,7 @@ func (x *CheckContentResponse) String() string {
 func (*CheckContentResponse) ProtoMessage() {}
 
 func (x *CheckContentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[8]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -687,7 +754,7 @@ func (x *CheckContentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckContentResponse.ProtoReflect.Descriptor instead.
 func (*CheckContentResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{8}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CheckContentResponse) GetVerdict() CheckContentResponse_Verdict {
@@ -721,7 +788,7 @@ type PreviewRequest struct {
 
 func (x *PreviewRequest) Reset() {
 	*x = PreviewRequest{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[9]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -733,7 +800,7 @@ func (x *PreviewRequest) String() string {
 func (*PreviewRequest) ProtoMessage() {}
 
 func (x *PreviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[9]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -746,7 +813,7 @@ func (x *PreviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewRequest.ProtoReflect.Descriptor instead.
 func (*PreviewRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{9}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PreviewRequest) GetContext() *CallContext {
@@ -782,7 +849,7 @@ type PreviewResponse struct {
 
 func (x *PreviewResponse) Reset() {
 	*x = PreviewResponse{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -794,7 +861,7 @@ func (x *PreviewResponse) String() string {
 func (*PreviewResponse) ProtoMessage() {}
 
 func (x *PreviewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -807,7 +874,7 @@ func (x *PreviewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewResponse.ProtoReflect.Descriptor instead.
 func (*PreviewResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{10}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *PreviewResponse) GetTitle() *LocalizedText {
@@ -873,7 +940,7 @@ type RunCommandRequest struct {
 
 func (x *RunCommandRequest) Reset() {
 	*x = RunCommandRequest{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -885,7 +952,7 @@ func (x *RunCommandRequest) String() string {
 func (*RunCommandRequest) ProtoMessage() {}
 
 func (x *RunCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -898,7 +965,7 @@ func (x *RunCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunCommandRequest.ProtoReflect.Descriptor instead.
 func (*RunCommandRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{11}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RunCommandRequest) GetContext() *CallContext {
@@ -951,7 +1018,7 @@ type EditorInsert struct {
 
 func (x *EditorInsert) Reset() {
 	*x = EditorInsert{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -963,7 +1030,7 @@ func (x *EditorInsert) String() string {
 func (*EditorInsert) ProtoMessage() {}
 
 func (x *EditorInsert) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -976,7 +1043,7 @@ func (x *EditorInsert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorInsert.ProtoReflect.Descriptor instead.
 func (*EditorInsert) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{12}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *EditorInsert) GetInsert() isEditorInsert_Insert {
@@ -1040,7 +1107,7 @@ type MacroCall struct {
 
 func (x *MacroCall) Reset() {
 	*x = MacroCall{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[13]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1052,7 +1119,7 @@ func (x *MacroCall) String() string {
 func (*MacroCall) ProtoMessage() {}
 
 func (x *MacroCall) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[13]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1065,7 +1132,7 @@ func (x *MacroCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MacroCall.ProtoReflect.Descriptor instead.
 func (*MacroCall) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{13}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *MacroCall) GetName() string {
@@ -1102,7 +1169,7 @@ type HandlePasteRequest struct {
 
 func (x *HandlePasteRequest) Reset() {
 	*x = HandlePasteRequest{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[14]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1114,7 +1181,7 @@ func (x *HandlePasteRequest) String() string {
 func (*HandlePasteRequest) ProtoMessage() {}
 
 func (x *HandlePasteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[14]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1127,7 +1194,7 @@ func (x *HandlePasteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandlePasteRequest.ProtoReflect.Descriptor instead.
 func (*HandlePasteRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{14}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *HandlePasteRequest) GetContext() *CallContext {
@@ -1170,7 +1237,7 @@ type MentionsRequest struct {
 
 func (x *MentionsRequest) Reset() {
 	*x = MentionsRequest{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[15]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1182,7 +1249,7 @@ func (x *MentionsRequest) String() string {
 func (*MentionsRequest) ProtoMessage() {}
 
 func (x *MentionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[15]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1195,7 +1262,7 @@ func (x *MentionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MentionsRequest.ProtoReflect.Descriptor instead.
 func (*MentionsRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{15}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *MentionsRequest) GetContext() *CallContext {
@@ -1235,7 +1302,7 @@ type MentionsResponse struct {
 
 func (x *MentionsResponse) Reset() {
 	*x = MentionsResponse{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[16]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1247,7 +1314,7 @@ func (x *MentionsResponse) String() string {
 func (*MentionsResponse) ProtoMessage() {}
 
 func (x *MentionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[16]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1260,7 +1327,7 @@ func (x *MentionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MentionsResponse.ProtoReflect.Descriptor instead.
 func (*MentionsResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{16}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *MentionsResponse) GetMentions() []*MentionsResponse_Mention {
@@ -1282,7 +1349,7 @@ type ValidateValueRequest struct {
 
 func (x *ValidateValueRequest) Reset() {
 	*x = ValidateValueRequest{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[17]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1294,7 +1361,7 @@ func (x *ValidateValueRequest) String() string {
 func (*ValidateValueRequest) ProtoMessage() {}
 
 func (x *ValidateValueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[17]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1307,7 +1374,7 @@ func (x *ValidateValueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateValueRequest.ProtoReflect.Descriptor instead.
 func (*ValidateValueRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{17}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ValidateValueRequest) GetType() string {
@@ -1342,7 +1409,7 @@ type ValidateValueResponse struct {
 
 func (x *ValidateValueResponse) Reset() {
 	*x = ValidateValueResponse{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[18]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1354,7 +1421,7 @@ func (x *ValidateValueResponse) String() string {
 func (*ValidateValueResponse) ProtoMessage() {}
 
 func (x *ValidateValueResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[18]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1367,7 +1434,7 @@ func (x *ValidateValueResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateValueResponse.ProtoReflect.Descriptor instead.
 func (*ValidateValueResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{18}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ValidateValueResponse) GetProblems() []*ErrorInfo {
@@ -1396,7 +1463,7 @@ type FormatValueRequest struct {
 
 func (x *FormatValueRequest) Reset() {
 	*x = FormatValueRequest{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[19]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1408,7 +1475,7 @@ func (x *FormatValueRequest) String() string {
 func (*FormatValueRequest) ProtoMessage() {}
 
 func (x *FormatValueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[19]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1421,7 +1488,7 @@ func (x *FormatValueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FormatValueRequest.ProtoReflect.Descriptor instead.
 func (*FormatValueRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{19}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *FormatValueRequest) GetType() string {
@@ -1464,7 +1531,7 @@ type FormatValueResponse struct {
 
 func (x *FormatValueResponse) Reset() {
 	*x = FormatValueResponse{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[20]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +1543,7 @@ func (x *FormatValueResponse) String() string {
 func (*FormatValueResponse) ProtoMessage() {}
 
 func (x *FormatValueResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[20]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1489,7 +1556,7 @@ func (x *FormatValueResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FormatValueResponse.ProtoReflect.Descriptor instead.
 func (*FormatValueResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{20}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *FormatValueResponse) GetText() string {
@@ -1520,7 +1587,7 @@ type SourceResolveRequest struct {
 
 func (x *SourceResolveRequest) Reset() {
 	*x = SourceResolveRequest{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[21]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1532,7 +1599,7 @@ func (x *SourceResolveRequest) String() string {
 func (*SourceResolveRequest) ProtoMessage() {}
 
 func (x *SourceResolveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[21]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1545,7 +1612,7 @@ func (x *SourceResolveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceResolveRequest.ProtoReflect.Descriptor instead.
 func (*SourceResolveRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{21}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SourceResolveRequest) GetContext() *CallContext {
@@ -1593,7 +1660,7 @@ type SourceResolveResponse struct {
 
 func (x *SourceResolveResponse) Reset() {
 	*x = SourceResolveResponse{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[22]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1605,7 +1672,7 @@ func (x *SourceResolveResponse) String() string {
 func (*SourceResolveResponse) ProtoMessage() {}
 
 func (x *SourceResolveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[22]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1618,7 +1685,7 @@ func (x *SourceResolveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceResolveResponse.ProtoReflect.Descriptor instead.
 func (*SourceResolveResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{22}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SourceResolveResponse) GetItems() []*SourceResolveResponse_Item {
@@ -1645,7 +1712,7 @@ type TemplateQuestionsRequest struct {
 
 func (x *TemplateQuestionsRequest) Reset() {
 	*x = TemplateQuestionsRequest{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[23]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1657,7 +1724,7 @@ func (x *TemplateQuestionsRequest) String() string {
 func (*TemplateQuestionsRequest) ProtoMessage() {}
 
 func (x *TemplateQuestionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[23]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1670,7 +1737,7 @@ func (x *TemplateQuestionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TemplateQuestionsRequest.ProtoReflect.Descriptor instead.
 func (*TemplateQuestionsRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{23}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *TemplateQuestionsRequest) GetContext() *CallContext {
@@ -1696,7 +1763,7 @@ type TemplateQuestionsResponse struct {
 
 func (x *TemplateQuestionsResponse) Reset() {
 	*x = TemplateQuestionsResponse{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[24]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1708,7 +1775,7 @@ func (x *TemplateQuestionsResponse) String() string {
 func (*TemplateQuestionsResponse) ProtoMessage() {}
 
 func (x *TemplateQuestionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[24]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1721,7 +1788,7 @@ func (x *TemplateQuestionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TemplateQuestionsResponse.ProtoReflect.Descriptor instead.
 func (*TemplateQuestionsResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{24}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *TemplateQuestionsResponse) GetForm() *Schema {
@@ -1743,7 +1810,7 @@ type InstantiateRequest struct {
 
 func (x *InstantiateRequest) Reset() {
 	*x = InstantiateRequest{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[25]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1755,7 +1822,7 @@ func (x *InstantiateRequest) String() string {
 func (*InstantiateRequest) ProtoMessage() {}
 
 func (x *InstantiateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[25]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1768,7 +1835,7 @@ func (x *InstantiateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstantiateRequest.ProtoReflect.Descriptor instead.
 func (*InstantiateRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{25}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *InstantiateRequest) GetContext() *CallContext {
@@ -1808,7 +1875,7 @@ type InstantiateResponse struct {
 
 func (x *InstantiateResponse) Reset() {
 	*x = InstantiateResponse{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[26]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1820,7 +1887,7 @@ func (x *InstantiateResponse) String() string {
 func (*InstantiateResponse) ProtoMessage() {}
 
 func (x *InstantiateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[26]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1833,7 +1900,7 @@ func (x *InstantiateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstantiateResponse.ProtoReflect.Descriptor instead.
 func (*InstantiateResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{26}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *InstantiateResponse) GetElements() []*InstantiateResponse_NewElement {
@@ -1856,7 +1923,7 @@ type MentionsResponse_Mention struct {
 
 func (x *MentionsResponse_Mention) Reset() {
 	*x = MentionsResponse_Mention{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[27]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1868,7 +1935,7 @@ func (x *MentionsResponse_Mention) String() string {
 func (*MentionsResponse_Mention) ProtoMessage() {}
 
 func (x *MentionsResponse_Mention) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[27]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1881,7 +1948,7 @@ func (x *MentionsResponse_Mention) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MentionsResponse_Mention.ProtoReflect.Descriptor instead.
 func (*MentionsResponse_Mention) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{16, 0}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{17, 0}
 }
 
 func (x *MentionsResponse_Mention) GetId() string {
@@ -1927,7 +1994,7 @@ type SourceResolveResponse_Item struct {
 
 func (x *SourceResolveResponse_Item) Reset() {
 	*x = SourceResolveResponse_Item{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[28]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1939,7 +2006,7 @@ func (x *SourceResolveResponse_Item) String() string {
 func (*SourceResolveResponse_Item) ProtoMessage() {}
 
 func (x *SourceResolveResponse_Item) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[28]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1952,7 +2019,7 @@ func (x *SourceResolveResponse_Item) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceResolveResponse_Item.ProtoReflect.Descriptor instead.
 func (*SourceResolveResponse_Item) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{22, 0}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{23, 0}
 }
 
 func (x *SourceResolveResponse_Item) GetRef() *ObjectRef {
@@ -2005,7 +2072,7 @@ type InstantiateResponse_NewElement struct {
 
 func (x *InstantiateResponse_NewElement) Reset() {
 	*x = InstantiateResponse_NewElement{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[29]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2017,7 +2084,7 @@ func (x *InstantiateResponse_NewElement) String() string {
 func (*InstantiateResponse_NewElement) ProtoMessage() {}
 
 func (x *InstantiateResponse_NewElement) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[29]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2030,7 +2097,7 @@ func (x *InstantiateResponse_NewElement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstantiateResponse_NewElement.ProtoReflect.Descriptor instead.
 func (*InstantiateResponse_NewElement) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{26, 0}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{27, 0}
 }
 
 func (x *InstantiateResponse_NewElement) GetType() string {
@@ -2092,10 +2159,15 @@ const file_ewiki_plugin_v1_ext_content_proto_rawDesc = "" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x124\n" +
 	"\aelement\x18\x03 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\aelement\x12\x1b\n" +
 	"\tbody_json\x18\x04 \x01(\tR\bbodyJson\x12\x1a\n" +
-	"\blanguage\x18\x05 \x01(\tR\blanguage\"?\n" +
+	"\blanguage\x18\x05 \x01(\tR\blanguage\"v\n" +
 	"\x15RenderElementResponse\x12\x12\n" +
 	"\x04html\x18\x01 \x01(\tR\x04html\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\"\xe5\x01\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x125\n" +
+	"\x04data\x18\x03 \x03(\v2!.ewiki.plugin.v1.ElementDataEntryR\x04data\"C\n" +
+	"\x10ElementDataEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x1d\n" +
+	"\n" +
+	"value_json\x18\x02 \x01(\tR\tvalueJson\"\xe5\x01\n" +
 	"\x12RenderMacroRequest\x126\n" +
 	"\acontext\x18\x01 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1f\n" +
@@ -2266,117 +2338,119 @@ func file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP() []byte {
 }
 
 var file_ewiki_plugin_v1_ext_content_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_ewiki_plugin_v1_ext_content_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_ewiki_plugin_v1_ext_content_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_ewiki_plugin_v1_ext_content_proto_goTypes = []any{
 	(CheckContentResponse_Verdict)(0),      // 0: ewiki.plugin.v1.CheckContentResponse.Verdict
 	(*ValidateElementRequest)(nil),         // 1: ewiki.plugin.v1.ValidateElementRequest
 	(*ValidateElementResponse)(nil),        // 2: ewiki.plugin.v1.ValidateElementResponse
 	(*RenderElementRequest)(nil),           // 3: ewiki.plugin.v1.RenderElementRequest
 	(*RenderElementResponse)(nil),          // 4: ewiki.plugin.v1.RenderElementResponse
-	(*RenderMacroRequest)(nil),             // 5: ewiki.plugin.v1.RenderMacroRequest
-	(*RenderMacroResponse)(nil),            // 6: ewiki.plugin.v1.RenderMacroResponse
-	(*CheckContentRequest)(nil),            // 7: ewiki.plugin.v1.CheckContentRequest
-	(*FileRef)(nil),                        // 8: ewiki.plugin.v1.FileRef
-	(*CheckContentResponse)(nil),           // 9: ewiki.plugin.v1.CheckContentResponse
-	(*PreviewRequest)(nil),                 // 10: ewiki.plugin.v1.PreviewRequest
-	(*PreviewResponse)(nil),                // 11: ewiki.plugin.v1.PreviewResponse
-	(*RunCommandRequest)(nil),              // 12: ewiki.plugin.v1.RunCommandRequest
-	(*EditorInsert)(nil),                   // 13: ewiki.plugin.v1.EditorInsert
-	(*MacroCall)(nil),                      // 14: ewiki.plugin.v1.MacroCall
-	(*HandlePasteRequest)(nil),             // 15: ewiki.plugin.v1.HandlePasteRequest
-	(*MentionsRequest)(nil),                // 16: ewiki.plugin.v1.MentionsRequest
-	(*MentionsResponse)(nil),               // 17: ewiki.plugin.v1.MentionsResponse
-	(*ValidateValueRequest)(nil),           // 18: ewiki.plugin.v1.ValidateValueRequest
-	(*ValidateValueResponse)(nil),          // 19: ewiki.plugin.v1.ValidateValueResponse
-	(*FormatValueRequest)(nil),             // 20: ewiki.plugin.v1.FormatValueRequest
-	(*FormatValueResponse)(nil),            // 21: ewiki.plugin.v1.FormatValueResponse
-	(*SourceResolveRequest)(nil),           // 22: ewiki.plugin.v1.SourceResolveRequest
-	(*SourceResolveResponse)(nil),          // 23: ewiki.plugin.v1.SourceResolveResponse
-	(*TemplateQuestionsRequest)(nil),       // 24: ewiki.plugin.v1.TemplateQuestionsRequest
-	(*TemplateQuestionsResponse)(nil),      // 25: ewiki.plugin.v1.TemplateQuestionsResponse
-	(*InstantiateRequest)(nil),             // 26: ewiki.plugin.v1.InstantiateRequest
-	(*InstantiateResponse)(nil),            // 27: ewiki.plugin.v1.InstantiateResponse
-	(*MentionsResponse_Mention)(nil),       // 28: ewiki.plugin.v1.MentionsResponse.Mention
-	(*SourceResolveResponse_Item)(nil),     // 29: ewiki.plugin.v1.SourceResolveResponse.Item
-	(*InstantiateResponse_NewElement)(nil), // 30: ewiki.plugin.v1.InstantiateResponse.NewElement
-	(*CallContext)(nil),                    // 31: ewiki.plugin.v1.CallContext
-	(*ObjectRef)(nil),                      // 32: ewiki.plugin.v1.ObjectRef
-	(*ErrorInfo)(nil),                      // 33: ewiki.plugin.v1.ErrorInfo
-	(*LocalizedText)(nil),                  // 34: ewiki.plugin.v1.LocalizedText
-	(*FileData)(nil),                       // 35: ewiki.plugin.v1.FileData
-	(*PageRequest)(nil),                    // 36: ewiki.plugin.v1.PageRequest
-	(*PageResponse)(nil),                   // 37: ewiki.plugin.v1.PageResponse
-	(*Schema)(nil),                         // 38: ewiki.plugin.v1.Schema
+	(*ElementDataEntry)(nil),               // 5: ewiki.plugin.v1.ElementDataEntry
+	(*RenderMacroRequest)(nil),             // 6: ewiki.plugin.v1.RenderMacroRequest
+	(*RenderMacroResponse)(nil),            // 7: ewiki.plugin.v1.RenderMacroResponse
+	(*CheckContentRequest)(nil),            // 8: ewiki.plugin.v1.CheckContentRequest
+	(*FileRef)(nil),                        // 9: ewiki.plugin.v1.FileRef
+	(*CheckContentResponse)(nil),           // 10: ewiki.plugin.v1.CheckContentResponse
+	(*PreviewRequest)(nil),                 // 11: ewiki.plugin.v1.PreviewRequest
+	(*PreviewResponse)(nil),                // 12: ewiki.plugin.v1.PreviewResponse
+	(*RunCommandRequest)(nil),              // 13: ewiki.plugin.v1.RunCommandRequest
+	(*EditorInsert)(nil),                   // 14: ewiki.plugin.v1.EditorInsert
+	(*MacroCall)(nil),                      // 15: ewiki.plugin.v1.MacroCall
+	(*HandlePasteRequest)(nil),             // 16: ewiki.plugin.v1.HandlePasteRequest
+	(*MentionsRequest)(nil),                // 17: ewiki.plugin.v1.MentionsRequest
+	(*MentionsResponse)(nil),               // 18: ewiki.plugin.v1.MentionsResponse
+	(*ValidateValueRequest)(nil),           // 19: ewiki.plugin.v1.ValidateValueRequest
+	(*ValidateValueResponse)(nil),          // 20: ewiki.plugin.v1.ValidateValueResponse
+	(*FormatValueRequest)(nil),             // 21: ewiki.plugin.v1.FormatValueRequest
+	(*FormatValueResponse)(nil),            // 22: ewiki.plugin.v1.FormatValueResponse
+	(*SourceResolveRequest)(nil),           // 23: ewiki.plugin.v1.SourceResolveRequest
+	(*SourceResolveResponse)(nil),          // 24: ewiki.plugin.v1.SourceResolveResponse
+	(*TemplateQuestionsRequest)(nil),       // 25: ewiki.plugin.v1.TemplateQuestionsRequest
+	(*TemplateQuestionsResponse)(nil),      // 26: ewiki.plugin.v1.TemplateQuestionsResponse
+	(*InstantiateRequest)(nil),             // 27: ewiki.plugin.v1.InstantiateRequest
+	(*InstantiateResponse)(nil),            // 28: ewiki.plugin.v1.InstantiateResponse
+	(*MentionsResponse_Mention)(nil),       // 29: ewiki.plugin.v1.MentionsResponse.Mention
+	(*SourceResolveResponse_Item)(nil),     // 30: ewiki.plugin.v1.SourceResolveResponse.Item
+	(*InstantiateResponse_NewElement)(nil), // 31: ewiki.plugin.v1.InstantiateResponse.NewElement
+	(*CallContext)(nil),                    // 32: ewiki.plugin.v1.CallContext
+	(*ObjectRef)(nil),                      // 33: ewiki.plugin.v1.ObjectRef
+	(*ErrorInfo)(nil),                      // 34: ewiki.plugin.v1.ErrorInfo
+	(*LocalizedText)(nil),                  // 35: ewiki.plugin.v1.LocalizedText
+	(*FileData)(nil),                       // 36: ewiki.plugin.v1.FileData
+	(*PageRequest)(nil),                    // 37: ewiki.plugin.v1.PageRequest
+	(*PageResponse)(nil),                   // 38: ewiki.plugin.v1.PageResponse
+	(*Schema)(nil),                         // 39: ewiki.plugin.v1.Schema
 }
 var file_ewiki_plugin_v1_ext_content_proto_depIdxs = []int32{
-	31, // 0: ewiki.plugin.v1.ValidateElementRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	32, // 1: ewiki.plugin.v1.ValidateElementRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
-	33, // 2: ewiki.plugin.v1.ValidateElementResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
-	31, // 3: ewiki.plugin.v1.RenderElementRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	32, // 4: ewiki.plugin.v1.RenderElementRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
-	31, // 5: ewiki.plugin.v1.RenderMacroRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	32, // 6: ewiki.plugin.v1.RenderMacroRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
-	31, // 7: ewiki.plugin.v1.CheckContentRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	32, // 8: ewiki.plugin.v1.CheckContentRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
-	34, // 9: ewiki.plugin.v1.CheckContentRequest.title:type_name -> ewiki.plugin.v1.LocalizedText
-	8,  // 10: ewiki.plugin.v1.CheckContentRequest.files:type_name -> ewiki.plugin.v1.FileRef
-	32, // 11: ewiki.plugin.v1.FileRef.ref:type_name -> ewiki.plugin.v1.ObjectRef
-	0,  // 12: ewiki.plugin.v1.CheckContentResponse.verdict:type_name -> ewiki.plugin.v1.CheckContentResponse.Verdict
-	33, // 13: ewiki.plugin.v1.CheckContentResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
-	31, // 14: ewiki.plugin.v1.PreviewRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	34, // 15: ewiki.plugin.v1.PreviewResponse.title:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 16: ewiki.plugin.v1.RunCommandRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	32, // 17: ewiki.plugin.v1.RunCommandRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
-	14, // 18: ewiki.plugin.v1.EditorInsert.macro:type_name -> ewiki.plugin.v1.MacroCall
-	31, // 19: ewiki.plugin.v1.HandlePasteRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	32, // 20: ewiki.plugin.v1.HandlePasteRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
-	35, // 21: ewiki.plugin.v1.HandlePasteRequest.file:type_name -> ewiki.plugin.v1.FileData
-	31, // 22: ewiki.plugin.v1.MentionsRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	28, // 23: ewiki.plugin.v1.MentionsResponse.mentions:type_name -> ewiki.plugin.v1.MentionsResponse.Mention
-	33, // 24: ewiki.plugin.v1.ValidateValueResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
-	31, // 25: ewiki.plugin.v1.SourceResolveRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	36, // 26: ewiki.plugin.v1.SourceResolveRequest.page:type_name -> ewiki.plugin.v1.PageRequest
-	29, // 27: ewiki.plugin.v1.SourceResolveResponse.items:type_name -> ewiki.plugin.v1.SourceResolveResponse.Item
-	37, // 28: ewiki.plugin.v1.SourceResolveResponse.page:type_name -> ewiki.plugin.v1.PageResponse
-	31, // 29: ewiki.plugin.v1.TemplateQuestionsRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	38, // 30: ewiki.plugin.v1.TemplateQuestionsResponse.form:type_name -> ewiki.plugin.v1.Schema
-	31, // 31: ewiki.plugin.v1.InstantiateRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	32, // 32: ewiki.plugin.v1.InstantiateRequest.category:type_name -> ewiki.plugin.v1.ObjectRef
-	30, // 33: ewiki.plugin.v1.InstantiateResponse.elements:type_name -> ewiki.plugin.v1.InstantiateResponse.NewElement
-	32, // 34: ewiki.plugin.v1.SourceResolveResponse.Item.ref:type_name -> ewiki.plugin.v1.ObjectRef
-	34, // 35: ewiki.plugin.v1.SourceResolveResponse.Item.title:type_name -> ewiki.plugin.v1.LocalizedText
-	34, // 36: ewiki.plugin.v1.InstantiateResponse.NewElement.title:type_name -> ewiki.plugin.v1.LocalizedText
-	1,  // 37: ewiki.plugin.v1.ElementTypes.ValidateElement:input_type -> ewiki.plugin.v1.ValidateElementRequest
-	3,  // 38: ewiki.plugin.v1.ElementTypes.RenderElement:input_type -> ewiki.plugin.v1.RenderElementRequest
-	5,  // 39: ewiki.plugin.v1.Macros.RenderMacro:input_type -> ewiki.plugin.v1.RenderMacroRequest
-	7,  // 40: ewiki.plugin.v1.ContentPolicy.CheckContent:input_type -> ewiki.plugin.v1.CheckContentRequest
-	10, // 41: ewiki.plugin.v1.LinkPreviews.Preview:input_type -> ewiki.plugin.v1.PreviewRequest
-	12, // 42: ewiki.plugin.v1.EditorCommands.RunCommand:input_type -> ewiki.plugin.v1.RunCommandRequest
-	15, // 43: ewiki.plugin.v1.EditorCommands.HandlePaste:input_type -> ewiki.plugin.v1.HandlePasteRequest
-	16, // 44: ewiki.plugin.v1.EditorCommands.Mentions:input_type -> ewiki.plugin.v1.MentionsRequest
-	18, // 45: ewiki.plugin.v1.PropertyTypes.ValidateValue:input_type -> ewiki.plugin.v1.ValidateValueRequest
-	20, // 46: ewiki.plugin.v1.PropertyTypes.FormatValue:input_type -> ewiki.plugin.v1.FormatValueRequest
-	22, // 47: ewiki.plugin.v1.SourceResolvers.Resolve:input_type -> ewiki.plugin.v1.SourceResolveRequest
-	24, // 48: ewiki.plugin.v1.Templates.Questions:input_type -> ewiki.plugin.v1.TemplateQuestionsRequest
-	26, // 49: ewiki.plugin.v1.Templates.Instantiate:input_type -> ewiki.plugin.v1.InstantiateRequest
-	2,  // 50: ewiki.plugin.v1.ElementTypes.ValidateElement:output_type -> ewiki.plugin.v1.ValidateElementResponse
-	4,  // 51: ewiki.plugin.v1.ElementTypes.RenderElement:output_type -> ewiki.plugin.v1.RenderElementResponse
-	6,  // 52: ewiki.plugin.v1.Macros.RenderMacro:output_type -> ewiki.plugin.v1.RenderMacroResponse
-	9,  // 53: ewiki.plugin.v1.ContentPolicy.CheckContent:output_type -> ewiki.plugin.v1.CheckContentResponse
-	11, // 54: ewiki.plugin.v1.LinkPreviews.Preview:output_type -> ewiki.plugin.v1.PreviewResponse
-	13, // 55: ewiki.plugin.v1.EditorCommands.RunCommand:output_type -> ewiki.plugin.v1.EditorInsert
-	13, // 56: ewiki.plugin.v1.EditorCommands.HandlePaste:output_type -> ewiki.plugin.v1.EditorInsert
-	17, // 57: ewiki.plugin.v1.EditorCommands.Mentions:output_type -> ewiki.plugin.v1.MentionsResponse
-	19, // 58: ewiki.plugin.v1.PropertyTypes.ValidateValue:output_type -> ewiki.plugin.v1.ValidateValueResponse
-	21, // 59: ewiki.plugin.v1.PropertyTypes.FormatValue:output_type -> ewiki.plugin.v1.FormatValueResponse
-	23, // 60: ewiki.plugin.v1.SourceResolvers.Resolve:output_type -> ewiki.plugin.v1.SourceResolveResponse
-	25, // 61: ewiki.plugin.v1.Templates.Questions:output_type -> ewiki.plugin.v1.TemplateQuestionsResponse
-	27, // 62: ewiki.plugin.v1.Templates.Instantiate:output_type -> ewiki.plugin.v1.InstantiateResponse
-	50, // [50:63] is the sub-list for method output_type
-	37, // [37:50] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	32, // 0: ewiki.plugin.v1.ValidateElementRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	33, // 1: ewiki.plugin.v1.ValidateElementRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	34, // 2: ewiki.plugin.v1.ValidateElementResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
+	32, // 3: ewiki.plugin.v1.RenderElementRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	33, // 4: ewiki.plugin.v1.RenderElementRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	5,  // 5: ewiki.plugin.v1.RenderElementResponse.data:type_name -> ewiki.plugin.v1.ElementDataEntry
+	32, // 6: ewiki.plugin.v1.RenderMacroRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	33, // 7: ewiki.plugin.v1.RenderMacroRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	32, // 8: ewiki.plugin.v1.CheckContentRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	33, // 9: ewiki.plugin.v1.CheckContentRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	35, // 10: ewiki.plugin.v1.CheckContentRequest.title:type_name -> ewiki.plugin.v1.LocalizedText
+	9,  // 11: ewiki.plugin.v1.CheckContentRequest.files:type_name -> ewiki.plugin.v1.FileRef
+	33, // 12: ewiki.plugin.v1.FileRef.ref:type_name -> ewiki.plugin.v1.ObjectRef
+	0,  // 13: ewiki.plugin.v1.CheckContentResponse.verdict:type_name -> ewiki.plugin.v1.CheckContentResponse.Verdict
+	34, // 14: ewiki.plugin.v1.CheckContentResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
+	32, // 15: ewiki.plugin.v1.PreviewRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	35, // 16: ewiki.plugin.v1.PreviewResponse.title:type_name -> ewiki.plugin.v1.LocalizedText
+	32, // 17: ewiki.plugin.v1.RunCommandRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	33, // 18: ewiki.plugin.v1.RunCommandRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	15, // 19: ewiki.plugin.v1.EditorInsert.macro:type_name -> ewiki.plugin.v1.MacroCall
+	32, // 20: ewiki.plugin.v1.HandlePasteRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	33, // 21: ewiki.plugin.v1.HandlePasteRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	36, // 22: ewiki.plugin.v1.HandlePasteRequest.file:type_name -> ewiki.plugin.v1.FileData
+	32, // 23: ewiki.plugin.v1.MentionsRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	29, // 24: ewiki.plugin.v1.MentionsResponse.mentions:type_name -> ewiki.plugin.v1.MentionsResponse.Mention
+	34, // 25: ewiki.plugin.v1.ValidateValueResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
+	32, // 26: ewiki.plugin.v1.SourceResolveRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	37, // 27: ewiki.plugin.v1.SourceResolveRequest.page:type_name -> ewiki.plugin.v1.PageRequest
+	30, // 28: ewiki.plugin.v1.SourceResolveResponse.items:type_name -> ewiki.plugin.v1.SourceResolveResponse.Item
+	38, // 29: ewiki.plugin.v1.SourceResolveResponse.page:type_name -> ewiki.plugin.v1.PageResponse
+	32, // 30: ewiki.plugin.v1.TemplateQuestionsRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	39, // 31: ewiki.plugin.v1.TemplateQuestionsResponse.form:type_name -> ewiki.plugin.v1.Schema
+	32, // 32: ewiki.plugin.v1.InstantiateRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	33, // 33: ewiki.plugin.v1.InstantiateRequest.category:type_name -> ewiki.plugin.v1.ObjectRef
+	31, // 34: ewiki.plugin.v1.InstantiateResponse.elements:type_name -> ewiki.plugin.v1.InstantiateResponse.NewElement
+	33, // 35: ewiki.plugin.v1.SourceResolveResponse.Item.ref:type_name -> ewiki.plugin.v1.ObjectRef
+	35, // 36: ewiki.plugin.v1.SourceResolveResponse.Item.title:type_name -> ewiki.plugin.v1.LocalizedText
+	35, // 37: ewiki.plugin.v1.InstantiateResponse.NewElement.title:type_name -> ewiki.plugin.v1.LocalizedText
+	1,  // 38: ewiki.plugin.v1.ElementTypes.ValidateElement:input_type -> ewiki.plugin.v1.ValidateElementRequest
+	3,  // 39: ewiki.plugin.v1.ElementTypes.RenderElement:input_type -> ewiki.plugin.v1.RenderElementRequest
+	6,  // 40: ewiki.plugin.v1.Macros.RenderMacro:input_type -> ewiki.plugin.v1.RenderMacroRequest
+	8,  // 41: ewiki.plugin.v1.ContentPolicy.CheckContent:input_type -> ewiki.plugin.v1.CheckContentRequest
+	11, // 42: ewiki.plugin.v1.LinkPreviews.Preview:input_type -> ewiki.plugin.v1.PreviewRequest
+	13, // 43: ewiki.plugin.v1.EditorCommands.RunCommand:input_type -> ewiki.plugin.v1.RunCommandRequest
+	16, // 44: ewiki.plugin.v1.EditorCommands.HandlePaste:input_type -> ewiki.plugin.v1.HandlePasteRequest
+	17, // 45: ewiki.plugin.v1.EditorCommands.Mentions:input_type -> ewiki.plugin.v1.MentionsRequest
+	19, // 46: ewiki.plugin.v1.PropertyTypes.ValidateValue:input_type -> ewiki.plugin.v1.ValidateValueRequest
+	21, // 47: ewiki.plugin.v1.PropertyTypes.FormatValue:input_type -> ewiki.plugin.v1.FormatValueRequest
+	23, // 48: ewiki.plugin.v1.SourceResolvers.Resolve:input_type -> ewiki.plugin.v1.SourceResolveRequest
+	25, // 49: ewiki.plugin.v1.Templates.Questions:input_type -> ewiki.plugin.v1.TemplateQuestionsRequest
+	27, // 50: ewiki.plugin.v1.Templates.Instantiate:input_type -> ewiki.plugin.v1.InstantiateRequest
+	2,  // 51: ewiki.plugin.v1.ElementTypes.ValidateElement:output_type -> ewiki.plugin.v1.ValidateElementResponse
+	4,  // 52: ewiki.plugin.v1.ElementTypes.RenderElement:output_type -> ewiki.plugin.v1.RenderElementResponse
+	7,  // 53: ewiki.plugin.v1.Macros.RenderMacro:output_type -> ewiki.plugin.v1.RenderMacroResponse
+	10, // 54: ewiki.plugin.v1.ContentPolicy.CheckContent:output_type -> ewiki.plugin.v1.CheckContentResponse
+	12, // 55: ewiki.plugin.v1.LinkPreviews.Preview:output_type -> ewiki.plugin.v1.PreviewResponse
+	14, // 56: ewiki.plugin.v1.EditorCommands.RunCommand:output_type -> ewiki.plugin.v1.EditorInsert
+	14, // 57: ewiki.plugin.v1.EditorCommands.HandlePaste:output_type -> ewiki.plugin.v1.EditorInsert
+	18, // 58: ewiki.plugin.v1.EditorCommands.Mentions:output_type -> ewiki.plugin.v1.MentionsResponse
+	20, // 59: ewiki.plugin.v1.PropertyTypes.ValidateValue:output_type -> ewiki.plugin.v1.ValidateValueResponse
+	22, // 60: ewiki.plugin.v1.PropertyTypes.FormatValue:output_type -> ewiki.plugin.v1.FormatValueResponse
+	24, // 61: ewiki.plugin.v1.SourceResolvers.Resolve:output_type -> ewiki.plugin.v1.SourceResolveResponse
+	26, // 62: ewiki.plugin.v1.Templates.Questions:output_type -> ewiki.plugin.v1.TemplateQuestionsResponse
+	28, // 63: ewiki.plugin.v1.Templates.Instantiate:output_type -> ewiki.plugin.v1.InstantiateResponse
+	51, // [51:64] is the sub-list for method output_type
+	38, // [38:51] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_ext_content_proto_init() }
@@ -2385,7 +2459,7 @@ func file_ewiki_plugin_v1_ext_content_proto_init() {
 		return
 	}
 	file_ewiki_plugin_v1_common_proto_init()
-	file_ewiki_plugin_v1_ext_content_proto_msgTypes[12].OneofWrappers = []any{
+	file_ewiki_plugin_v1_ext_content_proto_msgTypes[13].OneofWrappers = []any{
 		(*EditorInsert_Markdown)(nil),
 		(*EditorInsert_Macro)(nil),
 	}
@@ -2395,7 +2469,7 @@ func file_ewiki_plugin_v1_ext_content_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ewiki_plugin_v1_ext_content_proto_rawDesc), len(file_ewiki_plugin_v1_ext_content_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   30,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   8,
 		},

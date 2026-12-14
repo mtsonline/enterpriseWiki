@@ -60,6 +60,8 @@ type ioLine struct {
 	Category  int64        `json:"category,omitempty"`
 	Type      string       `json:"type,omitempty"`
 	Revisions []ioRevision `json:"revisions,omitempty"`
+	// PluginData: values of SDK plugins of portable kinds, by kind
+	PluginData map[string]json.RawMessage `json:"plugin_data,omitempty"`
 	// template
 	Name        string          `json:"name,omitempty"`
 	Description string          `json:"description,omitempty"`
@@ -193,6 +195,14 @@ func (s *Service) exportElements(ctx context.Context, cat int64, enc *json.Encod
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	ids := make([]int64, len(list))
+	for i, x := range list {
+		ids[i] = x.id
+	}
+	values, err := s.exportPluginValues(ctx, ids)
+	if err != nil {
+		return err
+	}
 	for _, x := range list {
 		rrows, err := s.pool.Query(ctx, `SELECT r.lang, r.title, r.body FROM element_revisions r
 			WHERE r.element_id=$1 AND r.rev = (SELECT max(rev) FROM element_revisions y WHERE y.element_id=$1 AND y.lang=r.lang)
@@ -207,7 +217,7 @@ func (s *Service) exportElements(ctx context.Context, cat int64, enc *json.Encod
 		if err != nil {
 			return err
 		}
-		if err := enc.Encode(ioLine{Kind: "element", Category: cat, Type: x.typ, OriginalLang: x.olang, Tags: x.tags, Revisions: revs}); err != nil {
+		if err := enc.Encode(ioLine{Kind: "element", Category: cat, Type: x.typ, OriginalLang: x.olang, Tags: x.tags, Revisions: revs, PluginData: values[x.id]}); err != nil {
 			return err
 		}
 	}
@@ -307,6 +317,13 @@ func (s *Service) ImportTree(ctx context.Context, parent int64, r io.Reader) (*I
 				if _, err := s.SaveElement(ctx, v.ID, SaveInput{Lang: rv.Lang, Title: rv.Title, Body: rv.Body, Comment: "Imported", BaseRev: &zero}); err != nil {
 					skip("line %d: %q (%s): %v", line, rv.Title, rv.Lang, err)
 				}
+			}
+			left, err := s.importPluginValues(ctx, v.ID, l.PluginData)
+			if err != nil {
+				return nil, err
+			}
+			for _, kind := range left {
+				skip("line %d: %q: the data %s (no plugin here takes it, or it no longer matches)", line, first.Title, kind)
 			}
 			res.Elements++
 		case "template":

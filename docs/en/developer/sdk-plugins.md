@@ -71,7 +71,7 @@ func main() {
 
 `plugin.yaml` describes everything the host checks before the plugin sees a request. The host refuses a manifest with unknown fields, names outside the plugin's namespace, or paths that leave the plugin's part of the API. `manifest.Load` in the SDK runs the same checks, so a unit test of your plugin can load its own manifest.
 
-**Fields this wiki offers:** the contract describes more than the host offers yet. This wiki acts on `manifest_version`, `id`, `version`, `name`, `description`, `author`, `homepage`, `license`, `sdk`, `requires`, `optional`, `serves`, `grants`, `permissions`, `limits`, `settings`, `actions`, `notification_kinds`, `database`, `events`, `element_types`, `macros`, `jobs`, `kinds` (the kinds of the core plugins; the administration orders by the first), `keys`, `personal_data`, `person_data`, `emits`, `settings_per_site`, `resources`, `connections` and `languages` (without language packs). A manifest that sets any other field (for example `languages`) is refused with the name of the field, never accepted and left without effect. The list grows as the host learns more; `checkManifestFields` in `internal/sdkplugins/manifestfields.go` holds it, and a test makes every new field of the contract a decision.
+**Fields this wiki offers:** the contract describes more than the host offers yet. This wiki acts on `manifest_version`, `id`, `version`, `name`, `description`, `author`, `homepage`, `license`, `sdk`, `requires`, `optional`, `serves`, `grants`, `permissions`, `limits`, `settings`, `actions`, `notification_kinds`, `database`, `events`, `element_types`, `macros`, `jobs`, `kinds` (the kinds of the core plugins; the administration orders by the first), `keys`, `personal_data`, `person_data`, `element_data`, `emits`, `settings_per_site`, `resources`, `connections` and `languages` (without language packs). A manifest that sets any other field (for example `languages`) is refused with the name of the field, never accepted and left without effect. The list grows as the host learns more; `checkManifestFields` in `internal/sdkplugins/manifestfields.go` holds it, and a test makes every new field of the contract a decision.
 
 - **`id`, `version`, `name`, `sdk`:** the id has at least two parts (such as acme.board) and never starts with `core.`. Every permission, action and setting carries it as a prefix.
 - **`permissions`:** the plugin's own permissions. `SCOPE_GLOBAL` permissions are given to roles. `SCOPE_CATEGORY` permissions are given in the rules of a category; `presets` adds them to presets such as `reader`. Permissions for instance administrators belong to the core.
@@ -213,7 +213,22 @@ e, err := b.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetEl
 - **`TrashElement`** (grant `content.write`): to the trash as `DELETE /api/v1/elements/{id}`; nothing is deleted for good.
 - **Audit log:** changes keep the person as the actor and name the plugin as the way (`via` `plugin:<id>`).
 - **Not found:** what the person may not view answers `NotFound`, like what does not exist.
-- **Not yet:** past revisions (`revision`), `updated_since` and `properties_json` (stays empty). `QueryElements`, `ListRevisions`, `Search`, comments, `ResolveSource` and the data of the plugin about elements answer *unimplemented*.
+- **`GetElementData`, `PutElementData`, `DeleteElementData`:** the plugin's own value on an element, kept by the wiki (manifest `element_data`, see below). Reading needs `content.read` and the right to view the element, writing and removing need `content.write` and the right to edit it.
+- **Not yet:** past revisions (`revision`), `updated_since` and `properties_json` (stays empty). `QueryElements`, `ListRevisions`, `Search`, comments and `ResolveSource` answer *unimplemented*.
+
+**Values on elements kept by the wiki (`element_data`):** a plugin keeps one value per element and key, for the element as a whole (not per language). Each key has the JSON schema of a flat object with `"additionalProperties": false` and is translated into fields when the plugin loads:
+
+| Schema of a property | Field |
+|---|---|
+| `string` with `maxLength` (at most 10000) | text; above 500 characters a long text |
+| `string` with `enum` | choice |
+| `string` with `format: date` / `date-time` | day / time |
+| `number`, `integer` | number |
+| `boolean` | yes or no |
+| `array` of strings | list |
+| `integer` with `x-ewiki-type: person` / `page` | a person / a page by its number |
+
+Whatever does not translate (objects, several types, a text without `maxLength`) is refused with the name of the property. `x-ewiki-column` (`state`, `day`, `at`, `person`, `num`, `ref`, `label`, each once and of a fitting type) gives a field to reports: the reports of the wiki (`GET /api/v1/data/<plugin>.<key>`) show only these fields, for elements the reader may view, and a search there looks only at the label. The other fields stay the plugin's. `title` (English) and `x-ewiki-i18n` (`{"de": {"title": …}}`, as for macros) name a field and the key; the fields keep the order of the schema. `PutElementData` writes a value: checked against the schema, at most 32 KB; `base_version` 0 creates it, otherwise it must be the version read (a conflict answers *aborted*). Every change is in the audit log (`plugin.element_data.put`, `.delete`) with the person and the plugin. Saving the element keeps the value; it goes when the element is deleted. With `portable: true` a copy of the element takes it, and so does an export of its space, without the fields of a person or a page (their numbers mean something else in another wiki); an import takes a value only where the key is known and the value still matches. Persons in these fields are erased with the person (see *Guided erasure* in the admin documentation). At most 20 keys, 50 fields each. The example plugin `notes` keeps a review mark on a page (`pages/{page}/review`). **Values per version:** an element type of the plugin may give values of its `element_data` with each version it renders (`RenderElementResponse.data`, at most 20). The wiki checks them like `PutElementData` (a value that does not match refuses the save) and keeps them with that version, in its language and in the same transaction; the next save of that language replaces them. Reports show them like the other values. The greeting card of the example plugin `hello` gives to whom, the mood and the stars.
 
 ## Events of the wiki
 

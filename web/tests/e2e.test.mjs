@@ -5326,6 +5326,10 @@ test('buttons of the formatting toolbar: chosen by a category; saving the settin
     assert.equal(after.ui.personal_placement, true, 'personal arrangement kept');
     assert.equal(after.retention.mail_days, 17, 'retention of the mail outbox kept');
   } finally {
+    // the settings page reloads itself after saving: a change sent while it
+    // reloads would be cut off (and is never repeated), so wait for it
+    await page.waitForLoadState('load');
+    await idle();
     await call('PUT', '/api/v1/admin/settings', { ui: before.ui, retention: before.retention });
   }
 });

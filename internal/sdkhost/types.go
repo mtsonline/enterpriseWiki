@@ -127,6 +127,15 @@ type ContentBackend interface {
 	UpdateElement(ctx context.Context, q ContentQuery, in ChangedElement) (*pluginv1.Element, error)
 	// TrashElement moves an element to the trash as the API does.
 	TrashElement(ctx context.Context, q ContentQuery, id int64) error
+	// GetElementData reads the plugin's value of a key on an element the
+	// person may view (grant content.read).
+	GetElementData(ctx context.Context, q ContentQuery, id int64, key string) (*pluginv1.ElementData, error)
+	// PutElementData writes it on an element the person may edit (grant
+	// content.write): base 0 creates it, otherwise base must be the
+	// current version.
+	PutElementData(ctx context.Context, q ContentQuery, id int64, key, valueJSON string, base int64) (*pluginv1.ElementData, error)
+	// DeleteElementData removes it from an element the person may edit.
+	DeleteElementData(ctx context.Context, q ContentQuery, id int64, key string) error
 }
 
 // ContentQuery is whom a Content call acts for.

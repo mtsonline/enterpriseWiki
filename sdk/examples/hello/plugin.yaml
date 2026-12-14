@@ -234,6 +234,13 @@ personal_data:
 # the plugin's own data about a person, kept by the wiki (one value per
 # person and key, checked against the schema); described above as personal
 # data of the same name, and counted, copied and erased by the wiki
+# what a greeting card says, given by the plugin with each version it
+# renders (RenderElementResponse.data) and kept by the wiki with that
+# version; reports show to whom, the mood and the stars
+element_data:
+  - key: card
+    schema:
+      json: '{"type": "object", "additionalProperties": false, "title": "Greeting cards", "x-ewiki-i18n": {"de": {"title": "Grußkarten"}}, "properties": {"to": {"type": "string", "maxLength": 40, "x-ewiki-column": "label", "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}, "mood": {"type": "string", "enum": ["happy", "calm"], "x-ewiki-column": "state", "title": "Mood", "x-ewiki-i18n": {"de": {"title": "Stimmung"}}}, "stars": {"type": "number", "minimum": 1, "maximum": 5, "x-ewiki-column": "num", "title": "Stars", "x-ewiki-i18n": {"de": {"title": "Sterne"}}}}}'
 person_data:
   - key: greeting
     schema:
