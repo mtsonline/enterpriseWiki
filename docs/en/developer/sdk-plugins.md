@@ -71,6 +71,8 @@ func main() {
 
 `plugin.yaml` describes everything the host checks before the plugin sees a request. The host refuses a manifest with unknown fields, names outside the plugin's namespace, or paths that leave the plugin's part of the API. `manifest.Load` in the SDK runs the same checks, so a unit test of your plugin can load its own manifest.
 
+**Fields this wiki offers:** the contract describes more than the host offers yet. This wiki acts on `manifest_version`, `id`, `version`, `name`, `description`, `author`, `homepage`, `license`, `sdk`, `requires`, `optional`, `serves`, `grants`, `permissions`, `limits`, `settings`, `actions`, `notification_kinds`, `database`, `events`, `element_types`, `macros`, `jobs`, `kinds` (the kinds of the core plugins; the administration orders by the first) and `keys`. A manifest that sets any other field (for example `languages` or `personal_data`) is refused with the name of the field, never accepted and left without effect. The list grows as the host learns more; `checkManifestFields` in `internal/sdkplugins/manifestfields.go` holds it, and a test makes every new field of the contract a decision.
+
 - **`id`, `version`, `name`, `sdk`:** the id has at least two parts (such as acme.board) and never starts with `core.`. Every permission, action and setting carries it as a prefix.
 - **`permissions`:** the plugin's own permissions. `SCOPE_GLOBAL` permissions are given to roles. `SCOPE_CATEGORY` permissions are given in the rules of a category; `presets` adds them to presets such as `reader`. Permissions for instance administrators belong to the core.
 - **`grants`:** what the plugin asks the administrator for, each with a `reason`: network targets such as `net:api.example.com` (port 443) or `net:api.example.com:8443`, and the grants of the outbox and of events (`audit.write`, `notify.send`, `mail.send`, `content.read`, `users.read`), of content (`content.read`, `content.write`), and those of people and groups (`users.read`, `groups.read`, `emails.read`).
@@ -230,6 +232,17 @@ go host.Subscribe(ctx, 10, plugin.ExactlyOnce(db, func(ctx context.Context, tx *
 - **Deadline and failure:** an event the plugin does not acknowledge within `core.plugins.event_ack_seconds` (default 60) comes again. After `core.plugins.event_max_attempts` deliveries (default 10) it is failed. It is not lost: an administrator delivers it again or discards it.
 - **Too old:** events a plugin does not fetch within `core.plugins.event_retention_days` (default 14) are removed. `Subscribe` then returns `*plugin.ResyncError` with the types concerned. The plugin syncs again fully through the API, calls `host.ResyncDone()` and subscribes again. Until then every subscription ends with the same error, so a crash during the sync loses nothing.
 - [`sdk/examples/notes`](../../../sdk/examples/notes) counts this way how often each page changes (`GET changes/{element}`). With `PUT changes/paused` it pauses counting; the events then come again later or fail.
+
+## Jobs
+
+Timed tasks are listed in the manifest under `jobs`; the host starts each with `RunJob` (in Go: the method `RunJob` of the plugin's server).
+
+- **`name`, `interval_seconds`, `timeout_seconds`:** a name of lower-case letters, digits, `-` and `_`, at most 20 jobs. The wiki runs a job at most as often as the limit `core.plugins.job_min_seconds` allows and ends a run after `timeout_seconds`, at the latest after `core.plugins.sdk_job_seconds` (expert settings).
+- **One run at a time:** a run is claimed in the database before it starts, so in a cluster only one node runs a job, and never twice at once. A run that did not end because its node stopped is marked interrupted once its time limit has long passed; the job runs again at its next turn.
+- **`per_site`:** the job runs once for every site (`RunJobRequest.site`); otherwise once for the site `main`.
+- **Who:** the schedule runs a job with the plugin's own account (`triggered_by` of kind `KIND_PLUGIN`); a run by hand names the person.
+- **`manual`:** instance administrators may start the job by hand in *Administration → Plugins*, also as a trial run (`dry_run`), with `POST /api/v1/admin/plugins/sdk/{id}/jobs/{job}/run` or `ewiki plugin sdk run-job PLUGIN JOB [--dry-run]`. A run by hand does not move the schedule. A job without `manual` runs only by its schedule.
+- **History:** the answer's `summary` (at most 2,000 characters) and any error are kept for the newest 50 runs of each job and site; the administration shows them, as do `GET /api/v1/admin/plugins/sdk/{id}/jobs` and `ewiki plugin sdk jobs PLUGIN`. Nothing runs while the wiki is in maintenance mode, unless jobs are allowed there.
 
 ## The sandbox
 

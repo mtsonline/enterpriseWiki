@@ -107,6 +107,29 @@ CREATE TABLE sdk_events (
 );
 CREATE INDEX sdk_events_due ON sdk_events(plugin_id, next_at, id) WHERE state = 'open';
 CREATE INDEX sdk_events_object ON sdk_events(plugin_id, site, object_kind, object_id, id);
+-- Runs of the jobs of SDK plugins (manifest: jobs): the history the
+-- administration shows, and the claim of a run. A run without finished_at
+-- is running; the unique index lets only one node of a cluster start a
+-- job for a site at a time (without holding a connection for the whole
+-- run). A run older than its time limit is marked interrupted before the
+-- next claim. The newest runs of each job are kept (sdkJobsKeep).
+CREATE TABLE sdk_job_runs (
+    id           bigserial PRIMARY KEY,
+    plugin_id    text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 200),
+    job          text NOT NULL CHECK (length(job) BETWEEN 1 AND 64),
+    site         text NOT NULL,
+    started_at   timestamptz NOT NULL DEFAULT now(),
+    deadline     timestamptz NOT NULL,
+    finished_at  timestamptz,
+    manual       boolean NOT NULL DEFAULT false,
+    dry_run      boolean NOT NULL DEFAULT false,
+    started_by   bigint,                                -- the person of a run by hand; no reference: the account may be gone
+    ok           boolean,
+    summary      text NOT NULL DEFAULT '' CHECK (length(summary) <= 2000),
+    error        text NOT NULL DEFAULT '' CHECK (length(error) <= 2000)
+);
+CREATE UNIQUE INDEX sdk_job_runs_running ON sdk_job_runs(plugin_id, job, site) WHERE finished_at IS NULL;
+CREATE INDEX sdk_job_runs_latest ON sdk_job_runs(plugin_id, job, site, started_at DESC);
 -- Event types of a plugin whose events were removed unread after the
 -- retention period (core.plugins.event_retention_days): the plugin is told
 -- to sync them again fully, on every new stream until it says it did.

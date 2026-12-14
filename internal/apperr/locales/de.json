@@ -1708,5 +1708,9 @@
  "open request to delete your data not found": "Offener Antrag auf Löschung Ihrer Daten nicht gefunden",
  "note: at most %d characters": "note: höchstens %d Zeichen",
  "open request to delete data not found": "Offener Antrag auf Löschung von Daten nicht gefunden",
- "someone else decides your own request to delete your data": "Über Ihren eigenen Antrag auf Löschung Ihrer Daten entscheidet jemand anderes"
+ "someone else decides your own request to delete your data": "Über Ihren eigenen Antrag auf Löschung Ihrer Daten entscheidet jemand anderes",
+ "the job %s cannot be started by hand (its manifest does not allow it)": "Die Aufgabe %s kann nicht von Hand gestartet werden (ihr Manifest erlaubt es nicht)",
+ "the job %s is running": "Die Aufgabe %s läuft gerade",
+ "job not found": "Aufgabe nicht gefunden",
+ "run not found": "Lauf nicht gefunden"
 }

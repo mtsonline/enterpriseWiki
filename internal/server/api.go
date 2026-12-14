@@ -222,6 +222,7 @@ func (s *Server) routes() {
 	s.routesMailUnsubscribe()
 	s.routesJobs()
 	s.routesPrivacy()
+	s.routesSDKJobs()
 	s.routesNotificationSettings()
 	s.routesWatches()
 	s.routesFeeds()

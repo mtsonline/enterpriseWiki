@@ -145,6 +145,7 @@ func run(out string, check bool) error {
 		{"Poppins (font, via @fontsource/poppins)", "static/font-poppins.txt"},
 		{"Source Sans 3 (font, via @fontsource-variable/source-sans-3)", "static/font-source-sans-3.txt"},
 		{"Unicode CLDR (names and keywords of the emoji, via emojibase-data; Unicode-3.0)", "static/unicode-cldr.txt"},
+		{"DB-IP Lite (databases of IP ranges for the statistics; CC-BY-4.0)", "static/dbip-lite.txt"},
 		{"Excalifont (font of the drawing, via @excalidraw/excalidraw)", "static/font-excalifont.txt"},
 		{"Virgil (font of the drawing, via @excalidraw/excalidraw)", "static/font-virgil.txt"},
 		{"Nunito (font of the drawing, via @excalidraw/excalidraw)", "static/font-nunito.txt"},

@@ -28,6 +28,13 @@ COPY --from=web /src/web/dist web/dist
 COPY --from=web /src/web/.build web/.build
 COPY --from=web /src/web/node_modules web/node_modules
 RUN go run ./tools/notices
+# the databases of IP ranges for the statistics (DB-IP Lite, CC BY 4.0, only
+# from download.db-ip.com, checked): countries and networks embedded into
+# the program, cities into /usr/share/ewiki/geo of the image. The published
+# images are built with GEODATA=1 (docker-publish.yml, and the image check
+# of the CI); without it the image has none, and the statistics say so
+ARG GEODATA=0
+RUN mkdir -p /out/geo && if [ "$GEODATA" = 1 ]; then go run ./tools/geodata -cities /out/geo; fi
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X github.com/mtsonline/enterprisewiki/internal/version.Version=${VERSION}" \
@@ -74,6 +81,7 @@ RUN for i in 1 2 3; do go mod download && exit 0; sleep 10; done; exit 1
 COPY . .
 RUN chmod -R a+rX /opt/ewiki
 COPY --from=backend /out/ewiki /usr/local/bin/ewiki
+COPY --from=backend /out/geo /usr/share/ewiki/geo
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 USER ewiki
 WORKDIR /data
@@ -132,6 +140,7 @@ RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
  && adduser -D -H -u 10001 ewiki \
  && mkdir -p /data && chown ewiki /data
 COPY --from=backend /out/ewiki /usr/local/bin/ewiki
+COPY --from=backend /out/geo /usr/share/ewiki/geo
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 USER ewiki
 WORKDIR /data

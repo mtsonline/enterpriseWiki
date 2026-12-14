@@ -120,6 +120,13 @@ func DetectMime(head []byte, name string) string {
 
 // Put stores the content of r (at most MaxBytes) and records it.
 func (s *Store) Put(ctx context.Context, r io.Reader, name string) (*File, error) {
+	return s.PutLimited(ctx, r, name, s.MaxBytes())
+}
+
+// PutLimited is Put with a limit of its own, for files the wiki fetches
+// itself and checks (a database of IP ranges is larger than the upload
+// limit); uploads always go through Put.
+func (s *Store) PutLimited(ctx context.Context, r io.Reader, name string, limit int64) (*File, error) {
 	if err := os.MkdirAll(s.root(), 0o750); err != nil {
 		return nil, err
 	}
@@ -130,7 +137,6 @@ func (s *Store) Put(ctx context.Context, r io.Reader, name string) (*File, error
 	defer func() { _ = os.Remove(tmp.Name()) }()
 	h := sha256.New()
 	head := make([]byte, 0, headSize) // type detection and image dimensions
-	limit := s.MaxBytes()
 	buf := make([]byte, 64<<10)
 	var size int64
 	for {

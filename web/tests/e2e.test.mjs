@@ -501,6 +501,9 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const row = panel.locator('tr', { hasText: 'example.hello' });
   await row.locator('.ew-badge', { hasText: /^(running|läuft)$/i }).waitFor();
   await row.getByText(/landlock/i).waitFor();
+  // every kind of plugin has its group, the signature plugins too (they were missing)
+  await page.getByRole('heading', { level: 2, name: /^(signatures|signaturen)$/i }).waitFor();
+  await page.getByRole('table', { name: /^(signatures|signaturen)$/i }).getByText('signature.smime').waitFor();
   await a11y('SDK plugins of the development mode');
 
   // settings from the schema of the manifest: checked by the host and by
@@ -516,6 +519,22 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await settings.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).waitFor();
   await a11y('SDK plugin settings');
+
+  // the jobs of the plugin: schedule, a run by hand and its summary in the history
+  const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
+  await jobsBox.getByText(/only by its schedule|nur nach ihrem zeitplan/i).waitFor();
+  await jobsBox.getByRole('button', { name: /^(run now: the job greet|jetzt ausführen: die aufgabe greet)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /greet/ }).waitFor();
+  for (let i = 0; i < 50; i++) {
+    const jobs = await call('GET', '/api/v1/admin/plugins/sdk/example.hello/jobs');
+    if (jobs.find((j) => j.name === 'greet')?.runs.some((r) => r.manual && r.ok)) break;
+    await page.waitForTimeout(200);
+  }
+  await page.reload();
+  await idle();
+  const greetRuns = page.getByRole('table', { name: /^(latest runs of|letzte läufe von) greet$/i });
+  await greetRuns.getByRole('cell', { name: /^greeted, started by admin$/ }).waitFor();
+  await a11y('jobs of an SDK plugin');
 
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });
@@ -4543,12 +4562,29 @@ async function openPosition(pos, view) {
 }
 
 /** Calls the API with the browser session (the page must be on the wiki). */
-const call = (method, path, body) => page.evaluate(async ([method, path, body]) => {
+const callOnce = (method, path, body) => page.evaluate(async ([method, path, body]) => {
   const res = await __e2eFetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'ewiki' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
   if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${text}`);
   return text ? JSON.parse(text) : null;
 }, [method, path, body]);
+
+/**
+ * call is callOnce; a reading call (GET) that a reload of the page cut off
+ * (some views reload themselves shortly after saving, such as the settings)
+ * is asked again once the page has loaded. A changing call is never
+ * repeated: it may have reached the server already.
+ */
+const call = async (method, path, body) => {
+  try {
+    return await callOnce(method, path, body);
+  } catch (e) {
+    if (method !== 'GET' || !/Execution context was destroyed/.test(String(e))) throw e;
+    await page.waitForLoadState('load');
+    await idle();
+    return callOnce(method, path, body);
+  }
+};
 
 let m6Cat = 0;
 async function m6Category() {
@@ -8917,6 +8953,10 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await idle();
     await page.getByText(/^(there are no statistics yet|es gibt noch keine statistik)/i).waitFor();
     await a11y('statistics without instances');
+    // the databases of IP ranges: none in the test build, said so; the monthly update is off by default
+    await page.getByRole('heading', { name: /^(databases of ip ranges in use|genutzte datenbanken der ip-bereiche)$/i }).waitFor();
+    await page.getByText(/^(country|land): (none|keine)$/i).waitFor();
+    assert.equal(await page.getByLabel(/^(update the shipped databases every month|mitgelieferte datenbanken monatlich aktualisieren)/i).isChecked(), false);
     // the record of processing activities in the administration, also as CSV
     await page.goto(`${BASE}/app/admin/privacy`);
     await idle();
