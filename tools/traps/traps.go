@@ -7688,6 +7688,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestPrivacyErasure$",
 	},
 	{
+		ID: "erase.plugin-values-kept", About: "user name and e-mail stay after the plugin erased its part",
+		File: "internal/app/privacyerasure.go",
+		Old:  "SET state = 'done', handle = '', email = '',",
+		New:  "SET state = 'done',",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPrivacy$",
+	},
+	{
 		ID: "allsites.separate-included", About: "a site with accounts of its own counts as the same person",
 		File: "internal/app/privacyexport.go",
 		Old:  "if s != a && !s.SeparateAccounts {",
