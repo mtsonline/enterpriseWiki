@@ -90,13 +90,14 @@ func (p *Plugin) blockDefs(ctx context.Context, categoryID int64, typ string, ke
 }
 
 // visibleBlocks returns the values of the blocks of element id the caller
-// may see.
-func (p *Plugin) visibleBlocks(ctx context.Context, id, categoryID int64, typ, lang string, canEditElement bool) (BlockValues, error) {
+// may see, with the definitions of their keys and of extra (keys a page
+// shows without a value yet: the choices of the first switch).
+func (p *Plugin) visibleBlocks(ctx context.Context, id, categoryID int64, typ, lang string, canEditElement bool, extra []string) (BlockValues, error) {
 	stored, err := loadBlocks(ctx, p.host.DB, id)
 	if err != nil {
 		return BlockValues{}, err
 	}
-	var keys []string
+	keys := slices.Clone(extra)
 	for _, m := range stored {
 		for k := range m {
 			if !slices.Contains(keys, k) {
@@ -186,8 +187,12 @@ func (p *Plugin) checkBlockInput(ctx context.Context, id, categoryID int64, typ,
 		if tv == nil {
 			if had {
 				ch.Del = append(ch.Del, k)
+				ch.Status = ch.Status || d.Type == "status"
 			}
 			continue
+		}
+		if d.Type == "status" && (!had || !jsonEqual(existing[k], tv.Raw)) {
+			ch.Status = true
 		}
 		// a personal status is placed by its owner only (as on the page)
 		if d.OwnerID != nil && !had && pr.ID() != *d.OwnerID {
@@ -207,7 +212,8 @@ func (p *Plugin) checkBlockInput(ctx context.Context, id, categoryID int64, typ,
 
 func (p *Plugin) routesBlocks() {
 	host := p.host
-	// GET /elements/{id}/blocks?lang= – the values of the blocks of a page
+	// GET /elements/{id}/blocks?lang=&keys= – the values of the blocks of a
+	// page (keys: definitions to include without a value)
 	// action: core.properties.blocks
 	host.Handle("GET", "/elements/{id}/blocks", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")
@@ -224,9 +230,18 @@ func (p *Plugin) routesBlocks() {
 		if err := host.DB.QueryRow(ctx, `SELECT type FROM elements WHERE id=$1`, id).Scan(&typ); err != nil {
 			return nil, err
 		}
+		var extra []string
+		if q := r.URL.Query().Get("keys"); q != "" {
+			for _, k := range strings.Split(q, ",") {
+				if !keyRe.MatchString(k) || len(extra) >= MaxProps {
+					return nil, apperr.BadRequest("keys: up to %d keys of properties, separated by commas", MaxProps)
+				}
+				extra = append(extra, k)
+			}
+		}
 		// as in the editor: also through the instance the element belongs to
 		_, editErr := host.Content.ElementAccess(ctx, id, acl.Edit)
-		return p.visibleBlocks(ctx, id, cat, typ, r.URL.Query().Get("lang"), editErr == nil)
+		return p.visibleBlocks(ctx, id, cat, typ, r.URL.Query().Get("lang"), editErr == nil, extra)
 	})
 	// PUT /elements/{id}/blocks/{block} {"values": {…}} – change the values
 	// of one block without a new version of the page
@@ -260,6 +275,7 @@ func (p *Plugin) routesBlocks() {
 			return nil, err
 		}
 		if ch != nil {
+			var after func()
 			err = db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
 				// acl: internal – row lock after the check
 				if _, err := tx.Exec(ctx, `SELECT 1 FROM elements WHERE id=$1 FOR UPDATE`, id); err != nil {
@@ -272,12 +288,23 @@ func (p *Plugin) routesBlocks() {
 					host.Webhooks.EmitTx(ctx, tx, webhook.Event{Name: "element.properties", CategoryID: cat,
 						Object: webhook.Object{Type: "element", ID: id, URL: fmt.Sprintf("/e/%d", id)}, Data: map[string]any{"keys": ch.keys(), "block": block}})
 				}
-				return audit.Log(ctx, tx, "element.properties", "element", id, nil, ch)
+				if err := audit.Log(ctx, tx, "element.properties", "element", id, nil, ch); err != nil {
+					return err
+				}
+				if ch.Status { // the watchers learn about a switched status, as for the page
+					var err error
+					after, err = host.Content.TouchTx(ctx, tx, id)
+					return err
+				}
+				return nil
 			})
 			if err != nil {
 				return nil, err
 			}
+			if after != nil {
+				after()
+			}
 		}
-		return p.visibleBlocks(ctx, id, cat, typ, r.URL.Query().Get("lang"), true)
+		return p.visibleBlocks(ctx, id, cat, typ, r.URL.Query().Get("lang"), true, nil)
 	})
 }

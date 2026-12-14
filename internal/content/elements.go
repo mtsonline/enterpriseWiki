@@ -397,6 +397,7 @@ func (s *Service) withIncludeBudget(ctx context.Context) context.Context {
 	b := &atomic.Int64{}
 	b.Store(limits.Value(s.cfg.Get(), limits.IncludesPerPage))
 	ctx = context.WithValue(ctx, renderIDsKey{}, &renderIDs{ids: map[string]bool{}})
+	ctx = context.WithValue(ctx, renderMemoKey{}, &renderMemo{m: map[string]*memoEntry{}})
 	return context.WithValue(ctx, includeBudgetKey{}, b)
 }
 

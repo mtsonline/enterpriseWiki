@@ -575,3 +575,94 @@ func TestPropertiesBlocks(t *testing.T) {
 		t.Fatalf("max changes the placed status: %d", code)
 	}
 }
+
+// TestPropertiesStatusMacro: the macro "status" with a property shows the
+// current value of the page or of its block to every reader, never more
+// than the rights allow, offers the switch only to editors, and tells the
+// watchers of the page when a status is switched (plan "Umschaltbarer
+// Status", part 4).
+func TestPropertiesStatusMacro(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Board"}}, &c, 201)
+	pw := "Passw0rd!Passw0rd"
+	ids := map[string]int64{}
+	for _, u := range []string{"ed", "rita"} {
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": u, "password": pw, "roles": []int64{}}, nil, 201)
+		var id int64
+		if err := e.app.DB.QueryRow(ctx, `SELECT id FROM users WHERE username=$1`, u).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids[u] = id
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": ids["ed"], "preset": "editor"}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": ids["rita"], "preset": "reader"}, nil, 201)
+	ed, rita := e.client(), e.client()
+	ed.login("ed", pw)
+	rita.login("rita", pw)
+	choices := []map[string]any{{"value": "open", "labels": map[string]string{"en": "Open"}, "color": "grey"}, {"value": "done", "labels": map[string]string{"en": "Done"}, "color": "#1b5e20"}}
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "state", "type": "status", "labels": map[string]string{"en": "State"}, "options": map[string]any{"choices": choices}}, nil, 201)
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "note", "type": "text", "labels": map[string]string{"en": "Note"}}, nil, 201)
+	var role struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Leads"}, &role, 201)
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "secret", "type": "status", "labels": map[string]string{"en": "Secret"},
+		"options": map[string]any{"choices": choices}, "view_subjects": []map[string]any{{"type": "role", "id": role.ID}}}, nil, 201)
+	body := `<p>Row: <span data-macro="status" data-params='{"property":"state","block":"row-1"}'></span>` +
+		` Page: <span data-macro="status" data-params='{"property":"state"}'></span>` +
+		` Hidden: <span data-macro="status" data-params='{"property":"secret","text":"fallback"}'></span>` +
+		` Fixed: <span data-macro="status" data-params='{"text":"ready","color":"green"}'></span></p>`
+	var page elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Board", "body": htmlBody(body)}, &page, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{"state": "done", "secret": "open"}}, nil, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks/row-1", page.ID), map[string]any{"values": map[string]any{"state": "open"}}, nil, 200)
+
+	html := func(cl *client) string {
+		var v struct {
+			HTML string `json:"html"`
+		}
+		cl.must("GET", fmt.Sprintf("/api/v1/elements/%d", page.ID), nil, &v, 200)
+		return v.HTML
+	}
+	r := html(rita)
+	for _, want := range []string{
+		`data-ewprop-status="state" data-ewprop-block="row-1" data-ewprop-value="open"`,
+		`<span class="sr-only">State: </span>Open</span>`,
+		`class="ew-status ew-status--free ewprop-status"`, `data-color="#1b5e20"`, `<span class="sr-only">State: </span>Done</span>`,
+		`FALLBACK`, `ew-status--green">READY</span>`,
+	} {
+		if !strings.Contains(r, want) {
+			t.Fatalf("the reader's page lacks %q:\n%s", want, r)
+		}
+	}
+	if strings.Contains(r, "data-ewprop-edit") || strings.Contains(r, `data-ewprop-status="secret"`) {
+		t.Fatalf("the reader may switch, or sees the hidden property:\n%s", r)
+	}
+	if h := html(ed); strings.Count(h, `data-ewprop-edit="1"`) != 2 {
+		t.Fatalf("the editor may switch both statuses:\n%s", h)
+	}
+	// the watchers learn about a switched status, not about other properties
+	rita.must("PUT", "/api/v1/me/watches", map[string]any{"target_type": "element", "target_id": page.ID}, nil, 200)
+	events := func() int {
+		var n int
+		if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM watch_events WHERE user_id=$1 AND entity_id=$2`, ids["rita"], page.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	ed.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{"note": "later"}}, nil, 200)
+	if n := events(); n != 0 {
+		t.Fatalf("a changed note told the watchers: %d", n)
+	}
+	ed.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks/row-1", page.ID), map[string]any{"values": map[string]any{"state": "done"}}, nil, 200)
+	if n := events(); n != 1 {
+		t.Fatalf("a switched status did not reach the watcher: %d", n)
+	}
+	if !strings.Contains(html(rita), `data-ewprop-block="row-1" data-ewprop-value="done"`) {
+		t.Fatal("the page shows the switched value")
+	}
+}

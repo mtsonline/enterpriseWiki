@@ -260,6 +260,8 @@ Auswahl-Optionen ohne eigene `OptionLabels` bekommen allgemeine Namen (Größen,
 
 `host.RegisterPictureMacro(m)` statt `host.RegisterMacro(m)`: Der visuelle Editor zeigt das Ergebnis eines Makros ohne Inhalt schon beim Bearbeiten und zeichnet es neu, wenn sich seine Parameter ändern (`POST /api/v1/elements/preview` mit den Rechten der bearbeitenden Person). Nur für Makros, die billig sind und keine Nebenwirkungen haben – keine Anfragen an andere Server, keine Befehle, nichts wird geschrieben.
 
+`content.Memo(ctx, key, fn)` berechnet einen Wert einmal je Darstellung einer Seite statt einmal je Makro (Schlüssel beginnen mit der Plugin-ID und nennen das Element), zum Beispiel alles, was ein Makro in jeder Zeile einer Tabelle braucht. `host.RegisterStatusProvider(p)` macht ein Plugin zur Quelle der Werte, die das Makro „status“ mit dem Parameter `property` zeigt (das tut das Plugin `core.properties`).
+
 In Markdown steht ein Makro als Direktive: `::name{a=b}` (ohne Inhalt), `:::name{a=b}` … `:::` (mit Inhalt) oder `:name[Text]{a=b}` (im Text); gerendert wird daraus der obige Platzhalter.
 
 `MacroContext` enthält den `RenderContext` (Element, Kategorie, Sprache, Betrachter, `Service` für Abfragen mit dessen Rechten), die Parameter, den **bereits bereinigten** Inhalt (`Body`) und die Überschriften der Seite (`Headings`). Alles andere, was das Makro ausgibt, muss es selbst maskieren (`html.EscapeString`). Links prüfen Sie mit `core_layout.SafeURL`. Fehler erscheinen als Hinweis auf der Seite, nicht als Fehlerseite. Der Makro-Dialog im Editor erscheint automatisch (`GET /api/v1/macros`).

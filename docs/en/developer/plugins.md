@@ -260,6 +260,8 @@ Select options without own `OptionLabels` get common names (sizes, alignments, c
 
 `host.RegisterPictureMacro(m)` instead of `host.RegisterMacro(m)`: the visual editor shows the result of a macro without content while editing and draws it again when its parameters change (`POST /api/v1/elements/preview` with the rights of the editor). Only for macros that are cheap and have no side effects – no requests to other servers, no commands, nothing written.
 
+`content.Memo(ctx, key, fn)` computes a value once per rendering of a page instead of once per macro (keys start with the plugin id and name the element), for example everything a macro needs that appears in every row of a table. `host.RegisterStatusProvider(p)` makes a plugin the source of the values the macro "status" shows with the parameter `property` (the plugin `core.properties` does this).
+
 In Markdown a macro is written as a directive: `::name{a=b}` (without content), `:::name{a=b}` … `:::` (with content) or `:name[text]{a=b}` (in the text); it is rendered into the placeholder above.
 
 `MacroContext` contains the `RenderContext` (element, category, language, viewer, `Service` for queries with their permissions), the parameters, the **already sanitised** content (`Body`) and the headings of the page (`Headings`). Everything else the macro outputs it must escape itself (`html.EscapeString`). Check links with `core_layout.SafeURL`. Errors appear as a notice on the page, not as an error page. The macro dialog in the editor appears automatically (`GET /api/v1/macros`).

@@ -13,7 +13,7 @@ export interface Subject { type: 'user' | 'group' | 'role' | 'authenticated' | '
 export interface Def {
   id: number; category_id: number | null; key: string; labels: Record<string, string>; help: Record<string, string>; type: string; options: Options;
   required: boolean; default: unknown; element_types: string[]; group: string; position: number; show_on_page: boolean;
-  view_subjects: Subject[]; edit_subjects: Subject[]; own?: boolean; inherited_from?: string;
+  view_subjects: Subject[]; edit_subjects: Subject[]; own?: boolean; inherited_from?: string; owner_id?: number;
 }
 export interface Shown {
   key: string; label: string; type: string; def_id: number | null; value: unknown; options?: Options; group?: string; help?: string;

@@ -7253,4 +7253,32 @@ var traps = []trap{
 		New:  "`DELETE FROM plugin_prop_values WHERE element_id=$1 AND key=$2 AND $3 <> 'x'`, elementID, k, ch.Block)",
 		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlocks$",
 	},
+	{
+		ID: "status.reader-switches", About: "a reader gets the switch of a status",
+		File: "plugins/core_macros/macros.go",
+		Old:  "\tif st.CanEdit {\n\t\tedit = ` data-ewprop-edit=\"1\"`",
+		New:  "\tif true {\n\t\tedit = ` data-ewprop-edit=\"1\"`",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesStatusMacro$",
+	},
+	{
+		ID: "status.hidden-shown", About: "the macro status shows a property the reader may not see",
+		File: "plugins/core_properties/statusmacro.go",
+		Old:  "if d == nil || d.Type != \"status\" || !d.canView(pr) {",
+		New:  "if d == nil || d.Type != \"status\" {",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesStatusMacro$",
+	},
+	{
+		ID: "status.watchers-untold", About: "a status switched in a block does not reach the watchers",
+		File: "plugins/core_properties/blocks.go",
+		Old:  "\t\t\t\tif ch.Status { // the watchers learn about a switched status, as for the page",
+		New:  "\t\t\t\tif false { // the watchers learn about a switched status, as for the page",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesStatusMacro$",
+	},
+	{
+		ID: "status.every-change-told", About: "every change of a property is sent to the watchers, not only a switched status",
+		File: "plugins/core_properties/values.go",
+		Old:  "\t\tif ch.Status {\n\t\t\tvar err error\n\t\t\tafter, err = host.Content.TouchTx(ctx, tx, id)",
+		New:  "\t\tif true {\n\t\t\tvar err error\n\t\t\tafter, err = host.Content.TouchTx(ctx, tx, id)",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesStatusMacro$",
+	},
 }

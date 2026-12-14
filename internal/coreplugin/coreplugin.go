@@ -371,6 +371,12 @@ func (h *Host) RegisterMacro(m content.Macro) {
 	h.Content.RegisterMacro(h.Manifest.ID, m)
 }
 
+// RegisterStatusProvider makes the plugin the source of the values the
+// macro "status" shows with the parameter property (content.StatusOf).
+func (h *Host) RegisterStatusProvider(p content.StatusProvider) {
+	h.Content.RegisterStatusProvider(h.Manifest.ID, p)
+}
+
 // RegisterPictureMacro adds a macro whose result the visual editor may show
 // while editing (it renders it again whenever its parameters change). Only
 // for macros that are cheap and have no side effects: no requests to other

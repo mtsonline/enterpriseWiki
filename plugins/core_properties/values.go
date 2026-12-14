@@ -58,6 +58,9 @@ type change struct {
 	New  bool    `json:"new"`
 	// Block: the values of this block of the content ("" for the page)
 	Block string `json:"block,omitempty"`
+	// Status: a status is set or removed; the watchers of the page are told
+	// (decision of the project owner of 13.12.2026)
+	Status bool `json:"-"`
 }
 
 // keys returns the changed properties.
@@ -209,8 +212,12 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 				}
 				if _, had := existing[k]; had {
 					ch.Del = append(ch.Del, k)
+					ch.Status = ch.Status || d.Type == "status"
 				}
 				continue
+			}
+			if old, had := existing[k]; d.Type == "status" && (!had || !jsonEqual(old.Value, tv.Raw)) {
+				ch.Status = true
 			}
 			if d.Type == "group" {
 				groupRefs = append(groupRefs, tv.Refs...)
@@ -238,6 +245,7 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 					return nil, err
 				}
 				ch.Del = append(ch.Del, k)
+				ch.Status = ch.Status || old.Type == "status"
 			}
 			continue
 		}
@@ -279,6 +287,9 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 		}
 		if tname == "group" {
 			groupRefs = append(groupRefs, tv.Refs...)
+		}
+		if tname == "status" && (!had || !jsonEqual(old.Value, tv.Raw)) {
+			ch.Status = true
 		}
 		ch.Set = append(ch.Set, setValue{Key: k, Type: tname, Label: label, Raw: tv.Raw})
 	}
@@ -869,7 +880,8 @@ func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.
 		return err
 	}
 	before, _ := p.load(ctx, host.DB, []int64{id})
-	return db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
+	var after func()
+	err = db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
 		// acl: internal – row lock after the check
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM elements WHERE id=$1 FOR UPDATE`, id); err != nil {
 			return err
@@ -881,8 +893,22 @@ func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.
 			host.Webhooks.EmitTx(ctx, tx, webhook.Event{Name: "element.properties", CategoryID: cat,
 				Object: webhook.Object{Type: "element", ID: id, URL: fmt.Sprintf("/e/%d", id)}, Data: map[string]any{"keys": ch.keys()}})
 		}
-		return audit.Log(ctx, tx, "element.properties", "element", id, map[string]any{"properties": before[id]}, ch)
+		if err := audit.Log(ctx, tx, "element.properties", "element", id, map[string]any{"properties": before[id]}, ch); err != nil {
+			return err
+		}
+		// a switched status reaches the watchers of the page (as a change
+		// of the page, in this transaction; their own watch settings apply)
+		if ch.Status {
+			var err error
+			after, err = host.Content.TouchTx(ctx, tx, id)
+			return err
+		}
+		return nil
 	})
+	if err == nil && after != nil {
+		after() // announced only once the change is committed
+	}
+	return err
 }
 
 // SetValues changes properties of an element for a plugin that checked

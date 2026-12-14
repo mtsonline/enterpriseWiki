@@ -10760,6 +10760,35 @@ test('property definitions: define, edit, only defined properties in a category,
   await page.getByRole('rowheader', { name: new RegExp(`^${name} total`) }).waitFor({ state: 'detached' });
 });
 
+test('switchable status: the block "status" with a property shows its value; an editor switches it in the view with the keyboard', async () => {
+  const key = `phase${run}`.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30);
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Switch ${run}` } })).id;
+  const def = await call('POST', '/api/v1/x/core.properties/defs', { category_id: cat, key, type: 'status', labels: { en: 'Phase', de: 'Phase' },
+    options: { choices: [{ value: 'open', labels: { en: 'Open', de: 'Offen' }, color: 'grey' }, { value: 'done', labels: { en: 'Done', de: 'Fertig' }, color: '#1b5e20' }] } });
+  const body = `<p>Row one <span data-macro="status" data-params='{"property":"${key}","block":"row-1"}'></span></p>`;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Switch ${run}`, body: { format: 'html', source: body } });
+  await call('PUT', `/api/v1/x/core.properties/elements/${el.id}/blocks/row-1`, { values: { [key]: 'open' } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const btn = page.getByRole('button', { name: /^phase: (open|offen), (change|ändern)$/i });
+  await btn.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: /^phase$/i });
+  await menu.waitFor();
+  await a11y('menu of a switchable status');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: /^phase: (done|fertig), (change|ändern)$/i }).waitFor();
+  assert.ok(await page.getByRole('button', { name: /^phase: (done|fertig), (change|ändern)$/i }).evaluate((b) => b === document.activeElement), 'the focus returns to the status');
+  assert.equal(await page.getByRole('button', { name: /^phase: (done|fertig)/i }).evaluate((b) => getComputedStyle(b).backgroundColor), 'rgb(27, 94, 32)');
+  const stored = await call('GET', `/api/v1/x/core.properties/elements/${el.id}/blocks`);
+  assert.equal(stored.values['row-1'][key], 'done');
+  await a11y('switchable status');
+  await call('DELETE', `/api/v1/elements/${el.id}`);
+  await call('DELETE', `/api/v1/x/core.properties/defs/${def.id}`);
+  await call('DELETE', `/api/v1/categories/${cat}`);
+});
+
 test('personal statuses: defined in the profile, placed on a page by their owner, seen by readers with their name', async () => {
   await page.goto(`${BASE}/app/profile`);
   await idle();

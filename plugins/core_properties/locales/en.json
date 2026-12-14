@@ -356,5 +356,12 @@
  "limits.group.properties": "Properties",
  "props.color.custom": "Own colour",
  "props.choice_own_color": "Own colour of the choice",
- "props.color_contrast": "Contrast {ratio}:1"
+ "props.color_contrast": "Contrast {ratio}:1",
+ "props.status_change": "{name}: {value}, change",
+ "props.status_switched": "{name} is now {value}.",
+ "props.status_fixed": "None: a fixed text",
+ "props.status_mine": "{name} (mine)",
+ "props.status_property_help": "The status shows the current value of this property. Whoever may edit the page switches it in the view, without a new version.",
+ "props.status_own_value": "Own value for this place",
+ "props.status_own_value_help": "For a status in a table row, for example: each place keeps its own value of the property."
 }
