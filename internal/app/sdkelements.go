@@ -78,7 +78,13 @@ type sdkBody struct {
 type rendered struct {
 	HTML string `json:"html"`
 	Text string `json:"text"`
+	// Data: values of the plugin's element_data for this version, by kind
+	// (RenderElementResponse.data), written with the version
+	Data map[string]json.RawMessage `json:"data,omitempty"`
 }
+
+// maxRenderedData is the most values one rendering gives.
+const maxRenderedData = 20
 
 func decodeSDKBody(raw json.RawMessage) (sdkBody, error) {
 	var b sdkBody
@@ -247,8 +253,52 @@ func (x *sdkElementType) Prepare(ctx context.Context, _ *content.Service, _ int6
 			return nil, apperr.BadRequest("the plugin rendered more than the limit %s allows", limits.SDKMacroKB)
 		}
 		b.Rendered = &rendered{HTML: sdkMacroPolicy().Sanitize(res.GetHtml()), Text: clip(res.GetText(), maxRenderedText)}
+		if b.Rendered.Data, err = x.renderedData(res.GetData()); err != nil {
+			return nil, err
+		}
 	}
 	return json.Marshal(b)
+}
+
+// renderedData checks the values a rendering gives: keys of the plugin's
+// element_data, each once, each value matching its schema; a value that
+// does not match refuses the save, so nothing is kept half.
+func (x *sdkElementType) renderedData(entries []*pluginv1.ElementDataEntry) (map[string]json.RawMessage, error) {
+	if len(entries) == 0 {
+		return nil, nil
+	}
+	if len(entries) > maxRenderedData {
+		return nil, apperr.BadRequest("the plugin gave more than %d values", maxRenderedData)
+	}
+	out := map[string]json.RawMessage{}
+	for _, d := range entries {
+		kind := x.et.Plugin + "." + d.GetKey()
+		if _, ok := out[kind]; ok {
+			return nil, apperr.BadRequest("the plugin gave the value %s twice", d.GetKey())
+		}
+		if err := x.a.Content.CheckPluginValue(x.et.Plugin, d.GetKey(), []byte(d.GetValueJson())); err != nil {
+			return nil, apperr.BadRequest("the plugin gave a value %s that its element_data does not allow", d.GetKey())
+		}
+		out[kind] = json.RawMessage(d.GetValueJson())
+	}
+	return out, nil
+}
+
+// TypeData implements content.TypeDataer: the values the plugin gave
+// when this version was saved, only of the plugin's own kinds (a body may
+// come from elsewhere; the core checks each value again).
+func (x *sdkElementType) TypeData(raw json.RawMessage) map[string]json.RawMessage {
+	b, err := decodeSDKBody(raw)
+	if err != nil || b.Rendered == nil {
+		return nil
+	}
+	out := map[string]json.RawMessage{}
+	for kind, v := range b.Rendered.Data {
+		if strings.HasPrefix(kind, x.et.Plugin+".") && !strings.Contains(strings.TrimPrefix(kind, x.et.Plugin+"."), ".") {
+			out[kind] = v
+		}
+	}
+	return out
 }
 
 // clip shortens a text to at most n bytes without splitting a character.

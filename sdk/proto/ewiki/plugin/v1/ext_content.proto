@@ -98,6 +98,19 @@ message RenderElementResponse {
   // screen readers.
   string html = 1;
   string text = 2;
+  // Values of the plugin's element_data that belong to this version of
+  // the element (its language): kept with the version, in the same
+  // transaction, and replaced by the next save of that language. Each key
+  // must be one of the plugin's element_data; each value is checked
+  // against its schema (a value that does not match refuses the save).
+  // At most 20.
+  repeated ElementDataEntry data = 3;
+}
+
+// ElementDataEntry: a value of element_data that a rendering gives.
+message ElementDataEntry {
+  string key = 1;
+  string value_json = 2;
 }
 
 // ---------------------------------------------------------------- macros

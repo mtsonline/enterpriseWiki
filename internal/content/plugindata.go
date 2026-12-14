@@ -38,6 +38,18 @@ import (
 //     leave out the fields that name a person or a page by its number
 //     (it means something else in another wiki).
 
+// SourceType: values of element_data that an element type of an SDK
+// plugin gives when it renders a version (its language); replaced by the
+// next save of that language.
+const SourceType = "type"
+
+// TypeDataer is implemented by element types whose versions carry values
+// of element_data (SDK element types: RenderElementResponse.data); it
+// returns them by kind from a stored body.
+type TypeDataer interface {
+	TypeData(body json.RawMessage) map[string]json.RawMessage
+}
+
 // PluginLang is the language of a plugin's value: none.
 const PluginLang = ""
 
@@ -335,3 +347,57 @@ func (s *Service) importPluginValues(ctx context.Context, id int64, values map[s
 // checks those of core plugins (the name, the fields, their columns),
 // filling in the defaults.
 func CheckPluginKind(pluginID string, k *DataKind) error { return checkDataKind(pluginID, k) }
+
+// CheckPluginValue checks a value of the kind of key of the SDK plugin
+// pluginID as PutPluginValue does (for a rendering that gives values).
+func (s *Service) CheckPluginValue(pluginID, key string, raw []byte) error {
+	k, err := s.pluginKindOf(pluginID, key)
+	if err != nil {
+		return err
+	}
+	_, err = checkPluginValue(k, raw)
+	return err
+}
+
+// writeTypeData replaces the values of element_data that the element type
+// gives for the version rev in lang (in tx, the transaction of the
+// version). A value whose kind is unknown now or that no longer matches is
+// left out: the save already checked it (CheckPluginValue).
+func (s *Service) writeTypeData(ctx context.Context, tx pgx.Tx, id int64, typ, lang string, rev int, body json.RawMessage) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM element_data WHERE element_id = $1 AND lang = $2 AND source = $3`, id, lang, SourceType); err != nil {
+		return err
+	}
+	td, ok := s.Type(typ).(TypeDataer)
+	if !ok {
+		return nil
+	}
+	values := td.TypeData(body)
+	if len(values) == 0 {
+		return nil
+	}
+	s.data.mu.RLock()
+	known := s.pluginKinds()
+	s.data.mu.RUnlock()
+	kinds := make([]string, 0, len(values))
+	for kind := range values {
+		kinds = append(kinds, kind)
+	}
+	slices.Sort(kinds)
+	batch := &pgx.Batch{}
+	for _, kind := range kinds {
+		k, ok := known[kind]
+		if !ok {
+			continue
+		}
+		r, err := checkPluginValue(k, values[kind])
+		if err != nil {
+			continue
+		}
+		batch.Queue(`INSERT INTO element_data(element_id, lang, kind, source, idx, rev, data, state, day, at, person, num, ref, label)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, id, lang, k.Kind, SourceType, pluginIdx, rev, r.data, r.state, r.day, r.at, r.person, r.num, r.ref, r.label)
+	}
+	if batch.Len() == 0 {
+		return nil
+	}
+	return tx.SendBatch(ctx, batch).Close()
+}

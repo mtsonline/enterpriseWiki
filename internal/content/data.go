@@ -637,6 +637,10 @@ func (s *Service) writeMacroData(ctx context.Context, tx pgx.Tx, id int64, typ, 
 	if err := s.keepStatusBlocks(ctx, tx, id, typ); err != nil {
 		return err
 	}
+	// values an element type of an SDK plugin gives with the version
+	if err := s.writeTypeData(ctx, tx, id, typ, lang, rev, body); err != nil {
+		return err
+	}
 	dms := s.dataMacros()
 	if len(dms) == 0 {
 		return nil
