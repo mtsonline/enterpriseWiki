@@ -1733,5 +1733,19 @@
  "without a request of the person, a reason is required": "Ohne Antrag der Person ist ein Grund nötig",
  "reason: at most 2000 characters": "Grund: höchstens 2000 Zeichen",
  "choice of %s: delete or anonymize": "Wahl für %s: löschen oder anonymisieren",
- "the request is %s; only a confirmed request is carried out": "Der Antrag ist %s; ausgeführt wird nur ein bestätigter Antrag"
+ "the request is %s; only a confirmed request is carried out": "Der Antrag ist %s; ausgeführt wird nur ein bestätigter Antrag",
+ "client_id: 1 to 512 characters": "client_id: 1 bis 512 Zeichen",
+ "client_secret: at most %d characters, no line breaks": "client_secret: höchstens %d Zeichen, keine Zeilenumbrüche",
+ "connection not found": "Verbindung nicht gefunden",
+ "each person connects this one for themselves": "Diese Verbindung stellt jede Person für sich selbst her",
+ "key: 1 to %d characters, no line breaks": "Schlüssel: 1 bis %d Zeichen, keine Zeilenumbrüche",
+ "return_path: a path of this site (beginning with one /)": "return_path: ein Pfad dieser Site (beginnt mit einem /)",
+ "scope %s is not one of the connection": "Das Recht %s gehört nicht zu dieser Verbindung",
+ "sign-in not found": "Anmeldung nicht gefunden",
+ "the address of the wiki (server.base_url) is needed to connect services": "Um Dienste zu verbinden, braucht es die Adresse des Wikis (server.base_url)",
+ "the administration has not set up the client of this connection yet": "Die Administration hat den Client dieser Verbindung noch nicht eingerichtet",
+ "the demo account cannot connect services": "Das Demo-Konto kann keine Dienste verbinden",
+ "this connection signs in at the service; it takes no key": "Diese Verbindung meldet sich beim Dienst an; sie nimmt keinen Schlüssel",
+ "this connection uses a key; it has no client": "Diese Verbindung nutzt einen Schlüssel; sie hat keinen Client",
+ "this connection uses a key; it is entered, not signed in": "Diese Verbindung nutzt einen Schlüssel; er wird eingegeben, nicht angemeldet"
 }

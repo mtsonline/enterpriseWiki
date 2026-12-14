@@ -82,7 +82,7 @@ func TestRealPluginConnection(t *testing.T) {
 	if strings.Contains(raw, secret) {
 		t.Fatal("the client secret in an answer")
 	}
-	if err := json.Unmarshal([]byte(raw), &conns); err != nil || len(conns.Connections) != 2 {
+	if err := json.Unmarshal([]byte(raw), &conns); err != nil || len(conns.Connections) != 4 {
 		t.Fatalf("the connections of the plugin: %s", raw)
 	}
 

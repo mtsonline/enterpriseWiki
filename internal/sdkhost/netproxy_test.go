@@ -214,7 +214,7 @@ func TestNetProxyConnection(t *testing.T) {
 		return nil, ErrNotConnected
 	}
 	socket := filepath.Join(t.TempDir(), "net.sock")
-	p, err := startNetProxy(socket, 0o600, "test.crm", "run-token", Net{Targets: []string{host}, AllowInternal: true}, slog.New(slog.DiscardHandler), credential)
+	p, err := startNetProxy(socket, 0o600, "test.crm", "run-token", Net{Targets: []string{host, "example.com:80"}, AllowInternal: true}, slog.New(slog.DiscardHandler), credential)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,8 +280,10 @@ func TestNetProxyConnection(t *testing.T) {
 	if res := send(srv.URL+"/me", "crm", nil); res.StatusCode != 502 || got != nil {
 		t.Fatalf("untrusted certificate: %d", res.StatusCode)
 	}
-	// plain http only where internal addresses are allowed, to this computer
-	if res := send("http://example.com/x", "crm", nil); res.StatusCode != 403 {
-		t.Fatalf("plain http elsewhere: %d", res.StatusCode)
+	// plain http only where internal addresses are allowed, to this
+	// computer: not to another confirmed target, and no credential is looked for
+	asked = nil
+	if res := send("http://example.com/x", "crm", nil); res.StatusCode != 403 || len(asked) != 0 {
+		t.Fatalf("plain http elsewhere: %d %v", res.StatusCode, asked)
 	}
 }

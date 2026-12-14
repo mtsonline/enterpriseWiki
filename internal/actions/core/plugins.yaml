@@ -551,6 +551,7 @@ actions:
     signed_in: true
     path_params:
       json: '{"type": "object", "required": ["state"], "properties": {"state": {"type": "string"}}}'
+    cli: {command: [me, connections, consent], args: [state]}
     ui: {entry: /app/connect}
     examples:
       - name: default
@@ -569,6 +570,7 @@ actions:
     signed_in: true
     path_params:
       json: '{"type": "object", "required": ["state"], "properties": {"state": {"type": "string"}}}'
+    cli: {command: [me, connections, agree], args: [state]}
     ui: {entry: /app/connect}
     examples:
       - name: default

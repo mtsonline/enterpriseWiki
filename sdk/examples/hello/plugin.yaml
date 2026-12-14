@@ -51,6 +51,19 @@ connections:
     per_person: true
     hosts: ["localhost:8180"]
     apply_as: X-Api-Key
+  # the same, once for the whole wiki (an administrator connects them)
+  - name: wiki-account
+    label: {text: {en: "Sign-in service of the wiki (example)", de: "Anmeldedienst des Wikis (Beispiel)"}}
+    kind: KIND_OAUTH2
+    authorize_url: http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/auth
+    token_url: http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/token
+    scopes: [openid]
+    hosts: ["localhost:8180"]
+  - name: wiki-key
+    label: {text: {en: "Key of a service of the wiki (example)", de: "Schlüssel eines Dienstes des Wikis (Beispiel)"}}
+    kind: KIND_API_KEY
+    hosts: ["localhost:8180"]
+    apply_as: X-Api-Key
 # what the plugin needs and accepts: less memory than the wiki's limit and
 # small requests (the wiki enforces both)
 resources:
