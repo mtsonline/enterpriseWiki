@@ -1044,6 +1044,87 @@ actions:
         given: ['core.me.privacy.erase.request#default']
         as: self
         path_params_json: '{"id": "${given.core.me.privacy.erase.request#default.id}"}'
+  - id: core.me.connections.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/connections
+    success_status: 200
+    summary:
+      text:
+        en: List your connections to other services, of the extensions that offer them
+        de: Ihre Verbindungen zu anderen Diensten auflisten, von den Erweiterungen, die sie anbieten
+    signed_in: true
+    cli: {command: [me, connections, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+  - id: core.me.connections.start
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/me/connections/{plugin}/{name}/start
+    success_status: 200
+    summary:
+      text:
+        en: Start connecting a service; answers the page where you agree
+        de: Das Verbinden eines Dienstes beginnen; antwortet die Seite, auf der Sie zustimmen
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "name"], "properties": {"plugin": {"type": "string"}, "name": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"return_path": {"type": "string", "maxLength": 512}}}'
+    safety: {changes: true}
+    cli: {command: [me, connections, start], args: [plugin, name]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"plugin": "example.none", "name": "crm"}'
+        body_json: '{}'
+        status: 404
+  - id: core.me.connections.key
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/me/connections/{plugin}/{name}/key
+    success_status: 204
+    summary:
+      text:
+        en: Enter the key of a service for yourself; it is never shown again
+        de: Den Schlüssel eines Dienstes für sich eingeben; er wird nie wieder angezeigt
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "name"], "properties": {"plugin": {"type": "string"}, "name": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["key"], "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 4096}}}'
+    safety: {changes: true, audit_event: plugin.connection.connect}
+    cli: {command: [me, connections, key], args: [plugin, name]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"plugin": "example.none", "name": "maps"}'
+        body_json: '{"key": "example-key"}'
+        status: 404
+  - id: core.me.connections.disconnect
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/me/connections/{plugin}/{name}
+    success_status: 204
+    summary:
+      text:
+        en: Disconnect a service; the wiki forgets the access and asks the service to end it
+        de: Einen Dienst trennen; das Wiki vergisst den Zugang und bittet den Dienst, ihn zu beenden
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "name"], "properties": {"plugin": {"type": "string"}, "name": {"type": "string"}}}'
+    safety: {changes: true, audit_event: plugin.connection.disconnect}
+    cli: {command: [me, connections, disconnect], args: [plugin, name]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"plugin": "example.none", "name": "crm"}'
+        status: 404
   - id: core.me.sessions.list
     category: CATEGORY_ACTION
     method: GET

@@ -10,6 +10,7 @@ import { state } from '../core/state';
 import { button, checkbox, confirmDialog, errorText, field, select, textArea, textInput } from '../components/ui';
 import { pluginSettingsForm, type SettingField } from '../components/settings';
 import { KIND_ORDER } from './pluginKinds';
+import { adminConnectionsSection } from './connections';
 
 interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string }
 interface SdkAction { id: string; method: string; path: string; summary?: Record<string, string>; permission?: string; has_body: boolean }
@@ -370,5 +371,6 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => jobsSection(p, lang)))),
+    ...(await Promise.all(data.plugins.filter((p) => !p.error).map((p) => adminConnectionsSection(p.id)))),
     ...data.plugins.map((p) => actionConsole(p, lang)));
 }

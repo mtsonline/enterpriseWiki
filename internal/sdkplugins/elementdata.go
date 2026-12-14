@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"sort"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
@@ -30,8 +29,9 @@ import (
 //
 // A field with "x-ewiki-column" (state, day, at, person, num, ref, label)
 // is also kept in that indexed column and shown in reports; the other
-// fields are only the plugin's. "title" (or "x-ewiki-labels" by
-// language) names a field and the kind. What does not translate is
+// fields are only the plugin's. "title" (English) and "x-ewiki-i18n"
+// ({"de": {"title": …}}, as in the schemas of macros) name a field and the
+// kind; the fields keep the order of the schema. What does not translate is
 // refused when the plugin loads, so a value never holds more than its
 // fields.
 
@@ -51,16 +51,22 @@ type elementDataDef struct {
 	kind   content.DataKind
 }
 
+// i18nTitles are the titles of a schema by language (x-ewiki-i18n, as in
+// the schemas of macros and element types).
+type i18nTitles map[string]struct {
+	Title string `json:"title"`
+}
+
 // schemaProp is the part of a JSON schema of a field that translates.
 type schemaProp struct {
-	Type      any               `json:"type"`
-	Format    string            `json:"format"`
-	Enum      []any             `json:"enum"`
-	MaxLength int               `json:"maxLength"`
-	Title     string            `json:"title"`
-	Labels    map[string]string `json:"x-ewiki-labels"`
-	EwikiType string            `json:"x-ewiki-type"`
-	Column    string            `json:"x-ewiki-column"`
+	Type      any        `json:"type"`
+	Format    string     `json:"format"`
+	Enum      []any      `json:"enum"`
+	MaxLength int        `json:"maxLength"`
+	Title     string     `json:"title"`
+	I18n      i18nTitles `json:"x-ewiki-i18n"`
+	EwikiType string     `json:"x-ewiki-type"`
+	Column    string     `json:"x-ewiki-column"`
 	Items     *struct {
 		Type any `json:"type"`
 	} `json:"items"`
@@ -108,7 +114,7 @@ func elementKind(pluginID, key, text string) (content.DataKind, error) {
 	var top struct {
 		Type       string                     `json:"type"`
 		Title      string                     `json:"title"`
-		Labels     map[string]string          `json:"x-ewiki-labels"`
+		I18n       i18nTitles                 `json:"x-ewiki-i18n"`
 		Properties map[string]json.RawMessage `json:"properties"`
 		Required   []string                   `json:"required"`
 		Additional *bool                      `json:"additionalProperties"`
@@ -122,12 +128,11 @@ func elementKind(pluginID, key, text string) (content.DataKind, error) {
 	if len(top.Properties) == 0 || len(top.Properties) > elementFieldsMax {
 		return content.DataKind{}, fmt.Errorf("the schema has between 1 and %d properties", elementFieldsMax)
 	}
-	k := content.DataKind{Kind: pluginID + "." + key, Version: 1, Labels: labels(top.Labels, top.Title, key)}
-	names := make([]string, 0, len(top.Properties))
-	for name := range top.Properties {
-		names = append(names, name)
+	k := content.DataKind{Kind: pluginID + "." + key, Version: 1, Labels: labels(top.I18n, top.Title, key)}
+	names, err := propertyOrder(text)
+	if err != nil {
+		return content.DataKind{}, err
 	}
-	sort.Strings(names)
 	for _, name := range names {
 		var p schemaProp
 		dec := json.NewDecoder(bytes.NewReader(top.Properties[name]))
@@ -146,7 +151,7 @@ func elementKind(pluginID, key, text string) (content.DataKind, error) {
 
 // elementField translates one property (see the table above).
 func elementField(name string, p schemaProp) (content.DataField, error) {
-	f := content.DataField{Key: name, Labels: labels(p.Labels, p.Title, name), Column: p.Column}
+	f := content.DataField{Key: name, Labels: labels(p.I18n, p.Title, name), Column: p.Column}
 	typ, ok := p.Type.(string)
 	if !ok {
 		return f, fmt.Errorf("one type (string, number, integer, boolean or array)")
@@ -197,16 +202,48 @@ func elementField(name string, p schemaProp) (content.DataField, error) {
 	return f, nil
 }
 
-// labels are the names of a field or kind by language: x-ewiki-labels,
-// else the title (in English), else its key.
-func labels(by map[string]string, title, key string) map[string]string {
-	if len(by) > 0 {
-		return by
+// labels are the names of a field or kind by language: the title (in
+// English, else the key) and the titles of x-ewiki-i18n.
+func labels(by i18nTitles, title, key string) map[string]string {
+	if title == "" {
+		title = key
 	}
-	if title != "" {
-		return map[string]string{"en": title}
+	out := map[string]string{"en": title}
+	for lang, t := range by {
+		if t.Title != "" && len(lang) <= 35 {
+			out[lang] = t.Title
+		}
 	}
-	return map[string]string{"en": key}
+	return out
+}
+
+// propertyOrder returns the names of the properties of a schema in the
+// order of the schema.
+func propertyOrder(text string) ([]string, error) {
+	var top struct {
+		Properties json.RawMessage `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(text), &top); err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(top.Properties))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, fmt.Errorf("properties is an object")
+	}
+	var out []string
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		name, _ := t.(string)
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, nil
 }
 
 // ElementDataKinds returns the kinds of element_data of the usable

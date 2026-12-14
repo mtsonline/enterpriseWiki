@@ -60,6 +60,11 @@ var (
 		// a request to delete one's data and its withdrawal: never through a key
 		"POST /api/v1/me/privacy/erase-requests":        true,
 		"DELETE /api/v1/me/privacy/erase-requests/{id}": true,
+		// a connection lets a plugin act in one's name at another service:
+		// connecting and disconnecting it is never done through a key
+		"POST /api/v1/me/connections/{plugin}/{name}/start": true,
+		"PUT /api/v1/me/connections/{plugin}/{name}/key":    true,
+		"DELETE /api/v1/me/connections/{plugin}/{name}":     true,
 	}
 	meEveryday = map[string]bool{
 		"PUT /api/v1/me/notifications":          true,
@@ -207,6 +212,7 @@ func requireUser(r *http.Request) (*identity.Principal, error) {
 
 func (s *Server) routes() {
 	s.routesSSO()
+	s.routesConnections()
 	s.routesFiles()
 	s.routesLogin()
 	s.routesMedia()

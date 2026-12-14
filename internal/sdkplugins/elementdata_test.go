@@ -16,7 +16,7 @@ func TestCheckElementData(t *testing.T) {
 		return &pluginv1.Manifest{Id: "example.test", ElementData: []*pluginv1.DataDef{{Key: key, Portable: true, Schema: &pluginv1.Schema{Json: schema}}}}
 	}
 	good := `{"type": "object", "additionalProperties": false, "required": ["state"], "properties": {
-		"state": {"type": "string", "enum": ["a", "b"], "x-ewiki-column": "state"},
+		"state": {"type": "string", "enum": ["a", "b"], "x-ewiki-column": "state", "title": "State", "x-ewiki-i18n": {"de": {"title": "Stand"}}},
 		"who": {"type": "integer", "x-ewiki-type": "person", "x-ewiki-column": "person"},
 		"when": {"type": "string", "format": "date", "x-ewiki-column": "day"},
 		"note": {"type": "string", "maxLength": 800},
@@ -29,6 +29,10 @@ func TestCheckElementData(t *testing.T) {
 	k := defs["review"].kind
 	if k.Kind != "example.test.review" || !k.Portable || len(k.Fields) != 7 {
 		t.Fatalf("kind: %+v", k)
+	}
+	// the order of the schema; the titles by language (x-ewiki-i18n)
+	if f := k.Fields[0]; f.Key != "state" || f.Labels["en"] != "State" || f.Labels["de"] != "Stand" || k.Fields[6].Key != "ok" || k.Fields[1].Labels["en"] != "who" {
+		t.Fatalf("order and labels: %+v", k.Fields)
 	}
 	want := map[string][2]string{"state": {content.DataChoice, "state"}, "who": {content.DataPerson, "person"}, "when": {content.DataDay, "day"},
 		"note": {content.DataLong, ""}, "tags": {content.DataList, ""}, "n": {content.DataNumber, ""}, "ok": {content.DataBool, ""}}

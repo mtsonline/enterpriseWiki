@@ -289,6 +289,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// removed after their days; the files stay referenced until then
 	a.Workers.Register(worker.Job{Name: "privacy.export", Interval: 5 * time.Minute, Run: a.RunPrivacyExports})
 	a.Workers.Register(worker.Job{Name: "privacy.erase_plugins", Interval: time.Minute, Run: a.RunPrivacyErasePlugins})
+	// connections of plugins that went: the services are asked to end them
+	a.Workers.Register(worker.Job{Name: "plugin.connections.revoke", Interval: time.Minute, Run: a.RunConnectionRevocations})
 	a.Files.AddReference("privacy_exports", "file")
 	// checkpoints of the key log (K3a): sealed daily or every 1000 entries
 	a.Workers.Register(worker.Job{Name: "keys.log.checkpoint", Interval: time.Hour, Run: a.checkpointKeyLog})

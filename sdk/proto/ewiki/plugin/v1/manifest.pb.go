@@ -1973,7 +1973,13 @@ type ConnectionDef struct {
 	Hosts []string `protobuf:"bytes,8,rep,name=hosts,proto3" json:"hosts,omitempty"`
 	// How the credential is added: "bearer" (Authorization header) or a
 	// header name for API keys.
-	ApplyAs       string `protobuf:"bytes,9,opt,name=apply_as,json=applyAs,proto3" json:"apply_as,omitempty"`
+	ApplyAs string `protobuf:"bytes,9,opt,name=apply_as,json=applyAs,proto3" json:"apply_as,omitempty"`
+	// OAuth 2.0 token revocation (RFC 7009), asked when the connection is
+	// removed; empty: the service offers none, the wiki only forgets it.
+	// The OAuth 2.0 client (its id and secret at the service) is entered by
+	// an administrator in the wiki and kept sealed there; neither the
+	// manifest nor the plugin ever holds it.
+	RevokeUrl     string `protobuf:"bytes,10,opt,name=revoke_url,json=revokeUrl,proto3" json:"revoke_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2067,6 +2073,13 @@ func (x *ConnectionDef) GetHosts() []string {
 func (x *ConnectionDef) GetApplyAs() string {
 	if x != nil {
 		return x.ApplyAs
+	}
+	return ""
+}
+
+func (x *ConnectionDef) GetRevokeUrl() string {
+	if x != nil {
+		return x.RevokeUrl
 	}
 	return ""
 }
@@ -3300,7 +3313,7 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\x05label\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05label\x128\n" +
 	"\apurpose\x18\x03 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\apurpose\x12\x1d\n" +
 	"\n" +
-	"renew_days\x18\x04 \x01(\x05R\trenewDays\"\xfd\x02\n" +
+	"renew_days\x18\x04 \x01(\x05R\trenewDays\"\x9c\x03\n" +
 	"\rConnectionDef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x124\n" +
 	"\x05label\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05label\x127\n" +
@@ -3311,7 +3324,10 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\ttoken_url\x18\x06 \x01(\tR\btokenUrl\x12\x16\n" +
 	"\x06scopes\x18\a \x03(\tR\x06scopes\x12\x14\n" +
 	"\x05hosts\x18\b \x03(\tR\x05hosts\x12\x19\n" +
-	"\bapply_as\x18\t \x01(\tR\aapplyAs\"?\n" +
+	"\bapply_as\x18\t \x01(\tR\aapplyAs\x12\x1d\n" +
+	"\n" +
+	"revoke_url\x18\n" +
+	" \x01(\tR\trevokeUrl\"?\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vKIND_OAUTH2\x10\x01\x12\x10\n" +
