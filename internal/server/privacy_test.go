@@ -288,13 +288,19 @@ func TestPrivacyExport(t *testing.T) {
 	if len(els) == 0 {
 		t.Fatalf("the administrator's pages as references: %s", afiles["core.content.json"])
 	}
+	titled := false
 	for _, r := range els {
 		if r["id"] == nil || r["created_at"] == nil || r["title"] != nil || r["body"] != nil {
 			t.Fatalf("a reference: ids and times, no content: %v", r)
 		}
+		// the administrator may see the page: its title, checked, as element_title
+		titled = titled || r["element_title"] == "Title only for readers"
+	}
+	if !titled {
+		t.Fatalf("the title of a page the administrator sees: %v", els)
 	}
 	for name, b := range afiles {
-		if strings.Contains(string(b), "Title only for readers") || strings.Contains(string(b), "Body only for readers") {
+		if strings.Contains(string(b), "Body only for readers") {
 			t.Fatalf("%s holds shared content", name)
 		}
 	}
@@ -479,5 +485,62 @@ func TestPrivacyErase(t *testing.T) {
 	if err := e.app.DB.QueryRow(ctx, `SELECT count(*), bool_or(coalesce(before::text, '') || coalesce(after::text, '') LIKE '%Krankheit%' OR coalesce(after::text, '') LIKE '%Vertrag%')
 		FROM audit_log WHERE action LIKE 'privacy.erase.%'`).Scan(&steps, &leaked); err != nil || steps < 7 || leaked {
 		t.Fatalf("audit: %d steps, reasons in it: %v (%v)", steps, leaked, err)
+	}
+}
+
+// TestPrivacyExportTitles: a reference in the copy names the page or
+// category by its title, only where the person may still see it; a page
+// moved where the person may not look gives no title, only that it is no
+// longer visible (decision of 14.12.2026).
+func TestPrivacyExportTitles(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var u struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "pia", "password": "Pw-pia-Passw0rd!xy", "roles": []int64{}}, &u, 201)
+	var open, closed cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Team room"}}, &open, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Board only"}}, &closed, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4}, nil, 201)
+	pia := e.client()
+	pia.login("pia", "Pw-pia-Passw0rd!xy")
+	var plan, moved elem
+	pia.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.html", "title": "Plan of pia", "body": htmlBody("<p>x</p>")}, &plan, 201)
+	pia.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.html", "title": "Moved to the board", "body": htmlBody("<p>x</p>")}, &moved, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/elements/%d/move", moved.ID), map[string]any{"category_id": closed.ID}, nil, 200)
+
+	var mine struct {
+		ID int64 `json:"id"`
+	}
+	pia.must("POST", "/api/v1/me/privacy/exports", nil, &mine, 202)
+	if err := e.app.RunPrivacyExports(ctx); err != nil {
+		t.Fatal(err)
+	}
+	files := fetchCopy(t, pia, mine.ID)
+	var content struct {
+		Rows map[string][]map[string]any `json:"rows"`
+	}
+	if err := json.Unmarshal(files["core.content.json"], &content); err != nil {
+		t.Fatal(err)
+	}
+	byID := map[float64]map[string]any{}
+	for _, r := range content.Rows["elements.created_by"] {
+		if id, ok := r["id"].(float64); ok {
+			byID[id] = r
+		}
+	}
+	if r := byID[float64(plan.ID)]; r == nil || r["element_title"] != "Plan of pia" || r["category_title"] != "Team room" || r["element_visible"] != nil {
+		t.Fatalf("a page pia sees: %v", r)
+	}
+	if r := byID[float64(moved.ID)]; r == nil || r["element_title"] != nil || r["element_visible"] != false || r["category_visible"] != false {
+		t.Fatalf("a page pia no longer sees: %v", r)
+	}
+	for name, b := range files {
+		if strings.Contains(string(b), "Moved to the board") || strings.Contains(string(b), "Board only") {
+			t.Fatalf("%s names what pia may not see", name)
+		}
 	}
 }
