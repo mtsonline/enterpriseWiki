@@ -10836,6 +10836,89 @@ test('property definitions: define, edit, only defined properties in a category,
   await page.getByRole('rowheader', { name: new RegExp(`^${name} total`) }).waitFor({ state: 'detached' });
 });
 
+test('switchable status: the block "status" with a property shows its value; an editor switches it in the view with the keyboard', async () => {
+  const key = `phase${run}`.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30);
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Switch ${run}` } })).id;
+  const def = await call('POST', '/api/v1/x/core.properties/defs', { category_id: cat, key, type: 'status', labels: { en: 'Phase', de: 'Phase' },
+    options: { choices: [{ value: 'open', labels: { en: 'Open', de: 'Offen' }, color: 'grey' }, { value: 'done', labels: { en: 'Done', de: 'Fertig' }, color: '#1b5e20' }] } });
+  const body = `<p>Row one <span data-macro="status" data-params='{"property":"${key}","block":"row-1"}'></span></p>`;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Switch ${run}`, body: { format: 'html', source: body } });
+  await call('PUT', `/api/v1/x/core.properties/elements/${el.id}/blocks/row-1`, { values: { [key]: 'open' } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const btn = page.getByRole('button', { name: /^phase: (open|offen), (change|ändern)$/i });
+  await btn.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: /^phase$/i });
+  await menu.waitFor();
+  await a11y('menu of a switchable status');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: /^phase: (done|fertig), (change|ändern)$/i }).waitFor();
+  assert.ok(await page.getByRole('button', { name: /^phase: (done|fertig), (change|ändern)$/i }).evaluate((b) => b === document.activeElement), 'the focus returns to the status');
+  assert.equal(await page.getByRole('button', { name: /^phase: (done|fertig)/i }).evaluate((b) => getComputedStyle(b).backgroundColor), 'rgb(27, 94, 32)');
+  const stored = await call('GET', `/api/v1/x/core.properties/elements/${el.id}/blocks`);
+  assert.equal(stored.values['row-1'][key], 'done');
+  await a11y('switchable status');
+  // a report with the rows of the places: the row of the block, named after its page
+  const rep = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Report ${run}`,
+    body: { format: 'markdown', source: `::properties{source="category:${cat}" view=table rows=blocks columns="${key}"}\n` } });
+  await page.goto(`${BASE}/e/${rep.id}`);
+  await idle();
+  await page.getByRole('link', { name: new RegExp(`^Switch ${run} \\((place|Stelle) 1\\)$`) }).waitFor();
+  await a11y('report with the rows of places');
+  await call('DELETE', `/api/v1/elements/${rep.id}`);
+  await call('DELETE', `/api/v1/elements/${el.id}`);
+  await call('DELETE', `/api/v1/x/core.properties/defs/${def.id}`);
+  await call('DELETE', `/api/v1/categories/${cat}`);
+});
+
+test('personal statuses: defined in the profile, placed on a page by their owner, seen by readers with their name', async () => {
+  await page.goto(`${BASE}/app/profile`);
+  await idle();
+  const mine = page.getByRole('region', { name: /^(my statuses|meine status)$/i });
+  await mine.getByRole('button', { name: /^(new status|neuer status)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^(key|schlüssel)/i).fill(`review${run}`.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30));
+  // the name of the status comes first; each choice has a name field of its own
+  await dlg.getByLabel(/^name \((english|englisch)\)/i).first().fill('Review');
+  // an own colour: the preview shows black or white text with its contrast
+  await dlg.getByLabel(/^(colour|farbe)$/i).first().selectOption('custom');
+  await dlg.getByLabel(/^(own colour of the choice|eigene farbe des werts)$/i).first().fill('#7a1fa2');
+  await dlg.getByText(/^(contrast|kontrast) \d+\.\d:1$/i).first().waitFor();
+  await a11y('dialog of a personal status');
+  await dlg.getByRole('button', { name: /^(define|definieren)$/i }).click();
+  await dlg.waitFor({ state: 'detached' });
+  await mine.getByRole('button', { name: /^(change review|review ändern)$/i }).waitFor();
+  const badge = mine.locator('.ew-status--free').first();
+  assert.equal(await badge.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(122, 31, 162)');
+  assert.equal(await badge.evaluate((el) => getComputedStyle(el).color), 'rgb(255, 255, 255)');
+  await a11y('personal statuses in the profile');
+  // changed: the first choice gets another colour of the palette
+  await mine.getByRole('button', { name: /^(change review|review ändern)$/i }).click();
+  const edit = page.locator('dialog[open]');
+  await edit.getByLabel(/^(colour|farbe)$/i).first().selectOption('blue');
+  await edit.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await edit.waitFor({ state: 'detached' });
+  assert.equal((await call('GET', '/api/v1/x/core.properties/me/defs')).defs.find((x) => x.labels.en === 'Review')?.options.choices[0].color, 'blue');
+  // placed on a page (by its owner) and shown with its name
+  const defs = (await call('GET', '/api/v1/x/core.properties/me/defs')).defs;
+  const d = defs.find((x) => x.labels.en === 'Review');
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Statuses ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Status ${run}`, body: { format: 'markdown', source: 'x' } });
+  await call('PUT', `/api/v1/x/core.properties/elements/${el.id}`, { values: { [d.key]: d.options.choices[0].value } });
+  const shown = await call('GET', `/api/v1/x/core.properties/elements/${el.id}`);
+  assert.equal(shown.items.find((i) => i.key === d.key)?.label, 'Review');
+  // deleted again; its value stays on the page
+  await mine.getByRole('button', { name: /^(delete review|review löschen)$/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(confirm|bestätigen)$/i }).click();
+  await mine.getByText(/^(no statuses of your own yet\.|noch keine eigenen status\.)$/i).waitFor();
+  const after = await call('GET', `/api/v1/x/core.properties/elements/${el.id}`);
+  assert.equal(after.items.find((i) => i.key === d.key)?.label, 'Review');
+  await call('DELETE', `/api/v1/elements/${el.id}`);
+  await call('DELETE', `/api/v1/categories/${cat}`);
+});
+
 test('start before end: forms and workflows offer no earlier day and refuse a wrong pair', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Dates ${run}` } })).id;
   const form = await call('POST', '/api/v1/elements', { category_id: cat, type: 'content.forms', title: `Trip ${run}`, body: {

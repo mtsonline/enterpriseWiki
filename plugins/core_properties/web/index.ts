@@ -1,7 +1,7 @@
 // Properties of elements: the part in every editor, the properties above the
 // content, the definitions (administration and category settings), the
 // report widget and the controls of its macro dialog.
-import { api, hasPerm, qs, registerAdminPage, registerCategorySettingsTab, registerEditField, registerElementExtension, registerOverviewColumns, registerWidget, state, t } from '@ewiki/coreplugin';
+import { api, hasPerm, qs, registerAdminPage, registerCategorySettingsTab, registerEditField, registerElementExtension, registerOverviewColumns, registerProfileSection, registerWidget, state, t } from '@ewiki/coreplugin';
 import './style.css';
 import { BASE, plainValue, type Props } from './model';
 import { propertiesForm } from './edit';
@@ -11,8 +11,15 @@ import { reportWidget, type Result } from './report';
 import { databaseWidget } from './database';
 import { pageBlockWidget } from './pageblock';
 import { registerControls } from './config';
+import { personalSection } from './personal';
+import { registerStatusControls, statusWidget } from './status';
 
 export function register(): void {
+  // the macro "status" with a property: colour and switch in the view
+  registerWidget('core.properties.status', statusWidget);
+  registerStatusControls();
+  // personal statuses in the profile
+  registerProfileSection({ id: 'core.properties.personal', order: 45, render: personalSection });
   // the properties as columns of the table of a category overview; values
   // only of properties the reader may see (as everywhere in queries)
   registerOverviewColumns({

@@ -87,6 +87,9 @@ func (report) Params() []content.MacroParam {
 		{Name: "totals", Labels: lm("Show totals", "Summen anzeigen"), Type: "bool"},
 		{Name: "downloads", Labels: lm("Offer downloads (CSV, Excel)", "Downloads anbieten (CSV, Excel)"), Type: "bool", Default: "true"},
 		{Name: "limit", Labels: lm("Maximum number of elements", "Höchstzahl der Elemente"), Type: "number", Default: "100"},
+		// values of blocks (a status in every row of a table): a row each
+		{Name: "rows", Labels: lm("Rows", "Zeilen"), Type: "select", Options: []string{"pages", "blocks"}, Default: "pages",
+			OptionLabels: map[string]map[string]string{"pages": lm("Pages", "Seiten"), "blocks": lm("Pages and their places with an own value", "Seiten und ihre Stellen mit eigenem Wert")}},
 		{Name: "title", Labels: lm("Heading (also the name for screen readers)", "Überschrift (auch der Name für Screenreader)"), Type: "text"},
 	}
 }
@@ -211,6 +214,7 @@ func QueryOf(params map[string]string, categoryID, elementID int64, lang string)
 	if q.Limit <= 0 || q.Limit > maxRows {
 		q.Limit = 100
 	}
+	q.Blocks = params["rows"] == "blocks"
 	switch params["view"] {
 	case "chart", "kpi", "pivot", "tagcloud":
 		q.Group, q.Group2 = strings.ToLower(params["group"]), strings.ToLower(params["group2"])

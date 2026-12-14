@@ -29,6 +29,8 @@ type Hook func(ctx context.Context, event string, entityType string, id int64)
 
 // Service is the content service.
 type Service struct {
+	// status is the provider of status properties (RegisterStatusProvider)
+	status  statusProviders
 	pool    *pgxpool.Pool
 	acl     *acl.Service
 	bus     *events.Bus

@@ -45,6 +45,10 @@ type Query struct {
 	Lang   string `json:"lang"`
 	// Exclude is an element left out (e.g. the page with the report).
 	Exclude int64 `json:"exclude"`
+	// Blocks: every block of a page with values of its own is a row too
+	// (Row.Block), with its values; filters, sorting and groups apply to
+	// the values of each row (plan "Umschaltbarer Status").
+	Blocks bool `json:"blocks"`
 	// maxLimit raises the row limit for internal callers (source resolver)
 	maxLimit int
 }
@@ -80,6 +84,10 @@ type Row struct {
 	Values     map[string]json.RawMessage `json:"values"`
 	// CanEdit: the caller may edit the element (changing values in place)
 	CanEdit bool `json:"can_edit"`
+	// Block: the block of the page this row stands for ("" for the page;
+	// only with Query.Blocks). Its values are switched where it stands on
+	// the page, so a block row is never edited in place (CanEdit false).
+	Block string `json:"block,omitempty"`
 }
 
 // Column describes a key of the result.
@@ -136,11 +144,32 @@ type scope struct {
 	defs   map[string][]*Def // definitions by key (all categories)
 	vis    []int64           // definitions the caller may see
 	hidden map[string]bool   // keys whose every definition is hidden
+	blocks bool              // rows for the blocks too (Query.Blocks)
+}
+
+// block is the condition on the block of the values of alias a: those of
+// the page, or with Query.Blocks those of the row (eb, see from).
+func (sc *scope) block(a string) string {
+	if sc.blocks {
+		return a + ".block = eb.block"
+	}
+	return a + ".block = ''"
+}
+
+// from is the source of the rows: the elements, or with Query.Blocks each
+// element with its page (the empty block) and every block with a value the caller
+// may see (no other block becomes known).
+func (sc *scope) from(b *qb) string {
+	if !sc.blocks {
+		return "elements e"
+	}
+	return "elements e CROSS JOIN LATERAL (SELECT ''::text AS block UNION SELECT DISTINCT bv.block FROM plugin_prop_values bv WHERE bv.element_id = e.id AND bv.block <> '' AND " +
+		sc.visCond(b, "bv") + ") eb"
 }
 
 func (p *Plugin) scope(ctx context.Context, q *Query) (*scope, error) {
 	pr := identity.From(ctx)
-	sc := &scope{defs: map[string][]*Def{}, hidden: map[string]bool{}}
+	sc := &scope{defs: map[string][]*Def{}, hidden: map[string]bool{}, blocks: q.Blocks}
 	// categories of the sources (all when none names categories)
 	var roots []int64
 	sub := map[int64]bool{}
@@ -618,10 +647,10 @@ func (p *Plugin) where(ctx context.Context, q *Query, sc *scope, b *qb) (string,
 		key := b.arg(f.Key)
 		switch f.Op {
 		case "empty":
-			parts = append(parts, "NOT EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.key = "+key+" AND "+vis+")")
+			parts = append(parts, "NOT EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND "+sc.block("v")+" AND v.key = "+key+" AND "+vis+")")
 			continue
 		case "notempty":
-			parts = append(parts, "EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.key = "+key+" AND "+vis+")")
+			parts = append(parts, "EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND "+sc.block("v")+" AND v.key = "+key+" AND "+vis+")")
 			continue
 		}
 		t, _ := TypeByID(p.typeOf(ctx, sc, f.Key))
@@ -632,9 +661,9 @@ func (p *Plugin) where(ctx context.Context, q *Query, sc *scope, b *qb) (string,
 		neg := strings.HasPrefix(c, "NOT ")
 		if neg {
 			// "not equal" also matches elements without a value
-			parts = append(parts, "NOT EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.key = "+key+" AND "+vis+" AND "+strings.TrimPrefix(c, "NOT ")+")")
+			parts = append(parts, "NOT EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND "+sc.block("v")+" AND v.key = "+key+" AND "+vis+" AND "+strings.TrimPrefix(c, "NOT ")+")")
 		} else {
-			parts = append(parts, "EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.key = "+key+" AND "+vis+" AND "+c+")")
+			parts = append(parts, "EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND "+sc.block("v")+" AND v.key = "+key+" AND "+vis+" AND "+c+")")
 		}
 	}
 	return strings.Join(parts, " AND "), nil
@@ -687,13 +716,18 @@ func (p *Plugin) Run(ctx context.Context, q *Query) (*Result, error) {
 			return nil, apperr.BadRequest("unknown property %q", s.Key)
 		}
 		a := "s" + strconv.Itoa(i)
-		joins = append(joins, "LEFT JOIN plugin_prop_values "+a+" ON "+a+".element_id = e.id AND "+a+".key = "+b.arg(s.Key)+" AND "+sc.visCond(b, a))
+		joins = append(joins, "LEFT JOIN plugin_prop_values "+a+" ON "+a+".element_id = e.id AND "+sc.block(a)+" AND "+a+".key = "+b.arg(s.Key)+" AND "+sc.visCond(b, a))
 		order = append(order, a+".num"+dir+" NULLS LAST", a+".ts"+dir+" NULLS LAST", "lower("+a+".txt)"+dir+" NULLS LAST")
 	}
 	order = append(order, "lower(COALESCE(e.titles->>"+b.arg(q.Lang)+", e.titles->>e.original_lang))", "e.id")
+	blockCol := "''::text"
+	if sc.blocks {
+		blockCol = "eb.block"
+		order = append(order, "eb.block") // the page first, then its blocks
+	}
 	// acl: filtered (scope.elems: ElementFilter in where)
 	sql := `SELECT e.id, COALESCE(e.titles->>` + b.arg(q.Lang) + `, e.titles->>e.original_lang, ''), e.type, e.category_id, e.tags, e.created_at, e.updated_at,
-		e.created_by, e.updated_by, count(*) OVER () FROM elements e ` + strings.Join(joins, " ") + ` WHERE ` + where +
+		e.created_by, e.updated_by, ` + blockCol + `, count(*) OVER () FROM ` + sc.from(b) + ` ` + strings.Join(joins, " ") + ` WHERE ` + where +
 		` ORDER BY ` + strings.Join(order, ", ") + ` LIMIT ` + b.arg(q.Limit) + ` OFFSET ` + b.arg(q.Offset)
 	rows, err := p.host.DB.Query(ctx, sql, b.args...)
 	if err != nil {
@@ -701,7 +735,7 @@ func (p *Plugin) Run(ctx context.Context, q *Query) (*Result, error) {
 	}
 	res.Rows, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Row, error) {
 		var x Row
-		err := r.Scan(&x.ID, &x.Title, &x.Type, &x.CategoryID, &x.Tags, &x.CreatedAt, &x.UpdatedAt, &x.CreatedBy, &x.UpdatedBy, &res.Total)
+		err := r.Scan(&x.ID, &x.Title, &x.Type, &x.CategoryID, &x.Tags, &x.CreatedAt, &x.UpdatedAt, &x.CreatedBy, &x.UpdatedBy, &x.Block, &res.Total)
 		x.Link = "/e/" + strconv.FormatInt(x.ID, 10)
 		x.Values = map[string]json.RawMessage{}
 		return x, err
@@ -740,6 +774,12 @@ func (p *Plugin) Run(ctx context.Context, q *Query) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	var blockVals map[int64]map[string][]Value
+	if sc.blocks {
+		if blockVals, err = loadBlockValues(ctx, p.host.DB, ids); err != nil {
+			return nil, err
+		}
+	}
 	want := map[string]bool{}
 	for _, c := range q.Columns {
 		want[c] = true
@@ -748,7 +788,12 @@ func (p *Plugin) Run(ctx context.Context, q *Query) (*Result, error) {
 	cols := map[string]Column{}
 	for i := range res.Rows {
 		r := &res.Rows[i]
-		for _, v := range vals[r.ID] {
+		rowVals := vals[r.ID]
+		if r.Block != "" {
+			rowVals = blockVals[r.ID][r.Block]
+			r.CanEdit = false // switched where the block stands on the page
+		}
+		for _, v := range rowVals {
 			if v.DefID != nil && !slices.Contains(sc.vis, *v.DefID) {
 				continue
 			}
@@ -862,7 +907,7 @@ func (p *Plugin) groupExpr(ctx context.Context, q *Query, sc *scope, b *qb, key,
 		return "", TypeDef{}, apperr.BadRequest("unknown property %q", key)
 	}
 	t, _ := TypeByID(p.typeOf(ctx, sc, key))
-	*joins = append(*joins, "LEFT JOIN plugin_prop_values "+a+" ON "+a+".element_id = e.id AND "+a+".key = "+b.arg(key)+" AND "+sc.visCond(b, a))
+	*joins = append(*joins, "LEFT JOIN plugin_prop_values "+a+" ON "+a+".element_id = e.id AND "+sc.block(a)+" AND "+a+".key = "+b.arg(key)+" AND "+sc.visCond(b, a))
 	switch t.Storage {
 	case StoreArr:
 		*joins = append(*joins, "LEFT JOIN LATERAL unnest("+a+".arr) "+a+"u(g) ON true")
@@ -912,7 +957,7 @@ func (p *Plugin) groups(ctx context.Context, q *Query, sc *scope, res *Result) (
 		if at.Storage != StoreNum {
 			return nil, apperr.BadRequest("%s is not a number", q.AggKey)
 		}
-		joins = append(joins, "LEFT JOIN plugin_prop_values av ON av.element_id = e.id AND av.key = "+b.arg(q.AggKey)+" AND "+sc.visCond(b, "av"))
+		joins = append(joins, "LEFT JOIN plugin_prop_values av ON av.element_id = e.id AND "+sc.block("av")+" AND av.key = "+b.arg(q.AggKey)+" AND "+sc.visCond(b, "av"))
 		num = "av.num"
 		agg = "COALESCE(" + q.Agg + "(n), 0)"
 	default:
@@ -920,8 +965,13 @@ func (p *Plugin) groups(ctx context.Context, q *Query, sc *scope, res *Result) (
 	}
 	// one row per group and element (unnested keys must not count an element twice)
 	// acl: filtered (scope.elems: ElementFilter in where)
-	sql := `SELECT k1, k2, ` + agg + `, count(DISTINCT eid) FROM (SELECT DISTINCT ` + g1 + ` AS k1, ` + g2 + ` AS k2, e.id AS eid, ` + num + ` AS n
-		FROM elements e ` + strings.Join(joins, " ") + ` WHERE ` + where + `) t GROUP BY 1, 2 ORDER BY 1 NULLS LAST, 2 NULLS LAST LIMIT ` + strconv.Itoa(maxGroups+1)
+	// with Query.Blocks a row is an element and one of its blocks
+	rowID := "e.id::text"
+	if sc.blocks {
+		rowID = "e.id::text || ':' || eb.block"
+	}
+	sql := `SELECT k1, k2, ` + agg + `, count(DISTINCT eid) FROM (SELECT DISTINCT ` + g1 + ` AS k1, ` + g2 + ` AS k2, ` + rowID + ` AS eid, ` + num + ` AS n
+		FROM ` + sc.from(b) + ` ` + strings.Join(joins, " ") + ` WHERE ` + where + `) t GROUP BY 1, 2 ORDER BY 1 NULLS LAST, 2 NULLS LAST LIMIT ` + strconv.Itoa(maxGroups+1)
 	rows, err := p.host.DB.Query(ctx, sql, b.args...)
 	if err != nil {
 		return nil, err
@@ -1160,7 +1210,7 @@ func (p *Plugin) routesQuery() {
 		b := &qb{}
 		// acl: filtered (scope.elems: ElementFilter)
 		rows, err := host.DB.Query(ctx, `SELECT v.key, min(v.type), max(v.label), count(*) FROM plugin_prop_values v JOIN elements e ON e.id = v.element_id
-			WHERE e.deleted_at IS NULL AND e.category_id = ANY(`+b.arg(sc.all)+`) AND `+sc.elems.SQLWith("e", b.arg)+` AND `+sc.visCond(b, "v")+`
+			WHERE e.deleted_at IS NULL AND v.block = '' AND e.category_id = ANY(`+b.arg(sc.all)+`) AND `+sc.elems.SQLWith("e", b.arg)+` AND `+sc.visCond(b, "v")+`
 			GROUP BY v.key ORDER BY count(*) DESC, v.key LIMIT 200`, b.args...)
 		if err != nil {
 			return nil, err

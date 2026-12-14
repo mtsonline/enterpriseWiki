@@ -582,6 +582,10 @@ func (s *Service) writeMacroData(ctx context.Context, tx pgx.Tx, id int64, typ, 
 	if err := s.writeTextData(ctx, tx, id, typ, lang, rev, body); err != nil {
 		return err
 	}
+	// values of status blocks that left the page are marked as removed
+	if err := s.keepStatusBlocks(ctx, tx, id, typ); err != nil {
+		return err
+	}
 	dms := s.dataMacros()
 	if len(dms) == 0 {
 		return nil

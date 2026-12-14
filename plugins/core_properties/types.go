@@ -93,7 +93,8 @@ func TypeByID(id string) (TypeDef, bool) {
 type Choice struct {
 	Value  string            `json:"value"`
 	Labels map[string]string `json:"labels,omitempty"`
-	// Color of a status: one of the palette names (accessible contrast)
+	// Color of a status: one of the palette names (accessible contrast) or
+	// a free colour #rrggbb (text black or white, contrast at least 4.5:1)
 	Color string `json:"color,omitempty"`
 }
 
@@ -149,8 +150,13 @@ func CheckOptions(t TypeDef, o *Options) error {
 			return apperr.BadRequest("choices: empty, too long or duplicate value %q", c.Value)
 		}
 		seen[strings.ToLower(c.Value)] = true
-		if c.Color != "" && !slices.Contains(Palette, c.Color) {
-			return apperr.BadRequest("choices: unknown colour %q", c.Color)
+		// a colour of the palette (the template maps it to accessible
+		// colours) or a free one (#rrggbb; the interface sets black or
+		// white text, whichever has the higher contrast, at least 4.5:1)
+		if colorRe.MatchString(c.Color) {
+			c.Color = strings.ToLower(c.Color)
+		} else if c.Color != "" && !slices.Contains(Palette, c.Color) {
+			return apperr.BadRequest("choices: unknown colour %q (a colour of the palette or #rrggbb)", c.Color)
 		}
 		for l, v := range c.Labels {
 			if !langRe.MatchString(l) || utf8.RuneCountInString(v) > 100 {

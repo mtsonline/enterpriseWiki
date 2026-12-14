@@ -53,6 +53,112 @@ actions:
         given: ['core.categories.create#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "key": "room", "type": "text", "labels": {"en": "Room", "de": "Raum"}}'
         status: 201
+  - id: core.properties.blocks
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}/blocks"
+    success_status: 200
+    summary:
+      text:
+        en: The values of the blocks of a page (a status in a table row, for example)
+        de: Die Werte der Blöcke einer Seite (zum Beispiel ein Status in einer Tabellenzeile)
+    public: true
+    cli: {command: [properties, blocks], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+  - id: core.properties.blocks.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: "elements/{id}/blocks/{block}"
+    success_status: 200
+    summary:
+      text:
+        en: Change the values of one block of a page, without a new version
+        de: Werte eines Blocks einer Seite ändern, ohne neue Version
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [properties, block-set], args: [id, block]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: unknown_property
+        given: ['core.elements.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.elements.create#default.id}", "block": "row-1"}'
+        body_json: '{"values": {"nosuchkey": "x"}}'
+        status: 400
+  - id: core.properties.personal.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: me/defs
+    success_status: 200
+    summary:
+      text:
+        en: List your personal statuses
+        de: Ihre persönlichen Status auflisten
+    signed_in: true
+    cli: {command: [properties, personal, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+  - id: core.properties.personal.create
+    category: CATEGORY_ACTION
+    method: POST
+    path: me/defs
+    success_status: 201
+    summary:
+      text:
+        en: Define a personal status (only you place it on pages; everyone sees it)
+        de: Persönlichen Status festlegen (nur Sie fügen ihn auf Seiten ein; alle sehen ihn)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [properties, personal, define]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        body_json: '{"key": "review", "labels": {"en": "Review", "de": "Prüfung"}, "options": {"choices": [{"value": "open", "color": "grey"}, {"value": "done", "color": "green"}]}}'
+  - id: core.properties.personal.update
+    category: CATEGORY_ACTION
+    method: PUT
+    path: "me/defs/{id}"
+    success_status: 200
+    summary:
+      text:
+        en: Change your personal status (the key stays)
+        de: Ihren persönlichen Status ändern (der Schlüssel bleibt)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [properties, personal, change], args: [id]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        given: ['core.properties.personal.create#default']
+        as: self
+        path_params_json: '{"id": "${given.core.properties.personal.create#default.id}"}'
+        body_json: '{"labels": {"en": "Review"}, "options": {"choices": [{"value": "open", "color": "blue"}]}}'
+  - id: core.properties.personal.delete
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: "me/defs/{id}"
+    success_status: 204
+    summary:
+      text:
+        en: Delete your personal status (its values on pages stay as free properties)
+        de: Ihren persönlichen Status löschen (seine Werte auf Seiten bleiben als freie Eigenschaften)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [properties, personal, delete], args: [id]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        given: ['core.properties.personal.create#default']
+        as: self
+        path_params_json: '{"id": "${given.core.properties.personal.create#default.id}"}'
   - id: core.properties.defs.update
     category: CATEGORY_ACTION
     method: PUT

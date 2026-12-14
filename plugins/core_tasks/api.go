@@ -227,7 +227,7 @@ func statusRoute(hs *coreplugin.Host) {
 			var raw json.RawMessage
 			// acl: checked above (ElementAccess); the list and the assignees of the task
 			err := hs.DB.QueryRow(ctx, `SELECT o.id, o.type, v.raw FROM elements e JOIN elements o ON o.id = e.owner_instance
-				LEFT JOIN plugin_prop_values v ON v.element_id = e.id AND v.key = $2 WHERE e.id = $1`, tid, KeyAssignees).Scan(&inst, &typ, &raw)
+				LEFT JOIN plugin_prop_values v ON v.element_id = e.id AND v.key = $2 AND v.block = '' WHERE e.id = $1`, tid, KeyAssignees).Scan(&inst, &typ, &raw)
 			if err != nil && err != pgx.ErrNoRows {
 				return nil, err
 			}
