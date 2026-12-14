@@ -19,6 +19,9 @@ dir="$(cd "$dir" && pwd)"
 mkdir -p "$dir/notes"
 (cd sdk && CGO_ENABLED=0 go build -o "$dir/hello" ./examples/hello && CGO_ENABLED=0 go build -o "$dir/notes/notes" ./examples/notes)
 cp sdk/examples/hello/plugin.yaml "$dir/plugin.yaml"
+# its texts lie next to the manifest (manifest: languages)
+rm -rf "$dir/locales"
+cp -r sdk/examples/hello/locales "$dir/locales"
 cp sdk/examples/notes/plugin.yaml "$dir/notes/plugin.yaml"
 rm -rf "$dir/notes/migrations"
 cp -r sdk/examples/notes/migrations "$dir/notes/migrations"
