@@ -211,14 +211,14 @@ func (m *Manager) Load(list []config.SDKDevPlugin, o Options) {
 		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal, Grants: slices.Clone(c.Grants),
 			Runner: o.Runner.Socket != ""}}
 		m.entries = append(m.entries, e)
-		if err := e.load(seen); err != nil {
+		if err := e.load(seen, m.opts.Limits); err != nil {
 			e.info.Error = err.Error()
 			m.log.Error("SDK plugin not usable", "program", c.Program, "err", err)
 		}
 	}
 }
 
-func (e *entry) load(seen map[string]bool) error {
+func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 	raw, err := os.ReadFile(e.conf.Manifest) // #nosec G304 -- a path from config.yaml
 	if err != nil {
 		return fmt.Errorf("manifest: %w", err)
@@ -281,6 +281,9 @@ func (e *entry) load(seen map[string]bool) error {
 	if mf.GetSettingsPerSite() && e.settings == nil {
 		return errors.New("settings_per_site needs settings (a schema)")
 	}
+	if _, err := withResources(mf, lim); err != nil {
+		return err
+	}
 	if err := registerPermissions(mf); err != nil {
 		return err
 	}
@@ -331,10 +334,14 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	}
 	sum := sha256.Sum256(e.manifestRaw)
 	c := e.conf
+	lim, err := withResources(e.manifest, o.Limits)
+	if err != nil {
+		return err
+	}
 	spec := sdkhost.Spec{
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
 		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, Content: o.Content, Events: o.Events,
-		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: o.Limits,
+		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: lim,
 		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
 		Granted: granted(c),
 	}
