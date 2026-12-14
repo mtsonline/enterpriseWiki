@@ -14,7 +14,7 @@ import { limitsAdmin } from './adminLimits';
 import { overviewAdmin } from './adminOverview';
 import { dataAdmin } from './adminData';
 import { consentAdmin } from './adminConsent';
-import { privacyAdmin, privacyErasure } from './privacy';
+import { eraseDialog, privacyAdmin, privacyErasure } from './privacy';
 import { maintenanceAdmin } from './adminMaintenance';
 import { loginPageAdmin } from './adminLogin';
 import { databaseFacts, databaseNotice, type DatabaseStatus } from './adminDatabase';
@@ -306,7 +306,10 @@ async function users(panel: HTMLElement, query: URLSearchParams): Promise<void> 
             } catch (e) { toast(errorText(e), 'error'); }
           }, { variant: 'link', ariaLabel: `${t('profile.card_title')}: ${u.handle}` }),
           u.id !== state.user?.id ? button(t('common.delete'), () => void deleteUserDialog(u, reload),
-            { variant: 'link', ariaLabel: t('admin.delete_named', { name: u.handle }) }) : null))), t('admin.no_users')));
+            { variant: 'link', ariaLabel: t('admin.delete_named', { name: u.handle }) }) : null,
+          // the guided erasure: the person's data on every site, then the account (with a reason)
+          u.id !== state.user?.id ? button(t('privacy.erase_person'), () => void eraseDialog({ id: u.id, name: u.handle }, null, reload).catch((e) => toast(errorText(e), 'error')),
+            { variant: 'link', ariaLabel: t('privacy.erase_person_named', { name: u.handle }) }) : null))), t('admin.no_users')));
 }
 
 /** Asks before deleting a person. The rules they gave stay as they are

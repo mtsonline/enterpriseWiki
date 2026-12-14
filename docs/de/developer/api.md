@@ -596,6 +596,9 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/privacy/erase-requests` |
 | `POST` | `/api/v1/admin/privacy/erase-requests/{id}/confirm` |
 | `POST` | `/api/v1/admin/privacy/erase-requests/{id}/reject` |
+| `GET` | `/api/v1/admin/privacy/erase/{user}/preview` |
+| `POST` | `/api/v1/admin/privacy/erase/{user}` |
+| `GET` | `/api/v1/admin/privacy/erase-plugins` |
 | `GET` | `/api/v1/admin/jobs` |
 | `POST` | `/api/v1/admin/jobs/{name}/run` |
 | `GET` | `/api/v1/admin/cache` |

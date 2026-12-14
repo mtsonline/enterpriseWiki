@@ -7,12 +7,12 @@ import { api, humanSize } from '../core/api';
 import { fmtDate, h, mount } from '../core/dom';
 import { t } from '../core/i18n';
 import { state } from '../core/state';
-import { errorText, pageHeader } from '../components/ui';
+import { button, errorText, openDialog, pageHeader } from '../components/ui';
 
 interface PrivacyTexts { name: string; what: string; purpose: string; basis: string; retention: string; recipients: string }
 interface PrivacyExport { id: number; status: 'pending' | 'running' | 'done' | 'failed'; requested_at: string; expires_at?: string; size?: number; error?: string }
 interface EraseRequest {
-  id: number; status: 'open' | 'confirmed' | 'rejected' | 'withdrawn' | 'done'; reason: string; requested_at: string;
+  id: number; user_id: number; status: 'open' | 'confirmed' | 'rejected' | 'withdrawn' | 'done'; reason: string; requested_at: string;
   handle?: string; display_name?: string; decided_by?: string; decided_at?: string; decision_note?: string;
 }
 interface PrivacyKind { key: string; plugin?: string; texts: PrivacyTexts; columns?: string[]; entries?: number; by_site?: Record<string, number>; enabled: boolean; sdk?: boolean }
@@ -116,6 +116,62 @@ function erasePart(): HTMLElement {
   return part;
 }
 
+interface EraseStep { site: string; kind: string; kind_name: string; column: string; entries: number; action: 'delete' | 'anonymize' | 'keep'; reason?: string; choice?: boolean }
+interface ErasePlan { user: number; handle: string; steps: EraseStep[]; plugins: string[] }
+interface ErasePluginState { plugin: string; user: number; state: 'open' | 'done'; attempts: number; last_error?: string; erased?: number; created_at: string; done_at?: string }
+
+/**
+ * The guided erasure of a person: the preview (per site and kind, what
+ * goes, what is anonymized, what stays and why), the choice to delete
+ * where rows of others depend on the person's, and the erasure itself –
+ * with a confirmed request, or with a reason of the administrator.
+ */
+export async function eraseDialog(user: { id: number; name: string }, request: number | null, done: () => void): Promise<void> {
+  const chosen = new Set<string>();
+  const table = h('div');
+  const alert = h('p', { role: 'alert' });
+  const rid = `er-why-${user.id}`;
+  const reason = h('textarea', { id: rid, rows: '2', maxlength: '2000', required: request ? undefined : true }) as HTMLTextAreaElement;
+  const show = async () => {
+    // literal path: every route is found in the frontend (checkRouteCoverage)
+    const plan = await api.get<ErasePlan>(`admin/privacy/erase/${user.id}/preview?delete=${encodeURIComponent([...chosen].join(','))}`);
+    const rows = plan.steps.map((s) => {
+      const cell = s.choice ? (() => {
+        const sel = h('select', { 'aria-label': t('privacy.erase_choice', { kind: s.kind_name || s.kind }) },
+          h('option', { value: 'anonymize' }, t('privacy.erase_action_anonymize')),
+          h('option', { value: 'delete' }, t('privacy.erase_action_delete_choice'))) as HTMLSelectElement;
+        sel.value = chosen.has(s.kind) ? 'delete' : 'anonymize';
+        sel.addEventListener('change', () => { if (sel.value === 'delete') chosen.add(s.kind); else chosen.delete(s.kind); void show().catch((e) => { alert.textContent = errorText(e); }); });
+        return sel;
+      })() : t(`privacy.erase_action_${s.action}`);
+      return h('tr', null, h('td', null, s.site), h('th', { scope: 'row' }, s.kind_name || s.kind, h('br'), h('code', null, s.column)),
+        h('td', null, String(s.entries)), h('td', null, cell, s.reason ? h('p', { class: 'ew-help' }, s.reason) : null));
+    });
+    mount(table,
+      h('table', { class: 'ew-table' }, h('caption', null, t('privacy.erase_preview', { name: user.name })),
+        h('thead', null, h('tr', null, ...[t('sites.site'), t('privacy.erase_kind'), t('privacy.erase_entries'), t('privacy.erase_action')].map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, ...rows)),
+      plan.plugins.length ? h('p', { class: 'ew-help' }, t('privacy.erase_plugins_note', { list: plan.plugins.join(', ') })) : null);
+  };
+  await show();
+  const run = async () => {
+    alert.textContent = '';
+    if (!request && !reason.value.trim()) { alert.textContent = t('privacy.erase_reason_needed'); reason.focus(); return; }
+    try {
+      await api.post(`admin/privacy/erase/${user.id}`, { request: request ?? undefined, reason: request ? undefined : reason.value, delete: [...chosen].join(',') });
+      d.close();
+      done();
+    } catch (e) { alert.textContent = errorText(e); }
+  };
+  const d = openDialog(t('privacy.erase_title', { name: user.name }), h('div', null,
+    h('p', null, t(request ? 'privacy.erase_intro_request' : 'privacy.erase_intro_reason')), table,
+    request ? null : h('div', { class: 'ew-field' }, h('label', { for: rid }, t('privacy.erase_admin_reason')), reason),
+    alert), [
+    button(t('common.cancel'), () => d.close()),
+    button(t('privacy.erase_run', { name: user.name }), () => void run(), { variant: 'danger' }),
+  ], { wide: true });
+}
+
 /** Administration: the requests to delete data; confirm, or reject with a reason. */
 export async function privacyErasure(panel: HTMLElement): Promise<void> {
   const status = h('p', { role: 'status', class: 'ew-help' });
@@ -148,11 +204,28 @@ export async function privacyErasure(panel: HTMLElement): Promise<void> {
             h('button', { type: 'button', class: 'ew-btn ew-btn--primary', onclick: () => void decide(true) }, t('privacy.erasure_confirm', { name })),
             h('button', { type: 'button', class: 'ew-btn ew-btn--secondary', onclick: () => void decide(false) }, t('privacy.erasure_reject', { name }))));
       }
+      if (e.status === 'confirmed') {
+        sec.append(h('div', { class: 'ew-actions' }, button(t('privacy.erase_open', { name }), () => void eraseDialog({ id: e.user_id, name }, e.id, () => {
+          status.textContent = t('privacy.erase_done', { name });
+          void load();
+        }).catch((err) => { status.textContent = errorText(err); }), { variant: 'danger' })));
+      }
       return sec;
     }));
   };
-  mount(panel, pageHeader(t('admin.erasure')), h('p', null, t('privacy.erasure_help')), status, body);
-  await load();
+  // what extensions still erase of erased persons
+  const plugins = h('section', { class: 'ew-section', 'aria-labelledby': 'er-plugins-h' });
+  const loadPlugins = async () => {
+    const r = await api.get<{ plugins: ErasePluginState[] }>('admin/privacy/erase-plugins');
+    mount(plugins, h('h2', { id: 'er-plugins-h' }, t('privacy.erase_plugins_title')),
+      r.plugins.length ? h('ul', { class: 'ew-list' }, ...r.plugins.map((p) => h('li', null, h('code', null, p.plugin), ' ', `#${p.user}`, ' ',
+        p.state === 'done' ? t('privacy.erase_plugin_done', { n: String(p.erased ?? 0), date: fmtDate(p.done_at ?? p.created_at, state.lang) })
+          : t('privacy.erase_plugin_open', { n: String(p.attempts) }),
+        p.last_error ? h('p', { class: 'ew-help' }, p.last_error) : null)))
+        : h('p', null, t('privacy.erase_plugins_none')));
+  };
+  mount(panel, pageHeader(t('admin.erasure')), h('p', null, t('privacy.erasure_help')), status, body, plugins);
+  await Promise.all([load(), loadPlugins()]);
 }
 
 /** Profile: what the wiki keeps about me. */

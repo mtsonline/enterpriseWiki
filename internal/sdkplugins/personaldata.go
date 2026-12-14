@@ -15,8 +15,8 @@ import (
 // plugin that keeps personal data declares each kind in its manifest
 // (personal_data) and serves Privacy, so the wiki lists the kinds in the
 // register and in the overview of every person, and fetches the plugin's
-// part of a copy of a person's data (ExportPersonalData). Deleting through
-// ErasePersonalData follows with the guided deletion.
+// part of a copy of a person's data (ExportPersonalData) and erases it in
+// the guided erasure of a person (ErasePersonalData).
 
 // ServesPrivacy is the extension service of personal data.
 const ServesPrivacy = "Privacy"
@@ -96,4 +96,15 @@ func (m *Manager) ExportPersonalData(ctx context.Context, pluginID string, req *
 		return nil, err
 	}
 	return p.ExportPersonalData(ctx, req)
+}
+
+// ErasePersonalData asks the plugin to erase what it keeps about a person,
+// starting it if needed; the caller sets the deadline and asks again until
+// the plugin confirms.
+func (m *Manager) ErasePersonalData(ctx context.Context, pluginID string, req *pluginv1.ErasePersonalDataRequest) (*pluginv1.ErasePersonalDataResponse, error) {
+	p, err := m.running(ctx, pluginID)
+	if err != nil {
+		return nil, err
+	}
+	return p.ErasePersonalData(ctx, req)
 }

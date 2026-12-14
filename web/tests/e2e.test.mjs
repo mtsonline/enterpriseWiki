@@ -9145,6 +9145,51 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     } finally {
       await g2.close();
     }
+
+    // the guided erasure needs a fresh sign-in: an own session of the administrator
+    const g3 = await ctx.browser().newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+    try {
+      const ap = await g3.newPage();
+      ap.on('pageerror', (e) => errors.push(`erasure: ${e.message}`));
+      await ap.goto(`${BASE}/app/login`);
+      const cookies = ap.getByRole('region', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i });
+      if (await cookies.count()) await cookies.getByRole('button', { name: /^(only necessary|nur notwendige)$/i }).click();
+      await ap.getByLabel(/user ?name|benutzername/i).fill(USER);
+      await ap.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
+      await ap.keyboard.press('Enter');
+      await ap.waitForURL((u) => !u.pathname.startsWith('/app/login'));
+      // the confirmed request: the preview, then the erasure of the person
+      await ap.goto(`${BASE}/app/admin/erasure`);
+      await ap.getByRole('heading', { level: 1, name: /^(requests to delete data|anträge auf löschung von daten)$/i }).waitFor();
+      const shown = `Reader ${run}`; // the display name
+      await ap.getByRole('button', { name: `Erase data: ${shown}` }).or(ap.getByRole('button', { name: `Daten löschen: ${shown}` })).click();
+      const dlg = ap.getByRole('dialog').filter({ has: ap.getByRole('table') });
+      await dlg.getByRole('table', { name: new RegExp(shown, 'i') }).waitFor();
+      await a11y('preview of an erasure', ap);
+      const erased = ap.waitForResponse((r) => /\/api\/v1\/admin\/privacy\/erase\/\d+$/.test(r.url()) && r.request().method() === 'POST');
+      await dlg.getByRole('button', { name: new RegExp(`^(erase ${shown}|${shown} löschen)$`, 'i') }).click();
+      assert.equal((await erased).status(), 200);
+      await ap.getByRole('status').filter({ hasText: /(was erased|wurde gelöscht)\.$/i }).waitFor();
+      // what extensions still erase: listed on the same page
+      await ap.getByRole('heading', { level: 2, name: /^(erasing in extensions|löschen in erweiterungen)$/i }).waitFor();
+      await a11y('requests to delete data after an erasure', ap);
+      // without a request: from the accounts, with a reason
+      const gone = `erased${run}`.toLowerCase().slice(0, 30);
+      await call('POST', '/api/v1/admin/users', { username: gone, password: pw, display_name: `Gone ${run}` });
+      await ap.goto(`${BASE}/app/admin/users?q=${encodeURIComponent(gone)}`);
+      await ap.getByRole('button', { name: new RegExp(`^(erase data|daten löschen): ${gone}(@|$)`, 'i') }).click();
+      const d2 = ap.getByRole('dialog');
+      await d2.getByRole('button', { name: new RegExp(`^(erase ${gone}|${gone}\\S* löschen)`, 'i') }).click();
+      await d2.getByRole('alert').filter({ hasText: /(please give a reason|bitte geben sie einen grund an)/i }).waitFor();
+      await d2.getByLabel(/^(reason \(into the audit log\)|grund \(für das audit-protokoll\))$/i).fill('Test account, no longer needed.');
+      const erased2 = ap.waitForResponse((r) => /\/api\/v1\/admin\/privacy\/erase\/\d+$/.test(r.url()) && r.request().method() === 'POST');
+      await d2.getByRole('button', { name: new RegExp(`^(erase ${gone}|${gone}\\S* löschen)`, 'i') }).click();
+      assert.equal((await erased2).status(), 200);
+      await d2.waitFor({ state: 'detached' });
+      assert.equal((await call('GET', `/api/v1/admin/users?q=${encodeURIComponent(gone)}`)).some((u) => u.username === gone), false, 'the account is gone');
+    } finally {
+      await g3.close();
+    }
   } finally {
     await ctx.close();
     await call('PUT', '/api/v1/admin/consent', { cookies: { enabled: false }, purposes: { 'site.stats.counting': { enabled: false }, 'site.stats.readers': { enabled: false } } }).catch(() => undefined);

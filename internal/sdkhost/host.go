@@ -146,6 +146,19 @@ func (p *Plugin) ExportPersonalData(ctx context.Context, req *pluginv1.PersonalD
 	return c.ExportPersonalData(ctx, req)
 }
 
+// ErasePersonalData asks the plugin to erase what it keeps about a person
+// (serves: Privacy). The caller sets the deadline and asks again until the
+// plugin confirms (the call must bear repeating).
+func (p *Plugin) ErasePersonalData(ctx context.Context, req *pluginv1.ErasePersonalDataRequest) (*pluginv1.ErasePersonalDataResponse, error) {
+	p.mu.Lock()
+	c := p.privacy
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.ErasePersonalData(ctx, req)
+}
+
 // RunJob asks the plugin to run one of its jobs (manifest: jobs). The
 // caller sets the deadline.
 func (p *Plugin) RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error) {
