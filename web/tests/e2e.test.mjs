@@ -10784,6 +10784,14 @@ test('switchable status: the block "status" with a property shows its value; an 
   const stored = await call('GET', `/api/v1/x/core.properties/elements/${el.id}/blocks`);
   assert.equal(stored.values['row-1'][key], 'done');
   await a11y('switchable status');
+  // a report with the rows of the places: the row of the block, named after its page
+  const rep = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Report ${run}`,
+    body: { format: 'markdown', source: `::properties{source="category:${cat}" view=table rows=blocks columns="${key}"}\n` } });
+  await page.goto(`${BASE}/e/${rep.id}`);
+  await idle();
+  await page.getByRole('link', { name: new RegExp(`^Switch ${run} \\((place|Stelle) 1\\)$`) }).waitFor();
+  await a11y('report with the rows of places');
+  await call('DELETE', `/api/v1/elements/${rep.id}`);
   await call('DELETE', `/api/v1/elements/${el.id}`);
   await call('DELETE', `/api/v1/x/core.properties/defs/${def.id}`);
   await call('DELETE', `/api/v1/categories/${cat}`);

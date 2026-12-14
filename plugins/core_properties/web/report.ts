@@ -6,11 +6,26 @@ import { BASE, builtinLabel, choiceLabel, formatNumber, formatValue, plainValue,
 import { chart, type ChartData } from './charts';
 
 export interface Column { key: string; label: string; type: string; options?: Options; builtin?: boolean }
-export interface Row { can_edit?: boolean; id: number; title: string; link: string; type: string; category_id: number; tags: string[]; created_at: string; updated_at: string; created_by: number | null; updated_by: number | null; values: Record<string, unknown> }
+export interface Row { can_edit?: boolean; block?: string; id: number; title: string; link: string; type: string; category_id: number; tags: string[]; created_at: string; updated_at: string; created_by: number | null; updated_by: number | null; values: Record<string, unknown> }
 export interface Group { key: unknown; key2?: unknown; value: number; count: number }
 export interface Result { rows?: Row[]; groups?: Group[]; total: number; columns: Column[]; refs: Record<string, Ref> }
 export interface Filter { key: string; op: string; value?: unknown }
 export interface SortKey { key: string; desc?: boolean }
+
+/**
+ * Rows of blocks (a status in every row of a table, "Rows: pages and their
+ * places") carry the title of their page; the place gets its number in the
+ * order the result lists them, so each row can be told apart.
+ */
+export function nameBlockRows(res: Result): void {
+  const n = new Map<number, number>();
+  for (const r of res.rows ?? []) {
+    if (!r.block) continue;
+    const i = (n.get(r.id) ?? 0) + 1;
+    n.set(r.id, i);
+    r.title = t('props.row_place', { title: r.title, n: String(i) });
+  }
+}
 
 export const colLabel = (c: Column) => (c.builtin || !c.label ? builtinLabel(c.key) : c.label);
 
@@ -401,6 +416,7 @@ export async function reportWidget(el: HTMLElement): Promise<void> {
     }
     try {
       const res = await api.post<Result>(`${BASE}/report`, { params: p, category_id: categoryId, element_id: elementId, filters: live, sort, offset, lang: state.lang });
+      nameBlockRows(res);
       last = res;
       fallback?.remove();
       draw(res);
