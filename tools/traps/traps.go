@@ -7471,6 +7471,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlockReports$",
 	},
 	{
+		ID: "packs.english-replaced", About: "a language pack replaces English, the reference of every translation",
+		File: "internal/i18n/packs.go",
+		Old:  "\t\tcase m[1] == Reference:\n\t\t\tlog.Warn(\"language pack skipped: English is the reference of every translation and is not replaced\", \"file\", e.Name())\n\t\t\tcontinue\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestLanguagePacks$",
+	},
+	{
+		ID: "packs.empty-taken", About: "an empty text of a language pack blanks a text of the interface",
+		File: "internal/i18n/packs.go",
+		Old:  "if strings.TrimSpace(v) == \"\" || !s.knownKey(k) {",
+		New:  "if strings.TrimSpace(k) == \"\" || !s.knownKey(k) {",
+		Pkg:  "./internal/server/", Tests: "^TestLanguagePacks$",
+	},
+	{
+		ID: "packs.not-read", About: "the language packs of the data folder are not read at the start",
+		File: "internal/app/app.go",
+		Old:  "\ta.I18n.LoadPacks(filepath.Join(in.Config.Get().Storage.Path, \"locales\"), log)\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestLanguagePacks$",
+	},
+	{
 		ID: "sdkprivacy.without-serves", About: "an SDK plugin declares personal data without serving Privacy",
 		File: "internal/sdkplugins/personaldata.go",
 		Old:  "\tcase len(defs) > 0 && !serves:\n\t\treturn errors.New(\"personal_data needs serves: [Privacy]\")\n",

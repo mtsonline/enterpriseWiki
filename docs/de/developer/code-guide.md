@@ -64,7 +64,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`feedfetch`](../../../internal/feedfetch/) | externe Feeds lesen, mit Schutz vor internen Adressen |
 | [`geodb`](../../../internal/geodb/) | die Datenbanken der IP-Bereiche der Statistik (DB-IP Lite): nur von download.db-ip.com holen, eine Datei vor der Nutzung prüfen; genutzt von [`tools/geodata`](../../../tools/geodata/main.go) (mit dem Bau geliefert, `scripts/geodata.sh`) und der monatlichen Aktualisierung von `site.stats` ([`plugins/site_stats/geoupdate.go`](../../../plugins/site_stats/geoupdate.go); die Quellen in [`geoship.go`](../../../plugins/site_stats/geoship.go)) |
 | [`httpx`](../../../internal/httpx/) | kleine HTTP-Helfer: JSON-Antworten, Abfrageparameter |
-| [`i18n`](../../../internal/i18n/) | Texte von Kern und Plugins, Vollständigkeit, Import und Export von Übersetzungen |
+| [`i18n`](../../../internal/i18n/) | Texte von Kern und Plugins, Vollständigkeit, Import und Export von Übersetzungen; Sprachpakete des Datenordners, beim Start gelesen in [`packs.go`](../../../internal/i18n/packs.go) |
 | [`identity`](../../../internal/identity/) | die Person hinter einer Anfrage (`Principal`); `Capped` begrenzt eine Person auf das, was eine zweite ebenfalls darf (`Ceiling`: ein Workflow-Schritt als startende Person, begrenzt durch die Person, die den Workflow gespeichert hat), geprüft in `perm.HasP`, den Rechten von `acl` und von `media` |
 | [`kernel`](../../../internal/kernel/) | welche Plugins aktiv sind, ihre Reihenfolge und Abhängigkeiten |
 | [`license`](../../../internal/license/) | Offline-Prüfung von Lizenzschlüsseln |

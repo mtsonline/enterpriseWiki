@@ -4591,6 +4591,7 @@
  "privacy.erasure_reject": "Antrag von {name} ablehnen",
  "privacy.erasure_reject_reason": "Grund für {name}",
  "privacy.erasure_decided": "Entschieden von {who} am {date}",
+ "languages.pack": "Sprachpaket {file} aus dem Datenordner (beim Start gelesen).",
  "privacy.export_plugins": "Daten von Erweiterungen",
  "privacy.export_plugin_failed": "hat seinen Teil nicht geliefert ({error}). Fordern Sie später eine neue Kopie an oder wenden Sie sich an die Administration.",
  "privacy.kept_by_plugin": "(gespeichert von der Erweiterung {plugin}; in der Kopie Ihrer Daten enthalten)",
