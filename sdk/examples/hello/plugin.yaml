@@ -29,6 +29,11 @@ settings_per_site: true
 resources:
   memory_mb: 512
   max_request_kb: 4
+# its own texts (locales/<language>.json, keys starting with example.hello.);
+# English is the fallback
+languages:
+  - {language: en, file: locales/en.json}
+  - {language: de, file: locales/de.json}
 # an event of another plugin, by its exact name (example.notes, emits)
 events:
   - type: example.notes.note.added

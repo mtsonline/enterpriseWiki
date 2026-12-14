@@ -26,14 +26,14 @@ var offeredManifestFields = map[protoreflect.Name]bool{
 	"requires": true, "optional": true, "serves": true, "grants": true,
 	"permissions": true, "limits": true, "settings": true, "actions": true, "jobs": true, "kinds": true,
 	"notification_kinds": true, "database": true, "events": true,
-	"element_types": true, "macros": true, "keys": true, "personal_data": true, "emits": true, "settings_per_site": true, "resources": true,
+	"element_types": true, "macros": true, "keys": true, "personal_data": true, "emits": true, "settings_per_site": true, "resources": true, "languages": true,
 }
 
 // refusedManifestFields are the fields of the contract this host does not
 // offer yet; a manifest that sets one is refused.
 var refusedManifestFields = map[protoreflect.Name]bool{
 	"license_feature": true,
-	"languages":       true, "element_data": true, "person_data": true,
+	"element_data":    true, "person_data": true,
 	"connections": true, "realtime_channels": true,
 	"collab_documents": true, "federation_messages": true, "property_types": true,
 	"templates": true, "content_policies": true, "link_previews": true, "editor_commands": true,

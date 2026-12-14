@@ -61,7 +61,7 @@ func (f *fakeBackend) Status(context.Context) (*pluginv1.StatusResponse, error) 
 	return &pluginv1.StatusResponse{Ready: []string{"mail"}}, nil
 }
 
-func (f *fakeBackend) Translate(_ context.Context, _, lang string, keys []*pluginv1.TranslateKey) ([]string, error) {
+func (f *fakeBackend) Translate(_ context.Context, _, _, lang string, keys []*pluginv1.TranslateKey) ([]string, error) {
 	var out []string
 	for _, k := range keys {
 		out = append(out, lang+":"+k.GetKey())

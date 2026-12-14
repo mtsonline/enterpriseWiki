@@ -118,6 +118,8 @@ type entry struct {
 	types map[string]*jsonschema.Schema
 	// emits: the compiled payload of each event the plugin emits (emits.go)
 	emits map[string]*jsonschema.Schema
+	// texts: the plugin's own texts by language (languages.go)
+	texts map[string]map[string]string
 }
 
 // runner is a started plugin (sdkhost.Plugin on Linux).
@@ -282,6 +284,10 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return errors.New("settings_per_site needs settings (a schema)")
 	}
 	if _, err := withResources(mf, lim); err != nil {
+		return err
+	}
+	// the texts lie next to the manifest (also in an unpacked package)
+	if e.texts, err = loadLanguages(mf, filepath.Dir(e.conf.Manifest)); err != nil {
 		return err
 	}
 	if err := registerPermissions(mf); err != nil {
@@ -571,6 +577,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if _, err := checkEmits(mf); err != nil {
+		return err
+	}
+	if err := checkLanguageDefs(mf); err != nil {
 		return err
 	}
 	for _, k := range mf.GetKinds() {
