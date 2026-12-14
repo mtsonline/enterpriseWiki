@@ -10767,7 +10767,8 @@ test('personal statuses: defined in the profile, placed on a page by their owner
   await mine.getByRole('button', { name: /^(new status|neuer status)$/i }).click();
   const dlg = page.locator('dialog[open]');
   await dlg.getByLabel(/^(key|schlüssel)/i).fill(`review${run}`.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30));
-  await dlg.getByLabel(/^name \((english|englisch)\)/i).fill('Review');
+  // the name of the status comes first; each choice has a name field of its own
+  await dlg.getByLabel(/^name \((english|englisch)\)/i).first().fill('Review');
   await a11y('dialog of a personal status');
   await dlg.getByRole('button', { name: /^(define|definieren)$/i }).click();
   await dlg.waitFor({ state: 'detached' });
