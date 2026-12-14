@@ -69,6 +69,8 @@ func TestPrivacyErasure(t *testing.T) {
 	reply := comment(bertMain, mainPage, "The answer of bert", &answered)
 	alone := comment(piaMain, mainPage, "A note of pia", nil)
 	caraNote := comment(caraMain, mainPage, "A note of cara", nil)
+	docsNote := comment(piaDocs, docsPage, "A note of pia on docs", nil)
+	comment(login("bert", "docs.example.test"), docsPage, "An answer on docs", &docsNote)
 
 	// refused: oneself, and without a request no reason
 	if st, _ := admin.send("POST", fmt.Sprintf("/api/v1/admin/privacy/erase/%d", me.ID), map[string]any{"reason": "test"}); st != 400 && st != 403 {
@@ -146,6 +148,12 @@ func TestPrivacyErasure(t *testing.T) {
 	get := func(id int64) (c com, ok bool) {
 		err := e.app.DB.QueryRow(ctx, `SELECT author_id, author, body FROM site_main.plugin_comments WHERE id = $1`, id).Scan(&c.by, &c.author, &c.body)
 		return c, err == nil
+	}
+	// on the other site too: the name and text the database would leave behind
+	var docsAuthor, docsBody string
+	if err := e.app.DB.QueryRow(ctx, `SELECT author, body FROM site_docs.plugin_comments WHERE id = $1`, docsNote).Scan(&docsAuthor, &docsBody); err != nil ||
+		docsAuthor != "Deleted person" || docsBody != "(deleted)" {
+		t.Fatalf("the answered comment on docs: %q %q %v", docsAuthor, docsBody, err)
 	}
 	if _, ok := get(alone); ok {
 		t.Fatal("the comment nobody answered goes")
