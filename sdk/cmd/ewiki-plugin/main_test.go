@@ -29,6 +29,7 @@ func TestPackCheck(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "bin", "linux-amd64", program), []byte("\x7fELF"), 0o755); err != nil {
 			t.Fatal(err)
 		}
+		copyTexts(t, dir)
 		return dir
 	}
 	out := filepath.Join(t.TempDir(), "hello.ewp")
@@ -58,6 +59,21 @@ func TestPackCheck(t *testing.T) {
 	if err := run([]string{"pack", withMigration, filepath.Join(t.TempDir(), "mig.ewp")}, &log); err == nil || !strings.Contains(err.Error(), "database: true") {
 		t.Fatalf("migrations without database: true: %v", err)
 	}
+	// texts the manifest names must be in the package, and none it does not name
+	noTexts := build("example.hello")
+	if err := os.Remove(filepath.Join(noTexts, "locales", "de.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"pack", noTexts, filepath.Join(t.TempDir(), "notexts.ewp")}, &log); err == nil || !strings.Contains(err.Error(), "locales/de.json") {
+		t.Fatalf("named texts missing: %v", err)
+	}
+	extra := build("example.hello")
+	if err := os.WriteFile(filepath.Join(extra, "locales", "fr.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"pack", extra, filepath.Join(t.TempDir(), "extra.ewp")}, &log); err == nil || !strings.Contains(err.Error(), "locales/fr.json") {
+		t.Fatalf("texts the manifest does not name: %v", err)
+	}
 	if err := run([]string{"unpack"}, &log); err == nil {
 		t.Fatal("an unknown command")
 	}
@@ -77,6 +93,7 @@ func TestSignFlow(t *testing.T) {
 	}
 	_ = os.WriteFile(filepath.Join(src, "plugin.yaml"), raw, 0o644)
 	_ = os.WriteFile(filepath.Join(src, "bin", "linux-amd64", "example.hello"), []byte("\x7fELF"), 0o755)
+	copyTexts(t, src)
 	file := filepath.Join(dir, "hello.ewp")
 	var log bytes.Buffer
 	if err := run([]string{"pack", src, file}, &log); err != nil {
@@ -158,5 +175,22 @@ func TestRevoke(t *testing.T) {
 	_ = os.WriteFile(entries, []byte(`[{"plugin": "acme.board", "reason": "x", "extra": 1}]`), 0o644)
 	if err := run([]string{"revoke", project + ".key", "8", entries}, &list); err == nil {
 		t.Fatal("an entry with an unknown field was taken")
+	}
+}
+
+// copyTexts copies the example's texts (manifest: languages) into dir.
+func copyTexts(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, "locales"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "de"} {
+		raw, err := os.ReadFile(filepath.Join("../../examples/hello/locales", lang+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "locales", lang+".json"), raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

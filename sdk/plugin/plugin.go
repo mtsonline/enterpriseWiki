@@ -211,6 +211,9 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	if t, ok := impl.(pluginv1.ElementTypesServer); ok {
 		pluginv1.RegisterElementTypesServer(srv, t)
 	}
+	if p, ok := impl.(pluginv1.PrivacyServer); ok {
+		pluginv1.RegisterPrivacyServer(srv, p)
+	}
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})

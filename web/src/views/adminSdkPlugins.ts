@@ -6,6 +6,7 @@ import { api, ApiError } from '../core/api';
 import { h } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
+import { state } from '../core/state';
 import { button, checkbox, confirmDialog, errorText, field, select, textArea, textInput } from '../components/ui';
 import { pluginSettingsForm, type SettingField } from '../components/settings';
 import { KIND_ORDER } from './pluginKinds';
@@ -24,6 +25,8 @@ interface SdkPlugin {
   status?: SdkStatus;
   actions: SdkAction[];
   settings_schema?: string;
+  /** each site has settings of its own; otherwise the main site's apply to all sites */
+  settings_per_site?: boolean;
   runner: boolean;
   database: boolean;
   events: string[] | null;
@@ -330,7 +333,13 @@ async function settingsSection(p: SdkPlugin, lang: string): Promise<HTMLElement 
   if (!p.settings_schema || p.error) return null;
   const fields = settingsFields(p.settings_schema, lang);
   if (!fields.length) return null;
-  const form = await pluginSettingsForm(p.id, fields, t('plugins.sdk.settings_title', { name: p.id }));
+  const other = state.site.site !== 'main';
+  if (other && !p.settings_per_site) {
+    // the main site's settings apply here too: a form would save nothing that counts
+    return h('section', { class: 'ew-section', 'aria-labelledby': `sdk-set-${p.id}` },
+      h('h3', { id: `sdk-set-${p.id}` }, t('plugins.sdk.settings_title', { name: p.id })), h('p', { class: 'ew-help' }, t('plugins.sdk.settings_main_only')));
+  }
+  const form = await pluginSettingsForm(p.id, fields, t(other ? 'plugins.sdk.settings_site_title' : 'plugins.sdk.settings_title', { name: p.id, site: state.site.name }));
   return form.el;
 }
 

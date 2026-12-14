@@ -59,6 +59,9 @@ type Info struct {
 	// SettingsSchema is the JSON schema of the plugin's settings (empty:
 	// it has none); the administration builds its form from it.
 	SettingsSchema string `json:"settings_schema,omitempty"`
+	// SettingsPerSite: each site has settings of its own (manifest:
+	// settings_per_site); otherwise the main site's apply to all sites.
+	SettingsPerSite bool `json:"settings_per_site"`
 	// Status is the state of the running plugin; none in a process that
 	// does not run plugins (a command of the CLI asks its own process,
 	// the server runs them).
@@ -68,6 +71,8 @@ type Info struct {
 	Runner bool `json:"runner"`
 	// Events are the event types the plugin subscribed to.
 	Events []string `json:"events"`
+	// Emits are the plugin's own events (manifest: emits).
+	Emits []string `json:"emits"`
 	// Jobs are the names of the plugin's jobs (manifest: jobs).
 	Jobs []string `json:"jobs"`
 	// Kinds are the types of the plugin (manifest: kinds, the list of the
@@ -103,13 +108,18 @@ type entry struct {
 	actions     []*action
 	plugin      runner
 	// settings is the schema of the plugin's settings (nil: none);
-	// settingsSum the settings it was last told about.
-	settings    *jsonschema.Schema
-	settingsSum [32]byte
+	// settingsSums the settings it was last told about, by site ("": the
+	// instance and the site main; other sites only with settings_per_site).
+	settings     *jsonschema.Schema
+	settingsSums map[string][32]byte
 	// macros: the compiled parameters of each macro (macros.go)
 	macros map[string]*jsonschema.Schema
 	// types: the compiled fields of each element type (elementtypes.go)
 	types map[string]*jsonschema.Schema
+	// emits: the compiled payload of each event the plugin emits (emits.go)
+	emits map[string]*jsonschema.Schema
+	// texts: the plugin's own texts by language (languages.go)
+	texts map[string]map[string]string
 }
 
 // runner is a started plugin (sdkhost.Plugin on Linux).
@@ -121,6 +131,7 @@ type runner interface {
 	ValidateElement(ctx context.Context, req *pluginv1.ValidateElementRequest) (*pluginv1.ValidateElementResponse, error)
 	RenderElement(ctx context.Context, req *pluginv1.RenderElementRequest) (*pluginv1.RenderElementResponse, error)
 	RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error)
+	ExportPersonalData(ctx context.Context, req *pluginv1.PersonalDataRequest) (pluginv1.Privacy_ExportPersonalDataClient, error)
 }
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
@@ -172,7 +183,7 @@ type Options struct {
 	// Database gives a plugin whose manifest asks for it its own database
 	// schema; migrations is the directory of its SQL files. Nil: this
 	// process cannot (such a plugin does not start).
-	Database func(pluginID, migrations string, grants, notifyKinds []string) sdkhost.Database
+	Database func(pluginID, migrations string, grants, notifyKinds, emits []string) sdkhost.Database
 }
 
 // LimitsFrom are the limits of the expert settings (memory, file size,
@@ -202,14 +213,14 @@ func (m *Manager) Load(list []config.SDKDevPlugin, o Options) {
 		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal, Grants: slices.Clone(c.Grants),
 			Runner: o.Runner.Socket != ""}}
 		m.entries = append(m.entries, e)
-		if err := e.load(seen); err != nil {
+		if err := e.load(seen, m.opts.Limits); err != nil {
 			e.info.Error = err.Error()
 			m.log.Error("SDK plugin not usable", "program", c.Program, "err", err)
 		}
 	}
 }
 
-func (e *entry) load(seen map[string]bool) error {
+func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 	raw, err := os.ReadFile(e.conf.Manifest) // #nosec G304 -- a path from config.yaml
 	if err != nil {
 		return fmt.Errorf("manifest: %w", err)
@@ -221,10 +232,12 @@ func (e *entry) load(seen map[string]bool) error {
 	e.manifest, e.manifestRaw = mf, raw
 	e.info.ID, e.info.Version, e.info.Name = mf.GetId(), mf.GetVersion(), mf.GetName().GetText()
 	e.info.SettingsSchema = mf.GetSettings().GetJson()
+	e.info.SettingsPerSite = mf.GetSettingsPerSite()
 	e.info.Database = mf.GetDatabase()
 	for _, ev := range mf.GetEvents() {
 		e.info.Events = append(e.info.Events, ev.GetType())
 	}
+	e.info.Emits = emitNames(mf)
 	for _, j := range mf.GetJobs() {
 		e.info.Jobs = append(e.info.Jobs, j.GetName())
 	}
@@ -255,11 +268,27 @@ func (e *entry) load(seen map[string]bool) error {
 	if e.types, err = checkElementTypes(mf); err != nil {
 		return err
 	}
+	if err := checkPersonalData(mf); err != nil {
+		return err
+	}
+	if e.emits, err = checkEmits(mf); err != nil {
+		return err
+	}
 	if e.actions, err = compileActions(mf); err != nil {
 		return err
 	}
 	if e.settings, err = compileSchema(mf.GetSettings().GetJson()); err != nil {
 		return fmt.Errorf("settings: %w", err)
+	}
+	if mf.GetSettingsPerSite() && e.settings == nil {
+		return errors.New("settings_per_site needs settings (a schema)")
+	}
+	if _, err := withResources(mf, lim); err != nil {
+		return err
+	}
+	// the texts lie next to the manifest (also in an unpacked package)
+	if e.texts, err = loadLanguages(mf, filepath.Dir(e.conf.Manifest)); err != nil {
+		return err
 	}
 	if err := registerPermissions(mf); err != nil {
 		return err
@@ -311,10 +340,14 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	}
 	sum := sha256.Sum256(e.manifestRaw)
 	c := e.conf
+	lim, err := withResources(e.manifest, o.Limits)
+	if err != nil {
+		return err
+	}
 	spec := sdkhost.Spec{
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
 		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, Content: o.Content, Events: o.Events,
-		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: o.Limits,
+		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: lim,
 		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
 		Granted: granted(c),
 	}
@@ -323,7 +356,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 			return errors.New("the plugin asks for its own database, which this process cannot give")
 		}
 		// the migrations lie next to the manifest (also in an unpacked package)
-		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest))
+		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest), emitNames(e.manifest))
 	}
 	if o.Runner.Socket != "" {
 		sp, err := runnerSpawner(o.Runner)
@@ -436,6 +469,15 @@ var eventAreas = map[string]string{"core.element.": "content.read", "core.catego
 func checkEvents(mf *pluginv1.Manifest, grants []string) error {
 	for _, ev := range mf.GetEvents() {
 		t := ev.GetType()
+		if !strings.HasPrefix(t, "core.") {
+			if ev.GetFilterJson() != "" {
+				return fmt.Errorf("event %s: filters are not supported for SDK plugins yet", t)
+			}
+			if err := checkPluginEvent(mf, t); err != nil {
+				return fmt.Errorf("event %s: %w", t, err)
+			}
+			continue
+		}
 		area := ""
 		for a := range eventAreas {
 			if strings.HasPrefix(t, a) {
@@ -518,8 +560,8 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	// ElementTypes yet: a plugin that serves another would wait for calls
 	// that never come.
 	for _, s := range mf.GetServes() {
-		if s != ServesMacros && s != ServesElementTypes {
-			return fmt.Errorf("serves %s: of the extension services, only %s and %s are supported for SDK plugins yet", s, ServesMacros, ServesElementTypes)
+		if s != ServesMacros && s != ServesElementTypes && s != ServesPrivacy {
+			return fmt.Errorf("serves %s: of the extension services, only %s, %s and %s are supported for SDK plugins yet", s, ServesMacros, ServesElementTypes, ServesPrivacy)
 		}
 	}
 	if _, err := checkMacros(mf); err != nil {
@@ -528,7 +570,16 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	if _, err := checkElementTypes(mf); err != nil {
 		return err
 	}
+	if err := checkPersonalData(mf); err != nil {
+		return err
+	}
 	if err := checkJobs(mf); err != nil {
+		return err
+	}
+	if _, err := checkEmits(mf); err != nil {
+		return err
+	}
+	if err := checkLanguageDefs(mf); err != nil {
 		return err
 	}
 	for _, k := range mf.GetKinds() {

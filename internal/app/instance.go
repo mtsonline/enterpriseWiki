@@ -130,8 +130,8 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 	in.SDK.Load(cfg.Get().Plugins.SDKDev, in.sdkOptions(cfg.Get(), log))
 	// the plugins learn about changes of their settings, on every node; the
 	// first call only notes the settings they start with
-	in.SDK.SettingsChanged(context.Background(), cfg.Get().Settings)
-	cfg.OnChange(func(c *config.Config) { in.SDK.SettingsChanged(context.Background(), c.Settings) })
+	in.SDK.SettingsChanged(context.Background(), "", cfg.Get().Settings)
+	cfg.OnChange(func(c *config.Config) { in.SDK.SettingsChanged(context.Background(), "", c.Settings) })
 	if o.Migrate {
 		applied, err := db.Migrate(ctx, shared, []db.MigrationSource{{Name: "identity", Files: migrations.Identity}, {Name: "core", Files: migrations.Shared}})
 		for _, m := range applied {
@@ -233,12 +233,12 @@ func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Op
 // pluginDatabase is the own database schema of an SDK plugin (see
 // internal/plugindb), with the limits of the expert settings as they are
 // when the plugin starts.
-func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKinds []string) sdkhost.Database {
+func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKinds, emits []string) sdkhost.Database {
 	c := in.Config.Get()
 	opts := c.Plugins.SDKOptions[pluginID]
 	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations,
 		Outbound: plugindb.Outbound{Grants: grants, NotifyKinds: notifyKinds, MailExternal: opts.MailExternal, MailHTML: opts.MailHTML,
-			MailAttachments: opts.MailAttachments, MailBulk: opts.MailBulk},
+			MailAttachments: opts.MailAttachments, MailBulk: opts.MailBulk, Emits: emits},
 		Outbox: in.startOutbox,
 		Limits: plugindb.Limits{Connections: int(limits.Value(c, limits.SDKDBConnections)), // #nosec G115 -- at most 1000
 			Query:  time.Duration(limits.Value(c, limits.SDKDBQuerySeconds)) * time.Second,
