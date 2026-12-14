@@ -76,3 +76,13 @@ CREATE TABLE plugin_stats_page_dims (
     PRIMARY KEY (day, object_kind, object_id, dim, value)
 );
 CREATE INDEX plugin_stats_page_dims_object ON plugin_stats_page_dims (object_kind, object_id, dim, day);
+
+-- Databases of IP ranges fetched by the monthly update (off by default;
+-- geoupdate.go): the file (in the file store) and the month of each kind.
+-- An uploaded database comes before these, these before the shipped ones.
+CREATE TABLE plugin_stats_geo (
+    kind       text PRIMARY KEY CHECK (kind IN ('country', 'asn', 'city')),
+    hash       text NOT NULL CHECK (length(hash) BETWEEN 1 AND 128),
+    month      text NOT NULL CHECK (month ~ '^([0-9]{4}-[0-9]{2})?$'),
+    fetched_at timestamptz NOT NULL DEFAULT now()
+);
