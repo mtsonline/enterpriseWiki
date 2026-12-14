@@ -7762,7 +7762,7 @@ var traps = []trap{
 		File: "internal/app/sdkpersondata.go",
 		Old:  "(ref.GetId() != 0 && ref.GetId() != p.UserID)",
 		New:  "(ref.GetId() < 0)",
-		Pkg:  "./internal/server/", Tests: "^TestSDKPersonData$",
+		Pkg:  "./internal/app/", Tests: "^TestPersonDataReachesOnlyTheCaller$",
 	},
 	{
 		ID: "persondata.schema-unchecked", About: "a value against the schema of its key is kept",
@@ -7796,7 +7796,7 @@ var traps = []trap{
 		ID: "erase.plugin-asked-twice", About: "a plugin with several kinds of personal data is asked once per kind",
 		File: "internal/app/privacyerasure.go",
 		Old:  "\t\t\tif !slices.Contains(plugins, k.Plugin) {",
-		New:  "\t\t\tif true {",
+		New:  "\t\t\tif !slices.Contains(plugins, \"\") {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPrivacy$",
 	},
 	{
