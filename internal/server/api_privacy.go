@@ -25,11 +25,12 @@ func (s *Server) routesPrivacy() {
 		if err != nil {
 			return nil, err
 		}
-		kinds, err := s.app.PrivacyOverview(r.Context(), p.UserID, requestLanguage(r, p))
+		kinds, disabled, err := s.app.PrivacyOverview(r.Context(), p.UserID, requestLanguage(r, p))
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"kinds": kinds}, nil
+		// disabled_sites: sites switched off whose data are counted too
+		return map[string]any{"kinds": kinds, "disabled_sites": disabled}, nil
 	})
 	// action: core.me.privacy.export.request (ask for a copy of one's own data; built in the background)
 	s.handle("POST /api/v1/me/privacy/exports", func(w http.ResponseWriter, r *http.Request) (any, error) {

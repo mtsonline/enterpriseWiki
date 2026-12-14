@@ -243,16 +243,14 @@ func (a *App) ErasePreview(ctx context.Context, uid int64, lang string, choices 
 		return nil, err
 	}
 	plan := &ErasePlan{User: uid, Handle: p.handle, Steps: []EraseStep{}, Plugins: []string{}}
-	shared, err := a.sharedTables(ctx)
+	sites, closeSites, err := a.privacySiteList(ctx)
+	defer closeSites()
 	if err != nil {
 		return nil, err
 	}
-	for i, s := range a.privacySites() {
-		var skip map[string]bool
-		if i > 0 {
-			skip = shared
-		}
-		cols, plugins, err := s.eraseColumns(ctx, lang, skip)
+	for i, ps := range sites {
+		s := ps.app
+		cols, plugins, err := s.eraseColumns(ctx, lang, ps.skip)
 		if err != nil && a.siteGone(ctx, s) {
 			continue // deleted meanwhile: its data went with it
 		}
@@ -382,13 +380,17 @@ func (a *App) ErasePerson(ctx context.Context, uid int64, in EraseInput) (*Erase
 			return nil, apperr.Conflict("the request is %s; only a confirmed request is carried out", status)
 		}
 	}
-	shared, err := a.sharedTables(ctx)
+	// every site the person acts on, disabled ones too (read without
+	// opening them)
+	sites, closeSites, err := a.privacySiteList(ctx)
+	defer closeSites()
 	if err != nil {
 		return nil, err
 	}
 	res := &EraseResult{Steps: []EraseStep{}, Plugins: []string{}}
 	err = pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
-		for i, s := range a.privacySites() {
+		for i, ps := range sites {
+			s := ps.app
 			if i == 0 {
 				cols, plugins, err := s.eraseColumns(ctx, t.lang, nil)
 				if err != nil {
@@ -405,7 +407,7 @@ func (a *App) ErasePerson(ctx context.Context, uid int64, in EraseInput) (*Erase
 			// another site, in a savepoint of its own: a site deleted
 			// meanwhile (its data went with it) is left out, any other
 			// failure undoes everything
-			steps, err := a.eraseOtherSite(ctx, tx, s, uid, t, shared, in.Choices)
+			steps, err := a.eraseOtherSite(ctx, tx, s, uid, t, ps.skip, in.Choices)
 			if err != nil && a.siteGone(ctx, s) {
 				continue
 			}
@@ -460,9 +462,9 @@ func (a *App) ErasePerson(ctx context.Context, uid int64, in EraseInput) (*Erase
 
 // eraseOtherSite erases the person's data on the site s (not this one)
 // in a savepoint of tx, with s's tables first on the search path and
-// without the shared tables (erased with this site).
-func (a *App) eraseOtherSite(ctx context.Context, tx pgx.Tx, s *App, uid int64, t eraseTargetInfo, shared map[string]bool, choices map[string]string) ([]EraseStep, error) {
-	cols, _, err := s.eraseColumns(ctx, t.lang, shared)
+// without the tables in skip (the shared ones, erased with this site).
+func (a *App) eraseOtherSite(ctx context.Context, tx pgx.Tx, s *App, uid int64, t eraseTargetInfo, skip map[string]bool, choices map[string]string) ([]EraseStep, error) {
+	cols, _, err := s.eraseColumns(ctx, t.lang, skip)
 	if err != nil {
 		return nil, err
 	}

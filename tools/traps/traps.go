@@ -7480,8 +7480,8 @@ var traps = []trap{
 	{
 		ID: "exporttitles.unmarked", About: "a reference to a page the person no longer sees does not say so",
 		File: "internal/app/privacyexport.go",
-		Old:  "\t\t\tr.row[r.kind+\"_visible\"] = false\n",
-		New:  "",
+		Old:  "\t\t} else {\n\t\t\tr.row[r.kind+\"_visible\"] = false\n",
+		New:  "\t\t} else {\n",
 		Pkg:  "./internal/server/", Tests: "^TestPrivacyExportTitles$",
 	},
 	{
@@ -7676,8 +7676,8 @@ var traps = []trap{
 	{
 		ID: "erase.this-site-only", About: "the erasure leaves the person's data on the other sites",
 		File: "internal/app/privacyerasure.go",
-		Old:  "\t\tfor i, s := range a.privacySites() {\n\t\t\tif i == 0 {\n",
-		New:  "\t\tfor i, s := range a.privacySites()[:1] {\n\t\t\tif i == 0 {\n",
+		Old:  "\t\tfor i, ps := range sites {\n\t\t\ts := ps.app\n\t\t\tif i == 0 {\n",
+		New:  "\t\tfor i, ps := range sites[:1] {\n\t\t\ts := ps.app\n\t\t\tif i == 0 {\n",
 		Pkg:  "./internal/server/", Tests: "^TestPrivacyErasure$",
 	},
 	{
@@ -7716,6 +7716,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestPrivacyErasure$",
 	},
 	{
+		ID: "disabled.left-out", About: "disabled sites are left out of overview, copy and erasure",
+		File: "internal/app/privacysites.go",
+		Old:  "SELECT name FROM sites WHERE disabled AND accounts <> 'separate'",
+		New:  "SELECT name FROM sites WHERE false AND disabled AND accounts <> 'separate'",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyDisabledSite$",
+	},
+	{
+		ID: "disabled.separate-included", About: "a disabled site with accounts of its own counts as the same person",
+		File: "internal/app/privacysites.go",
+		Old:  "SELECT name FROM sites WHERE disabled AND accounts <> 'separate'",
+		New:  "SELECT name FROM sites WHERE disabled",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyDisabledSite$",
+	},
+	{
+		ID: "disabled.titles-shown", About: "a copy names titles of pages on a disabled site",
+		File: "internal/app/privacyexport.go",
+		Old:  "\t\tfor _, r := range refs {\n\t\t\tr.row[r.kind+\"_visible\"] = false\n\t\t}\n",
+		New:  "\t\tfor _, r := range refs {\n\t\t\tr.row[r.kind+\"_title\"] = \"Plan on docs\"\n\t\t}\n",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyDisabledSite$",
+	},
+	{
 		ID: "allsites.separate-included", About: "a site with accounts of its own counts as the same person",
 		File: "internal/app/privacyexport.go",
 		Old:  "if s != a && !s.SeparateAccounts {",
@@ -7724,16 +7745,16 @@ var traps = []trap{
 	},
 	{
 		ID: "allsites.account-twice", About: "the account's data come once per site",
-		File: "internal/app/privacyexport.go",
-		Old:  "\t\t\tdir, skip = \"sites/\"+s.Site+\"/\", shared\n",
-		New:  "\t\t\tdir, skip = \"sites/\"+s.Site+\"/\", map[string]bool{}\n\t\t\t_ = shared\n",
+		File: "internal/app/privacysites.go",
+		Old:  "list = append(list, privacySite{app: s, skip: shared})",
+		New:  "list = append(list, privacySite{app: s, skip: nil})",
 		Pkg:  "./internal/server/", Tests: "^TestPrivacyAllSites$",
 	},
 	{
 		ID: "allsites.overview-here", About: "the overview of one's data counts only the site asked",
 		File: "internal/app/privacy.go",
-		Old:  "\tsites := a.privacySites()\n\tif len(sites) == 1 {",
-		New:  "\tsites := a.privacySites()[:1]\n\tif len(sites) == 1 {",
+		Old:  "for _, ps := range sites[1:] {",
+		New:  "for _, ps := range sites[1:1] {",
 		Pkg:  "./internal/server/", Tests: "^TestPrivacyAllSites$",
 	},
 }
