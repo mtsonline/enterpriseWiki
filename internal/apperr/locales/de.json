@@ -1727,5 +1727,6 @@
  "%q is not a defined property here": "%q ist hier keine definierte Eigenschaft",
  "%s has no values per block": "%s hat keine Werte je Block",
  "block: lower-case letters, digits, _ and -, at most 64": "block: Kleinbuchstaben, Ziffern, _ und -, höchstens 64",
- "keys: up to %d keys of properties, separated by commas": "keys: bis zu %d Schlüssel von Eigenschaften, durch Kommas getrennt"
+ "keys: up to %d keys of properties, separated by commas": "keys: bis zu %d Schlüssel von Eigenschaften, durch Kommas getrennt",
+ "the settings of %s apply to all sites; change them on the main site": "Die Einstellungen von %s gelten für alle Sites; ändern Sie sie auf der Haupt-Site"
 }
