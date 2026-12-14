@@ -7292,7 +7292,7 @@ var traps = []trap{
 		ID: "status.removed-never", About: "values of blocks that left the page stay forever",
 		File: "internal/content/status.go",
 		Old:  "\tif keep == nil || !s.enabled(pluginID) {\n\t\treturn nil\n\t}\n\tmh, ok := s.Type(typ).(MacroHTMLer)",
-		New:  "\tif true {\n\t\treturn nil\n\t}\n\tmh, ok := s.Type(typ).(MacroHTMLer)",
+		New:  "\tif keep == nil || pluginID != \"\" {\n\t\treturn nil\n\t}\n\tmh, ok := s.Type(typ).(MacroHTMLer)",
 		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlockRemoved$",
 	},
 	{
