@@ -171,6 +171,8 @@ type Options struct {
 	People sdkhost.PeopleBackend
 	// PersonData keeps the plugins' own data about people.
 	PersonData sdkhost.PersonDataBackend
+	// Connections keeps the plugins' connections to other services.
+	Connections sdkhost.ConnectionsBackend
 	// Content answers the plugins' calls to the Content service.
 	Content sdkhost.ContentBackend
 	// Events holds the events the plugins subscribed to (nil: none).
@@ -279,6 +281,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 	if e.personData, err = checkPersonData(mf); err != nil {
 		return err
 	}
+	if err := checkConnections(mf); err != nil {
+		return err
+	}
 	if e.emits, err = checkEmits(mf); err != nil {
 		return err
 	}
@@ -354,7 +359,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	}
 	spec := sdkhost.Spec{
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
-		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, PersonData: o.PersonData, Content: o.Content, Events: o.Events,
+		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, PersonData: o.PersonData, Connections: o.Connections, Content: o.Content, Events: o.Events,
 		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: lim,
 		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
 		Granted: granted(c),
@@ -582,6 +587,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if _, err := checkPersonData(mf); err != nil {
+		return err
+	}
+	if err := checkConnections(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {

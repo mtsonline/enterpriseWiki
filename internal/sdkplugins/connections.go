@@ -183,3 +183,46 @@ func Loopback(host string) bool {
 	ip := net.ParseIP(h)
 	return ip != nil && ip.IsLoopback()
 }
+
+// Connection is a declared connection of a usable plugin, with what the
+// administrator confirmed for its network.
+type Connection struct {
+	Plugin string
+	Def    *pluginv1.ConnectionDef
+	// AllowInternal: the administrator allowed internal addresses for the
+	// plugin (a service on this computer may then be reached with http).
+	AllowInternal bool
+}
+
+// errNoConnection answers a connection the plugin did not declare.
+var errNoConnection = errors.New("not a connection of the plugin's manifest")
+
+// Connection finds the connection name of a usable plugin.
+func (m *Manager) Connection(pluginID, name string) (Connection, error) {
+	for _, c := range m.Connections(pluginID) {
+		if c.Def.GetName() == name {
+			return c, nil
+		}
+	}
+	return Connection{}, errNoConnection
+}
+
+// Connections lists the connections of the usable plugins (all plugins
+// for an empty pluginID), in the order of their manifests.
+func (m *Manager) Connections(pluginID string) []Connection {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Connection
+	for _, e := range m.entries {
+		if (pluginID != "" && e.info.ID != pluginID) || e.info.Error != "" || e.manifest == nil {
+			continue
+		}
+		for _, d := range e.manifest.GetConnections() {
+			out = append(out, Connection{Plugin: e.info.ID, Def: d, AllowInternal: e.conf.AllowInternal})
+		}
+	}
+	return out
+}

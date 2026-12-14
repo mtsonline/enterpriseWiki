@@ -260,6 +260,26 @@ CREATE TABLE plugin_connections_instance (
     updated_at   timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (plugin_id, name)
 );
+-- Connections of the instance that went: revoked at the service by the
+-- job plugin.connections.revoke (of the main site), then the row goes.
+CREATE TABLE plugin_connection_revocations_instance (
+    id         bigserial PRIMARY KEY,
+    plugin_id  text NOT NULL,
+    name       text NOT NULL,
+    access     bytea NOT NULL,
+    refresh    bytea,
+    attempts   int NOT NULL DEFAULT 0,
+    next_at    timestamptz NOT NULL DEFAULT now(),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE FUNCTION plugin_connections_instance_revoke() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO plugin_connection_revocations_instance (plugin_id, name, access, refresh)
+        VALUES (OLD.plugin_id, OLD.name, OLD.access, OLD.refresh);
+    RETURN OLD;
+END $$;
+CREATE TRIGGER plugin_connections_instance_revoke AFTER DELETE ON plugin_connections_instance
+    FOR EACH ROW EXECUTE FUNCTION plugin_connections_instance_revoke();
 
 -- The OAuth 2.0 client of a connection at its service (its id and
 -- secret), entered by an administrator; the secret is sealed and never

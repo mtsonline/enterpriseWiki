@@ -539,6 +539,159 @@ actions:
         as: outsider
         path_params_json: '{"id": "example.none"}'
         status: 403
+  - id: core.plugins.connections.consent
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/plugins/connections/consent/{state}
+    success_status: 200
+    summary:
+      text:
+        en: What a sign-in at a service asks for (the page where you agree)
+        de: Was eine Anmeldung bei einem Dienst verlangt (die Seite, auf der Sie zustimmen)
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["state"], "properties": {"state": {"type": "string"}}}'
+    ui: {entry: /app/connect}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"state": "unknown-sign-in-unknown-sign-in-00"}'
+        status: 404
+  - id: core.plugins.connections.agree
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/plugins/connections/consent/{state}
+    success_status: 200
+    summary:
+      text:
+        en: Agree to a sign-in at a service; answers the address to sign in at
+        de: Einer Anmeldung bei einem Dienst zustimmen; antwortet die Adresse zum Anmelden
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["state"], "properties": {"state": {"type": "string"}}}'
+    ui: {entry: /app/connect}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"state": "unknown-sign-in-unknown-sign-in-00"}'
+        body_json: '{}'
+        status: 404
+  - id: core.plugins.connections.callback
+    category: CATEGORY_PROTOCOL
+    method: GET
+    path: /api/v1/plugins/connections/callback
+    summary:
+      text:
+        en: Return from a service after signing in for a connection (OAuth 2.0)
+        de: Rückkehr von einem Dienst nach der Anmeldung für eine Verbindung (OAuth 2.0)
+    signed_in: true
+    safety: {changes: true, audit_event: plugin.connection.connect}
+  - id: core.plugins.sdk.connections.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/{id}/connections
+    success_status: 200
+    summary:
+      text:
+        en: The connections of an SDK plugin, their client and the instance's state
+        de: Die Verbindungen eines SDK-Plugins, ihr Client und der Stand der Instanz
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    cli: {command: [plugin, sdk, connections], args: [id]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        status: 404
+  - id: core.plugins.sdk.connections.client
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/plugins/sdk/{id}/connections/{name}/client
+    success_status: 204
+    summary:
+      text:
+        en: Set up the OAuth 2.0 client of a connection; the secret is kept sealed
+        de: Den OAuth-2.0-Client einer Verbindung einrichten; das Secret wird versiegelt gespeichert
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["client_id"], "properties": {"client_id": {"type": "string", "minLength": 1, "maxLength": 512}, "client_secret": {"type": "string", "maxLength": 4096}}}'
+    safety: {changes: true, audit_event: plugin.connection.client}
+    cli: {command: [plugin, sdk, connection-client], args: [id, name]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none", "name": "crm"}'
+        body_json: '{"client_id": "wiki"}'
+        status: 404
+  - id: core.plugins.sdk.connections.key
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/plugins/sdk/{id}/connections/{name}/key
+    success_status: 204
+    summary:
+      text:
+        en: Enter the key of a service for the instance; it is never shown again
+        de: Den Schlüssel eines Dienstes für die Instanz eingeben; er wird nie wieder angezeigt
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["key"], "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 4096}}}'
+    safety: {changes: true, audit_event: plugin.connection.connect}
+    cli: {command: [plugin, sdk, connection-key], args: [id, name]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none", "name": "maps"}'
+        body_json: '{"key": "example-key"}'
+        status: 404
+  - id: core.plugins.sdk.connections.start
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/{id}/connections/{name}/start
+    success_status: 200
+    summary:
+      text:
+        en: Sign the instance in at a service; answers the page where you agree
+        de: Die Instanz bei einem Dienst anmelden; antwortet die Seite, auf der Sie zustimmen
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}}'
+    safety: {changes: true}
+    cli: {command: [plugin, sdk, connection-start], args: [id, name]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none", "name": "crm"}'
+        body_json: '{}'
+        status: 404
+  - id: core.plugins.sdk.connections.disconnect
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/admin/plugins/sdk/{id}/connections/{name}
+    success_status: 204
+    summary:
+      text:
+        en: Disconnect the instance from a service; revoked at the service where it can
+        de: Die Instanz von einem Dienst trennen; beim Dienst widerrufen, wo das geht
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}}'
+    safety: {changes: true, audit_event: plugin.connection.disconnect}
+    cli: {command: [plugin, sdk, connection-disconnect], args: [id, name]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none", "name": "crm"}'
+        status: 404
   - id: core.plugins.sdk.jobs.run
     category: CATEGORY_ACTION
     method: POST

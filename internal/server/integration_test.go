@@ -714,6 +714,7 @@ func checkRouteCoverage(t *testing.T) {
 		"/tls-allowed":                         true, // asked by the bundled reverse proxy (on-demand TLS)
 		"/api/v1/auth/sso/{provider}/callback": true, // called by the identity provider
 		"/api/v1/auth/sso/{provider}/logout":   true, // called by the identity provider (single logout)
+		"/api/v1/plugins/connections/callback": true, // called by the service a plugin connects to (redirect after the sign-in)
 		// SCIM 2.0 service provider: called by directories (Entra ID, Okta)
 		"/app/scim/v2/ServiceProviderConfig": true, "/app/scim/v2/ResourceTypes": true, "/app/scim/v2/Schemas": true,
 		"/app/scim/v2/Users": true, "/app/scim/v2/Users/{id}": true, "/app/scim/v2/Groups": true, "/app/scim/v2/Groups/{id}": true,

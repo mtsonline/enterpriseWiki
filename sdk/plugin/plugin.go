@@ -97,6 +97,11 @@ type Host struct {
 	// account finds nothing. It answers the reading calls; the others
 	// say "unimplemented" until the wiki offers them.
 	Content pluginv1.ContentClient
+	// Connections is the Connections service of the host (capability
+	// connections@1): the state of the plugin's connections to other
+	// services, connecting and disconnecting; ConnectionClient sends
+	// requests with one.
+	Connections pluginv1.ConnectionsClient
 	// Granted and Capabilities are the answer of the handshake.
 	Granted      []string
 	Capabilities []string
@@ -202,7 +207,7 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	impl := newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
 		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken(), databaseURL: hello.GetDatabaseUrl(),
 		events: pluginv1.NewEventsClient(conn), People: pluginv1.NewPeopleClient(conn),
-		Content: pluginv1.NewContentClient(conn)})
+		Content: pluginv1.NewContentClient(conn), Connections: pluginv1.NewConnectionsClient(conn)})
 	pluginv1.RegisterPluginServer(srv, impl)
 	// extension services the plugin implements (manifest: serves)
 	if m, ok := impl.(pluginv1.MacrosServer); ok {

@@ -1379,6 +1379,31 @@ CREATE TABLE plugin_connections (
 );
 CREATE INDEX plugin_connections_user ON plugin_connections (user_id);
 
+-- Connections that went (disconnected, their account deleted or erased):
+-- the service is asked to end them (RFC 7009) by the job
+-- plugin.connections.revoke, then the row goes. Written by the trigger in
+-- the transaction that removed the connection, so no removal is missed.
+CREATE TABLE plugin_connection_revocations (
+    id         bigserial PRIMARY KEY,
+    plugin_id  text NOT NULL,
+    name       text NOT NULL,
+    user_id    bigint NOT NULL,
+    access     bytea NOT NULL,
+    refresh    bytea,
+    attempts   int NOT NULL DEFAULT 0,
+    next_at    timestamptz NOT NULL DEFAULT now(),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX plugin_connection_revocations_next ON plugin_connection_revocations (next_at);
+CREATE FUNCTION plugin_connections_revoke() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO plugin_connection_revocations (plugin_id, name, user_id, access, refresh)
+        VALUES (OLD.plugin_id, OLD.name, OLD.user_id, OLD.access, OLD.refresh);
+    RETURN OLD;
+END $$;
+CREATE TRIGGER plugin_connections_revoke AFTER DELETE ON plugin_connections
+    FOR EACH ROW EXECUTE FUNCTION plugin_connections_revoke();
+
 -- A sign-in at another service in progress (OAuth 2.0 with PKCE): used
 -- once, within minutes, by the person who started it.
 CREATE TABLE plugin_connect_states (

@@ -207,6 +207,7 @@ func requireUser(r *http.Request) (*identity.Principal, error) {
 
 func (s *Server) routes() {
 	s.routesSSO()
+	s.routesConnections()
 	s.routesFiles()
 	s.routesLogin()
 	s.routesMedia()

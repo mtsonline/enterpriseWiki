@@ -24,6 +24,33 @@ settings:
 # each site may have its own greeting; what a site does not set, it has
 # from the main site
 settings_per_site: true
+# a service on this computer the example connects to (an OpenID provider,
+# Keycloak in the tests); reached only once the administrator confirms
+# it and allows internal addresses for the plugin
+grants:
+  - key: "net:localhost:8180"
+    optional: true
+    reason: {text: {en: "Connects to a sign-in service on this computer (example).", de: "Verbindet sich mit einem Anmeldedienst auf diesem Rechner (Beispiel)."}}
+# connections to other services: the wiki signs the person in there (or
+# keeps a key) and adds the access to the plugin's requests to these hosts;
+# the plugin never sees it
+connections:
+  - name: account
+    label: {text: {en: "Sign-in service (example)", de: "Anmeldedienst (Beispiel)"}}
+    kind: KIND_OAUTH2
+    per_person: true
+    authorize_url: http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/auth
+    token_url: http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/token
+    revoke_url: http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/revoke
+    scopes: [openid, profile]
+    hosts: ["localhost:8180"]
+    apply_as: bearer
+  - name: service-key
+    label: {text: {en: "Key of a service (example)", de: "Schlüssel eines Dienstes (Beispiel)"}}
+    kind: KIND_API_KEY
+    per_person: true
+    hosts: ["localhost:8180"]
+    apply_as: X-Api-Key
 # what the plugin needs and accepts: less memory than the wiki's limit and
 # small requests (the wiki enforces both)
 resources:
@@ -99,6 +126,21 @@ actions:
     response:
       json: '{"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "integer"}}}'
     success_status: 200
+  - id: example.hello.account
+    category: CATEGORY_ACTION
+    method: GET
+    path: account
+    summary: {text: {en: "Your account at the sign-in service, read with your connection", de: "Ihr Konto beim Anmeldedienst, gelesen mit Ihrer Verbindung"}}
+    signed_in: true
+    success_status: 200
+  - id: example.hello.account.connect
+    category: CATEGORY_ACTION
+    method: POST
+    path: account/connect
+    summary: {text: {en: "Start connecting the sign-in service", de: "Das Verbinden des Anmeldedienstes beginnen"}}
+    signed_in: true
+    safety: {changes: true}
+    success_status: 200
   - id: example.hello.echo
     category: CATEGORY_ACTION
     method: POST
@@ -164,6 +206,18 @@ personal_data:
     purpose: {text: {en: "To greet you as you wish.", de: "Um Sie so zu grüßen, wie Sie es wünschen."}}
     basis: {text: {en: "Art. 6 (1) f GDPR: an example of the software.", de: "Art. 6 Abs. 1 lit. f DSGVO: ein Beispiel der Software."}}
     retention: {text: {en: "Kept by the wiki as long as your account exists.", de: "Vom Wiki gespeichert, solange Ihr Konto besteht."}}
+  - name: account
+    label: {text: {en: "Your connection to the sign-in service", de: "Ihre Verbindung zum Anmeldedienst"}}
+    what: {text: {en: "That you connected the service, and your account there.", de: "Dass Sie den Dienst verbunden haben, und Ihr Konto dort."}}
+    purpose: {text: {en: "To show your account of the service.", de: "Um Ihr Konto beim Dienst anzuzeigen."}}
+    basis: {text: {en: "Art. 6 (1) b GDPR: you connected it.", de: "Art. 6 Abs. 1 lit. b DSGVO: Sie haben ihn verbunden."}}
+    retention: {text: {en: "Kept by the wiki until you disconnect it.", de: "Vom Wiki gespeichert, bis Sie trennen."}}
+  - name: service-key
+    label: {text: {en: "Your key of a service", de: "Ihr Schlüssel eines Dienstes"}}
+    what: {text: {en: "The key you entered.", de: "Der Schlüssel, den Sie eingegeben haben."}}
+    purpose: {text: {en: "To use the service for you.", de: "Um den Dienst für Sie zu nutzen."}}
+    basis: {text: {en: "Art. 6 (1) b GDPR: you entered it.", de: "Art. 6 Abs. 1 lit. b DSGVO: Sie haben ihn eingegeben."}}
+    retention: {text: {en: "Kept by the wiki until you remove it.", de: "Vom Wiki gespeichert, bis Sie ihn entfernen."}}
 # the plugin's own data about a person, kept by the wiki (one value per
 # person and key, checked against the schema); described above as personal
 # data of the same name, and counted, copied and erased by the wiki
