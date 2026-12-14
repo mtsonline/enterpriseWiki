@@ -1328,13 +1328,12 @@ CREATE INDEX privacy_exports_due ON privacy_exports (status, requested_at);
 CREATE TABLE privacy_erase_requests (
     id            bigserial PRIMARY KEY,
     user_id       bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    status        text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'confirmed', 'rejected', 'withdrawn', 'done')),
+    status        text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'confirmed', 'rejected', 'withdrawn')),
     reason        text NOT NULL CHECK (length(reason) BETWEEN 1 AND 2000),
     requested_at  timestamptz NOT NULL DEFAULT now(),
     decided_by    bigint REFERENCES users(id) ON DELETE SET NULL,
     decided_at    timestamptz,
-    decision_note text NOT NULL DEFAULT '' CHECK (length(decision_note) <= 2000),
-    done_at       timestamptz
+    decision_note text NOT NULL DEFAULT '' CHECK (length(decision_note) <= 2000)
 );
 CREATE UNIQUE INDEX privacy_erase_requests_open ON privacy_erase_requests (user_id) WHERE status IN ('open', 'confirmed');
 CREATE INDEX privacy_erase_requests_status ON privacy_erase_requests (status, requested_at);

@@ -4579,7 +4579,6 @@
  "privacy.erase_status_confirmed": "confirmed",
  "privacy.erase_status_rejected": "rejected",
  "privacy.erase_status_withdrawn": "withdrawn",
- "privacy.erase_status_done": "carried out",
  "privacy.erase_note_label": "Reason of the decision:",
  "admin.erasure": "Requests to delete data",
  "privacy.erasure_help": "People ask here for their data to be deleted. Confirm a request, or reject it with a reason for the person. Nobody decides their own request.",

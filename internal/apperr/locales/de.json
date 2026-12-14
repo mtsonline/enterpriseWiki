@@ -1704,7 +1704,7 @@
  "copy of your data not found": "Kopie Ihrer Daten nicht gefunden",
  "%s: a text of 1 to %d characters": "%s: ein Text mit 1 bis %d Zeichen",
  "a request to delete your data is open already": "Ein Antrag auf Löschung Ihrer Daten ist schon offen",
- "status is open, confirmed, rejected, withdrawn or done": "status ist open, confirmed, rejected, withdrawn oder done",
+ "status is open, confirmed, rejected or withdrawn": "status ist open, confirmed, rejected oder withdrawn",
  "open request to delete your data not found": "Offener Antrag auf Löschung Ihrer Daten nicht gefunden",
  "note: at most %d characters": "note: höchstens %d Zeichen",
  "open request to delete data not found": "Offener Antrag auf Löschung von Daten nicht gefunden",
