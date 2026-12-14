@@ -7695,6 +7695,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPrivacy$",
 	},
 	{
+		ID: "allsites.deleted-site-fails", About: "a site deleted meanwhile breaks the overview",
+		File: "internal/app/privacy.go",
+		Old:  "if err != nil && a.siteGone(ctx, s) {",
+		New:  "if err != nil && a.siteGone(ctx, s) && s == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyAllSites$",
+	},
+	{
+		ID: "allsites.deleted-site-copy-fails", About: "a site deleted meanwhile breaks the copy",
+		File: "internal/app/privacyexport.go",
+		Old:  "if err != nil && a.siteGone(ctx, s) {",
+		New:  "if err != nil && a.siteGone(ctx, s) && s == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyAllSites$",
+	},
+	{
 		ID: "allsites.separate-included", About: "a site with accounts of its own counts as the same person",
 		File: "internal/app/privacyexport.go",
 		Old:  "if s != a && !s.SeparateAccounts {",
