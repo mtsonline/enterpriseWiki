@@ -7383,7 +7383,7 @@ var traps = []trap{
 		ID: "languages.core-as-own", About: "the wiki's own texts are looked up in the plugin's texts",
 		File: "internal/app/sdkbackend.go",
 		Old:  "if strings.HasPrefix(k.GetKey(), pluginID+\".\") {",
-		New:  "if pluginID != \"\" {",
+		New:  "if strings.HasPrefix(k.GetKey(), \"\") {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKLanguages$",
 	},
 	{

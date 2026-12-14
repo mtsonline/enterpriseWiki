@@ -46,7 +46,7 @@ func TestLanguages(t *testing.T) {
 		defs  []*pluginv1.LanguageDef
 		files map[string]string
 	}{
-		"a pack":          {[]*pluginv1.LanguageDef{def("en"), {Language: "fr", File: "locales/fr.json", Pack: true}}, nil},
+		"a pack":          {[]*pluginv1.LanguageDef{def("en"), {Language: "fr", File: "locales/fr.json", Pack: true}}, map[string]string{"en": `{"acme.x.hi": "Hi"}`, "fr": `{"acme.x.hi": "Salut"}`}},
 		"no English":      {[]*pluginv1.LanguageDef{def("de")}, map[string]string{"de": `{"acme.x.hi": "Hallo"}`}},
 		"twice":           {[]*pluginv1.LanguageDef{def("en"), def("en")}, map[string]string{"en": `{}`}},
 		"another file":    {[]*pluginv1.LanguageDef{{Language: "en", File: "../secret.json"}}, nil},
