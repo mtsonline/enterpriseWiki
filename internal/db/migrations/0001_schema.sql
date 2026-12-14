@@ -1357,6 +1357,69 @@ CREATE TABLE plugin_person_data (
 );
 CREATE INDEX plugin_person_data_user ON plugin_person_data (user_id);
 
+-- ---------------------------------------------------------------- connections of SDK plugins
+-- A person's connection of an SDK plugin to another service (manifest:
+-- connections, per_person). The wiki keeps the credentials, sealed with
+-- the place as AAD; the plugin never sees them (the outgoing proxy adds
+-- them). Personal data of the kind core.plugin_connections (the copy holds
+-- plugin, name, account, scopes and times, never the credentials).
+CREATE TABLE plugin_connections (
+    plugin_id    text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    name         text NOT NULL CHECK (name ~ '^[a-z][a-z0-9_-]{0,39}$'),
+    user_id      bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    account      text NOT NULL DEFAULT '' CHECK (length(account) <= 320),
+    scopes       text[] NOT NULL DEFAULT '{}',
+    access       bytea NOT NULL,
+    refresh      bytea,
+    expires_at   timestamptz,
+    status       text NOT NULL DEFAULT 'connected' CHECK (status IN ('connected', 'expired')),
+    connected_at timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, name, user_id)
+);
+CREATE INDEX plugin_connections_user ON plugin_connections (user_id);
+
+-- Connections that went (disconnected, their account deleted or erased):
+-- the service is asked to end them (RFC 7009) by the job
+-- plugin.connections.revoke, then the row goes. Written by the trigger in
+-- the transaction that removed the connection, so no removal is missed.
+CREATE TABLE plugin_connection_revocations (
+    id         bigserial PRIMARY KEY,
+    plugin_id  text NOT NULL,
+    name       text NOT NULL,
+    user_id    bigint NOT NULL,
+    access     bytea NOT NULL,
+    refresh    bytea,
+    attempts   int NOT NULL DEFAULT 0,
+    next_at    timestamptz NOT NULL DEFAULT now(),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX plugin_connection_revocations_next ON plugin_connection_revocations (next_at);
+CREATE FUNCTION plugin_connections_revoke() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO plugin_connection_revocations (plugin_id, name, user_id, access, refresh)
+        VALUES (OLD.plugin_id, OLD.name, OLD.user_id, OLD.access, OLD.refresh);
+    RETURN OLD;
+END $$;
+CREATE TRIGGER plugin_connections_revoke AFTER DELETE ON plugin_connections
+    FOR EACH ROW EXECUTE FUNCTION plugin_connections_revoke();
+
+-- A sign-in at another service in progress (OAuth 2.0 with PKCE): used
+-- once, within minutes, by the person who started it.
+CREATE TABLE plugin_connect_states (
+    state       text PRIMARY KEY CHECK (length(state) BETWEEN 32 AND 128),
+    plugin_id   text NOT NULL,
+    name        text NOT NULL,
+    user_id     bigint REFERENCES users(id) ON DELETE CASCADE,
+    instance    boolean NOT NULL DEFAULT false,
+    verifier    bytea NOT NULL,
+    scopes      text[] NOT NULL DEFAULT '{}',
+    return_path text NOT NULL CHECK (return_path ~ '^/[^/\\]'),
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    CHECK (instance OR user_id IS NOT NULL)
+);
+CREATE INDEX plugin_connect_states_created ON plugin_connect_states (created_at);
+
 -- ---------------------------------------------------------------- plugin accounts
 -- the account of an SDK plugin gets no session, role, key or rule here
 -- (refuse_plugin_account, created with the accounts)

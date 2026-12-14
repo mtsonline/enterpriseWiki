@@ -94,8 +94,14 @@ func (p *Plugin) CallerOf(ctx context.Context) (*Caller, error) {
 	if len(got) != 1 {
 		return nil, errors.New("more than one call token")
 	}
+	return p.callerOfToken(got[0])
+}
+
+// callerOfToken returns whom a call token acts for; an unknown or expired
+// token is an error.
+func (p *Plugin) callerOfToken(tok string) (*Caller, error) {
 	p.mu.Lock()
-	c, found := p.tokens[got[0]]
+	c, found := p.tokens[tok]
 	p.mu.Unlock()
 	if !found || time.Now().After(c.expires) {
 		return nil, errors.New("unknown or expired call token")

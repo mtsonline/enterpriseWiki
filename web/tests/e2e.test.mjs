@@ -536,6 +536,65 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await greetRuns.getByRole('cell', { name: /^greeted, started by admin$/ }).waitFor();
   await a11y('jobs of an SDK plugin');
 
+  // connections to other services: the administration sets up the client of
+  // each OAuth 2.0 connection (the secret is never shown again) and the
+  // wiki's own connections; a person connects in the profile. The example
+  // plugin's service is not running here: the sign-in stops at its address.
+  const conns = page.locator('section', { has: page.getByRole('heading', { name: /^(connections of|verbindungen von) example\.hello$/i }) });
+  for (const [en, de] of [['Sign-in service (example)', 'Anmeldedienst (Beispiel)'], ['Sign-in service of the wiki (example)', 'Anmeldedienst des Wikis (Beispiel)']]) {
+    await conns.getByRole('button', { name: new RegExp(`^(set up the client of ${en.replace(/[()]/g, '\\$&')}|client von ${de.replace(/[()]/g, '\\$&')} einrichten)$`, 'i') }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/^(client id|client-id)$/i).fill('wiki');
+    await dlg.getByLabel(/^(client secret|client-secret)$/i).fill(`secret-${run}`);
+    if (en === 'Sign-in service (example)') await a11y('client of a connection', page);
+    await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /(client of|client von)/i }).last().waitFor();
+  }
+  await conns.getByText(/^(client|client): wiki$/i).first().waitFor();
+  assert.ok(!(await page.content()).includes(`secret-${run}`), 'the client secret is never shown');
+  // the wiki's key: entered, connected, removed
+  await conns.getByRole('button', { name: /^(enter the key for key of a service of the wiki \(example\)|schlüssel für schlüssel eines dienstes des wikis \(beispiel\) eingeben)$/i }).click();
+  await page.getByRole('dialog').getByLabel(/^(key|schlüssel)$/i).fill(`wiki-key-${run}`);
+  await page.getByRole('dialog').getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await conns.getByRole('button', { name: /^(disconnect key of a service of the wiki \(example\)|schlüssel eines dienstes des wikis \(beispiel\) trennen)$/i }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(disconnect|trennen)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /(is disconnected|ist getrennt)/i }).last().waitFor();
+  await a11y('connections of an SDK plugin', page);
+  // the wiki's sign-in: the page to agree on (the service is not there; stop at its address)
+  await page.route('http://localhost:8180/**', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: 'service' }));
+  await conns.getByRole('button', { name: /^(connect|verbinden)? ?(sign-in service of the wiki|anmeldedienst des wikis) \((example|beispiel)\)( verbinden)?$/i }).click();
+  await page.getByRole('heading', { level: 1, name: /^(connect a service|einen dienst verbinden)$/i }).waitFor();
+  await page.getByText(/for the whole wiki|für das ganze wiki/i).waitFor();
+  await a11y('agreeing to connect a service', page);
+  const leaving = page.waitForURL((u) => u.host === 'localhost:8180');
+  await page.getByRole('button', { name: /^((connect|verbinden)? ?(sign-in service of the wiki|anmeldedienst des wikis) \((example|beispiel)\)( verbinden)?)$/i }).click();
+  await leaving;
+  const sent = new URL(page.url());
+  assert.equal(sent.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(sent.searchParams.get('client_id'), 'wiki');
+  // a person: a key in the profile, and the start of a sign-in
+  await page.goto(BASE + '/app/profile');
+  const mine = page.getByRole('region', { name: /^(connected services|verbundene dienste)$/i });
+  await mine.getByRole('button', { name: /^(enter the key for key of a service \(example\)|schlüssel für schlüssel eines dienstes \(beispiel\) eingeben)$/i }).click();
+  await page.getByRole('dialog').getByLabel(/^(key|schlüssel)$/i).fill(`my-key-${run}`);
+  await page.getByRole('dialog').getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await mine.getByText(/^(connected since|verbunden seit)/i).first().waitFor();
+  await a11y('connected services in the profile', page);
+  assert.ok(!(await page.content()).includes(`my-key-${run}`), 'the key is never shown');
+  await mine.getByRole('button', { name: /^(disconnect key of a service \(example\)|schlüssel eines dienstes \(beispiel\) trennen)$/i }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(disconnect|trennen)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /(is disconnected|ist getrennt)/i }).last().waitFor();
+  const leaving2 = page.waitForURL((u) => u.pathname.startsWith('/app/connect/'));
+  await mine.getByRole('button', { name: /^((connect|verbinden)? ?(sign-in service|anmeldedienst) \((example|beispiel)\)( verbinden)?)$/i }).click();
+  await leaving2;
+  await page.getByText(/wants to work with .* for you|möchte für sie mit/i).waitFor();
+  const leaving3 = page.waitForURL((u) => u.host === 'localhost:8180');
+  await page.getByRole('button', { name: /^((connect|verbinden)? ?(sign-in service|anmeldedienst) \((example|beispiel)\)( verbinden)?)$/i }).click();
+  await leaving3;
+  await page.unroute('http://localhost:8180/**');
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });
   const action = form.getByLabel(/^(action|aktion)$/i);

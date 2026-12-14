@@ -385,6 +385,12 @@ message ConnectionDef {
   // How the credential is added: "bearer" (Authorization header) or a
   // header name for API keys.
   string apply_as = 9;
+  // OAuth 2.0 token revocation (RFC 7009), asked when the connection is
+  // removed; empty: the service offers none, the wiki only forgets it.
+  // The OAuth 2.0 client (its id and secret at the service) is entered by
+  // an administrator in the wiki and kept sealed there; neither the
+  // manifest nor the plugin ever holds it.
+  string revoke_url = 10;
 }
 
 message ElementTypeDef {

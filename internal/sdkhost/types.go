@@ -2,6 +2,7 @@ package sdkhost
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -182,6 +183,45 @@ type PersonDataBackend interface {
 	PutPersonData(ctx context.Context, q PeopleQuery, person *pluginv1.PersonRef, key, valueJSON string, base int64) (*pluginv1.PersonData, error)
 }
 
+// ConnectionsBackend keeps the connections of SDK plugins to other
+// services (manifest: connections). The credentials never leave the
+// wiki: the plugin learns the state of a connection, and the outgoing
+// proxy gets the credential for one request (Credential).
+type ConnectionsBackend interface {
+	GetConnection(ctx context.Context, q ConnectionQuery, name string, instance bool) (*pluginv1.Connection, error)
+	// StartConnect returns the address of the wiki's page where the
+	// person of the call agrees to connect (OAuth 2.0); afterwards the
+	// person returns to returnPath.
+	StartConnect(ctx context.Context, q ConnectionQuery, name, returnPath string, scopes []string) (string, error)
+	Disconnect(ctx context.Context, q ConnectionQuery, name string, instance bool) error
+	// Credential is what the proxy adds to a request of the plugin to
+	// host:port with the connection name (of the person of the call, or
+	// of the instance), renewed if it expired; ErrNotConnected,
+	// ErrConnectionExpired and ErrNotAllowedHere say why there is none.
+	Credential(ctx context.Context, q ConnectionQuery, name string, instance bool, host, port string) (*Credential, error)
+}
+
+// ConnectionQuery: the plugin and whom its call acts for (nil: the
+// plugin's account, which reaches only connections of the instance).
+type ConnectionQuery struct {
+	PluginID string
+	Caller   *Caller
+}
+
+// Credential is added to one request of a plugin: the header and its
+// value, and the certificates the service must chain up to.
+type Credential struct {
+	Header, Value string
+	Roots         *x509.CertPool
+}
+
+// The reasons the proxy has no credential for a request.
+var (
+	ErrNotConnected      = errors.New("not connected")
+	ErrConnectionExpired = errors.New("the connection expired; connect again")
+	ErrNotAllowedHere    = errors.New("the connection is not for this request")
+)
+
 // PermissionQuery asks for permissions on behalf of a plugin.
 type PermissionQuery struct {
 	PluginID string
@@ -223,6 +263,9 @@ type Spec struct {
 	// PersonData keeps the plugin's own data about people (People service,
 	// Get/PutPersonData; nil: not offered).
 	PersonData PersonDataBackend
+	// Connections keeps the plugin's connections to other services and
+	// gives the outgoing proxy their credentials (nil: not offered).
+	Connections ConnectionsBackend
 	// Content answers the plugin's calls to the Content service (nil: not
 	// offered).
 	Content ContentBackend

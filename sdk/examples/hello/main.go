@@ -14,11 +14,13 @@ import (
 	"encoding/json"
 	"fmt"
 	htmlpkg "html"
+	"io"
 	"net/http"
 	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -287,6 +289,44 @@ func (h *hello) mux() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"name": in.Name, "version": d.GetVersion()})
+	})
+	// GET account: the person's account at the sign-in service, read with
+	// the person's connection; the wiki adds the access in its proxy, the
+	// plugin never holds it
+	mux.HandleFunc("GET /account", func(w http.ResponseWriter, r *http.Request) {
+		cl := h.host.ConnectionClient(r.Context(), "account", false, 10*time.Second)
+		res, err := cl.Get("http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/userinfo")
+		if err != nil {
+			http.Error(w, "the service did not answer", http.StatusBadGateway)
+			return
+		}
+		defer res.Body.Close()
+		if st := res.Header.Get("Ewiki-Connection-Status"); st != "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(map[string]string{"connection": st})
+			return
+		}
+		var info struct {
+			Username string `json:"preferred_username"`
+		}
+		if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&info) != nil {
+			http.Error(w, "the service refused", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"account": info.Username})
+	})
+	// POST account/connect: the address of the wiki's page where the person
+	// agrees to connect the service
+	mux.HandleFunc("POST /account/connect", func(w http.ResponseWriter, r *http.Request) {
+		res, err := h.host.Connections.StartConnect(plugin.ForCall(r.Context()), &pluginv1.StartConnectRequest{Name: "account", ReturnPath: "/app/profile"})
+		if err != nil {
+			http.Error(w, "cannot connect now: "+status.Convert(err).Message(), http.StatusConflict)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"url": res.GetUrl()})
 	})
 	mux.HandleFunc("POST /forget", func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
