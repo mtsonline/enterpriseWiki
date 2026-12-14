@@ -159,8 +159,7 @@ func checkEventObject(pluginID, kind string, id int64) error {
 var eventObjectKind = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,99}$`)
 
 // applyEvent passes an event of the plugin on, once and in one
-// transaction: to the SDK plugins that subscribed to it (never back to
-// the emitter) and to the webhooks and their listeners (workflow
+// transaction: to the SDK plugins that subscribed to it and to the webhooks and their listeners (workflow
 // triggers). The manifest decides as it is now: an event it no longer
 // declares, or a payload that no longer matches its schema, fails and
 // stays visible in the outbox.
@@ -183,12 +182,9 @@ func (in *Instance) applyEvent(ctx context.Context, pluginID string, e plugindb.
 	if a == nil {
 		return fmt.Errorf("the site %q is not open", b.Site)
 	}
-	var to []string
-	for _, id := range in.SDK.Subscribers(b.Type) {
-		if id != pluginID {
-			to = append(to, id)
-		}
-	}
+	// never back to the emitter: a plugin cannot subscribe to its own
+	// events (checkPluginEvent refuses such a manifest)
+	to := in.SDK.Subscribers(b.Type)
 	if len(to) > 0 && in.events != nil {
 		in.events.listen() // where events are written, old ones expire
 	}

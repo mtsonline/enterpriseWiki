@@ -7355,7 +7355,7 @@ var traps = []trap{
 		ID: "sdkemits.no-schema-check", About: "the wiki passes on a plugin's event whose payload does not match the declared schema",
 		File: "internal/sdkplugins/emits.go",
 		Old:  "\tif err := s.Validate(doc); err != nil {\n\t\treturn fmt.Errorf(\"the payload of %s does not match its schema: %v\", typ, err)\n\t}\n",
-		New:  "",
+		New:  "\t_ = doc\n",
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckEmitted$",
 	},
 	{
@@ -7363,13 +7363,6 @@ var traps = []trap{
 		File: "internal/webhook/webhook.go",
 		Old:  "return (AccountEvent(name) && !accountsInAll) || !contains(Events, name)",
 		New:  "return AccountEvent(name) && !accountsInAll",
-		Pkg:  "./internal/server/", Tests: "^TestSDKEmits$",
-	},
-	{
-		ID: "sdkemits.back-to-emitter", About: "a plugin receives its own events",
-		File: "internal/app/sdkoutbox.go",
-		Old:  "\t\tif id != pluginID {\n\t\t\tto = append(to, id)\n\t\t}\n",
-		New:  "\t\t_ = pluginID\n\t\tto = append(to, id)\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKEmits$",
 	},
 	{
