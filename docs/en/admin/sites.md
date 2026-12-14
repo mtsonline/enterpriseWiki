@@ -35,6 +35,7 @@ The license counts the active accounts of all sites together (shared and own). W
 
 - **Instance admins** manage sites, users, groups, role definitions, the license and the plugin installation. An instance admin is whoever is administrator on the site `main` or was added under *Administration → Sites → Instance administrators*.
 - **Site admins** (administrator role on their site) manage content, settings, plugins, permissions and role assignments of their site. They cannot change shared data (accounts, groups).
+- **Settings of SDK plugins** are changed by instance admins. A plugin that has settings per site (*settings for this site* in its panel) gets the settings of each site; what a site does not set, it has from `main`. For the other SDK plugins the settings of `main` apply on every site, and another site refuses changes to them.
 
 ## Creating a site
 

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"reflect"
@@ -73,7 +74,10 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request) (any, er
 // checkSDKSettings checks the settings of SDK plugins before anything is
 // saved: against the schema of the plugin's manifest and by the plugin
 // itself (outside the update of the settings, which must not wait for a
-// plugin). Secrets sent masked count with their stored values.
+// plugin). Secrets sent masked count with their stored values. On a site
+// other than main, only plugins with settings per site take settings:
+// for the others the main site's apply everywhere, and a value saved here
+// would do nothing (sent unchanged, as by an import, it passes).
 func (s *Server) checkSDKSettings(r *http.Request, in SettingsUpdate, before *config.Config) error {
 	if s.app.Instance == nil {
 		return nil
@@ -93,11 +97,25 @@ func (s *Server) checkSDKSettings(r *http.Request, in SettingsUpdate, before *co
 		if err := keepMasked(check, before.Settings[id], id); err != nil {
 			return err
 		}
+		if s.app.Site != "main" && !s.app.Instance.SDK.PerSite(id) && !sameSettings(check, before.Settings[id]) {
+			return apperr.BadRequest("the settings of %s apply to all sites; change them on the main site", id)
+		}
 		if err := s.app.Instance.SDK.CheckSettings(r.Context(), id, check); err != nil {
 			return apperr.BadRequest("%s", err.Error())
 		}
 	}
 	return nil
+}
+
+// sameSettings reports whether two settings of a plugin are the same
+// (compared as JSON, so numbers of either kind match).
+func sameSettings(a, b map[string]any) bool {
+	ja, errA := json.Marshal(a)
+	jb, errB := json.Marshal(b)
+	if len(a) == 0 && len(b) == 0 {
+		return true
+	}
+	return errA == nil && errB == nil && bytes.Equal(ja, jb)
 }
 
 // applySettings checks and stores the sections of in (the settings page

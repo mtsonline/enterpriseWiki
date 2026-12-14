@@ -21,6 +21,9 @@ settings:
                                  "x-ewiki-i18n": {"de": {"title": "Gruß"}}},
                     "api_token": {"type": "string", "maxLength": 200, "title": "Token of a service (an example of a secret)",
                                   "x-ewiki-i18n": {"de": {"title": "Token eines Dienstes (Beispiel für ein Geheimnis)"}}}}}
+# each site may have its own greeting; what a site does not set, it has
+# from the main site
+settings_per_site: true
 # an event of another plugin, by its exact name (example.notes, emits)
 events:
   - type: example.notes.note.added

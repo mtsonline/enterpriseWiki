@@ -167,6 +167,10 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		if err := cfg.AttachDB(ctx, configBackend{pool: in.Shared, scope: siteScope(site), box: in.Secrets}); err != nil {
 			return nil, err
 		}
+		// SDK plugins with settings per site learn of this site's changes
+		// (the others follow the instance settings, see Instance)
+		in.SDK.SettingsChanged(context.Background(), site, cfg.Get().Settings)
+		cfg.OnChange(func(c *config.Config) { in.SDK.SettingsChanged(context.Background(), site, c.Settings) })
 	}
 	c := cfg.Get()
 	// days in the database follow the time zone of the wiki (mail.digest_timezone, else the server's)

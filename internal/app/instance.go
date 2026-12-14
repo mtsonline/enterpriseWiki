@@ -130,8 +130,8 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 	in.SDK.Load(cfg.Get().Plugins.SDKDev, in.sdkOptions(cfg.Get(), log))
 	// the plugins learn about changes of their settings, on every node; the
 	// first call only notes the settings they start with
-	in.SDK.SettingsChanged(context.Background(), cfg.Get().Settings)
-	cfg.OnChange(func(c *config.Config) { in.SDK.SettingsChanged(context.Background(), c.Settings) })
+	in.SDK.SettingsChanged(context.Background(), "", cfg.Get().Settings)
+	cfg.OnChange(func(c *config.Config) { in.SDK.SettingsChanged(context.Background(), "", c.Settings) })
 	if o.Migrate {
 		applied, err := db.Migrate(ctx, shared, []db.MigrationSource{{Name: "identity", Files: migrations.Identity}, {Name: "core", Files: migrations.Shared}})
 		for _, m := range applied {

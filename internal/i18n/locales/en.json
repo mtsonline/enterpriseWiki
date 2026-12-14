@@ -4600,5 +4600,7 @@
  "plugins.package.payload": "What {name} passes on (JSON schema)",
  "webhooks.plugin_events": "Events of extensions",
  "webhooks.plugin_events_help": "Only when chosen here, never with all events: the extension decides what such an event passes on.",
- "webhooks.plugin_event": "{label} ({plugin})"
+ "webhooks.plugin_event": "{label} ({plugin})",
+ "plugins.sdk.settings_main_only": "These settings apply to all sites. Change them on the main site.",
+ "plugins.sdk.settings_site_title": "Settings of {name} for this site ({site})"
 }
