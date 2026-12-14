@@ -5122,7 +5122,7 @@ var traps = []trap{
 		ID: "elemdata.ids-exported", About: "an export carries the numbers of people in the plugin's values",
 		File: "internal/content/plugindata.go",
 		Old:  "if data, err = withoutIDs(known[kind], data); err != nil {",
-		New:  "if data, err = json.RawMessage(data), error(nil); err != nil {",
+		New:  "if _, err = withoutIDs(known[kind], data); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKElementData$",
 	},
 	{
