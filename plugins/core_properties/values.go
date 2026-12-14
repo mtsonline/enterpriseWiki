@@ -166,6 +166,9 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 	if len(keys) > MaxProps {
 		return nil, apperr.BadRequest("at most %d properties", MaxProps)
 	}
+	if err := p.withPersonal(ctx, p.host.DB, defs, keys); err != nil {
+		return nil, err
+	}
 	for _, k := range keys {
 		v := in.Values[k]
 		if !keyRe.MatchString(k) {
@@ -178,6 +181,11 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 		if d, ok := defs[k]; ok {
 			if !d.canEdit(pr) {
 				return nil, apperr.Forbidden("you may not change the property %q", d.Label("en"))
+			}
+			// a personal status is placed on a page by its owner only;
+			// once there, whoever may edit the page changes it
+			if _, had := existing[k]; d.OwnerID != nil && !had && !remove && pr.ID() != *d.OwnerID {
+				return nil, apperr.Forbidden("only its owner places the personal property %q", d.Label("en"))
 			}
 			t, _ := TypeByID(d.Type)
 			if t.Computed {
@@ -205,11 +213,20 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 			if d.Type == "group" {
 				groupRefs = append(groupRefs, tv.Refs...)
 			}
-			ch.Set = append(ch.Set, setValue{Key: k, Type: d.Type, DefID: &d.ID, Raw: tv.Raw})
+			sv := setValue{Key: k, Type: d.Type, DefID: &d.ID, Raw: tv.Raw}
+			if d.OwnerID != nil {
+				sv.Label = d.Label("en") // kept if the owner's account goes
+			}
+			ch.Set = append(ch.Set, sv)
 			continue
 		}
-		// a free property
+		// a free property. A new one never takes the key of a personal
+		// status; one that was a personal status (its definition or its
+		// owner went) stays changeable and removable.
 		old, had := existing[k]
+		if personalKeyRe.MatchString(k) && !had {
+			return nil, apperr.BadRequest("unknown personal property %q", k)
+		}
 		if remove {
 			if had {
 				if old.DefID == nil && !canFree() {
@@ -504,6 +521,14 @@ func (p *Plugin) visible(ctx context.Context, elementID, categoryID int64, typ, 
 	}
 	vals, err := p.load(ctx, p.host.DB, []int64{elementID})
 	if err != nil {
+		return nil, err
+	}
+	keys := make([]string, 0, len(vals[elementID]))
+	for _, v := range vals[elementID] {
+		keys = append(keys, v.Key)
+	}
+	// personal statuses placed on the page: shown to all with name and colour
+	if err := p.withPersonal(ctx, p.host.DB, defs, keys); err != nil {
 		return nil, err
 	}
 	pr := identity.From(ctx)

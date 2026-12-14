@@ -39,18 +39,21 @@ type Def struct {
 	ShowOnPage   bool              `json:"show_on_page"`
 	ViewSubjects []acl.Subject     `json:"view_subjects"`
 	EditSubjects []acl.Subject     `json:"edit_subjects"`
+	// OwnerID: a personal definition of this person (managed in the
+	// profile, type status, key u<owner>_…); nil for the others.
+	OwnerID *int64 `json:"owner_id,omitempty"`
 	// Depth of the category of the definition (0: global), for inheritance.
 	depth int
 }
 
 const defCols = `d.id, d.category_id, d.key, d.labels, d.help, d.type, d.options, d.required, d.default_value, d.element_types, d.grp, d.position,
-	d.show_on_page, d.view_subjects, d.edit_subjects`
+	d.show_on_page, d.view_subjects, d.edit_subjects, d.owner_id`
 
 func scanDef(r pgx.CollectableRow) (Def, error) {
 	var d Def
 	var opts []byte
 	err := r.Scan(&d.ID, &d.CategoryID, &d.Key, &d.Labels, &d.Help, &d.Type, &opts, &d.Required, &d.Default, &d.ElementTypes, &d.Group, &d.Position,
-		&d.ShowOnPage, &d.ViewSubjects, &d.EditSubjects)
+		&d.ShowOnPage, &d.ViewSubjects, &d.EditSubjects, &d.OwnerID)
 	if err == nil {
 		_ = json.Unmarshal(opts, &d.Options)
 	}
@@ -62,6 +65,38 @@ func scanDef(r pgx.CollectableRow) (Def, error) {
 var Builtins = []string{"tags", "title", "type", "category", "created_at", "updated_at", "created_by", "updated_by"}
 
 var keyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+// personalKeyRe: the keys of personal definitions (u<owner>_…); no other
+// definition and no free property may use them (a rule of the database
+// too).
+var personalKeyRe = regexp.MustCompile(`^u[0-9]+_`)
+
+// withPersonal adds to defs the personal definitions among keys: they
+// apply wherever their owner placed them, never by category, so defsFor
+// leaves them out.
+func (p *Plugin) withPersonal(ctx context.Context, q db.Querier, defs map[string]*Def, keys []string) error {
+	var want []string
+	for _, k := range keys {
+		if personalKeyRe.MatchString(k) && defs[k] == nil {
+			want = append(want, k)
+		}
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	rows, err := q.Query(ctx, `SELECT `+defCols+` FROM plugin_prop_defs d WHERE d.owner_id IS NOT NULL AND d.key = ANY($1)`, want)
+	if err != nil {
+		return err
+	}
+	list, err := pgx.CollectRows(rows, scanDef)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		defs[list[i].Key] = &list[i]
+	}
+	return nil
+}
 
 // Label of a definition (or its key).
 func (d *Def) Label(lang string) string {
@@ -111,7 +146,7 @@ func (p *Plugin) defsFor(ctx context.Context, q db.Querier, categoryID int64, el
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.Query(ctx, `SELECT `+defCols+` FROM plugin_prop_defs d WHERE d.category_id IS NULL OR d.category_id = ANY($1)`, anc)
+	rows, err := q.Query(ctx, `SELECT `+defCols+` FROM plugin_prop_defs d WHERE d.owner_id IS NULL AND (d.category_id IS NULL OR d.category_id = ANY($1))`, anc)
 	if err != nil {
 		return nil, err
 	}
@@ -218,6 +253,9 @@ func (p *Plugin) check(d *Def) error {
 	if slices.Contains(Builtins, d.Key) {
 		return apperr.BadRequest("%q is a built-in property", d.Key)
 	}
+	if personalKeyRe.MatchString(d.Key) && d.OwnerID == nil {
+		return apperr.BadRequest("keys that start with u, digits and _ belong to personal properties")
+	}
 	t, ok := TypeByID(d.Type)
 	if !ok {
 		return apperr.BadRequest("unknown type %q", d.Type)
@@ -292,7 +330,7 @@ func (p *Plugin) routesDefs() {
 		}
 		res := []out{}
 		if cat <= 0 {
-			rows, err := host.DB.Query(ctx, `SELECT `+defCols+` FROM plugin_prop_defs d WHERE d.category_id IS NULL ORDER BY d.grp, d.position, d.key`)
+			rows, err := host.DB.Query(ctx, `SELECT `+defCols+` FROM plugin_prop_defs d WHERE d.category_id IS NULL AND d.owner_id IS NULL ORDER BY d.grp, d.position, d.key`)
 			if err != nil {
 				return nil, err
 			}
@@ -351,7 +389,7 @@ func (p *Plugin) routesDefs() {
 		if err != nil {
 			return nil, err
 		}
-		old, err := p.loadDef(ctx, id)
+		old, err := p.loadSharedDef(ctx, id)
 		if err != nil {
 			return nil, err
 		}
@@ -406,7 +444,7 @@ func (p *Plugin) routesDefs() {
 		if err != nil {
 			return nil, err
 		}
-		old, err := p.loadDef(ctx, id)
+		old, err := p.loadSharedDef(ctx, id)
 		if err != nil {
 			return nil, err
 		}
@@ -490,6 +528,17 @@ func (p *Plugin) loadDef(ctx context.Context, id int64) (*Def, error) {
 		return nil, apperr.NotFound("property definition")
 	}
 	return &d, err
+}
+
+// loadSharedDef loads a definition that is not personal: personal ones
+// are changed by their owner only (/me/defs), never through the routes of
+// the administration.
+func (p *Plugin) loadSharedDef(ctx context.Context, id int64) (*Def, error) {
+	d, err := p.loadDef(ctx, id)
+	if err == nil && d.OwnerID != nil {
+		return nil, apperr.NotFound("property definition")
+	}
+	return d, err
 }
 
 // freeSetting: may free properties be added in a category (nearest
@@ -582,7 +631,7 @@ func (p *Plugin) createDef(ctx context.Context, d *Def) error {
 		return err
 	}
 	var n int
-	if err := host.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_prop_defs WHERE category_id IS NOT DISTINCT FROM $1`, d.CategoryID).Scan(&n); err != nil {
+	if err := host.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_prop_defs WHERE category_id IS NOT DISTINCT FROM $1 AND owner_id IS NULL`, d.CategoryID).Scan(&n); err != nil {
 		return err
 	}
 	if n >= MaxDefs {

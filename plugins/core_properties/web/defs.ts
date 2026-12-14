@@ -8,7 +8,7 @@ interface DefsResponse { defs: Def[]; can_define: boolean; free: boolean; free_s
 
 const label = (d: Def): string => d.labels[state.lang] || d.labels.en || Object.values(d.labels)[0] || d.key;
 
-function choicesEditor(initial: Choice[], palette: string[], status: boolean): { el: HTMLElement; value: () => Choice[] } {
+export function choicesEditor(initial: Choice[], palette: string[], status: boolean): { el: HTMLElement; value: () => Choice[] } {
   const rows: { value: () => Choice | null }[] = [];
   const list = h('ol', { class: 'ewprop-choice-list' });
   const add = (c: Choice) => {

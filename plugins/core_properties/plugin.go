@@ -107,6 +107,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	trendRoutes(p)
 	subRoutes(p)
 	p.routesDefs()
+	p.routesPersonal()
 	p.routesValues()
 	p.routesQuery()
 	return nil

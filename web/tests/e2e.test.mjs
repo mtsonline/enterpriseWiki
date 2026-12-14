@@ -10836,6 +10836,37 @@ test('property definitions: define, edit, only defined properties in a category,
   await page.getByRole('rowheader', { name: new RegExp(`^${name} total`) }).waitFor({ state: 'detached' });
 });
 
+test('personal statuses: defined in the profile, placed on a page by their owner, seen by readers with their name', async () => {
+  await page.goto(`${BASE}/app/profile`);
+  await idle();
+  const mine = page.getByRole('region', { name: /^(my statuses|meine status)$/i });
+  await mine.getByRole('button', { name: /^(new status|neuer status)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^(key|schlüssel)/i).fill(`review${run}`.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30));
+  await dlg.getByLabel(/^name \((english|englisch)\)/i).fill('Review');
+  await a11y('dialog of a personal status');
+  await dlg.getByRole('button', { name: /^(define|definieren)$/i }).click();
+  await dlg.waitFor({ state: 'detached' });
+  await mine.getByRole('button', { name: /^(change review|review ändern)$/i }).waitFor();
+  await a11y('personal statuses in the profile');
+  // placed on a page (by its owner) and shown with its name
+  const defs = (await call('GET', '/api/v1/x/core.properties/me/defs')).defs;
+  const d = defs.find((x) => x.labels.en === 'Review');
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Statuses ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Status ${run}`, body: { format: 'markdown', source: 'x' } });
+  await call('PUT', `/api/v1/x/core.properties/elements/${el.id}`, { values: { [d.key]: d.options.choices[0].value } });
+  const shown = await call('GET', `/api/v1/x/core.properties/elements/${el.id}`);
+  assert.equal(shown.items.find((i) => i.key === d.key)?.label, 'Review');
+  // deleted again; its value stays on the page
+  await mine.getByRole('button', { name: /^(delete review|review löschen)$/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(confirm|bestätigen)$/i }).click();
+  await mine.getByText(/^(no statuses of your own yet\.|noch keine eigenen status\.)$/i).waitFor();
+  const after = await call('GET', `/api/v1/x/core.properties/elements/${el.id}`);
+  assert.equal(after.items.find((i) => i.key === d.key)?.label, 'Review');
+  await call('DELETE', `/api/v1/elements/${el.id}`);
+  await call('DELETE', `/api/v1/categories/${cat}`);
+});
+
 test('start before end: forms and workflows offer no earlier day and refuse a wrong pair', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Dates ${run}` } })).id;
   const form = await call('POST', '/api/v1/elements', { category_id: cat, type: 'content.forms', title: `Trip ${run}`, body: {

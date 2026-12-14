@@ -16,9 +16,16 @@ CREATE TABLE plugin_prop_defs (
     show_on_page  boolean NOT NULL DEFAULT true,
     view_subjects jsonb NOT NULL DEFAULT '[]',     -- empty: everyone who sees the element
     edit_subjects jsonb NOT NULL DEFAULT '[]',     -- empty: everyone who may edit the element
+    -- personal definitions (a status of one person, managed in the
+    -- profile): no category, type status, and the key starts with
+    -- u<owner>_; only they start like that, so keys never collide
+    owner_id      bigint REFERENCES users(id) ON DELETE CASCADE,
     created_at    timestamptz NOT NULL DEFAULT now(),
-    updated_at    timestamptz NOT NULL DEFAULT now()
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    CHECK (CASE WHEN owner_id IS NULL THEN key !~ '^u[0-9]+_'
+        ELSE category_id IS NULL AND type = 'status' AND starts_with(key, 'u' || owner_id::text || '_') END)
 );
+CREATE INDEX plugin_prop_defs_owner ON plugin_prop_defs(owner_id) WHERE owner_id IS NOT NULL;
 CREATE UNIQUE INDEX plugin_prop_defs_key ON plugin_prop_defs(COALESCE(category_id, 0), key);
 
 -- Values: one row per element and key with the typed columns of its

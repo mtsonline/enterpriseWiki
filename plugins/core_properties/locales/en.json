@@ -347,5 +347,17 @@
  "core.properties.privacy.properties.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
  "core.properties.privacy.properties.retention": "Values and history as long as the page; views and subscriptions until you delete them.",
  "core.properties.privacy.properties.recipients": "Everyone who may read the page sees its properties.",
- "core.properties.privacy.properties.name": "Page properties"
+ "core.properties.privacy.properties.name": "Page properties",
+ "props.personal_title": "My statuses",
+ "props.personal_help": "Your own statuses with their choices and colours. Only you can place them on pages. Everyone who reads such a page sees the status with its name and colour; whoever may edit the page can change it.",
+ "props.personal_none": "No statuses of your own yet.",
+ "props.personal_new": "New status",
+ "props.personal_name": "Name",
+ "props.personal_edit": "Change the status {name}",
+ "props.personal_change": "Change {name}",
+ "props.personal_delete": "Delete {name}",
+ "props.personal_delete_confirm": "Delete the status {name}? Its values on pages stay, as free properties with its name.",
+ "limit.core.properties.personal_defs": "Personal properties of a person",
+ "limit.core.properties.personal_defs.help": "How many personal status properties one person may define in the profile.",
+ "limits.group.properties": "Properties"
 }
