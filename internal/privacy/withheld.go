@@ -16,16 +16,20 @@ var withheldNameRe = regexp.MustCompile(`(?i)(hash|secret|token|password|passwd|
 // withheldColumns are further columns whose names do not show it, each
 // with the reason.
 var withheldColumns = map[string]string{
-	"element_secrets.value":        "an encrypted secret of an element",
-	"mfa_enroll.state":             "the secret of a second factor being set up",
-	"mfa_pending.data":             "the state of a sign-in in progress",
-	"sessions.sso_session":         "the session at the sign-in provider (signs out there)",
-	"mail_outbox.body_text":        "queued e-mails can hold sign-in and reset links",
-	"mail_outbox.body_html":        "queued e-mails can hold sign-in and reset links",
-	"mail_outbox.body_calendar":    "queued e-mails can hold sign-in and reset links",
-	"mail_outbox.attachments":      "queued e-mails can hold sign-in and reset links",
-	"mail_outbox.list_unsubscribe": "holds a link with a token",
-	"key_requests.params":          "parameters of key actions",
+	"element_secrets.value":               "an encrypted secret of an element",
+	"mfa_enroll.state":                    "the secret of a second factor being set up",
+	"mfa_pending.data":                    "the state of a sign-in in progress",
+	"sessions.sso_session":                "the session at the sign-in provider (signs out there)",
+	"mail_outbox.body_text":               "queued e-mails can hold sign-in and reset links",
+	"mail_outbox.body_html":               "queued e-mails can hold sign-in and reset links",
+	"mail_outbox.body_calendar":           "queued e-mails can hold sign-in and reset links",
+	"mail_outbox.attachments":             "queued e-mails can hold sign-in and reset links",
+	"mail_outbox.list_unsubscribe":        "holds a link with a token",
+	"key_requests.params":                 "parameters of key actions",
+	"plugin_connections.access":           "the access a service gave (acts as the person there)",
+	"plugin_connections.refresh":          "renews the access a service gave",
+	"plugin_connections_instance.access":  "the access a service gave the wiki",
+	"plugin_connections_instance.refresh": "renews the access a service gave the wiki",
 }
 
 // Withheld reports whether column of table stays out of a copy of one's

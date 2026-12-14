@@ -241,3 +241,35 @@ CREATE TABLE sdk_package_nodes (
     at         timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (package_id, node)
 );
+
+-- ---------------------------------------------------------------- connections of SDK plugins of the instance
+-- A connection of an SDK plugin for the whole instance (manifest:
+-- connections, per_person false), made by an administrator. The
+-- credentials are sealed with the place as AAD; the plugin never sees them.
+CREATE TABLE plugin_connections_instance (
+    plugin_id    text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    name         text NOT NULL CHECK (name ~ '^[a-z][a-z0-9_-]{0,39}$'),
+    account      text NOT NULL DEFAULT '' CHECK (length(account) <= 320),
+    scopes       text[] NOT NULL DEFAULT '{}',
+    access       bytea NOT NULL,
+    refresh      bytea,
+    expires_at   timestamptz,
+    status       text NOT NULL DEFAULT 'connected' CHECK (status IN ('connected', 'expired')),
+    connected_by text NOT NULL DEFAULT '',
+    connected_at timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, name)
+);
+
+-- The OAuth 2.0 client of a connection at its service (its id and
+-- secret), entered by an administrator; the secret is sealed and never
+-- leaves the wiki (not to the plugin, not in an answer).
+CREATE TABLE plugin_connection_clients (
+    plugin_id     text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    name          text NOT NULL CHECK (name ~ '^[a-z][a-z0-9_-]{0,39}$'),
+    client_id     text NOT NULL CHECK (length(client_id) BETWEEN 1 AND 512),
+    client_secret bytea,
+    updated_by    text NOT NULL DEFAULT '',
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, name)
+);

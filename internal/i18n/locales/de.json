@@ -4644,5 +4644,11 @@
  "privacy.core.plugin_data.purpose": "Damit die Erweiterungen so für Sie arbeiten, wie Sie sie eingestellt haben.",
  "privacy.core.plugin_data.basis": "Die Nutzung des Wikis, an der Sie teilnehmen (Art. 6 Abs. 1 lit. b DSGVO), oder ein berechtigtes Interesse des Betreibers (Art. 6 Abs. 1 lit. f). Jede Erweiterung nennt ihre eigene Grundlage in dieser Liste.",
  "privacy.core.plugin_data.retention": "Solange das Konto besteht.",
- "privacy.core.plugin_data.recipients": "Niemand außerhalb des Wikis."
+ "privacy.core.plugin_data.recipients": "Niemand außerhalb des Wikis.",
+ "privacy.core.plugin_connections.name": "Ihre Verbindungen zu anderen Diensten",
+ "privacy.core.plugin_connections.what": "Die Dienste, mit denen Sie Erweiterungen verbunden haben: die Erweiterung, der Dienst, Ihr Konto dort, die erteilten Rechte und wann. Der Zugang, den der Dienst erteilt hat, wird auch gespeichert, aber nie angezeigt und nie in eine Kopie gelegt.",
+ "privacy.core.plugin_connections.purpose": "Damit Erweiterungen für Sie mit dem Dienst arbeiten können.",
+ "privacy.core.plugin_connections.basis": "Ihr Auftrag, als Sie den Dienst verbunden haben (Art. 6 Abs. 1 lit. b DSGVO).",
+ "privacy.core.plugin_connections.retention": "Bis Sie die Verbindung trennen oder Ihr Konto gelöscht wird.",
+ "privacy.core.plugin_connections.recipients": "Der verbundene Dienst, nur wenn eine Erweiterung für Sie mit ihm arbeitet."
 }

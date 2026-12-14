@@ -4644,5 +4644,11 @@
  "privacy.core.plugin_data.purpose": "So that the extensions work for you as you set them up.",
  "privacy.core.plugin_data.basis": "The use of the wiki you take part in (Art. 6 (1) b GDPR) or a legitimate interest of the operator (Art. 6 (1) f). Each extension names its own basis in this list.",
  "privacy.core.plugin_data.retention": "As long as the account exists.",
- "privacy.core.plugin_data.recipients": "Nobody outside the wiki."
+ "privacy.core.plugin_data.recipients": "Nobody outside the wiki.",
+ "privacy.core.plugin_connections.name": "Your connections to other services",
+ "privacy.core.plugin_connections.what": "The services you connected extensions to: the extension, the service, your account there, the permissions you gave and when. The access the service gave is kept too, but never shown and never part of a copy.",
+ "privacy.core.plugin_connections.purpose": "So that extensions can work with the service for you.",
+ "privacy.core.plugin_connections.basis": "Your request when you connected the service (Art. 6 (1) b GDPR).",
+ "privacy.core.plugin_connections.retention": "Until you disconnect the service, or your account is deleted.",
+ "privacy.core.plugin_connections.recipients": "The service you connected, only when an extension works with it for you."
 }
