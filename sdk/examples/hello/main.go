@@ -44,14 +44,52 @@ type hello struct {
 	note    string
 	noteBy  int64 // the person who wrote the note last: personal data (manifest: personal_data)
 	changes atomic.Int64
+	// notes added in the example plugin example.notes (its event
+	// example.notes.note.added, manifest: events), and the last one's id
+	notesAdded atomic.Int64
+	lastNote   atomic.Int64
+	stop       context.CancelFunc
 }
 
+// Start starts the plugin and its stream of events (manifest: events).
 func (h *hello) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartResponse, error) {
+	ctx, stop := context.WithCancel(context.Background())
+	go func() {
+		if err := h.host.Subscribe(ctx, 10, h.handleEvent); err != nil && ctx.Err() == nil {
+			fmt.Fprintln(os.Stderr, "events:", err)
+		}
+	}()
+	h.mu.Lock()
+	h.stop = stop
+	h.mu.Unlock()
 	h.started.Store(true)
 	return &pluginv1.StartResponse{}, nil
 }
 
+// handleEvent counts the notes added in example.notes. The payload is
+// what that plugin declared (its id and for how many people); the host
+// checked it against the schema of the emitter's manifest.
+func (h *hello) handleEvent(_ context.Context, ev *pluginv1.Event) error {
+	if ev.GetType() != "example.notes.note.added" {
+		return nil
+	}
+	var p struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(ev.GetPayloadJson()), &p); err != nil {
+		return nil // not one we understand: acknowledged, never repeated forever
+	}
+	h.notesAdded.Add(1)
+	h.lastNote.Store(p.ID)
+	return nil
+}
+
 func (h *hello) Stop(context.Context, *pluginv1.StopRequest) (*pluginv1.StopResponse, error) {
+	h.mu.Lock()
+	if h.stop != nil {
+		h.stop()
+	}
+	h.mu.Unlock()
 	h.started.Store(false)
 	return &pluginv1.StopResponse{}, nil
 }
@@ -110,6 +148,9 @@ func (h *hello) mux() http.Handler {
 		}
 		if n := h.changes.Load(); n > 0 {
 			out["settings_changes"] = n
+		}
+		if n := h.notesAdded.Load(); n > 0 {
+			out["notes_added"], out["last_note"] = n, h.lastNote.Load()
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(out)

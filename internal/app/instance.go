@@ -233,12 +233,12 @@ func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Op
 // pluginDatabase is the own database schema of an SDK plugin (see
 // internal/plugindb), with the limits of the expert settings as they are
 // when the plugin starts.
-func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKinds []string) sdkhost.Database {
+func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKinds, emits []string) sdkhost.Database {
 	c := in.Config.Get()
 	opts := c.Plugins.SDKOptions[pluginID]
 	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations,
 		Outbound: plugindb.Outbound{Grants: grants, NotifyKinds: notifyKinds, MailExternal: opts.MailExternal, MailHTML: opts.MailHTML,
-			MailAttachments: opts.MailAttachments, MailBulk: opts.MailBulk},
+			MailAttachments: opts.MailAttachments, MailBulk: opts.MailBulk, Emits: emits},
 		Outbox: in.startOutbox,
 		Limits: plugindb.Limits{Connections: int(limits.Value(c, limits.SDKDBConnections)), // #nosec G115 -- at most 1000
 			Query:  time.Duration(limits.Value(c, limits.SDKDBQuerySeconds)) * time.Second,
