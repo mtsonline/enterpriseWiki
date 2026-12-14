@@ -89,6 +89,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	host.RegisterMacro(statsMacro{s})
 	host.RegisterWorker("flush", flushEvery, s.flush)
 	host.RegisterWorker("cleanup", cleanupEvery, s.cleanup)
+	// the monthly update of the databases of IP ranges (off by default)
+	host.RegisterWorker("geo_update", geoUpdateEvery, s.updateGeo)
+	host.Files.AddReference("plugin_stats_geo", "hash")
 	if host.OnClose != nil {
 		host.OnClose(s.close)
 	}

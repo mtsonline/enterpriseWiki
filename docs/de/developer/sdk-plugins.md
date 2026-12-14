@@ -71,6 +71,8 @@ func main() {
 
 `plugin.yaml` beschreibt alles, was der Wirt prüft, bevor das Plugin eine Anfrage sieht. Der Wirt lehnt ein Manifest mit unbekannten Feldern, Namen außerhalb des Namensraums des Plugins oder Pfaden ab, die den API-Teil des Plugins verlassen. `manifest.Load` im SDK prüft genauso; ein Unit-Test Ihres Plugins kann also sein eigenes Manifest laden.
 
+**Felder, die dieses Wiki anbietet:** Der Vertrag beschreibt mehr, als der Wirt bisher anbietet. Dieses Wiki setzt `manifest_version`, `id`, `version`, `name`, `description`, `author`, `homepage`, `license`, `sdk`, `requires`, `optional`, `serves`, `grants`, `permissions`, `limits`, `settings`, `actions`, `notification_kinds`, `database`, `events`, `element_types`, `macros`, `jobs`, `kinds` (die Arten der Core-Plugins; die Administration ordnet nach der ersten) und `keys` um. Ein Manifest mit einem anderen gesetzten Feld (zum Beispiel `languages` oder `personal_data`) wird mit dem Namen des Feldes abgelehnt, nie angenommen und ohne Wirkung gelassen. Die Liste wächst, wenn der Wirt mehr kann; sie steht in `checkManifestFields` in `internal/sdkplugins/manifestfields.go`, und ein Test macht jedes neue Feld des Vertrags zu einer Entscheidung.
+
 - **`id`, `version`, `name`, `sdk`:** Die ID hat mindestens zwei Teile (zum Beispiel acme.board) und beginnt nie mit `core.`. Jedes Recht, jede Aktion und jede Einstellung trägt sie als Präfix.
 - **`permissions`:** die eigenen Rechte des Plugins. Rechte mit `SCOPE_GLOBAL` bekommen Rollen. Rechte mit `SCOPE_CATEGORY` vergeben die Regeln einer Kategorie; `presets` nimmt sie in Vorlagen wie `reader` auf. Rechte für Instanz-Administratoren gehören dem Kern.
 - **`grants`:** was das Plugin bei der Administration erbittet, jeweils mit `reason`: Ziele im Netz wie `net:api.example.com` (Port 443) oder `net:api.example.com:8443` und die Freigaben für den Ausgang und für Ereignisse (`audit.write`, `notify.send`, `mail.send`, `content.read`, `users.read`), für Inhalte (`content.read`, `content.write`) sowie für Personen und Gruppen (`users.read`, `groups.read`, `emails.read`).
@@ -230,6 +232,17 @@ go host.Subscribe(ctx, 10, plugin.ExactlyOnce(db, func(ctx context.Context, tx *
 - **Frist und Fehlschlag:** Bestätigt das Plugin ein Ereignis nicht in `core.plugins.event_ack_seconds` (Vorgabe 60), kommt es erneut. Nach `core.plugins.event_max_attempts` Zustellungen (Vorgabe 10) gilt es als fehlgeschlagen. Es geht nicht verloren: Ein Administrator stellt es erneut zu oder verwirft es.
 - **Zu alt:** Ereignisse, die ein Plugin `core.plugins.event_retention_days` lang (Vorgabe 14) nicht abholt, entfernt das Wiki. `Subscribe` gibt dann `*plugin.ResyncError` mit den betroffenen Arten zurück. Das Plugin gleicht sich vollständig über die API neu ab, ruft `host.ResyncDone()` und abonniert erneut. Bis dahin endet jedes Abonnement mit demselben Fehler; ein Absturz während des Abgleichs verliert also nichts.
 - [`sdk/examples/notes`](../../../sdk/examples/notes) zählt so, wie oft sich jede Seite ändert (`GET changes/{element}`). Mit `PUT changes/paused` hält es das Zählen an; die Ereignisse kommen dann später erneut oder schlagen fehl.
+
+## Zeitgesteuerte Aufgaben
+
+Zeitgesteuerte Aufgaben stehen im Manifest unter `jobs`; der Wirt startet jede mit `RunJob` (in Go: die Methode `RunJob` des Servers des Plugins).
+
+- **`name`, `interval_seconds`, `timeout_seconds`:** ein Name aus Kleinbuchstaben, Ziffern, `-` und `_`, höchstens 20 Aufgaben. Das Wiki führt eine Aufgabe höchstens so oft aus, wie der Grenzwert `core.plugins.job_min_seconds` erlaubt, und beendet einen Lauf nach `timeout_seconds`, spätestens nach `core.plugins.sdk_job_seconds` (Experteneinstellungen).
+- **Ein Lauf zur Zeit:** Ein Lauf wird vor dem Start in der Datenbank vermerkt. So führt im Cluster nur ein Knoten eine Aufgabe aus, und nie zweimal gleichzeitig. Ein Lauf, der nicht endete, weil sein Knoten anhielt, gilt als abgebrochen, sobald seine Zeitgrenze lange vorbei ist; die Aufgabe läuft beim nächsten Mal wieder.
+- **`per_site`:** Die Aufgabe läuft einmal für jede Site (`RunJobRequest.site`), sonst einmal für die Site `main`.
+- **Wer:** Nach Zeitplan läuft eine Aufgabe mit dem eigenen Konto des Plugins (`triggered_by` der Art `KIND_PLUGIN`); ein Lauf von Hand nennt die Person.
+- **`manual`:** Administratoren der Instanz können die Aufgabe unter *Administration → Plugins* von Hand starten, auch als Probelauf (`dry_run`), mit `POST /api/v1/admin/plugins/sdk/{id}/jobs/{job}/run` oder `ewiki plugin sdk run-job PLUGIN JOB [--dry-run]`. Ein Lauf von Hand verschiebt den Zeitplan nicht. Eine Aufgabe ohne `manual` läuft nur nach Zeitplan.
+- **Verlauf:** Die `summary` der Antwort (höchstens 2.000 Zeichen) und ein Fehler bleiben für die letzten 50 Läufe jeder Aufgabe und Site erhalten; die Administration zeigt sie, ebenso `GET /api/v1/admin/plugins/sdk/{id}/jobs` und `ewiki plugin sdk jobs PLUGIN`. Im Wartungsmodus läuft nichts, außer Aufgaben sind dort erlaubt.
 
 ## Die Abschottung
 

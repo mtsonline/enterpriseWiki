@@ -155,7 +155,7 @@ func (s *site) summary(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"days": n, "per_day": perDay, "top": top, "downloads": downloads, "media_downloads": media, "dims": dims, "geo": s.geoLoaded(ctx)}, nil
+	return map[string]any{"days": n, "per_day": perDay, "top": top, "downloads": downloads, "media_downloads": media, "dims": dims, "geo": s.geoState(ctx)}, nil
 }
 
 // topOf are the elements of a kind (element: pages read, attachment: files

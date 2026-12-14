@@ -15,7 +15,8 @@ const ID = 'site.stats';
 interface Day { day: string; guests: number; users: number }
 interface Top { id: number; titles: Record<string, string>; count: number }
 interface DimCount { value: string; count: number }
-interface Summary { days: number; per_day: Day[]; top: Top[]; downloads: Top[]; media_downloads?: Top[]; dims: Record<string, DimCount[]>; geo?: Record<string, boolean> }
+interface Summary { days: number; per_day: Day[]; top: Top[]; downloads: Top[]; media_downloads?: Top[]; dims: Record<string, DimCount[]>; geo?: Record<string, GeoInfo> }
+interface GeoInfo { source: 'uploaded' | 'updated' | 'shipped' | 'none'; month?: string; loaded: boolean }
 
 /** the kinds of counts besides the pages, in the order shown */
 const DIMS = ['referrer', 'device', 'lang', 'country', 'asn', 'search', 'search_none'] as const;
@@ -33,10 +34,21 @@ function dayTable(caption: string, days: Day[]): HTMLElement {
 }
 
 /** A table of the values counted most of one kind (device, language …). */
-function dimTable(dim: string, rows: DimCount[], geo?: Record<string, boolean>): HTMLElement {
+/** the notice of a database of IP ranges (CC BY 4.0: DB-IP asks for a link on the pages that show its data) */
+function geoNotice(g: GeoInfo): HTMLElement {
+  const link = h('a', { href: 'https://db-ip.com' }, 'IP Geolocation by DB-IP');
+  return g.source === 'uploaded'
+    ? h('p', { class: 'ew-help' }, t('site.stats.geo_notice'), ' ', link)
+    : h('p', { class: 'ew-help' }, link, ` (CC BY 4.0${g.month ? `, ${g.month}` : ''})`);
+}
+
+const GEO_DIMS = ['country', 'asn', 'city'];
+
+function dimTable(dim: string, rows: DimCount[], geo?: Record<string, GeoInfo>): HTMLElement {
   const name = t(`site.stats.dim.${dim}`);
-  // countries and networks: only with an uploaded database, whose notice is shown (CC-BY)
-  if ((dim === 'country' || dim === 'asn') && !geo?.[dim]) {
+  // countries, networks and cities: only with a database of IP ranges, whose notice is shown
+  const g = GEO_DIMS.includes(dim) ? geo?.[dim] : undefined;
+  if (GEO_DIMS.includes(dim) && !g?.loaded) {
     return h('section', { class: 'ew-section' }, h('h3', null, name), h('p', null, t('site.stats.geo_none')));
   }
   const label = (v: string) => (dim === 'device' ? t(`site.stats.device.${v}`) : v);
@@ -45,7 +57,7 @@ function dimTable(dim: string, rows: DimCount[], geo?: Record<string, boolean>):
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, name), h('th', { scope: 'col' }, t('site.stats.count')))),
       h('tbody', null, ...rows.map((r) => h('tr', null, h('th', { scope: 'row' }, label(r.value)), h('td', null, String(r.count)))))))
       : h('p', null, t('site.stats.none')),
-    dim === 'country' || dim === 'asn' ? h('p', { class: 'ew-help' }, t('site.stats.geo_notice')) : null);
+    g ? geoNotice(g) : null);
 }
 
 /** The reads of one page per day and, with the permission, who read it. */
@@ -137,7 +149,10 @@ async function render(el: HTMLElement): Promise<void> {
     { key: 'geo_country', label: t('site.stats.geo_country'), type: 'file', accept: '.mmdb', help: t('site.stats.geo_help') },
     { key: 'geo_asn', label: t('site.stats.geo_asn'), type: 'file', accept: '.mmdb', help: t('site.stats.geo_help') },
     { key: 'geo_city', label: t('site.stats.geo_city'), type: 'file', accept: '.mmdb', help: t('site.stats.geo_help') },
+    { key: 'geo_update', label: t('site.stats.geo_update'), type: 'bool', help: t('site.stats.geo_update_help') },
   ], t('site.stats.settings'));
+  // where each database of IP ranges comes from, and of which month
+  const geoBox = h('div', { 'aria-live': 'polite' });
   const list = h('div', { 'aria-live': 'polite' });
   const loadInstances = async () => {
     const r = await api.get<{ instances: Instance[] }>(`x/${ID}/instances?lang=${encodeURIComponent(state.lang)}`);
@@ -163,6 +178,13 @@ async function render(el: HTMLElement): Promise<void> {
     const n = Number(days.value);
     const s = await api.get<Summary>(`x/${ID}/summary?days=${n}`);
     const total = s.per_day.reduce((a, d) => a + d.guests + d.users, 0);
+    if (s.geo) {
+      mount(geoBox, h('h3', null, t('site.stats.geo_state')), h('ul', null, ...GEO_DIMS.map((d) => {
+        const g = s.geo?.[d];
+        const where = t(`site.stats.geo_source.${g?.source ?? 'none'}`);
+        return h('li', null, `${t(`site.stats.dim.${d}`)}: ${where}${g?.month ? ` (${g.month})` : ''}${g && g.source !== 'none' && !g.loaded ? ` – ${t('site.stats.geo_unreadable')}` : ''}`);
+      })));
+    }
     mount(out, h('p', null, t('site.stats.total', { n: String(total), days: String(s.days) })),
       dayTable(t('site.stats.per_day'), s.per_day),
       h('h2', null, t('site.stats.top')),
@@ -178,7 +200,7 @@ async function render(el: HTMLElement): Promise<void> {
   };
   days.addEventListener('change', () => { csvLink(); load().catch((e) => toast(errorText(e), 'error')); });
   mount(el, pageHeader(t('site.stats.title')), h('p', null, t('site.stats.help')),
-    h('h2', null, t('site.stats.instances')), h('p', { class: 'ew-help' }, t('site.stats.instances_help')), list, form.el,
+    h('h2', null, t('site.stats.instances')), h('p', { class: 'ew-help' }, t('site.stats.instances_help')), list, form.el, geoBox,
     h('h2', null, t('site.stats.per_day')), h('label', null, `${t('site.stats.days')} `, days), h('p', null, csv), out, propsPanel('site'));
   await Promise.all([loadInstances(), load()]);
 }
@@ -256,7 +278,9 @@ function propsPanel(scope: 'site' | 'category' | 'element', id = 0): HTMLElement
           h('thead', null, h('tr', null, h('th', { scope: 'col' }, label), h('th', { scope: 'col' }, t('site.stats.count')))),
           h('tbody', null, ...a.rows.map((r) => h('tr', null, h('th', { scope: 'row' }, r.value), h('td', null, String(r.count)))))))
           : h('p', null, t('site.stats.none')),
-        a.hidden ? h('p', { class: 'ew-help' }, t('site.stats.hidden_values', { n: String(a.hidden), min: String(a.min_count) })) : '');
+        a.hidden ? h('p', { class: 'ew-help' }, t('site.stats.hidden_values', { n: String(a.hidden), min: String(a.min_count) })) : '',
+        // values from a database of IP ranges, or filtered by one: its notice (CC BY 4.0)
+        [a.dim, ...filters.map((f) => f.dim.value)].some((d) => GEO_DIMS.includes(d)) ? h('p', { class: 'ew-help' }, h('a', { href: 'https://db-ip.com' }, 'IP Geolocation by DB-IP'), ' (CC BY 4.0)') : '');
     } catch (e) { mount(out, h('p', { role: 'alert' }, errorText(e))); }
   };
   const form = h('form', { class: 'ew-form' },

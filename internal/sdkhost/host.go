@@ -132,6 +132,16 @@ func (p *Plugin) RenderElement(ctx context.Context, req *pluginv1.RenderElementR
 	return c.RenderElement(ctx, req)
 }
 
+// RunJob asks the plugin to run one of its jobs (manifest: jobs). The
+// caller sets the deadline.
+func (p *Plugin) RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error) {
+	c := p.Client()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.RunJob(ctx, req)
+}
+
 // Stop ends the plugin (Stop with a deadline, then the end of the process)
 // and the supervision.
 func (p *Plugin) Stop() {

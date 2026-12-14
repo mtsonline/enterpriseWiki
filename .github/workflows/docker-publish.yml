@@ -86,6 +86,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.version.outputs.version }}
             EWIKI_IMAGE_ORIGIN=published
+            GEODATA=1
             PACKAGES_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

@@ -208,10 +208,12 @@ func (in *Instance) Close() {
 // StartSDKPlugins starts the SDK plugins of the development mode
 // (plugins.sdk_dev) and those installed from packages, and follows changes
 // of the installed ones: the server does this when it starts. Other
-// processes start a plugin only when a request needs it.
+// processes start a plugin only when a request needs it. The server also
+// starts the jobs of the plugins when they are due.
 func (in *Instance) StartSDKPlugins() {
 	in.SDK.Start()
 	in.followSDKPackages()
+	in.followSDKJobs()
 }
 
 // sdkOptions are where and how the SDK plugins of the instance run: each in
