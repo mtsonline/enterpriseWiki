@@ -37,10 +37,12 @@ type hello struct {
 	pluginv1.UnimplementedPluginServer
 	pluginv1.UnimplementedMacrosServer
 	pluginv1.UnimplementedElementTypesServer
+	pluginv1.UnimplementedPrivacyServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
 	note    string
+	noteBy  int64 // the person who wrote the note last: personal data (manifest: personal_data)
 	changes atomic.Int64
 }
 
@@ -174,6 +176,10 @@ func (h *hello) mux() http.Handler {
 		default:
 			h.note = ""
 		}
+		h.noteBy = 0
+		if h.note != "" {
+			h.noteBy = plugin.Call(r.Context()).GetPrincipal().GetPerson().GetId()
+		}
 		text := h.note
 		h.mu.Unlock()
 		if r.Method == http.MethodDelete {
@@ -296,4 +302,36 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+// ExportPersonalData gives what the plugin keeps about a person (serves:
+// Privacy): the note, if the person wrote it last. Nothing else is about
+// a person; for anyone else the answer is empty.
+func (h *hello) ExportPersonalData(req *pluginv1.PersonalDataRequest, s grpc.ServerStreamingServer[pluginv1.PersonalDataPart]) error {
+	h.mu.Lock()
+	note, by := h.note, h.noteBy
+	h.mu.Unlock()
+	if by == 0 || by != req.GetPerson().GetId() {
+		return nil
+	}
+	data, err := json.Marshal(map[string]any{"note": note, "written_by_you": true})
+	if err != nil {
+		return err
+	}
+	if err := s.Send(&pluginv1.PersonalDataPart{Part: &pluginv1.PersonalDataPart_File{File: &pluginv1.ExportHead{Name: "note.json", ContentType: "application/json"}}}); err != nil {
+		return err
+	}
+	return s.Send(&pluginv1.PersonalDataPart{Part: &pluginv1.PersonalDataPart_Chunk{Chunk: &pluginv1.Chunk{Data: data}}})
+}
+
+// ErasePersonalData forgets the note if the person wrote it last; asked
+// again, nothing is left to do (the host repeats until it succeeds).
+func (h *hello) ErasePersonalData(_ context.Context, req *pluginv1.ErasePersonalDataRequest) (*pluginv1.ErasePersonalDataResponse, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.noteBy == 0 || h.noteBy != req.GetPerson().GetId() {
+		return &pluginv1.ErasePersonalDataResponse{}, nil
+	}
+	h.note, h.noteBy = "", 0
+	return &pluginv1.ErasePersonalDataResponse{Erased: 1}, nil
 }

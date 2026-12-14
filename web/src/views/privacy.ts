@@ -15,7 +15,7 @@ interface EraseRequest {
   id: number; status: 'open' | 'confirmed' | 'rejected' | 'withdrawn' | 'done'; reason: string; requested_at: string;
   handle?: string; display_name?: string; decided_by?: string; decided_at?: string; decision_note?: string;
 }
-interface PrivacyKind { key: string; plugin?: string; texts: PrivacyTexts; columns?: string[]; entries?: number; enabled: boolean }
+interface PrivacyKind { key: string; plugin?: string; texts: PrivacyTexts; columns?: string[]; entries?: number; enabled: boolean; sdk?: boolean }
 
 /** One kind as a description list: what, why, legal basis, how long, who receives it. */
 function kindDetails(k: PrivacyKind): HTMLElement {
@@ -162,10 +162,11 @@ export async function privacySection(): Promise<HTMLElement> {
   try {
     const r = await api.get<{ kinds: PrivacyKind[] }>('me/privacy');
     // kinds with entries first; the others folded, they say what would be kept
-    const withEntries = r.kinds.filter((k) => (k.entries ?? 0) > 0);
-    const without = r.kinds.filter((k) => (k.entries ?? 0) === 0);
+    // kinds of extensions (SDK plugins) keep their data themselves: no number, listed with the others that have entries
+    const withEntries = r.kinds.filter((k) => k.sdk || (k.entries ?? 0) > 0);
+    const without = r.kinds.filter((k) => !k.sdk && (k.entries ?? 0) === 0);
     const item = (k: PrivacyKind) => h('details', { class: 'ew-privacy-item' },
-      h('summary', null, k.texts.name || k.key, ' ', h('span', { class: 'ew-muted' }, t('privacy.entries', { n: String(k.entries ?? 0) }))),
+      h('summary', null, k.texts.name || k.key, ' ', h('span', { class: 'ew-muted' }, k.sdk ? t('privacy.kept_by_plugin', { plugin: k.plugin ?? '' }) : t('privacy.entries', { n: String(k.entries ?? 0) }))),
       kindDetails(k));
     sec.append(h('p', { class: 'ew-help' }, t('privacy.mine_help')), ...withEntries.map(item));
     if (without.length) sec.append(h('h3', null, t('privacy.without_entries')), ...without.map(item));

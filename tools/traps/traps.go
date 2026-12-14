@@ -7323,4 +7323,32 @@ var traps = []trap{
 		New:  "|| false ||",
 		Pkg:  "./internal/server/", Tests: "^TestTaskList$",
 	},
+	{
+		ID: "sdkprivacy.without-serves", About: "an SDK plugin declares personal data without serving Privacy",
+		File: "internal/sdkplugins/personaldata.go",
+		Old:  "\tcase len(defs) > 0 && !serves:\n\t\treturn errors.New(\"personal_data needs serves: [Privacy]\")\n",
+		New:  "",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckPersonalData$",
+	},
+	{
+		ID: "sdkprivacy.part-of-others", About: "the part of an SDK plugin in a copy is about someone else",
+		File: "internal/app/privacyexport.go",
+		Old:  "Person: &pluginv1.PersonRef{Id: uid, Username: username, Email: email}",
+		New:  "Person: &pluginv1.PersonRef{Id: 1, Username: username, Email: email}",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPrivacy$",
+	},
+	{
+		ID: "sdkprivacy.file-with-path", About: "a file of an SDK plugin in a copy may carry a path",
+		File: "internal/app/privacyexport.go",
+		Old:  "var pluginFileRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)",
+		New:  "var pluginFileRe = regexp.MustCompile(`^.{1,100}$`)",
+		Pkg:  "./internal/app/", Tests: "^TestPluginFileNames$",
+	},
+	{
+		ID: "sdkprivacy.made-up-count", About: "the overview shows a number of entries for a kind an SDK plugin keeps",
+		File: "internal/app/privacy.go",
+		Old:  "\t\tif kinds[i].SDK {\n\t\t\tcontinue // counted by nobody: the plugin keeps its data\n\t\t}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPrivacy$",
+	},
 }

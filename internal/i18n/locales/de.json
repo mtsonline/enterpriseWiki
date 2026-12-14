@@ -4590,5 +4590,10 @@
  "privacy.erasure_confirm": "Antrag von {name} bestätigen",
  "privacy.erasure_reject": "Antrag von {name} ablehnen",
  "privacy.erasure_reject_reason": "Grund für {name}",
- "privacy.erasure_decided": "Entschieden von {who} am {date}"
+ "privacy.erasure_decided": "Entschieden von {who} am {date}",
+ "privacy.export_plugins": "Daten von Erweiterungen",
+ "privacy.export_plugin_failed": "hat seinen Teil nicht geliefert ({error}). Fordern Sie später eine neue Kopie an oder wenden Sie sich an die Administration.",
+ "privacy.kept_by_plugin": "(gespeichert von der Erweiterung {plugin}; in der Kopie Ihrer Daten enthalten)",
+ "limit.core.privacy.export_plugin_seconds": "Zeit eines SDK-Plugins für seinen Teil einer Kopie",
+ "limit.core.privacy.export_plugin_seconds.help": "Wie lange das Wiki auf den Teil eines SDK-Plugins an einer Kopie persönlicher Daten wartet. Ein Plugin, das länger braucht, wird in der Kopie als nicht beantwortet genannt."
 }

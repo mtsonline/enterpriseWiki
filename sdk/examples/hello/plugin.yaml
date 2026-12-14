@@ -117,7 +117,16 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes]
+serves: [Macros, ElementTypes, Privacy]
+# personal data: who wrote the note last; in the overview of every person
+# and in the copy of their data (Privacy.ExportPersonalData)
+personal_data:
+  - name: note
+    label: {text: {en: "The note of the example plugin", de: "Die Notiz des Beispiel-Plugins"}}
+    what: {text: {en: "The note, if you wrote it last.", de: "Die Notiz, wenn Sie sie zuletzt geschrieben haben."}}
+    purpose: {text: {en: "To show how a plugin declares personal data.", de: "Um zu zeigen, wie ein Plugin personenbezogene Daten angibt."}}
+    basis: {text: {en: "Art. 6 (1) f GDPR: an example of the software.", de: "Art. 6 Abs. 1 lit. f DSGVO: ein Beispiel der Software."}}
+    retention: {text: {en: "Until the plugin stops (kept in memory only).", de: "Bis das Plugin endet (nur im Speicher)."}}
 # an element type: a page (the editor of the core) with fields of its own;
 # the plugin checks them before saving and renders a card, stored with the
 # version (no code of the plugin in the browser)
