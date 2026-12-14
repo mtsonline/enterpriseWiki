@@ -1753,5 +1753,8 @@
  "the value does not match the schema of the key": "Der Wert passt nicht zum Schema des Schlüssels",
  "base_version is 0 or a version": "base_version ist 0 oder eine Version",
  "the value changed meanwhile; read it again": "Der Wert wurde inzwischen geändert; bitte erneut lesen",
- "value not found": "Wert nicht gefunden"
+ "value not found": "Wert nicht gefunden",
+ "the plugin gave more than %d values": "Das Plugin hat mehr als %d Werte angegeben",
+ "the plugin gave the value %s twice": "Das Plugin hat den Wert %s doppelt angegeben",
+ "the plugin gave a value %s that its element_data does not allow": "Das Plugin hat einen Wert %s angegeben, den seine element_data nicht erlauben"
 }
