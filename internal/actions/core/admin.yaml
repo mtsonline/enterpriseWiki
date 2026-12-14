@@ -962,7 +962,7 @@ actions:
         de: Die Anträge von Personen auf Löschung ihrer Daten auflisten
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
     query:
-      json: '{"type": "object", "properties": {"status": {"type": "string", "enum": ["open", "confirmed", "rejected", "withdrawn", "done"]}}}'
+      json: '{"type": "object", "properties": {"status": {"type": "string", "enum": ["open", "confirmed", "rejected", "withdrawn"]}}}'
     cli: {command: [privacy, erase-requests]}
     ui: {entry: /app/admin/erasure}
     examples:

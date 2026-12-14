@@ -100,6 +100,9 @@ type App struct {
 	hostnames []string
 	// stop cancels the site's background work (set by the server)
 	stop func()
+	// privacyDisabled: a view of a disabled site for the privacy of a
+	// person (privacyView); it has only DB, register, texts and settings
+	privacyDisabled bool
 	// Scope identifies this app in its process: contexts of its requests
 	// and jobs carry it, so process-wide registries find its instances.
 	Scope identity.Scope

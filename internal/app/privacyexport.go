@@ -170,17 +170,19 @@ func (a *App) buildPrivacyExport(ctx context.Context, id, uid int64) error {
 	// every site the person acts on: this one (its files at the top, the
 	// account's data with them), then the others with the same accounts,
 	// each in a folder of its own and without the shared tables
-	shared, err := a.sharedTables(ctx)
+	// (disabled ones too, read without opening them)
+	sites, closeSites, err := a.privacySiteList(ctx)
+	defer closeSites()
 	if err != nil {
 		return err
 	}
 	var index []privacyIndexEntry
-	for _, s := range a.privacySites() {
-		dir, skip := "", map[string]bool(nil)
+	for _, ps := range sites {
+		s, dir := ps.app, ""
 		if s != a {
-			dir, skip = "sites/"+s.Site+"/", shared
+			dir = "sites/" + s.Site + "/"
 		}
-		files, entries, err := s.privacyFiles(ctx, uid, handle, emails, lang, maxRows, skip)
+		files, entries, err := s.privacyFiles(ctx, uid, handle, emails, lang, maxRows, ps.skip)
 		if err != nil && a.siteGone(ctx, s) {
 			continue // deleted meanwhile: its data went with it
 		}
@@ -356,17 +358,17 @@ func (a *App) privacySites() []*App {
 	return out
 }
 
-// siteGone reports whether the site s was disabled or deleted after the
-// list of sites was read (here, or on another node that drops its schema):
-// its tables may be gone, and its data no longer count. Any error means
-// not gone, so a real failure is not hidden.
+// siteGone reports whether the schema of the site s was dropped after the
+// list of sites was read (the site deleted, here or on another node): its
+// data went with it. Any error means not gone, so a real failure is not
+// hidden.
 func (a *App) siteGone(ctx context.Context, s *App) bool {
-	if s == a || a.Instance == nil {
+	if s == a {
 		return false
 	}
-	var open bool
-	err := a.Instance.Shared.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sites WHERE name = $1 AND NOT disabled)`, s.Site).Scan(&open)
-	return err == nil && !open
+	var gone bool
+	err := a.DB.QueryRow(ctx, `SELECT to_regnamespace($1) IS NULL`, db.SiteSchema(s.Site)).Scan(&gone)
+	return err == nil && gone
 }
 
 // sharedTables are the tables of the schema shared by the sites (the
@@ -515,6 +517,14 @@ func (a *App) addTitles(ctx context.Context, uid int64, lang string, byTable map
 		}
 	}
 	if len(refs) == 0 {
+		return nil
+	}
+	if a.privacyDisabled {
+		// a disabled site shows nothing to anybody: every reference is
+		// marked as not visible, with no title
+		for _, r := range refs {
+			r.row[r.kind+"_visible"] = false
+		}
 		return nil
 	}
 	p, err := a.Auth.LoadPrincipal(ctx, uid)

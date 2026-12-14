@@ -4579,7 +4579,6 @@
  "privacy.erase_status_confirmed": "bestätigt",
  "privacy.erase_status_rejected": "abgelehnt",
  "privacy.erase_status_withdrawn": "zurückgezogen",
- "privacy.erase_status_done": "ausgeführt",
  "privacy.erase_note_label": "Grund der Entscheidung:",
  "admin.erasure": "Anträge auf Löschung von Daten",
  "privacy.erasure_help": "Hier beantragen Personen die Löschung ihrer Daten. Bestätigen Sie einen Antrag oder lehnen Sie ihn mit einem Grund für die Person ab. Niemand entscheidet über den eigenen Antrag.",
@@ -4638,5 +4637,6 @@
  "privacy.erase_plugins_none": "Keine Erweiterung hat etwas zu löschen.",
  "privacy.erase_plugin_open": "wartet, Versuch {n}",
  "privacy.erase_plugin_done": "{n} Einträge gelöscht am {date}",
- "privacy.erase_uncounted": "nicht zählbar"
+ "privacy.erase_uncounted": "nicht zählbar",
+ "privacy.disabled_sites": "Deaktivierte Sites sind mitgezählt: {list}."
 }
