@@ -10894,6 +10894,13 @@ test('personal statuses: defined in the profile, placed on a page by their owner
   assert.equal(await badge.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(122, 31, 162)');
   assert.equal(await badge.evaluate((el) => getComputedStyle(el).color), 'rgb(255, 255, 255)');
   await a11y('personal statuses in the profile');
+  // changed: the first choice gets another colour of the palette
+  await mine.getByRole('button', { name: /^(change review|review ändern)$/i }).click();
+  const edit = page.locator('dialog[open]');
+  await edit.getByLabel(/^(colour|farbe)$/i).first().selectOption('blue');
+  await edit.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await edit.waitFor({ state: 'detached' });
+  assert.equal((await call('GET', '/api/v1/x/core.properties/me/defs')).defs.find((x) => x.labels.en === 'Review')?.options.choices[0].color, 'blue');
   // placed on a page (by its owner) and shown with its name
   const defs = (await call('GET', '/api/v1/x/core.properties/me/defs')).defs;
   const d = defs.find((x) => x.labels.en === 'Review');
