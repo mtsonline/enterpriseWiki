@@ -83,5 +83,11 @@
  "signature.smime.keys_revoked": "Revoked by its authority: replace the certificate.",
  "limit.signature.smime.revocation_mb": "Size of a revocation list",
  "limit.signature.smime.revocation_mb.help": "Upper bound for a revocation list or an OCSP answer of an authority that issued a certificate.",
- "limits.group.signatures": "Signatures"
+ "limits.group.signatures": "Signatures",
+ "signature.smime.privacy.certificates.what": "Your S/MIME certificates and who added them.",
+ "signature.smime.privacy.certificates.purpose": "To sign and check e-mails and signatures.",
+ "signature.smime.privacy.certificates.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
+ "signature.smime.privacy.certificates.retention": "As long as the certificate is kept.",
+ "signature.smime.privacy.certificates.recipients": "Recipients of signed e-mails see the certificate.",
+ "signature.smime.privacy.certificates.name": "S/MIME certificates"
 }

@@ -51,6 +51,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/media"
 	"github.com/mtsonline/enterprisewiki/internal/notify"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"github.com/mtsonline/enterprisewiki/internal/privacy"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
 	"github.com/mtsonline/enterprisewiki/internal/signature"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
@@ -220,6 +221,8 @@ type Host struct {
 	// Feeds reads external RSS/Atom feeds (cached, SSRF-safe).
 	Feeds   *feedfetch.Cache
 	Workers *worker.Registry
+	// Privacy is the register of personal data (RegisterPersonalData)
+	Privacy *privacy.Registry
 	// Webhooks queues HTTP notifications (Emit) for events of the plugin.
 	Webhooks *webhook.Service
 	// Secrets seals secrets stored in the database (secrets.mode); register
@@ -391,6 +394,18 @@ func (h *Host) RegisterElementField(f content.ElementField) {
 func (h *Host) RegisterWorker(name string, interval time.Duration, run func(ctx context.Context) error) {
 	id := h.Manifest.ID
 	h.Workers.Register(worker.Job{Name: id + "." + name, Interval: interval, Active: func() bool { return h.IsEnabled(id) }, Run: run})
+}
+
+// RegisterPersonalData declares a kind of personal data the plugin keeps
+// (internal/privacy): name, the columns of its tables that hold the
+// person; the texts are the translations <plugin-id>.privacy.<name>.name, .what,
+// .purpose, .basis, .retention and .recipients. A plugin with a table that
+// names a person must declare it (the completeness test fails otherwise).
+func (h *Host) RegisterPersonalData(name string, columns ...string) {
+	id := h.Manifest.ID
+	if err := h.Privacy.Register(privacy.Kind{Key: id + "." + name, Plugin: id, TextKey: id + ".privacy." + name, Columns: columns}); err != nil {
+		panic(err)
+	}
 }
 
 // T translates a UI string (backend messages such as e-mails) into lang with

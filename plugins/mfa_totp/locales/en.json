@@ -15,5 +15,11 @@
  "totp.code_help": "6 digits; a new code every 30 seconds.",
  "totp.enabled": "Authenticator app set up.",
  "plugin.name.mfa.totp": "Authenticator app (TOTP)",
- "mfa.totp.keys_purpose": "Secrets of the authenticator apps"
+ "mfa.totp.keys_purpose": "Secrets of the authenticator apps",
+ "mfa.totp.privacy.factor.what": "The secret of your authenticator app.",
+ "mfa.totp.privacy.factor.purpose": "To confirm your sign-in with a second factor.",
+ "mfa.totp.privacy.factor.basis": "Legitimate interest in the security of the wiki (Art. 6 (1) f GDPR).",
+ "mfa.totp.privacy.factor.retention": "As long as the factor is set up.",
+ "mfa.totp.privacy.factor.recipients": "Nobody outside the wiki.",
+ "mfa.totp.privacy.factor.name": "Authenticator app"
 }

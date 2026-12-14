@@ -60,6 +60,7 @@ const (
 
 // Setup registers the factor and the endpoints of the own setting.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("factor", "plugin_mfa_email.user_id", "plugin_mfa_email_codes.user_id")
 	m := &Method{host: host, sent: map[int64][]time.Time{}}
 	host.RegisterMFAMethod(m)
 	// action: mfa.email.me

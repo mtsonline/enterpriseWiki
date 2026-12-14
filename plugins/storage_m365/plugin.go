@@ -120,6 +120,7 @@ func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); 
 
 // Setup registers the routes.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("accounts", "plugin_storage_m365_accounts.user_id", "plugin_storage_m365_flows.user_id")
 	p.host = host
 	p.tokens, p.locks = map[int64]*access{}, map[int64]*sync.Mutex{}
 	p.routes()

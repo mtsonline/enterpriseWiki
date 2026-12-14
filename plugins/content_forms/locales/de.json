@@ -261,5 +261,11 @@
  "forms.ed.after_none": "– keine Regel –",
  "forms.ed.after_help": "Der Wert darf nicht vor diesem Feld darüber liegen, z. B. der letzte Tag nicht vor dem ersten Tag.",
  "forms.err.before": "Darf nicht vor „{param}“ liegen.",
- "content.forms.keys_tokens": "Signiert die Tokens der Formulare"
+ "content.forms.keys_tokens": "Signiert die Tokens der Formulare",
+ "content.forms.privacy.submissions.what": "Was Sie mit Formularen gesendet haben, mit dem Zeitpunkt.",
+ "content.forms.privacy.submissions.purpose": "Um zu bearbeiten, was Sie gesendet haben, wie es das Formular sagt.",
+ "content.forms.privacy.submissions.basis": "Wie es das Formular sagt; meist Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO).",
+ "content.forms.privacy.submissions.retention": "Wie es das Formular sagt; spätestens mit dem Formular gelöscht.",
+ "content.forms.privacy.submissions.recipients": "Die Personen, die das Formular bearbeiten.",
+ "content.forms.privacy.submissions.name": "Formular-Einsendungen"
 }

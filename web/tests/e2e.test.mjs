@@ -8957,6 +8957,14 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await page.getByRole('heading', { name: /^(databases of ip ranges in use|genutzte datenbanken der ip-bereiche)$/i }).waitFor();
     await page.getByText(/^(country|land): (none|keine)$/i).waitFor();
     assert.equal(await page.getByLabel(/^(update the shipped databases every month|mitgelieferte datenbanken monatlich aktualisieren)/i).isChecked(), false);
+    // the record of processing activities in the administration, also as CSV
+    await page.goto(`${BASE}/app/admin/privacy`);
+    await idle();
+    await page.getByRole('heading', { level: 2, name: /^(account|konto) core\.account$/i }).waitFor();
+    assert.match(await page.getByRole('link', { name: /^(download the record as csv|verzeichnis als csv herunterladen)$/i }).getAttribute('href'), /format=csv/);
+    await a11y('record of processing activities');
+    await page.goto(`${BASE}/app/admin/stats`);
+    await idle();
     await page.getByRole('button', { name: /^(create statistics for the whole site|statistik für die ganze website anlegen)$/i }).click();
     await page.waitForURL((u) => /^\/e\/\d+/.test(u.pathname));
     statsID = Number(new URL(page.url()).pathname.split('/')[2]);
@@ -9000,6 +9008,11 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await mine.getByText(/^(you agreed\.|sie haben zugestimmt\.)$/i).first().waitFor();
     assert.equal(await mine.getByText(/^(you agreed\.|sie haben zugestimmt\.)$/i).count(), 2);
     await a11y('consents in the profile', p2);
+    // what the wiki keeps about the person: every kind, with the number of their entries
+    const keeps = p2.getByRole('region', { name: /^(what the wiki keeps about you|was das wiki über sie speichert)$/i });
+    await keeps.locator('details', { hasText: /^(account|konto) \(/i }).first().locator('summary').click();
+    await keeps.getByText(/^(legal basis|rechtsgrundlage)$/i).first().waitFor();
+    await a11y('what the wiki keeps about a person', p2);
     const withdrawn = p2.waitForResponse((r) => r.url().endsWith('/api/v1/me/consent') && r.request().method() === 'POST');
     await mine.getByRole('button', { name: /^(withdraw consent|einwilligung widerrufen): (statistics of reading|statistik des lesens)$/i }).click();
     assert.equal((await withdrawn).status(), 200);

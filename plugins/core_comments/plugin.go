@@ -208,6 +208,7 @@ func validBody(s string) (string, error) {
 
 // Setup registers the API.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("comments", "plugin_comments.author_id", "plugin_comments.author:name", "plugin_comments.deleted_by:handle", "plugin_comments.approved_by:handle", "plugin_comments_moderation.updated_by")
 	p.host = host
 
 	// GET /elements/{id}/comments lists the comments of a page (oldest first).

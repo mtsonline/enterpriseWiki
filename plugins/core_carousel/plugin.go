@@ -231,6 +231,7 @@ func safeLink(s string) bool {
 
 // Setup implements coreplugin.SetupPlugin.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("authors", "plugin_carousel_slides.created_by")
 	p.host = host
 	host.RegisterElementType(&Type{p: p})
 	// a carousel deleted for good takes its placements with it

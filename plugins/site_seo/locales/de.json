@@ -62,5 +62,11 @@
  "limit.site.seo.redirects_max.help": "So viele eigene Weiterleitungen gibt es höchstens (auch die meisten Zeilen eines Imports).",
  "site.seo.api_closed": "API für Suchmaschinen sperren",
  "site.seo.api_closed_help": "robots.txt sperrt dann auch /api/. Suchmaschinen sehen das HTML einer Seite, können beim Darstellen aber Inhalt und Bilder nicht laden.",
- "site.seo.api_closed_core": "Die allgemeinen Einstellungen sperren die API für Suchmaschinen (robots.txt sperrt /api/)."
+ "site.seo.api_closed_core": "Die allgemeinen Einstellungen sperren die API für Suchmaschinen (robots.txt sperrt /api/).",
+ "site.seo.privacy.redirects.what": "Wer eine Weiterleitung angelegt hat.",
+ "site.seo.privacy.redirects.purpose": "Um Änderungen an Weiterleitungen nachzuvollziehen.",
+ "site.seo.privacy.redirects.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
+ "site.seo.privacy.redirects.retention": "Solange die Weiterleitung besteht.",
+ "site.seo.privacy.redirects.recipients": "Die Administration.",
+ "site.seo.privacy.redirects.name": "Weiterleitungen"
 }

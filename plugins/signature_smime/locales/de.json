@@ -83,5 +83,11 @@
  "signature.smime.keys_revoked": "Von der Zertifizierungsstelle widerrufen: Zertifikat ersetzen.",
  "limit.signature.smime.revocation_mb": "Größe einer Sperrliste",
  "limit.signature.smime.revocation_mb.help": "Obergrenze für eine Sperrliste oder eine OCSP-Antwort einer Stelle, die ein Zertifikat ausgestellt hat.",
- "limits.group.signatures": "Signaturen"
+ "limits.group.signatures": "Signaturen",
+ "signature.smime.privacy.certificates.what": "Ihre S/MIME-Zertifikate und wer sie hinzugefügt hat.",
+ "signature.smime.privacy.certificates.purpose": "Um E-Mails und Signaturen zu signieren und zu prüfen.",
+ "signature.smime.privacy.certificates.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
+ "signature.smime.privacy.certificates.retention": "Solange das Zertifikat gespeichert ist.",
+ "signature.smime.privacy.certificates.recipients": "Empfänger signierter E-Mails sehen das Zertifikat.",
+ "signature.smime.privacy.certificates.name": "S/MIME-Zertifikate"
 }

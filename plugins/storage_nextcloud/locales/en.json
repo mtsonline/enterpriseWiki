@@ -33,5 +33,11 @@
  "storage.nextcloud.save_where": "Save to which folder of your Nextcloud?",
  "storage.nextcloud.save_here": "Save in this folder",
  "storage.nextcloud.saved": "Saved in Nextcloud: {path}",
- "storage.nextcloud.location": "Folder: {path}"
+ "storage.nextcloud.location": "Folder: {path}",
+ "storage.nextcloud.privacy.accounts.what": "The link of your account to Nextcloud storage.",
+ "storage.nextcloud.privacy.accounts.purpose": "To open and save your files there.",
+ "storage.nextcloud.privacy.accounts.basis": "Your choice to connect the account (Art. 6 (1) a GDPR).",
+ "storage.nextcloud.privacy.accounts.retention": "Until you remove the link; sign-in flows for minutes.",
+ "storage.nextcloud.privacy.accounts.recipients": "The Nextcloud server of the organisation.",
+ "storage.nextcloud.privacy.accounts.name": "Nextcloud storage"
 }

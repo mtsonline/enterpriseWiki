@@ -88,6 +88,7 @@ func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); 
 
 // Setup registers the routes, the notification channel and the outbox.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("accounts", "plugin_chat_teams_codes.user_id", "plugin_chat_teams_links.user_id")
 	p.host = host
 	host.Notify.RegisterChannel(p)
 	p.routes()

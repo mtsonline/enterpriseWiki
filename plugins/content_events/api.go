@@ -56,6 +56,7 @@ func parseTime(v string) (time.Time, error) {
 
 // Setup registers the element type, macro, worker and API.
 func (p *Plugin) Setup(hs *coreplugin.Host) error {
+	hs.RegisterPersonalData("events", "plugin_events.created_by", "plugin_events.updated_by", "plugin_event_registrations.user_id", "plugin_event_reminders_sent.user_id")
 	p.host = hs
 	plugins.Set(hs, p)
 	hs.RegisterElementType(Type{})

@@ -24,5 +24,11 @@
  "webauthn.name_needed": "Bitte einen Namen eingeben.",
  "webauthn.help_first": "Mit einem Passkey melden Sie sich ohne Passwort an: Ihr Gerät oder Sicherheitsschlüssel bestätigt, dass Sie es sind (PIN, Fingerabdruck, Gesicht).",
  "plugin.name.mfa.webauthn": "Sicherheitsschlüssel und Passkeys (WebAuthn)",
- "mfa.webauthn.keys_purpose": "Passkeys und Sicherheitsschlüssel der Benutzer (nur öffentliche Schlüssel)"
+ "mfa.webauthn.keys_purpose": "Passkeys und Sicherheitsschlüssel der Benutzer (nur öffentliche Schlüssel)",
+ "mfa.webauthn.privacy.passkeys.what": "Ihre Passkeys und Sicherheitsschlüssel (nur öffentliche Schlüssel).",
+ "mfa.webauthn.privacy.passkeys.purpose": "Um Sie ohne Passwort oder mit einem zweiten Faktor anzumelden.",
+ "mfa.webauthn.privacy.passkeys.basis": "Berechtigtes Interesse an der Sicherheit des Wikis (Art. 6 Abs. 1 lit. f DSGVO).",
+ "mfa.webauthn.privacy.passkeys.retention": "Bis Sie den Passkey entfernen.",
+ "mfa.webauthn.privacy.passkeys.recipients": "Niemand außerhalb des Wikis.",
+ "mfa.webauthn.privacy.passkeys.name": "Passkeys"
 }

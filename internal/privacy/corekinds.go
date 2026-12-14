@@ -1,0 +1,55 @@
+package privacy
+
+// coreKinds are the kinds of personal data of the core. Their texts are in
+// the translations of the interface (privacy.core.<name>.*). Tables of
+// core plugins are declared by the plugins (Host.RegisterPersonalData).
+var coreKinds = []Kind{
+	{Key: "core.account", TextKey: "privacy.core.account", Columns: []string{
+		"users.id", "users.username:name", "users.email:email", "user_emails.user_id", "user_emails.email:email", "user_identities.user_id", "identity_changes.user_id",
+		"user_groups.user_id", "user_roles.user_id", "instance_admins.user_id",
+		"registrations_pending.email:email", "identity_links.email:email", "identity_links.username:name",
+		"identity_changes.username:name", "user_identities.username:name",
+	}},
+	{Key: "core.signin", TextKey: "privacy.core.signin", Columns: []string{
+		"sessions.user_id", "auth_challenges.user_id", "mfa_enroll.user_id", "mfa_pending.user_id",
+		"password_resets.user_id", "feed_keys.user_id", "ssh_keys.user_id", "api_keys.user_id",
+	}},
+	{Key: "core.audit", TextKey: "privacy.core.audit", Columns: []string{
+		"audit_log.user_id", "audit_log.actor:name", "change_events.actor_id", "sdk_events.actor_id", "sdk_job_runs.started_by",
+	}},
+	{Key: "core.content", TextKey: "privacy.core.content", Columns: []string{
+		"categories.created_by", "categories.deleted_by",
+		"elements.created_by", "elements.updated_by", "elements.deleted_by",
+		"element_revisions.created_by", "element_revisions.definer_id",
+		"element_drafts.created_by", "element_drafts.updated_by", "element_drafts.publish_by",
+		"element_templates.owner_id", "element_templates.created_by",
+		"element_lifecycle.set_by", "element_secrets.created_by",
+		"files.created_by", "media.created_by", "media.deleted_by", "media_versions.created_by",
+		"placements.updated_by", "ui_translations.updated_by",
+	}},
+	{Key: "core.rights", TextKey: "privacy.core.rights", Columns: []string{
+		"acl_rules.created_by", "instance_rules.created_by", "element_rules.created_by",
+		"access_requests.user_id", "access_requests.handled_by", "media_access_tokens.user_id",
+	}},
+	{Key: "core.notifications", TextKey: "privacy.core.notifications", Columns: []string{
+		"notifications.user_id", "notifications.actor_id",
+		"watches.user_id", "watch_events.user_id", "watch_events.actor_id",
+		"watch_assignments.created_by", "watch_optouts.user_id", "mail_outbox.owner_id",
+	}},
+	{Key: "core.consents", TextKey: "privacy.core.consents", Columns: []string{"consents.user_id"}},
+	{Key: "core.signatures", TextKey: "privacy.core.signatures", Columns: []string{
+		"signatures.user_id", "signature_pending.user_id",
+	}},
+	{Key: "core.keys", TextKey: "privacy.core.keys", Columns: []string{
+		"key_policies.changed_by", "key_requests.requested_by", "key_votes.user_id",
+		"key_backups.created_by", "key_emergency.created_by", "sdk_packages.decided_by",
+		"key_log.actor:handle",
+	}},
+}
+
+// Exempt are columns that look like they name a person but do not, each
+// with the reason (the completeness test skips them).
+var Exempt = map[string]string{
+	"sdk_outbox_done.uid": "the id of an entry of an outbox (a UUID), no person",
+	"plugin_events.uid":   "the iCalendar UID of an event, no person",
+}

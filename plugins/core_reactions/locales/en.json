@@ -40,5 +40,11 @@
  "core.reactions.none": "No reactions.",
  "limit.core.reactions.per_person": "Reactions per person",
  "limit.core.reactions.per_person.help": "How many different emojis one person may put on one page, category or comment.",
- "plugin.name.core.reactions": "Reactions"
+ "plugin.name.core.reactions": "Reactions",
+ "core.reactions.privacy.reactions.what": "Your reactions to pages and comments.",
+ "core.reactions.privacy.reactions.purpose": "To show reactions and who gave them.",
+ "core.reactions.privacy.reactions.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
+ "core.reactions.privacy.reactions.retention": "Until you take the reaction back, or as long as the page.",
+ "core.reactions.privacy.reactions.recipients": "Everyone who may read the page sees the reactions.",
+ "core.reactions.privacy.reactions.name": "Reactions"
 }
