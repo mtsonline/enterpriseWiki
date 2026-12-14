@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -154,6 +155,7 @@ func TestRealPluginConnection(t *testing.T) {
 	if _, raw := pia.raw("/api/v1/me/connections", nil); !strings.Contains(raw, `"status":"connected"`) || strings.Contains(raw, "access") {
 		t.Fatalf("the profile: %s", raw)
 	}
+	realLinkPreviews(t, e, admin, pia, bert)
 
 	// an access about to end is renewed first
 	if _, err := e.app.DB.Exec(t.Context(), `UPDATE plugin_connections SET expires_at = now() WHERE name = 'account'`); err != nil {
@@ -203,6 +205,73 @@ func TestRealPluginConnection(t *testing.T) {
 	pia.must("PUT", "/api/v1/me/connections/example.hello/service-key/key", map[string]any{"key": "key-of-pia-" + secret}, nil, 204)
 	if _, raw := pia.raw("/api/v1/me/connections", nil); strings.Contains(raw, "key-of-pia") || !strings.Contains(raw, `"name":"service-key"`) {
 		t.Fatalf("the key in an answer, or not listed: %s", raw)
+	}
+}
+
+// realLinkPreviews: link previews through pia's connection (plan
+// plan-sdk-linkvorschau-technik.md). Only for those allowed: pia sees her
+// account, bert (no connection) only the link. Stored for all: fetched
+// with pia's connection when she saves, then everyone who may read the page
+// sees it with its date, also after bert (without a connection) saves; the
+// audit names the publication.
+func realLinkPreviews(t *testing.T, e *env, admin, pia, bert *client) {
+	t.Helper()
+	var room idResp
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Previews"}}, &room, 201)
+	for _, u := range []string{"pia", "bert"} {
+		var id int64
+		if err := e.app.DB.QueryRow(t.Context(), `SELECT id FROM users WHERE username = $1`, u).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", room.ID), map[string]any{"subject_type": "user", "subject_id": id, "preset": "editor"}, nil, 201)
+	}
+	const viewerURL = "http://localhost:8180/realms/ewiki-conn/account/profile"
+	const storedURL = "http://localhost:8180/realms/ewiki-conn/account/settings"
+	body := htmlBody(`<div data-macro="link-preview" data-params='{"url":"` + viewerURL + `"}'></div>` +
+		`<div data-macro="link-preview" data-params='{"url":"` + storedURL + `","mode":"stored"}'></div>`)
+	var page struct {
+		ID  int64 `json:"id"`
+		Rev int   `json:"rev"`
+	}
+	pia.must("POST", "/api/v1/elements", map[string]any{"category_id": room.ID, "type": "core.html", "title": "Accounts", "body": body}, &page, 201)
+	ask := func(c *client, addr string) map[string]any {
+		t.Helper()
+		var out struct {
+			Preview map[string]any `json:"preview"`
+		}
+		c.must("GET", fmt.Sprintf("/api/v1/link-previews?element=%d&url=%s", page.ID, url.QueryEscape(addr)), nil, &out, 200)
+		return out.Preview
+	}
+	if p := ask(pia, viewerURL); p == nil || p["title"] != "Account pia" || p["status"] != "active" {
+		t.Fatalf("pia's preview with her connection: %v", p)
+	}
+	if p := ask(bert, viewerURL); p != nil {
+		t.Fatalf("bert without a connection sees a preview: %v", p)
+	}
+	// an address no plugin knows: none
+	if p := ask(pia, "https://unknown.example.com/x"); p != nil {
+		t.Fatalf("a preview of an unknown address: %v", p)
+	}
+	// the stored one: shown to bert, from pia's connection, with its date
+	shown := func() string {
+		t.Helper()
+		var v struct {
+			HTML string `json:"html"`
+		}
+		bert.must("GET", fmt.Sprintf("/api/v1/elements/%d", page.ID), nil, &v, 200)
+		return v.HTML
+	}
+	if h := shown(); !strings.Contains(h, "Account pia") || !strings.Contains(h, "ew-link-preview-date") || !strings.Contains(h, `data-link-preview="`+viewerURL+`"`) {
+		t.Fatalf("the page for bert: %s", h)
+	}
+	var published int
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE action = 'link_preview.publish' AND entity_id = $1`, page.ID).Scan(&published); err != nil || published != 1 {
+		t.Fatalf("the publication in the audit: %d %v", published, err)
+	}
+	// bert saves (no connection): the stored preview stays pia's
+	bert.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"title": "Accounts", "body": body}, nil, 200)
+	if h := shown(); !strings.Contains(h, "Account pia") {
+		t.Fatalf("after bert saved: %s", h)
 	}
 }
 

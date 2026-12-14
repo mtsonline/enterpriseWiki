@@ -194,6 +194,8 @@ type dataRegistry struct {
 	extractors map[string]extractorReg
 	// plugin gives the kinds of SDK plugins (plugindata.go)
 	plugin func(all bool) []DataKind
+	// previewer fetches stored link previews (linkpreviews.go)
+	previewer LinkPreviewer
 }
 
 type extractorReg struct {

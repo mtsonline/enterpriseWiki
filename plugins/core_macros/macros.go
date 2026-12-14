@@ -37,7 +37,7 @@ func (p *Plugin) Setup(h *coreplugin.Host) error {
 		}
 		return h.Config.Get().Mail.DigestLocation()
 	}
-	for _, m := range []content.Macro{toc{}, children{}, panel{}, expand{}, status{}, textStyle{}, columns{}, news{feeds: h.Feeds}, excerpt{}, anchor{}, date{loc: wikiLoc}, formula{}, attachments{svc: h.Media}, pagechanges{}, contributors{}, decision{}} {
+	for _, m := range []content.Macro{toc{}, children{}, panel{}, expand{}, status{}, textStyle{}, columns{}, news{feeds: h.Feeds}, excerpt{}, anchor{}, date{loc: wikiLoc}, formula{}, attachments{svc: h.Media}, pagechanges{}, contributors{}, decision{}, linkPreview{}} {
 		h.RegisterMacro(m)
 	}
 	h.RegisterDataKind(DecisionDataKind)

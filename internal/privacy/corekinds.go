@@ -29,6 +29,8 @@ var coreKinds = []Kind{
 		// a person in data of blocks (an assignee, an owner); the fields of
 		// the type person in its JSON go with it on erasure
 		"element_data.person",
+		// who fetched a link preview stored for all readers
+		"element_link_previews.fetched_by",
 	}},
 	{Key: "core.rights", TextKey: "privacy.core.rights", Columns: []string{
 		"acl_rules.created_by", "instance_rules.created_by", "element_rules.created_by",
