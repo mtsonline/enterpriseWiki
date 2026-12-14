@@ -20,7 +20,10 @@ type PrivacyKind struct {
 	Texts   privacy.Texts `json:"texts"`
 	Columns []string      `json:"columns,omitempty"`
 	Entries *int64        `json:"entries,omitempty"`
-	Enabled bool          `json:"enabled"`
+	// BySite: the entries per site, when the person acts on several
+	// sites with the same accounts (PrivacyOverview).
+	BySite  map[string]int64 `json:"by_site,omitempty"`
+	Enabled bool             `json:"enabled"`
 	// SDK: a kind of an SDK plugin; the plugin keeps the data in its own
 	// database, so the wiki shows no number of entries (it would be a
 	// guess) and fetches the data for a copy from the plugin
@@ -79,10 +82,59 @@ func (a *App) sdkPrivacyKinds(lang string) []PrivacyKind {
 }
 
 // PrivacyOverview lists the kinds of personal data in lang with how many
-// entries of the person uid each holds, counted in one query: by the id
+// entries of the person uid each holds, on every site the person acts on
+// (privacySites: with accounts of the instance, all sites sharing them;
+// the shared tables counted once), with the count per site.
+func (a *App) PrivacyOverview(ctx context.Context, uid int64, lang string) ([]PrivacyKind, error) {
+	kinds, err := a.privacyCounts(ctx, uid, lang, nil)
+	if err != nil {
+		return nil, err
+	}
+	sites := a.privacySites()
+	if len(sites) == 1 {
+		return kinds, nil
+	}
+	shared, err := a.sharedTables(ctx)
+	if err != nil {
+		return nil, err
+	}
+	at := map[string]int{}
+	for i, k := range kinds {
+		at[k.Key] = i
+		if k.Entries != nil {
+			kinds[i].BySite = map[string]int64{a.Site: *k.Entries}
+		}
+	}
+	for _, s := range sites[1:] {
+		more, err := s.privacyCounts(ctx, uid, lang, shared)
+		if err != nil {
+			return nil, fmt.Errorf("site %s: %w", s.Site, err)
+		}
+		for _, k := range more {
+			if k.Entries == nil || *k.Entries == 0 {
+				continue
+			}
+			i, ok := at[k.Key]
+			if !ok { // a kind of a plugin switched on there only
+				k.BySite = map[string]int64{}
+				var zero int64
+				k.Entries = &zero
+				kinds = append(kinds, k)
+				i = len(kinds) - 1
+				at[k.Key] = i
+			}
+			*kinds[i].Entries += *k.Entries
+			kinds[i].BySite[s.Site] = *k.Entries
+		}
+	}
+	return kinds, nil
+}
+
+// privacyCounts counts the entries of the person uid in each kind of this
+// site's register, without the tables in skip, in one query: by the id
 // of the account, the handle or the e-mail addresses, as each column holds
 // the person.
-func (a *App) PrivacyOverview(ctx context.Context, uid int64, lang string) ([]PrivacyKind, error) {
+func (a *App) privacyCounts(ctx context.Context, uid int64, lang string, skip map[string]bool) ([]PrivacyKind, error) {
 	kinds := a.PrivacyRegister(ctx, lang)
 	var parts []string
 	type ref struct{ kind int }
@@ -91,6 +143,9 @@ func (a *App) PrivacyOverview(ctx context.Context, uid int64, lang string) ([]Pr
 		for _, c := range k.Columns {
 			column, by := privacy.SplitColumn(c)
 			table, col, _ := strings.Cut(column, ".")
+			if skip[table] {
+				continue // shared by the sites: counted once, on the site asked
+			}
 			// identifiers come from the register, checked against
 			// table.column there; quoted all the same
 			t, cl := pgx.Identifier{table}.Sanitize(), pgx.Identifier{col}.Sanitize()

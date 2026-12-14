@@ -15,7 +15,7 @@ interface EraseRequest {
   id: number; status: 'open' | 'confirmed' | 'rejected' | 'withdrawn' | 'done'; reason: string; requested_at: string;
   handle?: string; display_name?: string; decided_by?: string; decided_at?: string; decision_note?: string;
 }
-interface PrivacyKind { key: string; plugin?: string; texts: PrivacyTexts; columns?: string[]; entries?: number; enabled: boolean; sdk?: boolean }
+interface PrivacyKind { key: string; plugin?: string; texts: PrivacyTexts; columns?: string[]; entries?: number; by_site?: Record<string, number>; enabled: boolean; sdk?: boolean }
 
 /** One kind as a description list: what, why, legal basis, how long, who receives it. */
 function kindDetails(k: PrivacyKind): HTMLElement {
@@ -167,6 +167,9 @@ export async function privacySection(): Promise<HTMLElement> {
     const without = r.kinds.filter((k) => !k.sdk && (k.entries ?? 0) === 0);
     const item = (k: PrivacyKind) => h('details', { class: 'ew-privacy-item' },
       h('summary', null, k.texts.name || k.key, ' ', h('span', { class: 'ew-muted' }, k.sdk ? t('privacy.kept_by_plugin', { plugin: k.plugin ?? '' }) : t('privacy.entries', { n: String(k.entries ?? 0) }))),
+      // with the same account on several sites: how many on each
+      k.by_site && Object.keys(k.by_site).length > 1 ? h('p', { class: 'ew-help' }, t('privacy.by_site', {
+        list: Object.entries(k.by_site).sort(([a], [b]) => a.localeCompare(b)).map(([s, n]) => `${s}: ${n}`).join(', ') })) : null,
       kindDetails(k));
     sec.append(h('p', { class: 'ew-help' }, t('privacy.mine_help')), ...withEntries.map(item));
     if (without.length) sec.append(h('h3', null, t('privacy.without_entries')), ...without.map(item));
