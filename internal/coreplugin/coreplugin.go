@@ -401,6 +401,9 @@ func (h *Host) RegisterWorker(name string, interval time.Duration, run func(ctx 
 // person; the texts are the translations <plugin-id>.privacy.<name>.name, .what,
 // .purpose, .basis, .retention and .recipients. A plugin with a table that
 // names a person must declare it (the completeness test fails otherwise).
+// Mark with ":own" the column through which a row is the person's own (a
+// comment they wrote): a copy of their data holds it whole; other rows go
+// into the copy as references (privacy.Kind.Columns).
 func (h *Host) RegisterPersonalData(name string, columns ...string) {
 	id := h.Manifest.ID
 	if err := h.Privacy.Register(privacy.Kind{Key: id + "." + name, Plugin: id, TextKey: id + ".privacy." + name, Columns: columns}); err != nil {

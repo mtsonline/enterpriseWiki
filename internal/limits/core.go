@@ -23,6 +23,9 @@ const (
 	LivePersons         = "core.live.persons"
 	LivePerPerson       = "core.live.connections_per_person"
 	AuditSearchDays     = "core.audit.search_days"
+	PrivacyExportRows   = "core.privacy.export_rows"
+	PrivacyExportMB     = "core.privacy.export_mb"
+	PrivacyExportsDay   = "core.privacy.exports_per_day"
 	FeedKeysPerUser     = "core.feeds.keys_per_user"
 	UploadQuotaMB       = "core.accounts.upload_quota_mb"
 	PasskeyAutofill     = "core.auth.passkey_autofill_per_5min" // #nosec G101 -- name of a limit, not a credential
@@ -245,5 +248,11 @@ func init() {
 			Label: "Length of the recovery password", Help: "How many characters the password of a key backup needs at least."},
 		Def{Key: AuditSearchDays, Group: "audit", Unit: "days", Default: 90, Min: 1, Max: 3650,
 			Label: "Period of the text search", Help: "How far back the text search in before/after values of the audit log looks when no start date is given. With a start date any period is searched."},
+		Def{Key: PrivacyExportRows, Group: "accounts", Unit: "count", Default: 100000, Min: 100, Max: 10000000,
+			Label: "Entries per kind in a copy of personal data", Help: "How many entries of one table a copy of a person's data holds at most. The copy says when entries were left out."},
+		Def{Key: PrivacyExportMB, Group: "accounts", Unit: "mb", Default: 512, Min: 1, Max: 16384,
+			Label: "Size of a copy of personal data", Help: "How large the file with the copy of a person's data may get. A larger copy fails and is shown to the person as failed."},
+		Def{Key: PrivacyExportsDay, Group: "accounts", Unit: "count", Default: 3, Min: 1, Max: 100,
+			Label: "Copies of personal data per day", Help: "How often a person may ask for a copy of their data in 24 hours. Each copy takes work and space."},
 	)
 }

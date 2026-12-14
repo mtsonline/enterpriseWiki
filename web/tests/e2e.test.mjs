@@ -9013,6 +9013,16 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await keeps.locator('details', { hasText: /^(account|konto) \(/i }).first().locator('summary').click();
     await keeps.getByText(/^(legal basis|rechtsgrundlage)$/i).first().waitFor();
     await a11y('what the wiki keeps about a person', p2);
+    // a copy of the person's data: asked for, built in the background, then a download
+    await keeps.getByRole('button', { name: /^(ask for a copy of my data|kopie meiner daten anfordern)$/i }).click();
+    await keeps.getByRole('status').filter({ hasText: /^(asked for|angefordert)/i }).waitFor();
+    const copy = keeps.getByRole('link', { name: /^(download the copy of|kopie vom) /i });
+    await copy.waitFor({ timeout: 60000 });
+    assert.match(await copy.getAttribute('href'), /^\/api\/v1\/me\/privacy\/exports\/\d+\/file$/);
+    const zip = await p2.request.get(`${BASE}${await copy.getAttribute('href')}`);
+    assert.equal(zip.status(), 200);
+    assert.equal(zip.headers()['content-type'], 'application/zip');
+    await a11y('copy of personal data', p2);
     const withdrawn = p2.waitForResponse((r) => r.url().endsWith('/api/v1/me/consent') && r.request().method() === 'POST');
     await mine.getByRole('button', { name: /^(withdraw consent|einwilligung widerrufen): (statistics of reading|statistik des lesens)$/i }).click();
     assert.equal((await withdrawn).status(), 200);

@@ -1,0 +1,394 @@
+package app
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/notify"
+	"github.com/mtsonline/enterprisewiki/internal/privacy"
+)
+
+// A copy of one's own data (Art. 15/20 GDPR; plan "Datenschutz-Übersicht",
+// step 2, approved on 13.12.2026). A person asks for it; a background job
+// builds a ZIP with one JSON file per kind of personal data and a page to
+// read (index.html): for every column of the register that holds the
+// person, the rows of its table that name them. Secrets (hashes of
+// passwords and keys, tokens, factors) never go into it. The file is kept
+// in the file store for PrivacyExportDays and only the person may fetch
+// it; then it is removed. The person is told when it is ready.
+
+const (
+	// PrivacyExportDays is how long a copy can be fetched (decision of
+	// the project owner of 13.12.2026).
+	PrivacyExportDays = 7
+	// privacyExportKind is the kind of the notification that a copy is ready.
+	privacyExportKind = "privacy_export"
+)
+
+func init() { notify.RegisterKind(privacyExportKind, "") }
+
+// PrivacyExport is a copy of one's data as the person sees it.
+type PrivacyExport struct {
+	ID          int64      `json:"id"`
+	Status      string     `json:"status"`
+	RequestedAt time.Time  `json:"requested_at"`
+	FinishedAt  *time.Time `json:"finished_at,omitempty"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+	Size        *int64     `json:"size,omitempty"`
+	Error       string     `json:"error,omitempty"`
+}
+
+// RequestPrivacyExport records that the person uid asks for a copy of
+// their data; one is built at a time. The job is woken at once.
+func (a *App) RequestPrivacyExport(ctx context.Context, uid int64) (PrivacyExport, error) {
+	var e PrivacyExport
+	perDay := limits.Value(a.Config.Get(), limits.PrivacyExportsDay)
+	err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		var n int64
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM privacy_exports WHERE user_id = $1 AND requested_at > now() - interval '1 day'`, uid).Scan(&n); err != nil {
+			return err
+		}
+		if n >= perDay {
+			return apperr.TooMany("at most %d copies of your data a day (expert setting %s)", perDay, limits.PrivacyExportsDay)
+		}
+		err := tx.QueryRow(ctx, `INSERT INTO privacy_exports (user_id) VALUES ($1) ON CONFLICT DO NOTHING
+			RETURNING id, status, requested_at`, uid).Scan(&e.ID, &e.Status, &e.RequestedAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apperr.Conflict("a copy of your data is being built already")
+		}
+		if err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "privacy.export.request", "privacy_export", e.ID, nil, nil)
+	})
+	if err == nil {
+		a.Workers.Trigger("privacy.export")
+	}
+	return e, err
+}
+
+// PrivacyExports lists the copies of the person uid that can still be
+// fetched or are being built, newest first.
+func (a *App) PrivacyExports(ctx context.Context, uid int64) ([]PrivacyExport, error) {
+	rows, err := a.DB.Query(ctx, `SELECT id, status, requested_at, finished_at, expires_at, size, error FROM privacy_exports
+		WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > now()) ORDER BY requested_at DESC, id DESC LIMIT 20`, uid)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (PrivacyExport, error) {
+		var e PrivacyExport
+		err := r.Scan(&e.ID, &e.Status, &e.RequestedAt, &e.FinishedAt, &e.ExpiresAt, &e.Size, &e.Error)
+		return e, err
+	})
+}
+
+// PrivacyExportFile returns the file of a finished copy of the person uid
+// that has not expired; NotFound for anything else (also for the copies of
+// others).
+func (a *App) PrivacyExportFile(ctx context.Context, uid, id int64) (string, error) {
+	var hash *string
+	err := a.DB.QueryRow(ctx, `SELECT file FROM privacy_exports WHERE id = $1 AND user_id = $2 AND status = 'done' AND expires_at > now()`, id, uid).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && hash == nil) {
+		return "", apperr.NotFound("copy of your data")
+	}
+	return *hash, err
+}
+
+// RunPrivacyExports is the job (the tests run it directly): it builds the
+// copies asked for (one at a time, claimed with SKIP LOCKED so two nodes
+// never build the same) and removes expired ones.
+func (a *App) RunPrivacyExports(ctx context.Context) error {
+	if _, err := a.DB.Exec(ctx, `DELETE FROM privacy_exports WHERE expires_at <= now() OR (status = 'failed' AND requested_at < now() - interval '7 days')`); err != nil {
+		return err
+	}
+	// a build that never ended (a node stopped) is tried again
+	if _, err := a.DB.Exec(ctx, `UPDATE privacy_exports SET status = 'pending' WHERE status = 'running' AND started_at < now() - interval '1 hour'`); err != nil {
+		return err
+	}
+	for range 10 {
+		var id, uid int64
+		err := a.DB.QueryRow(ctx, `UPDATE privacy_exports SET status = 'running', started_at = now() WHERE id = (
+				SELECT id FROM privacy_exports WHERE status = 'pending' ORDER BY requested_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+			RETURNING id, user_id`).Scan(&id, &uid)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := a.buildPrivacyExport(ctx, id, uid); err != nil {
+			a.Log.Warn("privacy: a copy of personal data failed", "export", id, "err", err)
+			msg := err.Error()
+			if len(msg) > 2000 {
+				msg = msg[:2000]
+			}
+			if _, err := a.DB.Exec(ctx, `UPDATE privacy_exports SET status = 'failed', finished_at = now(), error = $2 WHERE id = $1`, id, msg); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// buildPrivacyExport writes the ZIP of the person uid, stores it and tells
+// the person, the end recorded with the notification in one transaction.
+func (a *App) buildPrivacyExport(ctx context.Context, id, uid int64) error {
+	var lang, handle string
+	if err := a.DB.QueryRow(ctx, `SELECT language, username || '@' || provider FROM users WHERE id = $1`, uid).Scan(&lang, &handle); err != nil {
+		return err
+	}
+	if lang == "" {
+		lang = "en"
+	}
+	maxRows := int(limits.Value(a.Config.Get(), limits.PrivacyExportRows))
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	type entry struct {
+		Key  string `json:"key"`
+		Name string `json:"name"`
+		File string `json:"file"`
+		Rows int    `json:"entries"`
+	}
+	var index []entry
+	register := a.PrivacyRegister(ctx, lang)
+	// the columns of each table that hold a person: in a row found for
+	// this person, those holding someone else are emptied (Art. 15 (4)
+	// GDPR: a copy must not reveal others)
+	people := map[string][]string{}
+	for _, k := range register {
+		for _, c := range k.Columns {
+			column, _ := privacy.SplitColumn(c)
+			table, _, _ := strings.Cut(column, ".")
+			people[table] = append(people[table], c)
+		}
+	}
+	var emails []string
+	if err := a.DB.QueryRow(ctx, `SELECT array_agg(DISTINCT lower(e)) FROM (SELECT email AS e FROM users WHERE id = $1 UNION SELECT email FROM user_emails WHERE user_id = $1) x`, uid).Scan(&emails); err != nil {
+		return err
+	}
+	for _, k := range register {
+		data := map[string]any{"kind": k.Key, "texts": k.Texts}
+		tables := map[string][]map[string]any{}
+		var cut []string
+		withheld := map[string][]string{}
+		n := 0
+		for _, c := range k.Columns {
+			column, by := privacy.SplitColumn(c)
+			if by == privacy.ByName {
+				continue // found through the account column of the same rows
+			}
+			table, col, _ := strings.Cut(column, ".")
+			rows, left, more, err := a.personRows(ctx, table, col, by, uid, handle, maxRows)
+			if err != nil {
+				return fmt.Errorf("%s: %w", column, err)
+			}
+			for _, r := range rows {
+				if !privacy.OwnRows(c) {
+					// shared with others (a page they edited, a request
+					// they decided): a reference, not the content, which
+					// the person may no longer be allowed to read
+					referenceOnly(r, col)
+				}
+				hideOthers(r, people[table], uid, handle, emails)
+			}
+			if more {
+				cut = append(cut, column)
+			}
+			if len(left) > 0 {
+				withheld[column] = left
+			}
+			if len(rows) > 0 {
+				tables[column] = rows
+				n += len(rows)
+			}
+		}
+		data["rows"] = tables
+		if len(withheld) > 0 {
+			// the copy names what it left out and why (privacy.Withheld)
+			data["withheld"] = withheld
+		}
+		if len(cut) > 0 {
+			// honest about the limit: these tables held more entries
+			data["incomplete"] = map[string]any{"columns": cut, "limit": maxRows, "limit_key": limits.PrivacyExportRows}
+		}
+		b, err := json.MarshalIndent(data, "", "  ")
+		if err != nil {
+			return err
+		}
+		w, err := zw.Create(k.Key + ".json")
+		if err != nil {
+			return err
+		}
+		if _, err := w.Write(b); err != nil {
+			return err
+		}
+		index = append(index, entry{Key: k.Key, Name: k.Texts.Name, File: k.Key + ".json", Rows: n})
+	}
+	// the overview for programs and a page to read, in the language of the person
+	ib, err := json.MarshalIndent(map[string]any{"user": handle, "created": time.Now().UTC(), "kinds": index}, "", "  ")
+	if err != nil {
+		return err
+	}
+	if w, err := zw.Create("index.json"); err != nil {
+		return err
+	} else if _, err := w.Write(ib); err != nil {
+		return err
+	}
+	var page strings.Builder
+	esc := html.EscapeString
+	tr := func(key string) string { return esc(a.I18n.T(ctx, lang, key, nil)) }
+	page.WriteString(`<!DOCTYPE html><html lang="` + esc(lang) + `"><meta charset="utf-8"><title>` + tr("privacy.export_title") + `</title>` +
+		`<h1>` + tr("privacy.export_title") + `</h1><p>` + tr("privacy.export_readme") + `</p><ul>`)
+	for _, e := range index {
+		page.WriteString(fmt.Sprintf(`<li><a href="%s">%s</a> (%s)</li>`, esc(e.File), esc(e.Name),
+			esc(a.I18n.T(ctx, lang, "privacy.entries_n", map[string]string{"n": fmt.Sprint(e.Rows)}))))
+	}
+	page.WriteString(`</ul></html>`)
+	w, err := zw.Create("README.html")
+	if err != nil {
+		return err
+	}
+	if _, err := w.Write([]byte(page.String())); err != nil {
+		return err
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	maxBytes := limits.Bytes(a.Config.Get(), limits.PrivacyExportMB)
+	if int64(buf.Len()) > maxBytes {
+		return fmt.Errorf("the copy is larger than %d MB (limit %s)", maxBytes>>20, limits.PrivacyExportMB)
+	}
+	f, err := a.Files.Put(ctx, bytes.NewReader(buf.Bytes()), fmt.Sprintf("personal-data-%d.zip", id))
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE privacy_exports SET status = 'done', finished_at = now(), expires_at = now() + make_interval(days => $3),
+			file = $2, size = $4 WHERE id = $1`, id, f.Hash, PrivacyExportDays, f.Size); err != nil {
+			return err
+		}
+		_, err := a.Notify.SendQ(ctx, tx, []int64{uid}, notify.Message{Kind: privacyExportKind, EntityType: "privacy_export", EntityID: id, Link: "/app/profile#privacy",
+			Text: func(l string) (string, string) {
+				p := map[string]string{"days": fmt.Sprint(PrivacyExportDays)}
+				return a.I18n.T(ctx, l, "privacy.export_ready_title", p), a.I18n.T(ctx, l, "privacy.export_ready_body", p)
+			}})
+		return err
+	})
+}
+
+// personRows reads the rows of table whose column col holds the person
+// (by account, handle or e-mail), without the columns that hold secrets,
+// at most max rows; withheld names the columns left out (privacy.Withheld),
+// more is true when there were more rows.
+func (a *App) personRows(ctx context.Context, table, col, by string, uid int64, handle string, max int) (list []map[string]any, withheld []string, more bool, err error) {
+	t, c := pgx.Identifier{table}.Sanitize(), pgx.Identifier{col}.Sanitize()
+	var where string
+	args := []any{max + 1}
+	switch by {
+	case privacy.ByAccount:
+		where, args = c+" = $2", append(args, uid)
+	case privacy.ByHandle:
+		where, args = c+" = $2", append(args, handle)
+	case privacy.ByEmail:
+		where, args = "lower("+c+") IN (SELECT lower(email) FROM users WHERE id = $2 UNION SELECT lower(email) FROM user_emails WHERE user_id = $2)", append(args, uid)
+	default:
+		return nil, nil, false, nil
+	}
+	// identifiers come from the register (checked there), quoted all the same
+	rows, err := a.DB.Query(ctx, "SELECT to_jsonb(x) FROM "+t+" x WHERE "+where+" LIMIT $1", args...)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	list, err = pgx.CollectRows(rows, pgx.RowTo[map[string]any])
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if len(list) > max {
+		list, more = list[:max], true
+	}
+	left := map[string]bool{}
+	for _, r := range list {
+		for k := range r {
+			if privacy.Withheld(table, k) {
+				delete(r, k)
+				left[k] = true
+			}
+		}
+	}
+	return list, slices.Sorted(maps.Keys(left)), more, nil
+}
+
+// referenceColumnRe matches the columns a reference to a shared row keeps:
+// ids, times, and what kind of entry it is.
+var referenceColumnRe = regexp.MustCompile(`^(id|at|rev|revision|version|kind|type|state|status|action|via|ip|user_agent|entity_type|method|purpose|vote)$|_id$|_at$`)
+
+// referenceOnly reduces a shared row to a reference: the columns of
+// referenceColumnRe and the column that holds the person.
+func referenceOnly(row map[string]any, col string) {
+	for k := range row {
+		if k != col && !referenceColumnRe.MatchString(k) {
+			delete(row, k)
+		}
+	}
+}
+
+// hideOthers empties the columns of a row that hold another person than
+// the one the copy is for (by account, handle, e-mail or a name as
+// written, which is kept only in rows that are the person's own).
+func hideOthers(row map[string]any, columns []string, uid int64, handle string, emails []string) {
+	own := false
+	for _, c := range columns {
+		column, by := privacy.SplitColumn(c)
+		_, col, _ := strings.Cut(column, ".")
+		if by == privacy.ByAccount && isID(row[col], uid) {
+			own = true
+		}
+	}
+	for _, c := range columns {
+		column, by := privacy.SplitColumn(c)
+		_, col, _ := strings.Cut(column, ".")
+		v, ok := row[col]
+		if !ok || v == nil {
+			continue
+		}
+		switch by {
+		case privacy.ByAccount:
+			if !isID(v, uid) {
+				row[col] = nil
+			}
+		case privacy.ByHandle:
+			if s, _ := v.(string); s != handle {
+				row[col] = nil
+			}
+		case privacy.ByEmail:
+			if s, _ := v.(string); !slices.Contains(emails, strings.ToLower(s)) {
+				row[col] = nil
+			}
+		case privacy.ByName:
+			if !own {
+				row[col] = nil
+			}
+		}
+	}
+}
+
+// isID reports whether a value from to_jsonb is the account id uid.
+func isID(v any, uid int64) bool {
+	f, ok := v.(float64)
+	return ok && int64(f) == uid
+}

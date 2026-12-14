@@ -37,7 +37,11 @@ type Kind struct {
 	// handle (user name@provider), "table.column:email" for one with an
 	// e-mail address and "table.column:name" for one with a name as it was
 	// written (shown, not counted: the entry is counted by its account
-	// column).
+	// column). A last ":own" marks the column through which a row is the
+	// person's own (their account, their sign-ins, a comment they wrote):
+	// a copy of their data holds these rows whole. Rows found through
+	// other columns are shared with others (a page they edited, a request
+	// they decided); the copy holds only a reference to them (OwnRows).
 	Columns []string `json:"columns"`
 }
 
@@ -51,9 +55,13 @@ const (
 
 // SplitColumn returns the table.column and how it holds the person.
 func SplitColumn(c string) (column, by string) {
-	column, by, _ = strings.Cut(c, ":")
+	column, by, _ = strings.Cut(strings.TrimSuffix(c, ":own"), ":")
 	return column, by
 }
+
+// OwnRows reports whether the rows found through the column c (as in
+// Kind.Columns) are the person's own.
+func OwnRows(c string) bool { return strings.HasSuffix(c, ":own") }
 
 // Texts describe a kind in one language.
 type Texts struct {
@@ -104,7 +112,7 @@ func (r *Registry) Register(k Kind) error {
 	for _, c := range k.Columns {
 		col, by := SplitColumn(c)
 		if !columnRe.MatchString(col) || (by != ByAccount && by != ByHandle && by != ByEmail && by != ByName) {
-			return fmt.Errorf("personal data %s: %q is not table.column or table.column:handle|email|name", k.Key, c)
+			return fmt.Errorf("personal data %s: %q is not table.column or table.column:handle|email|name, optionally followed by :own", k.Key, c)
 		}
 	}
 	r.mu.Lock()

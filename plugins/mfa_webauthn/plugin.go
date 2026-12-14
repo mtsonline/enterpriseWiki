@@ -68,7 +68,7 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 // factor 1) and the endpoints to list and remove the own keys; keys are
 // set up through the generic factor setup of the core (MFAEnroller).
 func (p *Plugin) Setup(host *coreplugin.Host) error {
-	host.RegisterPersonalData("passkeys", "plugin_webauthn_users.user_id", "plugin_webauthn_credentials.user_id")
+	host.RegisterPersonalData("passkeys", "plugin_webauthn_users.user_id:own", "plugin_webauthn_credentials.user_id:own")
 	wa := &WebAuthn{pool: host.DB, cfg: host.Config, settings: host.Settings, site: host.Site}
 	host.RegisterMFAMethod(wa)
 	host.RegisterKeys(passkeyInventory(host))

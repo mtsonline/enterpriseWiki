@@ -2,13 +2,17 @@ package server
 
 import (
 	"encoding/csv"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
+	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/csvsafe"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
 // routesPrivacy registers the register of personal data (internal/privacy):
@@ -26,6 +30,64 @@ func (s *Server) routesPrivacy() {
 			return nil, err
 		}
 		return map[string]any{"kinds": kinds}, nil
+	})
+	// action: core.me.privacy.export.request (ask for a copy of one's own data; built in the background)
+	s.handle("POST /api/v1/me/privacy/exports", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		p, err := requirePrivacyOwner(r)
+		if err != nil {
+			return nil, err
+		}
+		e, err := s.app.RequestPrivacyExport(r.Context(), p.UserID)
+		if err != nil {
+			return nil, err
+		}
+		return h.Accepted{V: e}, nil
+	})
+	// action: core.me.privacy.export.list (the copies of one's own data being built or ready)
+	s.handle("GET /api/v1/me/privacy/exports", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		p, err := requirePrivacyOwner(r)
+		if err != nil {
+			return nil, err
+		}
+		list, err := s.app.PrivacyExports(r.Context(), p.UserID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"exports": list, "days": app.PrivacyExportDays}, nil
+	})
+	// action: core.me.privacy.export.download (fetch a finished copy of one's own data, only by the person, until it expires)
+	s.handle("GET /api/v1/me/privacy/exports/{id}/file", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		p, err := requirePrivacyOwner(r)
+		if err != nil {
+			return nil, err
+		}
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || id <= 0 {
+			return nil, apperr.NotFound("copy of your data")
+		}
+		hash, err := s.app.PrivacyExportFile(r.Context(), p.UserID, id)
+		if err != nil {
+			return nil, err
+		}
+		f, err := s.app.Files.Get(r.Context(), hash)
+		if err != nil {
+			return nil, err
+		}
+		rd, err := s.app.Files.Open(hash)
+		if err != nil {
+			return nil, apperr.NotFound("copy of your data")
+		}
+		defer func() { _ = rd.Close() }()
+		_ = audit.Log(r.Context(), s.app.DB, "privacy.export.download", "privacy_export", id, nil, nil)
+		hd := w.Header()
+		hd.Set("Content-Type", "application/zip")
+		hd.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="personal-data-%d.zip"`, id))
+		hd.Set("X-Content-Type-Options", "nosniff")
+		hd.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		// personal data: never kept by a browser or a proxy
+		hd.Set("Cache-Control", "no-store")
+		http.ServeContent(w, r, "", f.CreatedAt, rd)
+		return h.Handled{}, nil
 	})
 	// action: core.privacy.register (the record of processing activities: every kind of personal data, as JSON or CSV)
 	s.handle("GET /api/v1/admin/privacy", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -64,4 +126,22 @@ func (s *Server) routesPrivacy() {
 		cw.Flush()
 		return h.Handled{}, nil
 	})
+}
+
+// requirePrivacyOwner admits the person themselves for their copies of
+// their data: signed in as the person (a session, or the command line with
+// --as), never with a key (an API, feed, office or plugin key): a copy
+// holds everything about the account (security review N15, R1).
+func requirePrivacyOwner(r *http.Request) (*identity.Principal, error) {
+	p, err := requireUser(r)
+	if err != nil {
+		return nil, err
+	}
+	if p.ViaKey() {
+		return nil, apperr.ErrForbidden
+	}
+	if p.UserID == 0 {
+		return nil, apperr.BadRequest("a copy of personal data is for a person: on the command line give --as USER")
+	}
+	return p, nil
 }

@@ -86,7 +86,7 @@ func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); 
 
 // Setup registers the routes.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
-	host.RegisterPersonalData("accounts", "plugin_storage_nextcloud_accounts.user_id", "plugin_storage_nextcloud_flows.user_id")
+	host.RegisterPersonalData("accounts", "plugin_storage_nextcloud_accounts.user_id:own", "plugin_storage_nextcloud_flows.user_id:own")
 	p.host = host
 	p.routes()
 	return nil
