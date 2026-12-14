@@ -9041,6 +9041,20 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await a11y('requests to delete data');
     await p2.reload();
     await keeps.getByText(/a contract is still running\./i).waitFor();
+    // a new request, withdrawn by the person; then one the administrator confirms
+    const reason = keeps.getByLabel(/^(why do you want your data deleted\?|warum sollen ihre daten gelöscht werden\?)$/i);
+    const ask = keeps.getByRole('button', { name: /^(request deletion of my data|löschung meiner daten beantragen)$/i });
+    await reason.fill('Second thoughts.');
+    await ask.click();
+    await keeps.getByRole('button', { name: /^(withdraw the request|antrag zurückziehen)$/i }).click();
+    await keeps.getByRole('status').filter({ hasText: /^(the request was withdrawn|der antrag wurde zurückgezogen)/i }).waitFor();
+    await reason.fill('Please delete my data.');
+    await ask.click();
+    await keeps.getByText(/^(open|offen)$/i).waitFor();
+    await page.goto(`${BASE}/app/admin/erasure`);
+    await idle();
+    await page.getByRole('button', { name: /^(confirm the request of|antrag von) .+/i }).filter({ hasText: /confirm|bestätigen/i }).first().click();
+    await page.getByRole('status').filter({ hasText: /(confirmed|bestätigt)$/i }).waitFor();
     const withdrawn = p2.waitForResponse((r) => r.url().endsWith('/api/v1/me/consent') && r.request().method() === 'POST');
     await mine.getByRole('button', { name: /^(withdraw consent|einwilligung widerrufen): (statistics of reading|statistik des lesens)$/i }).click();
     assert.equal((await withdrawn).status(), 200);
