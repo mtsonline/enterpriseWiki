@@ -400,7 +400,7 @@ func (a *App) privacyFiles(ctx context.Context, uid int64, handle string, emails
 		n := 0
 		for _, c := range k.Columns {
 			column, by := privacy.SplitColumn(c)
-			if by == privacy.ByName {
+			if by == privacy.ByName || by == privacy.ByText {
 				continue // found through the account column of the same rows
 			}
 			table, col, _ := strings.Cut(column, ".")
@@ -599,7 +599,7 @@ func hideOthers(row map[string]any, columns []string, uid int64, handle string, 
 			if s, _ := v.(string); !slices.Contains(emails, strings.ToLower(s)) {
 				row[col] = nil
 			}
-		case privacy.ByName:
+		case privacy.ByName, privacy.ByText:
 			if !own {
 				row[col] = nil
 			}

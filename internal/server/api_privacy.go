@@ -168,6 +168,62 @@ func (s *Server) routesPrivacy() {
 	s.handle("POST /api/v1/admin/privacy/erase-requests/{id}/confirm", eraseDecision(true))
 	// action: core.privacy.erase.reject (reject a request, with a reason for the person)
 	s.handle("POST /api/v1/admin/privacy/erase-requests/{id}/reject", eraseDecision(false))
+	// eraseChoices reads the kinds an administrator switched to delete
+	// (?delete=kind,kind in the preview; choices in the body of the erasure)
+	eraseChoices := func(list string) map[string]string {
+		out := map[string]string{}
+		for _, k := range strings.Split(list, ",") {
+			if k = strings.TrimSpace(k); k != "" {
+				out[k] = app.EraseDelete
+			}
+		}
+		return out
+	}
+	// action: core.privacy.erase.preview (what the guided erasure of a person would do, on every site with the same accounts)
+	s.handle("GET /api/v1/admin/privacy/erase/{user}/preview", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		uid, err := h.PathID(r, "user")
+		if err != nil {
+			return nil, err
+		}
+		p, _ := requireUser(r)
+		return s.app.ErasePreview(r.Context(), uid, requestLanguage(r, p), eraseChoices(r.URL.Query().Get("delete")))
+	})
+	// action: core.privacy.erase.run (erase a person: their data on every site with the same accounts and the account, in one transaction)
+	s.handle("POST /api/v1/admin/privacy/erase/{user}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		uid, err := h.PathID(r, "user")
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Request int64  `json:"request"`
+			Reason  string `json:"reason"`
+			Delete  string `json:"delete"` // kinds switched to delete, comma separated
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.ErasePerson(r.Context(), uid, app.EraseInput{Request: in.Request, Reason: in.Reason, Choices: eraseChoices(in.Delete)})
+	})
+	// action: core.privacy.erase.plugins (what SDK plugins still erase of erased persons, and what they erased)
+	s.handle("GET /api/v1/admin/privacy/erase-plugins", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		list, err := s.app.ErasePlugins(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"plugins": list}, nil
+	})
 	// action: core.privacy.register (the record of processing activities: every kind of personal data, as JSON or CSV)
 	s.handle("GET /api/v1/admin/privacy", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireAdmin(r); err != nil {

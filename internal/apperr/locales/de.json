@@ -1728,5 +1728,10 @@
  "%s has no values per block": "%s hat keine Werte je Block",
  "block: lower-case letters, digits, _ and -, at most 64": "block: Kleinbuchstaben, Ziffern, _ und -, höchstens 64",
  "keys: up to %d keys of properties, separated by commas": "keys: bis zu %d Schlüssel von Eigenschaften, durch Kommas getrennt",
- "the settings of %s apply to all sites; change them on the main site": "Die Einstellungen von %s gelten für alle Sites; ändern Sie sie auf der Haupt-Site"
+ "the settings of %s apply to all sites; change them on the main site": "Die Einstellungen von %s gelten für alle Sites; ändern Sie sie auf der Haupt-Site",
+ "you cannot erase your own account; another administrator does it": "Ihr eigenes Konto können Sie nicht löschen; das macht eine andere Administratorin oder ein anderer Administrator",
+ "without a request of the person, a reason is required": "Ohne Antrag der Person ist ein Grund nötig",
+ "reason: at most 2000 characters": "Grund: höchstens 2000 Zeichen",
+ "choice of %s: delete or anonymize": "Wahl für %s: löschen oder anonymisieren",
+ "the request is %s; only a confirmed request is carried out": "Der Antrag ist %s; ausgeführt wird nur ein bestätigter Antrag"
 }

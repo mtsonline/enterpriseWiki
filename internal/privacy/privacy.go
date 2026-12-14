@@ -51,6 +51,11 @@ const (
 	ByHandle  = "handle" // the user name
 	ByEmail   = "email"  // an e-mail address
 	ByName    = "name"   // a name as written (a display name, a guest's name)
+	// ByText: a text the person wrote in a row that is theirs (the body of
+	// a comment); found through the account column of the same rows. When
+	// an administrator erases such rows that others' rows depend on, the
+	// rows stay and the text is replaced (decision of 14.12.2026).
+	ByText = "text"
 )
 
 // SplitColumn returns the table.column and how it holds the person.
@@ -111,8 +116,8 @@ func (r *Registry) Register(k Kind) error {
 	}
 	for _, c := range k.Columns {
 		col, by := SplitColumn(c)
-		if !columnRe.MatchString(col) || (by != ByAccount && by != ByHandle && by != ByEmail && by != ByName) {
-			return fmt.Errorf("personal data %s: %q is not table.column or table.column:handle|email|name, optionally followed by :own", k.Key, c)
+		if !columnRe.MatchString(col) || (by != ByAccount && by != ByHandle && by != ByEmail && by != ByName && by != ByText) {
+			return fmt.Errorf("personal data %s: %q is not table.column or table.column:handle|email|name|text, optionally followed by :own", k.Key, c)
 		}
 	}
 	r.mu.Lock()

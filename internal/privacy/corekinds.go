@@ -53,4 +53,9 @@ var coreKinds = []Kind{
 var Exempt = map[string]string{
 	"sdk_outbox_done.uid": "the id of an entry of an outbox (a UUID), no person",
 	"plugin_events.uid":   "the iCalendar UID of an event, no person",
+	// the record of an erasure: what SDK plugins still erase about an
+	// account that is gone (handle and e-mail emptied once they confirmed)
+	"privacy_erase_plugins.user_id": "the number of an erased account, for the plugins that still erase",
+	"privacy_erase_plugins.handle":  "the handle of an erased account, until every plugin confirmed",
+	"privacy_erase_plugins.email":   "the address of an erased account, until every plugin confirmed",
 }
