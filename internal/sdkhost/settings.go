@@ -30,13 +30,13 @@ func (p *Plugin) ValidateSettings(ctx context.Context, settingsJSON string) ([]*
 }
 
 // SettingsChanged tells the plugin its new settings.
-func (p *Plugin) SettingsChanged(ctx context.Context, settingsJSON string) error {
+func (p *Plugin) SettingsChanged(ctx context.Context, site, settingsJSON string) error {
 	client := p.Client()
 	if client == nil {
 		return errNotRunning
 	}
 	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
 	defer cancel()
-	_, err := client.SettingsChanged(ctx, &pluginv1.SettingsChangedRequest{SettingsJson: settingsJSON})
+	_, err := client.SettingsChanged(ctx, &pluginv1.SettingsChangedRequest{Site: site, SettingsJson: settingsJSON})
 	return err
 }

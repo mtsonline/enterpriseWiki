@@ -136,9 +136,11 @@ func (h *hello) mux() http.Handler {
 			name = c.GetPrincipal().GetPerson().GetUsername()
 		}
 		out := map[string]any{"hello": name}
-		// the settings come from the host (Host.GetSettings); a host
-		// without settings answers "unimplemented", then there are none
-		if res, err := h.host.GetSettings(r.Context(), &pluginv1.GetSettingsRequest{}); err == nil {
+		// the settings come from the host (Host.GetSettings), those of the
+		// site of the request (settings_per_site); a host without settings
+		// answers "unimplemented", then there are none
+		site := plugin.Call(r.Context()).GetSite()
+		if res, err := h.host.GetSettings(r.Context(), &pluginv1.GetSettingsRequest{Site: site}); err == nil {
 			var s struct {
 				Greeting string `json:"greeting"`
 			}

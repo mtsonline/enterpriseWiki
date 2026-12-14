@@ -74,13 +74,24 @@ func (b sdkBackend) onObject(ctx context.Context, p *identity.Principal, site st
 
 // Settings returns the plugin's own settings (plugin_settings.<id>, with
 // secrets: they leave the wiki only to this plugin) and its limits. The
-// host asks only for the calling plugin's id. Instances of providers and
-// settings per site come later.
+// host asks only for the calling plugin's id. A plugin with settings per
+// site (manifest: settings_per_site) gets those of the site it names
+// (what the site does not set, it has from the main site); for the
+// others the main site's apply on every site. Instances of providers come
+// later.
 func (b sdkBackend) Settings(_ context.Context, pluginID, instance, site string) (string, map[string]int64, error) {
-	if instance != "" || site != "" {
+	if instance != "" {
 		return "", nil, errNotYet
 	}
 	c := b.in.Config.Get()
+	limits := b.in.SDK.Limits(pluginID, c.Limits) // instance settings: the same on every site
+	if site != "" && site != "main" && b.in.SDK.PerSite(pluginID) {
+		a := b.in.Site(site)
+		if a == nil {
+			return "", nil, status.Errorf(codes.NotFound, "the site %s is not open", site)
+		}
+		c = a.Config.Get()
+	}
 	settings := c.Settings[pluginID]
 	if settings == nil {
 		settings = map[string]any{}
@@ -89,7 +100,7 @@ func (b sdkBackend) Settings(_ context.Context, pluginID, instance, site string)
 	if err != nil {
 		return "", nil, err
 	}
-	return string(raw), b.in.SDK.Limits(pluginID, c.Limits), nil
+	return string(raw), limits, nil
 }
 
 func (sdkBackend) License(context.Context, string) (*pluginv1.GetLicenseResponse, error) {

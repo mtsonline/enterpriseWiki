@@ -59,6 +59,9 @@ type Info struct {
 	// SettingsSchema is the JSON schema of the plugin's settings (empty:
 	// it has none); the administration builds its form from it.
 	SettingsSchema string `json:"settings_schema,omitempty"`
+	// SettingsPerSite: each site has settings of its own (manifest:
+	// settings_per_site); otherwise the main site's apply to all sites.
+	SettingsPerSite bool `json:"settings_per_site"`
 	// Status is the state of the running plugin; none in a process that
 	// does not run plugins (a command of the CLI asks its own process,
 	// the server runs them).
@@ -105,9 +108,10 @@ type entry struct {
 	actions     []*action
 	plugin      runner
 	// settings is the schema of the plugin's settings (nil: none);
-	// settingsSum the settings it was last told about.
-	settings    *jsonschema.Schema
-	settingsSum [32]byte
+	// settingsSums the settings it was last told about, by site ("": the
+	// instance and the site main; other sites only with settings_per_site).
+	settings     *jsonschema.Schema
+	settingsSums map[string][32]byte
 	// macros: the compiled parameters of each macro (macros.go)
 	macros map[string]*jsonschema.Schema
 	// types: the compiled fields of each element type (elementtypes.go)
@@ -226,6 +230,7 @@ func (e *entry) load(seen map[string]bool) error {
 	e.manifest, e.manifestRaw = mf, raw
 	e.info.ID, e.info.Version, e.info.Name = mf.GetId(), mf.GetVersion(), mf.GetName().GetText()
 	e.info.SettingsSchema = mf.GetSettings().GetJson()
+	e.info.SettingsPerSite = mf.GetSettingsPerSite()
 	e.info.Database = mf.GetDatabase()
 	for _, ev := range mf.GetEvents() {
 		e.info.Events = append(e.info.Events, ev.GetType())
@@ -272,6 +277,9 @@ func (e *entry) load(seen map[string]bool) error {
 	}
 	if e.settings, err = compileSchema(mf.GetSettings().GetJson()); err != nil {
 		return fmt.Errorf("settings: %w", err)
+	}
+	if mf.GetSettingsPerSite() && e.settings == nil {
+		return errors.New("settings_per_site needs settings (a schema)")
 	}
 	if err := registerPermissions(mf); err != nil {
 		return err

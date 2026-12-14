@@ -27,7 +27,7 @@ import (
 // client of sdkhost.Plugin on Linux).
 type settingsCaller interface {
 	ValidateSettings(ctx context.Context, settingsJSON string) ([]*pluginv1.ErrorInfo, error)
-	SettingsChanged(ctx context.Context, settingsJSON string) error
+	SettingsChanged(ctx context.Context, site, settingsJSON string) error
 }
 
 // maxProblems and maxProblemText bound what a plugin can put into the
@@ -128,10 +128,12 @@ func clean(s string) string {
 	return strings.TrimSpace(s)
 }
 
-// SettingsChanged tells every running plugin whose settings changed in c
-// (all settings of plugins: plugin_settings) the new ones. It runs after
-// each load of the settings, on every node.
-func (m *Manager) SettingsChanged(ctx context.Context, settings map[string]map[string]any) {
+// SettingsChanged tells every running plugin whose settings changed the
+// new ones. It runs after each load of the settings, on every node: with
+// site "" for the instance settings (also those of the site main; every
+// plugin), with the name of another site for that site's settings (only
+// plugins with settings_per_site; the others use the main site's).
+func (m *Manager) SettingsChanged(ctx context.Context, site string, settings map[string]map[string]any) {
 	if m == nil {
 		return
 	}
@@ -143,7 +145,7 @@ func (m *Manager) SettingsChanged(ctx context.Context, settings map[string]map[s
 	var changes []change
 	m.mu.Lock()
 	for _, e := range m.entries {
-		if e.info.Error != "" {
+		if e.info.Error != "" || (site != "" && !e.manifest.GetSettingsPerSite()) {
 			continue
 		}
 		raw, err := json.Marshal(settings[e.info.ID])
@@ -151,22 +153,32 @@ func (m *Manager) SettingsChanged(ctx context.Context, settings map[string]map[s
 			continue
 		}
 		sum := sha256.Sum256(raw)
-		if sum == e.settingsSum {
+		old, seen := e.settingsSums[site]
+		if seen && sum == old {
 			continue
 		}
-		first := e.settingsSum == [32]byte{}
-		e.settingsSum = sum
+		if e.settingsSums == nil {
+			e.settingsSums = map[string][32]byte{}
+		}
+		e.settingsSums[site] = sum
 		sc, _ := e.plugin.(settingsCaller)
-		if sc != nil && !first {
+		if sc != nil && seen {
 			changes = append(changes, change{sc, e.info.ID, string(raw)})
 		}
 	}
 	m.mu.Unlock()
 	for _, c := range changes {
-		if err := c.sc.SettingsChanged(ctx, c.raw); err != nil && status.Code(err) != codes.Unimplemented {
-			m.log.Warn("SDK plugin did not take its new settings", "plugin", c.id, "err", err)
+		if err := c.sc.SettingsChanged(ctx, site, c.raw); err != nil && status.Code(err) != codes.Unimplemented {
+			m.log.Warn("SDK plugin did not take its new settings", "plugin", c.id, "site", site, "err", err)
 		}
 	}
+}
+
+// PerSite reports whether the plugin id has settings per site (manifest:
+// settings_per_site).
+func (m *Manager) PerSite(id string) bool {
+	e := m.entry(id)
+	return e != nil && e.manifest != nil && e.manifest.GetSettingsPerSite()
 }
 
 // Limits returns the plugin's limits: the default of each limit its
