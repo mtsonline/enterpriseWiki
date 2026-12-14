@@ -232,6 +232,9 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// macros of SDK plugins, as they come and go (sdkmacros.go)
 	a.Content.SetMacroSource(sdkMacroSource{a})
 	a.Content.SetTypeSource(sdkTypeSource{a})
+	// link previews stored for all readers, fetched with the connection of
+	// the person who saves (linkpreviews.go)
+	a.Content.SetLinkPreviewer(a.storedLinkPreview)
 	// values of SDK plugins on elements (element_data), as they come and go
 	a.Content.SetPluginKinds(func(all bool) []content.DataKind {
 		if a.Instance == nil || a.Instance.SDK == nil {

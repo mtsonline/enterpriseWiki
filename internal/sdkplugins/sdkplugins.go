@@ -120,6 +120,8 @@ type entry struct {
 	personData map[string]*jsonschema.Schema
 	// elementData: the checked keys of element_data (elementdata.go)
 	elementData map[string]elementDataDef
+	// linkPreviews: the checked patterns of each link preview (linkpreviews.go)
+	linkPreviews map[string][]linkPattern
 	// emits: the compiled payload of each event the plugin emits (emits.go)
 	emits map[string]*jsonschema.Schema
 	// texts: the plugin's own texts by language (languages.go)
@@ -137,6 +139,7 @@ type runner interface {
 	RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error)
 	ExportPersonalData(ctx context.Context, req *pluginv1.PersonalDataRequest) (pluginv1.Privacy_ExportPersonalDataClient, error)
 	ErasePersonalData(ctx context.Context, req *pluginv1.ErasePersonalDataRequest) (*pluginv1.ErasePersonalDataResponse, error)
+	Preview(ctx context.Context, req *pluginv1.PreviewRequest, c sdkhost.Call) (*pluginv1.PreviewResponse, error)
 }
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
@@ -287,6 +290,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if e.elementData, err = checkElementData(mf); err != nil {
+		return err
+	}
+	if e.linkPreviews, err = checkLinkPreviews(mf); err != nil {
 		return err
 	}
 	if e.emits, err = checkEmits(mf); err != nil {
@@ -578,7 +584,7 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	// ElementTypes yet: a plugin that serves another would wait for calls
 	// that never come.
 	for _, s := range mf.GetServes() {
-		if s != ServesMacros && s != ServesElementTypes && s != ServesPrivacy {
+		if s != ServesMacros && s != ServesElementTypes && s != ServesPrivacy && s != ServesLinkPreviews {
 			return fmt.Errorf("serves %s: of the extension services, only %s, %s and %s are supported for SDK plugins yet", s, ServesMacros, ServesElementTypes, ServesPrivacy)
 		}
 	}
@@ -598,6 +604,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if _, err := checkElementData(mf); err != nil {
+		return err
+	}
+	if _, err := checkLinkPreviews(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {

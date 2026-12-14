@@ -13,7 +13,11 @@
 // - PropertyTypes: own property types (check, format, sort key).
 // - Templates: templates with an assistant (questions, then content).
 //
-// None of these runs on a plain page view: results are stored by the host.
+// None of these runs on a plain page view (results are stored by the
+// host), with one exception: a link preview that the author shows "only to
+// those allowed" is asked when a signed-in reader views the page, with a
+// call token of that reader, so the plugin's connection reads only what
+// that reader may see. Without a connection of the reader there is none.
 syntax = "proto3";
 
 package ewiki.plugin.v1;
@@ -177,6 +181,8 @@ message CheckContentResponse {
 // ---------------------------------------------------------------- link previews
 
 message PreviewRequest {
+  // With the call token of the person whose connection is used: the
+  // reader, or the person who saves a preview stored for all.
   CallContext context = 1;
   string url = 2;
 }
@@ -186,11 +192,14 @@ message PreviewResponse {
   string description = 2;
   // Status shown as a badge ("open", "done").
   string status = 3;
-  // Icon from the package or a picture address the proxy may load.
+  // Icon from the package or a picture address the proxy may load (not
+  // shown by this host yet: a picture of another site would tell it who
+  // reads the page).
   string icon = 4;
   // How long the preview may be cached for this person.
   int64 max_age_seconds = 5;
-  // Turn the link into this macro instead (e.g. a live ticket view).
+  // Turn the link into this macro instead (e.g. a live ticket view; not
+  // offered by this host yet).
   string macro_name = 6;
   string macro_params_json = 7;
 }
