@@ -12,7 +12,7 @@ import { button, errorText, openDialog, pageHeader } from '../components/ui';
 interface PrivacyTexts { name: string; what: string; purpose: string; basis: string; retention: string; recipients: string }
 interface PrivacyExport { id: number; status: 'pending' | 'running' | 'done' | 'failed'; requested_at: string; expires_at?: string; size?: number; error?: string }
 interface EraseRequest {
-  id: number; user_id: number; status: 'open' | 'confirmed' | 'rejected' | 'withdrawn' | 'done'; reason: string; requested_at: string;
+  id: number; user_id: number; status: 'open' | 'confirmed' | 'rejected' | 'withdrawn'; reason: string; requested_at: string;
   handle?: string; display_name?: string; decided_by?: string; decided_at?: string; decision_note?: string;
 }
 interface PrivacyKind { key: string; plugin?: string; texts: PrivacyTexts; columns?: string[]; entries?: number; by_site?: Record<string, number>; enabled: boolean; sdk?: boolean }

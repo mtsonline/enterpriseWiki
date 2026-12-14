@@ -52,7 +52,6 @@ type EraseRequest struct {
 	DecidedBy    string     `json:"decided_by,omitempty"` // handle, for the administration
 	DecidedAt    *time.Time `json:"decided_at,omitempty"`
 	DecisionNote string     `json:"decision_note,omitempty"`
-	DoneAt       *time.Time `json:"done_at,omitempty"`
 }
 
 // eraseText checks a reason: trimmed, 1 to eraseTextMax characters.
@@ -113,15 +112,15 @@ func (a *App) EraseRequests(ctx context.Context, status string) ([]EraseRequest,
 	switch status {
 	case "":
 		return a.eraseRequests(ctx, `true`)
-	case "open", "confirmed", "rejected", "withdrawn", "done":
+	case "open", "confirmed", "rejected", "withdrawn":
 		return a.eraseRequests(ctx, `r.status = $1`, status)
 	}
-	return nil, apperr.BadRequest("status is open, confirmed, rejected, withdrawn or done")
+	return nil, apperr.BadRequest("status is open, confirmed, rejected or withdrawn")
 }
 
 func (a *App) eraseRequests(ctx context.Context, where string, args ...any) ([]EraseRequest, error) {
 	rows, err := a.DB.Query(ctx, `SELECT r.id, r.user_id, u.username || '@' || u.provider, u.display_name, r.status, r.reason, r.requested_at,
-			COALESCE(d.username || '@' || d.provider, ''), r.decided_at, r.decision_note, r.done_at
+			COALESCE(d.username || '@' || d.provider, ''), r.decided_at, r.decision_note
 		FROM privacy_erase_requests r JOIN users u ON u.id = r.user_id LEFT JOIN users d ON d.id = r.decided_by
 		WHERE `+where+` ORDER BY (r.status IN ('open', 'confirmed')) DESC, r.requested_at DESC, r.id DESC LIMIT 200`, args...)
 	if err != nil {
@@ -129,7 +128,7 @@ func (a *App) eraseRequests(ctx context.Context, where string, args ...any) ([]E
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (EraseRequest, error) {
 		var e EraseRequest
-		err := r.Scan(&e.ID, &e.UserID, &e.Handle, &e.DisplayName, &e.Status, &e.Reason, &e.RequestedAt, &e.DecidedBy, &e.DecidedAt, &e.DecisionNote, &e.DoneAt)
+		err := r.Scan(&e.ID, &e.UserID, &e.Handle, &e.DisplayName, &e.Status, &e.Reason, &e.RequestedAt, &e.DecidedBy, &e.DecidedAt, &e.DecisionNote)
 		return e, err
 	})
 }
