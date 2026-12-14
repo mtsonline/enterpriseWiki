@@ -1708,5 +1708,10 @@
  "you have a personal property %q already": "Sie haben schon eine persönliche Eigenschaft %q",
  "keys that start with u, digits and _ belong to personal properties": "Schlüssel, die mit u, Ziffern und _ beginnen, gehören persönlichen Eigenschaften",
  "only its owner places the personal property %q": "Nur die Besitzerin oder der Besitzer fügt die persönliche Eigenschaft %q ein",
- "unknown personal property %q": "Unbekannte persönliche Eigenschaft %q"
+ "unknown personal property %q": "Unbekannte persönliche Eigenschaft %q",
+ "a block has values of defined properties only": "Ein Block hat nur Werte definierter Eigenschaften",
+ "at most %d blocks with values on a page": "Höchstens %d Blöcke mit Werten auf einer Seite",
+ "%q is not a defined property here": "%q ist hier keine definierte Eigenschaft",
+ "%s has no values per block": "%s hat keine Werte je Block",
+ "block: lower-case letters, digits, _ and -, at most 64": "block: Kleinbuchstaben, Ziffern, _ und -, höchstens 64"
 }
