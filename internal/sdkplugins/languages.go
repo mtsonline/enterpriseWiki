@@ -68,8 +68,10 @@ func loadLanguages(mf *pluginv1.Manifest, dir string) (map[string]map[string]str
 	out := map[string]map[string]string{}
 	prefix := mf.GetId() + "."
 	for _, d := range mf.GetLanguages() {
-		path := filepath.Join(dir, filepath.FromSlash(d.GetFile()))
-		st, err := os.Lstat(path)
+		// built from the checked language tag, not from the manifest's text:
+		// always locales/<tag>.json below the plugin's own directory
+		path := filepath.Join(dir, "locales", d.GetLanguage()+".json")
+		st, err := os.Lstat(path) // #nosec G703 -- a checked language tag (languageTag) below the plugin's directory
 		switch {
 		case err != nil:
 			return nil, fmt.Errorf("languages: %s: %w", d.GetFile(), err)
@@ -78,7 +80,7 @@ func loadLanguages(mf *pluginv1.Manifest, dir string) (map[string]map[string]str
 		case st.Size() > maxLocaleBytes:
 			return nil, fmt.Errorf("languages: %s is larger than %d KB", d.GetFile(), maxLocaleBytes>>10)
 		}
-		raw, err := os.ReadFile(path) // #nosec G304 -- a fixed name below the plugin's own directory, checked above
+		raw, err := os.ReadFile(path) // #nosec G304 G703 -- a checked language tag (languageTag) below the plugin's directory, a regular file
 		if err != nil {
 			return nil, fmt.Errorf("languages: %s: %w", d.GetFile(), err)
 		}
