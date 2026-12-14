@@ -738,6 +738,10 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `POST` | `/api/v1/x/core.properties/trend` |
 | `GET` | `/api/v1/x/core.properties/defs` |
 | `POST` | `/api/v1/x/core.properties/defs` |
+| `GET` | `/api/v1/x/core.properties/me/defs` |
+| `POST` | `/api/v1/x/core.properties/me/defs` |
+| `PUT` | `/api/v1/x/core.properties/me/defs/{id}` |
+| `DELETE` | `/api/v1/x/core.properties/me/defs/{id}` |
 | `PUT` | `/api/v1/x/core.properties/defs/{id}` |
 | `DELETE` | `/api/v1/x/core.properties/defs/{id}` |
 | `GET` | `/api/v1/x/core.properties/databases/{id}/views` |

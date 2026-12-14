@@ -341,5 +341,17 @@
  "perm.core.properties.free": "Freie Eigenschaften hinzufügen",
  "perm.core.properties.free_help": "Eigenschaften ohne Definition (Name und Typ) zu Elementen hinzufügen, die man bearbeiten darf.",
  "core.properties.block": "Eigenschaften der Seite",
- "plugin.name.core.properties": "Eigenschaften"
+ "plugin.name.core.properties": "Eigenschaften",
+ "props.personal_title": "Meine Status",
+ "props.personal_help": "Ihre eigenen Status mit ihren Werten und Farben. Nur Sie können sie auf Seiten einfügen. Alle, die eine solche Seite lesen, sehen den Status mit Namen und Farbe; wer die Seite bearbeiten darf, kann ihn ändern.",
+ "props.personal_none": "Noch keine eigenen Status.",
+ "props.personal_new": "Neuer Status",
+ "props.personal_name": "Name",
+ "props.personal_edit": "Status {name} ändern",
+ "props.personal_change": "{name} ändern",
+ "props.personal_delete": "{name} löschen",
+ "props.personal_delete_confirm": "Status {name} löschen? Seine Werte auf Seiten bleiben, als freie Eigenschaften mit seinem Namen.",
+ "limit.core.properties.personal_defs": "Persönliche Eigenschaften einer Person",
+ "limit.core.properties.personal_defs.help": "Wie viele persönliche Status-Eigenschaften eine Person im Profil festlegen darf.",
+ "limits.group.properties": "Eigenschaften"
 }

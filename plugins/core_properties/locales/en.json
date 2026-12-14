@@ -341,5 +341,17 @@
  "perm.core.properties.free": "Add free properties",
  "perm.core.properties.free_help": "Add properties without a definition (a name and a type) to elements one may edit.",
  "core.properties.block": "Page properties",
- "plugin.name.core.properties": "Properties"
+ "plugin.name.core.properties": "Properties",
+ "props.personal_title": "My statuses",
+ "props.personal_help": "Your own statuses with their choices and colours. Only you can place them on pages. Everyone who reads such a page sees the status with its name and colour; whoever may edit the page can change it.",
+ "props.personal_none": "No statuses of your own yet.",
+ "props.personal_new": "New status",
+ "props.personal_name": "Name",
+ "props.personal_edit": "Change the status {name}",
+ "props.personal_change": "Change {name}",
+ "props.personal_delete": "Delete {name}",
+ "props.personal_delete_confirm": "Delete the status {name}? Its values on pages stay, as free properties with its name.",
+ "limit.core.properties.personal_defs": "Personal properties of a person",
+ "limit.core.properties.personal_defs.help": "How many personal status properties one person may define in the profile.",
+ "limits.group.properties": "Properties"
 }

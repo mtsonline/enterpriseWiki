@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -307,4 +308,146 @@ func (r propResult) titles() string {
 		out = append(out, x.Title)
 	}
 	return strings.Join(out, ",")
+}
+
+// label returns the shown name of a property.
+func (p propItems) label(key string) string {
+	for _, i := range p.Items {
+		if i.Key == key {
+			return i.Label
+		}
+	}
+	return ""
+}
+
+// TestPropertiesPersonal: personal statuses (plan "Umschaltbarer Status",
+// part 1). Their owner defines them in the profile and alone places them
+// on a page; everyone who reads the page sees the value with its name;
+// whoever may edit the page changes it. They never apply by category, the
+// administration does not change them, their keys never collide, and
+// their values stay when the definition or the account goes.
+func TestPropertiesPersonal(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Team"}}, &c, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 3}, nil, 201)
+	pw := "Passw0rd!Passw0rd"
+	for _, u := range []string{"pia", "max"} {
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": u, "password": pw, "roles": []int64{}}, nil, 201)
+	}
+	pia, max := e.client(), e.client()
+	pia.login("pia", pw)
+	max.login("max", pw)
+	var page elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Plan", "body": htmlBody("<p>p</p>")}, &page, 201)
+
+	type pdef struct {
+		ID      int64             `json:"id"`
+		Key     string            `json:"key"`
+		Labels  map[string]string `json:"labels"`
+		OwnerID *int64            `json:"owner_id"`
+	}
+	choices := []map[string]any{{"value": "open", "color": "grey"}, {"value": "done", "color": "green"}}
+	var d pdef
+	pia.must("POST", "/api/v1/x/core.properties/me/defs", map[string]any{"key": "review", "labels": map[string]string{"en": "Review"}, "options": map[string]any{"choices": choices}}, &d, 201)
+	var piaID int64
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT id FROM users WHERE username = 'pia'`).Scan(&piaID); err != nil {
+		t.Fatal(err)
+	}
+	key := fmt.Sprintf("u%d_review", piaID)
+	if d.Key != key || d.OwnerID == nil || *d.OwnerID != piaID {
+		t.Fatalf("pia's status: %+v", d)
+	}
+	for _, bad := range []map[string]any{
+		{"key": "x", "type": "text", "options": map[string]any{}},
+		{"key": "x", "options": map[string]any{"choices": []any{}}},
+		{"key": "Bad Key", "options": map[string]any{"choices": choices}},
+	} {
+		if code := pia.do("POST", "/api/v1/x/core.properties/me/defs", bad, nil); code != 400 {
+			t.Fatalf("personal definition %v: %d", bad, code)
+		}
+	}
+	if code := pia.do("POST", "/api/v1/x/core.properties/me/defs", map[string]any{"key": "review", "options": map[string]any{"choices": choices}}, nil); code != 409 {
+		t.Fatalf("the same key twice: %d", code)
+	}
+	var list struct {
+		Defs []pdef `json:"defs"`
+	}
+	max.must("GET", "/api/v1/x/core.properties/me/defs", nil, &list, 200)
+	if len(list.Defs) != 0 {
+		t.Fatalf("max sees pia's statuses as his: %+v", list.Defs)
+	}
+	// only its owner changes it, never the administration
+	if code := max.do("PUT", fmt.Sprintf("/api/v1/x/core.properties/me/defs/%d", d.ID), map[string]any{"options": map[string]any{"choices": choices}}, nil); code != 404 {
+		t.Fatalf("max changes pia's status: %d", code)
+	}
+	if code := admin.do("PUT", fmt.Sprintf("/api/v1/x/core.properties/defs/%d", d.ID), map[string]any{"type": "status", "options": map[string]any{"choices": choices}}, nil); code != 404 {
+		t.Fatalf("the administration changes pia's status: %d", code)
+	}
+	if code := admin.do("DELETE", fmt.Sprintf("/api/v1/x/core.properties/defs/%d", d.ID), nil, nil); code != 404 {
+		t.Fatalf("the administration deletes pia's status: %d", code)
+	}
+	// its key prefix belongs to personal statuses: no definition, no free property
+	if code := admin.do("POST", "/api/v1/x/core.properties/defs", map[string]any{"key": key, "type": "status", "options": map[string]any{"choices": choices}}, nil); code != 400 {
+		t.Fatalf("a global definition with a personal key: %d", code)
+	}
+	if code := admin.do("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{"u999_x": "y"},
+		"free": map[string]any{"u999_x": map[string]any{"type": "text", "label": "X"}}}, nil); code != 400 {
+		t.Fatalf("a free property with a personal key: %d", code)
+	}
+	// never by category
+	var catDefs struct {
+		Defs []pdef `json:"defs"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/x/core.properties/defs?category=%d", c.ID), nil, &catDefs, 200)
+	admin.must("GET", "/api/v1/x/core.properties/defs", nil, &list, 200)
+	for _, x := range append(catDefs.Defs, list.Defs...) {
+		if x.ID == d.ID {
+			t.Fatal("a personal status in the definitions of the administration")
+		}
+	}
+	// only its owner places it; then whoever may edit changes it; all see it
+	put := func(cl *client, v string) int {
+		return cl.do("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{key: v}}, nil)
+	}
+	if code := put(max, "open"); code != 403 {
+		t.Fatalf("max places pia's status: %d", code)
+	}
+	if code := put(pia, "open"); code != 200 {
+		t.Fatalf("pia places her status: %d", code)
+	}
+	if code := put(max, "done"); code != 200 {
+		t.Fatalf("max changes the placed status: %d", code)
+	}
+	var shown propItems
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "reader", "password": pw, "roles": []int64{}}, nil, 201)
+	r := e.client()
+	r.login("reader", pw)
+	r.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), nil, &shown, 200)
+	if shown.value(key) != `"done"` || shown.label(key) != "Review" {
+		t.Fatalf("readers see the status with its name: %+v", shown)
+	}
+	// deleting the definition keeps the value, with its name
+	pia.must("DELETE", fmt.Sprintf("/api/v1/x/core.properties/me/defs/%d", d.ID), nil, nil, 204)
+	r.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), nil, &shown, 200)
+	if shown.value(key) != `"done"` || shown.label(key) != "Review" {
+		t.Fatalf("the value after the definition went: %+v", shown)
+	}
+	// deleting the account keeps the value too
+	var d2 pdef
+	pia.must("POST", "/api/v1/x/core.properties/me/defs", map[string]any{"key": "phase", "labels": map[string]string{"en": "Phase"}, "options": map[string]any{"choices": choices}}, &d2, 201)
+	// the value of the deleted status stays changeable, like any free
+	// property (by those who may change free properties)
+	if code := put(admin, "open"); code != 200 {
+		t.Fatalf("changing the value of a deleted status: %d", code)
+	}
+	k2 := fmt.Sprintf("u%d_phase", piaID)
+	pia.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{k2: "done"}}, nil, 200)
+	admin.must("DELETE", fmt.Sprintf("/api/v1/admin/users/%d", piaID), nil, nil, 204)
+	r.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), nil, &shown, 200)
+	if shown.value(k2) != `"done"` || shown.label(k2) != "Phase" {
+		t.Fatalf("the value after the account went: %+v", shown)
+	}
 }
