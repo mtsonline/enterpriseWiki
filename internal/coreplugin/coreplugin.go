@@ -375,9 +375,10 @@ func (h *Host) RegisterMacro(m content.Macro) {
 }
 
 // RegisterStatusProvider makes the plugin the source of the values the
-// macro "status" shows with the parameter property (content.StatusOf).
-func (h *Host) RegisterStatusProvider(p content.StatusProvider) {
-	h.Content.RegisterStatusProvider(h.Manifest.ID, p)
+// macro "status" shows with the parameter property (content.StatusOf),
+// and the keeper of the values of its blocks when a page is saved.
+func (h *Host) RegisterStatusProvider(p content.StatusProvider, keep content.StatusBlocksKeeper) {
+	h.Content.RegisterStatusProvider(h.Manifest.ID, p, keep)
 }
 
 // RegisterPictureMacro adds a macro whose result the visual editor may show
