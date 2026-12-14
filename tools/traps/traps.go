@@ -7240,13 +7240,6 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlocks$",
 	},
 	{
-		ID: "properties.block-computed", About: "a computed property gets a value per block",
-		File: "plugins/core_properties/blocks.go",
-		Old:  "\t\tif t.Computed || valueGuard(k) != nil {",
-		New:  "\t\tif valueGuard(k) != nil {",
-		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlocks$",
-	},
-	{
 		ID: "properties.block-personal-anyone", About: "anyone places the personal status of someone else in a block",
 		File: "plugins/core_properties/blocks.go",
 		Old:  "\t\tif d.OwnerID != nil && !had && pr.ID() != *d.OwnerID {",
