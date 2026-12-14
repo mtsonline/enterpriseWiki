@@ -68,6 +68,8 @@ type Info struct {
 	Runner bool `json:"runner"`
 	// Events are the event types the plugin subscribed to.
 	Events []string `json:"events"`
+	// Emits are the plugin's own events (manifest: emits).
+	Emits []string `json:"emits"`
 	// Jobs are the names of the plugin's jobs (manifest: jobs).
 	Jobs []string `json:"jobs"`
 	// Kinds are the types of the plugin (manifest: kinds, the list of the
@@ -110,6 +112,8 @@ type entry struct {
 	macros map[string]*jsonschema.Schema
 	// types: the compiled fields of each element type (elementtypes.go)
 	types map[string]*jsonschema.Schema
+	// emits: the compiled payload of each event the plugin emits (emits.go)
+	emits map[string]*jsonschema.Schema
 }
 
 // runner is a started plugin (sdkhost.Plugin on Linux).
@@ -173,7 +177,7 @@ type Options struct {
 	// Database gives a plugin whose manifest asks for it its own database
 	// schema; migrations is the directory of its SQL files. Nil: this
 	// process cannot (such a plugin does not start).
-	Database func(pluginID, migrations string, grants, notifyKinds []string) sdkhost.Database
+	Database func(pluginID, migrations string, grants, notifyKinds, emits []string) sdkhost.Database
 }
 
 // LimitsFrom are the limits of the expert settings (memory, file size,
@@ -226,6 +230,7 @@ func (e *entry) load(seen map[string]bool) error {
 	for _, ev := range mf.GetEvents() {
 		e.info.Events = append(e.info.Events, ev.GetType())
 	}
+	e.info.Emits = emitNames(mf)
 	for _, j := range mf.GetJobs() {
 		e.info.Jobs = append(e.info.Jobs, j.GetName())
 	}
@@ -257,6 +262,9 @@ func (e *entry) load(seen map[string]bool) error {
 		return err
 	}
 	if err := checkPersonalData(mf); err != nil {
+		return err
+	}
+	if e.emits, err = checkEmits(mf); err != nil {
 		return err
 	}
 	if e.actions, err = compileActions(mf); err != nil {
@@ -327,7 +335,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 			return errors.New("the plugin asks for its own database, which this process cannot give")
 		}
 		// the migrations lie next to the manifest (also in an unpacked package)
-		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest))
+		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest), emitNames(e.manifest))
 	}
 	if o.Runner.Socket != "" {
 		sp, err := runnerSpawner(o.Runner)
@@ -440,6 +448,15 @@ var eventAreas = map[string]string{"core.element.": "content.read", "core.catego
 func checkEvents(mf *pluginv1.Manifest, grants []string) error {
 	for _, ev := range mf.GetEvents() {
 		t := ev.GetType()
+		if !strings.HasPrefix(t, "core.") {
+			if ev.GetFilterJson() != "" {
+				return fmt.Errorf("event %s: filters are not supported for SDK plugins yet", t)
+			}
+			if err := checkPluginEvent(mf, t); err != nil {
+				return fmt.Errorf("event %s: %w", t, err)
+			}
+			continue
+		}
 		area := ""
 		for a := range eventAreas {
 			if strings.HasPrefix(t, a) {
@@ -536,6 +553,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {
+		return err
+	}
+	if _, err := checkEmits(mf); err != nil {
 		return err
 	}
 	for _, k := range mf.GetKinds() {

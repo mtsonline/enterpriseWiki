@@ -4,7 +4,8 @@
 # through a socket of the host (Host.DatabaseURL). Each added or deleted
 # note is recorded in the wiki's audit log through the outbox, in the
 # same transaction as the note; a note for someone notifies them the same
-# way and, if asked, sends it to them by e-mail.
+# way and, if asked, sends it to them by e-mail. An added note is also an
+# event of the plugin (emits) other plugins and webhooks can choose.
 manifest_version: "1"
 id: example.notes
 version: 1.0.0
@@ -44,6 +45,12 @@ grants:
 events:
   - type: core.element.*
   - type: core.mail.unsubscribed
+emits:
+  - name: example.notes.note.added
+    label: {text: {en: A note was added, de: Eine Notiz wurde hinzugefügt}}
+    description: {text: {en: "The note's id and how many people it is for; never its text.", de: "Die Kennung der Notiz und für wie viele Personen sie ist; nie ihr Text."}}
+    output:
+      json: '{"type": "object", "properties": {"id": {"type": "integer", "minimum": 1}, "for_people": {"type": "integer", "minimum": 0}}, "required": ["id", "for_people"], "additionalProperties": false}'
 notification_kinds:
   - kind: example.notes.for_you
     label: {text: {en: A note of the example plugin for you, de: Eine Notiz des Beispiel-Plugins für Sie}}

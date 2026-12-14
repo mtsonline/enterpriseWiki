@@ -369,14 +369,14 @@ func TestSDKPluginDatabase(t *testing.T) {
 		t.Fatalf("outbox entries: %d as a person, %d as the plugin's account, %v", asPerson, asPlugin, err)
 	}
 
-	// an administrator looks after failed entries: here the two done ones,
-	// set to failed as after a long outage
+	// an administrator looks after failed entries: here the two done audit
+	// entries, set to failed as after a long outage
 	pdb, err = pgx.ConnectConfig(cctx, pcfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = pdb.Close(context.Background()) }()
-	if _, err := pdb.Exec(cctx, `UPDATE ewiki_outbox.entries SET state = 'failed', last_error = 'the site was away'`); err != nil {
+	if _, err := pdb.Exec(cctx, `UPDATE ewiki_outbox.entries SET state = 'failed', last_error = 'the site was away' WHERE kind = 'audit'`); err != nil {
 		t.Fatal(err)
 	}
 	type view struct {

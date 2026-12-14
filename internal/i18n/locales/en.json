@@ -4595,5 +4595,10 @@
  "privacy.export_plugin_failed": "did not give its part ({error}). Ask for a new copy later, or ask the administration.",
  "privacy.kept_by_plugin": "(kept by the extension {plugin}; in the copy of your data)",
  "limit.core.privacy.export_plugin_seconds": "Time of an SDK plugin for its part of a copy",
- "limit.core.privacy.export_plugin_seconds.help": "How long the wiki waits for an SDK plugin's part of a copy of personal data. A plugin that takes longer is named in the copy as not answered."
+ "limit.core.privacy.export_plugin_seconds.help": "How long the wiki waits for an SDK plugin's part of a copy of personal data. A plugin that takes longer is named in the copy as not answered.",
+ "plugins.package.emits": "Events it emits",
+ "plugins.package.payload": "What {name} passes on (JSON schema)",
+ "webhooks.plugin_events": "Events of extensions",
+ "webhooks.plugin_events_help": "Only when chosen here, never with all events: the extension decides what such an event passes on.",
+ "webhooks.plugin_event": "{label} ({plugin})"
 }

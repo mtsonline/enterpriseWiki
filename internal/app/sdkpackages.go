@@ -51,6 +51,13 @@ type SDKPackageGrant struct {
 	Reason map[string]string `json:"reason"`
 }
 
+// SDKPackageEmit is an event a package's plugin emits.
+type SDKPackageEmit struct {
+	Name    string            `json:"name"`
+	Label   map[string]string `json:"label"`
+	Payload string            `json:"payload"` // the JSON schema
+}
+
 // SDKPackageView is what an administrator sees of a package.
 type SDKPackageView struct {
 	ID          string            `json:"id"`
@@ -62,8 +69,11 @@ type SDKPackageView struct {
 	Database    bool              `json:"database"`
 	Grants      []SDKPackageGrant `json:"grants"`
 	Events      []string          `json:"events"`
-	Permissions []string          `json:"permissions"`
-	Files       []SDKPackageFile  `json:"files"`
+	// Emits are the plugin's own events (manifest: emits), with the
+	// schema of what each passes on.
+	Emits       []SDKPackageEmit `json:"emits"`
+	Permissions []string         `json:"permissions"`
+	Files       []SDKPackageFile `json:"files"`
 	// Signature is the level of trust and who signed (an unsigned package
 	// runs only where config.yaml allows it, plugins.sdk_unsigned).
 	Signature pkg.Verdict `json:"signature"`
@@ -135,13 +145,16 @@ func (a *App) ReadSDKPackage(ctx context.Context, r io.Reader) (*SDKPackageView,
 		return nil, apperr.BadRequest("%s", err.Error())
 	}
 	v := &SDKPackageView{ID: mf.GetId(), Version: mf.GetVersion(), Name: texts(mf.GetName().GetText()), Description: texts(mf.GetDescription().GetText()),
-		License: mf.GetLicense(), Programs: p.Programs(), Database: mf.GetDatabase(), Grants: []SDKPackageGrant{}, Events: []string{},
+		License: mf.GetLicense(), Programs: p.Programs(), Database: mf.GetDatabase(), Grants: []SDKPackageGrant{}, Events: []string{}, Emits: []SDKPackageEmit{},
 		Permissions: []string{}, Files: []SDKPackageFile{}, Signature: verdict, Licenses: []string{}}
 	for _, g := range mf.GetGrants() {
 		v.Grants = append(v.Grants, SDKPackageGrant{Key: g.GetKey(), Reason: texts(g.GetReason().GetText())})
 	}
 	for _, ev := range mf.GetEvents() {
 		v.Events = append(v.Events, ev.GetType())
+	}
+	for _, d := range mf.GetEmits() {
+		v.Emits = append(v.Emits, SDKPackageEmit{Name: d.GetName(), Label: texts(d.GetLabel().GetText()), Payload: d.GetOutput().GetJson()})
 	}
 	for _, d := range mf.GetPermissions() {
 		v.Permissions = append(v.Permissions, d.GetKey())
