@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,6 +24,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/notify"
 	"github.com/mtsonline/enterprisewiki/internal/privacy"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
 // A copy of one's own data (Art. 15/20 GDPR; plan "Datenschutz-Übersicht",
@@ -190,6 +193,9 @@ func (a *App) buildPrivacyExport(ctx context.Context, id, uid int64) error {
 		return err
 	}
 	for _, k := range register {
+		if k.SDK {
+			continue // the plugin keeps it: fetched below (exportPluginData)
+		}
 		data := map[string]any{"kind": k.Key, "texts": k.Texts}
 		tables := map[string][]map[string]any{}
 		var cut []string
@@ -262,8 +268,10 @@ func (a *App) buildPrivacyExport(ctx context.Context, id, uid int64) error {
 			return err
 		}
 	}
+	// the parts SDK plugins keep in their own databases
+	plugins := a.exportPluginData(ctx, zw, uid, handle, emails, fmt.Sprintf("privacy-export-%d", id))
 	// the overview for programs and a page to read, in the language of the person
-	ib, err := json.MarshalIndent(map[string]any{"user": handle, "created": time.Now().UTC(), "kinds": index}, "", "  ")
+	ib, err := json.MarshalIndent(map[string]any{"user": handle, "created": time.Now().UTC(), "kinds": index, "plugins": plugins}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -281,7 +289,25 @@ func (a *App) buildPrivacyExport(ctx context.Context, id, uid int64) error {
 		page.WriteString(fmt.Sprintf(`<li><a href="%s">%s</a> (%s)</li>`, esc(e.File), esc(e.Name),
 			esc(a.I18n.T(ctx, lang, "privacy.entries_n", map[string]string{"n": fmt.Sprint(e.Rows)}))))
 	}
-	page.WriteString(`</ul></html>`)
+	page.WriteString(`</ul>`)
+	if len(plugins) > 0 {
+		page.WriteString(`<h2>` + tr("privacy.export_plugins") + `</h2><ul>`)
+		for _, pp := range plugins {
+			page.WriteString(`<li>` + esc(pp.Plugin) + `: `)
+			if pp.Error != "" {
+				page.WriteString(esc(a.I18n.T(ctx, lang, "privacy.export_plugin_failed", map[string]string{"error": pp.Error})))
+			}
+			for i, f := range pp.Files {
+				if i > 0 {
+					page.WriteString(", ")
+				}
+				page.WriteString(fmt.Sprintf(`<a href="%s">%s</a>`, esc(f), esc(path.Base(f))))
+			}
+			page.WriteString(`</li>`)
+		}
+		page.WriteString(`</ul>`)
+	}
+	page.WriteString(`</html>`)
 	w, err := zw.Create("README.html")
 	if err != nil {
 		return err
@@ -516,3 +542,94 @@ func isID(v any, uid int64) bool {
 	f, ok := v.(float64)
 	return ok && int64(f) == uid
 }
+
+// pluginExport is the part of an SDK plugin in a copy of a person's data:
+// the files it gave, or why it gave none (the copy says so instead of
+// leaving it out silently).
+type pluginExport struct {
+	Plugin string   `json:"plugin"`
+	Files  []string `json:"files"`
+	Error  string   `json:"error,omitempty"`
+}
+
+// pluginFileRe: the name of a file a plugin gives (no paths).
+var pluginFileRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+// exportPluginData asks every SDK plugin that keeps personal data for its
+// part of the copy (Privacy.ExportPersonalData) and writes its files to
+// plugins/<plugin-id>/ in zw: names checked, at most maxPluginFiles files
+// and the size limit of the whole copy, within a time limit per plugin.
+func (a *App) exportPluginData(ctx context.Context, zw *zip.Writer, uid int64, handle string, emails []string, requestID string) []pluginExport {
+	if a.Instance == nil {
+		return nil
+	}
+	maxBytes := limits.Bytes(a.Config.Get(), limits.PrivacyExportMB)
+	wait := time.Duration(limits.Value(a.Config.Get(), limits.PrivacyExportPluginSeconds)) * time.Second
+	username, _, _ := strings.Cut(handle, "@")
+	email := ""
+	if len(emails) > 0 {
+		email = emails[0]
+	}
+	var out []pluginExport
+	var total int64
+	for _, pk := range a.Instance.SDK.PersonalData() {
+		pe := pluginExport{Plugin: pk.Plugin, Files: []string{}}
+		err := func() error {
+			pctx, cancel := context.WithTimeout(ctx, wait)
+			defer cancel()
+			stream, err := a.Instance.SDK.ExportPersonalData(pctx, pk.Plugin, &pluginv1.PersonalDataRequest{
+				Person: &pluginv1.PersonRef{Id: uid, Username: username, Email: email}, RequestId: requestID})
+			if err != nil {
+				return err
+			}
+			var cur io.Writer
+			for {
+				part, err := stream.Recv()
+				if errors.Is(err, io.EOF) {
+					return nil
+				}
+				if err != nil {
+					return err
+				}
+				switch {
+				case part.GetFile() != nil:
+					name := part.GetFile().GetName()
+					if !pluginFileRe.MatchString(name) || len(pe.Files) >= maxPluginFiles {
+						return fmt.Errorf("a file name of letters, digits, ., _ and - (at most %d files): %q", maxPluginFiles, name)
+					}
+					full := "plugins/" + pk.Plugin + "/" + name
+					if slices.Contains(pe.Files, full) {
+						return fmt.Errorf("the file %s twice", name)
+					}
+					if cur, err = zw.Create(full); err != nil {
+						return err
+					}
+					pe.Files = append(pe.Files, full)
+				case part.GetChunk() != nil:
+					if cur == nil {
+						return errors.New("data before the name of a file")
+					}
+					total += int64(len(part.GetChunk().GetData()))
+					if total > maxBytes {
+						return fmt.Errorf("larger than the copy may be (limit %s)", limits.PrivacyExportMB)
+					}
+					if _, err := cur.Write(part.GetChunk().GetData()); err != nil {
+						return err
+					}
+				}
+			}
+		}()
+		if err != nil {
+			a.Log.Warn("privacy: an SDK plugin gave no part of a copy", "plugin", pk.Plugin, "err", err)
+			pe.Error = err.Error()
+			if len(pe.Error) > 300 {
+				pe.Error = pe.Error[:300]
+			}
+		}
+		out = append(out, pe)
+	}
+	return out
+}
+
+// maxPluginFiles is the number of files one plugin may give for a copy.
+const maxPluginFiles = 100

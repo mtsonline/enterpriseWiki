@@ -111,7 +111,7 @@ func (m *Manager) seenLocked() map[string]bool {
 func (m *Manager) newInstalledLocked(it Installed, seen map[string]bool) *entry {
 	e := &entry{conf: it.SDKDevPlugin, installed: &it, info: Info{Program: it.Program, Net: slices.Clone(it.Net), Internal: it.AllowInternal,
 		Grants: slices.Clone(it.Grants), Runner: m.opts.Runner.Socket != "", Level: it.Level, Package: it.Package}}
-	if err := e.load(seen); err != nil {
+	if err := e.load(seen, m.opts.Limits); err != nil {
 		e.info.Error = err.Error()
 		m.log.Error("installed SDK plugin not usable", "package", it.Package, "err", err)
 	}

@@ -37,19 +37,59 @@ type hello struct {
 	pluginv1.UnimplementedPluginServer
 	pluginv1.UnimplementedMacrosServer
 	pluginv1.UnimplementedElementTypesServer
+	pluginv1.UnimplementedPrivacyServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
 	note    string
+	noteBy  int64 // the person who wrote the note last: personal data (manifest: personal_data)
 	changes atomic.Int64
+	// notes added in the example plugin example.notes (its event
+	// example.notes.note.added, manifest: events), and the last one's id
+	notesAdded atomic.Int64
+	lastNote   atomic.Int64
+	stop       context.CancelFunc
 }
 
+// Start starts the plugin and its stream of events (manifest: events).
 func (h *hello) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartResponse, error) {
+	ctx, stop := context.WithCancel(context.Background())
+	go func() {
+		if err := h.host.Subscribe(ctx, 10, h.handleEvent); err != nil && ctx.Err() == nil {
+			fmt.Fprintln(os.Stderr, "events:", err)
+		}
+	}()
+	h.mu.Lock()
+	h.stop = stop
+	h.mu.Unlock()
 	h.started.Store(true)
 	return &pluginv1.StartResponse{}, nil
 }
 
+// handleEvent counts the notes added in example.notes. The payload is
+// what that plugin declared (its id and for how many people); the host
+// checked it against the schema of the emitter's manifest.
+func (h *hello) handleEvent(_ context.Context, ev *pluginv1.Event) error {
+	if ev.GetType() != "example.notes.note.added" {
+		return nil
+	}
+	var p struct {
+		ID int64 `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(ev.GetPayloadJson()), &p); err != nil {
+		return nil // not one we understand: acknowledged, never repeated forever
+	}
+	h.notesAdded.Add(1)
+	h.lastNote.Store(p.ID)
+	return nil
+}
+
 func (h *hello) Stop(context.Context, *pluginv1.StopRequest) (*pluginv1.StopResponse, error) {
+	h.mu.Lock()
+	if h.stop != nil {
+		h.stop()
+	}
+	h.mu.Unlock()
 	h.started.Store(false)
 	return &pluginv1.StopResponse{}, nil
 }
@@ -96,9 +136,11 @@ func (h *hello) mux() http.Handler {
 			name = c.GetPrincipal().GetPerson().GetUsername()
 		}
 		out := map[string]any{"hello": name}
-		// the settings come from the host (Host.GetSettings); a host
-		// without settings answers "unimplemented", then there are none
-		if res, err := h.host.GetSettings(r.Context(), &pluginv1.GetSettingsRequest{}); err == nil {
+		// the settings come from the host (Host.GetSettings), those of the
+		// site of the request (settings_per_site); a host without settings
+		// answers "unimplemented", then there are none
+		site := plugin.Call(r.Context()).GetSite()
+		if res, err := h.host.GetSettings(r.Context(), &pluginv1.GetSettingsRequest{Site: site}); err == nil {
 			var s struct {
 				Greeting string `json:"greeting"`
 			}
@@ -108,6 +150,22 @@ func (h *hello) mux() http.Handler {
 		}
 		if n := h.changes.Load(); n > 0 {
 			out["settings_changes"] = n
+		}
+		if n := h.notesAdded.Load(); n > 0 {
+			out["notes_added"], out["last_note"] = n, h.lastNote.Load()
+		}
+		// texts in the language of the request: its own (manifest:
+		// languages) and one of the wiki's; a host without them answers
+		// "unimplemented", then there are none
+		keys := []*pluginv1.TranslateKey{{Key: "example.hello.welcome", Params: map[string]string{"name": name}}, {Key: "common.save"}}
+		if n := h.notesAdded.Load(); n > 0 {
+			keys = append(keys, &pluginv1.TranslateKey{Key: "example.hello.notes_added", Count: &n})
+		}
+		// (with the call token: the texts of the site of the request)
+		if res, err := h.host.Translate(plugin.ForCall(r.Context()), &pluginv1.TranslateRequest{Language: plugin.Call(r.Context()).GetLanguage(), Keys: keys}); err == nil {
+			for i, name := range []string{"welcome", "save", "notes_text"}[:len(res.GetTexts())] {
+				out[name] = res.GetTexts()[i]
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(out)
@@ -173,6 +231,10 @@ func (h *hello) mux() http.Handler {
 			h.note += in.Text
 		default:
 			h.note = ""
+		}
+		h.noteBy = 0
+		if h.note != "" {
+			h.noteBy = plugin.Call(r.Context()).GetPrincipal().GetPerson().GetId()
 		}
 		text := h.note
 		h.mu.Unlock()
@@ -296,4 +358,36 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+// ExportPersonalData gives what the plugin keeps about a person (serves:
+// Privacy): the note, if the person wrote it last. Nothing else is about
+// a person; for anyone else the answer is empty.
+func (h *hello) ExportPersonalData(req *pluginv1.PersonalDataRequest, s grpc.ServerStreamingServer[pluginv1.PersonalDataPart]) error {
+	h.mu.Lock()
+	note, by := h.note, h.noteBy
+	h.mu.Unlock()
+	if by == 0 || by != req.GetPerson().GetId() {
+		return nil
+	}
+	data, err := json.Marshal(map[string]any{"note": note, "written_by_you": true})
+	if err != nil {
+		return err
+	}
+	if err := s.Send(&pluginv1.PersonalDataPart{Part: &pluginv1.PersonalDataPart_File{File: &pluginv1.ExportHead{Name: "note.json", ContentType: "application/json"}}}); err != nil {
+		return err
+	}
+	return s.Send(&pluginv1.PersonalDataPart{Part: &pluginv1.PersonalDataPart_Chunk{Chunk: &pluginv1.Chunk{Data: data}}})
+}
+
+// ErasePersonalData forgets the note if the person wrote it last; asked
+// again, nothing is left to do (the host repeats until it succeeds).
+func (h *hello) ErasePersonalData(_ context.Context, req *pluginv1.ErasePersonalDataRequest) (*pluginv1.ErasePersonalDataResponse, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.noteBy == 0 || h.noteBy != req.GetPerson().GetId() {
+		return &pluginv1.ErasePersonalDataResponse{}, nil
+	}
+	h.note, h.noteBy = "", 0
+	return &pluginv1.ErasePersonalDataResponse{Erased: 1}, nil
 }

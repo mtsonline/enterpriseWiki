@@ -167,6 +167,10 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		if err := cfg.AttachDB(ctx, configBackend{pool: in.Shared, scope: siteScope(site), box: in.Secrets}); err != nil {
 			return nil, err
 		}
+		// SDK plugins with settings per site learn of this site's changes
+		// (the others follow the instance settings, see Instance)
+		in.SDK.SettingsChanged(context.Background(), site, cfg.Get().Settings)
+		cfg.OnChange(func(c *config.Config) { in.SDK.SettingsChanged(context.Background(), site, c.Settings) })
 	}
 	c := cfg.Get()
 	// days in the database follow the time zone of the wiki (mail.digest_timezone, else the server's)
@@ -404,6 +408,13 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Webhooks = webhook.New(pool, cfg, log)
 	a.Webhooks.Box = in.Secrets
 	a.Webhooks.T = a.I18n.T
+	a.Webhooks.PluginEvents = func() []string {
+		var names []string
+		for _, ev := range in.SDK.PluginEvents() {
+			names = append(names, ev.Def.GetName())
+		}
+		return names
+	}
 	a.Webhooks.Kick = func() { time.AfterFunc(300*time.Millisecond, func() { a.Workers.Trigger("webhooks") }) }
 	// durable: webhooks of content changes are queued even after an error or
 	// a restart (a repeat can deliver an event twice, never zero times)

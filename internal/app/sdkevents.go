@@ -173,7 +173,7 @@ func (s *sdkEventStore) Claim(ctx context.Context, pluginID string, n int) ([]*p
 			            AND o.object_kind = e.object_kind AND o.object_id = e.object_id AND o.state = 'open' AND o.id < e.id)
 			      ORDER BY e.id LIMIT $2 FOR UPDATE SKIP LOCKED) d
 			WHERE u.id = d.id
-			RETURNING u.id, u.type, u.site, u.object_kind, u.object_id, u.actor_id, u.occurred_at, u.attempts, u.next_at`,
+			RETURNING u.id, u.type, u.site, u.object_kind, u.object_id, u.actor_id, u.payload, u.occurred_at, u.attempts, u.next_at`,
 			pluginID, n, fmt.Sprintf("%d seconds", int(lease.Seconds())))
 		if err != nil {
 			return err
@@ -184,15 +184,16 @@ func (s *sdkEventStore) Claim(ctx context.Context, pluginID string, n int) ([]*p
 				id, objectID     int64
 				typ, site, kind  string
 				actor            *int64
+				payload          []byte
 				occurred, ackDue time.Time
 				attempts         int32
 			)
-			if err := rows.Scan(&id, &typ, &site, &kind, &objectID, &actor, &occurred, &attempts, &ackDue); err != nil {
+			if err := rows.Scan(&id, &typ, &site, &kind, &objectID, &actor, &payload, &occurred, &attempts, &ackDue); err != nil {
 				return err
 			}
 			ev := &pluginv1.Event{Id: id, Type: typ, OccurredAt: timestamppb.New(occurred), Site: site,
 				Object: &pluginv1.ObjectRef{Kind: kind, Id: strconv.FormatInt(objectID, 10)}, Attempt: attempts,
-				AckDeadline: timestamppb.New(ackDue)}
+				AckDeadline: timestamppb.New(ackDue), PayloadJson: string(payload)}
 			if actor != nil {
 				ev.Actor = &pluginv1.Principal{Person: &pluginv1.PersonRef{Id: *actor}}
 			}

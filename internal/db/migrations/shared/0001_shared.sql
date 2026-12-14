@@ -95,10 +95,11 @@ CREATE TABLE sdk_events (
     id          bigserial PRIMARY KEY,
     plugin_id   text NOT NULL,
     site        text NOT NULL,                  -- the site of the change
-    type        text NOT NULL,                  -- core.element.updated ...
-    object_kind text NOT NULL,                  -- element | category | person
+    type        text NOT NULL,                  -- core.element.updated ... or an event of a plugin
+    object_kind text NOT NULL,                  -- element | category | person | a kind of the emitting plugin
     object_id   bigint NOT NULL,
     actor_id    bigint,                         -- no reference: the account may be gone
+    payload     jsonb,                          -- events of plugins: checked against the schema of the emitter (manifest: emits)
     occurred_at timestamptz NOT NULL DEFAULT now(),
     state       text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'failed')),
     attempts    int NOT NULL DEFAULT 0,

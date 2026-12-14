@@ -45,6 +45,7 @@ type Plugin struct {
 	client  pluginv1.PluginClient
 	macros  pluginv1.MacrosClient       // the plugin's Macros service (serves: Macros)
 	types   pluginv1.ElementTypesClient // the plugin's ElementTypes service (serves: ElementTypes)
+	privacy pluginv1.PrivacyClient      // the plugin's Privacy service (serves: Privacy)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -130,6 +131,19 @@ func (p *Plugin) RenderElement(ctx context.Context, req *pluginv1.RenderElementR
 		return nil, errors.New("the plugin is not running")
 	}
 	return c.RenderElement(ctx, req)
+}
+
+// ExportPersonalData asks the plugin for its part of a copy of a person's
+// data (serves: Privacy), as a stream of files. The caller sets the
+// deadline and checks every file.
+func (p *Plugin) ExportPersonalData(ctx context.Context, req *pluginv1.PersonalDataRequest) (pluginv1.Privacy_ExportPersonalDataClient, error) {
+	p.mu.Lock()
+	c := p.privacy
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.ExportPersonalData(ctx, req)
 }
 
 // RunJob asks the plugin to run one of its jobs (manifest: jobs). The
@@ -386,11 +400,12 @@ func (p *Plugin) runOnce() error {
 	p.client = client
 	p.macros = pluginv1.NewMacrosClient(conn)
 	p.types = pluginv1.NewElementTypesClient(conn)
+	p.privacy = pluginv1.NewPrivacyClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types = nil, nil, nil
+		p.client, p.macros, p.types, p.privacy = nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

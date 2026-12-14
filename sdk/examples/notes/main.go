@@ -413,6 +413,9 @@ func (n *notes) mux() http.Handler {
 			if err := audit(r.Context(), tx, call.GetSite(), "example.notes.note.add", id, map[string]any{"author": author}); err != nil {
 				return err
 			}
+			if err := emitAdded(r.Context(), tx, call.GetSite(), id, len(in.For)); err != nil {
+				return err
+			}
 			if len(in.For) > 0 {
 				if err := notifyFor(r.Context(), tx, call.GetSite(), in.For, in.Text); err != nil {
 					return err
@@ -499,6 +502,23 @@ func audit(ctx context.Context, tx *sql.Tx, site, action string, id int64, detai
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.audit($1, $2, 'note', $3, $4::jsonb)`, site, action, id, string(b))
+	return err
+}
+
+// emitAdded emits the plugin's event example.notes.note.added (manifest:
+// emits) through the outbox, in the plugin's transaction tx: other
+// plugins and webhooks that chose it learn of the note when it commits.
+// It passes on only what its schema says: the note's id and how many
+// people it is for, never the text.
+func emitAdded(ctx context.Context, tx *sql.Tx, site string, id int64, forPeople int) error {
+	if site == "" {
+		site = "main"
+	}
+	b, err := json.Marshal(map[string]any{"id": id, "for_people": forPeople})
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.event($1, 'example.notes.note.added', 'example.notes.note', $2, $3::jsonb)`, site, id, string(b))
 	return err
 }
 

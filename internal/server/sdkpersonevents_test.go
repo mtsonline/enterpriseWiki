@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -21,10 +22,13 @@ func TestSDKPersonEvents(t *testing.T) {
 	}
 	dir := t.TempDir()
 	manifest := filepath.Join(dir, "plugin.yaml")
-	extra := "grants:\n  - key: users.read\n    reason:\n      text: {en: Greets new people., de: Begrüßt neue Personen.}\nevents:\n  - type: core.person.*\n"
+	// the example's list of events gets the people's events, and a grant for them
+	extra := "grants:\n  - key: users.read\n    reason:\n      text: {en: Greets new people., de: Begrüßt neue Personen.}\n"
+	raw = bytes.Replace(raw, []byte("\nevents:\n"), []byte("\nevents:\n  - type: core.person.*\n"), 1)
 	if err := os.WriteFile(manifest, append(raw, []byte(extra)...), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	copyHelloTexts(t, dir)
 	program := filepath.Join(dir, "hello")
 	if err := os.WriteFile(program, []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
