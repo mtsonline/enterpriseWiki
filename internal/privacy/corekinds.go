@@ -15,7 +15,7 @@ var coreKinds = []Kind{
 		"password_resets.user_id:own", "feed_keys.user_id:own", "ssh_keys.user_id:own", "api_keys.user_id:own",
 	}},
 	{Key: "core.audit", TextKey: "privacy.core.audit", Columns: []string{
-		"audit_log.user_id", "change_events.actor_id", "sdk_events.actor_id",
+		"audit_log.user_id", "audit_log.actor:name", "change_events.actor_id", "sdk_events.actor_id",
 	}},
 	{Key: "core.content", TextKey: "privacy.core.content", Columns: []string{
 		"categories.created_by", "categories.deleted_by",
@@ -43,6 +43,7 @@ var coreKinds = []Kind{
 	{Key: "core.keys", TextKey: "privacy.core.keys", Columns: []string{
 		"key_policies.changed_by", "key_requests.requested_by", "key_votes.user_id:own",
 		"key_backups.created_by", "key_emergency.created_by", "sdk_packages.decided_by",
+		"key_log.actor:handle",
 	}},
 }
 
