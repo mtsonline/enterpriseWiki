@@ -7,6 +7,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/webhook"
 )
 
@@ -25,7 +26,17 @@ func (s *Server) routesWebhooks() {
 	// action: core.webhooks.list
 	s.handle("GET /api/v1/admin/webhooks", admin(func(w http.ResponseWriter, r *http.Request) (any, error) {
 		list, err := s.app.Webhooks.List(r.Context())
-		return map[string]any{"webhooks": list, "events": webhook.Events, "formats": webhook.Formats,
+		// events of plugins come with their labels (the page picks the
+		// language); a webhook gets them only when chosen
+		plugin := []map[string]any{}
+		var events []sdkplugins.PluginEvent
+		if s.app.Instance != nil {
+			events = s.app.Instance.SDK.PluginEvents()
+		}
+		for _, ev := range events {
+			plugin = append(plugin, map[string]any{"name": ev.Def.GetName(), "plugin": ev.Plugin, "label": ev.Def.GetLabel().GetText()})
+		}
+		return map[string]any{"webhooks": list, "events": webhook.Events, "plugin_events": plugin, "formats": webhook.Formats,
 			"accounts_in_all": s.app.Config.Get().Webhooks.AccountsInAll}, err
 	}))
 	// PUT /api/v1/admin/webhooks/options {"accounts_in_all": false}: whether

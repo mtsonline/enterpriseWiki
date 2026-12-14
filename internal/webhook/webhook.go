@@ -13,6 +13,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -44,6 +45,14 @@ var Events = []string{
 	"workflow.started", "workflow.completed", "workflow.cancelled",
 	"form.submitted",
 	"user.created", "user.disabled", "user.enabled", "user.deleted", "group.member_added", "group.member_removed",
+}
+
+// explicitOnly reports whether webhooks get the event only when it was
+// chosen explicitly, not with "all events": events of accounts (personal
+// data; unless accountsInAll) and events of plugins (their payload is
+// what the plugin decides).
+func explicitOnly(name string, accountsInAll bool) bool {
+	return (AccountEvent(name) && !accountsInAll) || !contains(Events, name)
 }
 
 // AccountEvent reports whether an event concerns accounts (people and
@@ -139,6 +148,15 @@ type Service struct {
 
 	// Box protects the signing keys (secrets.mode); nil: plain.
 	Box *secrets.Box
+	// PluginEvents are the events plugins emit now, by name (set by the
+	// app; nil: none). A webhook may choose them; they come only when
+	// chosen (explicitOnly).
+	PluginEvents func() []string
+}
+
+// pluginEvent reports whether name is an event a plugin emits now.
+func (s *Service) pluginEvent(name string) bool {
+	return s.PluginEvents != nil && contains(s.PluginEvents(), name)
 }
 
 func init() {
@@ -212,7 +230,7 @@ func (s *Service) Get(ctx context.Context, id int64) (*Hook, error) {
 	return &h, nil
 }
 
-func (in *Input) check() error {
+func (in *Input) check(pluginEvent func(string) bool) error {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" || utf8.RuneCountInString(in.Name) > 100 {
 		return apperr.BadRequest("a name (max. 100 characters) is required")
@@ -230,7 +248,7 @@ func (in *Input) check() error {
 	}
 	clean := []string{}
 	for _, e := range in.Events {
-		if !contains(Events, e) {
+		if !contains(Events, e) && !pluginEvent(e) {
 			return apperr.BadRequest("unknown event %q", e)
 		}
 		if !contains(clean, e) {
@@ -274,7 +292,7 @@ func secretValue(in *string) (string, string) {
 
 // Create adds a webhook.
 func (s *Service) Create(ctx context.Context, in Input) (*Created, error) {
-	if err := in.check(); err != nil {
+	if err := in.check(s.pluginEvent); err != nil {
 		return nil, err
 	}
 	secret, shown := secretValue(in.Secret)
@@ -298,8 +316,19 @@ func (s *Service) Create(ctx context.Context, in Input) (*Created, error) {
 }
 
 // Update changes a webhook.
+//
+// An event of a plugin the webhook already has stays allowed when the
+// plugin is gone for now (removed or failing): saving it again must not
+// drop the choice silently; it comes again when the plugin is back.
 func (s *Service) Update(ctx context.Context, id int64, in Input) (*Created, error) {
-	if err := in.check(); err != nil {
+	var had []string
+	if err := s.pool.QueryRow(ctx, `SELECT events FROM webhooks WHERE id = $1`, id).Scan(&had); errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.NotFound("webhook")
+	} else if err != nil {
+		return nil, err
+	}
+	known := func(e string) bool { return s.pluginEvent(e) || contains(had, e) }
+	if err := in.check(known); err != nil {
 		return nil, err
 	}
 	enabled := in.Enabled == nil || *in.Enabled
@@ -403,6 +432,13 @@ func (s *Service) Queue(ctx context.Context, ev Event) error { return s.emit(ctx
 // if it rolls back).
 func (s *Service) EmitTx(ctx context.Context, q db.Querier, ev Event) { _ = s.emit(ctx, q, ev) }
 
+// QueueTx is EmitTx that reports whether the event could be queued (an
+// error rolls the change back, e.g. a plugin's event taken from its
+// outbox is then tried again).
+func (s *Service) QueueTx(ctx context.Context, q db.Querier, ev Event) error {
+	return s.emit(ctx, q, ev)
+}
+
 func (s *Service) emit(ctx context.Context, q db.Querier, ev Event) error {
 	ctx = context.WithoutCancel(ctx)
 	c := s.cfg.Get()
@@ -432,7 +468,7 @@ func (s *Service) emit(ctx context.Context, q db.Querier, ev Event) error {
 	tag, err := q.Exec(ctx, `INSERT INTO webhook_deliveries(webhook_id, event, payload)
 		SELECT h.id, $1, $2 FROM webhooks h WHERE h.enabled AND ((cardinality(h.events) = 0 AND NOT $4) OR $1 = ANY(h.events))
 			AND (h.category_id IS NULL OR EXISTS (SELECT 1 FROM categories a, categories c WHERE c.id = $3 AND a.id = h.category_id AND a.path @> c.path))`,
-		ev.Name, b, ev.CategoryID, AccountEvent(ev.Name) && !c.Webhooks.AccountsInAll)
+		ev.Name, b, ev.CategoryID, explicitOnly(ev.Name, c.Webhooks.AccountsInAll))
 	if err != nil {
 		s.log.Error("queuing webhooks failed", "event", ev.Name, "err", err)
 		return err

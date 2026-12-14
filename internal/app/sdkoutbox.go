@@ -25,6 +25,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/notify"
 	"github.com/mtsonline/enterprisewiki/internal/plugindb"
 	"github.com/mtsonline/enterprisewiki/internal/safe"
+	"github.com/mtsonline/enterprisewiki/internal/webhook"
 )
 
 // startOutbox starts the worker that takes over the outbox of an SDK
@@ -125,8 +126,87 @@ func (in *Instance) applyOutbox(ctx context.Context, pluginID string, e plugindb
 		return in.applyMail(ctx, pluginID, e)
 	case "bulk_mail":
 		return in.applyBulkMail(ctx, pluginID, e)
+	case "event":
+		return in.applyEvent(ctx, pluginID, e)
 	}
 	return fmt.Errorf("%w: unknown kind %q", plugindb.ErrInvalid, e.Kind)
+}
+
+// outboxEvent is the body of an event of the plugin in its outbox
+// (ewiki_outbox.event).
+type outboxEvent struct {
+	Site       string          `json:"site"`
+	Type       string          `json:"type"`
+	ObjectKind string          `json:"object_kind"`
+	ObjectID   int64           `json:"object_id"`
+	Payload    json.RawMessage `json:"payload"`
+}
+
+// checkEventObject checks the object of a plugin's event again in the
+// wiki, with the rules of ewiki_outbox.event.
+func checkEventObject(pluginID, kind string, id int64) error {
+	switch {
+	case id <= 0:
+		return fmt.Errorf("%w: the object needs its id", plugindb.ErrInvalid)
+	case kind == "element" || kind == "category" || kind == "person":
+		return nil
+	case strings.HasPrefix(kind, pluginID+".") && eventObjectKind.MatchString(kind):
+		return nil
+	}
+	return fmt.Errorf("%w: the object is an element, a category, a person or a kind of the plugin", plugindb.ErrInvalid)
+}
+
+var eventObjectKind = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,99}$`)
+
+// applyEvent passes an event of the plugin on, once and in one
+// transaction: to the SDK plugins that subscribed to it and to the webhooks and their listeners (workflow
+// triggers). The manifest decides as it is now: an event it no longer
+// declares, or a payload that no longer matches its schema, fails and
+// stays visible in the outbox.
+func (in *Instance) applyEvent(ctx context.Context, pluginID string, e plugindb.Entry) error {
+	var b outboxEvent
+	if err := json.Unmarshal(e.Body, &b); err != nil {
+		return fmt.Errorf("%w: %v", plugindb.ErrInvalid, err)
+	}
+	if err := checkEventObject(pluginID, b.ObjectKind, b.ObjectID); err != nil {
+		return err
+	}
+	var data map[string]any
+	if err := json.Unmarshal(b.Payload, &data); err != nil || data == nil {
+		return fmt.Errorf("%w: the payload is not a JSON object", plugindb.ErrInvalid)
+	}
+	if err := in.SDK.CheckEmitted(pluginID, b.Type, b.Payload); err != nil {
+		return fmt.Errorf("%w: %v", plugindb.ErrInvalid, err)
+	}
+	a := in.Site(b.Site)
+	if a == nil {
+		return fmt.Errorf("the site %q is not open", b.Site)
+	}
+	// never back to the emitter: a plugin cannot subscribe to its own
+	// events (checkPluginEvent refuses such a manifest)
+	to := in.SDK.Subscribers(b.Type)
+	if len(to) > 0 && in.events != nil {
+		in.events.listen() // where events are written, old ones expire
+	}
+	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		first, err := plugindb.TakeOnce(ctx, tx, pluginID, e.UID)
+		if err != nil || !first {
+			return err
+		}
+		actx, err := pluginActor(ctx, tx, pluginID, b.Site)
+		if err != nil {
+			return err
+		}
+		if len(to) > 0 {
+			if _, err := tx.Exec(ctx, `WITH added AS (
+					INSERT INTO sdk_events (plugin_id, site, type, object_kind, object_id, payload) SELECT unnest($1::text[]), $2, $3, $4, $5, $6 RETURNING 1)
+				SELECT pg_notify('ewiki_sdk_events', '') FROM added LIMIT 1`, to, b.Site, b.Type, b.ObjectKind, b.ObjectID, b.Payload); err != nil {
+				return err
+			}
+		}
+		return a.Webhooks.QueueTx(actx, tx, webhook.Event{Name: b.Type,
+			Object: webhook.Object{Type: b.ObjectKind, ID: b.ObjectID}, Data: data})
+	})
 }
 
 // outboxNotification is the body of a notification in a plugin's outbox

@@ -11,7 +11,7 @@ import { requestAction } from './adminKeyApprovals';
 
 interface PackageView {
   id: string; version: string; name: Record<string, string>; license: string; programs: Record<string, string>; database: boolean;
-  grants: { key: string; reason: Record<string, string> }[]; events: string[]; permissions: string[];
+  grants: { key: string; reason: Record<string, string> }[]; events: string[]; emits: { name: string; label: Record<string, string>; payload: string }[]; permissions: string[];
   files: { path: string; size: number; sha256: string }[]; signature: { level: string; key?: string; partner?: string; expires?: string };
 }
 
@@ -34,7 +34,11 @@ export function packageInspect(): HTMLElement {
       h('dt', null, t('plugins.package.grants')), h('dd', null, v.grants.length
         ? h('ul', { class: 'ew-plain-list' }, ...v.grants.map((g) => h('li', null, h('code', null, g.key), ' – ', pick(g.reason))))
         : t('plugins.package.none')),
-      h('dt', null, t('plugins.package.events')), h('dd', null, v.events.length ? v.events.join(', ') : t('plugins.package.none'))),
+      h('dt', null, t('plugins.package.events')), h('dd', null, v.events.length ? v.events.join(', ') : t('plugins.package.none')),
+      h('dt', null, t('plugins.package.emits')), h('dd', null, v.emits.length
+        ? h('ul', { class: 'ew-plain-list' }, ...v.emits.map((e) => h('li', null, h('code', null, e.name), ' – ', pick(e.label),
+          h('details', null, h('summary', null, t('plugins.package.payload', { name: e.name })), h('pre', { class: 'ew-code' }, e.payload)))))
+        : t('plugins.package.none'))),
     h('table', { class: 'ew-table' }, h('caption', null, t('plugins.package.files')),
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('plugins.package.path')), h('th', { scope: 'col' }, t('plugins.package.size')),
         h('th', { scope: 'col' }, 'SHA-256'))),

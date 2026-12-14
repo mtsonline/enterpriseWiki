@@ -1,0 +1,5 @@
+{
+  "example.hello.welcome": "Willkommen, {name}!",
+  "example.hello.notes_added_one": "{count} Notiz wurde im Notiz-Plugin hinzugefügt.",
+  "example.hello.notes_added_other": "{count} Notizen wurden im Notiz-Plugin hinzugefügt."
+}

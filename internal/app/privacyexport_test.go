@@ -35,3 +35,18 @@ func TestPrivacyExportReference(t *testing.T) {
 		t.Fatalf("reference: %v", row)
 	}
 }
+
+// TestPluginFileNames: a file an SDK plugin gives for a copy has a plain
+// name, never a path.
+func TestPluginFileNames(t *testing.T) {
+	for _, ok := range []string{"note.json", "bookings-2026.csv", "a"} {
+		if !pluginFileRe.MatchString(ok) {
+			t.Errorf("%q is a name", ok)
+		}
+	}
+	for _, bad := range []string{"", "../index.json", "a/b.json", ".hidden", "x\\y", "README.html\x00", "-x"} {
+		if pluginFileRe.MatchString(bad) {
+			t.Errorf("%q is refused", bad)
+		}
+	}
+}
