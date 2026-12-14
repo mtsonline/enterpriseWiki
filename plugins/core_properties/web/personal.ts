@@ -3,7 +3,7 @@
 // them on a page; everyone who reads the page sees the value with name and
 // colour. The server checks all of it; this is the list and the dialog.
 import { api, button, confirmDialog, errorText, field, formDialog, h, langFields, state, t, textInput, toast } from '@ewiki/coreplugin';
-import { BASE, choiceLabel, type Def } from './model';
+import { BASE, choiceLabel, statusBadge, type Def } from './model';
 import { choicesEditor } from './defs';
 
 interface PersonalResponse { defs: Def[]; palette: string[]; prefix: string; max: number }
@@ -42,7 +42,7 @@ export async function personalSection(): Promise<HTMLElement> {
     }
     list.replaceChildren(...(r.defs.length ? r.defs.map((d) => h('li', null,
       h('strong', null, name(d)), ' ',
-      ...(d.options.choices ?? []).map((c) => h('span', { class: `ew-status ew-status--${c.color || 'grey'}` }, choiceLabel(c, c.value))),
+      ...(d.options.choices ?? []).map((c) => statusBadge(c.color, choiceLabel(c, c.value))),
       ' ', button(t('props.personal_change', { name: name(d) }), () => personalDialog(r, d, () => void load()), { variant: 'subtle' }),
       button(t('props.personal_delete', { name: name(d) }), async () => {
         if (!(await confirmDialog(t('props.personal_delete_confirm', { name: name(d) })))) return;

@@ -108,3 +108,8 @@
 .ewprop-block-title { margin: 0 0 .25rem; }
 .ewprop-inline-label { font-weight: 600; }
 .ewprop-values { margin: 0; padding-inline-start: 1.25rem; }
+/* free colours of a status: background and text set by statusBadge */
+.ew-status--free { border-color: currentColor; }
+.ewprop-choice-color { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.ewprop-choice-color input[type="color"] { inline-size: 2.75rem; block-size: 2.75rem; padding: 0; }
+.ewprop-color-preview { display: inline-flex; align-items: center; gap: .25rem; }

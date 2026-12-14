@@ -10768,10 +10768,17 @@ test('personal statuses: defined in the profile, placed on a page by their owner
   const dlg = page.locator('dialog[open]');
   await dlg.getByLabel(/^(key|schlüssel)/i).fill(`review${run}`.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30));
   await dlg.getByLabel(/^name \((english|englisch)\)/i).fill('Review');
+  // an own colour: the preview shows black or white text with its contrast
+  await dlg.getByLabel(/^(colour|farbe)$/i).first().selectOption('custom');
+  await dlg.getByLabel(/^(own colour of the choice|eigene farbe des werts)$/i).first().fill('#7a1fa2');
+  await dlg.getByText(/^(contrast|kontrast) \d+\.\d:1$/i).first().waitFor();
   await a11y('dialog of a personal status');
   await dlg.getByRole('button', { name: /^(define|definieren)$/i }).click();
   await dlg.waitFor({ state: 'detached' });
   await mine.getByRole('button', { name: /^(change review|review ändern)$/i }).waitFor();
+  const badge = mine.locator('.ew-status--free').first();
+  assert.equal(await badge.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(122, 31, 162)');
+  assert.equal(await badge.evaluate((el) => getComputedStyle(el).color), 'rgb(255, 255, 255)');
   await a11y('personal statuses in the profile');
   // placed on a page (by its owner) and shown with its name
   const defs = (await call('GET', '/api/v1/x/core.properties/me/defs')).defs;

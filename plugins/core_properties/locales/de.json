@@ -353,5 +353,8 @@
  "props.personal_delete_confirm": "Status {name} löschen? Seine Werte auf Seiten bleiben, als freie Eigenschaften mit seinem Namen.",
  "limit.core.properties.personal_defs": "Persönliche Eigenschaften einer Person",
  "limit.core.properties.personal_defs.help": "Wie viele persönliche Status-Eigenschaften eine Person im Profil festlegen darf.",
- "limits.group.properties": "Eigenschaften"
+ "limits.group.properties": "Eigenschaften",
+ "props.color.custom": "Eigene Farbe",
+ "props.choice_own_color": "Eigene Farbe des Werts",
+ "props.color_contrast": "Kontrast {ratio}:1"
 }
