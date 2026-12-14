@@ -1733,5 +1733,11 @@
  "without a request of the person, a reason is required": "Ohne Antrag der Person ist ein Grund nötig",
  "reason: at most 2000 characters": "Grund: höchstens 2000 Zeichen",
  "choice of %s: delete or anonymize": "Wahl für %s: löschen oder anonymisieren",
- "the request is %s; only a confirmed request is carried out": "Der Antrag ist %s; ausgeführt wird nur ein bestätigter Antrag"
+ "the request is %s; only a confirmed request is carried out": "Der Antrag ist %s; ausgeführt wird nur ein bestätigter Antrag",
+ "%q is not a key of element_data of the plugin": "%q ist kein Schlüssel von element_data des Plugins",
+ "the value is a JSON object": "Der Wert ist ein JSON-Objekt",
+ "the value does not match the schema of the key": "Der Wert passt nicht zum Schema des Schlüssels",
+ "base_version is 0 or a version": "base_version ist 0 oder eine Version",
+ "the value changed meanwhile; read it again": "Der Wert wurde inzwischen geändert; bitte erneut lesen",
+ "value not found": "Wert nicht gefunden"
 }
