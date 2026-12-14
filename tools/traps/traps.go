@@ -7802,8 +7802,8 @@ var traps = []trap{
 	{
 		ID: "conn.open-redirect", About: "a sign-in returns to an address of another site",
 		File: "internal/app/sdkconnections.go",
-		Old:  "if len(p) > 512 || !strings.HasPrefix(p, \"/\") || strings.HasPrefix(p, \"//\") ||",
-		New:  "if len(p) > 512 || !strings.HasPrefix(p, \"/\") ||",
+		Old:  "func localPath(p string) bool {\n",
+		New:  "func localPath(p string) bool {\n\treturn p != \"\"\n",
 		Pkg:  "./internal/app/", Tests: "^TestConnectionRules$",
 	},
 	{
