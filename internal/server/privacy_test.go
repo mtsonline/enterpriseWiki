@@ -675,4 +675,20 @@ func TestPrivacyAllSites(t *testing.T) {
 			t.Fatalf("%s holds data of the site with accounts of its own", name)
 		}
 	}
+
+	// another node deletes docs (disabled, schema dropped) while this one
+	// still lists it: the overview and the copy go on without it
+	if _, err := e.app.DB.Exec(ctx, `UPDATE sites SET disabled = true WHERE name = 'docs'; DROP SCHEMA site_docs CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	pia.must("GET", "/api/v1/me/privacy", nil, &mine, 200)
+	pia.must("POST", "/api/v1/me/privacy/exports", nil, &ex, 202)
+	if err := e.app.RunPrivacyExports(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for name := range fetchCopy(t, pia, ex.ID) {
+		if strings.HasPrefix(name, "sites/docs/") {
+			t.Fatalf("%s: a deleted site in the copy", name)
+		}
+	}
 }

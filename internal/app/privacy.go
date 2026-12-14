@@ -107,6 +107,9 @@ func (a *App) PrivacyOverview(ctx context.Context, uid int64, lang string) ([]Pr
 	}
 	for _, s := range sites[1:] {
 		more, err := s.privacyCounts(ctx, uid, lang, shared)
+		if err != nil && a.siteGone(ctx, s) {
+			continue // deleted meanwhile: its data went with it
+		}
 		if err != nil {
 			return nil, fmt.Errorf("site %s: %w", s.Site, err)
 		}
