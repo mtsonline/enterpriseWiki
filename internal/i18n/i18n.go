@@ -62,6 +62,8 @@ type Service struct {
 	cache map[string]map[string]string // merged per lang
 	// labelable: texts that may be changed per instance (key -> plugin)
 	labelable map[string]string
+	// packs: the language packs read at the start (packs.go)
+	packs []Pack
 	// InstancesVisible reports which instances (element ids) the caller may
 	// view; labels of others are neither listed nor changed here.
 	InstancesVisible func(ctx context.Context, ids []int64) (map[int64]bool, error)
@@ -521,6 +523,9 @@ type LangStatus struct {
 	Default    bool   `json:"default"`
 	// CanTranslate: the caller may translate this language.
 	CanTranslate bool `json:"can_translate"`
+	// Pack is the file of the language pack read for it at the start
+	// (folder locales of the data folder); empty: none.
+	Pack string `json:"pack,omitempty"`
 }
 
 // Status returns the progress of every configured language.
@@ -535,6 +540,11 @@ func (s *Service) Status(ctx context.Context) ([]LangStatus, error) {
 		st := Summarize(lang, list)
 		st.Default = lang == cfg.DefaultLanguage
 		st.CanTranslate = identity.From(ctx) != nil && CanTranslate(ctx, lang)
+		for _, p := range s.Packs() {
+			if p.Lang == lang {
+				st.Pack = p.File
+			}
+		}
 		out = append(out, st)
 	}
 	return out, nil
