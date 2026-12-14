@@ -717,3 +717,85 @@ func TestPropertiesBlockRemoved(t *testing.T) {
 		t.Fatalf("row-2 is still in the German text and lost its value: %v", b)
 	}
 }
+
+// TestPropertiesBlockReports: with "blocks" a query has a row for every
+// block of a page with values of its own; filters, sorting and groups
+// apply to the values of each row; a block with values only of hidden
+// properties stays unknown; block rows are not edited in place.
+func TestPropertiesBlockReports(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Plans"}}, &c, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
+	choices := []map[string]any{{"value": "open"}, {"value": "done"}}
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "state", "type": "status", "options": map[string]any{"choices": choices}}, nil, 201)
+	var role struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Owners"}, &role, 201)
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "secret", "type": "status", "options": map[string]any{"choices": choices},
+		"view_subjects": []map[string]any{{"type": "role", "id": role.ID}}}, nil, 201)
+	var a, b elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Alpha", "body": htmlBody("<p>a</p>")}, &a, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Beta", "body": htmlBody("<p>b</p>")}, &b, 201)
+	set := func(id int64, block string, values map[string]any) {
+		path := fmt.Sprintf("/api/v1/x/core.properties/elements/%d", id)
+		if block != "" {
+			path += "/blocks/" + block
+		}
+		admin.must("PUT", path, map[string]any{"values": values}, nil, 200)
+	}
+	set(a.ID, "", map[string]any{"state": "done"})
+	set(a.ID, "row-1", map[string]any{"state": "open"})
+	set(a.ID, "row-2", map[string]any{"state": "done"})
+	set(a.ID, "row-3", map[string]any{"secret": "open"}) // only a hidden property
+	set(b.ID, "", map[string]any{"state": "open"})
+	type row struct {
+		ID      int64                      `json:"id"`
+		Title   string                     `json:"title"`
+		Block   string                     `json:"block"`
+		CanEdit bool                       `json:"can_edit"`
+		Values  map[string]json.RawMessage `json:"values"`
+	}
+	query := func(cl *client, q map[string]any) []row {
+		q["sources"] = []map[string]any{{"kind": "category", "id": c.ID}}
+		var r struct {
+			Rows []row `json:"rows"`
+		}
+		cl.must("POST", "/api/v1/x/core.properties/query", q, &r, 200)
+		return r.Rows
+	}
+	open := []map[string]any{{"key": "state", "op": "in", "value": []string{"open"}}}
+	if rows := query(admin, map[string]any{"filters": open}); len(rows) != 1 || rows[0].Title != "Beta" {
+		t.Fatalf("pages only: %+v", rows)
+	}
+	rows := query(admin, map[string]any{"filters": open, "blocks": true, "sort": []map[string]any{{"key": "title"}}})
+	if len(rows) != 2 || rows[0].Title != "Alpha" || rows[0].Block != "row-1" || string(rows[0].Values["state"]) != `"open"` || rows[0].CanEdit || rows[1].Title != "Beta" || rows[1].Block != "" {
+		t.Fatalf("pages and blocks: %+v", rows)
+	}
+	var g propResult
+	admin.must("POST", "/api/v1/x/core.properties/query", map[string]any{"sources": []map[string]any{{"kind": "category", "id": c.ID}}, "blocks": true, "group": "state"}, &g, 200)
+	counts := map[string]int{}
+	for _, x := range g.Groups {
+		counts[string(x.Key)] = x.Count
+	}
+	if counts[`"open"`] != 2 || counts[`"done"`] != 2 {
+		t.Fatalf("groups over pages and blocks: %+v", g.Groups)
+	}
+	// a reader who may not see "secret" does not learn of row-3
+	pw := "Passw0rd!Passw0rd"
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "reader", "password": pw, "roles": []int64{}}, nil, 201)
+	r := e.client()
+	r.login("reader", pw)
+	for _, x := range query(r, map[string]any{"blocks": true}) {
+		if x.Block == "row-3" {
+			t.Fatalf("a block with only a hidden value is listed: %+v", x)
+		}
+	}
+	var n int
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM plugin_prop_values WHERE element_id=$1 AND block='row-3'`, a.ID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("row-3 is stored: %d %v", n, err)
+	}
+}

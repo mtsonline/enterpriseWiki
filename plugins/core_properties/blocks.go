@@ -328,3 +328,29 @@ func nullUser(ctx context.Context) *int64 {
 	}
 	return nil
 }
+
+// loadBlockValues returns the values of the blocks of the elements ids, by
+// element and block, as stored (the caller filters by the definitions it
+// may see), for the rows of a query with Query.Blocks.
+func loadBlockValues(ctx context.Context, q db.Querier, ids []int64) (map[int64]map[string][]Value, error) {
+	rows, err := q.Query(ctx, `SELECT element_id, block, key, type, def_id, label, raw FROM plugin_prop_values
+		WHERE element_id = ANY($1) AND block <> '' ORDER BY element_id, block, position, key`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]map[string][]Value{}
+	for rows.Next() {
+		var id int64
+		var block string
+		var v Value
+		if err := rows.Scan(&id, &block, &v.Key, &v.Type, &v.DefID, &v.Label, &v.Value); err != nil {
+			return nil, err
+		}
+		if out[id] == nil {
+			out[id] = map[string][]Value{}
+		}
+		out[id][block] = append(out[id][block], v)
+	}
+	return out, rows.Err()
+}

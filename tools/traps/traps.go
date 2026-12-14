@@ -7375,7 +7375,7 @@ var traps = []trap{
 	{
 		ID: "properties.block-in-report", About: "a report finds a page by the value of a block in it",
 		File: "plugins/core_properties/query.go",
-		Old:  "\"EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.block = '' AND v.key = \"+key+\" AND \"+vis+\" AND \"+c+\")\"",
+		Old:  "\"EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND \"+sc.block(\"v\")+\" AND v.key = \"+key+\" AND \"+vis+\" AND \"+c+\")\"",
 		New:  "\"EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.key = \"+key+\" AND \"+vis+\" AND \"+c+\")\"",
 		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlocks$",
 	},
@@ -7448,5 +7448,26 @@ var traps = []trap{
 		Old:  "SELECT $1, key, block, NULL, $3, 'block_removed' FROM gone`",
 		New:  "SELECT $1, key, block, NULL, $3, '' FROM gone`",
 		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlockRemoved$",
+	},
+	{
+		ID: "reports.block-of-hidden", About: "a report lists a block whose values are all hidden from the reader",
+		File: "plugins/core_properties/query.go",
+		Old:  "bv.block <> '' AND \" +\n\t\tsc.visCond(b, \"bv\") + \") eb\"",
+		New:  "bv.block <> '' AND true\" +\n\t\t\"\" + \") eb\"",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlockReports$",
+	},
+	{
+		ID: "reports.block-row-editable", About: "a row of a block is offered for editing in place in a report",
+		File: "plugins/core_properties/query.go",
+		Old:  "\t\t\tr.CanEdit = false // switched where the block stands on the page\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlockReports$",
+	},
+	{
+		ID: "reports.block-row-page-values", About: "a row of a block shows the values of its page",
+		File: "plugins/core_properties/query.go",
+		Old:  "\t\t\trowVals = blockVals[r.ID][r.Block]\n",
+		New:  "\t\t\t_ = blockVals\n",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlockReports$",
 	},
 }
