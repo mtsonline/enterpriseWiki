@@ -4539,7 +4539,7 @@
  "privacy.export_title": "Kopie Ihrer persönlichen Daten",
  "privacy.export_ready_title": "Die Kopie Ihrer Daten ist fertig",
  "privacy.export_ready_body": "Sie können sie {days} Tage lang in Ihrem Profil unter „Was das Wiki über Sie speichert“ abrufen.",
- "privacy.export_readme": "Eine Datei je Art persönlicher Daten, im Format JSON. Ihre eigenen Einträge sind vollständig. Einträge, die Sie mit anderen teilen, etwa bearbeitete Seiten, sind Verweise: ihre Kennungen und Zeiten, mit dem Titel der Seite oder Kategorie, wo Sie sie noch sehen dürfen (element_title, category_title); element_visible: false heißt, dass Sie sie nicht mehr sehen dürfen. Öffnen Sie sie im Wiki; es prüft Ihre Rechte. Werte, mit denen sich jemand als Sie anmelden könnte, fehlen; „withheld“ nennt sie.",
+ "privacy.export_readme": "Eine Datei je Art persönlicher Daten, im Format JSON. Ihre eigenen Einträge sind vollständig. Einträge, die Sie mit anderen teilen, etwa bearbeitete Seiten, sind Verweise: ihre Kennungen und Zeiten. Wo Sie eine Seite oder Kategorie noch sehen dürfen, steht auch ihr Titel dabei (element_title, category_title). element_visible: false heißt, dass Sie sie nicht mehr sehen dürfen. Öffnen Sie sie im Wiki; es prüft Ihre Rechte. Werte, mit denen sich jemand als Sie anmelden könnte, fehlen; „withheld“ nennt sie.",
  "privacy.entries_n": "{n} Einträge",
  "limit.core.privacy.exports_per_day": "Kopien persönlicher Daten je Tag",
  "limit.core.privacy.exports_per_day.help": "Wie oft eine Person in 24 Stunden eine Kopie ihrer Daten anfordern darf. Jede Kopie kostet Arbeit und Platz.",
