@@ -148,6 +148,17 @@ func (h *hello) mux() http.Handler {
 				out["greeting"] = s.Greeting
 			}
 		}
+		// the name the person chose (person_data, kept by the wiki for
+		// the person of the call only); none yet or a host without it:
+		// the user name stays
+		if d, err := h.host.People.GetPersonData(plugin.ForCall(r.Context()), &pluginv1.GetPersonDataRequest{Key: "greeting"}); err == nil {
+			var v struct {
+				Name string `json:"name"`
+			}
+			if json.Unmarshal([]byte(d.GetValueJson()), &v) == nil && v.Name != "" {
+				out["hello"], out["name_version"] = v.Name, d.GetVersion()
+			}
+		}
 		if n := h.changes.Load(); n > 0 {
 			out["settings_changes"] = n
 		}
@@ -248,6 +259,35 @@ func (h *hello) mux() http.Handler {
 	// POST forget: critical (safety.recent_sign_in); the host lets it
 	// through only for a fresh browser sign-in or the command line on the
 	// server, never for an API key
+	// PUT greeting/name: the name the person wants to be greeted with,
+	// kept by the wiki (person_data); base_version 0 creates it, otherwise
+	// it must be the version read (a conflict answers 409)
+	mux.HandleFunc("PUT /greeting/name", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Name        string `json:"name"`
+			BaseVersion int64  `json:"base_version"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		value, _ := json.Marshal(map[string]string{"name": in.Name})
+		d, err := h.host.People.PutPersonData(plugin.ForCall(r.Context()), &pluginv1.PutPersonDataRequest{Key: "greeting", ValueJson: string(value), BaseVersion: in.BaseVersion})
+		switch status.Code(err) {
+		case codes.OK:
+		case codes.Aborted:
+			http.Error(w, "the name changed meanwhile", http.StatusConflict)
+			return
+		case codes.InvalidArgument:
+			http.Error(w, "not a valid name", http.StatusBadRequest)
+			return
+		default:
+			http.Error(w, "the host did not answer", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": in.Name, "version": d.GetVersion()})
+	})
 	mux.HandleFunc("POST /forget", func(w http.ResponseWriter, r *http.Request) {
 		h.mu.Lock()
 		h.note = ""

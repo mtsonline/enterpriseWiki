@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -95,7 +96,9 @@ func (a *App) eraseColumns(ctx context.Context, lang string, skip map[string]boo
 	accountOf := map[string]string{}
 	for _, k := range a.PrivacyRegister(ctx, lang) {
 		if k.SDK {
-			plugins = append(plugins, k.Plugin)
+			if !slices.Contains(plugins, k.Plugin) { // a plugin with several kinds is asked once
+				plugins = append(plugins, k.Plugin)
+			}
 			continue
 		}
 		for _, c := range k.Columns {

@@ -85,6 +85,20 @@ actions:
     response:
       json: '{"type": "object", "properties": {"hello": {"type": "string"}}}'
     success_status: 200
+  # (up to 100 characters here; the wiki checks the value it keeps against
+  # the schema of person_data, which allows 40, and refuses more)
+  - id: example.hello.greeting.name
+    category: CATEGORY_ACTION
+    method: PUT
+    path: greeting/name
+    summary: {text: {en: "Set the name you want to be greeted with", de: "Den Namen setzen, mit dem Sie gegrüßt werden wollen"}}
+    signed_in: true
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "base_version": {"type": "integer", "minimum": 0}}}'
+    response:
+      json: '{"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "integer"}}}'
+    success_status: 200
   - id: example.hello.echo
     category: CATEGORY_ACTION
     method: POST
@@ -144,6 +158,19 @@ personal_data:
     purpose: {text: {en: "To show how a plugin declares personal data.", de: "Um zu zeigen, wie ein Plugin personenbezogene Daten angibt."}}
     basis: {text: {en: "Art. 6 (1) f GDPR: an example of the software.", de: "Art. 6 Abs. 1 lit. f DSGVO: ein Beispiel der Software."}}
     retention: {text: {en: "Until the plugin stops (kept in memory only).", de: "Bis das Plugin endet (nur im Speicher)."}}
+  - name: greeting
+    label: {text: {en: "Your name for greetings", de: "Ihr Name für Grüße"}}
+    what: {text: {en: "The name you chose to be greeted with.", de: "Der Name, mit dem Sie gegrüßt werden wollen."}}
+    purpose: {text: {en: "To greet you as you wish.", de: "Um Sie so zu grüßen, wie Sie es wünschen."}}
+    basis: {text: {en: "Art. 6 (1) f GDPR: an example of the software.", de: "Art. 6 Abs. 1 lit. f DSGVO: ein Beispiel der Software."}}
+    retention: {text: {en: "Kept by the wiki as long as your account exists.", de: "Vom Wiki gespeichert, solange Ihr Konto besteht."}}
+# the plugin's own data about a person, kept by the wiki (one value per
+# person and key, checked against the schema); described above as personal
+# data of the same name, and counted, copied and erased by the wiki
+person_data:
+  - key: greeting
+    schema:
+      json: '{"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 40}}}'
 # an element type: a page (the editor of the core) with fields of its own;
 # the plugin checks them before saving and renders a card, stored with the
 # version (no code of the plugin in the browser)

@@ -171,6 +171,17 @@ type PeopleQuery struct {
 	Groups bool
 }
 
+// PersonDataBackend keeps an SDK plugin's own data about a person
+// (manifest: person_data): one JSON value per plugin, person and key on
+// the site of the call, checked against the key's schema. A plugin reaches
+// only the data of the person of the call.
+type PersonDataBackend interface {
+	GetPersonData(ctx context.Context, q PeopleQuery, person *pluginv1.PersonRef, key string) (*pluginv1.PersonData, error)
+	// PutPersonData writes a value: base 0 creates it, otherwise base must
+	// be the version stored (a conflict answers Aborted).
+	PutPersonData(ctx context.Context, q PeopleQuery, person *pluginv1.PersonRef, key, valueJSON string, base int64) (*pluginv1.PersonData, error)
+}
+
 // PermissionQuery asks for permissions on behalf of a plugin.
 type PermissionQuery struct {
 	PluginID string
@@ -209,6 +220,9 @@ type Spec struct {
 	Backend Backend
 	// People answers the People service (nil: "unimplemented").
 	People PeopleBackend
+	// PersonData keeps the plugin's own data about people (People service,
+	// Get/PutPersonData; nil: not offered).
+	PersonData PersonDataBackend
 	// Content answers the plugin's calls to the Content service (nil: not
 	// offered).
 	Content ContentBackend
