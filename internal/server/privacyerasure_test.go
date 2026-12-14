@@ -17,10 +17,10 @@ func TestPrivacyErasure(t *testing.T) {
 	ctx := context.Background()
 	admin := e.client()
 	admin.login("admin", adminPW)
-	var me struct {
-		ID int64 `json:"id"`
+	var me struct{ ID int64 }
+	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM users WHERE username = 'admin'`).Scan(&me.ID); err != nil {
+		t.Fatal(err)
 	}
-	admin.must("GET", "/api/v1/me", nil, &me, 200)
 	user := func(name string) int64 {
 		var u struct {
 			ID int64 `json:"id"`
@@ -38,7 +38,7 @@ func TestPrivacyErasure(t *testing.T) {
 		var c cat
 		admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Room"}}, &c, 201)
 		for _, u := range []int64{pia, bert, cara} {
-			admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u, "permissions": 1 | 2 | 4}, nil, 201)
+			admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": u, "permissions": 1 | 2 | 4, "actions": commenting}, nil, 201)
 		}
 		return c.ID
 	}
@@ -119,12 +119,14 @@ func TestPrivacyErasure(t *testing.T) {
 	}
 
 	// pia: erased with a reason, comments switched to delete
-	admin.must("POST", fmt.Sprintf("/api/v1/admin/privacy/erase/%d", pia), map[string]any{"reason": "Contract ended, data no longer needed", "delete": kind}, nil, 200)
+	if st, body := admin.send("POST", fmt.Sprintf("/api/v1/admin/privacy/erase/%d", pia), map[string]any{"reason": "Contract ended, data no longer needed", "delete": kind}); st != 200 {
+		t.Fatalf("erase pia: %d %s", st, body)
+	}
 	var users int
 	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM public.users WHERE id = $1`, pia).Scan(&users); err != nil || users != 0 {
 		t.Fatalf("the account: %d %v", users, err)
 	}
-	if st, _ := piaMain.send("GET", "/api/v1/me", nil); st != 401 {
+	if st, _ := piaMain.send("GET", "/api/v1/me/privacy", nil); st != 401 {
 		t.Fatalf("the session of pia: %d", st)
 	}
 	for _, x := range []struct {

@@ -57,6 +57,9 @@ type EraseStep struct {
 	// Choice: the administrator may choose delete instead of the default
 	// anonymize (rows others' rows depend on: only those without them go).
 	Choice bool `json:"choice,omitempty"`
+	// Uncounted: a name the wiki cannot tie to the account (no account
+	// column in its rows); it stays, and its entries cannot be counted.
+	Uncounted bool `json:"uncounted,omitempty"`
 }
 
 // ErasePlan is the preview of the erasure of a person.
@@ -85,7 +88,7 @@ type eraseColumn struct {
 
 // eraseColumns reads the register of site a with the facts of each column
 // from the catalog of the database (one query), without the tables in
-// skip.
+// skip and without the table of accounts.
 func (a *App) eraseColumns(ctx context.Context, lang string, skip map[string]bool) ([]eraseColumn, []string, error) {
 	var out []eraseColumn
 	var plugins []string
@@ -98,7 +101,9 @@ func (a *App) eraseColumns(ctx context.Context, lang string, skip map[string]boo
 		for _, c := range k.Columns {
 			column, by := privacy.SplitColumn(c)
 			table, col, _ := strings.Cut(column, ".")
-			if skip[table] {
+			// the account itself goes last, with the rules of deleting an
+			// account (Auth.DeleteUserTx), never as a row of a kind
+			if skip[table] || table == "users" {
 				continue
 			}
 			if by == privacy.ByAccount && accountOf[table] == "" {
@@ -211,20 +216,22 @@ func (c eraseColumn) action(choices map[string]string) (action, reason string, c
 	return EraseAnonymize, "", false
 }
 
-// match is the condition that finds the person's rows of a column ($1 the
-// account, $2 the handle, $3 the e-mail addresses), with identifiers from
-// the register (checked there) quoted all the same.
-func (c eraseColumn) match() string {
-	t, col := pgx.Identifier{c.table}.Sanitize(), pgx.Identifier{c.col}.Sanitize()
+// match is the condition that finds the person's rows of a column, with
+// its value as parameter $n (the account, the handle or the e-mail
+// addresses); identifiers from the register (checked there) are quoted
+// all the same.
+func (c eraseColumn) match(n int, uid int64, t eraseTargetInfo) (string, any) {
+	tb, col := pgx.Identifier{c.table}.Sanitize(), pgx.Identifier{c.col}.Sanitize()
 	switch c.by {
 	case privacy.ByAccount:
-		return fmt.Sprintf("%s.%s = $1", t, col)
+		return fmt.Sprintf("%s.%s = $%d", tb, col, n), uid
 	case privacy.ByHandle:
-		return fmt.Sprintf("%s.%s = $2", t, col)
+		return fmt.Sprintf("%s.%s = $%d", tb, col, n), t.handle
 	case privacy.ByEmail:
-		return fmt.Sprintf("lower(%s.%s) = ANY($3)", t, col)
+		return fmt.Sprintf("lower(%s.%s) = ANY($%d)", tb, col, n), t.emails
 	}
-	return fmt.Sprintf("%s.%s = $1", t, pgx.Identifier{c.accountCol}.Sanitize()) // a name: by the account of the same rows
+	// a name or a text: by the account of the same rows
+	return fmt.Sprintf("%s.%s = $%d", tb, pgx.Identifier{c.accountCol}.Sanitize(), n), uid
 }
 
 // ErasePreview shows what the erasure of the person uid would do, on
@@ -252,34 +259,47 @@ func (a *App) ErasePreview(ctx context.Context, uid int64, lang string, choices 
 		if i == 0 {
 			plan.Plugins = append(plan.Plugins, plugins...)
 		}
-		if len(cols) == 0 {
-			continue
-		}
-		parts := make([]string, len(cols))
-		for j, c := range cols {
-			parts[j] = fmt.Sprintf("(SELECT count(*) FROM %s WHERE %s)", pgx.Identifier{c.table}.Sanitize(), c.match())
-		}
-		counts := make([]int64, len(cols))
-		dest := make([]any, len(cols))
-		for j := range counts {
-			dest[j] = &counts[j]
-		}
-		if err := s.DB.QueryRow(ctx, "SELECT "+strings.Join(parts, ", "), uid, p.handle, p.emails).Scan(dest...); err != nil {
-			return nil, fmt.Errorf("site %s: %w", s.Site, err)
-		}
-		for j, c := range cols {
-			if counts[j] == 0 {
-				continue
-			}
+		// what happens to each column; only columns found by the person
+		// are counted (a name without an account column is not)
+		var counted []eraseColumn
+		var steps []EraseStep
+		for _, c := range cols {
 			action, reason, choice := c.action(choices)
 			if action == "" {
 				continue // goes with its row, or stays with it
 			}
-			st := EraseStep{Site: s.Site, Kind: c.kind, KindName: c.kindName, Column: c.table + "." + c.col, Entries: counts[j], Action: action, Choice: choice}
+			st := EraseStep{Site: s.Site, Kind: c.kind, KindName: c.kindName, Column: c.table + "." + c.col, Action: action, Choice: choice}
 			if reason != "" {
 				st.Reason = a.I18n.T(ctx, lang, reason, nil)
 			}
-			plan.Steps = append(plan.Steps, st)
+			if c.by != privacy.ByAccount && c.accountCol == "" && (c.by == privacy.ByName || c.by == privacy.ByText) {
+				st.Uncounted = true
+				plan.Steps = append(plan.Steps, st)
+				continue
+			}
+			counted, steps = append(counted, c), append(steps, st)
+		}
+		if len(counted) == 0 {
+			continue
+		}
+		parts, args := make([]string, len(counted)), make([]any, len(counted))
+		for j, c := range counted {
+			cond, arg := c.match(j+1, uid, p)
+			parts[j], args[j] = fmt.Sprintf("(SELECT count(*) FROM %s WHERE %s)", pgx.Identifier{c.table}.Sanitize(), cond), arg
+		}
+		counts := make([]int64, len(counted))
+		dest := make([]any, len(counted))
+		for j := range counts {
+			dest[j] = &counts[j]
+		}
+		if err := s.DB.QueryRow(ctx, "SELECT "+strings.Join(parts, ", "), args...).Scan(dest...); err != nil {
+			return nil, fmt.Errorf("site %s: %w", s.Site, err)
+		}
+		for j, st := range steps {
+			if counts[j] > 0 {
+				st.Entries = counts[j]
+				plan.Steps = append(plan.Steps, st)
+			}
 		}
 	}
 	return plan, nil
@@ -454,14 +474,15 @@ func (a *App) eraseSite(ctx context.Context, tx pgx.Tx, uid int64, t eraseTarget
 			continue // (a reference the database deletes with the account goes here too, counted)
 		}
 		t2 := pgx.Identifier{c.table}.Sanitize()
+		cond, arg := c.match(1, uid, t)
 		var err error
 		if c.own && c.parentCol != "" {
 			// only rows nothing else depends on go; the others stay, anonymized below
 			parent, ref := pgx.Identifier{c.parentCol}.Sanitize(), pgx.Identifier{c.refCol}.Sanitize()
 			err = run(c, EraseDelete, fmt.Sprintf(`DELETE FROM %s WHERE %s AND NOT EXISTS (SELECT 1 FROM %s child WHERE child.%s = %s.%s)`,
-				t2, c.match(), t2, parent, t2, ref), uid, t.handle, t.emails)
+				t2, cond, t2, parent, t2, ref), arg)
 		} else {
-			err = run(c, EraseDelete, fmt.Sprintf(`DELETE FROM %s WHERE %s`, t2, c.match()), uid, t.handle, t.emails)
+			err = run(c, EraseDelete, fmt.Sprintf(`DELETE FROM %s WHERE %s`, t2, cond), arg)
 		}
 		if err != nil {
 			return nil, err
@@ -473,14 +494,15 @@ func (a *App) eraseSite(ctx context.Context, tx pgx.Tx, uid int64, t eraseTarget
 			continue
 		}
 		t2, col := pgx.Identifier{c.table}.Sanitize(), pgx.Identifier{c.col}.Sanitize()
+		cond, arg := c.match(1, uid, t)
 		var err error
 		switch {
 		case action == EraseDelete: // a unique address: its rows go
-			err = run(c, EraseDelete, fmt.Sprintf(`DELETE FROM %s WHERE %s`, t2, c.match()), uid, t.handle, t.emails)
+			err = run(c, EraseDelete, fmt.Sprintf(`DELETE FROM %s WHERE %s`, t2, cond), arg)
 		case c.by == privacy.ByText:
-			err = run(c, EraseAnonymize, fmt.Sprintf(`UPDATE %s SET %s = $4 WHERE %s`, t2, col, c.match()), uid, t.handle, t.emails, deleted)
+			err = run(c, EraseAnonymize, fmt.Sprintf(`UPDATE %s SET %s = $2 WHERE %s`, t2, col, cond), arg, deleted)
 		default:
-			err = run(c, EraseAnonymize, fmt.Sprintf(`UPDATE %s SET %s = $4 WHERE %s`, t2, col, c.match()), uid, t.handle, t.emails, label)
+			err = run(c, EraseAnonymize, fmt.Sprintf(`UPDATE %s SET %s = $2 WHERE %s`, t2, col, cond), arg, label)
 		}
 		if err != nil {
 			return nil, err
@@ -493,7 +515,8 @@ func (a *App) eraseSite(ctx context.Context, tx pgx.Tx, uid int64, t eraseTarget
 			continue
 		}
 		t2, col := pgx.Identifier{c.table}.Sanitize(), pgx.Identifier{c.col}.Sanitize()
-		if err := run(c, EraseAnonymize, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %s`, t2, col, c.match()), uid, t.handle, t.emails); err != nil {
+		cond, arg := c.match(1, uid, t)
+		if err := run(c, EraseAnonymize, fmt.Sprintf(`UPDATE %s SET %s = NULL WHERE %s`, t2, col, cond), arg); err != nil {
 			return nil, err
 		}
 	}

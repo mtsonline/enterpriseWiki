@@ -116,7 +116,7 @@ function erasePart(): HTMLElement {
   return part;
 }
 
-interface EraseStep { site: string; kind: string; kind_name: string; column: string; entries: number; action: 'delete' | 'anonymize' | 'keep'; reason?: string; choice?: boolean }
+interface EraseStep { site: string; kind: string; kind_name: string; column: string; entries: number; action: 'delete' | 'anonymize' | 'keep'; reason?: string; choice?: boolean; uncounted?: boolean }
 interface ErasePlan { user: number; handle: string; steps: EraseStep[]; plugins: string[] }
 interface ErasePluginState { plugin: string; user: number; state: 'open' | 'done'; attempts: number; last_error?: string; erased?: number; created_at: string; done_at?: string }
 
@@ -145,7 +145,7 @@ export async function eraseDialog(user: { id: number; name: string }, request: n
         return sel;
       })() : t(`privacy.erase_action_${s.action}`);
       return h('tr', null, h('td', null, s.site), h('th', { scope: 'row' }, s.kind_name || s.kind, h('br'), h('code', null, s.column)),
-        h('td', null, String(s.entries)), h('td', null, cell, s.reason ? h('p', { class: 'ew-help' }, s.reason) : null));
+        h('td', null, s.uncounted ? t('privacy.erase_uncounted') : String(s.entries)), h('td', null, cell, s.reason ? h('p', { class: 'ew-help' }, s.reason) : null));
     });
     mount(table,
       h('table', { class: 'ew-table' }, h('caption', null, t('privacy.erase_preview', { name: user.name })),

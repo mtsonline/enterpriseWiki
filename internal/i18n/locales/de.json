@@ -4636,5 +4636,6 @@
  "privacy.erase_plugins_title": "Löschen in Erweiterungen",
  "privacy.erase_plugins_none": "Keine Erweiterung hat etwas zu löschen.",
  "privacy.erase_plugin_open": "wartet, Versuch {n}",
- "privacy.erase_plugin_done": "{n} Einträge gelöscht am {date}"
+ "privacy.erase_plugin_done": "{n} Einträge gelöscht am {date}",
+ "privacy.erase_uncounted": "nicht zählbar"
 }

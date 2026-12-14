@@ -4636,5 +4636,6 @@
  "privacy.erase_plugins_title": "Erasing in extensions",
  "privacy.erase_plugins_none": "No extension has anything to erase.",
  "privacy.erase_plugin_open": "waiting, attempt {n}",
- "privacy.erase_plugin_done": "erased {n} entries on {date}"
+ "privacy.erase_plugin_done": "erased {n} entries on {date}",
+ "privacy.erase_uncounted": "not countable"
 }
