@@ -169,6 +169,13 @@ func TestPrivacyErasure(t *testing.T) {
 		t.Fatalf("the audit entry: %d %v", audits, err)
 	}
 
+	// another node deletes docs while this one still lists it: the
+	// preview and the erasure go on without it
+	if _, err := e.app.DB.Exec(ctx, `UPDATE sites SET disabled = true WHERE name = 'docs'; DROP SCHEMA site_docs CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/admin/privacy/erase/%d/preview", cara), nil, &p, 200)
+
 	// cara: the default keeps her comment, anonymized, with its text
 	admin.must("POST", fmt.Sprintf("/api/v1/admin/privacy/erase/%d", cara), map[string]any{"reason": "Asked by phone, confirmed in person"}, nil, 200)
 	if c, ok := get(caraNote); !ok || c.by != nil || c.author != "Deleted person" || c.body != "A note of cara" {
