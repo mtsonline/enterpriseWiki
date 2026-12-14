@@ -629,11 +629,11 @@ func (pl *Plugin) inSources(ctx context.Context, sources string, element int64) 
 	return ok, err
 }
 
-// propBecame reports whether the latest change of a property made the rule
-// true (it was not true before) within the last hour; hist is the id of
-// that change.
+// propBecame reports whether the latest change of a property of the page
+// (not of a block in it) made the rule true (it was not true before)
+// within the last hour; hist is the id of that change.
 func (pl *Plugin) propBecame(ctx context.Context, element int64, r *Rule) (hist int64, ok bool, err error) {
-	rows, err := pl.host.DB.Query(ctx, `SELECT id, raw, changed_at FROM plugin_prop_history WHERE element_id=$1 AND key=$2 ORDER BY id DESC LIMIT 2`, element, r.Field)
+	rows, err := pl.host.DB.Query(ctx, `SELECT id, raw, changed_at FROM plugin_prop_history WHERE element_id=$1 AND key=$2 AND block = '' ORDER BY id DESC LIMIT 2`, element, r.Field)
 	if err != nil {
 		return 0, false, err
 	}

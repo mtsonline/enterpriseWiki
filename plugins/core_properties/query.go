@@ -618,10 +618,10 @@ func (p *Plugin) where(ctx context.Context, q *Query, sc *scope, b *qb) (string,
 		key := b.arg(f.Key)
 		switch f.Op {
 		case "empty":
-			parts = append(parts, "NOT EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.key = "+key+" AND "+vis+")")
+			parts = append(parts, "NOT EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.block = '' AND v.key = "+key+" AND "+vis+")")
 			continue
 		case "notempty":
-			parts = append(parts, "EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.key = "+key+" AND "+vis+")")
+			parts = append(parts, "EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.block = '' AND v.key = "+key+" AND "+vis+")")
 			continue
 		}
 		t, _ := TypeByID(p.typeOf(ctx, sc, f.Key))
@@ -632,9 +632,9 @@ func (p *Plugin) where(ctx context.Context, q *Query, sc *scope, b *qb) (string,
 		neg := strings.HasPrefix(c, "NOT ")
 		if neg {
 			// "not equal" also matches elements without a value
-			parts = append(parts, "NOT EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.key = "+key+" AND "+vis+" AND "+strings.TrimPrefix(c, "NOT ")+")")
+			parts = append(parts, "NOT EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.block = '' AND v.key = "+key+" AND "+vis+" AND "+strings.TrimPrefix(c, "NOT ")+")")
 		} else {
-			parts = append(parts, "EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.key = "+key+" AND "+vis+" AND "+c+")")
+			parts = append(parts, "EXISTS (SELECT 1 FROM plugin_prop_values v WHERE v.element_id = e.id AND v.block = '' AND v.key = "+key+" AND "+vis+" AND "+c+")")
 		}
 	}
 	return strings.Join(parts, " AND "), nil
@@ -687,7 +687,7 @@ func (p *Plugin) Run(ctx context.Context, q *Query) (*Result, error) {
 			return nil, apperr.BadRequest("unknown property %q", s.Key)
 		}
 		a := "s" + strconv.Itoa(i)
-		joins = append(joins, "LEFT JOIN plugin_prop_values "+a+" ON "+a+".element_id = e.id AND "+a+".key = "+b.arg(s.Key)+" AND "+sc.visCond(b, a))
+		joins = append(joins, "LEFT JOIN plugin_prop_values "+a+" ON "+a+".element_id = e.id AND "+a+".block = '' AND "+a+".key = "+b.arg(s.Key)+" AND "+sc.visCond(b, a))
 		order = append(order, a+".num"+dir+" NULLS LAST", a+".ts"+dir+" NULLS LAST", "lower("+a+".txt)"+dir+" NULLS LAST")
 	}
 	order = append(order, "lower(COALESCE(e.titles->>"+b.arg(q.Lang)+", e.titles->>e.original_lang))", "e.id")
@@ -862,7 +862,7 @@ func (p *Plugin) groupExpr(ctx context.Context, q *Query, sc *scope, b *qb, key,
 		return "", TypeDef{}, apperr.BadRequest("unknown property %q", key)
 	}
 	t, _ := TypeByID(p.typeOf(ctx, sc, key))
-	*joins = append(*joins, "LEFT JOIN plugin_prop_values "+a+" ON "+a+".element_id = e.id AND "+a+".key = "+b.arg(key)+" AND "+sc.visCond(b, a))
+	*joins = append(*joins, "LEFT JOIN plugin_prop_values "+a+" ON "+a+".element_id = e.id AND "+a+".block = '' AND "+a+".key = "+b.arg(key)+" AND "+sc.visCond(b, a))
 	switch t.Storage {
 	case StoreArr:
 		*joins = append(*joins, "LEFT JOIN LATERAL unnest("+a+".arr) "+a+"u(g) ON true")
@@ -912,7 +912,7 @@ func (p *Plugin) groups(ctx context.Context, q *Query, sc *scope, res *Result) (
 		if at.Storage != StoreNum {
 			return nil, apperr.BadRequest("%s is not a number", q.AggKey)
 		}
-		joins = append(joins, "LEFT JOIN plugin_prop_values av ON av.element_id = e.id AND av.key = "+b.arg(q.AggKey)+" AND "+sc.visCond(b, "av"))
+		joins = append(joins, "LEFT JOIN plugin_prop_values av ON av.element_id = e.id AND av.block = '' AND av.key = "+b.arg(q.AggKey)+" AND "+sc.visCond(b, "av"))
 		num = "av.num"
 		agg = "COALESCE(" + q.Agg + "(n), 0)"
 	default:
@@ -1160,7 +1160,7 @@ func (p *Plugin) routesQuery() {
 		b := &qb{}
 		// acl: filtered (scope.elems: ElementFilter)
 		rows, err := host.DB.Query(ctx, `SELECT v.key, min(v.type), max(v.label), count(*) FROM plugin_prop_values v JOIN elements e ON e.id = v.element_id
-			WHERE e.deleted_at IS NULL AND e.category_id = ANY(`+b.arg(sc.all)+`) AND `+sc.elems.SQLWith("e", b.arg)+` AND `+sc.visCond(b, "v")+`
+			WHERE e.deleted_at IS NULL AND v.block = '' AND e.category_id = ANY(`+b.arg(sc.all)+`) AND `+sc.elems.SQLWith("e", b.arg)+` AND `+sc.visCond(b, "v")+`
 			GROUP BY v.key ORDER BY count(*) DESC, v.key LIMIT 200`, b.args...)
 		if err != nil {
 			return nil, err

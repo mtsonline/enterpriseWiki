@@ -749,6 +749,8 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/x/core.properties/trend` |
 | `GET` | `/api/v1/x/core.properties/defs` |
 | `POST` | `/api/v1/x/core.properties/defs` |
+| `GET` | `/api/v1/x/core.properties/elements/{id}/blocks` |
+| `PUT` | `/api/v1/x/core.properties/elements/{id}/blocks/{block}` |
 | `GET` | `/api/v1/x/core.properties/me/defs` |
 | `POST` | `/api/v1/x/core.properties/me/defs` |
 | `PUT` | `/api/v1/x/core.properties/me/defs/{id}` |

@@ -56,6 +56,8 @@ type change struct {
 	// definitions computed on store (numbering, formulas) and defaults of a new element
 	Auto []int64 `json:"auto"`
 	New  bool    `json:"new"`
+	// Block: the values of this block of the content ("" for the page)
+	Block string `json:"block,omitempty"`
 }
 
 // keys returns the changed properties.
@@ -77,7 +79,7 @@ type setValue struct {
 
 // load returns the stored values of elements.
 func (p *Plugin) load(ctx context.Context, q db.Querier, ids []int64) (map[int64][]Value, error) {
-	rows, err := q.Query(ctx, `SELECT element_id, key, type, def_id, label, raw FROM plugin_prop_values WHERE element_id = ANY($1) ORDER BY element_id, position, key`, ids)
+	rows, err := q.Query(ctx, `SELECT element_id, key, type, def_id, label, raw FROM plugin_prop_values WHERE element_id = ANY($1) AND block = '' ORDER BY element_id, position, key`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -326,18 +328,18 @@ func (p *Plugin) store(ctx context.Context, tx pgx.Tx, elementID int64, ch *chan
 		by = &uid
 	}
 	for _, k := range ch.Del {
-		tag, err := tx.Exec(ctx, `DELETE FROM plugin_prop_values WHERE element_id=$1 AND key=$2`, elementID, k)
+		tag, err := tx.Exec(ctx, `DELETE FROM plugin_prop_values WHERE element_id=$1 AND key=$2 AND block=$3`, elementID, k, ch.Block)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() > 0 {
-			if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_history(element_id, key, raw, changed_by) VALUES ($1,$2,NULL,$3)`, elementID, k, by); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_history(element_id, key, block, raw, changed_by) VALUES ($1,$2,$3,NULL,$4)`, elementID, k, ch.Block, by); err != nil {
 				return err
 			}
 		}
 	}
 	for i, s := range ch.Set {
-		if err := p.put(ctx, tx, elementID, s, i, by); err != nil {
+		if err := p.put(ctx, tx, elementID, ch.Block, s, i, by); err != nil {
 			return err
 		}
 	}
@@ -349,8 +351,9 @@ func (p *Plugin) store(ctx context.Context, tx pgx.Tx, elementID int64, ch *chan
 	return nil
 }
 
-// put writes one value (typed columns from its type) and its history.
-func (p *Plugin) put(ctx context.Context, tx pgx.Tx, elementID int64, s setValue, pos int, by *int64) error {
+// put writes one value of the page or of a block (typed columns from its
+// type) and its history.
+func (p *Plugin) put(ctx context.Context, tx pgx.Tx, elementID int64, block string, s setValue, pos int, by *int64) error {
 	t, _ := TypeByID(s.Type)
 	var tv *Typed
 	if t.Computed {
@@ -362,18 +365,18 @@ func (p *Plugin) put(ctx context.Context, tx pgx.Tx, elementID int64, s setValue
 		}
 	}
 	var same bool
-	_ = tx.QueryRow(ctx, `SELECT raw = $3::jsonb FROM plugin_prop_values WHERE element_id=$1 AND key=$2`, elementID, s.Key, []byte(tv.Raw)).Scan(&same)
-	if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_values(element_id, key, type, def_id, label, position, raw, txt, num, ts, ts_end, arr, refs, updated_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-		ON CONFLICT (element_id, key) DO UPDATE SET type=EXCLUDED.type, def_id=EXCLUDED.def_id, label=EXCLUDED.label, raw=EXCLUDED.raw, txt=EXCLUDED.txt,
+	_ = tx.QueryRow(ctx, `SELECT raw = $3::jsonb FROM plugin_prop_values WHERE element_id=$1 AND key=$2 AND block=$4`, elementID, s.Key, []byte(tv.Raw), block).Scan(&same)
+	if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_values(element_id, key, type, def_id, label, position, raw, txt, num, ts, ts_end, arr, refs, updated_by, block)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+		ON CONFLICT (element_id, key, block) DO UPDATE SET type=EXCLUDED.type, def_id=EXCLUDED.def_id, label=EXCLUDED.label, raw=EXCLUDED.raw, txt=EXCLUDED.txt,
 			num=EXCLUDED.num, ts=EXCLUDED.ts, ts_end=EXCLUDED.ts_end, arr=EXCLUDED.arr, refs=EXCLUDED.refs,
 			updated_at = CASE WHEN plugin_prop_values.raw = EXCLUDED.raw THEN plugin_prop_values.updated_at ELSE now() END,
 			updated_by = CASE WHEN plugin_prop_values.raw = EXCLUDED.raw THEN plugin_prop_values.updated_by ELSE EXCLUDED.updated_by END`,
-		elementID, s.Key, s.Type, s.DefID, s.Label, pos, []byte(tv.Raw), tv.Txt, tv.Num, tv.TS, tv.TSEnd, tv.Arr, tv.Refs, by); err != nil {
+		elementID, s.Key, s.Type, s.DefID, s.Label, pos, []byte(tv.Raw), tv.Txt, tv.Num, tv.TS, tv.TSEnd, tv.Arr, tv.Refs, by, block); err != nil {
 		return err
 	}
 	if !same {
-		if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_history(element_id, key, raw, changed_by) VALUES ($1,$2,$3,$4)`, elementID, s.Key, []byte(tv.Raw), by); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_history(element_id, key, block, raw, changed_by) VALUES ($1,$2,$3,$4,$5)`, elementID, s.Key, block, []byte(tv.Raw), by); err != nil {
 			return err
 		}
 	}
@@ -413,7 +416,7 @@ func (p *Plugin) compute(ctx context.Context, tx pgx.Tx, elementID int64, defIDs
 		switch d.Type {
 		case "autonumber":
 			var has bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_prop_values WHERE element_id=$1 AND key=$2)`, elementID, d.Key).Scan(&has); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_prop_values WHERE element_id=$1 AND key=$2 AND block = '')`, elementID, d.Key).Scan(&has); err != nil {
 				return err
 			}
 			if has {
@@ -429,7 +432,7 @@ func (p *Plugin) compute(ctx context.Context, tx pgx.Tx, elementID int64, defIDs
 				s = "0" + s
 			}
 			id := d.ID
-			if err := p.put(ctx, tx, elementID, setValue{Key: d.Key, Type: d.Type, DefID: &id, Raw: mustJSON(d.Options.Prefix + s)}, 1000, by); err != nil {
+			if err := p.put(ctx, tx, elementID, "", setValue{Key: d.Key, Type: d.Type, DefID: &id, Raw: mustJSON(d.Options.Prefix + s)}, 1000, by); err != nil {
 				return err
 			}
 		case "formula":
@@ -445,7 +448,7 @@ func (p *Plugin) compute(ctx context.Context, tx pgx.Tx, elementID int64, defIDs
 			x, err := f.Eval(nums)
 			id := d.ID
 			if err != nil {
-				if _, err := tx.Exec(ctx, `DELETE FROM plugin_prop_values WHERE element_id=$1 AND key=$2`, elementID, d.Key); err != nil {
+				if _, err := tx.Exec(ctx, `DELETE FROM plugin_prop_values WHERE element_id=$1 AND key=$2 AND block = ''`, elementID, d.Key); err != nil {
 					return err
 				}
 				continue
@@ -454,7 +457,7 @@ func (p *Plugin) compute(ctx context.Context, tx pgx.Tx, elementID int64, defIDs
 				pw := math.Pow(10, float64(*d.Options.Decimals))
 				x = math.Round(x*pw) / pw
 			}
-			if err := p.put(ctx, tx, elementID, setValue{Key: d.Key, Type: d.Type, DefID: &id, Raw: mustJSON(x)}, 1000, by); err != nil {
+			if err := p.put(ctx, tx, elementID, "", setValue{Key: d.Key, Type: d.Type, DefID: &id, Raw: mustJSON(x)}, 1000, by); err != nil {
 				return err
 			}
 			nums[d.Key] = x
@@ -466,7 +469,7 @@ func (p *Plugin) compute(ctx context.Context, tx pgx.Tx, elementID int64, defIDs
 // numbers are the values of an element for formulas: numbers, dates as
 // days since 1970-01-01, yes/no as 1/0.
 func numbers(ctx context.Context, q db.Querier, elementID int64) (map[string]float64, error) {
-	rows, err := q.Query(ctx, `SELECT key, num, ts FROM plugin_prop_values WHERE element_id=$1`, elementID)
+	rows, err := q.Query(ctx, `SELECT key, num, ts FROM plugin_prop_values WHERE element_id=$1 AND block = ''`, elementID)
 	if err != nil {
 		return nil, err
 	}
@@ -821,16 +824,19 @@ func (p *Plugin) routesValues() {
 		if err != nil {
 			return nil, err
 		}
-		rows, err := host.DB.Query(ctx, `SELECT h.key, h.raw, h.changed_at, COALESCE(u.display_name, '') FROM plugin_prop_history h
+		rows, err := host.DB.Query(ctx, `SELECT h.key, h.block, h.reason, h.raw, h.changed_at, COALESCE(u.display_name, '') FROM plugin_prop_history h
 			LEFT JOIN users u ON u.id = h.changed_by WHERE h.element_id=$1 AND NOT (h.key = ANY($2)) ORDER BY h.changed_at DESC, h.id DESC LIMIT 200`, id, hidden)
 		if err != nil {
 			return nil, err
 		}
+		// the page and its blocks share one history (block "" is the page)
 		type change struct {
-			Key   string          `json:"key"`
-			Value json.RawMessage `json:"value"`
-			At    time.Time       `json:"at"`
-			By    string          `json:"by"`
+			Key    string          `json:"key"`
+			Block  string          `json:"block,omitempty"`
+			Reason string          `json:"reason,omitempty"`
+			Value  json.RawMessage `json:"value"`
+			At     time.Time       `json:"at"`
+			By     string          `json:"by"`
 		}
 		return pgx.CollectRows(rows, pgx.RowToStructByPos[change])
 	})

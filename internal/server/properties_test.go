@@ -451,3 +451,127 @@ func TestPropertiesPersonal(t *testing.T) {
 		t.Fatalf("the value after the account went: %+v", shown)
 	}
 }
+
+// TestPropertiesBlocks: values per block (plan "Umschaltbarer Status",
+// part 3). A block of the content has a value of its own of a defined
+// property, with the rights of the page; the value of the page stays
+// apart (also in reports and workflow triggers); page and blocks share
+// one history.
+func TestPropertiesBlocks(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Rows"}}, &c, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 3}, nil, 201)
+	choices := []map[string]any{{"value": "open", "color": "grey"}, {"value": "done", "color": "#1b5e20"}}
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "state", "type": "status", "labels": map[string]string{"en": "State"}, "options": map[string]any{"choices": choices}}, nil, 201)
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "twice", "type": "formula", "options": map[string]any{"formula": "1 + 1"}}, nil, 201)
+	pw := "Passw0rd!Passw0rd"
+	for _, u := range []string{"pia", "max"} {
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": u, "password": pw, "roles": []int64{}}, nil, 201)
+	}
+	pia, max := e.client(), e.client()
+	pia.login("pia", pw)
+	max.login("max", pw)
+	var page elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Table", "body": htmlBody("<p>t</p>")}, &page, 201)
+	type blocks struct {
+		Values map[string]map[string]json.RawMessage `json:"values"`
+		Defs   map[string]struct {
+			Label   string `json:"label"`
+			CanEdit bool   `json:"can_edit"`
+		} `json:"defs"`
+	}
+	put := func(cl *client, block string, values map[string]any) int {
+		return cl.do("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks/%s", page.ID, block), map[string]any{"values": values}, nil)
+	}
+	if code := put(pia, "row-1", map[string]any{"state": "open"}); code != 200 {
+		t.Fatalf("an editor sets the value of a block: %d", code)
+	}
+	if code := put(pia, "row-2", map[string]any{"state": "done"}); code != 200 {
+		t.Fatal(code)
+	}
+	for _, bad := range []struct {
+		block  string
+		values map[string]any
+	}{
+		{"Row 1", map[string]any{"state": "open"}},         // not an id of a block
+		{"row-1", map[string]any{"nosuchkey": "x"}},        // not defined here
+		{"row-1", map[string]any{"twice": 3}},              // computed
+		{"row-1", map[string]any{"state": "nosuchchoice"}}, // not a choice
+	} {
+		if code := put(pia, bad.block, bad.values); code != 400 {
+			t.Fatalf("%s %v: %d", bad.block, bad.values, code)
+		}
+	}
+	// everyone who may edit the page sees and changes the values; guests do not see them
+	var b blocks
+	max.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks", page.ID), nil, &b, 200)
+	if string(b.Values["row-1"]["state"]) != `"open"` || string(b.Values["row-2"]["state"]) != `"done"` || b.Defs["state"].Label != "State" || !b.Defs["state"].CanEdit {
+		t.Fatalf("the values of the blocks: %+v", b)
+	}
+	guest := e.client()
+	if code := guest.do("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks", page.ID), nil, nil); code != 401 && code != 403 && code != 404 {
+		t.Fatalf("a guest sees the values of the blocks: %d", code)
+	}
+	// the value of the page stays apart, also in reports
+	var shown propItems
+	admin.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), nil, &shown, 200)
+	if v := shown.value("state"); v != "" && v != "null" {
+		t.Fatalf("a value of a block became the value of the page: %s", v)
+	}
+	var res propResult
+	admin.must("POST", "/api/v1/x/core.properties/query", map[string]any{"sources": []map[string]any{{"kind": "category", "id": c.ID}},
+		"filters": []map[string]any{{"key": "state", "op": "in", "value": []string{"open"}}}}, &res, 200)
+	if res.titles() != "" {
+		t.Fatalf("a report found the page by the value of a block: %s", res.titles())
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{"state": "done"}}, nil, 200)
+	b = blocks{}
+	max.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks", page.ID), nil, &b, 200)
+	if string(b.Values["row-1"]["state"]) != `"open"` {
+		t.Fatalf("the value of the page changed a block: %+v", b.Values)
+	}
+	// removed; one history for page and blocks
+	if code := put(max, "row-2", map[string]any{"state": nil}); code != 200 {
+		t.Fatal(code)
+	}
+	b = blocks{} // decoding merges into maps: start empty
+	max.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks", page.ID), nil, &b, 200)
+	if _, ok := b.Values["row-2"]; ok || string(b.Values["row-1"]["state"]) != `"open"` {
+		t.Fatalf("removed in row-2 only: %+v", b.Values)
+	}
+	var hist []struct {
+		Key   string          `json:"key"`
+		Block string          `json:"block"`
+		Value json.RawMessage `json:"value"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/x/core.properties/history/%d", page.ID), nil, &hist, 200)
+	var page1, row2 int
+	for _, x := range hist {
+		switch {
+		case x.Key == "state" && x.Block == "":
+			page1++
+		case x.Key == "state" && x.Block == "row-2":
+			row2++
+		}
+	}
+	if page1 != 1 || row2 != 2 {
+		t.Fatalf("history: page %d, row-2 %d: %+v", page1, row2, hist)
+	}
+	// a personal status in a block: placed by its owner only
+	var d struct {
+		Key string `json:"key"`
+	}
+	pia.must("POST", "/api/v1/x/core.properties/me/defs", map[string]any{"key": "check", "labels": map[string]string{"en": "Check"}, "options": map[string]any{"choices": choices}}, &d, 201)
+	if code := put(max, "row-3", map[string]any{d.Key: "open"}); code != 403 {
+		t.Fatalf("max places pia's status in a block: %d", code)
+	}
+	if code := put(pia, "row-3", map[string]any{d.Key: "open"}); code != 200 {
+		t.Fatalf("pia places her status in a block: %d", code)
+	}
+	if code := put(max, "row-3", map[string]any{d.Key: "done"}); code != 200 {
+		t.Fatalf("max changes the placed status: %d", code)
+	}
+}

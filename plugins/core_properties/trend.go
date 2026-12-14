@@ -89,8 +89,8 @@ func (p *Plugin) Trend(ctx context.Context, q *Query, key string, weeks int) (*T
 		out.Series[i].Values[week] += v
 	}
 	rows, err := p.host.DB.Query(ctx, `SELECT w.i, x.raw FROM unnest($3::timestamptz[]) WITH ORDINALITY AS w(d, i)
-		CROSS JOIN LATERAL (SELECT DISTINCT ON (hh.element_id) hh.raw FROM plugin_prop_history hh
-			WHERE hh.key = $1 AND hh.element_id = ANY($2) AND hh.changed_at <= w.d ORDER BY hh.element_id, hh.changed_at DESC) x
+		CROSS JOIN LATERAL (SELECT DISTINCT ON (hh.element_id, hh.block) hh.raw FROM plugin_prop_history hh
+			WHERE hh.key = $1 AND hh.element_id = ANY($2) AND hh.changed_at <= w.d ORDER BY hh.element_id, hh.block, hh.changed_at DESC) x
 		WHERE x.raw IS NOT NULL`, key, ids, ends)
 	if err != nil {
 		return nil, err

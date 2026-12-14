@@ -53,6 +53,43 @@ actions:
         given: ['core.categories.create#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "key": "room", "type": "text", "labels": {"en": "Room", "de": "Raum"}}'
         status: 201
+  - id: core.properties.blocks
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}/blocks"
+    success_status: 200
+    summary:
+      text:
+        en: The values of the blocks of a page (a status in a table row, for example)
+        de: Die Werte der Blöcke einer Seite (zum Beispiel ein Status in einer Tabellenzeile)
+    public: true
+    cli: {command: [properties, blocks], args: [id]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+  - id: core.properties.blocks.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: "elements/{id}/blocks/{block}"
+    success_status: 200
+    summary:
+      text:
+        en: Change the values of one block of a page, without a new version
+        de: Werte eines Blocks einer Seite ändern, ohne neue Version
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [properties, block-set], args: [id, block]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: unknown_property
+        given: ['core.elements.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.elements.create#default.id}", "block": "row-1"}'
+        body_json: '{"values": {"nosuchkey": "x"}}'
+        status: 400
   - id: core.properties.personal.list
     category: CATEGORY_ACTION
     method: GET
