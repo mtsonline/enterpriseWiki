@@ -26,6 +26,9 @@ var coreKinds = []Kind{
 		"element_lifecycle.set_by", "element_secrets.created_by",
 		"files.created_by", "media.created_by", "media.deleted_by", "media_versions.created_by",
 		"placements.updated_by", "ui_translations.updated_by",
+		// a person in data of blocks (an assignee, an owner); the fields of
+		// the type person in its JSON go with it on erasure
+		"element_data.person",
 	}},
 	{Key: "core.rights", TextKey: "privacy.core.rights", Columns: []string{
 		"acl_rules.created_by", "instance_rules.created_by", "element_rules.created_by",
@@ -47,7 +50,8 @@ var coreKinds = []Kind{
 	}},
 	{Key: "core.keys", TextKey: "privacy.core.keys", Columns: []string{
 		"key_policies.changed_by", "key_requests.requested_by", "key_votes.user_id:own",
-		"key_backups.created_by", "key_emergency.created_by", "sdk_packages.decided_by",
+		"key_backups.created_by", "key_emergency.created_by", "key_emergency.used_by", "key_trust_anchors.added_by",
+		"sdk_packages.decided_by", "sdk_packages.submitted_by", "sdk_package_keys.added_by", "sdk_revocations.taken_by",
 		"key_log.actor:handle",
 	}},
 }
