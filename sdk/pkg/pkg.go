@@ -136,6 +136,26 @@ func (p *Package) CheckMigrations(database bool) error {
 	return nil
 }
 
+// CheckLanguages checks the texts of a package against the files its
+// manifest names (languages): each named file is in the package, and the
+// package holds no texts its manifest does not name (they would never be
+// used).
+func (p *Package) CheckLanguages(files []string) error {
+	named := map[string]bool{}
+	for _, f := range files {
+		named[f] = true
+		if _, ok := p.Sums[f]; !ok {
+			return invalid("the manifest names the texts %s, which the package does not hold", f)
+		}
+	}
+	for path := range p.Sums {
+		if reLocale.MatchString(path) && !named[path] {
+			return invalid("the package holds the texts %s, which its manifest does not name (languages)", path)
+		}
+	}
+	return nil
+}
+
 // Paths are the files of the package but MANIFEST.sha256, sorted.
 func (p *Package) Paths() []string {
 	out := make([]string, 0, len(p.Sums))

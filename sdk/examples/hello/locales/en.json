@@ -1,0 +1,5 @@
+{
+  "example.hello.welcome": "Welcome, {name}!",
+  "example.hello.notes_added_one": "{count} note was added in the notes plugin.",
+  "example.hello.notes_added_other": "{count} notes were added in the notes plugin."
+}

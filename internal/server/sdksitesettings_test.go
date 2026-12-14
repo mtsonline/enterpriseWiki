@@ -104,6 +104,19 @@ func TestSDKSettingsPerSite(t *testing.T) {
 	if err := os.WriteFile(sharedManifest, bytes.Replace(raw, []byte("\nsettings_per_site: true\n"), []byte("\n"), 1), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// its texts lie next to the manifest (manifest: languages)
+	if err := os.MkdirAll(filepath.Join(dir, "locales"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "de"} {
+		texts, err := os.ReadFile(filepath.Join(filepath.Dir(perSite), "locales", lang+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "locales", lang+".json"), texts, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	overlay := filepath.Join(dir, "overlay.json")
 	ov, err := json.Marshal(map[string]map[string]string{"Replace": {perSite: sharedManifest}})
 	if err != nil {

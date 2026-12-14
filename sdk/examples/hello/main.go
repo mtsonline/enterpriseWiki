@@ -154,6 +154,19 @@ func (h *hello) mux() http.Handler {
 		if n := h.notesAdded.Load(); n > 0 {
 			out["notes_added"], out["last_note"] = n, h.lastNote.Load()
 		}
+		// texts in the language of the request: its own (manifest:
+		// languages) and one of the wiki's; a host without them answers
+		// "unimplemented", then there are none
+		keys := []*pluginv1.TranslateKey{{Key: "example.hello.welcome", Params: map[string]string{"name": name}}, {Key: "common.save"}}
+		if n := h.notesAdded.Load(); n > 0 {
+			keys = append(keys, &pluginv1.TranslateKey{Key: "example.hello.notes_added", Count: &n})
+		}
+		// (with the call token: the texts of the site of the request)
+		if res, err := h.host.Translate(plugin.ForCall(r.Context()), &pluginv1.TranslateRequest{Language: plugin.Call(r.Context()).GetLanguage(), Keys: keys}); err == nil {
+			for i, name := range []string{"welcome", "save", "notes_text"}[:len(res.GetTexts())] {
+				out[name] = res.GetTexts()[i]
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(out)
 	})

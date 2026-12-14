@@ -59,7 +59,7 @@ type Backend interface {
 	License(ctx context.Context, pluginID string) (*pluginv1.GetLicenseResponse, error)
 	Status(ctx context.Context) (*pluginv1.StatusResponse, error)
 	// Translate returns one text per key, in the same order.
-	Translate(ctx context.Context, pluginID, language string, keys []*pluginv1.TranslateKey) ([]string, error)
+	Translate(ctx context.Context, pluginID, site, language string, keys []*pluginv1.TranslateKey) ([]string, error)
 }
 
 // EventStore keeps the events of the plugins (the wiki's side of

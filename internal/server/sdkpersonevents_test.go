@@ -28,6 +28,7 @@ func TestSDKPersonEvents(t *testing.T) {
 	if err := os.WriteFile(manifest, append(raw, []byte(extra)...), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	copyHelloTexts(t, dir)
 	program := filepath.Join(dir, "hello")
 	if err := os.WriteFile(program, []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)

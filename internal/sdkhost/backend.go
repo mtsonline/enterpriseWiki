@@ -187,10 +187,15 @@ func (s *hostService) Translate(ctx context.Context, req *pluginv1.TranslateRequ
 			}
 		}
 	}
-	if _, err := s.caller(ctx); err != nil {
+	c, err := s.caller(ctx)
+	if err != nil {
 		return nil, err
 	}
-	texts, err := b.Translate(ctx, s.p.spec.ID, req.GetLanguage(), keys)
+	site := "" // without a call token (the plugin's own account): the main site
+	if c != nil {
+		site = c.Site
+	}
+	texts, err := b.Translate(ctx, s.p.spec.ID, site, req.GetLanguage(), keys)
 	if err != nil {
 		return nil, backendError(err)
 	}
