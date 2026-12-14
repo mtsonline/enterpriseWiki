@@ -1712,5 +1712,6 @@
  "the job %s cannot be started by hand (its manifest does not allow it)": "Die Aufgabe %s kann nicht von Hand gestartet werden (ihr Manifest erlaubt es nicht)",
  "the job %s is running": "Die Aufgabe %s läuft gerade",
  "job not found": "Aufgabe nicht gefunden",
- "run not found": "Lauf nicht gefunden"
+ "run not found": "Lauf nicht gefunden",
+ "the settings of %s apply to all sites; change them on the main site": "Die Einstellungen von %s gelten für alle Sites; ändern Sie sie auf der Haupt-Site"
 }
