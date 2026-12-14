@@ -1338,6 +1338,25 @@ CREATE TABLE privacy_erase_requests (
 CREATE UNIQUE INDEX privacy_erase_requests_open ON privacy_erase_requests (user_id) WHERE status IN ('open', 'confirmed');
 CREATE INDEX privacy_erase_requests_status ON privacy_erase_requests (status, requested_at);
 
+-- ---------------------------------------------------------------- data of SDK plugins about people
+-- An SDK plugin's own data about a person (manifest: person_data): one
+-- value per plugin, person and key, checked against the plugin's schema.
+-- Personal data of the kind core.plugin_data: counted, copied and erased
+-- with the person by the wiki itself. It stays when the plugin is removed
+-- (as the plugin's other data) until the person is erased.
+CREATE TABLE plugin_person_data (
+    plugin_id  text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    user_id    bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- the key of person_data (named so: a column "key" is withheld from
+    -- copies of one's data as if it held a secret)
+    name       text NOT NULL CHECK (name ~ '^[a-z][a-z0-9_-]{0,39}$'),
+    value      jsonb NOT NULL CHECK (octet_length(value::text) <= 32768),
+    version    bigint NOT NULL DEFAULT 1 CHECK (version >= 1),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, user_id, name)
+);
+CREATE INDEX plugin_person_data_user ON plugin_person_data (user_id);
+
 -- ---------------------------------------------------------------- plugin accounts
 -- the account of an SDK plugin gets no session, role, key or rule here
 -- (refuse_plugin_account, created with the accounts)

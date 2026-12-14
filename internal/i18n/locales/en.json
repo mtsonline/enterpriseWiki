@@ -4638,5 +4638,11 @@
  "privacy.erase_plugin_open": "waiting, attempt {n}",
  "privacy.erase_plugin_done": "erased {n} entries on {date}",
  "privacy.erase_uncounted": "not countable",
- "privacy.disabled_sites": "Disabled sites are counted too: {list}."
+ "privacy.disabled_sites": "Disabled sites are counted too: {list}.",
+ "privacy.core.plugin_data.name": "Data of extensions about you",
+ "privacy.core.plugin_data.what": "What extensions keep about you in the wiki, for example your settings in an extension.",
+ "privacy.core.plugin_data.purpose": "So that the extensions work for you as you set them up.",
+ "privacy.core.plugin_data.basis": "The use of the wiki you take part in (Art. 6 (1) b GDPR) or a legitimate interest of the operator (Art. 6 (1) f). Each extension names its own basis in this list.",
+ "privacy.core.plugin_data.retention": "As long as the account exists.",
+ "privacy.core.plugin_data.recipients": "Nobody outside the wiki."
 }

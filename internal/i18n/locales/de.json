@@ -4638,5 +4638,11 @@
  "privacy.erase_plugin_open": "wartet, Versuch {n}",
  "privacy.erase_plugin_done": "{n} Einträge gelöscht am {date}",
  "privacy.erase_uncounted": "nicht zählbar",
- "privacy.disabled_sites": "Deaktivierte Sites sind mitgezählt: {list}."
+ "privacy.disabled_sites": "Deaktivierte Sites sind mitgezählt: {list}.",
+ "privacy.core.plugin_data.name": "Daten von Erweiterungen über Sie",
+ "privacy.core.plugin_data.what": "Was Erweiterungen im Wiki über Sie speichern, zum Beispiel Ihre Einstellungen in einer Erweiterung.",
+ "privacy.core.plugin_data.purpose": "Damit die Erweiterungen so für Sie arbeiten, wie Sie sie eingestellt haben.",
+ "privacy.core.plugin_data.basis": "Die Nutzung des Wikis, an der Sie teilnehmen (Art. 6 Abs. 1 lit. b DSGVO), oder ein berechtigtes Interesse des Betreibers (Art. 6 Abs. 1 lit. f). Jede Erweiterung nennt ihre eigene Grundlage in dieser Liste.",
+ "privacy.core.plugin_data.retention": "Solange das Konto besteht.",
+ "privacy.core.plugin_data.recipients": "Niemand außerhalb des Wikis."
 }

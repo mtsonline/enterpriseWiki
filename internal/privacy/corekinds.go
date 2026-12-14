@@ -38,6 +38,7 @@ var coreKinds = []Kind{
 	}},
 	{Key: "core.consents", TextKey: "privacy.core.consents", Columns: []string{"consents.user_id:own", "privacy_exports.user_id:own",
 		"privacy_erase_requests.user_id:own", "privacy_erase_requests.decided_by"}},
+	{Key: "core.plugin_data", TextKey: "privacy.core.plugin_data", Columns: []string{"plugin_person_data.user_id:own"}},
 	{Key: "core.signatures", TextKey: "privacy.core.signatures", Columns: []string{
 		"signatures.user_id:own", "signature_pending.user_id:own",
 	}},

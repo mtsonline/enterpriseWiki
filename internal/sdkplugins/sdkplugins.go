@@ -116,6 +116,8 @@ type entry struct {
 	macros map[string]*jsonschema.Schema
 	// types: the compiled fields of each element type (elementtypes.go)
 	types map[string]*jsonschema.Schema
+	// personData: the compiled schema of each key of person_data (persondata.go)
+	personData map[string]*jsonschema.Schema
 	// emits: the compiled payload of each event the plugin emits (emits.go)
 	emits map[string]*jsonschema.Schema
 	// texts: the plugin's own texts by language (languages.go)
@@ -167,6 +169,8 @@ type Options struct {
 	Backend sdkhost.Backend
 	// People answers the plugins' calls to the People service.
 	People sdkhost.PeopleBackend
+	// PersonData keeps the plugins' own data about people.
+	PersonData sdkhost.PersonDataBackend
 	// Content answers the plugins' calls to the Content service.
 	Content sdkhost.ContentBackend
 	// Events holds the events the plugins subscribed to (nil: none).
@@ -272,6 +276,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 	if err := checkPersonalData(mf); err != nil {
 		return err
 	}
+	if e.personData, err = checkPersonData(mf); err != nil {
+		return err
+	}
 	if e.emits, err = checkEmits(mf); err != nil {
 		return err
 	}
@@ -347,7 +354,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	}
 	spec := sdkhost.Spec{
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
-		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, Content: o.Content, Events: o.Events,
+		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, PersonData: o.PersonData, Content: o.Content, Events: o.Events,
 		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: lim,
 		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
 		Granted: granted(c),
@@ -572,6 +579,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if err := checkPersonalData(mf); err != nil {
+		return err
+	}
+	if _, err := checkPersonData(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {
