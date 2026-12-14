@@ -28,7 +28,9 @@ var languageTag = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$`)
 // the files (also for a package before it is installed): each language
 // once, its file locales/<language>.json (where packages keep texts),
 // English among them, and no language packs: a pack would change the
-// texts of the core and of other plugins, which waits for a decision.
+// texts of the core and of other plugins, which a plugin never does
+// (decision of 14.12.2026); packs go into the folder locales of the data
+// folder.
 func checkLanguageDefs(mf *pluginv1.Manifest) error {
 	defs := mf.GetLanguages()
 	if len(defs) == 0 {
@@ -42,7 +44,7 @@ func checkLanguageDefs(mf *pluginv1.Manifest) error {
 		lang := d.GetLanguage()
 		switch {
 		case d.GetPack():
-			return fmt.Errorf("languages: %s is a language pack; packs (texts of the core and of other plugins) are not supported for SDK plugins yet", lang)
+			return fmt.Errorf("languages: %s is a language pack; plugins bring only their own texts, language packs go into the folder locales of the wiki's data folder", lang)
 		case !languageTag.MatchString(lang):
 			return fmt.Errorf("languages: %q is not a language tag", lang)
 		case seen[lang]:
