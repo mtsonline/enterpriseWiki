@@ -7645,4 +7645,32 @@ var traps = []trap{
 		New:  "if !contains(Events, e) && pluginEvent(e) {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKEmits$",
 	},
+	{
+		ID: "allsites.this-only", About: "the copy of one's data holds only the site asked, not the other sites with the same accounts",
+		File: "internal/app/privacyexport.go",
+		Old:  "\tif a.SeparateAccounts || a.Instance == nil {\n\t\treturn out\n\t}\n",
+		New:  "\tif a.SeparateAccounts || a.Instance != nil {\n\t\treturn out\n\t}\n",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyAllSites$",
+	},
+	{
+		ID: "allsites.separate-included", About: "a site with accounts of its own counts as the same person",
+		File: "internal/app/privacyexport.go",
+		Old:  "if s != a && !s.SeparateAccounts {",
+		New:  "if s != a {",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyAllSites$",
+	},
+	{
+		ID: "allsites.account-twice", About: "the account's data come once per site",
+		File: "internal/app/privacyexport.go",
+		Old:  "\t\t\tdir, skip = \"sites/\"+s.Site+\"/\", shared\n",
+		New:  "\t\t\tdir, skip = \"sites/\"+s.Site+\"/\", map[string]bool{}\n\t\t\t_ = shared\n",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyAllSites$",
+	},
+	{
+		ID: "allsites.overview-here", About: "the overview of one's data counts only the site asked",
+		File: "internal/app/privacy.go",
+		Old:  "\tsites := a.privacySites()\n\tif len(sites) == 1 {",
+		New:  "\tsites := a.privacySites()[:1]\n\tif len(sites) == 1 {",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyAllSites$",
+	},
 }

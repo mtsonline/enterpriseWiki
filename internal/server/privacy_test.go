@@ -544,3 +544,135 @@ func TestPrivacyExportTitles(t *testing.T) {
 		}
 	}
 }
+
+// TestPrivacyAllSites: with accounts of the instance a person acts on
+// several sites; the overview counts on all of them (the account once,
+// with the count per site) and the copy holds each site's data, the other
+// sites in folders of their own. A site with accounts of its own is
+// another person's and stays out, even where its account has the same
+// number.
+func TestPrivacyAllSites(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var u struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "pia", "password": "Pw-pia-Passw0rd!xy", "roles": []int64{}}, &u, 201)
+	admin.must("POST", "/api/v1/instance/sites", map[string]any{"name": "docs", "title": "Docs", "hostnames": []string{"docs.example.test"}}, nil, 201)
+	admin.must("POST", "/api/v1/instance/sites", map[string]any{"name": "own", "title": "Own", "hostnames": []string{"own.example.test"}, "accounts": "separate",
+		"admin": map[string]string{"username": "boss", "password": "Pw-boss-Passw0rd!xy"}}, nil, 201)
+	// a page of pia on each site with the same accounts
+	page := func(c *client, title string) int64 {
+		var cat cat
+		admin.host = c.host
+		admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Room " + title}}, &cat, 201)
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": u.ID, "permissions": 1 | 2 | 4}, nil, 201)
+		var el elem
+		c.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": title, "body": htmlBody("<p>x</p>")}, &el, 201)
+		return el.ID
+	}
+	pia := e.client()
+	pia.login("pia", "Pw-pia-Passw0rd!xy")
+	mainPage := page(pia, "Plan on main")
+	piaDocs := e.client()
+	piaDocs.host = "docs.example.test"
+	piaDocs.login("pia", "Pw-pia-Passw0rd!xy")
+	admin.host = "docs.example.test"
+	admin.login("admin", adminPW)
+	docsPage := page(piaDocs, "Plan on docs")
+	// the site with its own accounts: its first administrator writes a page
+	boss := e.client()
+	boss.host = "own.example.test"
+	boss.login("boss", "Pw-boss-Passw0rd!xy")
+	var oc cat
+	boss.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Own room"}}, &oc, 201)
+	boss.must("POST", "/api/v1/elements", map[string]any{"category_id": oc.ID, "type": "core.html", "title": "Page of another person", "body": htmlBody("<p>x</p>")}, nil, 201)
+	admin.host = ""
+	admin.login("admin", adminPW)
+
+	// the overview: both pages, the count per site, the account once
+	var mine struct {
+		Kinds []struct {
+			Key     string           `json:"key"`
+			Entries *int64           `json:"entries"`
+			BySite  map[string]int64 `json:"by_site"`
+		} `json:"kinds"`
+	}
+	pia.must("GET", "/api/v1/me/privacy", nil, &mine, 200)
+	byKey := map[string]int{}
+	for i, k := range mine.Kinds {
+		byKey[k.Key] = i
+	}
+	content := mine.Kinds[byKey["core.content"]]
+	if content.Entries == nil || content.BySite["main"] < 1 || content.BySite["docs"] < 1 || content.BySite["own"] != 0 ||
+		*content.Entries != content.BySite["main"]+content.BySite["docs"] {
+		t.Fatalf("pages on both sites: %+v", content)
+	}
+	if acc := mine.Kinds[byKey["core.account"]]; acc.Entries == nil || acc.BySite["docs"] != 0 {
+		t.Fatalf("the account counted once, on the site asked: %+v", acc)
+	}
+
+	// the copy: this site at the top, docs in its own folder, nothing of own
+	var ex struct {
+		ID int64 `json:"id"`
+	}
+	pia.must("POST", "/api/v1/me/privacy/exports", nil, &ex, 202)
+	if err := e.app.RunPrivacyExports(ctx); err != nil {
+		t.Fatal(err)
+	}
+	files := fetchCopy(t, pia, ex.ID)
+	ids := func(name string) map[float64]map[string]any {
+		var c struct {
+			Rows map[string][]map[string]any `json:"rows"`
+		}
+		if err := json.Unmarshal(files[name], &c); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		out := map[float64]map[string]any{}
+		for _, r := range c.Rows["elements.created_by"] {
+			out[r["id"].(float64)] = r
+		}
+		return out
+	}
+	if r := ids("core.content.json")[float64(mainPage)]; r == nil || r["element_title"] != "Plan on main" {
+		t.Fatalf("the page on main: %v", r)
+	}
+	if r := ids("sites/docs/core.content.json")[float64(docsPage)]; r == nil || r["element_title"] != "Plan on docs" {
+		t.Fatalf("the page on docs, titled with the rights there: %v", r)
+	}
+	if _, ok := files["sites/docs/core.account.json"]; ok {
+		t.Fatal("the account's data come once, with the site asked")
+	}
+	var index struct {
+		Kinds []struct {
+			Site string `json:"site"`
+			File string `json:"file"`
+		} `json:"kinds"`
+	}
+	if err := json.Unmarshal(files["index.json"], &index); err != nil {
+		t.Fatal(err)
+	}
+	sites := map[string]bool{}
+	for _, k := range index.Kinds {
+		sites[k.Site] = true
+	}
+	if !sites["main"] || !sites["docs"] || sites["own"] {
+		t.Fatalf("the sites in index.json: %v", sites)
+	}
+	// the administrator of main has the same account number as the first
+	// administrator of own: own stays out of the administrator's copy too
+	var adm struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/me/privacy/exports", nil, &adm, 202)
+	if err := e.app.RunPrivacyExports(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range fetchCopy(t, admin, adm.ID) {
+		if strings.HasPrefix(name, "sites/own/") || strings.Contains(string(b), "Page of another person") || strings.Contains(string(b), "Own room") {
+			t.Fatalf("%s holds data of the site with accounts of its own", name)
+		}
+	}
+}

@@ -4602,5 +4602,6 @@
  "webhooks.plugin_events_help": "Nur wenn hier gewählt, nie mit allen Ereignissen: Was ein solches Ereignis weitergibt, bestimmt die Erweiterung.",
  "webhooks.plugin_event": "{label} ({plugin})",
  "plugins.sdk.settings_main_only": "Diese Einstellungen gelten für alle Sites. Ändern Sie sie auf der Haupt-Site.",
- "plugins.sdk.settings_site_title": "Einstellungen von {name} für diese Site ({site})"
+ "plugins.sdk.settings_site_title": "Einstellungen von {name} für diese Site ({site})",
+ "privacy.by_site": "Auf den Sites: {list}."
 }
