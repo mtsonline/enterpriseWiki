@@ -103,6 +103,9 @@ type App struct {
 	// privacyDisabled: a view of a disabled site for the privacy of a
 	// person (privacyView); it has only DB, register, texts and settings
 	privacyDisabled bool
+	// privacyFields: for such a view, the fields of the type person in
+	// data of blocks, from the site that reads it (dataPersonFields)
+	privacyFields []string
 	// Scope identifies this app in its process: contexts of its requests
 	// and jobs carry it, so process-wide registries find its instances.
 	Scope identity.Scope
