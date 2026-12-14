@@ -10880,7 +10880,8 @@ test('personal statuses: defined in the profile, placed on a page by their owner
   await mine.getByRole('button', { name: /^(new status|neuer status)$/i }).click();
   const dlg = page.locator('dialog[open]');
   await dlg.getByLabel(/^(key|schlüssel)/i).fill(`review${run}`.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30));
-  await dlg.getByLabel(/^name \((english|englisch)\)/i).fill('Review');
+  // the name of the status comes first; each choice has a name field of its own
+  await dlg.getByLabel(/^name \((english|englisch)\)/i).first().fill('Review');
   // an own colour: the preview shows black or white text with its contrast
   await dlg.getByLabel(/^(colour|farbe)$/i).first().selectOption('custom');
   await dlg.getByLabel(/^(own colour of the choice|eigene farbe des werts)$/i).first().fill('#7a1fa2');
