@@ -10,7 +10,8 @@ import (
 // site with the same accounts, in one transaction: own rows go, rows of
 // the person in content stay without the person, comments others answered
 // stay (anonymized, the text replaced only when the administrator chose
-// delete), the audit keeps the name, and the account goes last. It
+// delete), the person leaves the data of blocks (column and fields), the
+// audit keeps the name, and the account goes last. It
 // refuses to erase oneself and, without a request, wants a reason.
 func TestPrivacyErasure(t *testing.T) {
 	e := setup(t)
@@ -71,6 +72,16 @@ func TestPrivacyErasure(t *testing.T) {
 	caraNote := comment(caraMain, mainPage, "A note of cara", nil)
 	docsNote := comment(piaDocs, docsPage, "A note of pia on docs", nil)
 	comment(login("bert", "docs.example.test"), docsPage, "An answer on docs", &docsNote)
+
+	// data of blocks: pia as the responsible person of a decision (column
+	// and field), bert of another; a number that only looks like pia in a
+	// kind nobody registered stays
+	if _, err := e.app.DB.Exec(ctx, `INSERT INTO site_main.element_data (element_id, lang, kind, source, idx, data, state, person, label) VALUES
+		($1, 'en', 'core.macros.decision', 'macro', 1, jsonb_build_object('status', 'open', 'person', $2::bigint, 'title', 'Budget'), 'open', $2, 'Budget'),
+		($1, 'en', 'core.macros.decision', 'macro', 2, jsonb_build_object('status', 'open', 'person', $3::bigint, 'title', 'Hiring'), 'open', $3, 'Hiring'),
+		($1, 'en', 'example.unknown', 'macro', 1, jsonb_build_object('person', $2::bigint), NULL, NULL, NULL)`, mainPage, pia, bert); err != nil {
+		t.Fatal(err)
+	}
 
 	// refused: oneself, and without a request no reason
 	if st, _ := admin.send("POST", fmt.Sprintf("/api/v1/admin/privacy/erase/%d", me.ID), map[string]any{"reason": "test"}); st != 400 && st != 403 {
@@ -163,6 +174,22 @@ func TestPrivacyErasure(t *testing.T) {
 	}
 	if c, ok := get(reply); !ok || c.by == nil || *c.by != bert || c.body != "The answer of bert" {
 		t.Fatalf("the reply of bert stays: %+v %v", c, ok)
+	}
+	dataOf := func(kind string, idx int) (person *int64, data map[string]any) {
+		t.Helper()
+		if err := e.app.DB.QueryRow(ctx, `SELECT person, data FROM site_main.element_data WHERE element_id = $1 AND kind = $2 AND idx = $3`, mainPage, kind, idx).Scan(&person, &data); err != nil {
+			t.Fatal(err)
+		}
+		return person, data
+	}
+	if person, data := dataOf("core.macros.decision", 1); person != nil || data["person"] != nil || data["title"] != "Budget" {
+		t.Fatalf("the decision of pia stays without her: %v %v", person, data)
+	}
+	if person, data := dataOf("core.macros.decision", 2); person == nil || *person != bert || data["person"] != float64(bert) {
+		t.Fatalf("the decision of bert stays: %v %v", person, data)
+	}
+	if _, data := dataOf("example.unknown", 1); data["person"] != float64(pia) {
+		t.Fatalf("a field of an unknown kind stays: %v", data)
 	}
 	var audits int
 	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM site_main.audit_log WHERE action = 'privacy.erase' AND entity_type = 'user' AND entity_id = $1`, pia).Scan(&audits); err != nil || audits != 1 {

@@ -48,10 +48,16 @@ func TestPersonColumns(t *testing.T) {
     UNIQUE (owner, title)
 );
 CREATE TABLE other (
-    id bigint
+    id bigint,
+    person bigint,
+    taken_by bigint NOT NULL,
+    sort_by text,
+    reviewer_person_id bigint
 );`
 	got := PersonColumns(sql)
-	if want := []string{"notes.created_by", "notes.email", "notes.owner"}; !slices.Equal(got, want) {
+	// numbers named like a person count without a reference; a text named
+	// like one (sort_by) does not
+	if want := []string{"notes.created_by", "notes.email", "notes.owner", "other.person", "other.reviewer_person_id", "other.taken_by"}; !slices.Equal(got, want) {
 		t.Fatalf("%v, want %v", got, want)
 	}
 }

@@ -143,5 +143,11 @@
  "site.stats.privacy.readers.basis": "Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).",
  "site.stats.privacy.readers.retention": "So lange, wie die Statistik es aufbewahrt (site.stats.readers_days); gelöscht, wenn Sie widerrufen.",
  "site.stats.privacy.readers.recipients": "Personen mit dem Recht, Leserinnen und Leser zu sehen.",
- "site.stats.privacy.readers.name": "Leserinnen und Leser von Seiten"
+ "site.stats.privacy.readers.name": "Leserinnen und Leser von Seiten",
+ "site.stats.privacy.releases.name": "Freigegebene Statistiken",
+ "site.stats.privacy.releases.what": "Welche Seiten Sie freigegeben haben, deren Statistik-Blöcke ihre Zahlen allen Lesenden zeigen.",
+ "site.stats.privacy.releases.purpose": "Um zu zeigen, wer die Zahlen einer Seite freigegeben hat.",
+ "site.stats.privacy.releases.basis": "Berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f DSGVO).",
+ "site.stats.privacy.releases.retention": "Solange die Zahlen der Seite freigegeben sind.",
+ "site.stats.privacy.releases.recipients": "Niemand außerhalb des Wikis."
 }

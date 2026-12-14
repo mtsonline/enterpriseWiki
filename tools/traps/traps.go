@@ -5056,6 +5056,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestPersonalDataComplete$",
 	},
 	{
+		ID: "privacy.unreferenced-by", About: "a column that holds an account without a reference (used_by, person) is not found, so it stays out of the register",
+		File: "internal/privacy/scan.go",
+		Old:  "personNames[col] || (personNameRe.MatchString(col) && idTypes[strings.ToLower(strings.TrimRight(f[1], \",\"))])",
+		New:  "personNames[col]",
+		Pkg:  "./internal/privacy/", Tests: "^TestPersonColumns$",
+	},
+	{
+		ID: "privacy.data-fields-kept", About: "the erasure empties the person column of data of blocks but leaves the person in its fields",
+		File: "internal/app/privacyerasure.go",
+		Old:  "\tif len(t.dataKinds) == 0 {\n\t\treturn nil\n\t}",
+		New:  "\tif len(t.dataKinds) >= 0 {\n\t\treturn nil\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyErasure$",
+	},
+	{
+		ID: "privacy.data-fields-any-kind", About: "the erasure removes a field named like a person field from data of every kind, also of kinds where it is no person",
+		File: "internal/app/privacyerasure.go",
+		Old:  "WHERE f.kind = d.kind AND d.data -> f.key = to_jsonb($1::bigint)), updated_at = now()\n\t\t\tWHERE EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) f(kind, key)\n\t\t\t\tWHERE f.kind = d.kind AND",
+		New:  "WHERE d.data -> f.key = to_jsonb($1::bigint)), updated_at = now()\n\t\t\tWHERE EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) f(kind, key)\n\t\t\t\tWHERE",
+		Pkg:  "./internal/server/", Tests: "^TestPrivacyErasure$",
+	},
+	{
 		ID: "privacy.others-counted", About: "the overview of a person counts the entries of everybody",
 		File: "internal/app/privacy.go",
 		Old:  "q = fmt.Sprintf(\"(SELECT count(*) FROM %s WHERE %s = $1)\", t, cl)",

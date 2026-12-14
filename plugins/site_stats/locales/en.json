@@ -143,5 +143,11 @@
  "site.stats.privacy.readers.basis": "Your consent (Art. 6 (1) a GDPR).",
  "site.stats.privacy.readers.retention": "As long as the statistics keep it (site.stats.readers_days); deleted when you withdraw.",
  "site.stats.privacy.readers.recipients": "People with the permission to see readers.",
- "site.stats.privacy.readers.name": "Readers of pages"
+ "site.stats.privacy.readers.name": "Readers of pages",
+ "site.stats.privacy.releases.name": "Released statistics",
+ "site.stats.privacy.releases.what": "Which pages you released whose statistics blocks show their numbers to all readers.",
+ "site.stats.privacy.releases.purpose": "To show who released the numbers of a page.",
+ "site.stats.privacy.releases.basis": "Legitimate interest of the organisation (Art. 6 (1) f GDPR).",
+ "site.stats.privacy.releases.retention": "As long as the numbers of the page are released.",
+ "site.stats.privacy.releases.recipients": "Nobody outside the wiki."
 }

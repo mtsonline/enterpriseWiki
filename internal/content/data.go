@@ -278,6 +278,24 @@ func (s *Service) DataKinds() []DataKind {
 	return out
 }
 
+// PersonFields returns the fields of the type person of every registered
+// kind, also of plugins switched off (their data stay), as pairs: the
+// kind and the field at the same index. The erasure of a person removes
+// them from the data.
+func (s *Service) PersonFields() (kinds, keys []string) {
+	s.data.mu.RLock()
+	defer s.data.mu.RUnlock()
+	for _, k := range s.data.kinds {
+		for _, f := range k.Fields {
+			if f.Type == DataPerson {
+				kinds = append(kinds, k.Kind)
+				keys = append(keys, f.Key)
+			}
+		}
+	}
+	return kinds, keys
+}
+
 // DataKindOf returns an active kind.
 func (s *Service) DataKindOf(kind string) (DataKind, bool) {
 	s.data.mu.RLock()
