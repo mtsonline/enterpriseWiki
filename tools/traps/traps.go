@@ -7281,4 +7281,25 @@ var traps = []trap{
 		New:  "\t\tif true {\n\t\t\tvar err error\n\t\t\tafter, err = host.Content.TouchTx(ctx, tx, id)",
 		Pkg:  "./internal/server/", Tests: "^TestPropertiesStatusMacro$",
 	},
+	{
+		ID: "status.removed-one-language", About: "the value of a block is removed although a translation still has the block",
+		File: "internal/content/status.go",
+		Old:  "`SELECT DISTINCT ON (lang) body FROM element_revisions WHERE element_id = $1 ORDER BY lang, rev DESC`",
+		New:  "`SELECT body FROM element_revisions WHERE element_id = $1 ORDER BY id DESC LIMIT 1`",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlockRemoved$",
+	},
+	{
+		ID: "status.removed-never", About: "values of blocks that left the page stay forever",
+		File: "internal/content/status.go",
+		Old:  "\tif keep == nil || !s.enabled(pluginID) {\n\t\treturn nil\n\t}\n\tmh, ok := s.Type(typ).(MacroHTMLer)",
+		New:  "\tif true {\n\t\treturn nil\n\t}\n\tmh, ok := s.Type(typ).(MacroHTMLer)",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlockRemoved$",
+	},
+	{
+		ID: "status.removed-unmarked", About: "a removed block leaves no mark in the history",
+		File: "plugins/core_properties/blocks.go",
+		Old:  "SELECT $1, key, block, NULL, $3, 'block_removed' FROM gone`",
+		New:  "SELECT $1, key, block, NULL, $3, '' FROM gone`",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesBlockRemoved$",
+	},
 }

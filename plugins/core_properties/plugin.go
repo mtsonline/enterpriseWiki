@@ -79,7 +79,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	host.RegisterMacro(report{p})
 	host.RegisterMacro(pageProps{p})
 	// the values of the macro "status" with a property (core_macros)
-	host.RegisterStatusProvider(p.statusOf)
+	host.RegisterStatusProvider(p.statusOf, keepBlocks)
 	// source "props:<filter>" for all lists of several sources; the filters
 	// are separated by "&&" there, since ";" separates the sources
 	// (e.g. "props:status = open && due <= today+7d")

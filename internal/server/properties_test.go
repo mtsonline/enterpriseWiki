@@ -666,3 +666,54 @@ func TestPropertiesStatusMacro(t *testing.T) {
 		t.Fatal("the page shows the switched value")
 	}
 }
+
+// TestPropertiesBlockRemoved: when a version of a page is saved, the
+// values of status blocks that stand in none of its languages any more are
+// removed, with an entry "block_removed" in the history; a block that a
+// translation still has keeps its value (plan "Umschaltbarer Status").
+func TestPropertiesBlockRemoved(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Rows"}}, &c, 201)
+	choices := []map[string]any{{"value": "open"}, {"value": "done"}}
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "state", "type": "status", "options": map[string]any{"choices": choices}}, nil, 201)
+	row := func(block string) string {
+		return `<p><span data-macro="status" data-params='{"property":"state","block":"` + block + `"}'></span></p>`
+	}
+	var page elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Rows", "body": htmlBody(row("row-1") + row("row-2"))}, &page, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "de", "title": "Zeilen", "body": htmlBody(row("row-2")), "base_rev": 0}, nil, 200)
+	for _, b := range []string{"row-1", "row-2"} {
+		admin.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks/%s", page.ID, b), map[string]any{"values": map[string]any{"state": "open"}}, nil, 200)
+	}
+	blocks := func() map[string]map[string]json.RawMessage {
+		var b struct {
+			Values map[string]map[string]json.RawMessage `json:"values"`
+		}
+		admin.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks", page.ID), nil, &b, 200)
+		return b.Values
+	}
+	save := func(body string) {
+		var cur struct {
+			Rev int `json:"rev"`
+		}
+		admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?lang=en", page.ID), nil, &cur, 200)
+		admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "Rows", "body": htmlBody(body), "base_rev": cur.Rev}, nil, 200)
+	}
+	// row-1 leaves the English text; no translation has it: removed
+	save(row("row-2"))
+	if b := blocks(); b["row-1"] != nil || b["row-2"] == nil {
+		t.Fatalf("after row-1 left the page: %v", b)
+	}
+	var reason string
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT reason FROM plugin_prop_history WHERE element_id=$1 AND block='row-1' ORDER BY id DESC LIMIT 1`, page.ID).Scan(&reason); err != nil || reason != "block_removed" {
+		t.Fatalf("history of row-1: %q %v", reason, err)
+	}
+	// row-2 leaves the English text, but the German one still has it: kept
+	save("<p>no rows</p>")
+	if b := blocks(); b["row-2"] == nil {
+		t.Fatalf("row-2 is still in the German text and lost its value: %v", b)
+	}
+}

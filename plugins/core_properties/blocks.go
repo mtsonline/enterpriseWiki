@@ -308,3 +308,23 @@ func (p *Plugin) routesBlocks() {
 		return p.visibleBlocks(ctx, id, cat, typ, r.URL.Query().Get("lang"), true, nil)
 	})
 }
+
+// keepBlocks implements content.StatusBlocksKeeper: the values of blocks
+// that are no longer on the page (in none of its languages) are removed in
+// the transaction of the saved version, each with an entry "block_removed"
+// in the history, which keeps the last value readable there.
+func keepBlocks(ctx context.Context, tx pgx.Tx, id int64, keep []string) error {
+	_, err := tx.Exec(ctx, `WITH gone AS (
+			DELETE FROM plugin_prop_values WHERE element_id = $1 AND block <> '' AND NOT (block = ANY($2)) RETURNING key, block)
+		INSERT INTO plugin_prop_history(element_id, key, block, raw, changed_by, reason)
+		SELECT $1, key, block, NULL, $3, 'block_removed' FROM gone`, id, keep, nullUser(ctx))
+	return err
+}
+
+// nullUser is the account of ctx, nil for none.
+func nullUser(ctx context.Context) *int64 {
+	if id := identity.From(ctx).ID(); id != 0 {
+		return &id
+	}
+	return nil
+}
