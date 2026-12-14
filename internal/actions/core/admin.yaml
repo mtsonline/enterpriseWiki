@@ -951,6 +951,64 @@ actions:
     examples:
       - name: default
         as: member
+  - id: core.privacy.erase.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/privacy/erase-requests
+    success_status: 200
+    summary:
+      text:
+        en: List the requests of people to delete their data
+        de: Die Anträge von Personen auf Löschung ihrer Daten auflisten
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "properties": {"status": {"type": "string", "enum": ["open", "confirmed", "rejected", "withdrawn", "done"]}}}'
+    cli: {command: [privacy, erase-requests]}
+    ui: {entry: /app/admin/erasure}
+    examples:
+      - name: default
+        as: member
+  - id: core.privacy.erase.confirm
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/privacy/erase-requests/{id}/confirm
+    body:
+      json: '{"type": "object", "properties": {"note": {"type": "string", "maxLength": 2000}}}'
+    success_status: 200
+    summary:
+      text:
+        en: Confirm a request to delete data (the guided deletion carries it out)
+        de: Antrag auf Löschung von Daten bestätigen (das geführte Löschen führt ihn aus)
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [privacy, erase-confirm], args: [id]}
+    ui: {entry: /app/admin/erasure}
+    examples:
+      - name: default
+        given: ['core.me.privacy.erase.request#other']
+        as: member
+        path_params_json: '{"id": "${given.core.me.privacy.erase.request#other.id}"}'
+  - id: core.privacy.erase.reject
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/privacy/erase-requests/{id}/reject
+    body:
+      json: '{"type": "object", "required": ["note"], "properties": {"note": {"type": "string", "minLength": 1, "maxLength": 2000}}}'
+    success_status: 200
+    summary:
+      text:
+        en: Reject a request to delete data, with a reason for the person
+        de: Antrag auf Löschung von Daten ablehnen, mit einem Grund für die Person
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    cli: {command: [privacy, erase-reject], args: [id]}
+    ui: {entry: /app/admin/erasure}
+    examples:
+      - name: default
+        given: ['core.me.privacy.erase.request#other']
+        as: member
+        path_params_json: '{"id": "${given.core.me.privacy.erase.request#other.id}"}'
+        body_json: '{"note": "The data are needed for an open contract."}'
   - id: core.jobs.list
     category: CATEGORY_ACTION
     method: GET

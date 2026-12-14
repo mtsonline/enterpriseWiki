@@ -985,6 +985,65 @@ actions:
         as: guest
         path_params_json: '{"id": "1"}'
         status: 401
+  - id: core.me.privacy.erase.request
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/me/privacy/erase-requests
+    body:
+      json: '{"type": "object", "required": ["reason"], "properties": {"reason": {"type": "string", "minLength": 1, "maxLength": 2000}}}'
+    success_status: 201
+    summary:
+      text:
+        en: Ask for your data to be deleted (an administrator decides)
+        de: Löschung Ihrer Daten beantragen (ein Administrator entscheidet)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, privacy-erase, request]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        body_json: '{"reason": "I am leaving the organisation."}'
+      - name: other
+        as: other
+        body_json: '{"reason": "Please delete my account."}'
+      - name: guest
+        as: guest
+        body_json: '{"reason": "x"}'
+        status: 401
+  - id: core.me.privacy.erase.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/privacy/erase-requests
+    success_status: 200
+    summary:
+      text:
+        en: List your requests to delete your data
+        de: Ihre Anträge auf Löschung Ihrer Daten auflisten
+    signed_in: true
+    cli: {command: [me, privacy-erase, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+  - id: core.me.privacy.erase.withdraw
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/me/privacy/erase-requests/{id}
+    success_status: 204
+    summary:
+      text:
+        en: Withdraw your open request to delete your data
+        de: Ihren offenen Antrag auf Löschung Ihrer Daten zurückziehen
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, privacy-erase, withdraw], args: [id]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        given: ['core.me.privacy.erase.request#default']
+        as: self
+        path_params_json: '{"id": "${given.core.me.privacy.erase.request#default.id}"}'
   - id: core.me.sessions.list
     category: CATEGORY_ACTION
     method: GET

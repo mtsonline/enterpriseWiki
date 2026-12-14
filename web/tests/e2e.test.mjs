@@ -8983,6 +8983,23 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     assert.equal(zip.status(), 200);
     assert.equal(zip.headers()['content-type'], 'application/zip');
     await a11y('copy of personal data', p2);
+    // a request to delete the person's data; an administrator rejects it with a reason
+    await keeps.getByLabel(/^(why do you want your data deleted\?|warum sollen ihre daten gelöscht werden\?)$/i).fill('I am leaving.');
+    await keeps.getByRole('button', { name: /^(request deletion of my data|löschung meiner daten beantragen)$/i }).click();
+    await keeps.getByRole('status').filter({ hasText: /^(your request was sent|ihr antrag wurde gesendet)/i }).waitFor();
+    await keeps.getByText(/^(open|offen)$/i).waitFor();
+    await a11y('request to delete personal data', p2);
+    await page.goto(`${BASE}/app/admin/erasure`);
+    await idle();
+    await page.getByRole('heading', { level: 1, name: /^(requests to delete data|anträge auf löschung von daten)$/i }).waitFor();
+    const rejectBtn = page.getByRole('button', { name: /^(reject the request of|antrag von) .+/i }).filter({ hasText: /reject|ablehnen/i }).first();
+    const reqSec = page.locator('section', { has: rejectBtn });
+    await reqSec.getByLabel(/^(reason for|grund für) /i).fill('A contract is still running.');
+    await rejectBtn.click();
+    await page.getByRole('status').filter({ hasText: /(rejected|abgelehnt)$/i }).waitFor();
+    await a11y('requests to delete data');
+    await p2.reload();
+    await keeps.getByText(/a contract is still running\./i).waitFor();
     const withdrawn = p2.waitForResponse((r) => r.url().endsWith('/api/v1/me/consent') && r.request().method() === 'POST');
     await mine.getByRole('button', { name: /^(withdraw consent|einwilligung widerrufen): (statistics of reading|statistik des lesens)$/i }).click();
     assert.equal((await withdrawn).status(), 200);

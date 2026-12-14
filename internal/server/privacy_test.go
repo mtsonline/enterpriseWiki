@@ -357,3 +357,127 @@ func fetchCopy(t *testing.T, c *client, id int64) map[string][]byte {
 	}
 	return out
 }
+
+// TestPrivacyErase: a person asks for their data to be deleted; someone
+// who manages accounts confirms or rejects (with a reason), never their
+// own request; every step tells the person, a new request tells the
+// managers; the person withdraws an open request. The audit log never
+// holds the reasons (plan "Datenschutz-Löschen", part A).
+func TestPrivacyErase(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	admin := e.client()
+	admin.login("admin", adminPW)
+	for _, u := range []string{"pia", "max"} {
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": u, "password": "Pw-" + u + "-Passw0rd!xy", "language": "de", "roles": []int64{}}, nil, 201)
+	}
+	pia, max := e.client(), e.client()
+	pia.login("pia", "Pw-pia-Passw0rd!xy")
+	max.login("max", "Pw-max-Passw0rd!xy")
+	type request struct {
+		ID           int64  `json:"id"`
+		Status       string `json:"status"`
+		Reason       string `json:"reason"`
+		Handle       string `json:"handle"`
+		DecidedBy    string `json:"decided_by"`
+		DecisionNote string `json:"decision_note"`
+	}
+	notes := func(user, kind string) int {
+		var n int
+		if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.username = $1 AND n.kind = $2 AND n.title <> ''`, user, kind).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, bad := range []string{"", "   ", strings.Repeat("x", 2001)} {
+		if code := pia.do("POST", "/api/v1/me/privacy/erase-requests", map[string]any{"reason": bad}, nil); code != 400 {
+			t.Fatalf("reason %q: %d", bad[:min(len(bad), 5)], code)
+		}
+	}
+	const secretReason = "Ich verlasse die Firma wegen einer Krankheit."
+	var r1 request
+	pia.must("POST", "/api/v1/me/privacy/erase-requests", map[string]any{"reason": secretReason}, &r1, 201)
+	if r1.Status != "open" || r1.Reason != secretReason {
+		t.Fatalf("the request: %+v", r1)
+	}
+	if code := pia.do("POST", "/api/v1/me/privacy/erase-requests", map[string]any{"reason": "again"}, nil); code != 409 {
+		t.Fatalf("a second open request: %d", code)
+	}
+	if notes("pia", "privacy_erase") != 1 || notes("admin", "privacy_erase_request") != 1 || notes("max", "privacy_erase_request") != 0 {
+		t.Fatalf("told: pia %d, admin %d, max %d", notes("pia", "privacy_erase"), notes("admin", "privacy_erase_request"), notes("max", "privacy_erase_request"))
+	}
+	// only those who manage accounts see and decide requests; never with a key
+	for _, c := range []struct{ method, path string }{{"GET", "/api/v1/admin/privacy/erase-requests"}, {"POST", fmt.Sprintf("/api/v1/admin/privacy/erase-requests/%d/confirm", r1.ID)}} {
+		if code := max.do(c.method, c.path, map[string]any{}, nil); code != 403 {
+			t.Fatalf("%s %s by max: %d", c.method, c.path, code)
+		}
+	}
+	var key struct {
+		Token string `json:"token"`
+	}
+	max.must("POST", "/api/v1/me/api-keys", map[string]any{"name": "all", "permissions": 3}, &key, 201)
+	kc := e.client()
+	kc.token, kc.csrf = key.Token, false
+	if code := kc.do("POST", "/api/v1/me/privacy/erase-requests", map[string]any{"reason": "by key"}, nil); code != 403 {
+		t.Fatalf("a request with a key: %d", code)
+	}
+	if code := max.do("DELETE", fmt.Sprintf("/api/v1/me/privacy/erase-requests/%d", r1.ID), nil, nil); code != 404 {
+		t.Fatalf("max withdraws pia's request: %d", code)
+	}
+	// a rejection needs a reason for the person
+	if code := admin.do("POST", fmt.Sprintf("/api/v1/admin/privacy/erase-requests/%d/reject", r1.ID), map[string]any{"note": ""}, nil); code != 400 {
+		t.Fatalf("a rejection without a reason: %d", code)
+	}
+	var dec request
+	admin.must("POST", fmt.Sprintf("/api/v1/admin/privacy/erase-requests/%d/reject", r1.ID), map[string]any{"note": "Ein Vertrag läuft noch."}, &dec, 200)
+	if dec.Status != "rejected" || dec.DecidedBy != "admin@local" || dec.Handle != "pia@local" {
+		t.Fatalf("rejected: %+v", dec)
+	}
+	if code := admin.do("POST", fmt.Sprintf("/api/v1/admin/privacy/erase-requests/%d/confirm", r1.ID), nil, nil); code != 404 {
+		t.Fatalf("deciding a decided request: %d", code)
+	}
+	var mine struct {
+		Requests []request `json:"requests"`
+	}
+	pia.must("GET", "/api/v1/me/privacy/erase-requests", nil, &mine, 200)
+	if len(mine.Requests) != 1 || mine.Requests[0].DecisionNote != "Ein Vertrag läuft noch." || notes("pia", "privacy_erase") != 2 {
+		t.Fatalf("pia sees the reason and is told: %+v", mine)
+	}
+	// withdraw an open request
+	var r2 request
+	pia.must("POST", "/api/v1/me/privacy/erase-requests", map[string]any{"reason": "Bitte löschen."}, &r2, 201)
+	pia.must("DELETE", fmt.Sprintf("/api/v1/me/privacy/erase-requests/%d", r2.ID), nil, nil, 204)
+	if code := pia.do("DELETE", fmt.Sprintf("/api/v1/me/privacy/erase-requests/%d", r2.ID), nil, nil); code != 404 {
+		t.Fatalf("withdrawing twice: %d", code)
+	}
+	// confirm; a confirmed request counts as open
+	var r3 request
+	pia.must("POST", "/api/v1/me/privacy/erase-requests", map[string]any{"reason": "Bitte löschen."}, &r3, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/admin/privacy/erase-requests/%d/confirm", r3.ID), nil, &dec, 200)
+	if dec.Status != "confirmed" || notes("pia", "privacy_erase") != 5 {
+		t.Fatalf("confirmed and told: %+v %d", dec, notes("pia", "privacy_erase"))
+	}
+	if code := pia.do("POST", "/api/v1/me/privacy/erase-requests", map[string]any{"reason": "again"}, nil); code != 409 {
+		t.Fatalf("a request while one is confirmed: %d", code)
+	}
+	// nobody decides their own request
+	var own request
+	admin.must("POST", "/api/v1/me/privacy/erase-requests", map[string]any{"reason": "Mein Konto."}, &own, 201)
+	if code := admin.do("POST", fmt.Sprintf("/api/v1/admin/privacy/erase-requests/%d/confirm", own.ID), nil, nil); code != 403 {
+		t.Fatalf("deciding one's own request: %d", code)
+	}
+	var list struct {
+		Requests []request `json:"requests"`
+	}
+	admin.must("GET", "/api/v1/admin/privacy/erase-requests?status=open", nil, &list, 200)
+	if len(list.Requests) != 1 || list.Requests[0].ID != own.ID {
+		t.Fatalf("open requests: %+v", list.Requests)
+	}
+	// the audit log records the steps, never the reasons
+	var steps int
+	var leaked bool
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*), bool_or(coalesce(before::text, '') || coalesce(after::text, '') LIKE '%Krankheit%' OR coalesce(after::text, '') LIKE '%Vertrag%')
+		FROM audit_log WHERE action LIKE 'privacy.erase.%'`).Scan(&steps, &leaked); err != nil || steps < 7 || leaked {
+		t.Fatalf("audit: %d steps, reasons in it: %v (%v)", steps, leaked, err)
+	}
+}

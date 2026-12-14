@@ -89,6 +89,85 @@ func (s *Server) routesPrivacy() {
 		http.ServeContent(w, r, "", f.CreatedAt, rd)
 		return h.Handled{}, nil
 	})
+	// action: core.me.privacy.erase.request (ask for one's data to be deleted, with a reason; an administrator decides)
+	s.handle("POST /api/v1/me/privacy/erase-requests", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		p, err := requirePrivacyOwner(r)
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Reason string `json:"reason"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		e, err := s.app.RequestErase(r.Context(), p.UserID, in.Reason)
+		if err != nil {
+			return nil, err
+		}
+		return h.Created{V: e}, nil
+	})
+	// action: core.me.privacy.erase.list (one's requests to delete one's data)
+	s.handle("GET /api/v1/me/privacy/erase-requests", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		p, err := requirePrivacyOwner(r)
+		if err != nil {
+			return nil, err
+		}
+		list, err := s.app.MyEraseRequests(r.Context(), p.UserID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"requests": list}, nil
+	})
+	// action: core.me.privacy.erase.withdraw (withdraw one's open request)
+	s.handle("DELETE /api/v1/me/privacy/erase-requests/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		p, err := requirePrivacyOwner(r)
+		if err != nil {
+			return nil, err
+		}
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		return h.NoContent{}, s.app.WithdrawErase(r.Context(), p.UserID, id)
+	})
+	// action: core.privacy.erase.list (the requests to delete data, for those who manage accounts)
+	s.handle("GET /api/v1/admin/privacy/erase-requests", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		list, err := s.app.EraseRequests(r.Context(), r.URL.Query().Get("status"))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"requests": list}, nil
+	})
+	eraseDecision := func(confirm bool) h.Handler {
+		return func(w http.ResponseWriter, r *http.Request) (any, error) {
+			if err := requireAdmin(r); err != nil {
+				return nil, err
+			}
+			id, err := h.PathID(r, "id")
+			if err != nil {
+				return nil, err
+			}
+			var in struct {
+				Note string `json:"note"`
+			}
+			// a confirmation may come without a body (the note is optional there)
+			if r.ContentLength != 0 {
+				if err := h.Decode(r, &in); err != nil {
+					return nil, err
+				}
+			}
+			p, _ := requireUser(r)
+			return s.app.DecideErase(r.Context(), p.ID(), id, confirm, in.Note)
+		}
+	}
+	// action: core.privacy.erase.confirm (confirm a request; the guided deletion carries it out)
+	s.handle("POST /api/v1/admin/privacy/erase-requests/{id}/confirm", eraseDecision(true))
+	// action: core.privacy.erase.reject (reject a request, with a reason for the person)
+	s.handle("POST /api/v1/admin/privacy/erase-requests/{id}/reject", eraseDecision(false))
 	// action: core.privacy.register (the record of processing activities: every kind of personal data, as JSON or CSV)
 	s.handle("GET /api/v1/admin/privacy", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireAdmin(r); err != nil {
