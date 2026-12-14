@@ -136,7 +136,9 @@ export async function privacyErasure(panel: HTMLElement): Promise<void> {
         const note = h('textarea', { id: nid, rows: '2', maxlength: '2000' }) as HTMLTextAreaElement;
         const decide = async (confirm: boolean) => {
           try {
-            await api.post(`admin/privacy/erase-requests/${e.id}/${confirm ? 'confirm' : 'reject'}`, { note: note.value });
+            // literal paths: every route is found in the frontend (checkRouteCoverage)
+            if (confirm) await api.post(`admin/privacy/erase-requests/${e.id}/confirm`, { note: note.value });
+            else await api.post(`admin/privacy/erase-requests/${e.id}/reject`, { note: note.value });
             status.textContent = `${name}: ${t(confirm ? 'privacy.erase_status_confirmed' : 'privacy.erase_status_rejected')}`;
             await load();
           } catch (err) { status.textContent = errorText(err); }
