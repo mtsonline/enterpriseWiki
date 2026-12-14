@@ -20,6 +20,12 @@ Choose the **language** at the top. Interface and content change together. If a 
 
 **Consent:** if the administration asks for it, you accept the privacy policy after signing in (or sign out), and a banner asks which storage beyond the necessary one the wiki may use in your browser. You can change that choice at any time with *Cookie settings* (in your profile or where the administration placed it); the profile also shows when you accepted which version of the privacy policy. Some plugins ask for your consent to a purpose, such as statistics with your name: you agree or decline, both are fine and you can use the wiki just the same. Under *Consents* in your profile you change your choice at any time.
 
+**What the wiki keeps about you:** *What the wiki keeps about you* in your profile lists every kind of personal data the wiki and its plugins keep: what it is, why, on which legal basis, how long and who receives it. The number shows how many entries of yours each kind holds; kinds without entries of yours are listed below, folded.
+
+**Delete your data:** under *Delete your data* in the same place you ask for your data to be deleted, with a reason. An administrator checks the request and confirms or rejects it; a rejection comes with a reason, which your profile shows. You are notified at each step. As long as the request is open, you can withdraw it. Content you share with others, such as pages you edited, stays, without your name.
+
+**Copy of your data:** under *Copy of your data* in the same place, *Ask for a copy of my data* builds a ZIP file with all your data in the background. You are notified when it is ready, and can then download it for 7 days; only you can. It holds one JSON file per kind, `index.json` and a page to read (`README.html`). Your own entries are complete. Entries you share with others, such as pages you edited, are references (their ids and times): open them in the wiki, which checks your rights. Values that would let someone sign in as you (hashes of passwords, tokens) are left out and named under `withheld`. You can ask for up to 3 copies a day.
+
 ## Edit mode
 
 As long as edit mode is off, every page looks as it does for all readers. With the switch **Edit** (only visible if you have edit permissions; it shows *on* or *off*) you switch it on and off. Then the actions appear:

@@ -137,5 +137,11 @@
  "site.stats.show": "Show",
  "site.stats.props": "Properties of the visits",
  "site.stats.props_help": "How often each value of a property was seen on these pages. Narrow it to other properties to combine them (for example: city, only with the browser Safari).",
- "site.stats.geo_city": "Database of cities (MaxMind DB format)"
+ "site.stats.geo_city": "Database of cities (MaxMind DB format)",
+ "site.stats.privacy.readers.what": "Which pages you read, per day (only with your consent).",
+ "site.stats.privacy.readers.purpose": "To show authors who read a page.",
+ "site.stats.privacy.readers.basis": "Your consent (Art. 6 (1) a GDPR).",
+ "site.stats.privacy.readers.retention": "As long as the statistics keep it (site.stats.readers_days); deleted when you withdraw.",
+ "site.stats.privacy.readers.recipients": "People with the permission to see readers.",
+ "site.stats.privacy.readers.name": "Readers of pages"
 }

@@ -58,6 +58,7 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 
 // Setup registers the factor and the endpoints of the own authenticator.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("factor", "plugin_mfa_totp.user_id:own")
 	m := &Method{pool: host.DB, cfg: host.Config, box: host.Secrets}
 	host.RegisterMFAMethod(m)
 	// action: mfa.totp.me

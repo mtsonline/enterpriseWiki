@@ -89,6 +89,7 @@ type target struct {
 
 // Setup implements coreplugin.SetupPlugin.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("reactions", "plugin_reactions.user_id:own")
 	p.host = host
 	notify.RegisterKindOff("reaction", "core.reactions.kind")
 

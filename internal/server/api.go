@@ -55,6 +55,11 @@ var (
 		"POST /api/v1/me/mfa/{method}/finish": true,
 		"DELETE /api/v1/me/sessions":          true,
 		"DELETE /api/v1/me/sessions/{id}":     true,
+		// a copy of all one's data: never through a key
+		"POST /api/v1/me/privacy/exports": true,
+		// a request to delete one's data and its withdrawal: never through a key
+		"POST /api/v1/me/privacy/erase-requests":        true,
+		"DELETE /api/v1/me/privacy/erase-requests/{id}": true,
 	}
 	meEveryday = map[string]bool{
 		"PUT /api/v1/me/notifications":          true,
@@ -131,6 +136,8 @@ var adminPerms = []struct{ prefix, perm string }{
 	{"/api/v1/admin/templates", "core.settings.manage"},
 	{"/api/v1/admin/data", "core.settings.manage"},
 	{"/api/v1/admin/consent", "core.settings.manage"},
+	{"/api/v1/admin/privacy", "core.settings.manage"},
+	{"/api/v1/admin/privacy/erase-requests", "core.users.manage"},
 	{"/api/v1/admin/consents", "core.audit.view"},
 	{"/api/v1/admin/languages", "core.i18n.manage"},
 	{"/api/v1/admin/retention", "core.settings.manage"},
@@ -219,6 +226,7 @@ func (s *Server) routes() {
 	s.routesMail()
 	s.routesMailUnsubscribe()
 	s.routesJobs()
+	s.routesPrivacy()
 	s.routesSDKJobs()
 	s.routesNotificationSettings()
 	s.routesWatches()

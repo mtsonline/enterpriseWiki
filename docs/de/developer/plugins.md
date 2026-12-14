@@ -278,6 +278,18 @@ onConsentChange(() => { if (!consentGiven('acme.stats')) stopStats(); });
 
 Die ID beginnt mit der Plugin-ID. Ohne Banner (abgeschaltet) ist `consentGiven` `false`: Das Plugin fragt dann auf eigene Weise (wie die zwei Klicks bei Einbettungen) oder tut nichts.
 
+### Personenbezogene Daten {#personal-data}
+
+Ein Plugin mit einer Tabelle, die eine Person nennt (Verweis auf `users(id)`, eine Spalte wie `user_id`, `created_by`, `email`), meldet sie in `Setup` an, einmal je Art personenbezogener Daten:
+
+```go
+host.RegisterPersonalData("comments", "plugin_comments.author_id:own", "plugin_comments.deleted_by:handle", "plugin_comments.author:name")
+```
+
+Eine Spalte enthält die Kennung des Kontos; `:handle` kennzeichnet eine mit dem Handle (`username@provider`), `:email` eine mit einer E-Mail-Adresse, `:name` eine mit einem Namen, wie er geschrieben wurde (angezeigt, nicht gezählt). Die Texte sind die Übersetzungen `<plugin-id>.privacy.<name>.name`, `.what`, `.purpose`, `.basis`, `.retention` und `.recipients` auf Englisch und Deutsch. Sie erscheinen im Profil jeder Person und im Verzeichnis der Verarbeitungstätigkeiten. `TestPersonalDataComplete` scheitert, solange eine Tabelle mit einer Person zu keiner Art gehört.
+
+Ein abschließendes `:own` kennzeichnet die Spalte, über die eine Zeile der Person selbst gehört (ein Kommentar, den sie geschrieben hat, ihre Einstellungen). Eine Kopie der Daten einer Person enthält diese Zeilen vollständig. Zeilen, die über andere Spalten gefunden werden, teilt die Person mit anderen (eine Seite, die sie bearbeitet hat, ein Eintrag, den sie freigegeben hat); die Kopie enthält davon nur einen Verweis: Kennungen, Zeiten, die Art des Eintrags und die Spalte mit der Person, nie den Inhalt. Spalten mit anderen Personen werden geleert. Geheimnisse kommen nie in eine Kopie: Spalten, deren Name hash, secret, token, password, key, code und Ähnliches nennt, und eine kurze Liste weiterer (`privacy.Withheld` in `internal/privacy/withheld.go`). Benennen Sie eine Spalte mit einem Geheimnis entsprechend.
+
 ### Daten für Berichte {#data}
 
 Bausteine und Plugins können Daten für Berichte in einer Tabelle des Kerns ablegen (`element_data`): ein Eintrag je Verwendung eines Bausteins (oder je Eintrag eines Plugins) an einem Element und einer Sprache. Berichte lesen sie mit den Rechten der lesenden Person – nur Einträge von Elementen, die sie sehen darf, nie aus dem Papierkorb, unsichtbare Elemente nur auf Wunsch.

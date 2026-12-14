@@ -341,5 +341,11 @@
  "perm.core.properties.free": "Add free properties",
  "perm.core.properties.free_help": "Add properties without a definition (a name and a type) to elements one may edit.",
  "core.properties.block": "Page properties",
- "plugin.name.core.properties": "Properties"
+ "plugin.name.core.properties": "Properties",
+ "core.properties.privacy.properties.what": "Properties of pages you changed, their history, your saved views and subscriptions to reports.",
+ "core.properties.privacy.properties.purpose": "To show who changed a property, and to send you the reports you chose.",
+ "core.properties.privacy.properties.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
+ "core.properties.privacy.properties.retention": "Values and history as long as the page; views and subscriptions until you delete them.",
+ "core.properties.privacy.properties.recipients": "Everyone who may read the page sees its properties.",
+ "core.properties.privacy.properties.name": "Page properties"
 }

@@ -660,6 +660,7 @@ func titleFrom(fields []Field, data map[string]any) string {
 
 // Setup registers the element type and the API.
 func (pl *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("workflows", "plugin_workflow_instances.started_by", "plugin_workflow_instances.definer_id", "plugin_workflow_events.actor_id", "plugin_workflow_events.actor:name", "plugin_workflow_queue.actor_id", "plugin_workflow_deputies.user_id:own", "plugin_workflow_deputies.deputy_id", "plugin_workflow_hook_secrets.created_by")
 	pl.host = host
 	guardHosts.Set(host, host)
 	host.RegisterElementType(Type{maxAssignees: func() int64 { return host.Limit(LimitAssignees) }, names: func(ctx context.Context, refs []Assignee) map[string]string {

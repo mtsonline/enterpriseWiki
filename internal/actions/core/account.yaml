@@ -907,6 +907,143 @@ actions:
       - name: default
         as: self
         body_json: '{"phone": "+43 1 234 567"}'
+  - id: core.me.privacy
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/privacy
+    success_status: 200
+    summary:
+      text:
+        en: Show what the wiki keeps about you, by kind of personal data
+        de: Zeigen, was das Wiki über Sie speichert, je Art personenbezogener Daten
+    signed_in: true
+    cli: {command: [me, privacy]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+      - name: guest
+        as: guest
+        status: 401
+  - id: core.me.privacy.export.request
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/me/privacy/exports
+    success_status: 202
+    summary:
+      text:
+        en: Ask for a copy of your personal data (built in the background, ready for 7 days)
+        de: Kopie Ihrer persönlichen Daten anfordern (wird im Hintergrund erstellt, 7 Tage abrufbar)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, privacy-export, request]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+      - name: guest
+        as: guest
+        status: 401
+  - id: core.me.privacy.export.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/privacy/exports
+    success_status: 200
+    summary:
+      text:
+        en: List the copies of your personal data that are being built or ready
+        de: Kopien Ihrer persönlichen Daten auflisten, die erstellt werden oder fertig sind
+    signed_in: true
+    cli: {command: [me, privacy-export, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+      - name: guest
+        as: guest
+        status: 401
+  - id: core.me.privacy.export.download
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/privacy/exports/{id}/file
+    success_status: 200
+    summary:
+      text:
+        en: Download a finished copy of your personal data (a ZIP file; only you, until it expires)
+        de: Fertige Kopie Ihrer persönlichen Daten herunterladen (ZIP-Datei; nur Sie, bis zum Ablauf)
+    signed_in: true
+    cli: {command: [me, privacy-export, download], args: [id]}
+    ui: {entry: /app/profile}
+    examples:
+      # a copy is built in the background; the whole way (ready, fetched,
+      # refused to others) is tested in TestPrivacyExport
+      - name: unknown
+        as: self
+        path_params_json: '{"id": "999999999"}'
+        status: 404
+      - name: guest
+        as: guest
+        path_params_json: '{"id": "1"}'
+        status: 401
+  - id: core.me.privacy.erase.request
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/me/privacy/erase-requests
+    body:
+      json: '{"type": "object", "required": ["reason"], "properties": {"reason": {"type": "string", "minLength": 1, "maxLength": 2000}}}'
+    success_status: 201
+    summary:
+      text:
+        en: Ask for your data to be deleted (an administrator decides)
+        de: Löschung Ihrer Daten beantragen (ein Administrator entscheidet)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, privacy-erase, request]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        body_json: '{"reason": "I am leaving the organisation."}'
+      - name: other
+        as: other
+        body_json: '{"reason": "Please delete my account."}'
+      - name: guest
+        as: guest
+        body_json: '{"reason": "x"}'
+        status: 401
+  - id: core.me.privacy.erase.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/privacy/erase-requests
+    success_status: 200
+    summary:
+      text:
+        en: List your requests to delete your data
+        de: Ihre Anträge auf Löschung Ihrer Daten auflisten
+    signed_in: true
+    cli: {command: [me, privacy-erase, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+  - id: core.me.privacy.erase.withdraw
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/me/privacy/erase-requests/{id}
+    success_status: 204
+    summary:
+      text:
+        en: Withdraw your open request to delete your data
+        de: Ihren offenen Antrag auf Löschung Ihrer Daten zurückziehen
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, privacy-erase, withdraw], args: [id]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        given: ['core.me.privacy.erase.request#default']
+        as: self
+        path_params_json: '{"id": "${given.core.me.privacy.erase.request#default.id}"}'
   - id: core.me.sessions.list
     category: CATEGORY_ACTION
     method: GET

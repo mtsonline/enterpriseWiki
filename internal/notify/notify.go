@@ -62,6 +62,10 @@ type Message struct {
 	// page load as well (plain text, at most PopupTitleMax and PopupBodyMax
 	// characters).
 	Popup bool
+	// ToActor: the person who acted is told as well. Normally nobody is
+	// told about their own step; a receipt (of a request to delete one's
+	// data, for example) is the exception.
+	ToActor bool
 }
 
 // RegisterKind declares a kind of notification; users can switch its
@@ -159,7 +163,7 @@ func (s *Service) SendQ(ctx context.Context, q db.Querier, userIDs []int64, m Me
 	seen := map[int64]bool{}
 	var ids []int64
 	for _, id := range userIDs {
-		if id > 0 && id != actor && !seen[id] {
+		if id > 0 && (id != actor || m.ToActor) && !seen[id] {
 			seen[id] = true
 			ids = append(ids, id)
 		}

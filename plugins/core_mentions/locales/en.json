@@ -5,5 +5,11 @@
  "core.mentions.mail_body": "{by} mentioned you in “{title}”:\n\n{excerpt}",
  "perm.core.mentions.use": "Mention people",
  "perm.core.mentions.use_help": "Notify people with @name in a page or comment.",
- "plugin.name.core.mentions": "Mentions"
+ "plugin.name.core.mentions": "Mentions",
+ "core.mentions.privacy.mentions.what": "Where others mentioned you.",
+ "core.mentions.privacy.mentions.purpose": "To tell you that you were mentioned.",
+ "core.mentions.privacy.mentions.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
+ "core.mentions.privacy.mentions.retention": "As long as the text with the mention exists.",
+ "core.mentions.privacy.mentions.recipients": "Everyone who may read the text sees the mention.",
+ "core.mentions.privacy.mentions.name": "Mentions"
 }

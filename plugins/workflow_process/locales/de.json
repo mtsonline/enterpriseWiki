@@ -645,5 +645,11 @@
  "limit.workflow.process.assignees": "Zuständige je Schritt",
  "limit.workflow.process.assignees.help": "Wie viele Zuständige ein Schritt eines Workflows haben darf. Jede Person, Gruppe und Rolle zählt als ein Eintrag, ebenso die Person, die den Vorgang gestartet hat.",
  "workflow.process.keys_links": "Signiert die Entscheidungs-Links in E-Mails",
- "workflow.process.keys_hooks": "Signiert die eingehenden Webhooks von Workflows"
+ "workflow.process.keys_hooks": "Signiert die eingehenden Webhooks von Workflows",
+ "workflow.process.privacy.workflows.what": "Workflows, die Sie gestartet haben, Ihre Entscheidungen darin und Vertretungen, die Sie benannt haben oder für die Sie benannt wurden.",
+ "workflow.process.privacy.workflows.purpose": "Um Workflows auszuführen und zu zeigen, wer was entschieden hat.",
+ "workflow.process.privacy.workflows.basis": "Vertrag oder Arbeitsverhältnis (Art. 6 Abs. 1 lit. b DSGVO) oder berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f).",
+ "workflow.process.privacy.workflows.retention": "So lange, wie der Workflow und seine Aufbewahrungsregel es vorsehen.",
+ "workflow.process.privacy.workflows.recipients": "Die Beteiligten des Workflows sehen seine Schritte und Entscheidungen.",
+ "workflow.process.privacy.workflows.name": "Workflows"
 }

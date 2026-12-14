@@ -48,6 +48,7 @@ func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); 
 
 // Setup implements coreplugin.SetupPlugin.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("mentions", "plugin_mentions.user_id:own")
 	instances.Set(host, p)
 	p.host = host
 	notify.RegisterKind("mention", "core.mentions.kind")

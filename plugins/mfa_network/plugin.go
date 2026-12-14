@@ -59,6 +59,7 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 
 // Setup registers the factor, the guard and the endpoints.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("factor", "plugin_mfa_network.user_id:own")
 	m := &Method{host: host, cache: map[int64]cached{}}
 	host.RegisterMFAMethod(m)
 	host.RegisterAccessGuard(m)

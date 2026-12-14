@@ -1301,6 +1301,44 @@ CREATE TABLE consents (
 );
 CREATE INDEX consents_version ON consents (kind, version, accepted_at);
 
+-- Copies of their own data people asked for (Art. 15/20 GDPR; plan
+-- "Datenschutz-Übersicht", step 2): built in the background as a ZIP in the
+-- file store, downloadable by the person only, until expires_at (7 days),
+-- then removed. One copy is built at a time per person.
+CREATE TABLE privacy_exports (
+    id           bigserial PRIMARY KEY,
+    user_id      bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status       text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'done', 'failed')),
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    started_at   timestamptz,
+    finished_at  timestamptz,
+    expires_at   timestamptz,
+    file         text,                 -- hash in the file store
+    size         bigint,
+    error        text NOT NULL DEFAULT '' CHECK (length(error) <= 2000)
+);
+CREATE UNIQUE INDEX privacy_exports_open ON privacy_exports (user_id) WHERE status IN ('pending', 'running');
+CREATE INDEX privacy_exports_due ON privacy_exports (status, requested_at);
+
+-- Requests of people to delete their data (Art. 17 GDPR; plan
+-- "Datenschutz-Löschen", part A): an administrator confirms or rejects
+-- (with a reason); confirmed requests are carried out by the guided
+-- deletion. The request goes with the account (the audit log keeps the
+-- proof, without the reason).
+CREATE TABLE privacy_erase_requests (
+    id            bigserial PRIMARY KEY,
+    user_id       bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status        text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'confirmed', 'rejected', 'withdrawn', 'done')),
+    reason        text NOT NULL CHECK (length(reason) BETWEEN 1 AND 2000),
+    requested_at  timestamptz NOT NULL DEFAULT now(),
+    decided_by    bigint REFERENCES users(id) ON DELETE SET NULL,
+    decided_at    timestamptz,
+    decision_note text NOT NULL DEFAULT '' CHECK (length(decision_note) <= 2000),
+    done_at       timestamptz
+);
+CREATE UNIQUE INDEX privacy_erase_requests_open ON privacy_erase_requests (user_id) WHERE status IN ('open', 'confirmed');
+CREATE INDEX privacy_erase_requests_status ON privacy_erase_requests (status, requested_at);
+
 -- ---------------------------------------------------------------- plugin accounts
 -- the account of an SDK plugin gets no session, role, key or rule here
 -- (refuse_plugin_account, created with the accounts)

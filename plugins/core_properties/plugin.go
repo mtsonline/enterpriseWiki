@@ -72,6 +72,7 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 
 // Setup implements coreplugin.SetupPlugin.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("properties", "plugin_prop_values.updated_by", "plugin_prop_history.changed_by", "plugin_prop_subs.user_id:own", "plugin_prop_views.created_by", "plugin_prop_views.owner_id:own")
 	p.host = host
 	instances.Set(host, p)
 	p.formulas = map[string]*Formula{}

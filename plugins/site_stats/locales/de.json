@@ -137,5 +137,11 @@
  "site.stats.show": "Anzeigen",
  "site.stats.props": "Merkmale der Besuche",
  "site.stats.props_help": "Wie oft jeder Wert eines Merkmals auf diesen Seiten vorkam. Schränken Sie auf andere Merkmale ein, um sie zu kombinieren (zum Beispiel: Stadt, nur mit dem Browser Safari).",
- "site.stats.geo_city": "Datenbank der Städte (Format MaxMind DB)"
+ "site.stats.geo_city": "Datenbank der Städte (Format MaxMind DB)",
+ "site.stats.privacy.readers.what": "Welche Seiten Sie gelesen haben, je Tag (nur mit Ihrer Einwilligung).",
+ "site.stats.privacy.readers.purpose": "Um Autorinnen und Autoren zu zeigen, wer eine Seite gelesen hat.",
+ "site.stats.privacy.readers.basis": "Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO).",
+ "site.stats.privacy.readers.retention": "So lange, wie die Statistik es aufbewahrt (site.stats.readers_days); gelöscht, wenn Sie widerrufen.",
+ "site.stats.privacy.readers.recipients": "Personen mit dem Recht, Leserinnen und Leser zu sehen.",
+ "site.stats.privacy.readers.name": "Leserinnen und Leser von Seiten"
 }

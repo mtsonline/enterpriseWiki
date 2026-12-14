@@ -49,5 +49,11 @@
  "chat.teams.unlink_ask": "Die Verbindung zu Microsoft Teams beenden? Sie bekommen dort keine Benachrichtigungen mehr.",
  "chat.teams.saved": "Gespeichert.",
  "chat.teams.call": "In Microsoft Teams anrufen",
- "chat.teams.chat": "In Microsoft Teams chatten"
+ "chat.teams.chat": "In Microsoft Teams chatten",
+ "chat.teams.privacy.accounts.what": "Die Verknüpfung Ihres Kontos mit Microsoft Teams und Codes während des Verbindens.",
+ "chat.teams.privacy.accounts.purpose": "Um Ihnen Benachrichtigungen in Microsoft Teams zu senden.",
+ "chat.teams.privacy.accounts.basis": "Ihre Wahl, das Konto zu verbinden (Art. 6 Abs. 1 lit. a DSGVO).",
+ "chat.teams.privacy.accounts.retention": "Bis Sie die Verknüpfung entfernen; Codes für Minuten.",
+ "chat.teams.privacy.accounts.recipients": "Microsoft Teams der Organisation.",
+ "chat.teams.privacy.accounts.name": "Microsoft-Teams-Konto"
 }

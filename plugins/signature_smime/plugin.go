@@ -69,6 +69,7 @@ func (p *Plugin) Locales() fs.FS { s, _ := fs.Sub(locales, "locales"); return s 
 // Setup registers the signer of e-mails, the seal, the routes and the
 // check of expiring certificates. Every site gets its own instance.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("certificates", "plugin_smime_certs.user_id:own", "plugin_smime_certs.created_by")
 	q := &Plugin{host: host, now: time.Now}
 	host.Mail.SetSigner(q)
 	host.Signatures.SetCMSSealer(q.seal)

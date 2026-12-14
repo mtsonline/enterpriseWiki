@@ -3467,7 +3467,8 @@ test('share a page, notification bell, assigned watches', async () => {
   await sec.getByText(`note ${run} changed`).waitFor();
   const box = sec.getByRole('checkbox').first();
   await box.uncheck();
-  await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent?.length);
+  // the notice of this change (the profile has more status regions, such as those of personal data)
+  await page.locator('.ew-toasts', { hasText: /(unsubscribed|abbestellt)/i }).waitFor();
   await call('DELETE', `/api/v1/admin/watch-assignments/${a.id}`);
 });
 
@@ -8957,6 +8958,14 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await page.getByRole('heading', { name: /^(databases of ip ranges in use|genutzte datenbanken der ip-bereiche)$/i }).waitFor();
     await page.getByText(/^(country|land): (none|keine)$/i).waitFor();
     assert.equal(await page.getByLabel(/^(update the shipped databases every month|mitgelieferte datenbanken monatlich aktualisieren)/i).isChecked(), false);
+    // the record of processing activities in the administration, also as CSV
+    await page.goto(`${BASE}/app/admin/privacy`);
+    await idle();
+    await page.getByRole('heading', { level: 2, name: /^(account|konto) core\.account$/i }).waitFor();
+    assert.match(await page.getByRole('link', { name: /^(download the record as csv|verzeichnis als csv herunterladen)$/i }).getAttribute('href'), /format=csv/);
+    await a11y('record of processing activities');
+    await page.goto(`${BASE}/app/admin/stats`);
+    await idle();
     await page.getByRole('button', { name: /^(create statistics for the whole site|statistik für die ganze website anlegen)$/i }).click();
     await page.waitForURL((u) => /^\/e\/\d+/.test(u.pathname));
     statsID = Number(new URL(page.url()).pathname.split('/')[2]);
@@ -9000,6 +9009,52 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await mine.getByText(/^(you agreed\.|sie haben zugestimmt\.)$/i).first().waitFor();
     assert.equal(await mine.getByText(/^(you agreed\.|sie haben zugestimmt\.)$/i).count(), 2);
     await a11y('consents in the profile', p2);
+    // what the wiki keeps about the person: every kind, with the number of their entries
+    const keeps = p2.getByRole('region', { name: /^(what the wiki keeps about you|was das wiki über sie speichert)$/i });
+    await keeps.locator('details', { hasText: /^(account|konto) \(/i }).first().locator('summary').click();
+    await keeps.getByText(/^(legal basis|rechtsgrundlage)$/i).first().waitFor();
+    await a11y('what the wiki keeps about a person', p2);
+    // a copy of the person's data: asked for, built in the background, then a download
+    await keeps.getByRole('button', { name: /^(ask for a copy of my data|kopie meiner daten anfordern)$/i }).click();
+    await keeps.getByRole('status').filter({ hasText: /^(asked for|angefordert)/i }).waitFor();
+    const copy = keeps.getByRole('link', { name: /^(download the copy of|kopie vom) /i });
+    await copy.waitFor({ timeout: 60000 });
+    assert.match(await copy.getAttribute('href'), /^\/api\/v1\/me\/privacy\/exports\/\d+\/file$/);
+    // downloaded through the page, as a person does it
+    const [zip] = await Promise.all([p2.waitForEvent('download'), copy.click()]);
+    assert.match(zip.suggestedFilename(), /^personal-data-\d+\.zip$/);
+    await a11y('copy of personal data', p2);
+    // a request to delete the person's data; an administrator rejects it with a reason
+    await keeps.getByLabel(/^(why do you want your data deleted\?|warum sollen ihre daten gelöscht werden\?)$/i).fill('I am leaving.');
+    await keeps.getByRole('button', { name: /^(request deletion of my data|löschung meiner daten beantragen)$/i }).click();
+    await keeps.getByRole('status').filter({ hasText: /^(your request was sent|ihr antrag wurde gesendet)/i }).waitFor();
+    await keeps.getByText(/^(open|offen)$/i).waitFor();
+    await a11y('request to delete personal data', p2);
+    await page.goto(`${BASE}/app/admin/erasure`);
+    await idle();
+    await page.getByRole('heading', { level: 1, name: /^(requests to delete data|anträge auf löschung von daten)$/i }).waitFor();
+    const rejectBtn = page.getByRole('button', { name: /^(reject the request of|antrag von) .+/i }).filter({ hasText: /reject|ablehnen/i }).first();
+    const reqSec = page.locator('section', { has: rejectBtn });
+    await reqSec.getByLabel(/^(reason for|grund für) /i).fill('A contract is still running.');
+    await rejectBtn.click();
+    await page.getByRole('status').filter({ hasText: /(rejected|abgelehnt)$/i }).waitFor();
+    await a11y('requests to delete data');
+    await p2.reload();
+    await keeps.getByText(/a contract is still running\./i).waitFor();
+    // a new request, withdrawn by the person; then one the administrator confirms
+    const reason = keeps.getByLabel(/^(why do you want your data deleted\?|warum sollen ihre daten gelöscht werden\?)$/i);
+    const ask = keeps.getByRole('button', { name: /^(request deletion of my data|löschung meiner daten beantragen)$/i });
+    await reason.fill('Second thoughts.');
+    await ask.click();
+    await keeps.getByRole('button', { name: /^(withdraw the request|antrag zurückziehen)$/i }).click();
+    await keeps.getByRole('status').filter({ hasText: /^(the request was withdrawn|der antrag wurde zurückgezogen)/i }).waitFor();
+    await reason.fill('Please delete my data.');
+    await ask.click();
+    await keeps.getByText(/^(open|offen)$/i).waitFor();
+    await page.goto(`${BASE}/app/admin/erasure`);
+    await idle();
+    await page.getByRole('button', { name: /^(confirm the request of|antrag von) .+/i }).filter({ hasText: /confirm|bestätigen/i }).first().click();
+    await page.getByRole('status').filter({ hasText: /(confirmed|bestätigt)$/i }).waitFor();
     const withdrawn = p2.waitForResponse((r) => r.url().endsWith('/api/v1/me/consent') && r.request().method() === 'POST');
     await mine.getByRole('button', { name: /^(withdraw consent|einwilligung widerrufen): (statistics of reading|statistik des lesens)$/i }).click();
     assert.equal((await withdrawn).status(), 200);

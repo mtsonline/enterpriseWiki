@@ -347,5 +347,11 @@
  "template.d_heading_style_help": "For the headings of the second level in the content. Bar: the main colour with the text in its colour.",
  "template.d_heading_style_plain": "Plain",
  "template.d_heading_style_underline": "Underlined",
- "template.d_heading_style_bar": "Bar"
+ "template.d_heading_style_bar": "Bar",
+ "core.template.privacy.authors.what": "Who created or changed templates and their fonts.",
+ "core.template.privacy.authors.purpose": "To trace changes of the look of the wiki.",
+ "core.template.privacy.authors.basis": "Contract or employment (Art. 6 (1) b GDPR), or legitimate interest of the organisation (Art. 6 (1) f).",
+ "core.template.privacy.authors.retention": "As long as the template or font exists.",
+ "core.template.privacy.authors.recipients": "The administration.",
+ "core.template.privacy.authors.name": "Authors of templates"
 }
