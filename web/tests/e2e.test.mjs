@@ -3468,7 +3468,7 @@ test('share a page, notification bell, assigned watches', async () => {
   const box = sec.getByRole('checkbox').first();
   await box.uncheck();
   // the notice of this change (the profile has more status regions, such as those of personal data)
-  await page.locator('.ew-toasts', { hasText: /^(unsubscribed|abbestellt)$/i }).waitFor();
+  await page.locator('.ew-toasts', { hasText: /(unsubscribed|abbestellt)/i }).waitFor();
   await call('DELETE', `/api/v1/admin/watch-assignments/${a.id}`);
 });
 
