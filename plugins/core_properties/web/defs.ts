@@ -30,8 +30,10 @@ export function choicesEditor(initial: Choice[], palette: string[], status: bool
       picker.hidden = !custom;
       const color = custom ? picker.value : col.value;
       const ratio = custom ? contrast(picker.value, textOn(picker.value)) : 0;
+      // the space between badge and contrast stays a text node of its own:
+      // read as two words, and the contrast is a text of its own
       preview.replaceChildren(statusBadge(color, v.value.trim() || t('props.choice_value')),
-        custom ? h('span', { class: 'ew-muted' }, ' ', t('props.color_contrast', { ratio: ratio.toFixed(1) })) : '');
+        ...(custom ? [' ', h('span', { class: 'ew-muted' }, t('props.color_contrast', { ratio: ratio.toFixed(1) }))] : []));
     };
     col.addEventListener('change', showColor);
     picker.addEventListener('input', showColor);
