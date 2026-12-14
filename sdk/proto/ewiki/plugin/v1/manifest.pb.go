@@ -1786,7 +1786,14 @@ type PersonalDataDef struct {
 	// How long it is kept ("until the account is deleted", "90 days").
 	Retention *LocalizedText `protobuf:"bytes,3,opt,name=retention,proto3" json:"retention,omitempty"`
 	// Leaves the wiki (to a connected service)? Where to.
-	Recipients    []string `protobuf:"bytes,4,rep,name=recipients,proto3" json:"recipients,omitempty"`
+	Recipients []string `protobuf:"bytes,4,rep,name=recipients,proto3" json:"recipients,omitempty"`
+	// The key of this kind of data within the plugin ([a-z][a-z0-9_-]{0,39});
+	// in the register it is <plugin-id>.<name>.
+	Name string `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	// Its name in plain words ("Your bookings").
+	Label *LocalizedText `protobuf:"bytes,6,opt,name=label,proto3" json:"label,omitempty"`
+	// The legal basis ("Art. 6 (1) b GDPR: the contract of employment").
+	Basis         *LocalizedText `protobuf:"bytes,7,opt,name=basis,proto3" json:"basis,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1845,6 +1852,27 @@ func (x *PersonalDataDef) GetRetention() *LocalizedText {
 func (x *PersonalDataDef) GetRecipients() []string {
 	if x != nil {
 		return x.Recipients
+	}
+	return nil
+}
+
+func (x *PersonalDataDef) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PersonalDataDef) GetLabel() *LocalizedText {
+	if x != nil {
+		return x.Label
+	}
+	return nil
+}
+
+func (x *PersonalDataDef) GetBasis() *LocalizedText {
+	if x != nil {
+		return x.Basis
 	}
 	return nil
 }
@@ -3256,14 +3284,17 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\aDataDef\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12/\n" +
 	"\x06schema\x18\x02 \x01(\v2\x17.ewiki.plugin.v1.SchemaR\x06schema\x12\x1a\n" +
-	"\bportable\x18\x03 \x01(\bR\bportable\"\xdd\x01\n" +
+	"\bportable\x18\x03 \x01(\bR\bportable\"\xdd\x02\n" +
 	"\x0fPersonalDataDef\x122\n" +
 	"\x04what\x18\x01 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x04what\x128\n" +
 	"\apurpose\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\apurpose\x12<\n" +
 	"\tretention\x18\x03 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\tretention\x12\x1e\n" +
 	"\n" +
 	"recipients\x18\x04 \x03(\tR\n" +
-	"recipients\"\xab\x01\n" +
+	"recipients\x12\x12\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\x124\n" +
+	"\x05label\x18\x06 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05label\x124\n" +
+	"\x05basis\x18\a \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05basis\"\xab\x01\n" +
 	"\x06KeyDef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x124\n" +
 	"\x05label\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05label\x128\n" +
@@ -3520,37 +3551,39 @@ var file_ewiki_plugin_v1_manifest_proto_depIdxs = []int32{
 	30, // 65: ewiki.plugin.v1.PersonalDataDef.what:type_name -> ewiki.plugin.v1.LocalizedText
 	30, // 66: ewiki.plugin.v1.PersonalDataDef.purpose:type_name -> ewiki.plugin.v1.LocalizedText
 	30, // 67: ewiki.plugin.v1.PersonalDataDef.retention:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 68: ewiki.plugin.v1.KeyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 69: ewiki.plugin.v1.KeyDef.purpose:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 70: ewiki.plugin.v1.ConnectionDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	0,  // 71: ewiki.plugin.v1.ConnectionDef.kind:type_name -> ewiki.plugin.v1.ConnectionDef.Kind
-	30, // 72: ewiki.plugin.v1.ElementTypeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 73: ewiki.plugin.v1.ElementTypeDef.description:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 74: ewiki.plugin.v1.ElementTypeDef.body:type_name -> ewiki.plugin.v1.Schema
-	30, // 75: ewiki.plugin.v1.MacroDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 76: ewiki.plugin.v1.MacroDef.description:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 77: ewiki.plugin.v1.MacroDef.params:type_name -> ewiki.plugin.v1.Schema
-	1,  // 78: ewiki.plugin.v1.MacroDef.rendering:type_name -> ewiki.plugin.v1.MacroDef.Rendering
-	30, // 79: ewiki.plugin.v1.ContentPolicyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 80: ewiki.plugin.v1.EditorCommandDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	2,  // 81: ewiki.plugin.v1.EditorCommandDef.kind:type_name -> ewiki.plugin.v1.EditorCommandDef.Kind
-	31, // 82: ewiki.plugin.v1.EditorCommandDef.params:type_name -> ewiki.plugin.v1.Schema
-	3,  // 83: ewiki.plugin.v1.AuthProviderDef.kind:type_name -> ewiki.plugin.v1.AuthProviderDef.Kind
-	30, // 84: ewiki.plugin.v1.AuthProviderDef.name:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 85: ewiki.plugin.v1.AuthProviderDef.instance_settings:type_name -> ewiki.plugin.v1.Schema
-	6,  // 86: ewiki.plugin.v1.AuthProviderDef.presets:type_name -> ewiki.plugin.v1.NamedDef
-	30, // 87: ewiki.plugin.v1.InboundMailDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	6,  // 88: ewiki.plugin.v1.WorkflowTriggerDef.trigger:type_name -> ewiki.plugin.v1.NamedDef
-	30, // 89: ewiki.plugin.v1.AIPurposeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 90: ewiki.plugin.v1.AIPurposeDef.data:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 91: ewiki.plugin.v1.ThemeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 92: ewiki.plugin.v1.UiContribution.title:type_name -> ewiki.plugin.v1.LocalizedText
-	4,  // 93: ewiki.plugin.v1.UiContribution.way:type_name -> ewiki.plugin.v1.UiContribution.Way
-	94, // [94:94] is the sub-list for method output_type
-	94, // [94:94] is the sub-list for method input_type
-	94, // [94:94] is the sub-list for extension type_name
-	94, // [94:94] is the sub-list for extension extendee
-	0,  // [0:94] is the sub-list for field type_name
+	30, // 68: ewiki.plugin.v1.PersonalDataDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 69: ewiki.plugin.v1.PersonalDataDef.basis:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 70: ewiki.plugin.v1.KeyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 71: ewiki.plugin.v1.KeyDef.purpose:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 72: ewiki.plugin.v1.ConnectionDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	0,  // 73: ewiki.plugin.v1.ConnectionDef.kind:type_name -> ewiki.plugin.v1.ConnectionDef.Kind
+	30, // 74: ewiki.plugin.v1.ElementTypeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 75: ewiki.plugin.v1.ElementTypeDef.description:type_name -> ewiki.plugin.v1.LocalizedText
+	31, // 76: ewiki.plugin.v1.ElementTypeDef.body:type_name -> ewiki.plugin.v1.Schema
+	30, // 77: ewiki.plugin.v1.MacroDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 78: ewiki.plugin.v1.MacroDef.description:type_name -> ewiki.plugin.v1.LocalizedText
+	31, // 79: ewiki.plugin.v1.MacroDef.params:type_name -> ewiki.plugin.v1.Schema
+	1,  // 80: ewiki.plugin.v1.MacroDef.rendering:type_name -> ewiki.plugin.v1.MacroDef.Rendering
+	30, // 81: ewiki.plugin.v1.ContentPolicyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 82: ewiki.plugin.v1.EditorCommandDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	2,  // 83: ewiki.plugin.v1.EditorCommandDef.kind:type_name -> ewiki.plugin.v1.EditorCommandDef.Kind
+	31, // 84: ewiki.plugin.v1.EditorCommandDef.params:type_name -> ewiki.plugin.v1.Schema
+	3,  // 85: ewiki.plugin.v1.AuthProviderDef.kind:type_name -> ewiki.plugin.v1.AuthProviderDef.Kind
+	30, // 86: ewiki.plugin.v1.AuthProviderDef.name:type_name -> ewiki.plugin.v1.LocalizedText
+	31, // 87: ewiki.plugin.v1.AuthProviderDef.instance_settings:type_name -> ewiki.plugin.v1.Schema
+	6,  // 88: ewiki.plugin.v1.AuthProviderDef.presets:type_name -> ewiki.plugin.v1.NamedDef
+	30, // 89: ewiki.plugin.v1.InboundMailDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	6,  // 90: ewiki.plugin.v1.WorkflowTriggerDef.trigger:type_name -> ewiki.plugin.v1.NamedDef
+	30, // 91: ewiki.plugin.v1.AIPurposeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 92: ewiki.plugin.v1.AIPurposeDef.data:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 93: ewiki.plugin.v1.ThemeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 94: ewiki.plugin.v1.UiContribution.title:type_name -> ewiki.plugin.v1.LocalizedText
+	4,  // 95: ewiki.plugin.v1.UiContribution.way:type_name -> ewiki.plugin.v1.UiContribution.Way
+	96, // [96:96] is the sub-list for method output_type
+	96, // [96:96] is the sub-list for method input_type
+	96, // [96:96] is the sub-list for extension type_name
+	96, // [96:96] is the sub-list for extension extendee
+	0,  // [0:96] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_manifest_proto_init() }

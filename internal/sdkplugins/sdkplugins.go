@@ -121,6 +121,7 @@ type runner interface {
 	ValidateElement(ctx context.Context, req *pluginv1.ValidateElementRequest) (*pluginv1.ValidateElementResponse, error)
 	RenderElement(ctx context.Context, req *pluginv1.RenderElementRequest) (*pluginv1.RenderElementResponse, error)
 	RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error)
+	ExportPersonalData(ctx context.Context, req *pluginv1.PersonalDataRequest) (pluginv1.Privacy_ExportPersonalDataClient, error)
 }
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
@@ -253,6 +254,9 @@ func (e *entry) load(seen map[string]bool) error {
 		return err
 	}
 	if e.types, err = checkElementTypes(mf); err != nil {
+		return err
+	}
+	if err := checkPersonalData(mf); err != nil {
 		return err
 	}
 	if e.actions, err = compileActions(mf); err != nil {
@@ -518,14 +522,17 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	// ElementTypes yet: a plugin that serves another would wait for calls
 	// that never come.
 	for _, s := range mf.GetServes() {
-		if s != ServesMacros && s != ServesElementTypes {
-			return fmt.Errorf("serves %s: of the extension services, only %s and %s are supported for SDK plugins yet", s, ServesMacros, ServesElementTypes)
+		if s != ServesMacros && s != ServesElementTypes && s != ServesPrivacy {
+			return fmt.Errorf("serves %s: of the extension services, only %s, %s and %s are supported for SDK plugins yet", s, ServesMacros, ServesElementTypes, ServesPrivacy)
 		}
 	}
 	if _, err := checkMacros(mf); err != nil {
 		return err
 	}
 	if _, err := checkElementTypes(mf); err != nil {
+		return err
+	}
+	if err := checkPersonalData(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {

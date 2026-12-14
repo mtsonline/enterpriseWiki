@@ -334,6 +334,13 @@ message PersonalDataDef {
   LocalizedText retention = 3;
   // Leaves the wiki (to a connected service)? Where to.
   repeated string recipients = 4;
+  // The key of this kind of data within the plugin ([a-z][a-z0-9_-]{0,39});
+  // in the register it is <plugin-id>.<name>.
+  string name = 5;
+  // Its name in plain words ("Your bookings").
+  LocalizedText label = 6;
+  // The legal basis ("Art. 6 (1) b GDPR: the contract of employment").
+  LocalizedText basis = 7;
 }
 
 // KeyDef: a signing key of the plugin's own, key:<plugin-id>/<name>. The

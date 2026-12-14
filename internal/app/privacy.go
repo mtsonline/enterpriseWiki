@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/privacy"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
 // PrivacyKind is a kind of personal data as a person or the
@@ -20,6 +21,10 @@ type PrivacyKind struct {
 	Columns []string      `json:"columns,omitempty"`
 	Entries *int64        `json:"entries,omitempty"`
 	Enabled bool          `json:"enabled"`
+	// SDK: a kind of an SDK plugin; the plugin keeps the data in its own
+	// database, so the wiki shows no number of entries (it would be a
+	// guess) and fetches the data for a copy from the plugin
+	SDK bool `json:"sdk,omitempty"`
 }
 
 // privacyTexts returns the texts of a kind in lang (English where a
@@ -44,6 +49,31 @@ func (a *App) PrivacyRegister(ctx context.Context, lang string) []PrivacyKind {
 	for _, k := range kinds {
 		out = append(out, PrivacyKind{Key: k.Key, Plugin: k.Plugin, Texts: a.privacyTexts(ctx, k, lang), Columns: k.Columns,
 			Enabled: k.Plugin == "" || a.Kernel.Enabled(k.Plugin)})
+	}
+	return append(out, a.sdkPrivacyKinds(lang)...)
+}
+
+// sdkPrivacyKinds are the kinds of personal data the running SDK plugins
+// declare (manifest: personal_data), in lang (English where a translation
+// is missing). They come and go with their plugins, so they are read each
+// time and never stored in the register.
+func (a *App) sdkPrivacyKinds(lang string) []PrivacyKind {
+	if a.Instance == nil {
+		return nil
+	}
+	pick := func(t *pluginv1.LocalizedText) string {
+		if v := t.GetText()[lang]; v != "" {
+			return v
+		}
+		return t.GetText()["en"]
+	}
+	var out []PrivacyKind
+	for _, pk := range a.Instance.SDK.PersonalData() {
+		for _, d := range pk.Defs {
+			out = append(out, PrivacyKind{Key: pk.Plugin + "." + d.GetName(), Plugin: pk.Plugin, Enabled: true, SDK: true,
+				Texts: privacy.Texts{Name: pick(d.GetLabel()), What: pick(d.GetWhat()), Purpose: pick(d.GetPurpose()), Basis: pick(d.GetBasis()),
+					Retention: pick(d.GetRetention()), Recipients: strings.Join(d.GetRecipients(), ", ")}})
+		}
 	}
 	return out
 }
@@ -90,9 +120,12 @@ func (a *App) PrivacyOverview(ctx context.Context, uid int64, lang string) ([]Pr
 		}
 	}
 	for i := range kinds {
+		kinds[i].Columns = nil
+		if kinds[i].SDK {
+			continue // counted by nobody: the plugin keeps its data
+		}
 		var zero int64
 		kinds[i].Entries = &zero
-		kinds[i].Columns = nil
 	}
 	for i, r := range refs {
 		*kinds[r.kind].Entries += counts[i]

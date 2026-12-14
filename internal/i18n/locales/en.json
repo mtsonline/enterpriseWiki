@@ -4590,5 +4590,10 @@
  "privacy.erasure_confirm": "Confirm the request of {name}",
  "privacy.erasure_reject": "Reject the request of {name}",
  "privacy.erasure_reject_reason": "Reason for {name}",
- "privacy.erasure_decided": "Decided by {who} on {date}"
+ "privacy.erasure_decided": "Decided by {who} on {date}",
+ "privacy.export_plugins": "Data of extensions",
+ "privacy.export_plugin_failed": "did not give its part ({error}). Ask for a new copy later, or ask the administration.",
+ "privacy.kept_by_plugin": "(kept by the extension {plugin}; in the copy of your data)",
+ "limit.core.privacy.export_plugin_seconds": "Time of an SDK plugin for its part of a copy",
+ "limit.core.privacy.export_plugin_seconds.help": "How long the wiki waits for an SDK plugin's part of a copy of personal data. A plugin that takes longer is named in the copy as not answered."
 }
