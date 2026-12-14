@@ -88,7 +88,9 @@ func (s *Service) prepareLinkPreviews(ctx context.Context, typ string, body []by
 	s.data.mu.RUnlock()
 	out := []linkPreviewUse{}
 	seen := map[string]bool{}
-	for _, u := range macroUses(src, nil) {
+	// also inside blocks shown only to some readers: the preview is shown
+	// there as well, to those readers only
+	for _, u := range macroUses(src, func(string) bool { return false }) {
 		if u.Name != LinkPreviewMacro || u.Params["mode"] != LinkPreviewStored || len(out) >= linkPreviewsMax {
 			continue
 		}

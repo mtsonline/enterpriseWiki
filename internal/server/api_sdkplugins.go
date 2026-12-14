@@ -21,7 +21,6 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
-	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
 // routesSDKPlugins forwards requests to the actions of SDK plugins:
