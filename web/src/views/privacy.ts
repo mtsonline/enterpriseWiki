@@ -11,6 +11,10 @@ import { errorText, pageHeader } from '../components/ui';
 
 interface PrivacyTexts { name: string; what: string; purpose: string; basis: string; retention: string; recipients: string }
 interface PrivacyExport { id: number; status: 'pending' | 'running' | 'done' | 'failed'; requested_at: string; expires_at?: string; size?: number; error?: string }
+interface EraseRequest {
+  id: number; status: 'open' | 'confirmed' | 'rejected' | 'withdrawn' | 'done'; reason: string; requested_at: string;
+  handle?: string; display_name?: string; decided_by?: string; decided_at?: string; decision_note?: string;
+}
 interface PrivacyKind { key: string; plugin?: string; texts: PrivacyTexts; columns?: string[]; entries?: number; enabled: boolean }
 
 /** One kind as a description list: what, why, legal basis, how long, who receives it. */
@@ -68,6 +72,87 @@ function exportPart(): HTMLElement {
   return part;
 }
 
+/** Profile: ask for my data to be deleted, see the decision, withdraw an open request. */
+function erasePart(): HTMLElement {
+  const list = h('ul', { class: 'ew-privacy-erase' });
+  const status = h('p', { role: 'status', class: 'ew-help' });
+  const reason = h('textarea', { id: 'pv-erase-reason', rows: '3', maxlength: '2000', required: '' }) as HTMLTextAreaElement;
+  const ask = h('button', { type: 'submit', class: 'ew-btn ew-btn--secondary' }, t('privacy.erase_request')) as HTMLButtonElement;
+  const form = h('form', { class: 'ew-form' }, h('label', { for: 'pv-erase-reason' }, t('privacy.erase_reason')), reason, ask) as HTMLFormElement;
+  const part = h('div', null, h('h3', null, t('privacy.erase_heading')), h('p', { class: 'ew-help' }, t('privacy.erase_help')), form, status, list);
+  const load = async () => {
+    try {
+      const r = await api.get<{ requests: EraseRequest[] }>('me/privacy/erase-requests');
+      mount(list, ...r.requests.map((e) => {
+        const withdraw = e.status === 'open'
+          ? h('button', { type: 'button', class: 'ew-btn ew-btn--subtle', onclick: async () => {
+            try { await api.del(`me/privacy/erase-requests/${e.id}`); status.textContent = t('privacy.erase_withdrawn'); } catch (err) { status.textContent = errorText(err); }
+            await load();
+          } }, t('privacy.erase_withdraw'))
+          : null;
+        return h('li', null, t('privacy.erase_asked', { date: fmtDate(e.requested_at, state.lang) }), ' ', h('strong', null, t(`privacy.erase_status_${e.status}`)),
+          e.decision_note ? h('p', null, t('privacy.erase_note_label'), ' ', e.decision_note) : null, withdraw);
+      }));
+      // one open request at a time
+      form.hidden = r.requests.some((e) => e.status === 'open' || e.status === 'confirmed');
+    } catch (e) {
+      status.textContent = errorText(e);
+    }
+  };
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    ask.disabled = true;
+    try {
+      await api.post('me/privacy/erase-requests', { reason: reason.value });
+      reason.value = '';
+      status.textContent = t('privacy.erase_requested');
+    } catch (e) {
+      status.textContent = errorText(e);
+    }
+    ask.disabled = false;
+    await load();
+  });
+  void load();
+  return part;
+}
+
+/** Administration: the requests to delete data; confirm, or reject with a reason. */
+export async function privacyErasure(panel: HTMLElement): Promise<void> {
+  const status = h('p', { role: 'status', class: 'ew-help' });
+  const body = h('div');
+  const load = async () => {
+    const r = await api.get<{ requests: EraseRequest[] }>('admin/privacy/erase-requests');
+    if (!r.requests.length) { mount(body, h('p', null, t('privacy.erasure_none'))); return; }
+    mount(body, ...r.requests.map((e) => {
+      const name = e.display_name || e.handle || String(e.id);
+      const sec = h('section', { class: 'ew-section', 'aria-labelledby': `er-${e.id}` },
+        h('h2', { id: `er-${e.id}` }, name, ' ', h('span', { class: 'ew-muted' }, e.handle ?? '')),
+        h('dl', null, h('dt', null, t('privacy.erasure_status')), h('dd', null, t(`privacy.erase_status_${e.status}`)),
+          h('dt', null, t('privacy.erasure_reason')), h('dd', null, e.reason)),
+        e.decided_at ? h('p', { class: 'ew-help' }, t('privacy.erasure_decided', { who: e.decided_by || '?', date: fmtDate(e.decided_at, state.lang) })) : null,
+        e.decision_note ? h('p', null, t('privacy.erase_note_label'), ' ', e.decision_note) : null);
+      if (e.status === 'open') {
+        const nid = `er-note-${e.id}`;
+        const note = h('textarea', { id: nid, rows: '2', maxlength: '2000' }) as HTMLTextAreaElement;
+        const decide = async (confirm: boolean) => {
+          try {
+            await api.post(`admin/privacy/erase-requests/${e.id}/${confirm ? 'confirm' : 'reject'}`, { note: note.value });
+            status.textContent = `${name}: ${t(confirm ? 'privacy.erase_status_confirmed' : 'privacy.erase_status_rejected')}`;
+            await load();
+          } catch (err) { status.textContent = errorText(err); }
+        };
+        sec.append(h('label', { for: nid }, t('privacy.erasure_reject_reason', { name })), note,
+          h('div', { class: 'ew-actions' },
+            h('button', { type: 'button', class: 'ew-btn ew-btn--primary', onclick: () => void decide(true) }, t('privacy.erasure_confirm', { name })),
+            h('button', { type: 'button', class: 'ew-btn ew-btn--secondary', onclick: () => void decide(false) }, t('privacy.erasure_reject', { name }))));
+      }
+      return sec;
+    }));
+  };
+  mount(panel, pageHeader(t('admin.erasure')), h('p', null, t('privacy.erasure_help')), status, body);
+  await load();
+}
+
 /** Profile: what the wiki keeps about me. */
 export async function privacySection(): Promise<HTMLElement> {
   // id "privacy": the notification that a copy is ready links here
@@ -85,7 +170,7 @@ export async function privacySection(): Promise<HTMLElement> {
   } catch (e) {
     sec.append(h('p', { role: 'alert' }, errorText(e)));
   }
-  sec.append(exportPart());
+  sec.append(exportPart(), erasePart());
   return sec;
 }
 

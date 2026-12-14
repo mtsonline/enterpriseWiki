@@ -36,7 +36,8 @@ var coreKinds = []Kind{
 		"watches.user_id:own", "watch_events.user_id:own", "watch_events.actor_id",
 		"watch_assignments.created_by", "watch_optouts.user_id:own", "mail_outbox.owner_id",
 	}},
-	{Key: "core.consents", TextKey: "privacy.core.consents", Columns: []string{"consents.user_id:own", "privacy_exports.user_id:own"}},
+	{Key: "core.consents", TextKey: "privacy.core.consents", Columns: []string{"consents.user_id:own", "privacy_exports.user_id:own",
+		"privacy_erase_requests.user_id:own", "privacy_erase_requests.decided_by"}},
 	{Key: "core.signatures", TextKey: "privacy.core.signatures", Columns: []string{
 		"signatures.user_id:own", "signature_pending.user_id:own",
 	}},
