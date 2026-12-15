@@ -722,6 +722,7 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await isbnField.waitFor();
   const shownAt = Date.now();
   await isbnField.fill('978-3-16-148410-1');
+  expectedStatus.add(422); // the refused field
   await page.waitForTimeout(Math.max(0, 2500 - (Date.now() - shownAt))); // the form refuses what is sent faster than a person can
   await page.getByRole('button', { name: /^order$/i }).click();
   await page.getByText(/not a valid isbn|keine gültige isbn/i).first().waitFor();
@@ -729,6 +730,7 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await isbnField.fill('978-3-16-148410-0');
   await page.getByRole('button', { name: /^order$/i }).click();
   await page.getByRole('status').filter({ hasText: `Ordered ${run}!` }).waitFor();
+  expectedStatus.clear();
   // the administration's choices for the policy
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
