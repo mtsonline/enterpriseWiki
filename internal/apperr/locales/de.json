@@ -1785,5 +1785,6 @@
  "the publish option %s has no fields": "Die Option %s beim Veröffentlichen hat keine Felder",
  "the value of the publish option %s is not valid": "Der Wert der Option %s beim Veröffentlichen ist nicht gültig",
  "the value of the publish option %s is not valid: %s": "Der Wert der Option %s beim Veröffentlichen ist nicht gültig: %s",
- "the value of the publish option %s is too large": "Der Wert der Option %s beim Veröffentlichen ist zu groß"
+ "the value of the publish option %s is too large": "Der Wert der Option %s beim Veröffentlichen ist zu groß",
+ "channel not found": "Kanal nicht gefunden"
 }

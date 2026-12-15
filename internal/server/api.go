@@ -65,6 +65,9 @@ var (
 		"POST /api/v1/me/connections/{plugin}/{name}/start": true,
 		"PUT /api/v1/me/connections/{plugin}/{name}/key":    true,
 		"DELETE /api/v1/me/connections/{plugin}/{name}":     true,
+		// a channel of an extension gets the texts of one's notifications:
+		// switching it on is never done through a key
+		"PUT /api/v1/me/notify-channels/{plugin}/{channel}": true,
 	}
 	meEveryday = map[string]bool{
 		"PUT /api/v1/me/notifications":          true,
@@ -216,6 +219,7 @@ func (s *Server) routes() {
 	s.routesLinkPreviews()
 	s.routesEditorCommands()
 	s.routesPublishOptions()
+	s.routesNotifyChannels()
 	s.routesFiles()
 	s.routesLogin()
 	s.routesMedia()

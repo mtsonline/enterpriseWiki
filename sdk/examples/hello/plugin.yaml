@@ -203,7 +203,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel]
 # personal data: who wrote the note last; in the overview of every person
 # and in the copy of their data (Privacy.ExportPersonalData)
 personal_data:
@@ -259,6 +259,13 @@ editor_commands:
     kind: KIND_SLASH
     params:
       json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+# a channel for notifications: each person switches it on in the profile;
+# the example only counts what it gets (a title with "[unreachable]" or
+# "[retry]" shows what a channel answers when it cannot deliver)
+notification_channels:
+  - name: log
+    label: {text: {en: Log of the example plugin, de: Protokoll des Beispiel-Plugins}}
+    description: {text: {en: "Counts the notifications it gets.", de: "Zählt die Benachrichtigungen, die es bekommt."}}
 # a choice in the publish dialog: a greeting to the readers; the plugin
 # gets it with the event core.element.published (no subscription needed)
 publish_options:

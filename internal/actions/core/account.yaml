@@ -1,5 +1,41 @@
 # Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
 actions:
+  - id: core.me.notify_channels.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/notify-channels
+    success_status: 200
+    summary:
+      text:
+        en: The channels of extensions for your notifications (for example a chat) and whether they are on
+        de: Die Kanäle von Erweiterungen für Ihre Benachrichtigungen (zum Beispiel ein Chat) und ob sie eingeschaltet sind
+    signed_in: true
+    cli: {command: [me, notify-channels, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: member
+  - id: core.me.notify_channels.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/me/notify-channels/{plugin}/{channel}
+    success_status: 204
+    summary:
+      text:
+        en: Switch a channel of an extension on or off for your notifications (its texts then go to the extension)
+        de: Einen Kanal einer Erweiterung für Ihre Benachrichtigungen ein- oder ausschalten (deren Texte gehen dann an die Erweiterung)
+    signed_in: true
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["enabled"], "properties": {"enabled": {"type": "boolean"}}}'
+    safety: {changes: true, idempotent: true, audit_event: notify.channel}
+    cli: {command: [me, notify-channels, set], args: [plugin, channel]}
+    ui: {entry: /app/profile, control: {text: {en: On, de: Ein}}}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"plugin": "example.none", "channel": "x"}'
+        body_json: '{"enabled": true}'
+        status: 404
   - id: core.auth.login
     category: CATEGORY_PROTOCOL
     method: POST

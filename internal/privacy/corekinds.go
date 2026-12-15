@@ -40,6 +40,9 @@ var coreKinds = []Kind{
 		"notifications.user_id:own", "notifications.actor_id",
 		"watches.user_id:own", "watch_events.user_id:own", "watch_events.actor_id",
 		"watch_assignments.created_by", "watch_optouts.user_id:own", "mail_outbox.owner_id",
+		// notification channels of SDK plugins: the person's choice and the
+		// deliveries waiting for the plugin
+		"sdk_notify_choices.user_id:own", "sdk_notify_outbox.user_id:own",
 	}},
 	{Key: "core.consents", TextKey: "privacy.core.consents", Columns: []string{"consents.user_id:own", "privacy_exports.user_id:own",
 		"privacy_erase_requests.user_id:own", "privacy_erase_requests.decided_by"}},

@@ -44,13 +44,14 @@ type Plugin struct {
 	mu      sync.Mutex
 	status  Status
 	client  pluginv1.PluginClient
-	macros  pluginv1.MacrosClient         // the plugin's Macros service (serves: Macros)
-	types   pluginv1.ElementTypesClient   // the plugin's ElementTypes service (serves: ElementTypes)
-	privacy pluginv1.PrivacyClient        // the plugin's Privacy service (serves: Privacy)
-	links   pluginv1.LinkPreviewsClient   // the plugin's LinkPreviews service (serves: LinkPreviews)
-	props   pluginv1.PropertyTypesClient  // the plugin's PropertyTypes service (serves: PropertyTypes)
-	editor  pluginv1.EditorCommandsClient // the plugin's EditorCommands service (serves: EditorCommands)
-	policy  pluginv1.ContentPolicyClient  // the plugin's ContentPolicy service (serves: ContentPolicy)
+	macros  pluginv1.MacrosClient              // the plugin's Macros service (serves: Macros)
+	types   pluginv1.ElementTypesClient        // the plugin's ElementTypes service (serves: ElementTypes)
+	privacy pluginv1.PrivacyClient             // the plugin's Privacy service (serves: Privacy)
+	links   pluginv1.LinkPreviewsClient        // the plugin's LinkPreviews service (serves: LinkPreviews)
+	props   pluginv1.PropertyTypesClient       // the plugin's PropertyTypes service (serves: PropertyTypes)
+	editor  pluginv1.EditorCommandsClient      // the plugin's EditorCommands service (serves: EditorCommands)
+	policy  pluginv1.ContentPolicyClient       // the plugin's ContentPolicy service (serves: ContentPolicy)
+	channel pluginv1.NotificationChannelClient // the plugin's NotificationChannel service (serves: NotificationChannel)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -210,6 +211,28 @@ func (p *Plugin) CheckContent(ctx context.Context, req *pluginv1.CheckContentReq
 	defer withdraw()
 	req.Context.Principal, req.Context.CallToken = c.Principal, tok
 	return pc.CheckContent(ctx, req)
+}
+
+// Deliver asks the plugin to deliver a notification through one of its
+// channels (serves: NotificationChannel), with a call token of the person
+// who gets it (so it can use their connection), withdrawn when the answer
+// is there.
+func (p *Plugin) Deliver(ctx context.Context, req *pluginv1.DeliverRequest, c Call) (*pluginv1.DeliverResponse, error) {
+	p.mu.Lock()
+	ch := p.channel
+	p.mu.Unlock()
+	if ch == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return ch.Deliver(ctx, req)
 }
 
 // ValidateValue asks the plugin to check and normalise a value of one of
@@ -522,11 +545,12 @@ func (p *Plugin) runOnce() error {
 	p.props = pluginv1.NewPropertyTypesClient(conn)
 	p.editor = pluginv1.NewEditorCommandsClient(conn)
 	p.policy = pluginv1.NewContentPolicyClient(conn)
+	p.channel = pluginv1.NewNotificationChannelClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy = nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel = nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

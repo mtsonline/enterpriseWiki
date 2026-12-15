@@ -45,6 +45,7 @@ type hello struct {
 	pluginv1.UnimplementedPropertyTypesServer
 	pluginv1.UnimplementedEditorCommandsServer
 	pluginv1.UnimplementedContentPolicyServer
+	pluginv1.UnimplementedNotificationChannelServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -59,7 +60,10 @@ type hello struct {
 	// greet-readers, event core.element.published) and the last one
 	greetings    atomic.Int64
 	lastGreeting atomic.Value
-	stop         context.CancelFunc
+	// notifications delivered through the channel "log" and the last title
+	delivered     atomic.Int64
+	lastDelivered atomic.Value
+	stop          context.CancelFunc
 }
 
 // Start starts the plugin and its stream of events (manifest: events).
@@ -194,6 +198,9 @@ func (h *hello) mux() http.Handler {
 		}
 		if n := h.greetings.Load(); n > 0 {
 			out["greetings"], out["last_greeting"] = n, h.lastGreeting.Load()
+		}
+		if n := h.delivered.Load(); n > 0 {
+			out["delivered"], out["last_delivered"] = n, h.lastDelivered.Load()
 		}
 		// texts in the language of the request: its own (manifest:
 		// languages) and one of the wiki's; a host without them answers
@@ -538,6 +545,26 @@ func (h *hello) RunCommand(_ context.Context, req *pluginv1.RunCommandRequest) (
 		return &pluginv1.EditorInsert{Insert: &pluginv1.EditorInsert_Macro{Macro: &pluginv1.MacroCall{Name: "greeting", ParamsJson: string(params)}}}, nil
 	}
 	return nil, status.Error(codes.InvalidArgument, "unknown command")
+}
+
+// Deliver is the notification channel "log" (manifest:
+// notification_channels): the wiki hands over a notification of a person
+// who switched the channel on, already in their language. The example
+// counts it; "[unreachable]" in the title answers that the person cannot
+// be reached (the wiki switches the channel off for them), "[retry]" asks
+// the wiki to try again later.
+func (h *hello) Deliver(_ context.Context, req *pluginv1.DeliverRequest) (*pluginv1.DeliverResponse, error) {
+	switch {
+	case req.GetChannel() != "log":
+		return nil, status.Error(codes.InvalidArgument, "unknown channel")
+	case strings.Contains(req.GetTitle(), "[unreachable]"):
+		return &pluginv1.DeliverResponse{Result: pluginv1.DeliverResponse_RESULT_NOT_REACHABLE, Message: "no account at the example service"}, nil
+	case strings.Contains(req.GetTitle(), "[retry]"):
+		return &pluginv1.DeliverResponse{Result: pluginv1.DeliverResponse_RESULT_RETRY, Message: "busy"}, nil
+	}
+	h.delivered.Add(1)
+	h.lastDelivered.Store(req.GetTitle())
+	return &pluginv1.DeliverResponse{Result: pluginv1.DeliverResponse_RESULT_DELIVERED}, nil
 }
 
 // ibanRe finds an IBAN written as usual in groups of four ("DE89 3704

@@ -1142,6 +1142,38 @@ CREATE TABLE notifications (
 CREATE INDEX notifications_user ON notifications(user_id, created_at DESC);
 CREATE INDEX notifications_unread ON notifications(user_id) WHERE read_at IS NULL;
 
+-- notification channels of SDK plugins (plan-sdk-benachrichtigungskanaele.md):
+-- each person switches a channel on (off by default: the text leaves the
+-- wiki); a plugin that cannot reach the person switches it off with a reason
+CREATE TABLE sdk_notify_choices (
+    user_id     bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin_id   text NOT NULL,
+    channel     text NOT NULL,
+    enabled     boolean NOT NULL DEFAULT false,
+    off_reason  text NOT NULL DEFAULT '',          -- set when the plugin could not reach the person
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, plugin_id, channel)
+);
+-- deliveries waiting for the plugin, written in the transaction of the
+-- notification; sent by the job sdk.notify.deliver with retries
+CREATE TABLE sdk_notify_outbox (
+    id          bigserial PRIMARY KEY,
+    plugin_id   text NOT NULL,
+    channel     text NOT NULL,
+    user_id     bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    lang        text NOT NULL DEFAULT '',
+    kind        text NOT NULL,
+    title       text NOT NULL,
+    body        text NOT NULL DEFAULT '',
+    url         text NOT NULL DEFAULT '',
+    delivery_id text NOT NULL,
+    attempts    int NOT NULL DEFAULT 0,
+    next_at     timestamptz NOT NULL DEFAULT now(),
+    last_error  text NOT NULL DEFAULT '',
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX sdk_notify_outbox_due ON sdk_notify_outbox(next_at, id);
+
 -- ---------------------------------------------------------------- webhooks
 -- HTTP notifications about events (Teams, Slack, generic JSON).
 CREATE TABLE webhooks (
