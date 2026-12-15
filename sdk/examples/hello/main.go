@@ -42,6 +42,7 @@ type hello struct {
 	pluginv1.UnimplementedPrivacyServer
 	pluginv1.UnimplementedLinkPreviewsServer
 	pluginv1.UnimplementedPropertyTypesServer
+	pluginv1.UnimplementedEditorCommandsServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -484,6 +485,52 @@ func (h *hello) FormatValue(_ context.Context, req *pluginv1.FormatValueRequest)
 		return nil, status.Error(codes.InvalidArgument, "value")
 	}
 	return &pluginv1.FormatValueResponse{Text: "ISBN " + s, SortKey: s}, nil
+}
+
+// RunCommand answers the commands of the "/" menu of the editor
+// (manifest: editor_commands). "greeting" inserts Markdown, "greeting-block"
+// the plugin's own block. The wiki checks the form before and the answer
+// after; nothing is saved until the person saves the page.
+func (h *hello) RunCommand(_ context.Context, req *pluginv1.RunCommandRequest) (*pluginv1.EditorInsert, error) {
+	var form struct {
+		To string `json:"to"`
+	}
+	if req.GetParamsJson() != "" && json.Unmarshal([]byte(req.GetParamsJson()), &form) != nil {
+		return nil, status.Error(codes.InvalidArgument, "params")
+	}
+	switch req.GetCommand() {
+	case "greeting":
+		to := form.To
+		if to == "" {
+			to = req.GetSelection()
+		}
+		if to == "" {
+			to = "world"
+		}
+		return &pluginv1.EditorInsert{Insert: &pluginv1.EditorInsert_Markdown{Markdown: "**Hello, " + markdownText(to) + "!**"}}, nil
+	case "greeting-block":
+		params, _ := json.Marshal(map[string]string{"to": form.To})
+		return &pluginv1.EditorInsert{Insert: &pluginv1.EditorInsert_Macro{Macro: &pluginv1.MacroCall{Name: "greeting", ParamsJson: string(params)}}}, nil
+	}
+	return nil, status.Error(codes.InvalidArgument, "unknown command")
+}
+
+// markdownText escapes the characters that would make text Markdown, and
+// keeps it in one line.
+func markdownText(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\n' || r == '\r':
+			b.WriteRune(' ')
+		case strings.ContainsRune("\\`*_{}[]()<>#+-.!|:~", r):
+			b.WriteRune('\\')
+			b.WriteRune(r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // isbnDigits keeps the digits of an ISBN (and a final X of an ISBN-10).

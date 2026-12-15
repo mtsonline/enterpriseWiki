@@ -203,7 +203,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands]
 # personal data: who wrote the note last; in the overview of every person
 # and in the copy of their data (Privacy.ExportPersonalData)
 personal_data:
@@ -246,6 +246,19 @@ property_types:
   - name: isbn
     label: {text: {en: ISBN (example plugin), de: ISBN (Beispiel-Plugin)}}
     description: {text: {en: "A book number, checked by its check digit.", de: "Eine Buchnummer, geprüft mit ihrer Prüfziffer."}}
+# commands in the "/" menu of the editor: one inserts Markdown, one the
+# block "greeting" of this plugin; the wiki checks the form and the answer
+editor_commands:
+  - name: greeting
+    label: {text: {en: Greeting as text (example plugin), de: Gruß als Text (Beispiel-Plugin)}}
+    kind: KIND_SLASH
+    params:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+  - name: greeting-block
+    label: {text: {en: Greeting block (example plugin), de: Gruß-Baustein (Beispiel-Plugin)}}
+    kind: KIND_SLASH
+    params:
+      json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
 link_previews:
   - name: account-page
     connection: account

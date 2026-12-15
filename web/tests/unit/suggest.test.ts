@@ -6,11 +6,11 @@ import { taskMarkdown } from '../../src/editor/taskdialog';
 import type { MacroInfo } from '../../src/core/types';
 
 test('what was typed for a suggestion', () => {
-  assert.deepEqual(suggestQuery('/'), { length: 1, query: '' });
-  assert.deepEqual(suggestQuery('  /dat'), { length: 4, query: 'dat' });
-  assert.deepEqual(suggestQuery('Due :da'), { length: 3, query: 'da' });
-  assert.deepEqual(suggestQuery('::tas'), { length: 5, query: 'tas' });
-  assert.deepEqual(suggestQuery(':::pan'), { length: 6, query: 'pan' });
+  assert.deepEqual(suggestQuery('/'), { length: 1, query: '', slash: true });
+  assert.deepEqual(suggestQuery('  /dat'), { length: 4, query: 'dat', slash: true });
+  assert.deepEqual(suggestQuery('Due :da'), { length: 3, query: 'da', slash: false });
+  assert.deepEqual(suggestQuery('::tas'), { length: 5, query: 'tas', slash: false });
+  assert.deepEqual(suggestQuery(':::pan'), { length: 6, query: 'pan', slash: false });
   assert.equal(suggestQuery('and/or'), null, 'a slash inside the text');
   assert.equal(suggestQuery('Time 10:30'), null, 'a colon after a number');
   assert.equal(suggestQuery('Note: '), null, 'a colon at the end of a word');
@@ -28,6 +28,17 @@ test('blocks matching the typed name, the task item and all blocks', () => {
   assert.deepEqual(ids('report'), ['m-decisions', 'm-tasks', 'all']);
   assert.equal(ids('').length, list.length + 2);
   assert.deepEqual(ids('zzz'), ['all']);
+});
+
+test('commands of extensions after "/", by name or label', () => {
+  const list = [m('date', 'Date', 'Datum')];
+  const greet = { plugin: 'example.hello', name: 'greeting', labels: { en: 'Greeting', de: 'Gruß' }, params: [] };
+  const items = (q: string) => suggestItems(list, q, 7, [greet]);
+  assert.deepEqual(items('gree').map((x) => x.id), ['c-example.hello/greeting', 'all']);
+  assert.deepEqual(items('gree')[0].choice, { command: greet });
+  assert.equal(items('gree')[0].hint, '/greeting');
+  assert.deepEqual(items('da').map((x) => x.id), ['m-date', 'all']);
+  assert.equal(items('').length, 4, 'the task, the block, the command and all blocks');
 });
 
 test('a task item: text stays text, people and the date', () => {

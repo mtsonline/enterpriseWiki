@@ -214,6 +214,7 @@ func (s *Server) routes() {
 	s.routesSSO()
 	s.routesConnections()
 	s.routesLinkPreviews()
+	s.routesEditorCommands()
 	s.routesFiles()
 	s.routesLogin()
 	s.routesMedia()

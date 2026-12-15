@@ -5189,6 +5189,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPropertyTypes$",
 	},
 	{
+		ID: "editorcmd.form-unchecked", About: "the form of an editor command is passed to the plugin without checking it against the command's schema",
+		File: "internal/app/sdkeditorcommands.go",
+		Old:  "if json.Unmarshal(raw, &v) != nil || c.Params.Validate(v) != nil {",
+		New:  "if json.Unmarshal(raw, &v) != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKEditorCommands$",
+	},
+	{
+		ID: "editorcmd.any-page", About: "an editor command runs for a page the person may not edit",
+		File: "internal/app/sdkeditorcommands.go",
+		Old:  "\tif element > 0 {\n\t\tif err := a.Content.CanEditElement(ctx, element); err != nil {",
+		New:  "\tif element < 0 {\n\t\tif err := a.Content.CanEditElement(ctx, element); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKEditorCommands$",
+	},
+	{
+		ID: "editorcmd.foreign-block", About: "an editor command may insert a block of another extension",
+		File: "internal/app/sdkeditorcommands.go",
+		Old:  "if (x.Extension && x.Plugin == plugin && x.Name == own) || (!x.Extension && x.Name == m.GetName()) {",
+		New:  "if x.Name == own || x.Name == m.GetName() {",
+		Pkg:  "./internal/app/", Tests: "^TestCommandMarkdown$",
+	},
+	{
 		ID: "privacy.others-counted", About: "the overview of a person counts the entries of everybody",
 		File: "internal/app/privacy.go",
 		Old:  "q = fmt.Sprintf(\"(SELECT count(*) FROM %s WHERE %s = $1)\", t, cl)",

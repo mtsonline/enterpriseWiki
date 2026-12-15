@@ -2594,6 +2594,39 @@ actions:
     examples:
       - name: default
         as: guest
+  - id: core.editor.commands.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/editor/commands
+    success_status: 200
+    summary:
+      text:
+        en: "The commands of extensions in the \"/\" menu of the editor"
+        de: "Die Befehle von Erweiterungen im Menü \"/\" des Editors"
+    signed_in: true
+    cli: {command: [editor, commands, list]}
+    ui: {entry: /app/new}
+    examples:
+      - name: default
+        as: admin
+  - id: core.editor.commands.run
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/editor/commands/{plugin}/{name}
+    success_status: 200
+    summary:
+      text:
+        en: "What a command of an extension inserts in the editor (nothing is saved)"
+        de: "Was ein Befehl einer Erweiterung im Editor einfügt (gespeichert wird nichts)"
+    signed_in: true
+    cli: {command: [editor, commands, run], args: [plugin, name]}
+    ui: {entry: /app/new}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"plugin": "example.none", "name": "x"}'
+        body_json: '{}'
+        status: 404
   - id: core.link_previews.get
     category: CATEGORY_ACTION
     method: GET

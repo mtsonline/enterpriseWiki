@@ -97,7 +97,7 @@ export function createVisualEditor(container: HTMLElement, body: unknown, ctx: C
     const collab = ctx.elementId && state.user && state.site.collaboration !== false
       ? { elementId: ctx.elementId, userId: state.user.id, onSaved: (rev: number, by?: { name: string }) => ctx.onRemoteSave?.(rev, by?.name) }
       : undefined;
-    ed = mod.createMarkdownEditor(box, { markdown: md, lang: ctx.lang, labelId: ctx.labelId, collab, toolbarHost: ctx.toolbarHost, tools: ctx.tools });
+    ed = mod.createMarkdownEditor(box, { markdown: md, lang: ctx.lang, labelId: ctx.labelId, collab, toolbarHost: ctx.toolbarHost, tools: ctx.tools, elementId: ctx.elementId });
   })().catch((e: unknown) => {
     if (gone) return;
     // e.g. the editor file could not be loaded: the simple editor still works

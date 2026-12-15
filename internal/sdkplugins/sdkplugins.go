@@ -124,6 +124,8 @@ type entry struct {
 	linkPreviews map[string][]linkPattern
 	// propertyTypes: the names of the property types (propertytypes.go)
 	propertyTypes map[string]bool
+	// editorCommands: the schema of the form of each editor command (editorcommands.go)
+	editorCommands map[string]*jsonschema.Schema
 	// emits: the compiled payload of each event the plugin emits (emits.go)
 	emits map[string]*jsonschema.Schema
 	// texts: the plugin's own texts by language (languages.go)
@@ -144,6 +146,7 @@ type runner interface {
 	Preview(ctx context.Context, req *pluginv1.PreviewRequest, c sdkhost.Call) (*pluginv1.PreviewResponse, error)
 	ValidateValue(ctx context.Context, req *pluginv1.ValidateValueRequest) (*pluginv1.ValidateValueResponse, error)
 	FormatValue(ctx context.Context, req *pluginv1.FormatValueRequest) (*pluginv1.FormatValueResponse, error)
+	RunCommand(ctx context.Context, req *pluginv1.RunCommandRequest, c sdkhost.Call) (*pluginv1.EditorInsert, error)
 }
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
@@ -300,6 +303,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if e.propertyTypes, err = checkPropertyTypes(mf); err != nil {
+		return err
+	}
+	if e.editorCommands, err = checkEditorCommands(mf); err != nil {
 		return err
 	}
 	if e.emits, err = checkEmits(mf); err != nil {
@@ -591,7 +597,7 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	// ElementTypes yet: a plugin that serves another would wait for calls
 	// that never come.
 	for _, s := range mf.GetServes() {
-		if s != ServesMacros && s != ServesElementTypes && s != ServesPrivacy && s != ServesLinkPreviews && s != ServesPropertyTypes {
+		if s != ServesMacros && s != ServesElementTypes && s != ServesPrivacy && s != ServesLinkPreviews && s != ServesPropertyTypes && s != ServesEditorCommands {
 			return fmt.Errorf("serves %s: of the extension services, only %s, %s and %s are supported for SDK plugins yet", s, ServesMacros, ServesElementTypes, ServesPrivacy)
 		}
 	}
@@ -617,6 +623,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if _, err := checkPropertyTypes(mf); err != nil {
+		return err
+	}
+	if _, err := checkEditorCommands(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {
