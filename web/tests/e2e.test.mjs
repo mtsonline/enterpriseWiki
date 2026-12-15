@@ -752,6 +752,10 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const polForm = page.locator('form', { has: page.getByRole('heading', { name: /^(content policies of|inhaltsrichtlinien von) example\.hello$/i }) });
   await polForm.getByRole('combobox', { name: /^(when the plugin does not answer|wenn das plugin nicht antwortet)/i }).waitFor();
   await a11y('the choices for content policies', page);
+  // saved unchanged: the policy stays on and refuses when the plugin is silent
+  const polSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/policies') && r.request().method() === 'PUT');
+  await polForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await polSaved).status(), 200, 'the choices for the policy are saved');
 
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });
