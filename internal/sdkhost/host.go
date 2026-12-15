@@ -50,6 +50,7 @@ type Plugin struct {
 	links   pluginv1.LinkPreviewsClient   // the plugin's LinkPreviews service (serves: LinkPreviews)
 	props   pluginv1.PropertyTypesClient  // the plugin's PropertyTypes service (serves: PropertyTypes)
 	editor  pluginv1.EditorCommandsClient // the plugin's EditorCommands service (serves: EditorCommands)
+	policy  pluginv1.ContentPolicyClient  // the plugin's ContentPolicy service (serves: ContentPolicy)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -182,6 +183,33 @@ func (p *Plugin) RunCommand(ctx context.Context, req *pluginv1.RunCommandRequest
 	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
 		Language: c.Language, Deadline: timestamppb.New(deadline)}
 	return e.RunCommand(ctx, req)
+}
+
+// CheckContent asks one of the plugin's content policies about a change
+// (serves: ContentPolicy). Without person the plugin sees only the site,
+// the language and the request of c, never who writes (the rule); with
+// person (a policy that needs the person, confirmed by the
+// administration) it gets the principal and a call token of that person,
+// withdrawn when the answer is there.
+func (p *Plugin) CheckContent(ctx context.Context, req *pluginv1.CheckContentRequest, c Call, person bool) (*pluginv1.CheckContentResponse, error) {
+	p.mu.Lock()
+	pc := p.policy
+	p.mu.Unlock()
+	if pc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Site: c.Site, Language: c.Language, Deadline: timestamppb.New(deadline)}
+	if !person {
+		return pc.CheckContent(ctx, req)
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	req.Context.Principal, req.Context.CallToken = c.Principal, tok
+	return pc.CheckContent(ctx, req)
 }
 
 // ValidateValue asks the plugin to check and normalise a value of one of
@@ -493,11 +521,12 @@ func (p *Plugin) runOnce() error {
 	p.links = pluginv1.NewLinkPreviewsClient(conn)
 	p.props = pluginv1.NewPropertyTypesClient(conn)
 	p.editor = pluginv1.NewEditorCommandsClient(conn)
+	p.policy = pluginv1.NewContentPolicyClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor = nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy = nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

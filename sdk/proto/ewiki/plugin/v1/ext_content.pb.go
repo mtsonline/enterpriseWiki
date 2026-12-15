@@ -568,7 +568,12 @@ type CheckContentRequest struct {
 	PropertiesJson string                 `protobuf:"bytes,6,opt,name=properties_json,json=propertiesJson,proto3" json:"properties_json,omitempty"`
 	// Files attached in this change (name, type, size; content via Files
 	// only if the policy declared it reads files).
-	Files         []*FileRef `protobuf:"bytes,7,rep,name=files,proto3" json:"files,omitempty"`
+	Files []*FileRef `protobuf:"bytes,7,rep,name=files,proto3" json:"files,omitempty"`
+	// The policy asked (its name in content_policies).
+	Policy string `protobuf:"bytes,8,opt,name=policy,proto3" json:"policy,omitempty"`
+	// What is checked: "element" (title and body of a page) or "comment"
+	// (body_json is {"text": …}; element is the page it is on).
+	Kind          string `protobuf:"bytes,9,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -650,6 +655,20 @@ func (x *CheckContentRequest) GetFiles() []*FileRef {
 		return x.Files
 	}
 	return nil
+}
+
+func (x *CheckContentRequest) GetPolicy() string {
+	if x != nil {
+		return x.Policy
+	}
+	return ""
+}
+
+func (x *CheckContentRequest) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
 }
 
 type FileRef struct {
@@ -2188,7 +2207,7 @@ const file_ewiki_plugin_v1_ext_content_proto_rawDesc = "" +
 	"\x13RenderMacroResponse\x12\x12\n" +
 	"\x04html\x18\x01 \x01(\tR\x04html\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12&\n" +
-	"\x0fmax_age_seconds\x18\x03 \x01(\x03R\rmaxAgeSeconds\"\xc3\x02\n" +
+	"\x0fmax_age_seconds\x18\x03 \x01(\x03R\rmaxAgeSeconds\"\xef\x02\n" +
 	"\x13CheckContentRequest\x126\n" +
 	"\acontext\x18\x01 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\x124\n" +
 	"\aelement\x18\x02 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\aelement\x12\x12\n" +
@@ -2196,7 +2215,9 @@ const file_ewiki_plugin_v1_ext_content_proto_rawDesc = "" +
 	"\x05title\x18\x04 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05title\x12\x1b\n" +
 	"\tbody_json\x18\x05 \x01(\tR\bbodyJson\x12'\n" +
 	"\x0fproperties_json\x18\x06 \x01(\tR\x0epropertiesJson\x12.\n" +
-	"\x05files\x18\a \x03(\v2\x18.ewiki.plugin.v1.FileRefR\x05files\"\x82\x01\n" +
+	"\x05files\x18\a \x03(\v2\x18.ewiki.plugin.v1.FileRefR\x05files\x12\x16\n" +
+	"\x06policy\x18\b \x01(\tR\x06policy\x12\x12\n" +
+	"\x04kind\x18\t \x01(\tR\x04kind\"\x82\x01\n" +
 	"\aFileRef\x12,\n" +
 	"\x03ref\x18\x01 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\x03ref\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +

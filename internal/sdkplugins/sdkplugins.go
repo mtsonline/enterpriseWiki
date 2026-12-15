@@ -147,7 +147,11 @@ type runner interface {
 	ValidateValue(ctx context.Context, req *pluginv1.ValidateValueRequest) (*pluginv1.ValidateValueResponse, error)
 	FormatValue(ctx context.Context, req *pluginv1.FormatValueRequest) (*pluginv1.FormatValueResponse, error)
 	RunCommand(ctx context.Context, req *pluginv1.RunCommandRequest, c sdkhost.Call) (*pluginv1.EditorInsert, error)
+	CheckContent(ctx context.Context, req *pluginv1.CheckContentRequest, c sdkhost.Call, person bool) (*pluginv1.CheckContentResponse, error)
 }
+
+// servedServices are the extension services the host calls.
+var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy}
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
@@ -306,6 +310,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if e.editorCommands, err = checkEditorCommands(mf); err != nil {
+		return err
+	}
+	if err := checkContentPolicies(mf); err != nil {
 		return err
 	}
 	if e.emits, err = checkEmits(mf); err != nil {
@@ -597,8 +604,8 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	// ElementTypes yet: a plugin that serves another would wait for calls
 	// that never come.
 	for _, s := range mf.GetServes() {
-		if s != ServesMacros && s != ServesElementTypes && s != ServesPrivacy && s != ServesLinkPreviews && s != ServesPropertyTypes && s != ServesEditorCommands {
-			return fmt.Errorf("serves %s: of the extension services, only %s, %s and %s are supported for SDK plugins yet", s, ServesMacros, ServesElementTypes, ServesPrivacy)
+		if !slices.Contains(servedServices, s) {
+			return fmt.Errorf("serves %s: of the extension services, only %s are supported for SDK plugins yet", s, strings.Join(servedServices, ", "))
 		}
 	}
 	if _, err := checkMacros(mf); err != nil {
@@ -626,6 +633,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if _, err := checkEditorCommands(mf); err != nil {
+		return err
+	}
+	if err := checkContentPolicies(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {

@@ -940,6 +940,10 @@ type Plugins struct {
 	// its grants, by plugin id (decision of the project owner, 08.12.2026):
 	// all off by default. In the database, changed in the administration.
 	SDKOptions map[string]SDKPluginOptions `yaml:"sdk_options,omitempty" json:"sdk_options"`
+	// SDKPolicies are the administrator's choices for the content policies
+	// of SDK plugins, by "<plugin-id>/<policy>" (missing: on, refusing
+	// when the plugin does not answer, without the person).
+	SDKPolicies map[string]PolicyOptions `yaml:"sdk_policies,omitempty" json:"sdk_policies"`
 	// Runner: SDK plugins are started by the runner (ewiki plugin-runner),
 	// a service of its own under another Linux user, instead of from the
 	// wiki's process. Only in config.yaml.
@@ -959,6 +963,21 @@ type SDKPluginOptions struct {
 	// (ewiki_outbox.bulk_mail): one message each, with an address to
 	// leave the list, which the wiki keeps.
 	MailBulk bool `yaml:"mail_bulk,omitempty" json:"mail_bulk"`
+}
+
+// PolicyOptions are the administrator's choices for one content policy
+// of an SDK plugin. The zero value is the default of the decision of
+// 14.12.2026: on, refusing when the plugin does not answer, without the
+// person who writes.
+type PolicyOptions struct {
+	// Off: the policy is not asked.
+	Off bool `yaml:"off,omitempty" json:"off"`
+	// AllowOnFailure: a change is allowed when the plugin is off, does not
+	// answer in time or answers without a valid verdict (else refused).
+	AllowOnFailure bool `yaml:"allow_on_failure,omitempty" json:"allow_on_failure"`
+	// WithPerson: the plugin sees who writes (only for a policy that
+	// declares needs_person).
+	WithPerson bool `yaml:"with_person,omitempty" json:"with_person"`
 }
 
 // PluginRunner is how the wiki reaches the runner of SDK plugins.

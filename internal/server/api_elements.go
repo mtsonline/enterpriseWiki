@@ -325,11 +325,13 @@ func (s *Server) routesElements() {
 		var in struct {
 			Lang string `json:"lang"`
 			Rev  int    `json:"rev"`
+			// the answer to the content policies of extensions
+			content.PolicyDecision
 		}
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
-		return s.app.Content.RestoreRevision(r.Context(), id, in.Lang, in.Rev)
+		return s.app.Content.RestoreRevision(content.WithPolicyDecision(r.Context(), in.PolicyDecision), id, in.Lang, in.Rev)
 	})
 }
 

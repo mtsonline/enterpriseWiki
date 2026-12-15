@@ -440,6 +440,8 @@ type ElementInput struct {
 	// Once makes the creation safe to repeat (see CreateKey); not part
 	// of the API's input.
 	Once *CreateKey `json:"-"`
+	// PolicyDecision answers the content policies (policies.go).
+	PolicyDecision
 }
 
 func cleanTitle(t string) (string, error) {
@@ -532,6 +534,11 @@ func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementV
 	if err := s.guardNew(ctx, in.Type, in.CategoryID, body); err != nil {
 		return nil, err
 	}
+	// the content policies of extensions, asked before the transaction
+	policy, err := s.CheckPolicies(withDecision(ctx, in.PolicyDecision), elementPolicyCheck(0, in.CategoryID, in.Type, in.Lang, title, body))
+	if err != nil {
+		return nil, err
+	}
 	// stored link previews, fetched before the transaction
 	links := s.prepareLinkPreviews(ctx, in.Type, body)
 	tags, err := NormalizeTags(in.Tags)
@@ -609,6 +616,9 @@ func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementV
 		if err := audit.Log(ctx, tx, "element.create", "element", id, nil, map[string]any{"category_id": in.CategoryID, "type": in.Type, "lang": in.Lang, "title": title, "via": owner}); err != nil {
 			return err
 		}
+		if err := policy.Log(ctx, tx, "element", id); err != nil {
+			return err
+		}
 		noted, err = s.note(ctx, tx, "create", "element", id) // what follows (notifications) commits with the page
 		return err
 	})
@@ -681,6 +691,8 @@ type SaveInput struct {
 	Tags []string `json:"tags"`
 	// Fields of plugins (e.g. properties); missing ones are kept.
 	Fields map[string]json.RawMessage `json:"fields"`
+	// PolicyDecision answers the content policies (policies.go).
+	PolicyDecision
 }
 
 // SaveElement stores a new revision. Nothing is ever overwritten.
@@ -699,6 +711,10 @@ func (s *Service) SaveElementChecked(ctx context.Context, id int64, in SaveInput
 	if check == nil || in.BaseRev == nil || in.Tags != nil || in.Fields != nil {
 		return nil, apperr.BadRequest("a check and the base revision are required; tags and fields cannot be changed this way")
 	}
+	// a small change of a person who wrote no text (ticking a task): the
+	// warnings of content policies count as accepted (still in the audit
+	// log), a refusal still stops it
+	in.AcceptWarnings = true
 	return s.saveElement(ctx, id, in, check)
 }
 
@@ -753,6 +769,11 @@ func (s *Service) saveElement(ctx context.Context, id int64, in SaveInput, check
 		}
 	}
 	fields, err := s.checkFields(ctx, id, e.CategoryID, e.Type, in.Fields, true)
+	if err != nil {
+		return nil, err
+	}
+	// the content policies of extensions, asked before the transaction
+	policy, err := s.CheckPolicies(withDecision(ctx, in.PolicyDecision), elementPolicyCheck(id, e.CategoryID, e.Type, in.Lang, title, body))
 	if err != nil {
 		return nil, err
 	}
@@ -811,6 +832,9 @@ func (s *Service) saveElement(ctx context.Context, id int64, in SaveInput, check
 			return err
 		}
 		if err := audit.Log(ctx, tx, "element.save", "element", id, map[string]any{"lang": in.Lang, "rev": cur}, map[string]any{"lang": in.Lang, "rev": cur + 1, "title": title}); err != nil {
+			return err
+		}
+		if err := policy.Log(ctx, tx, "element", id); err != nil {
 			return err
 		}
 		noted, err = s.note(ctx, tx, "update", "element", id) // what follows (notifications) commits with the page
@@ -1192,9 +1216,23 @@ func (s *Service) RestoreRevision(ctx context.Context, id int64, lang string, re
 	if err := s.requireElement(ctx, e, acl.Edit); err != nil {
 		return nil, err
 	}
+	// the old content becomes the content again: the content policies of
+	// extensions decide as for any change (the decision comes with ctx)
+	var oldTitle string
+	var oldBody json.RawMessage
+	if err := s.pool.QueryRow(ctx, `SELECT title, body FROM element_revisions WHERE element_id=$1 AND lang=$2 AND rev=$3`, id, lang, rev).Scan(&oldTitle, &oldBody); err != nil {
+		return nil, apperr.NotFound("revision")
+	}
+	policy, err := s.CheckPolicies(ctx, elementPolicyCheck(id, e.CategoryID, e.Type, lang, oldTitle, oldBody))
+	if err != nil {
+		return nil, err
+	}
 	var noted int64
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := s.restoreRev(ctx, tx, e, lang, rev, "Restored revision"); err != nil {
+			return err
+		}
+		if err := policy.Log(ctx, tx, "element", id); err != nil {
 			return err
 		}
 		var err error

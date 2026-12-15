@@ -1775,5 +1775,11 @@
  "the form of the command is not valid: %s": "Das Formular des Befehls ist nicht gültig: %s",
  "the selection is too long for a command": "Die Auswahl ist für einen Befehl zu lang",
  "this command has no form": "Dieser Befehl hat kein Formular",
- "too many commands; try again in a minute": "Zu viele Befehle; versuchen Sie es in einer Minute noch einmal"
+ "too many commands; try again in a minute": "Zu viele Befehle; versuchen Sie es in einer Minute noch einmal",
+ "a content policy refuses this change": "Eine Inhaltsrichtlinie lehnt diese Änderung ab",
+ "a content policy warns about this change; send it again to save it anyway": "Eine Inhaltsrichtlinie warnt vor dieser Änderung; senden Sie sie noch einmal, um sie trotzdem zu speichern",
+ "give a reason of %d to 1000 characters to override a content policy": "Geben Sie eine Begründung mit %d bis 1000 Zeichen an, um eine Inhaltsrichtlinie zu überstimmen",
+ "only an administrator can override a content policy": "Nur die Administration kann eine Inhaltsrichtlinie überstimmen",
+ "the content policy %q does not ask to see who writes": "Die Inhaltsrichtlinie %q verlangt nicht, zu sehen, wer schreibt",
+ "the plugin has no content policy %q": "Das Plugin hat keine Inhaltsrichtlinie %q"
 }

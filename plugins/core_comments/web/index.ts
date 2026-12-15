@@ -1,5 +1,5 @@
 // Comments below element pages.
-import { api, ApiError, button, personName, prefetchReactions, reactionBar, confirmDialog, errorText, field, fmtDate, h, registerAdminPage, registerCategorySettingsTab, registerElementExtension, state, t, textArea, textInput, toast, trustedHTML, type ElementView } from '@ewiki/coreplugin';
+import { api, ApiError, withPolicies, button, personName, prefetchReactions, reactionBar, confirmDialog, errorText, field, fmtDate, h, registerAdminPage, registerCategorySettingsTab, registerElementExtension, state, t, textArea, textInput, toast, trustedHTML, type ElementView } from '@ewiki/coreplugin';
 import { moderationChoice, sitePage } from './moderation';
 import './style.css';
 
@@ -58,7 +58,8 @@ async function section(el: ElementView): Promise<Node | null> {
     if (!c.deleted_at) {
       if (data.can_comment) actions.append(button(t('core.comments.reply'), () => {
         const f = editor(t('core.comments.reply_label', { author: c.author }), '', t('core.comments.reply'), async (b) => {
-          const n = await api.post<Comment>(`${BASE}/elements/${el.id}/comments`, { body: b, parent_id: c.id });
+          const n = await withPolicies((d) => api.post<Comment>(`${BASE}/elements/${el.id}/comments`, { body: b, parent_id: c.id, ...d }));
+          if (!n) throw new Error(t('policy.not_saved'));
           toast(t(n.pending ? 'core.comments.pending_note' : 'core.comments.added'));
           await reload(n.id);
         }, () => { f.remove(); }); 
@@ -67,7 +68,7 @@ async function section(el: ElementView): Promise<Node | null> {
       }, { variant: 'link' }));
       if (c.can_edit) actions.append(button(t('common.edit'), () => {
         const f = editor(t('core.comments.edit_label'), c.body, t('common.save'), async (b) => {
-          await api.put(`${BASE}/comments/${c.id}`, { body: b });
+          if (!(await withPolicies((d) => api.put(`${BASE}/comments/${c.id}`, { body: b, ...d })))) throw new Error(t('policy.not_saved'));
           toast(t('core.comments.saved'));
           await reload(c.id);
         }, () => { showBody(); });
@@ -103,7 +104,8 @@ async function section(el: ElementView): Promise<Node | null> {
       ...(data.can_comment && data.moderated ? [h('p', { class: 'ew-help' }, t('core.comments.moderated_note'))] : []),
       data.can_comment
         ? editor(t('core.comments.new'), '', t('core.comments.add'), async (b, name) => {
-          const n = await api.post<Comment>(`${BASE}/elements/${el.id}/comments`, state.user ? { body: b } : { body: b, name });
+          const n = await withPolicies((d) => api.post<Comment>(`${BASE}/elements/${el.id}/comments`, state.user ? { body: b, ...d } : { body: b, name, ...d }));
+          if (!n) throw new Error(t('policy.not_saved'));
           toast(t(n.pending ? 'core.comments.pending_note' : 'core.comments.added'));
           // a guest cannot see their waiting comment: nothing to focus
           await reload(data.can_read && state.user ? n.id : undefined);

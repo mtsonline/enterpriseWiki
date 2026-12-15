@@ -203,7 +203,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy]
 # personal data: who wrote the note last; in the overview of every person
 # and in the copy of their data (Privacy.ExportPersonalData)
 personal_data:
@@ -259,6 +259,14 @@ editor_commands:
     kind: KIND_SLASH
     params:
       json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+# a content policy: asked before a page or a comment is saved; it refuses
+# "top secret" and warns about an IBAN (the administration chooses what a
+# policy that does not answer means)
+content_policies:
+  - name: no-secrets
+    label: {text: {en: No secrets (example plugin), de: Keine Geheimnisse (Beispiel-Plugin)}}
+    timeout_ms: 2000
+    refuse_on_timeout: true
 link_previews:
   - name: account-page
     connection: account

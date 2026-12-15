@@ -640,8 +640,42 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
   await idle();
   await page.locator('.ew-content strong', { hasText: `Hello, Ada ${run}!` }).waitFor();
+  // a content policy of the plugin: a warning is saved only when the
+  // person confirms it, a refusal keeps the text in the editor and only an
+  // administrator overrides it, with a reason
+  await newPage('core.html', `Invoice ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('Pay to DE89 3704 0044 0532 0130 00.');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  const warnDlg = page.getByRole('dialog', { name: /^(please check before saving|bitte vor dem speichern prüfen)$/i });
+  await warnDlg.getByText(/bank account number \(IBAN\)/).waitFor();
+  await a11y('a warning of a content policy', page);
+  await opens('e', () => warnDlg.getByRole('button', { name: /^(save anyway|trotzdem speichern)$/i }).click(), page);
+  await idle();
+  await page.locator('.ew-content', { hasText: 'DE89 3704' }).waitFor();
+  await newPage('core.html', `Plan ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type(`This plan is top secret ${run}.`);
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  const refDlg = page.getByRole('dialog', { name: /^(not saved|nicht gespeichert)$/i });
+  await refDlg.getByText(/marked top secret/).waitFor();
+  await a11y('a refusal of a content policy', page);
+  await refDlg.getByRole('button', { name: /^(back to the text|zurück zum text)$/i }).click();
+  await refDlg.waitFor({ state: 'detached' });
+  await page.locator('.ewe-prose', { hasText: `This plan is top secret ${run}.` }).waitFor();
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await refDlg.getByRole('button', { name: /^(override and save|überstimmen und speichern)$/i }).click();
+  await refDlg.getByRole('alert').getByText(/(at least 10|mindestens 10)/i).waitFor();
+  await refDlg.getByLabel(/^(reason for overriding|begründung für das überstimmen)/i).fill('Approved by the board for the e2e test.');
+  await opens('e', () => refDlg.getByRole('button', { name: /^(override and save|überstimmen und speichern)$/i }).click(), page);
+  await idle();
+  await page.locator('.ew-content', { hasText: `top secret ${run}` }).waitFor();
+  // the administration's choices for the policy
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
+  const polForm = page.locator('form', { has: page.getByRole('heading', { name: /^(content policies of|inhaltsrichtlinien von) example\.hello$/i }) });
+  await polForm.getByRole('combobox', { name: /^(when the plugin does not answer|wenn das plugin nicht antwortet)/i }).waitFor();
+  await a11y('the choices for content policies', page);
 
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });
