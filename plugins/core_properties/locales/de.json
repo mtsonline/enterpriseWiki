@@ -370,5 +370,6 @@
  "props.status_property_help": "Der Status zeigt den aktuellen Wert dieser Eigenschaft. Wer die Seite bearbeiten darf, schaltet ihn in der Ansicht um, ohne neue Version.",
  "props.status_own_value": "Eigener Wert für diese Stelle",
  "props.status_own_value_help": "Zum Beispiel für einen Status in einer Tabellenzeile: Jede Stelle behält ihren eigenen Wert der Eigenschaft.",
- "props.row_place": "{title} (Stelle {n})"
+ "props.row_place": "{title} (Stelle {n})",
+ "props.group.plugin": "Erweiterungen"
 }

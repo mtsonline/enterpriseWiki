@@ -72,7 +72,7 @@ export async function defDialog(categoryId: number | null, existing: Def | null,
   if (existing) key.readOnly = true;
   const labels = langFields(t('props.label'), existing?.labels ?? {}, { required: true });
   const help = langFields(t('props.help_text'), existing?.help ?? {});
-  const groups = ['text', 'number', 'time', 'choice', 'reference', 'auto'];
+  const groups = ['text', 'number', 'time', 'choice', 'reference', 'auto', 'plugin'].filter((g) => types.some((x) => x.group === g));
   const typeSel = h('select', { class: 'ew-input' }, ...groups.map((g) => h('optgroup', { label: t(`props.group.${g}`) },
     ...types.filter((x) => x.group === g).map((x) => h('option', { value: x.id, selected: (existing?.type ?? 'text') === x.id }, typeLabel(x.id)))))) as HTMLSelectElement;
   const optBox = h('div', { class: 'ewprop-options' });

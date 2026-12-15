@@ -38,6 +38,13 @@ export async function valueInput(s: Spec, value: unknown, refs: Record<string, R
   };
   const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
   const orNull = (x: string) => (x.trim() === '' ? null : x.trim());
+  if (s.type.includes('.')) {
+    // a type of an SDK plugin: entered as text, checked by the plugin when saved
+    const kept = value as { value?: unknown } | null;
+    const i = textInput({ value: kept?.value === undefined || kept?.value === null ? '' : String(kept.value) });
+    i.maxLength = 1000;
+    return simple(i, () => orNull(i.value));
+  }
   switch (s.type) {
     case 'textarea': {
       const ta = textArea({ value: str(value), rows: 3 });

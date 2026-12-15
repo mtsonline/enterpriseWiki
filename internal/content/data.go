@@ -196,6 +196,8 @@ type dataRegistry struct {
 	plugin func(all bool) []DataKind
 	// previewer fetches stored link previews (linkpreviews.go)
 	previewer LinkPreviewer
+	// props gives the property types of SDK plugins (propertytypes.go)
+	props PropertyTypeSource
 }
 
 type extractorReg struct {

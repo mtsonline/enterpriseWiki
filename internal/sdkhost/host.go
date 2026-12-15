@@ -44,10 +44,11 @@ type Plugin struct {
 	mu      sync.Mutex
 	status  Status
 	client  pluginv1.PluginClient
-	macros  pluginv1.MacrosClient       // the plugin's Macros service (serves: Macros)
-	types   pluginv1.ElementTypesClient // the plugin's ElementTypes service (serves: ElementTypes)
-	privacy pluginv1.PrivacyClient      // the plugin's Privacy service (serves: Privacy)
-	links   pluginv1.LinkPreviewsClient // the plugin's LinkPreviews service (serves: LinkPreviews)
+	macros  pluginv1.MacrosClient        // the plugin's Macros service (serves: Macros)
+	types   pluginv1.ElementTypesClient  // the plugin's ElementTypes service (serves: ElementTypes)
+	privacy pluginv1.PrivacyClient       // the plugin's Privacy service (serves: Privacy)
+	links   pluginv1.LinkPreviewsClient  // the plugin's LinkPreviews service (serves: LinkPreviews)
+	props   pluginv1.PropertyTypesClient // the plugin's PropertyTypes service (serves: PropertyTypes)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -157,6 +158,30 @@ func (p *Plugin) Preview(ctx context.Context, req *pluginv1.PreviewRequest, c Ca
 	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
 		Language: c.Language, Deadline: timestamppb.New(deadline)}
 	return l.Preview(ctx, req)
+}
+
+// ValidateValue asks the plugin to check and normalise a value of one of
+// its property types (serves: PropertyTypes), without a person.
+func (p *Plugin) ValidateValue(ctx context.Context, req *pluginv1.ValidateValueRequest) (*pluginv1.ValidateValueResponse, error) {
+	p.mu.Lock()
+	c := p.props
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.ValidateValue(ctx, req)
+}
+
+// FormatValue asks the plugin for the text and the sort key of a value of
+// one of its property types, without a person.
+func (p *Plugin) FormatValue(ctx context.Context, req *pluginv1.FormatValueRequest) (*pluginv1.FormatValueResponse, error) {
+	p.mu.Lock()
+	c := p.props
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.FormatValue(ctx, req)
 }
 
 // ExportPersonalData asks the plugin for its part of a copy of a person's
@@ -442,11 +467,12 @@ func (p *Plugin) runOnce() error {
 	p.types = pluginv1.NewElementTypesClient(conn)
 	p.privacy = pluginv1.NewPrivacyClient(conn)
 	p.links = pluginv1.NewLinkPreviewsClient(conn)
+	p.props = pluginv1.NewPropertyTypesClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links = nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props = nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

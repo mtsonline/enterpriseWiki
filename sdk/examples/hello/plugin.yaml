@@ -203,7 +203,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes]
 # personal data: who wrote the note last; in the overview of every person
 # and in the copy of their data (Privacy.ExportPersonalData)
 personal_data:
@@ -240,6 +240,12 @@ personal_data:
 # link previews: addresses of the account pages of the sign-in service
 # show the account of the reader (with the reader's own connection), or of
 # the person who saved the page (stored for all)
+# a property type for pages: an ISBN, checked (check digit) and shown in
+# one form; lists sort by its digits
+property_types:
+  - name: isbn
+    label: {text: {en: ISBN (example plugin), de: ISBN (Beispiel-Plugin)}}
+    description: {text: {en: "A book number, checked by its check digit.", de: "Eine Buchnummer, geprüft mit ihrer Prüfziffer."}}
 link_previews:
   - name: account-page
     connection: account

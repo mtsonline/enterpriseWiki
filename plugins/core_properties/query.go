@@ -8,6 +8,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/csvsafe"
 	"github.com/mtsonline/enterprisewiki/internal/xlsx"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -1273,6 +1274,20 @@ func builtinValue(r Row, key string) json.RawMessage {
 // plain renders a value as text (CSV, accessible summaries).
 func plain(raw json.RawMessage, typ string, refs map[string]Ref) string {
 	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	if strings.Contains(typ, ".") {
+		// a type of an SDK plugin: the text it gave (English, else any)
+		var v struct {
+			Text map[string]string `json:"text"`
+		}
+		_ = json.Unmarshal(raw, &v)
+		if t := v.Text["en"]; t != "" {
+			return t
+		}
+		for _, l := range slices.Sorted(maps.Keys(v.Text)) {
+			return v.Text[l]
+		}
 		return ""
 	}
 	switch typ {

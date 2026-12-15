@@ -608,6 +608,14 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   assert.equal(lpAnswer.preview, null, 'no preview without a connection');
   await page.getByRole('link', { name: lpURL }).waitFor();
   await a11y('a link preview without a connection', page);
+  // a property type of the plugin (ISBN): offered with the own types,
+  // checked by the plugin when saved, shown with the text it gave
+  await call('POST', '/api/v1/x/core.properties/defs', { category_id: lpCat.id, key: 'isbn', type: 'example.hello.isbn', show_on_page: true, labels: { en: 'ISBN', de: 'ISBN' } });
+  const book = await call('POST', '/api/v1/elements', { category_id: lpCat.id, type: 'core.html', title: `Book ${run}`,
+    body: { format: 'markdown', source: '::pageproperties{show=selected keys="isbn"}\n' }, fields: { 'core.properties': { values: { isbn: '978-3-16-148410-0' } } } });
+  await page.goto(`${BASE}/e/${book.id}`);
+  await page.locator('.ew-content .ewprop-block').getByText('ISBN 9783161484100').waitFor();
+  await a11y('a property of a type of an SDK plugin', page);
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
 

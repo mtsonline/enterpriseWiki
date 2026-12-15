@@ -1761,5 +1761,10 @@
  "element: the number of a page": "element: die Nummer einer Seite",
  "url: an address of at most 2048 characters": "url: eine Adresse mit höchstens 2048 Zeichen",
  "the address must be an http or https address with a host": "Die Adresse muss eine http- oder https-Adresse mit Host sein",
- "who sees the preview: viewer or stored": "Wer die Vorschau sieht: viewer oder stored"
+ "who sees the preview: viewer or stored": "Wer die Vorschau sieht: viewer oder stored",
+ "%q is not a property type of an active extension": "%q ist kein Eigenschaftstyp einer aktiven Erweiterung",
+ "%s: the extension of this type is not available": "%s: Die Erweiterung dieses Typs ist nicht verfügbar",
+ "a value of at most %d bytes of JSON": "Ein Wert mit höchstens %d Bytes JSON",
+ "the extension that checks this property is not available right now; try again later": "Die Erweiterung, die diese Eigenschaft prüft, ist gerade nicht verfügbar; bitte später erneut versuchen",
+ "the value is not valid: %s": "Der Wert ist nicht gültig: %s"
 }
