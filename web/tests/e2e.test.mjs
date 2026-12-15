@@ -592,6 +592,9 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.getByRole('button', { name: /^((connect|verbinden)? ?(sign-in service|anmeldedienst) \((example|beispiel)\)( verbinden)?)$/i }).click();
   await leaving3;
   await page.unroute('http://localhost:8180/**');
+  // back in the wiki (the sign-in left it for the service)
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
   // a link preview shown only to those allowed: the reader's browser asks
   // the wiki, which asks the plugin with the reader's own connection; the
   // administrator has none, so the block stays a link
