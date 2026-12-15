@@ -601,7 +601,7 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const lpCat = await call('POST', '/api/v1/categories', { titles: { en: `Previews ${run}` } });
   const lpURL = 'http://localhost:8180/realms/ewiki-conn/account/profile';
   const lpPage = await call('POST', '/api/v1/elements', { category_id: lpCat.id, type: 'core.html', title: `Preview ${run}`,
-    body: { format: 'html', source: `<div data-macro="link-preview" data-params='{"url":"${lpURL}"}'></div>` } });
+    body: { format: 'html', source: `<div data-macro="link-preview" data-params='{"href":"${lpURL}"}'></div>` } });
   const asked = page.waitForResponse((r) => r.url().includes('/api/v1/link-previews?') && r.status() === 200);
   await page.goto(`${BASE}/e/${lpPage.id}`);
   const lpAnswer = await (await asked).json();

@@ -227,8 +227,8 @@ func realLinkPreviews(t *testing.T, e *env, admin, pia, bert *client) {
 	}
 	const viewerURL = "http://localhost:8180/realms/ewiki-conn/account/profile"
 	const storedURL = "http://localhost:8180/realms/ewiki-conn/account/settings"
-	body := htmlBody(`<div data-macro="link-preview" data-params='{"url":"` + viewerURL + `"}'></div>` +
-		`<div data-macro="link-preview" data-params='{"url":"` + storedURL + `","mode":"stored"}'></div>`)
+	body := htmlBody(`<div data-macro="link-preview" data-params='{"href":"` + viewerURL + `"}'></div>` +
+		`<div data-macro="link-preview" data-params='{"href":"` + storedURL + `","mode":"stored"}'></div>`)
 	var page struct {
 		ID  int64 `json:"id"`
 		Rev int   `json:"rev"`
