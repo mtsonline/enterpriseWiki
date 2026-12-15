@@ -5224,10 +5224,10 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowTriggers$",
 	},
 	{
-		ID: "wftrig.answer-unchecked", About: "an answer of a trigger of an extension with matches without a valid id is taken",
+		ID: "wftrig.answer-unchecked", About: "an answer of a trigger of an extension with a match without an id is taken",
 		File: "internal/app/sdkworkflow.go",
-		Old:  "if id == \"\" || utf8.RuneCountInString(id) > workflowMatchID || !utf8.ValidString(id) || strings.ContainsFunc(id, unicode.IsControl) {",
-		New:  "if false {",
+		Old:  "if id == \"\" || utf8.RuneCountInString(id) > workflowMatchID",
+		New:  "if utf8.RuneCountInString(id) > workflowMatchID",
 		Pkg:  "./internal/app/", Tests: "^TestCheckPoll$",
 	},
 	{
