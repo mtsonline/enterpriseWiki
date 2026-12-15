@@ -5336,6 +5336,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPolicyProperties$",
 	},
 	{
+		ID: "policyprop.defined-without-choice", About: "a content policy defines a missing property although the administration only let it change existing ones",
+		File: "plugins/core_properties/values.go",
+		Old:  "\t\tif !ok && s.Create {",
+		New:  "\t\tif !ok {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPolicyProperties$",
+	},
+	{
 		ID: "policy.save-unchecked", About: "saving a page does not ask the content policies",
 		File: "internal/content/elements.go",
 		Old:  "policy, err := s.CheckPolicies(withDecision(ctx, in.PolicyDecision), elementPolicyCheck(id, e.CategoryID, e.Type, in.Lang, title, body,\n\t\ts.policyProperties(ctx, id, in.Fields)))",

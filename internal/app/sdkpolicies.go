@@ -312,10 +312,8 @@ func (a *App) SetPluginPolicies(ctx context.Context, pluginID string, choices ma
 			switch {
 			case !slices.Contains(p.SetsProperties, k):
 				return apperr.BadRequest("the content policy %q does not set the property %q", name, k)
-			case m == policyPropCreate:
-				return apperr.BadRequest("defining missing properties is not offered yet")
-			case m != policyPropChange && m != "off":
-				return apperr.BadRequest("the property %q: choose off or change", k)
+			case m != policyPropChange && m != policyPropCreate && m != "off":
+				return apperr.BadRequest("the property %q: choose off, change or create", k)
 			}
 			if m == "off" {
 				delete(o.Properties, k)

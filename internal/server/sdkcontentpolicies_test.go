@@ -237,7 +237,6 @@ func TestSDKPolicyProperties(t *testing.T) {
 	}
 	admin.must("PUT", path, map[string]any{"policies": map[string]any{"no-secrets": map[string]any{"properties": map[string]string{"other": "change"}}}}, nil, 400)
 	choose("anything", 400)
-	choose("create", 400) // not offered yet
 
 	var c, bare cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Invoices"}}, &c, 201)
@@ -336,5 +335,20 @@ func TestSDKPolicyProperties(t *testing.T) {
 		"accept_warnings": true}, &b, 201)
 	if b.PolicyProperties == nil || len(b.PolicyProperties.Skipped) != 1 || b.PolicyProperties.Skipped[0].Reason != "missing" || value(b.ID) != "" {
 		t.Fatalf("not defined: %+v", b.PolicyProperties)
+	}
+	// let define it: the property is defined in the category of the page,
+	// in the name of the plugin, and set
+	choose("create", 200)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": bare.ID, "type": "core.html", "title": "Invoice 2", "body": htmlBody(iban),
+		"accept_warnings": true}, &b, 201)
+	var defined, viaPlugin int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_prop_defs WHERE category_id=$1 AND key='classification' AND type='text'`, bare.ID).Scan(&defined); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action='properties.define' AND via='plugin:example.hello'`).Scan(&viaPlugin); err != nil {
+		t.Fatal(err)
+	}
+	if defined != 1 || viaPlugin != 1 || value(b.ID) != "confidential" || b.PolicyProperties == nil || len(b.PolicyProperties.Changed) != 1 {
+		t.Fatalf("defined by the policy: %d %d %q %+v", defined, viaPlugin, value(b.ID), b.PolicyProperties)
 	}
 }

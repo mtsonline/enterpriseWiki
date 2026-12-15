@@ -356,10 +356,12 @@ async function policiesSection(p: SdkPlugin): Promise<HTMLElement | null> {
       { value: 'allow', label: t('plugins.sdk.policies.failure_allow') },
     ], x.allow_on_failure ? 'allow' : 'refuse');
     const person = x.needs_person ? checkbox(t('plugins.sdk.policies.with_person'), x.with_person, { help: t('plugins.sdk.policies.with_person_help') }) : null;
-    // the properties it declares: not set (default) or set where defined
+    // the properties it declares: not set (default), set where defined, or
+    // also defined in the category of a page where missing
     const props = x.sets_properties.map((key) => ({ key, sel: select([
       { value: 'off', label: t('plugins.sdk.policies.prop_off') },
       { value: 'change', label: t('plugins.sdk.policies.prop_change') },
+      { value: 'create', label: t('plugins.sdk.policies.prop_create') },
     ], x.properties?.[key] ?? 'off') }));
     const propBox = props.length ? h('fieldset', null, h('legend', null, t('plugins.sdk.policies.properties')),
       h('p', { class: 'ew-help' }, t('plugins.sdk.policies.properties_help')),

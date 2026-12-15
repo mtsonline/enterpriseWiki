@@ -296,7 +296,7 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 	// values set by content policies of extensions win over what the
 	// person entered
 	if pp := content.PolicyPropertiesFrom(ctx); pp != nil {
-		groupRefs = p.applyPolicySets(ctx, pp, defs, existing, in.Values, ch, groupRefs)
+		groupRefs = p.applyPolicySets(ctx, pp, categoryID, defs, existing, in.Values, ch, groupRefs)
 	}
 	// a group of a category: only as a value of a page where it applies
 	if svc != nil {
@@ -975,11 +975,13 @@ func readBody(r *http.Request) (json.RawMessage, error) {
 // applyPolicySets applies the values content policies set (the
 // administration let each plugin set these properties): over what the
 // person entered and without the person's rights on the property. A
-// property that is not defined for the page (or is personal), computed, or
-// gets a value that does not fit its type is skipped and noted; nothing
-// else stops the save. Each change is noted with the value before (the
-// entered or stored one) for the person and the audit log.
-func (p *Plugin) applyPolicySets(ctx context.Context, pp *content.PolicyProperties, defs map[string]*Def, existing map[string]Value,
+// property that is not defined for the page is defined in the category of
+// the page when the administration lets the policy do so (create), else it
+// is skipped and noted, as one that is personal, computed, or gets a value
+// that does not fit its type; nothing else stops the save. Each change is
+// noted with the value before (the entered or stored one) for the person
+// and the audit log.
+func (p *Plugin) applyPolicySets(ctx context.Context, pp *content.PolicyProperties, categoryID int64, defs map[string]*Def, existing map[string]Value,
 	entered map[string]json.RawMessage, ch *change, groupRefs []int64) []int64 {
 	lang := "en"
 	if pr := identity.From(ctx); pr != nil && pr.Language != "" {
@@ -990,6 +992,15 @@ func (p *Plugin) applyPolicySets(ctx context.Context, pp *content.PolicyProperti
 	}
 	for _, s := range pp.Sets {
 		d, ok := defs[s.Key]
+		if !ok && s.Create {
+			nd, err := p.definePolicyProperty(ctx, categoryID, s)
+			if err != nil {
+				p.host.Log.Warn("a property of a content policy was not defined", "plugin", s.Plugin, "policy", s.Policy, "key", s.Key, "err", err)
+			} else {
+				d, ok = nd, true
+				defs[s.Key] = nd
+			}
+		}
 		if !ok || d.OwnerID != nil {
 			skip(s, "missing")
 			continue
@@ -1055,4 +1066,43 @@ func (f field) PolicyPropertyValues(ctx context.Context, elementID int64, sent j
 		}
 	}
 	return out, nil
+}
+
+// definePolicyProperty defines the property a content policy sets in the
+// category of the page (the administration let the policy do so): a text
+// with the key as its name, for all element types, not shown on the page;
+// the administration can change it afterwards. It is defined in the name
+// of the plugin (audit via plugin), not with the rights of the person who
+// saves, and before the save, so it stays if the save fails.
+func (p *Plugin) definePolicyProperty(ctx context.Context, categoryID int64, s content.PolicySet) (*Def, error) {
+	host := p.host
+	var n int
+	if err := host.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_prop_defs WHERE category_id=$1 AND owner_id IS NULL`, categoryID).Scan(&n); err != nil {
+		return nil, err
+	}
+	if n >= MaxDefs {
+		return nil, apperr.BadRequest("at most %d definitions", MaxDefs)
+	}
+	cat := categoryID
+	d := &Def{CategoryID: &cat, Key: s.Key, Labels: map[string]string{"en": s.Key}, Type: "text"}
+	if err := p.check(d); err != nil {
+		return nil, err
+	}
+	actx := audit.ThroughPlugin(ctx, s.Plugin)
+	opts, _ := json.Marshal(d.Options)
+	err := db.Tx(actx, host.DB, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(actx, `INSERT INTO plugin_prop_defs(category_id, key, labels, help, type, options, required, default_value, element_types, grp, position, show_on_page, view_subjects, edit_subjects)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+			d.CategoryID, d.Key, d.Labels, d.Help, d.Type, opts, d.Required, nullJSON(d.Default), d.ElementTypes, d.Group, d.Position, d.ShowOnPage, d.ViewSubjects, d.EditSubjects).Scan(&d.ID); err != nil {
+			return err
+		}
+		if err := p.reassign(actx, tx, d.CategoryID, d.Key, d.Label("en")); err != nil {
+			return err
+		}
+		return audit.Log(actx, tx, "properties.define", "property", d.ID, nil, map[string]any{"def": d, "policy": s.Policy})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
 }
