@@ -30,7 +30,7 @@ func TestSDKContentPolicies(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := setupWith(t, func(c *config.Config) {
-		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest}}
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"content.inspect"}}}
 	})
 	t.Cleanup(e.app.Instance.SDK.Stop)
 	ctx := context.Background()
@@ -161,4 +161,37 @@ func TestSDKContentPolicies(t *testing.T) {
 	}
 	admin.must("PUT", "/api/v1/admin/plugins/sdk/example.hello/policies", map[string]any{"policies": map[string]any{"no-secrets": map[string]bool{"allow_on_failure": true}}}, nil, 200)
 	writer.must("POST", "/api/v1/elements", page("Harmless", "nothing to see"), nil, 201)
+}
+
+// TestSDKContentPoliciesNeedGrant: a plugin whose grant content.inspect is
+// not confirmed gets no content: its policies are not listed and not
+// asked, so "top secret" is saved.
+func TestSDKContentPoliciesNeedGrant(t *testing.T) {
+	program := filepath.Join(t.TempDir(), "hello")
+	build := exec.Command("go", "build", "-o", program, "./examples/hello")
+	build.Dir = "../../sdk"
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	manifest, err := filepath.Abs("../../sdk/examples/hello/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setupWith(t, func(c *config.Config) {
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest}}
+	})
+	t.Cleanup(e.app.Instance.SDK.Stop)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var pol struct {
+		Policies []map[string]any `json:"policies"`
+	}
+	admin.must("GET", "/api/v1/admin/plugins/sdk/example.hello/policies", nil, &pol, 200)
+	if len(pol.Policies) != 0 {
+		t.Fatalf("policies without the grant: %+v", pol.Policies)
+	}
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Unchecked"}}, &c, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Plan",
+		"body": htmlBody("<p>This plan is top secret.</p>")}, nil, 201)
 }
