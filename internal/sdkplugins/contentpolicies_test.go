@@ -17,7 +17,8 @@ func TestCheckContentPolicies(t *testing.T) {
 		if f != nil {
 			f(d)
 		}
-		return &pluginv1.Manifest{Id: "example.test", Serves: []string{ServesContentPolicy}, ContentPolicies: []*pluginv1.ContentPolicyDef{d}}
+		return &pluginv1.Manifest{Id: "example.test", Serves: []string{ServesContentPolicy}, ContentPolicies: []*pluginv1.ContentPolicyDef{d},
+			Grants: []*pluginv1.Grant{{Key: GrantContentInspect}}}
 	}
 	if err := checkContentPolicies(mf(nil)); err != nil {
 		t.Fatalf("a good policy: %v", err)
@@ -33,6 +34,7 @@ func TestCheckContentPolicies(t *testing.T) {
 		"bad type":      {mf(func(d *pluginv1.ContentPolicyDef) { d.Types = []string{"html"} }), "not the name of an element type"},
 		"negative time": {mf(func(d *pluginv1.ContentPolicyDef) { d.TimeoutMs = -1 }), "negative"},
 		"not served":    {func() *pluginv1.Manifest { m := mf(nil); m.Serves = nil; return m }(), "serves"},
+		"no grant":      {func() *pluginv1.Manifest { m := mf(nil); m.Grants = nil; return m }(), "content.inspect"},
 		"listed twice": {func() *pluginv1.Manifest {
 			m := mf(nil)
 			m.ContentPolicies = append(m.ContentPolicies, m.ContentPolicies[0])
