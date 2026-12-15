@@ -357,6 +357,14 @@ func (p *Plugin) submit(w http.ResponseWriter, r *http.Request) (any, error) {
 		counts[u.field]++
 	}
 	values, errs := f.CheckValues(in.Values, counts)
+	// fields of extension types: checked and normalised by their extension
+	if len(errs) == 0 {
+		ext, err := p.checkExtValues(ctx, f, values, shown)
+		if err != nil {
+			return nil, err
+		}
+		errs = append(errs, ext...)
+	}
 	// files of fields hidden by their condition are dropped
 	kept := ups[:0]
 	for _, u := range ups {
@@ -677,4 +685,35 @@ func (p *Plugin) resolveRecipients(ctx context.Context, q pgx.Tx, spec string, v
 		}
 	}
 	return out, nil
+}
+
+// checkExtValues asks the extensions of the fields of extension types to
+// check and normalise their (non-empty) values, with the language of the
+// form shown (the extension's reasons in it). A refusal is a problem of
+// the field (code "extension" with the extension's reason); an extension
+// that is off or does not answer refuses the submission as a whole, so
+// nothing unchecked is kept and the person can send it again.
+func (p *Plugin) checkExtValues(ctx context.Context, f *Form, values map[string]any, lang string) ([]FieldError, error) {
+	var errs []FieldError
+	for i := range f.Fields {
+		x := &f.Fields[i]
+		v, _ := values[x.ID].(string)
+		if !x.Ext() || v == "" {
+			continue
+		}
+		src := p.host.Content.FormFieldTypeSource()
+		if src == nil {
+			return nil, apperr.Busy("the extension of a field is not available; please try again later")
+		}
+		norm, problems, err := src.ValidateFormField(ctx, x.Type, v, lang)
+		if err != nil {
+			return nil, apperr.Busy("the extension of a field is not available; please try again later")
+		}
+		if len(problems) > 0 {
+			errs = append(errs, FieldError{Field: x.ID, Code: "extension", Param: strings.Join(problems, " ")})
+			continue
+		}
+		values[x.ID] = norm
+	}
+	return errs, nil
 }

@@ -5189,6 +5189,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPropertyTypes$",
 	},
 	{
+		ID: "formfield.unchecked", About: "a value of a form field of an extension type is kept without asking the extension",
+		File: "plugins/content_forms/submit.go",
+		Old:  "\t\text, err := p.checkExtValues(ctx, f, values, shown)",
+		New:  "\t\text, err := []FieldError(nil), error(nil)",
+		Pkg:  "./internal/server/", Tests: "^TestSDKFormFieldTypes$",
+	},
+	{
+		ID: "formfield.unknown-type", About: "a form uses a field type no usable extension offers",
+		File: "plugins/content_forms/plugin.go",
+		Old:  "\tif err := checkExtTypes(svc, f); err != nil {\n\t\treturn nil, err\n\t}",
+		New:  "\t_ = svc",
+		Pkg:  "./internal/server/", Tests: "^TestSDKFormFieldTypes$",
+	},
+	{
+		ID: "formfield.fail-open", About: "a form field of an extension type is kept unchecked when the extension does not answer",
+		File: "plugins/content_forms/submit.go",
+		Old:  "\t\tnorm, problems, err := src.ValidateFormField(ctx, x.Type, v, lang)\n\t\tif err != nil {\n\t\t\treturn nil, apperr.Busy(",
+		New:  "\t\tnorm, problems, err := src.ValidateFormField(ctx, x.Type, v, lang)\n\t\tif err != nil {\n\t\t\tcontinue\n\t\t\treturn nil, apperr.Busy(",
+		Pkg:  "./internal/server/", Tests: "^TestSDKFormFieldTypes$",
+	},
+	{
 		ID: "notifych.default-on", About: "notifications go to a channel of an SDK plugin the person did not switch on",
 		File: "internal/app/sdknotify.go",
 		Old:  "SELECT plugin_id, channel FROM sdk_notify_choices WHERE user_id=$1 AND enabled",

@@ -203,7 +203,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields]
 # personal data: who wrote the note last; in the overview of every person
 # and in the copy of their data (Privacy.ExportPersonalData)
 personal_data:
@@ -259,6 +259,11 @@ editor_commands:
     kind: KIND_SLASH
     params:
       json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+# a field type for forms: an ISBN, checked and normalised by the plugin
+# when a form is submitted (as the property type isbn)
+form_field_types:
+  - name: isbn
+    label: {text: {en: ISBN (example plugin), de: ISBN (Beispiel-Plugin)}}
 # a channel for notifications: each person switches it on in the profile;
 # the example only counts what it gets (a title with "[unreachable]" or
 # "[retry]" shows what a channel answers when it cannot deliver)

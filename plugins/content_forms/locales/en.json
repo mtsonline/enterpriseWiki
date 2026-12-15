@@ -59,6 +59,7 @@
  "forms.err.virus": "{param}: the virus scanner found a threat.",
  "forms.err.scan_unavailable": "{param}: the file could not be checked for viruses. Please try again later.",
  "forms.err.file_size": "{param} is larger than allowed.",
+ "forms.err.extension": "{param}",
  "forms.err.invalid": "Please check this value.",
  "forms.submissions": "Submissions",
  "forms.submissions_count": "{n} submission(s)",

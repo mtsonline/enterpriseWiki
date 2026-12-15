@@ -81,6 +81,8 @@ type Service struct {
 	policies PolicySource
 	// publishChoices knows the publish options of extensions (drafts.go)
 	publishChoices PublishChoiceSource
+	// formFieldTypes gives the form field types of extensions (formfieldtypes.go)
+	formFieldTypes FormFieldTypeSource
 }
 
 // New creates the content service.

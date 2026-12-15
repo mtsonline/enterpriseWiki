@@ -223,8 +223,11 @@ func renderField(b *strings.Builder, x *Field, pre, layout string, tr func(strin
 	default:
 		typ := map[string]string{"text": "text", "email": "email", "tel": "tel", "url": "url", "number": "number", "date": "date",
 			"time": "time", "datetime": "datetime-local", "range": "range"}[x.Type]
+		if x.Ext() {
+			typ = "text" // checked by its extension when the form is submitted
+		}
 		attrs := phAttr(x) + prefillAttr(x)
-		if x.Type == "text" || x.Type == "email" || x.Type == "tel" || x.Type == "url" {
+		if x.Type == "text" || x.Type == "email" || x.Type == "tel" || x.Type == "url" || x.Ext() {
 			attrs += fmt.Sprintf(` maxlength="%d"`, x.MaxLen)
 			if x.MinLen > 0 {
 				attrs += fmt.Sprintf(` minlength="%d"`, x.MinLen)
