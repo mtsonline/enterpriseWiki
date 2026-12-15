@@ -238,6 +238,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// link previews stored for all readers, fetched with the connection of
 	// the person who saves (linkpreviews.go)
 	a.Content.SetLinkPreviewer(a.storedLinkPreview)
+	// property types of SDK plugins, checked by the plugin when a value is saved
+	a.Content.SetPropertyTypeSource(sdkPropertyTypes{a})
 	// values of SDK plugins on elements (element_data), as they come and go
 	a.Content.SetPluginKinds(func(all bool) []content.DataKind {
 		if a.Instance == nil || a.Instance.SDK == nil {

@@ -199,7 +199,7 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 				}
 				continue
 			}
-			tv, err := CheckValue(d.Label("en"), t, d.Options, v)
+			tv, err := p.checkValue(ctx, d.Label("en"), t, d.Options, v)
 			if err != nil {
 				return nil, err
 			}
@@ -263,7 +263,7 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 			}
 		}
 		t, ok := TypeByID(tname)
-		if !ok || t.Computed {
+		if !ok || t.Computed || (!had && !p.typeExists(tname)) {
 			return nil, apperr.BadRequest("%s: choose a type", k)
 		}
 		if label == "" {
@@ -272,7 +272,7 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 		if utf8.RuneCountInString(label) > MaxLabelLen || strings.ContainsAny(label, "\r\n\x00") {
 			return nil, apperr.BadRequest("%s: name too long", k)
 		}
-		tv, err := CheckValue(label, t, Options{Multiple: true}, v)
+		tv, err := p.checkValue(ctx, label, t, Options{Multiple: true}, v)
 		if err != nil {
 			return nil, err
 		}
@@ -367,9 +367,15 @@ func (p *Plugin) store(ctx context.Context, tx pgx.Tx, elementID int64, ch *chan
 func (p *Plugin) put(ctx context.Context, tx pgx.Tx, elementID int64, block string, s setValue, pos int, by *int64) error {
 	t, _ := TypeByID(s.Type)
 	var tv *Typed
-	if t.Computed {
+	switch {
+	case t.Computed:
 		tv = computedTyped(t, s.Raw)
-	} else {
+	case t.Group == GroupPlugin:
+		var err error
+		if tv, err = keptPluginValue(s.Key, s.Raw); err != nil {
+			return apperr.BadRequest("%s: invalid stored value", s.Key)
+		}
+	default:
 		var err error
 		if tv, err = CheckValue(s.Key, t, Options{Multiple: true}, s.Raw); err != nil || tv == nil {
 			return apperr.BadRequest("%s: invalid stored value", s.Key)

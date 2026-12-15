@@ -222,6 +222,9 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	if l, ok := impl.(pluginv1.LinkPreviewsServer); ok {
 		pluginv1.RegisterLinkPreviewsServer(srv, l)
 	}
+	if t, ok := impl.(pluginv1.PropertyTypesServer); ok {
+		pluginv1.RegisterPropertyTypesServer(srv, t)
+	}
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})

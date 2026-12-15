@@ -5175,6 +5175,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKElementData$",
 	},
 	{
+		ID: "proptype.unchecked", About: "a value of a property type of a plugin is kept as sent when it looks like a kept one, without asking the plugin",
+		File: "plugins/core_properties/plugintypes.go",
+		Old:  "\tsrc := p.host.Content.PropertyTypeSource()\n\tif src == nil {\n\t\treturn nil, apperr.BadRequest(\"%s: the extension of this type is not available\", key)",
+		New:  "\tif tv, err := keptPluginValue(key, raw); err == nil {\n\t\treturn tv, nil\n\t}\n\tsrc := p.host.Content.PropertyTypeSource()\n\tif src == nil {\n\t\treturn nil, apperr.BadRequest(\"%s: the extension of this type is not available\", key)",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPropertyTypes$",
+	},
+	{
+		ID: "proptype.no-sort-key", About: "the sort key of a plugin's value is not kept, so lists cannot sort or filter by it",
+		File: "plugins/core_properties/plugintypes.go",
+		Old:  "\tsort := v.Sort\n\treturn &Typed{Raw: raw, Txt: &sort}, nil",
+		New:  "\treturn &Typed{Raw: raw}, nil",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPropertyTypes$",
+	},
+	{
 		ID: "privacy.others-counted", About: "the overview of a person counts the entries of everybody",
 		File: "internal/app/privacy.go",
 		Old:  "q = fmt.Sprintf(\"(SELECT count(*) FROM %s WHERE %s = $1)\", t, cl)",
