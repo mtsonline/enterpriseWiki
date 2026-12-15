@@ -5189,6 +5189,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPropertyTypes$",
 	},
 	{
+		ID: "wfext.config-unchecked", About: "the settings of a workflow step of an extension reach the plugin without being checked against its form",
+		File: "internal/app/sdkworkflow.go",
+		Old:  "if json.Unmarshal(raw, &v) != nil || w.Schema.Validate(v) != nil {",
+		New:  "if json.Unmarshal(raw, &v) != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowSteps$",
+	},
+	{
+		ID: "wfext.unknown-block", About: "a workflow uses a step or condition no usable extension offers",
+		File: "plugins/workflow_process/definition.go",
+		Old:  "\tif err := checkExtSteps(svc, d); err != nil {\n\t\treturn nil, err\n\t}",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowSteps$",
+	},
+	{
+		ID: "wfext.failed-ignored", About: "a workflow step of an extension that failed for good counts as done",
+		File: "plugins/workflow_process/actions.go",
+		Old:  "\tif res.Failed {\n\t\tif s.NextElse != \"\" {\n\t\t\treturn result{next: s.NextElse, action: \"extension_failed\", note: res.Message}, nil",
+		New:  "\tif false {\n\t\tif s.NextElse != \"\" {\n\t\t\treturn result{next: s.NextElse, action: \"extension_failed\", note: res.Message}, nil",
+		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowSteps$",
+	},
+	{
 		ID: "formfield.unchecked", About: "a value of a form field of an extension type is kept without asking the extension",
 		File: "plugins/content_forms/submit.go",
 		Old:  "\t\text, err := p.checkExtValues(ctx, f, values, shown)",

@@ -326,6 +326,8 @@ func (pl *Plugin) runStep(ctx context.Context, tx pgx.Tx, x *Instance, s *Step) 
 		return pl.runFile(pctx, tx, x, s)
 	case StepCalendar:
 		return pl.runCalendar(pctx, tx, x, s)
+	case StepExt:
+		return pl.runExt(pctx, tx, x, s)
 	}
 	return result{}, fmt.Errorf("unknown step type %q", s.Type)
 }
@@ -829,4 +831,64 @@ func (pl *Plugin) deadlineOne(ctx context.Context, tx pgx.Tx, id int64) error {
 		return pl.enter(ctx, tx, x, next, sys)
 	}
 	return nil
+}
+
+// runExt carries out a step or condition of an extension (an SDK plugin)
+// with the rights of the step (ctx). The key of the call stays the same
+// for every try of this entry into the step (case, step and how often the
+// case entered it), so the extension can recognise a repetition. A step
+// that is done adds its output to the case data under "<step>.<key>"; one
+// that failed for good goes to NextElse if set; a condition goes to Next
+// when true and NextElse when false. An extension that is gone, does not
+// answer or asks to try again is an error: the worker tries again later.
+func (pl *Plugin) runExt(ctx context.Context, tx pgx.Tx, x *Instance, s *Step) (result, error) {
+	src := pl.host.Content.WorkflowExtSource()
+	if src == nil || s.Ext == nil {
+		return result{}, fmt.Errorf("the extension of the step is not available")
+	}
+	var entered, attempts int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM plugin_workflow_events WHERE instance_id=$1 AND to_step=$2`, x.ID, s.ID).Scan(&entered); err != nil {
+		return result{}, err
+	}
+	if err := tx.QueryRow(ctx, `SELECT attempts FROM plugin_workflow_instances WHERE id=$1`, x.ID).Scan(&attempts); err != nil {
+		return result{}, err
+	}
+	res, err := src.RunWorkflowExt(ctx, content.WorkflowExtCall{Type: s.Ext.Type, Config: s.Ext.Config, CaseID: x.ID, WorkflowID: x.ElementID,
+		Data: x.Data, Key: fmt.Sprintf("%d/%s/%d", x.ID, s.ID, entered), Attempt: attempts + 1})
+	if err != nil {
+		return result{}, err
+	}
+	kind := "extension"
+	for _, t := range src.WorkflowExtTypes() {
+		if t.ID == s.Ext.Type && t.Kind == "condition" {
+			kind = "condition"
+		}
+	}
+	if kind == "condition" {
+		if res.Failed {
+			return result{}, errors.New(res.Message)
+		}
+		if res.Result {
+			return result{next: s.Next, action: "condition", label: "true"}, nil
+		}
+		return result{next: s.NextElse, action: "condition", label: "false"}, nil
+	}
+	if res.Failed {
+		if s.NextElse != "" {
+			return result{next: s.NextElse, action: "extension_failed", note: res.Message}, nil
+		}
+		return result{}, fmt.Errorf("the extension says the step failed: %s", res.Message)
+	}
+	if len(res.Output) > 0 {
+		if x.Data == nil {
+			x.Data = map[string]any{}
+		}
+		for k, v := range res.Output {
+			x.Data[s.ID+"."+k] = v
+		}
+		if err := saveData(ctx, tx, x); err != nil {
+			return result{}, err
+		}
+	}
+	return result{next: s.Next, action: "extension", note: res.Message}, nil
 }

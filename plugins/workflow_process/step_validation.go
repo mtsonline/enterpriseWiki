@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	props "github.com/mtsonline/enterprisewiki/plugins/core_properties"
@@ -206,6 +207,8 @@ func (s *Step) validateExtra(fieldType map[string]string) error {
 	s.File, s.Calendar = nil, nil
 	sh := s.Shell
 	s.Shell = nil
+	ex := s.Ext
+	s.Ext = nil
 	runAs := s.RunAs
 	s.RunAs = ""
 	if !in(s.Type, StepNotify, StepSet, StepParallel, StepShell) && !apiStep(s.Type) {
@@ -233,6 +236,24 @@ func (s *Step) validateExtra(fieldType map[string]string) error {
 		return nil
 	}
 	switch s.Type {
+	case StepExt:
+		if ex == nil || !extTypeRe.MatchString(ex.Type) {
+			return apperr.BadRequest("step %q: the block of an extension is missing", s.ID)
+		}
+		if len(ex.Config) > 50 {
+			return apperr.BadRequest("step %q: at most 50 settings", s.ID)
+		}
+		for k, v := range ex.Config {
+			if !idRe.MatchString(k) || utf8.RuneCountInString(v) > 2000 {
+				return apperr.BadRequest("step %q: invalid setting %q", s.ID, k)
+			}
+		}
+		if s.NextElse != "" {
+			if err := target(s.NextElse, "next step"); err != nil {
+				return err
+			}
+		}
+		s.Ext = ex
 	case StepNotify:
 		s.NextElse = ""
 		if n == nil {

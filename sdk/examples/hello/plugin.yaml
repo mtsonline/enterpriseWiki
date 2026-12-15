@@ -203,7 +203,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions]
 # personal data: who wrote the note last; in the overview of every person
 # and in the copy of their data (Privacy.ExportPersonalData)
 personal_data:
@@ -259,6 +259,18 @@ editor_commands:
     kind: KIND_SLASH
     params:
       json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+# building blocks for workflows: a step that stamps the case (its output
+# goes into the case data) and a condition on an ISBN of the case
+workflow_steps:
+  - name: stamp
+    label: {text: {en: Stamp the case (example plugin), de: Vorgang stempeln (Beispiel-Plugin)}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"text": {"type": "string", "maxLength": 80, "title": "Stamp", "x-ewiki-i18n": {"de": {"title": "Stempel"}}}, "fail": {"type": "boolean", "title": "Fail (for tests)", "x-ewiki-i18n": {"de": {"title": "Fehlschlagen (für Tests)"}}}}}'
+workflow_conditions:
+  - name: isbn_valid
+    label: {text: {en: The ISBN is valid (example plugin), de: Die ISBN ist gültig (Beispiel-Plugin)}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "required": ["field"], "properties": {"field": {"type": "string", "minLength": 1, "maxLength": 40, "title": "Field with the ISBN", "x-ewiki-i18n": {"de": {"title": "Feld mit der ISBN"}}}}}'
 # a field type for forms: an ISBN, checked and normalised by the plugin
 # when a form is submitted (as the property type isbn)
 form_field_types:

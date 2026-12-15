@@ -128,6 +128,9 @@ type entry struct {
 	editorCommands map[string]*jsonschema.Schema
 	// publishOptions: the schema of the value of each publish option (publishoptions.go)
 	publishOptions map[string]*jsonschema.Schema
+	// workflowSteps, workflowConds: the schema of the configuration of each
+	// workflow step and condition (workflowext.go)
+	workflowSteps, workflowConds map[string]*jsonschema.Schema
 	// emits: the compiled payload of each event the plugin emits (emits.go)
 	emits map[string]*jsonschema.Schema
 	// texts: the plugin's own texts by language (languages.go)
@@ -152,10 +155,12 @@ type runner interface {
 	CheckContent(ctx context.Context, req *pluginv1.CheckContentRequest, c sdkhost.Call, person bool) (*pluginv1.CheckContentResponse, error)
 	Deliver(ctx context.Context, req *pluginv1.DeliverRequest, c sdkhost.Call) (*pluginv1.DeliverResponse, error)
 	ValidateField(ctx context.Context, req *pluginv1.ValidateFieldRequest) (*pluginv1.ValidateFieldResponse, error)
+	RunStep(ctx context.Context, req *pluginv1.RunStepRequest, c sdkhost.Call) (*pluginv1.RunStepResponse, error)
+	Evaluate(ctx context.Context, req *pluginv1.EvaluateRequest, c sdkhost.Call) (*pluginv1.EvaluateResponse, error)
 }
 
 // servedServices are the extension services the host calls.
-var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields}
+var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions}
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
@@ -326,6 +331,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := checkFormFieldTypes(mf); err != nil {
+		return err
+	}
+	if e.workflowSteps, e.workflowConds, err = checkWorkflowExt(mf); err != nil {
 		return err
 	}
 	if e.emits, err = checkEmits(mf); err != nil {
@@ -658,6 +666,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if err := checkFormFieldTypes(mf); err != nil {
+		return err
+	}
+	if _, _, err := checkWorkflowExt(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {

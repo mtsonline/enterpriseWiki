@@ -152,6 +152,38 @@ export function extraStepFields(s: EStep, kit: Kit): (HTMLElement | null)[] {
       return [h('p', { class: 'ew-help' }, t('workflow.set_help')), ...rows,
         button(t('workflow.add_row'), () => { list.push({ field: '', value: '' }); kit.redraw(); }, { variant: 'subtle' }), kit.placeholderHelp(), next()];
     }
+    case 'extension': {
+      // a step or condition of an extension: its settings come from its
+      // form (the server types and checks them when the step runs)
+      const x = (s.extension ??= { type: '', config: {} });
+      x.config ??= {};
+      const types = kit.meta()?.ext_types ?? [];
+      const lang = document.documentElement.lang || 'en';
+      const label = (m: Record<string, string>) => m[lang] || m.en || '';
+      const chosen = types.find((e) => e.id === x.type);
+      const typeSel = select([{ value: '', label: '—' }, ...types.map((e) => ({ value: e.id, label: `${label(e.labels) || e.id} (${t(`workflow.ext_kind.${e.kind}`)})` }))], x.type);
+      typeSel.addEventListener('change', () => { x.type = typeSel.value; x.config = {}; kit.redraw(); });
+      const cfg = x.config;
+      const params = (chosen?.params ?? []).map((p) => {
+        const name = label(p.labels) || p.name;
+        if (p.type === 'select' && p.options?.length) {
+          return field(name, sel(p.options, cfg[p.name] ?? p.default ?? p.options[0], (v) => v, (v) => { cfg[p.name] = v; }), { required: p.required });
+        }
+        if (p.type === 'bool') {
+          const c = checkbox(name, (cfg[p.name] ?? p.default) === 'true');
+          c.input.addEventListener('change', () => { cfg[p.name] = String(c.input.checked); });
+          return c.el;
+        }
+        return field(name, kit.text(() => cfg[p.name] ?? p.default, (v) => { if (v) cfg[p.name] = v; else delete cfg[p.name]; }, { max: 2000 }), { required: p.required });
+      });
+      const cond = chosen?.kind === 'condition';
+      return [h('p', { class: 'ew-help' }, t('workflow.ext_help')),
+        types.length ? null : h('p', { class: 'ew-notice', role: 'note' }, t('workflow.ext_none')),
+        field(t('workflow.ext_type'), typeSel, { required: true }), ...params, runAs(s),
+        grid(field(t(cond ? 'workflow.ext_true' : 'workflow.next'), kit.stepSelect(() => s.next, (k) => { s.next = k; }, s), { required: true }),
+          field(t(cond ? 'workflow.ext_false' : 'workflow.next_error'), kit.stepSelect(() => s.nextElse, (k) => { s.nextElse = k; }, s, !cond),
+            cond ? { required: true } : { help: t('workflow.next_error_help') }))];
+    }
     case 'http': {
       const x = (s.http ??= { url: '', method: 'GET', map: {} });
       x.map ??= {};

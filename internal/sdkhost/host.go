@@ -53,6 +53,8 @@ type Plugin struct {
 	policy  pluginv1.ContentPolicyClient       // the plugin's ContentPolicy service (serves: ContentPolicy)
 	channel pluginv1.NotificationChannelClient // the plugin's NotificationChannel service (serves: NotificationChannel)
 	fields  pluginv1.FormFieldsClient          // the plugin's FormFields service (serves: FormFields)
+	steps   pluginv1.WorkflowStepsClient       // the plugin's WorkflowSteps service (serves: WorkflowSteps)
+	conds   pluginv1.WorkflowConditionsClient  // the plugin's WorkflowConditions service (serves: WorkflowConditions)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -246,6 +248,60 @@ func (p *Plugin) ValidateField(ctx context.Context, req *pluginv1.ValidateFieldR
 		return nil, errors.New("the plugin is not running")
 	}
 	return c.ValidateField(ctx, req)
+}
+
+// workflowContext is the context of a call for the person a workflow step
+// acts for, with a call token withdrawn when the answer is there.
+func (p *Plugin) workflowContext(ctx context.Context, c Call) (*pluginv1.CallContext, func(), error) {
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, nil, err
+	}
+	deadline, _ := ctx.Deadline()
+	return &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}, withdraw, nil
+}
+
+// RunStep asks the plugin to carry out a workflow step (serves:
+// WorkflowSteps) for the person of c.
+func (p *Plugin) RunStep(ctx context.Context, req *pluginv1.RunStepRequest, c Call) (*pluginv1.RunStepResponse, error) {
+	p.mu.Lock()
+	ws := p.steps
+	p.mu.Unlock()
+	if ws == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	cc, withdraw, err := p.workflowContext(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	if req.Workflow == nil {
+		req.Workflow = &pluginv1.WorkflowContext{}
+	}
+	req.Workflow.Context = cc
+	return ws.RunStep(ctx, req)
+}
+
+// Evaluate asks the plugin about a workflow condition (serves:
+// WorkflowConditions) for the person of c.
+func (p *Plugin) Evaluate(ctx context.Context, req *pluginv1.EvaluateRequest, c Call) (*pluginv1.EvaluateResponse, error) {
+	p.mu.Lock()
+	wc := p.conds
+	p.mu.Unlock()
+	if wc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	cc, withdraw, err := p.workflowContext(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	if req.Workflow == nil {
+		req.Workflow = &pluginv1.WorkflowContext{}
+	}
+	req.Workflow.Context = cc
+	return wc.Evaluate(ctx, req)
 }
 
 // ValidateValue asks the plugin to check and normalise a value of one of
@@ -560,11 +616,13 @@ func (p *Plugin) runOnce() error {
 	p.policy = pluginv1.NewContentPolicyClient(conn)
 	p.channel = pluginv1.NewNotificationChannelClient(conn)
 	p.fields = pluginv1.NewFormFieldsClient(conn)
+	p.steps = pluginv1.NewWorkflowStepsClient(conn)
+	p.conds = pluginv1.NewWorkflowConditionsClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)
