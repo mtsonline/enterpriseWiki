@@ -1798,5 +1798,8 @@
  "trigger %q: at most 50 settings": "Auslöser %q: höchstens 50 Einstellungen",
  "trigger %q: choose the trigger of an extension": "Auslöser %q: Wählen Sie den Auslöser einer Erweiterung",
  "trigger %q: invalid setting %q": "Auslöser %q: ungültige Einstellung %q",
- "trigger %q: no usable extension offers %q": "Auslöser %q: Keine nutzbare Erweiterung bietet %q an"
+ "trigger %q: no usable extension offers %q": "Auslöser %q: Keine nutzbare Erweiterung bietet %q an",
+ "defining missing properties is not offered yet": "Fehlende Eigenschaften anzulegen ist noch nicht möglich",
+ "the content policy %q does not set the property %q": "Die Inhaltsrichtlinie %q setzt die Eigenschaft %q nicht",
+ "the property %q: choose off or change": "Eigenschaft %q: Wählen Sie „aus“ oder „ändern“"
 }

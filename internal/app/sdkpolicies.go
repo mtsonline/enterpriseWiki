@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,17 +53,19 @@ func init() { notify.RegisterKind(policyRefusedKind, "") }
 func PolicyKey(plugin, policy string) string { return plugin + "/" + policy }
 
 // CheckPolicies asks the policies that apply to c and returns the answers
-// that did not simply allow.
-func (s sdkPolicies) CheckPolicies(ctx context.Context, c content.PolicyCheck) []content.PolicyFinding {
+// that did not simply allow, and the properties they set (only those the
+// administration lets each set).
+func (s sdkPolicies) CheckPolicies(ctx context.Context, c content.PolicyCheck) content.PolicyAnswer {
 	if s.a.Instance == nil || s.a.Instance.SDK == nil {
-		return nil
+		return content.PolicyAnswer{}
 	}
 	cfg := s.a.Config.Get()
 	most := time.Duration(limits.Value(cfg, limits.SDKPolicySeconds)) * time.Second
 	var (
-		mu  sync.Mutex
-		wg  sync.WaitGroup
-		out []content.PolicyFinding
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		out  []content.PolicyFinding
+		sets []content.PolicySet
 	)
 	for _, p := range s.a.Instance.SDK.ContentPolicies() {
 		opts := cfg.Plugins.SDKPolicies[PolicyKey(p.Plugin, p.Def.GetName())]
@@ -72,11 +75,13 @@ func (s sdkPolicies) CheckPolicies(ctx context.Context, c content.PolicyCheck) [
 		wg.Add(1)
 		safe.Go(s.a.Log, "content policy", func() {
 			defer wg.Done()
-			if f, ok := s.ask(ctx, p, opts, c, most); ok {
-				mu.Lock()
+			f, set, ok := s.ask(ctx, p, opts, c, most)
+			mu.Lock()
+			if ok {
 				out = append(out, f)
-				mu.Unlock()
 			}
+			sets = append(sets, set...)
+			mu.Unlock()
 		})
 	}
 	wg.Wait()
@@ -84,12 +89,18 @@ func (s sdkPolicies) CheckPolicies(ctx context.Context, c content.PolicyCheck) [
 	slices.SortFunc(out, func(x, y content.PolicyFinding) int {
 		return strings.Compare(PolicyKey(x.Plugin, x.Policy), PolicyKey(y.Plugin, y.Policy))
 	})
-	return out
+	// two policies setting the same property: the last in this order wins
+	slices.SortStableFunc(sets, func(x, y content.PolicySet) int {
+		return strings.Compare(PolicyKey(x.Plugin, x.Policy)+"/"+x.Key, PolicyKey(y.Plugin, y.Policy)+"/"+y.Key)
+	})
+	return content.PolicyAnswer{Findings: out, Sets: sets}
 }
 
 // ask asks one policy; ok is false when it allows (or did not answer and
-// the administration allows then).
-func (s sdkPolicies) ask(ctx context.Context, p sdkplugins.ContentPolicy, opts config.PolicyOptions, c content.PolicyCheck, most time.Duration) (content.PolicyFinding, bool) {
+// the administration allows then). sets are the properties it sets that
+// the administration lets it set (none from a policy that did not answer
+// validly, or that refuses).
+func (s sdkPolicies) ask(ctx context.Context, p sdkplugins.ContentPolicy, opts config.PolicyOptions, c content.PolicyCheck, most time.Duration) (f content.PolicyFinding, sets []content.PolicySet, ok bool) {
 	limit := most
 	if ms := p.Def.GetTimeoutMs(); ms > 0 && time.Duration(ms)*time.Millisecond < limit {
 		limit = time.Duration(ms) * time.Millisecond
@@ -104,19 +115,34 @@ func (s sdkPolicies) ask(ctx context.Context, p sdkplugins.ContentPolicy, opts c
 	if c.ElementID > 0 {
 		req.Element = elementRef(c.ElementID)
 	}
-	f := content.PolicyFinding{Plugin: p.Plugin, Policy: p.Def.GetName(), Labels: p.Def.GetLabel().GetText()}
+	allowed := policyProperties(p, opts)
+	if len(allowed) > 0 && c.Kind == "element" {
+		// the policy sees only the properties it may set
+		vals := map[string]json.RawMessage{}
+		for k, v := range c.Properties {
+			if allowed[k] != "" {
+				vals[k] = v
+			}
+		}
+		raw, _ := json.Marshal(vals)
+		req.PropertiesJson = string(raw)
+	}
+	f = content.PolicyFinding{Plugin: p.Plugin, Policy: p.Def.GetName(), Labels: p.Def.GetLabel().GetText()}
 	res, err := s.a.Instance.SDK.CheckContent(tctx, p.Plugin, req, call, person)
 	verdict := res.GetVerdict()
 	if err != nil || (verdict != pluginv1.CheckContentResponse_VERDICT_ALLOW && verdict != pluginv1.CheckContentResponse_VERDICT_WARN && verdict != pluginv1.CheckContentResponse_VERDICT_REFUSE) {
 		s.a.Log.Warn("SDK plugin: a content policy did not answer", "plugin", p.Plugin, "policy", p.Def.GetName(), "err", err, "allow", opts.AllowOnFailure)
 		if opts.AllowOnFailure {
-			return f, false
+			return f, nil, false
 		}
 		f.Refuse, f.Failed, f.Messages = true, true, []string{}
-		return f, true
+		return f, nil, true
+	}
+	if verdict != pluginv1.CheckContentResponse_VERDICT_REFUSE && len(allowed) > 0 && c.Kind == "element" {
+		sets = s.policySets(p, allowed, res.GetSetPropertiesJson())
 	}
 	if verdict == pluginv1.CheckContentResponse_VERDICT_ALLOW {
-		return f, false
+		return f, sets, false
 	}
 	f.Refuse = verdict == pluginv1.CheckContentResponse_VERDICT_REFUSE
 	f.Messages = []string{}
@@ -132,7 +158,59 @@ func (s sdkPolicies) ask(ctx context.Context, p sdkplugins.ContentPolicy, opts c
 			f.Messages = append(f.Messages, text)
 		}
 	}
-	return f, true
+	return f, sets, true
+}
+
+// policySetMax is the largest answer of properties a policy sets.
+const policySetMax = 64 << 10
+
+// policyProperties are the properties the administration lets the policy
+// set, with how ("change" or "create"); only those the policy declares.
+func policyProperties(p sdkplugins.ContentPolicy, opts config.PolicyOptions) map[string]string {
+	out := map[string]string{}
+	for _, k := range p.Def.GetSetsProperties() {
+		if m := opts.Properties[k]; m == policyPropChange || m == policyPropCreate {
+			out[k] = m
+		}
+	}
+	return out
+}
+
+// Ways the administration lets a policy set a property.
+const (
+	policyPropChange = "change"
+	policyPropCreate = "create"
+)
+
+// policySets reads the properties a policy sets: a JSON object of at most
+// 64 KB; keys the administration does not let it set are dropped (and
+// logged). The values are checked against the properties when the page
+// is saved.
+func (s sdkPolicies) policySets(p sdkplugins.ContentPolicy, allowed map[string]string, raw string) []content.PolicySet {
+	if raw == "" {
+		return nil
+	}
+	var vals map[string]json.RawMessage
+	if len(raw) > policySetMax || json.Unmarshal([]byte(raw), &vals) != nil {
+		s.a.Log.Warn("SDK plugin: a content policy set properties that are no JSON object of at most 64 KB", "plugin", p.Plugin, "policy", p.Def.GetName())
+		return nil
+	}
+	keys := make([]string, 0, len(vals))
+	for k := range vals {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	var out []content.PolicySet
+	for _, k := range keys {
+		mode := allowed[k]
+		if mode == "" {
+			s.a.Log.Warn("SDK plugin: a content policy set a property it may not set", "plugin", p.Plugin, "policy", p.Def.GetName(), "property", k)
+			continue
+		}
+		out = append(out, content.PolicySet{Plugin: p.Plugin, PluginNames: p.Names, Policy: p.Def.GetName(), Labels: p.Def.GetLabel().GetText(),
+			Key: k, Value: vals[k], Create: mode == policyPropCreate})
+	}
+	return out
 }
 
 // policyLanguage is the language the plugin answers in: the person's, else
@@ -173,6 +251,8 @@ type PolicyInfo struct {
 	NeedsPerson bool `json:"needs_person"`
 	// SuggestRefuse: what the plugin suggests when it does not answer.
 	SuggestRefuse bool `json:"suggest_refuse"`
+	// SetsProperties: the properties the policy may set (manifest).
+	SetsProperties []string `json:"sets_properties"`
 	config.PolicyOptions
 }
 
@@ -192,8 +272,12 @@ func (a *App) PluginPolicies(pluginID string) []PolicyInfo {
 		if types == nil {
 			types = []string{}
 		}
+		props := p.Def.GetSetsProperties()
+		if props == nil {
+			props = []string{}
+		}
 		out = append(out, PolicyInfo{Name: p.Def.GetName(), Labels: p.Def.GetLabel().GetText(), Types: types,
-			NeedsPerson: p.Def.GetNeedsPerson(), SuggestRefuse: p.Def.GetRefuseOnTimeout(),
+			NeedsPerson: p.Def.GetNeedsPerson(), SuggestRefuse: p.Def.GetRefuseOnTimeout(), SetsProperties: props,
 			PolicyOptions: cfg.Plugins.SDKPolicies[PolicyKey(pluginID, p.Def.GetName())]})
 	}
 	return out
@@ -201,7 +285,8 @@ func (a *App) PluginPolicies(pluginID string) []PolicyInfo {
 
 // SetPluginPolicies stores the administration's choices for content
 // policies of the SDK plugin (by name; the policies not named keep
-// theirs). The person is given only to a policy that asks for it.
+// theirs). The person is given only to a policy that asks for it; a policy
+// sets only properties it declares.
 func (a *App) SetPluginPolicies(ctx context.Context, pluginID string, choices map[string]config.PolicyOptions) error {
 	known := map[string]PolicyInfo{}
 	for _, p := range a.PluginPolicies(pluginID) {
@@ -215,13 +300,30 @@ func (a *App) SetPluginPolicies(ctx context.Context, pluginID string, choices ma
 		case o.WithPerson && !p.NeedsPerson:
 			return apperr.BadRequest("the content policy %q does not ask to see who writes", name)
 		}
+		for k, m := range o.Properties {
+			switch {
+			case !slices.Contains(p.SetsProperties, k):
+				return apperr.BadRequest("the content policy %q does not set the property %q", name, k)
+			case m == policyPropCreate:
+				return apperr.BadRequest("defining missing properties is not offered yet")
+			case m != policyPropChange && m != "off":
+				return apperr.BadRequest("the property %q: choose off or change", k)
+			}
+			if m == "off" {
+				delete(o.Properties, k)
+			}
+		}
+		if len(o.Properties) == 0 {
+			o.Properties = nil
+		}
+		choices[name] = o
 	}
 	return a.Instance.Config.Base().Update(func(c *config.Config) error {
 		if c.Plugins.SDKPolicies == nil {
 			c.Plugins.SDKPolicies = map[string]config.PolicyOptions{}
 		}
 		for name, o := range choices {
-			if o == (config.PolicyOptions{}) {
+			if o.IsZero() {
 				delete(c.Plugins.SDKPolicies, PolicyKey(pluginID, name))
 			} else {
 				c.Plugins.SDKPolicies[PolicyKey(pluginID, name)] = o

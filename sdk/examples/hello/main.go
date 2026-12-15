@@ -593,8 +593,11 @@ func (h *hello) CheckContent(_ context.Context, req *pluginv1.CheckContentReques
 		return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_REFUSE,
 			Problems: []*pluginv1.ErrorInfo{{Code: "secret", Message: "The text is marked top secret; it must not be saved here."}}}, nil
 	case ibanRe.MatchString(text):
+		// the page is classified confidential (the wiki takes the value only
+		// where the administration lets the policy set the property)
 		return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_WARN,
-			Problems: []*pluginv1.ErrorInfo{{Code: "iban", Message: "The text seems to contain a bank account number (IBAN)."}}}, nil
+			Problems:          []*pluginv1.ErrorInfo{{Code: "iban", Message: "The text seems to contain a bank account number (IBAN)."}},
+			SetPropertiesJson: `{"classification": "confidential"}`}, nil
 	}
 	return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_ALLOW}, nil
 }

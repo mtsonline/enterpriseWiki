@@ -195,3 +195,127 @@ func TestSDKContentPoliciesNeedGrant(t *testing.T) {
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Plan",
 		"body": htmlBody("<p>This plan is top secret.</p>")}, nil, 201)
 }
+
+// TestSDKPolicyProperties: a content policy sets a property it declares
+// (sets_properties) only where the administration lets it: over what the
+// person entered, noted for the person and in the audit log; a property
+// not defined for the page is skipped without stopping the save.
+func TestSDKPolicyProperties(t *testing.T) {
+	program := filepath.Join(t.TempDir(), "hello")
+	build := exec.Command("go", "build", "-o", program, "./examples/hello")
+	build.Dir = "../../sdk"
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	manifest, err := filepath.Abs("../../sdk/examples/hello/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setupWith(t, func(c *config.Config) {
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"content.inspect"}}}
+	})
+	t.Cleanup(e.app.Instance.SDK.Stop)
+	ctx := context.Background()
+	admin := e.client()
+	admin.login("admin", adminPW)
+
+	var pol struct {
+		Policies []struct {
+			Name           string            `json:"name"`
+			SetsProperties []string          `json:"sets_properties"`
+			Properties     map[string]string `json:"properties"`
+		} `json:"policies"`
+	}
+	const path = "/api/v1/admin/plugins/sdk/example.hello/policies"
+	admin.must("GET", path, nil, &pol, 200)
+	if len(pol.Policies) != 1 || len(pol.Policies[0].SetsProperties) != 1 || pol.Policies[0].SetsProperties[0] != "classification" || len(pol.Policies[0].Properties) != 0 {
+		t.Fatalf("policies: %+v", pol.Policies)
+	}
+	choose := func(mode string, want int) {
+		t.Helper()
+		admin.must("PUT", path, map[string]any{"policies": map[string]any{"no-secrets": map[string]any{"properties": map[string]string{"classification": mode}}}}, nil, want)
+	}
+	admin.must("PUT", path, map[string]any{"policies": map[string]any{"no-secrets": map[string]any{"properties": map[string]string{"other": "change"}}}}, nil, 400)
+	choose("anything", 400)
+	choose("create", 400) // not offered yet
+
+	var c, bare cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Invoices"}}, &c, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Notes"}}, &bare, 201)
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "classification", "type": "text",
+		"labels": map[string]string{"en": "Classification", "de": "Vertraulichkeit"}}, nil, 201)
+	iban := "<p>Pay to DE89 3704 0044 0532 0130 00.</p>"
+	type saved struct {
+		ID               int64 `json:"id"`
+		PolicyProperties *struct {
+			Changed []struct {
+				Key         string            `json:"key"`
+				Label       string            `json:"label"`
+				Old         any               `json:"old"`
+				New         any               `json:"new"`
+				Policy      string            `json:"policy"`
+				PluginNames map[string]string `json:"plugin_names"`
+			} `json:"changed"`
+			Skipped []struct {
+				Key    string `json:"key"`
+				Reason string `json:"reason"`
+			} `json:"skipped"`
+		} `json:"policy_properties"`
+	}
+	create := func(category int64, value string) saved {
+		t.Helper()
+		var s saved
+		admin.must("POST", "/api/v1/elements", map[string]any{"category_id": category, "type": "core.html", "title": "Invoice", "body": htmlBody(iban),
+			"accept_warnings": true, "fields": map[string]any{"core.properties": map[string]any{"values": map[string]string{"classification": value}}}}, &s, 201)
+		return s
+	}
+	value := func(id int64) string {
+		t.Helper()
+		var v string
+		if err := e.app.DB.QueryRow(ctx, `SELECT coalesce((SELECT raw #>> '{}' FROM plugin_prop_values WHERE element_id=$1 AND key='classification' AND block=''), '')`, id).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+
+	// not let: the person's value stays, the plugin is not shown the property
+	if s := create(c.ID, "public"); value(s.ID) != "public" || s.PolicyProperties != nil {
+		t.Fatalf("without the administration's choice: %q %+v", value(s.ID), s.PolicyProperties)
+	}
+	choose("change", 200)
+	// let: the policy's value wins, the person is told, the audit log notes it
+	s := create(c.ID, "public")
+	if value(s.ID) != "confidential" || s.PolicyProperties == nil || len(s.PolicyProperties.Changed) != 1 {
+		t.Fatalf("with the choice: %q %+v", value(s.ID), s.PolicyProperties)
+	}
+	ch := s.PolicyProperties.Changed[0]
+	if ch.Key != "classification" || ch.Label != "Classification" || ch.Old != "public" || ch.New != "confidential" || ch.Policy != "no-secrets" || ch.PluginNames["en"] == "" {
+		t.Fatalf("the change told: %+v", ch)
+	}
+	var audited int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action='content.policy_properties' AND entity_id=$1`, s.ID).Scan(&audited); err != nil {
+		t.Fatal(err)
+	}
+	if audited != 1 {
+		t.Fatalf("audit entries: %d", audited)
+	}
+	// saved again with another value: the policy sets it again
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", s.ID), map[string]any{"lang": "en", "title": "Invoice", "body": htmlBody(iban), "accept_warnings": true,
+		"fields": map[string]any{"core.properties": map[string]any{"values": map[string]string{"classification": "public"}}}}, nil, 200)
+	if v := value(s.ID); v != "confidential" {
+		t.Fatalf("after another save: %q", v)
+	}
+	// without an IBAN the policy sets nothing: the person decides
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", s.ID), map[string]any{"lang": "en", "title": "Invoice", "body": htmlBody("<p>Paid.</p>"),
+		"fields": map[string]any{"core.properties": map[string]any{"values": map[string]string{"classification": "public"}}}}, nil, 200)
+	if v := value(s.ID); v != "public" {
+		t.Fatalf("without an IBAN: %q", v)
+	}
+	// not defined for the page: skipped and told, the page is saved
+	var b saved
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": bare.ID, "type": "core.html", "title": "Invoice", "body": htmlBody(iban),
+		"accept_warnings": true}, &b, 201)
+	if b.PolicyProperties == nil || len(b.PolicyProperties.Skipped) != 1 || b.PolicyProperties.Skipped[0].Reason != "missing" || value(b.ID) != "" {
+		t.Fatalf("not defined: %+v", b.PolicyProperties)
+	}
+}

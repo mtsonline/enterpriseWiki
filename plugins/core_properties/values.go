@@ -293,6 +293,11 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 		}
 		ch.Set = append(ch.Set, setValue{Key: k, Type: tname, Label: label, Raw: tv.Raw})
 	}
+	// values set by content policies of extensions win over what the
+	// person entered
+	if pp := content.PolicyPropertiesFrom(ctx); pp != nil {
+		groupRefs = p.applyPolicySets(ctx, pp, defs, existing, in.Values, ch, groupRefs)
+	}
 	// a group of a category: only as a value of a page where it applies
 	if svc != nil {
 		if _, err := svc.SiteGroupsAt(ctx, categoryID, groupRefs); err != nil {
@@ -953,4 +958,89 @@ func readBody(r *http.Request) (json.RawMessage, error) {
 		return nil, apperr.BadRequest("invalid JSON")
 	}
 	return raw, nil
+}
+
+// applyPolicySets applies the values content policies set (the
+// administration let each plugin set these properties): over what the
+// person entered and without the person's rights on the property. A
+// property that is not defined for the page (or is personal), computed, or
+// gets a value that does not fit its type is skipped and noted; nothing
+// else stops the save. Each change is noted with the value before (the
+// entered or stored one) for the person and the audit log.
+func (p *Plugin) applyPolicySets(ctx context.Context, pp *content.PolicyProperties, defs map[string]*Def, existing map[string]Value,
+	entered map[string]json.RawMessage, ch *change, groupRefs []int64) []int64 {
+	lang := "en"
+	if pr := identity.From(ctx); pr != nil && pr.Language != "" {
+		lang = pr.Language
+	}
+	skip := func(s content.PolicySet, reason string) {
+		pp.Skipped = append(pp.Skipped, content.PolicyPropertySkip{Key: s.Key, Reason: reason, Plugin: s.Plugin, Policy: s.Policy})
+	}
+	for _, s := range pp.Sets {
+		d, ok := defs[s.Key]
+		if !ok || d.OwnerID != nil {
+			skip(s, "missing")
+			continue
+		}
+		t, _ := TypeByID(d.Type)
+		if t.Computed {
+			skip(s, "computed")
+			continue
+		}
+		tv, err := p.checkValue(ctx, d.Label("en"), t, d.Options, s.Value)
+		if err != nil || tv == nil {
+			skip(s, "invalid")
+			continue
+		}
+		old := json.RawMessage("null")
+		if v, ok := entered[s.Key]; ok && len(v) > 0 {
+			old = v
+		} else if v, ok := existing[s.Key]; ok {
+			old = v.Value
+		}
+		ch.Set = slices.DeleteFunc(ch.Set, func(v setValue) bool { return v.Key == s.Key })
+		ch.Del = slices.DeleteFunc(ch.Del, func(k string) bool { return k == s.Key })
+		ch.Set = append(ch.Set, setValue{Key: s.Key, Type: d.Type, DefID: &d.ID, Raw: tv.Raw})
+		if prev, had := existing[s.Key]; d.Type == "status" && (!had || !jsonEqual(prev.Value, tv.Raw)) {
+			ch.Status = true
+		}
+		if d.Type == "group" {
+			groupRefs = append(groupRefs, tv.Refs...)
+		}
+		if !jsonEqual(old, tv.Raw) {
+			pp.Changed = append(pp.Changed, content.PolicyPropertyChange{Key: s.Key, Label: d.Label(lang), Old: old, New: tv.Raw,
+				Plugin: s.Plugin, PluginNames: s.PluginNames, Policy: s.Policy, Labels: s.Labels})
+		}
+	}
+	return groupRefs
+}
+
+// PolicyPropertyValues are the values of the properties of a page after a
+// save, for the content policies: the stored ones with what the save
+// sends (content.PolicyPropertyReader).
+func (f field) PolicyPropertyValues(ctx context.Context, elementID int64, sent json.RawMessage) (map[string]json.RawMessage, error) {
+	out := map[string]json.RawMessage{}
+	if elementID != 0 {
+		m, err := f.p.load(ctx, f.p.host.DB, []int64{elementID})
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range m[elementID] {
+			out[v.Key] = v.Value
+		}
+	}
+	if len(sent) > 0 && string(sent) != "null" {
+		var in Input
+		if err := json.Unmarshal(sent, &in); err != nil {
+			return out, nil // the field refuses it when it is checked
+		}
+		for k, v := range in.Values {
+			if len(v) == 0 || string(v) == "null" {
+				delete(out, k)
+			} else {
+				out[k] = v
+			}
+		}
+	}
+	return out, nil
 }

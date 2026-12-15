@@ -72,21 +72,24 @@ type ElementView struct {
 	Element
 	// Source: the page a reference shows (see Reference); its actions
 	// (edit, comments, reactions …) belong to that page
-	Source       *ElementSource    `json:"source,omitempty"`
-	Lang         string            `json:"lang"`       // language requested
-	ShownLang    string            `json:"shown_lang"` // language actually shown
-	Fallback     bool              `json:"fallback"`
-	Rev          int               `json:"rev"`
-	Title        string            `json:"title"`
-	URL          string            `json:"url"`            // readable path (/<categories>/<page>) in the requested language
-	URLs         map[string]string `json:"urls"`           // readable path per language
-	Body         json.RawMessage   `json:"body,omitempty"` // only for editors
-	HTML         string            `json:"html"`
-	Translations []LangStatus      `json:"translations"`
-	Translated   int               `json:"translated_percent"`
-	UpToDate     bool              `json:"up_to_date"`
-	Permissions  []string          `json:"permissions"`
-	TypeActive   bool              `json:"type_active"`
+	Source *ElementSource `json:"source,omitempty"`
+	// PolicyProperties: what the content policies did to the properties in
+	// the save that returned this view (shown to the person who saved)
+	PolicyProperties *PolicyProperties `json:"policy_properties,omitempty"`
+	Lang             string            `json:"lang"`       // language requested
+	ShownLang        string            `json:"shown_lang"` // language actually shown
+	Fallback         bool              `json:"fallback"`
+	Rev              int               `json:"rev"`
+	Title            string            `json:"title"`
+	URL              string            `json:"url"`            // readable path (/<categories>/<page>) in the requested language
+	URLs             map[string]string `json:"urls"`           // readable path per language
+	Body             json.RawMessage   `json:"body,omitempty"` // only for editors
+	HTML             string            `json:"html"`
+	Translations     []LangStatus      `json:"translations"`
+	Translated       int               `json:"translated_percent"`
+	UpToDate         bool              `json:"up_to_date"`
+	Permissions      []string          `json:"permissions"`
+	TypeActive       bool              `json:"type_active"`
 	// Link: where a link element leads, for the viewer (see Linker)
 	Link string `json:"link,omitempty"`
 }
@@ -534,8 +537,10 @@ func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementV
 	if err := s.guardNew(ctx, in.Type, in.CategoryID, body); err != nil {
 		return nil, err
 	}
-	// the content policies of extensions, asked before the transaction
-	policy, err := s.CheckPolicies(withDecision(ctx, in.PolicyDecision), elementPolicyCheck(0, in.CategoryID, in.Type, in.Lang, title, body))
+	// the content policies of extensions, asked before the transaction;
+	// the properties they set are applied by the field of the properties
+	policy, err := s.CheckPolicies(withDecision(ctx, in.PolicyDecision), elementPolicyCheck(0, in.CategoryID, in.Type, in.Lang, title, body,
+		s.policyProperties(ctx, 0, in.Fields)))
 	if err != nil {
 		return nil, err
 	}
@@ -549,7 +554,7 @@ func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementV
 	if err != nil {
 		return nil, err
 	}
-	fields, err := s.checkFields(ctx, 0, in.CategoryID, in.Type, in.Fields, true)
+	fields, err := s.checkFields(withPolicyProperties(ctx, &policy), 0, in.CategoryID, in.Type, in.Fields, true)
 	if err != nil {
 		return nil, err
 	}
@@ -629,7 +634,8 @@ func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementV
 		s.aclChanged(ctx) // the rule of the creator, the first rules
 	}
 	s.fireNoted(ctx, noted, "create", "element", id)
-	return s.GetElement(ctx, id, in.Lang, true)
+	v, err := s.GetElement(ctx, id, in.Lang, true)
+	return withPolicyView(v, err, policy)
 }
 
 // creatorManages gives the person who creates an instance (a form, a
@@ -768,12 +774,14 @@ func (s *Service) saveElement(ctx context.Context, id int64, in SaveInput, check
 			return nil, err
 		}
 	}
-	fields, err := s.checkFields(ctx, id, e.CategoryID, e.Type, in.Fields, true)
+	// the content policies of extensions, asked before the transaction;
+	// the properties they set are applied by the field of the properties
+	policy, err := s.CheckPolicies(withDecision(ctx, in.PolicyDecision), elementPolicyCheck(id, e.CategoryID, e.Type, in.Lang, title, body,
+		s.policyProperties(ctx, id, in.Fields)))
 	if err != nil {
 		return nil, err
 	}
-	// the content policies of extensions, asked before the transaction
-	policy, err := s.CheckPolicies(withDecision(ctx, in.PolicyDecision), elementPolicyCheck(id, e.CategoryID, e.Type, in.Lang, title, body))
+	fields, err := s.checkFields(withPolicyProperties(ctx, &policy), id, e.CategoryID, e.Type, in.Fields, true)
 	if err != nil {
 		return nil, err
 	}
@@ -850,7 +858,8 @@ func (s *Service) saveElement(ctx context.Context, id int64, in SaveInput, check
 		}
 	}
 	s.fireNoted(ctx, noted, "update", "element", id)
-	return s.GetElement(ctx, id, in.Lang, true)
+	v, err := s.GetElement(ctx, id, in.Lang, true)
+	return withPolicyView(v, err, policy)
 }
 
 // MetaInput changes element metadata.
@@ -1223,13 +1232,24 @@ func (s *Service) RestoreRevision(ctx context.Context, id int64, lang string, re
 	if err := s.pool.QueryRow(ctx, `SELECT title, body FROM element_revisions WHERE element_id=$1 AND lang=$2 AND rev=$3`, id, lang, rev).Scan(&oldTitle, &oldBody); err != nil {
 		return nil, apperr.NotFound("revision")
 	}
-	policy, err := s.CheckPolicies(ctx, elementPolicyCheck(id, e.CategoryID, e.Type, lang, oldTitle, oldBody))
+	policy, err := s.CheckPolicies(ctx, elementPolicyCheck(id, e.CategoryID, e.Type, lang, oldTitle, oldBody, s.policyProperties(ctx, id, nil)))
 	if err != nil {
 		return nil, err
+	}
+	// properties the policies set for the old content (nothing else of
+	// the properties changes)
+	var fields map[string]json.RawMessage
+	if len(policy.sets) > 0 && s.hasField(policyPropertyField) {
+		if fields, err = s.checkFields(withPolicyProperties(ctx, &policy), id, e.CategoryID, e.Type, map[string]json.RawMessage{policyPropertyField: nil}, false); err != nil {
+			return nil, err
+		}
 	}
 	var noted int64
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := s.restoreRev(ctx, tx, e, lang, rev, "Restored revision"); err != nil {
+			return err
+		}
+		if err := s.storeFields(ctx, tx, id, fields); err != nil {
 			return err
 		}
 		if err := policy.Log(ctx, tx, "element", id); err != nil {
@@ -1243,7 +1263,8 @@ func (s *Service) RestoreRevision(ctx context.Context, id int64, lang string, re
 		return nil, err
 	}
 	s.fireNoted(ctx, noted, "update", "element", id)
-	return s.GetElement(ctx, id, lang, true)
+	v, err := s.GetElement(ctx, id, lang, true)
+	return withPolicyView(v, err, policy)
 }
 
 // definerType reports whether elements of typ hold a definition that runs
