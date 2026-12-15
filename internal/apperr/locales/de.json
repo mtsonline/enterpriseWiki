@@ -1794,5 +1794,9 @@
  "step %q: at most 50 settings": "Schritt %q: höchstens 50 Einstellungen",
  "step %q: invalid setting %q": "Schritt %q: ungültige Einstellung %q",
  "step %q: no usable extension offers %q": "Schritt %q: Keine nutzbare Erweiterung bietet %q an",
- "step %q: the block of an extension is missing": "Schritt %q: Der Baustein der Erweiterung fehlt"
+ "step %q: the block of an extension is missing": "Schritt %q: Der Baustein der Erweiterung fehlt",
+ "trigger %q: at most 50 settings": "Auslöser %q: höchstens 50 Einstellungen",
+ "trigger %q: choose the trigger of an extension": "Auslöser %q: Wählen Sie den Auslöser einer Erweiterung",
+ "trigger %q: invalid setting %q": "Auslöser %q: ungültige Einstellung %q",
+ "trigger %q: no usable extension offers %q": "Auslöser %q: Keine nutzbare Erweiterung bietet %q an"
 }
