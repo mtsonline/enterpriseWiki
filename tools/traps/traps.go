@@ -5311,7 +5311,7 @@ var traps = []trap{
 		ID: "policyprop.not-chosen", About: "a content policy sets a property although the administration did not let it",
 		File: "internal/app/sdkpolicies.go",
 		Old:  "if m := opts.Properties[k]; m == policyPropChange || m == policyPropCreate {",
-		New:  "if m := opts.Properties[k]; true || m == policyPropChange || m == policyPropCreate {",
+		New:  "if m := policyPropChange; m == policyPropChange || m == policyPropCreate {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPolicyProperties$",
 	},
 	{
