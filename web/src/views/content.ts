@@ -22,6 +22,7 @@ import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePosi
 import { firstDefaultElement, forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor, type DeferredPlacement } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
+import { withPolicies } from '../components/policies';
 import { draftNotice, publishDialog, publishVia, saveDraft, saveTemplateDialog, showPreview, templatePicker, type Draft, type EditorState, type Template } from '../components/publishing';
 import { tagInput } from '../components/tags';
 import { editFields } from '../components/editfields';
@@ -1132,6 +1133,7 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
           // the placement first: if it fails, the page stays open with all that was typed
           await placement.saveTo(id);
           const res = await publishVia(draftId, current(), c);
+          if (res.cancelled) { draftId = res.draftId; return; }
           editor.destroy?.();
           if (!res.scheduled) toast(t('common.saved'));
           navigate(backTo(id), { force: true });
@@ -1165,7 +1167,8 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
     if (!valid()) return;
     void run(async () => {
       await placement.saveTo(id);
-      const saved = await api.put<ElementView>(`elements/${id}`, { lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), comment: comment.value, base_rev: baseRev, fields: fields.values() });
+      const saved = await withPolicies((decision) => api.put<ElementView>(`elements/${id}`, { lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), comment: comment.value, base_rev: baseRev, fields: fields.values(), ...decision }));
+      if (!saved) return; // back to the text: nothing saved
       editor.saved?.(saved.rev);
       if (draftId) await api.del(`drafts/${draftId}`).catch(() => undefined); // published directly: the draft is obsolete
       editor.destroy?.();
@@ -1352,6 +1355,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
           const c = await publishDialog(current(), true);
           if (!c) return;
           const res = await publishVia(draftId, current(), c, rights.value());
+          if (res.cancelled) { draftId = res.draftId; return; }
           await finish(res.elementId, res.scheduled);
         });
       },
@@ -1390,10 +1394,12 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
     void run(async () => {
       if (draftId) {
         const res = await publishVia(draftId, current(), { categoryId: catId, at: null, notify: true, options: {} }, rights.value());
+        if (res.cancelled) { draftId = res.draftId; return; }
         await finish(res.elementId);
         return;
       }
-      const el = await api.post<ElementView>('elements', { category_id: catId, type: typeId, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), fields: fields.values(), via: via || undefined, ...rights.value() });
+      const el = await withPolicies((decision) => api.post<ElementView>('elements', { category_id: catId, type: typeId, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), fields: fields.values(), via: via || undefined, ...rights.value(), ...decision }));
+      if (!el) return; // back to the text: nothing saved
       await finish(el.id);
     });
   });
@@ -1450,7 +1456,7 @@ async function showRevision(id: number, r: Revision): Promise<void> {
 async function restoreRevision(id: number, r: Revision): Promise<void> {
   if (!(await confirmDialog(t('history.restore_confirm', { rev: r.rev, lang: langName(r.lang) }), t('history.restore')))) return;
   try {
-    await api.post(`elements/${id}/restore`, { lang: r.lang, rev: r.rev });
+    if (!(await withPolicies((decision) => api.post(`elements/${id}/restore`, { lang: r.lang, rev: r.rev, ...decision })))) return;
     toast(t('history.restored'));
     navigate(location.pathname + location.search, { replace: true });
   } catch (e) {

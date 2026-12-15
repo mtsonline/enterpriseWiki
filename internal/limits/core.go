@@ -78,6 +78,7 @@ const (
 	SDKBulkPortion             = "core.plugins.sdk_bulk_portion"
 	SDKMacroSeconds            = "core.plugins.sdk_macro_seconds"
 	SDKMacroKB                 = "core.plugins.sdk_macro_kb"
+	SDKPolicySeconds           = "core.plugins.sdk_policy_seconds"
 	SDKMacroCache              = "core.plugins.sdk_macro_cache_seconds"
 	SDKJobMinSeconds           = "core.plugins.job_min_seconds"
 	SDKJobSeconds              = "core.plugins.sdk_job_seconds"
@@ -213,6 +214,8 @@ func init() {
 			Label: "Subscribers in one portion of list mail of an SDK plugin", Help: "How many subscribers one entry of list mail may reach. With the entries per minute it bounds how fast a plugin sends its list mail."},
 		Def{Key: SDKMacroSeconds, Group: "plugins", Unit: "seconds", Default: 2, Min: 1, Max: 30,
 			Label: "Time for a block of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to render one of its blocks. After that the page shows a note instead of the block."},
+		Def{Key: SDKPolicySeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
+			Label: "Time for a content policy of an SDK plugin", Help: "How long the wiki waits for a content policy of an SDK plugin before a change is saved. A policy may ask for less. After that the choice of the administration for the policy applies (refuse or allow)."},
 		Def{Key: SDKMacroKB, Group: "plugins", Unit: "kb", Default: 256, Min: 1, Max: 4096,
 			Label: "Size of a block of an SDK plugin", Help: "The largest HTML one block of an SDK plugin may give. A larger one is not shown."},
 		Def{Key: SDKMacroCache, Group: "plugins", Unit: "seconds", Default: 300, Min: 0, Max: 86400,

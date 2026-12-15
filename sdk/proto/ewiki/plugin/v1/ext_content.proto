@@ -152,6 +152,11 @@ message CheckContentRequest {
   // Files attached in this change (name, type, size; content via Files
   // only if the policy declared it reads files).
   repeated FileRef files = 7;
+  // The policy asked (its name in content_policies).
+  string policy = 8;
+  // What is checked: "element" (title and body of a page) or "comment"
+  // (body_json is {"text": …}; element is the page it is on).
+  string kind = 9;
 }
 
 message FileRef {

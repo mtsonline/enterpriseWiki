@@ -393,6 +393,9 @@ type PublishInput struct {
 	// ElementInput); kept with a scheduled publication.
 	Rules         []ElementRuleInput  `json:"rules,omitempty"`
 	InstanceRules []InstanceRuleInput `json:"instance_rules,omitempty"`
+	// PolicyDecision answers the content policies (policies.go); a
+	// scheduled publication never accepts warnings (nobody is there).
+	PolicyDecision
 }
 
 // PublishResult is the result of publishing.
@@ -491,13 +494,14 @@ func (s *Service) publish(ctx context.Context, d *Draft, target int64, in Publis
 	var err error
 	if d.ElementID != nil {
 		base := d.BaseRev
-		el, err = s.SaveElement(ctx, *d.ElementID, SaveInput{Lang: d.Lang, Title: d.Title, Body: d.Body, Comment: d.Comment, BaseRev: baseRev(base), Fields: d.Fields})
+		el, err = s.SaveElement(ctx, *d.ElementID, SaveInput{Lang: d.Lang, Title: d.Title, Body: d.Body, Comment: d.Comment, BaseRev: baseRev(base), Fields: d.Fields,
+			PolicyDecision: in.PolicyDecision})
 		if err == nil && d.Tags != nil {
 			_, err = s.UpdateElementMeta(ctx, *d.ElementID, MetaInput{Tags: d.Tags})
 		}
 	} else {
 		in := ElementInput{CategoryID: target, Type: d.Type, Lang: d.Lang, Title: d.Title, Body: d.Body, Tags: d.Tags, Comment: d.Comment, Fields: d.Fields,
-			Rules: in.Rules, InstanceRules: in.InstanceRules}
+			Rules: in.Rules, InstanceRules: in.InstanceRules, PolicyDecision: in.PolicyDecision}
 		if d.Via != nil {
 			in.Via = *d.Via
 		}
@@ -533,7 +537,11 @@ func baseRev(v int) *int {
 
 // PublishDue publishes scheduled drafts (worker). The publication runs with
 // the permissions of the person who scheduled it.
-func (s *Service) PublishDue(ctx context.Context, load func(context.Context, int64) (*identity.Principal, error)) (int, error) {
+//
+// A publication a content policy stops (a refusal, or a warning: nobody is
+// there to accept it) leaves the draft as it is; refused gets the person
+// who scheduled it, the draft and the error, so the person can be told.
+func (s *Service) PublishDue(ctx context.Context, load func(context.Context, int64) (*identity.Principal, error), refused func(ctx context.Context, d *Draft, err error)) (int, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+draftCols+` FROM element_drafts d WHERE d.publish_at <= now() ORDER BY d.publish_at LIMIT 50`)
 	if err != nil {
 		return 0, err
@@ -557,10 +565,15 @@ func (s *Service) PublishDue(ctx context.Context, load func(context.Context, int
 		}
 		var in PublishInput
 		_ = json.Unmarshal(d.Options, &in)
+		// nobody is there to answer a content policy now
+		in.PolicyDecision = PolicyDecision{}
 		pctx := identity.With(ctx, p)
 		if _, err := s.publish(pctx, d, d.CategoryID, in); err != nil {
 			s.log.Error("scheduled publication failed", "draft", d.ID, "err", err)
 			_ = audit.Log(pctx, s.pool, "draft.publish_failed", "draft", d.ID, nil, map[string]string{"error": err.Error()})
+			if IsPolicyStop(err) && refused != nil {
+				refused(pctx, d, err)
+			}
 			continue
 		}
 		n++

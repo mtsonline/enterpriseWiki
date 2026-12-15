@@ -240,6 +240,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Content.SetLinkPreviewer(a.storedLinkPreview)
 	// property types of SDK plugins, checked by the plugin when a value is saved
 	a.Content.SetPropertyTypeSource(sdkPropertyTypes{a})
+	a.Content.SetPolicySource(sdkPolicies{a})
 	// values of SDK plugins on elements (element_data), as they come and go
 	a.Content.SetPluginKinds(func(all bool) []content.DataKind {
 		if a.Instance == nil || a.Instance.SDK == nil {
@@ -484,7 +485,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Workers.Register(worker.Job{Name: "notifications.cleanup", Interval: 24 * time.Hour, Run: func(ctx context.Context) error { return a.Notify.Cleanup(ctx, 90) }})
 	// scheduled publication of drafts (with the permissions of who scheduled it)
 	a.Workers.Register(worker.Job{Name: "drafts.publish", Interval: time.Minute, Run: func(ctx context.Context) error {
-		_, err := a.Content.PublishDue(ctx, a.Auth.LoadPrincipal)
+		_, err := a.Content.PublishDue(ctx, a.Auth.LoadPrincipal, a.publishRefused)
 		return err
 	}})
 	// expiry dates of elements (with the permissions of who set them)

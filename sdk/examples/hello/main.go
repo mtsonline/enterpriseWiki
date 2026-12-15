@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -43,6 +44,7 @@ type hello struct {
 	pluginv1.UnimplementedLinkPreviewsServer
 	pluginv1.UnimplementedPropertyTypesServer
 	pluginv1.UnimplementedEditorCommandsServer
+	pluginv1.UnimplementedContentPolicyServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -513,6 +515,33 @@ func (h *hello) RunCommand(_ context.Context, req *pluginv1.RunCommandRequest) (
 		return &pluginv1.EditorInsert{Insert: &pluginv1.EditorInsert_Macro{Macro: &pluginv1.MacroCall{Name: "greeting", ParamsJson: string(params)}}}, nil
 	}
 	return nil, status.Error(codes.InvalidArgument, "unknown command")
+}
+
+// ibanRe finds an IBAN written as usual in groups of four ("DE89 3704
+// 0044 0532 0130 00"); kept narrow for an example.
+var ibanRe = regexp.MustCompile(`\b[A-Z]{2}[0-9]{2}(?: [A-Z0-9]{4}){3,7}(?: [A-Z0-9]{1,4})?\b`)
+
+// CheckContent is the content policy "no-secrets" (manifest:
+// content_policies): asked before a page or a comment is saved, without
+// the person who writes. It refuses "top secret" in the title or text and
+// warns about an IBAN; the wiki shows the messages and keeps the text.
+func (h *hello) CheckContent(_ context.Context, req *pluginv1.CheckContentRequest) (*pluginv1.CheckContentResponse, error) {
+	if req.GetPolicy() != "no-secrets" {
+		return nil, status.Error(codes.InvalidArgument, "unknown policy")
+	}
+	text := req.GetBodyJson()
+	for _, t := range req.GetTitle().GetText() {
+		text += "\n" + t
+	}
+	switch {
+	case strings.Contains(strings.ToLower(text), "top secret"):
+		return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_REFUSE,
+			Problems: []*pluginv1.ErrorInfo{{Code: "secret", Message: "The text is marked top secret; it must not be saved here."}}}, nil
+	case ibanRe.MatchString(text):
+		return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_WARN,
+			Problems: []*pluginv1.ErrorInfo{{Code: "iban", Message: "The text seems to contain a bank account number (IBAN)."}}}, nil
+	}
+	return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_ALLOW}, nil
 }
 
 // markdownText escapes the characters that would make text Markdown, and

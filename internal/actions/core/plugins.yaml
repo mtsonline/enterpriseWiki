@@ -722,6 +722,57 @@ actions:
         path_params_json: '{"id": "example.none", "job": "nope"}'
         body_json: '{}'
         status: 403
+  - id: core.plugins.sdk.policies.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/{id}/policies
+    summary:
+      text:
+        en: Show the content policies of an SDK plugin and the choices for them
+        de: Die Inhaltsrichtlinien eines SDK-Plugins und die Einstellungen dazu zeigen
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, policies, show], args: [id]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
+        status: 403
+  - id: core.plugins.sdk.policies.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/plugins/sdk/{id}/policies
+    summary:
+      text:
+        en: "Choose for content policies of an SDK plugin: on or off, what happens when it does not answer, whether it sees who writes"
+        de: "Für Inhaltsrichtlinien eines SDK-Plugins wählen: an oder aus, was gilt, wenn es nicht antwortet, und ob es sieht, wer schreibt"
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["policies"], "properties": {"policies": {"type": "object", "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"off": {"type": "boolean"}, "allow_on_failure": {"type": "boolean"}, "with_person": {"type": "boolean"}}}}}}'
+    success_status: 200
+    safety: {changes: true, recent_sign_in: true, idempotent: true, audit_event: plugin.sdk.policies}
+    cli: {command: [plugin, sdk, policies, set], args: [id]}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Save, de: Speichern}}}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        body_json: '{"policies": {}}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
+        body_json: '{"policies": {}}'
+        status: 403
   - id: core.plugins.sdk.options.get
     category: CATEGORY_ACTION
     method: GET

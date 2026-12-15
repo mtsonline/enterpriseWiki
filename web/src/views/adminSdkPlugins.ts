@@ -329,6 +329,53 @@ async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   return form;
 }
 
+interface SdkPolicy {
+  name: string; labels: Record<string, string>; types: string[]; needs_person: boolean; suggest_refuse: boolean;
+  off: boolean; allow_on_failure: boolean; with_person: boolean;
+}
+
+/**
+ * policiesSection holds the administration's choices for the content
+ * policies of a plugin (checks before pages and comments are saved): on or
+ * off, what happens when the plugin does not answer (refuse by default),
+ * and, for a policy that asks for it, whether it sees who writes. Saving
+ * needs a recent sign-in and goes into the audit log.
+ */
+async function policiesSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (p.error) return null;
+  const path = `admin/plugins/sdk/${encodeURIComponent(p.id)}/policies`;
+  const { policies } = await api.get<{ policies: SdkPolicy[] }>(path);
+  if (!policies.length) return null;
+  const lang = document.documentElement.lang || 'en';
+  const rows = policies.map((x) => {
+    const name = x.labels[lang] || x.labels.en || x.name;
+    const on = checkbox(t('plugins.sdk.policies.on'), !x.off);
+    const failure = select([
+      { value: 'refuse', label: t('plugins.sdk.policies.failure_refuse') },
+      { value: 'allow', label: t('plugins.sdk.policies.failure_allow') },
+    ], x.allow_on_failure ? 'allow' : 'refuse');
+    const person = x.needs_person ? checkbox(t('plugins.sdk.policies.with_person'), x.with_person, { help: t('plugins.sdk.policies.with_person_help') }) : null;
+    const el = h('fieldset', null, h('legend', null, name),
+      h('p', { class: 'ew-help' }, x.types.length ? t('plugins.sdk.policies.types', { types: x.types.join(', ') }) : t('plugins.sdk.policies.all_types'),
+        ' ', x.suggest_refuse ? t('plugins.sdk.policies.suggest_refuse') : t('plugins.sdk.policies.suggest_allow')),
+      on.el, field(t('plugins.sdk.policies.failure'), failure), person?.el ?? null);
+    return { x, el, value: () => ({ off: !on.input.checked, allow_on_failure: failure.value === 'allow', with_person: !!person?.input.checked }) };
+  });
+  const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': `sdk-pol-${p.id}` },
+    h('h3', { id: `sdk-pol-${p.id}` }, t('plugins.sdk.policies.title', { name: p.id })),
+    h('p', { class: 'ew-help' }, t('plugins.sdk.policies.help')),
+    ...rows.map((r) => r.el),
+    h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      await api.put(path, { policies: Object.fromEntries(rows.map((r) => [r.x.name, r.value()])) });
+      toast(t('common.saved'));
+    } catch (e) { toast(errorText(e), 'error'); }
+  });
+  return form;
+}
+
 /** settingsSection is the settings form of a plugin (null: it has none). */
 async function settingsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | null> {
   if (!p.settings_schema || p.error) return null;
@@ -368,6 +415,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
           p.allow_internal ? h('p', { class: 'ew-help' }, t('plugins.sdk.internal_allowed')) : null))))),
     ...(await Promise.all(data.plugins.map((p) => settingsSection(p, lang)))),
     ...(await Promise.all(data.plugins.map((p) => optionsSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => policiesSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => jobsSection(p, lang)))),
