@@ -291,12 +291,14 @@ func (a *App) personRows(ctx context.Context, table, col, by string, uid int64, 
 	t, c := pgx.Identifier{table}.Sanitize(), pgx.Identifier{col}.Sanitize()
 	var where string
 	args := []any{max + 1}
-	switch by {
-	case privacy.ByAccount:
+	switch {
+	case by == privacy.ByAccount && table+"."+col == dataPersonColumn:
+		where, args = dataPersonMatch("$2", "$3"), append(args, uid, a.dataPersonFields())
+	case by == privacy.ByAccount:
 		where, args = c+" = $2", append(args, uid)
-	case privacy.ByHandle:
+	case by == privacy.ByHandle:
 		where, args = c+" = $2", append(args, handle)
-	case privacy.ByEmail:
+	case by == privacy.ByEmail:
 		where, args = "lower("+c+") IN (SELECT lower(email) FROM users WHERE id = $2 UNION SELECT lower(email) FROM user_emails WHERE user_id = $2)", append(args, uid)
 	default:
 		return nil, nil, false, nil

@@ -158,12 +158,15 @@ func (a *App) privacyCounts(ctx context.Context, uid int64, lang string, skip ma
 			// table.column there; quoted all the same
 			t, cl := pgx.Identifier{table}.Sanitize(), pgx.Identifier{col}.Sanitize()
 			var q string
-			switch by {
-			case privacy.ByAccount:
+			switch {
+			case by == privacy.ByAccount && column == dataPersonColumn:
+				// the column, and the fields of the type person in the data
+				q = "(SELECT count(*) FROM element_data x WHERE " + dataPersonMatch("$1", "$2") + ")"
+			case by == privacy.ByAccount:
 				q = fmt.Sprintf("(SELECT count(*) FROM %s WHERE %s = $1)", t, cl)
-			case privacy.ByHandle:
+			case by == privacy.ByHandle:
 				q = fmt.Sprintf("(SELECT count(*) FROM %s WHERE %s = (SELECT username || '@' || provider FROM users WHERE id = $1))", t, cl)
-			case privacy.ByEmail:
+			case by == privacy.ByEmail:
 				q = fmt.Sprintf("(SELECT count(*) FROM %s WHERE lower(%s) IN (SELECT lower(email) FROM users WHERE id = $1 UNION SELECT lower(email) FROM user_emails WHERE user_id = $1))", t, cl)
 			default:
 				continue // a name as written: counted by the account column of the entry
@@ -178,7 +181,12 @@ func (a *App) privacyCounts(ctx context.Context, uid int64, lang string, skip ma
 		for i := range counts {
 			dest[i] = &counts[i]
 		}
-		if err := a.DB.QueryRow(ctx, "SELECT "+strings.Join(parts, ", "), uid).Scan(dest...); err != nil {
+		q := "SELECT " + strings.Join(parts, ", ")
+		args := []any{uid}
+		if strings.Contains(q, "$2") {
+			args = append(args, a.dataPersonFields())
+		}
+		if err := a.DB.QueryRow(ctx, q, args...).Scan(dest...); err != nil {
 			return nil, err
 		}
 	}
@@ -194,4 +202,35 @@ func (a *App) privacyCounts(ctx context.Context, uid int64, lang string, skip ma
 		*kinds[r.kind].Entries += counts[i]
 	}
 	return kinds, nil
+}
+
+// dataPersonColumn is the column of a person in data of blocks; the same
+// person can also be in the fields of the type person of the data (also
+// values of SDK plugins without a column; decision of 14.12.2026: the
+// overview, the copy and the erasure treat them alike).
+const dataPersonColumn = "element_data.person"
+
+// dataPersonMatch is the condition on the rows x of element_data that
+// hold the person uid (a parameter): in the column or in a field of the
+// type person; fields names a parameter with dataPersonFields.
+func dataPersonMatch(uid, fields string) string {
+	return "(x.person = " + uid + " OR EXISTS (SELECT 1 FROM jsonb_each(x.data) e WHERE x.kind || '#' || e.key = ANY(" + fields +
+		"::text[]) AND e.value = to_jsonb(" + uid + "::bigint)))"
+}
+
+// dataPersonFields are the fields of the type person of every kind of
+// data, as "kind#field" (# is in neither).
+func (a *App) dataPersonFields() []string {
+	if a.Content == nil {
+		if a.privacyFields == nil {
+			return []string{}
+		}
+		return a.privacyFields
+	}
+	kinds, keys := a.Content.PersonFields()
+	out := make([]string, len(kinds))
+	for i := range kinds {
+		out[i] = kinds[i] + "#" + keys[i]
+	}
+	return out
 }

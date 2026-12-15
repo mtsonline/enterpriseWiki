@@ -40,6 +40,7 @@ type hello struct {
 	pluginv1.UnimplementedMacrosServer
 	pluginv1.UnimplementedElementTypesServer
 	pluginv1.UnimplementedPrivacyServer
+	pluginv1.UnimplementedLinkPreviewsServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -425,6 +426,34 @@ func (h *hello) RenderElement(_ context.Context, req *pluginv1.RenderElementRequ
 	}
 	return &pluginv1.RenderElementResponse{Html: html, Text: word + " " + c.To,
 		Data: []*pluginv1.ElementDataEntry{{Key: "card", ValueJson: string(value)}}}, nil
+}
+
+// Preview says what is behind an address of the sign-in service (manifest:
+// link_previews): the account of the person the wiki asks for, read with
+// that person's connection "account". The wiki gives the call token of
+// that person in the request's context; without a connection the wiki's
+// proxy answers that, and there is no preview.
+func (h *hello) Preview(ctx context.Context, req *pluginv1.PreviewRequest) (*pluginv1.PreviewResponse, error) {
+	ctx = plugin.WithCall(ctx, req.GetContext())
+	res, err := h.host.ConnectionClient(ctx, "account", false, 4*time.Second).Get("http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/userinfo")
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "the service did not answer")
+	}
+	defer res.Body.Close()
+	if res.Header.Get("Ewiki-Connection-Status") != "" || res.StatusCode != http.StatusOK {
+		return nil, status.Error(codes.FailedPrecondition, "not connected")
+	}
+	var info struct {
+		Username string `json:"preferred_username"`
+		Email    string `json:"email"`
+	}
+	if json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&info) != nil {
+		return nil, status.Error(codes.Unavailable, "the service answered something else")
+	}
+	return &pluginv1.PreviewResponse{
+		Title:       &pluginv1.LocalizedText{Text: map[string]string{"en": "Account " + info.Username, "de": "Konto " + info.Username}},
+		Description: "Signed in at the sign-in service (example).",
+		Status:      "active", MaxAgeSeconds: 60}, nil
 }
 
 // RunJob runs one of the plugin's jobs (manifest: jobs). The summary is

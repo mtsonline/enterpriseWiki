@@ -2594,6 +2594,32 @@ actions:
     examples:
       - name: default
         as: guest
+  - id: core.link_previews.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/link-previews
+    success_status: 200
+    summary:
+      text:
+        en: "The preview of an address in a link preview block, read with your own connection (only pages you may see)"
+        de: "Die Vorschau einer Adresse in einem Link-Vorschau-Baustein, gelesen mit Ihrer eigenen Verbindung (nur Seiten, die Sie sehen dürfen)"
+    signed_in: true
+    cli: {command: [link-previews, get]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: admin
+        query_json: '{"element": "${given.core.elements.create#default.id}", "url": "https://tracker.example.com/browse/X-1"}'
+        expect_json: '{"preview": null}'
+      - name: unknown_page
+        as: admin
+        query_json: '{"element": "999999999", "url": "https://tracker.example.com/browse/X-1"}'
+        status: 404
+      - name: no_page
+        as: admin
+        query_json: '{"url": "https://tracker.example.com/browse/X-1"}'
+        status: 400
   - id: core.data.query
     category: CATEGORY_ACTION
     method: GET

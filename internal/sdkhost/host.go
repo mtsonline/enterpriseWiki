@@ -25,6 +25,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
@@ -46,6 +47,7 @@ type Plugin struct {
 	macros  pluginv1.MacrosClient       // the plugin's Macros service (serves: Macros)
 	types   pluginv1.ElementTypesClient // the plugin's ElementTypes service (serves: ElementTypes)
 	privacy pluginv1.PrivacyClient      // the plugin's Privacy service (serves: Privacy)
+	links   pluginv1.LinkPreviewsClient // the plugin's LinkPreviews service (serves: LinkPreviews)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -131,6 +133,30 @@ func (p *Plugin) RenderElement(ctx context.Context, req *pluginv1.RenderElementR
 		return nil, errors.New("the plugin is not running")
 	}
 	return c.RenderElement(ctx, req)
+}
+
+// Preview asks the plugin for the preview of an address (serves:
+// LinkPreviews) for the person of c: the call carries a call token of that
+// person, withdrawn when the answer is there, so the plugin's connection
+// acts for that person only, and only during this call.
+func (p *Plugin) Preview(ctx context.Context, req *pluginv1.PreviewRequest, c Call) (*pluginv1.PreviewResponse, error) {
+	p.mu.Lock()
+	l := p.links
+	p.mu.Unlock()
+	if l == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return l.Preview(ctx, req)
 }
 
 // ExportPersonalData asks the plugin for its part of a copy of a person's
@@ -415,11 +441,12 @@ func (p *Plugin) runOnce() error {
 	p.macros = pluginv1.NewMacrosClient(conn)
 	p.types = pluginv1.NewElementTypesClient(conn)
 	p.privacy = pluginv1.NewPrivacyClient(conn)
+	p.links = pluginv1.NewLinkPreviewsClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy = nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links = nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

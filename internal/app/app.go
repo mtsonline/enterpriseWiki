@@ -103,6 +103,9 @@ type App struct {
 	// privacyDisabled: a view of a disabled site for the privacy of a
 	// person (privacyView); it has only DB, register, texts and settings
 	privacyDisabled bool
+	// privacyFields: for such a view, the fields of the type person in
+	// data of blocks, from the site that reads it (dataPersonFields)
+	privacyFields []string
 	// Scope identifies this app in its process: contexts of its requests
 	// and jobs carry it, so process-wide registries find its instances.
 	Scope identity.Scope
@@ -232,6 +235,9 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// macros of SDK plugins, as they come and go (sdkmacros.go)
 	a.Content.SetMacroSource(sdkMacroSource{a})
 	a.Content.SetTypeSource(sdkTypeSource{a})
+	// link previews stored for all readers, fetched with the connection of
+	// the person who saves (linkpreviews.go)
+	a.Content.SetLinkPreviewer(a.storedLinkPreview)
 	// values of SDK plugins on elements (element_data), as they come and go
 	a.Content.SetPluginKinds(func(all bool) []content.DataKind {
 		if a.Instance == nil || a.Instance.SDK == nil {

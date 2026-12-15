@@ -1246,6 +1246,24 @@ CREATE TABLE feed_images (
 CREATE INDEX feed_images_hash ON feed_images(hash);
 CREATE INDEX feed_images_used ON feed_images(used_at);
 
+-- Link previews stored for all readers of a page (block "link-preview",
+-- mode "stored"): what a plugin said about an address, fetched with the
+-- connection of the person who saved the version in lang. Readers see it
+-- without the plugin; guests only with guests.
+CREATE TABLE element_link_previews (
+    element_id  bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
+    lang        text NOT NULL,
+    url         text NOT NULL CHECK (length(url) <= 2048),
+    plugin_id   text NOT NULL,
+    title       text NOT NULL DEFAULT '' CHECK (length(title) <= 1000),
+    description text NOT NULL DEFAULT '' CHECK (length(description) <= 3000),
+    status      text NOT NULL DEFAULT '' CHECK (length(status) <= 200),
+    fetched_at  timestamptz NOT NULL,
+    fetched_by  bigint REFERENCES users(id) ON DELETE SET NULL, -- who fetched it
+    guests      boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (element_id, lang, url)
+);
+
 -- Data of blocks and plugins for reports (content/data.go): one entry per
 -- use of a block with data (source "macro") or written by a plugin (source:
 -- its id), per element and language; indexed columns for filtering, the

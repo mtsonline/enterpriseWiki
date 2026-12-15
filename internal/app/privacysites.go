@@ -108,7 +108,7 @@ func (a *App) privacyView(ctx context.Context, name string, shared map[string]bo
 		return nil, nil, err
 	}
 	v := &App{Config: a.Config, DB: pool, Log: a.Log.With("site", name), Root: a.Root, Site: name, Instance: a.Instance,
-		I18n: a.I18n, Privacy: a.Privacy, Kernel: a.Kernel, privacyDisabled: true}
+		I18n: a.I18n, Privacy: a.Privacy, Kernel: a.Kernel, privacyDisabled: true, privacyFields: a.dataPersonFields()}
 	rows, err := pool.Query(ctx, `SELECT relname FROM pg_class WHERE relnamespace = to_regnamespace($1) AND relkind IN ('r', 'p')`, db.SiteSchema(name))
 	if err != nil {
 		pool.Close()

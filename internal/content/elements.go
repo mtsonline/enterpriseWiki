@@ -532,6 +532,8 @@ func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementV
 	if err := s.guardNew(ctx, in.Type, in.CategoryID, body); err != nil {
 		return nil, err
 	}
+	// stored link previews, fetched before the transaction
+	links := s.prepareLinkPreviews(ctx, in.Type, body)
 	tags, err := NormalizeTags(in.Tags)
 	if err != nil {
 		return nil, err
@@ -572,6 +574,9 @@ func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementV
 		}
 		// the data of the blocks (reports), with the revision
 		if err := s.writeMacroData(ctx, tx, id, in.Type, in.Lang, 1, body); err != nil {
+			return err
+		}
+		if err := s.writeLinkPreviews(ctx, tx, id, in.Lang, links); err != nil {
 			return err
 		}
 		if err := bindSecrets(ctx, tx, t, id, body); err != nil {
@@ -751,6 +756,8 @@ func (s *Service) saveElement(ctx context.Context, id int64, in SaveInput, check
 	if err != nil {
 		return nil, err
 	}
+	// stored link previews, fetched before the transaction
+	links := s.prepareLinkPreviews(ctx, e.Type, body)
 	var noted int64
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
 		// acl: internal – row lock after requireElement
@@ -785,6 +792,9 @@ func (s *Service) saveElement(ctx context.Context, id int64, in SaveInput, check
 			return err
 		}
 		if err := s.writeMacroData(ctx, tx, id, e.Type, in.Lang, cur+1, body); err != nil {
+			return err
+		}
+		if err := s.writeLinkPreviews(ctx, tx, id, in.Lang, links); err != nil {
 			return err
 		}
 		if err := bindSecrets(ctx, tx, t, id, body); err != nil {
@@ -1010,6 +1020,9 @@ func (s *Service) DuplicateElement(ctx context.Context, id, categoryID int64, wi
 			return err
 		}
 		if err := s.copyPluginValues(ctx, tx, id, nid); err != nil {
+			return err
+		}
+		if err := copyLinkPreviews(ctx, tx, id, nid); err != nil {
 			return err
 		}
 		// acl: internal – next position only

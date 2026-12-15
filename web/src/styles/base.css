@@ -448,6 +448,11 @@ legend { font-weight: 700; padding: 0 .25rem; }
 .ew-badge { display: inline-block; font-size: .8rem; font-weight: 700; padding: .05rem .45rem; border-radius: 4px; background: var(--ew-bg-subtle); color: var(--ew-text); }
 .ew-badge--ok, .ew-badge--current, .ew-badge--original { background: var(--ew-ok-bg); color: var(--ew-ok-text); }
 .ew-badge--warn, .ew-badge--outdated, .ew-badge--missing { background: var(--ew-warn-bg); color: var(--ew-warn-text); }
+/* link previews (block "link-preview"): a link, or a card with what is behind it */
+.ew-link-preview { margin: .5rem 0; overflow-wrap: anywhere; }
+.ew-link-preview-card { padding: .6rem .8rem; border: 1px solid var(--ew-border); border-radius: var(--ew-radius); }
+.ew-link-preview-title { font-weight: 600; }
+.ew-link-preview-text, .ew-link-preview-date { margin: .3rem 0 0; }
 .ew-badge--info { background: var(--ew-info-bg); color: var(--ew-info-text); }
 .ew-notice-inline { background: var(--ew-info-bg); color: var(--ew-info-text); padding: .6rem .8rem; border-radius: var(--ew-radius); }
 .ew-panel { border: 1px solid var(--ew-border); border-radius: 8px; padding: 1rem; margin: 1rem 0; background: var(--ew-bg-raised); }

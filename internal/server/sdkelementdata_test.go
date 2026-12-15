@@ -72,7 +72,7 @@ func TestSDKElementData(t *testing.T) {
 		Review  map[string]any `json:"review"`
 		Version int64          `json:"version"`
 	}
-	value := map[string]any{"state": "open", "reviewer": edi.ID, "due": "2027-01-15", "remark": "secret-remark-of-the-plugin"}
+	value := map[string]any{"state": "open", "reviewer": edi.ID, "approver": rea.ID, "due": "2027-01-15", "remark": "secret-remark-of-the-plugin"}
 	// nothing yet; a reader may not write, an outsider sees nothing
 	reader.must("GET", path, nil, nil, 404)
 	reader.must("PUT", path, map[string]any{"review": value}, nil, 404)
@@ -116,7 +116,7 @@ func TestSDKElementData(t *testing.T) {
 	}
 	reader.must("GET", "/api/v1/data/example.notes.review", nil, &rep, 200)
 	if len(rep.Items) != 1 || rep.Items[0].ElementID != page.ID || rep.Items[0].Data["state"] != "reviewed" || rep.Items[0].Data["due"] != "2027-01-15" ||
-		rep.Items[0].Data["reviewer"] != float64(edi.ID) || rep.Items[0].Data["remark"] != nil {
+		rep.Items[0].Data["reviewer"] != float64(edi.ID) || rep.Items[0].Data["remark"] != nil || rep.Items[0].Data["approver"] != nil {
 		t.Fatalf("the report: %+v", rep.Items)
 	}
 	for _, f := range rep.Kind.Fields {
@@ -127,6 +127,22 @@ func TestSDKElementData(t *testing.T) {
 	reader.must("GET", "/api/v1/data/example.notes.review?q=secret-remark", nil, &rep, 200)
 	if len(rep.Items) != 0 {
 		t.Fatalf("a search found the plugin's own field: %+v", rep.Items)
+	}
+	// a person only in a field without a column (the approver, rea) is
+	// counted in rea's overview and in the copy, like the reviewer column
+	var mine struct {
+		Kinds []struct {
+			Key     string `json:"key"`
+			Entries *int64 `json:"entries"`
+		} `json:"kinds"`
+	}
+	reader.must("GET", "/api/v1/me/privacy", nil, &mine, 200)
+	counted := false
+	for _, k := range mine.Kinds {
+		counted = counted || (k.Key == "core.content" && k.Entries != nil && *k.Entries == 1)
+	}
+	if !counted {
+		t.Fatalf("rea as approver in the overview: %+v", mine.Kinds)
 	}
 	outsider.must("GET", "/api/v1/data/example.notes.review", nil, &rep, 200)
 	if len(rep.Items) != 0 {
