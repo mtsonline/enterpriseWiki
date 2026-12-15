@@ -259,9 +259,11 @@ func (c *viewCache) put(key string, v *LinkPreviewView, ttl time.Duration) {
 }
 
 // previewRate counts the asks of each person in the current minute.
-var previewRate = &minuteRate{n: map[string]int{}}
+var previewRate = &minuteRate{limit: linkPreviewRate, n: map[string]int{}}
 
+// minuteRate allows each key at most limit times in a minute.
 type minuteRate struct {
+	limit  int
 	mu     sync.Mutex
 	minute int64
 	n      map[string]int
@@ -273,7 +275,7 @@ func (r *minuteRate) allow(who string) bool {
 	if m := time.Now().Unix() / 60; m != r.minute {
 		r.minute, r.n = m, map[string]int{}
 	}
-	if r.n[who] >= linkPreviewRate {
+	if r.n[who] >= r.limit {
 		return false
 	}
 	r.n[who]++

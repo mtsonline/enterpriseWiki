@@ -1766,5 +1766,14 @@
  "%s: the extension of this type is not available": "%s: Die Erweiterung dieses Typs ist nicht verfügbar",
  "a value of at most %d bytes of JSON": "Ein Wert mit höchstens %d Bytes JSON",
  "the extension that checks this property is not available right now; try again later": "Die Erweiterung, die diese Eigenschaft prüft, ist gerade nicht verfügbar; bitte später erneut versuchen",
- "the value is not valid: %s": "Der Wert ist nicht gültig: %s"
+ "the value is not valid: %s": "Der Wert ist nicht gültig: %s",
+ "the extension answered with a block that is not offered": "Die Erweiterung hat mit einem Baustein geantwortet, der nicht angeboten wird",
+ "the extension answered with a block that is not valid": "Die Erweiterung hat mit einem ungültigen Baustein geantwortet",
+ "the extension answered with too much": "Die Antwort der Erweiterung ist zu groß",
+ "the extension did not answer the command; try again later": "Die Erweiterung hat auf den Befehl nicht geantwortet; versuchen Sie es später noch einmal",
+ "the form of the command is not valid": "Das Formular des Befehls ist nicht gültig",
+ "the form of the command is not valid: %s": "Das Formular des Befehls ist nicht gültig: %s",
+ "the selection is too long for a command": "Die Auswahl ist für einen Befehl zu lang",
+ "this command has no form": "Dieser Befehl hat kein Formular",
+ "too many commands; try again in a minute": "Zu viele Befehle; versuchen Sie es in einer Minute noch einmal"
 }
