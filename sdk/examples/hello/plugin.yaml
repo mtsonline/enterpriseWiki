@@ -36,6 +36,10 @@ grants:
   - key: content.inspect
     optional: true
     reason: {text: {en: "Checks pages and comments for secrets before they are saved (example).", de: "Prüft Seiten und Kommentare vor dem Speichern auf Geheimnisse (Beispiel)."}}
+  # the trigger greetings starts workflow cases
+  - key: workflow.run
+    optional: true
+    reason: {text: {en: "Starts workflow cases when a greeting is chosen (example).", de: "Startet Workflow-Vorgänge, wenn ein Gruß gewählt wird (Beispiel)."}}
 # connections to other services: the wiki signs the person in there (or
 # keeps a key) and adds the access to the plugin's requests to these hosts;
 # the plugin never sees it

@@ -5210,6 +5210,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowSteps$",
 	},
 	{
+		ID: "wftrig.without-grant", About: "the triggers of a plugin are offered and asked although its grant workflow.run was not confirmed",
+		File: "internal/sdkplugins/workflowtriggers.go",
+		Old:  "if e.info.Error != \"\" || e.manifest == nil || !slices.Contains(e.info.Grants, GrantWorkflowRun) {",
+		New:  "if e.info.Error != \"\" || e.manifest == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowSteps$",
+	},
+	{
 		ID: "wftrig.started-twice", About: "a match of a trigger of an extension that the plugin reports again starts a second case",
 		File: "plugins/workflow_process/triggers_ext.go",
 		Old:  `pl.startByTrigger(pctx, element, def, t, "ext:"+m.ID, tv, 0)`,

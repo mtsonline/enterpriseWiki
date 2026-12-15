@@ -15,12 +15,19 @@ import (
 // WorkflowTriggers). A workflow chooses such a trigger like its own ones;
 // the workflow plugin asks the plugin (Poll) at the declared interval, on
 // one node, and starts one case per new match with the rights of the
-// person who saved the workflow. A trigger without an interval (the plugin
-// starts cases itself with its own account) is refused: the plugin
-// account has no rights to start cases yet.
+// person who saved the workflow. Each match starts a case, so the plugin
+// needs the grant workflow.run (contract), confirmed at the installation
+// (or in plugins.sdk_dev); without it its triggers are not offered and not
+// asked. A trigger without an interval (the plugin starts cases itself
+// with its own account) is refused: the plugin account has no rights to
+// start cases yet.
 
 // ServesWorkflowTriggers is the extension service of workflow triggers.
 const ServesWorkflowTriggers = "WorkflowTriggers"
+
+// GrantWorkflowRun is the grant a plugin needs for workflow triggers: its
+// matches start cases.
+const GrantWorkflowRun = "workflow.run"
 
 // Bounds of the interval at which the host asks a plugin for matches: not
 // more often than once a minute (each poll may start cases), at least once
@@ -54,6 +61,9 @@ func checkWorkflowTriggers(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema
 	}
 	if !slices.Contains(mf.GetServes(), ServesWorkflowTriggers) {
 		return nil, fmt.Errorf("workflow_triggers need serves: [%s]", ServesWorkflowTriggers)
+	}
+	if !slices.ContainsFunc(mf.GetGrants(), func(g *pluginv1.Grant) bool { return g.GetKey() == GrantWorkflowRun }) {
+		return nil, fmt.Errorf("workflow_triggers need the grant %s (their matches start cases)", GrantWorkflowRun)
 	}
 	out := map[string]*jsonschema.Schema{}
 	seen := map[string]bool{}
@@ -93,7 +103,8 @@ func checkWorkflowTriggers(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema
 	return out, nil
 }
 
-// WorkflowTriggers lists the workflow triggers of the usable plugins.
+// WorkflowTriggers lists the workflow triggers of the usable plugins whose
+// grant workflow.run was confirmed.
 func (m *Manager) WorkflowTriggers() []WorkflowTrigger {
 	if m == nil {
 		return nil
@@ -102,7 +113,7 @@ func (m *Manager) WorkflowTriggers() []WorkflowTrigger {
 	defer m.mu.Unlock()
 	var out []WorkflowTrigger
 	for _, e := range m.entries {
-		if e.info.Error != "" || e.manifest == nil {
+		if e.info.Error != "" || e.manifest == nil || !slices.Contains(e.info.Grants, GrantWorkflowRun) {
 			continue
 		}
 		for _, d := range e.manifest.GetWorkflowTriggers() {

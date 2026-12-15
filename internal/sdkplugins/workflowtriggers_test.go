@@ -17,7 +17,8 @@ func TestCheckWorkflowTriggers(t *testing.T) {
 			Config: &pluginv1.Schema{Json: `{"type": "object", "properties": {"x": {"type": "string"}}}`}}}
 	}
 	mf := func(f func(*pluginv1.Manifest)) *pluginv1.Manifest {
-		m := &pluginv1.Manifest{Id: "example.test", Serves: []string{ServesWorkflowTriggers}, WorkflowTriggers: []*pluginv1.WorkflowTriggerDef{def("tickets", 60)}}
+		m := &pluginv1.Manifest{Id: "example.test", Serves: []string{ServesWorkflowTriggers}, WorkflowTriggers: []*pluginv1.WorkflowTriggerDef{def("tickets", 60)},
+			Grants: []*pluginv1.Grant{{Key: GrantWorkflowRun}}}
 		if f != nil {
 			f(m)
 		}
@@ -32,6 +33,7 @@ func TestCheckWorkflowTriggers(t *testing.T) {
 		want string
 	}{
 		"not served":  {mf(func(m *pluginv1.Manifest) { m.Serves = nil }), "WorkflowTriggers"},
+		"no grant":    {mf(func(m *pluginv1.Manifest) { m.Grants = nil }), "workflow.run"},
 		"no label":    {mf(func(m *pluginv1.Manifest) { m.WorkflowTriggers[0].Trigger.Label = nil }), "label in English"},
 		"bad name":    {mf(func(m *pluginv1.Manifest) { m.WorkflowTriggers[0].Trigger.Name = "Tickets" }), "a name of"},
 		"no interval": {mf(func(m *pluginv1.Manifest) { m.WorkflowTriggers[0].PollSeconds = 0 }), "not offered yet"},

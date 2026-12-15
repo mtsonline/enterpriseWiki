@@ -48,7 +48,7 @@ func TestSDKWorkflowSteps(t *testing.T) {
 	for _, x := range meta.ExtTypes {
 		kinds[x.ID] = x.Kind
 	}
-	if kinds["example.hello.stamp"] != "step" || kinds["example.hello.isbn_valid"] != "condition" {
+	if kinds["example.hello.stamp"] != "step" || kinds["example.hello.isbn_valid"] != "condition" || kinds["example.hello.greetings"] != "" {
 		t.Fatalf("extension blocks: %+v", meta.ExtTypes)
 	}
 
@@ -148,7 +148,7 @@ func TestSDKWorkflowTriggers(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := setupWith(t, func(c *config.Config) {
-		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest}}
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"workflow.run"}}}
 		if c.Limits == nil {
 			c.Limits = map[string]int64{}
 		}
