@@ -38,7 +38,9 @@ func (linkPreview) Description() map[string]string {
 func (linkPreview) HasBody() bool { return false }
 func (linkPreview) Params() []content.MacroParam {
 	return []content.MacroParam{
-		{Name: "url", Labels: lm("Address", "Adresse"), Type: "url", Required: true},
+		// "href", not "url": "{url=" right after the brace looks like a
+		// command to the rules of the firewall (CRS 932370; TestWAFMacros)
+		{Name: "href", Labels: lm("Address", "Adresse"), Type: "url", Required: true},
 		{Name: "mode", Labels: lm("Who sees the preview", "Wer die Vorschau sieht"), Type: "select",
 			Options: []string{content.LinkPreviewViewer, content.LinkPreviewStored}, Default: content.LinkPreviewViewer,
 			OptionLabels: map[string]map[string]string{
@@ -65,7 +67,7 @@ func previewURL(raw string) (string, error) {
 }
 
 func (linkPreview) Render(ctx context.Context, mc content.MacroContext) (string, error) {
-	raw, err := previewURL(mc.Params["url"])
+	raw, err := previewURL(mc.Params["href"])
 	if err != nil {
 		return "", err
 	}

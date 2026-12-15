@@ -94,7 +94,7 @@ func (s *Service) prepareLinkPreviews(ctx context.Context, typ string, body []by
 		if u.Name != LinkPreviewMacro || u.Params["mode"] != LinkPreviewStored || len(out) >= linkPreviewsMax {
 			continue
 		}
-		url := strings.TrimSpace(u.Params["url"])
+		url := strings.TrimSpace(u.Params["href"])
 		if url == "" || seen[url] {
 			continue
 		}
