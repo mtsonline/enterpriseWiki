@@ -250,7 +250,7 @@ property_types:
 # block "greeting" of this plugin; the wiki checks the form and the answer
 editor_commands:
   - name: greeting
-    label: {text: {en: Greeting (example plugin), de: Gruß (Beispiel-Plugin)}}
+    label: {text: {en: Greeting as text (example plugin), de: Gruß als Text (Beispiel-Plugin)}}
     kind: KIND_SLASH
     params:
       json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'

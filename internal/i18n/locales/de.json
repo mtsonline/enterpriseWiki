@@ -3943,6 +3943,8 @@
  "editor.task_need": "Wählen Sie eine Person oder ein Fälligkeitsdatum.",
  "editor.task_desc": "Ein Aufgabenpunkt mit zuständigen Personen und Fälligkeit; er erscheint im Aufgaben-Bericht und unter „Meine Aufgaben“.",
  "editor.task_inserted": "Aufgabe eingefügt.",
+ "editor.command_run": "Einfügen",
+ "editor.command_inserted": "Die Antwort des Befehls wurde eingefügt.",
  "editor.suggest_all": "Alle Bausteine …",
  "editor.suggest_label": "Bausteine",
  "editor.suggest_count_one": "{count} Baustein vorgeschlagen. Pfeiltasten wählen, Enter fügt ein, Escape schließt.",

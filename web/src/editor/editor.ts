@@ -30,6 +30,7 @@ import { decodeOptions, encodeOptions, type BlockOptions } from '../core/blockop
 import { codeLanguage, codeLanguageOptions, codeLines } from '../core/codeblocks';
 import { blockTemplateSource, saveBlockTemplate } from './blocktemplates';
 import { chooseBlock } from './blockpicker';
+import { commandForm, runCommand, type EditorCommand } from './commands';
 import { Suggest, suggestQuery, type SuggestChoice } from './suggest';
 import { taskDialog } from './taskdialog';
 import { isImage, mediaURL, pickMedium } from '../components/media';
@@ -75,6 +76,9 @@ export interface MarkdownEditorOptions {
    * passed in is used if this editor is the first one).
    */
   collab?: { elementId: number; userId: number; onSaved?: (rev: number, by?: Peer) => void };
+  /** The element being edited (0 or none: a page not saved yet); commands
+   * of extensions are run for it with the rights of the person. */
+  elementId?: number;
 }
 
 export interface MarkdownEditor {
@@ -1000,8 +1004,38 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
     v.focus();
     announce(t('editor.task_inserted'));
   };
+  // a command of an extension: its form, then the Markdown the wiki
+  // returns, inserted at the cursor (or for the selection) like typed text
+  const commandInsert = async (v: EditorView, c: EditorCommand) => {
+    const selected = mode === 'markdown'
+      ? textarea.value.slice(textarea.selectionStart, textarea.selectionEnd)
+      : v.state.doc.textBetween(v.state.selection.from, v.state.selection.to, '\n');
+    const params = await commandForm(c);
+    if (!params) return mode === 'visual' ? v.focus() : textarea.focus();
+    let md: string;
+    try {
+      md = await runCommand(c, opts.elementId ?? 0, selected, params);
+    } catch (e) {
+      toast(String((e as Error).message ?? e), 'error');
+      return mode === 'visual' ? v.focus() : textarea.focus();
+    }
+    if (!md) return mode === 'visual' ? v.focus() : textarea.focus();
+    if (mode === 'markdown') {
+      textarea.setRangeText(md, textarea.selectionStart, textarea.selectionEnd, 'end');
+      binding?.changed();
+      textarea.focus();
+      opts.onChange?.();
+    } else {
+      // a single paragraph joins the text at the cursor; blocks stay blocks
+      const doc = parse(md);
+      v.dispatch(v.state.tr.replaceSelection(Slice.maxOpen(doc.content)).scrollIntoView());
+      v.focus();
+    }
+    announce(t('editor.command_inserted'));
+  };
   // what a suggestion while typing leads to
   const suggestRun = (v: EditorView, c: SuggestChoice) => {
+    if ('command' in c) return commandInsert(v, c.command);
     if ('macro' in c) return macroInsert(v, c.macro);
     if ('task' in c) return taskInsert(v);
     return blockMenu(v);
@@ -1015,7 +1049,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
     const p = sel.$from.parent;
     if (!sel.empty || !p.isTextblock || p.type === nodes.code_block) return null;
     const q = suggestQuery(p.textBetween(0, sel.$from.parentOffset, undefined, '\ufffc'));
-    return q ? { from: sel.from - q.length, to: sel.from, query: q.query, typed: `${sel.from - q.length}:${q.query}` } : null;
+    return q ? { from: sel.from - q.length, to: sel.from, query: q.query, slash: q.slash, typed: `${sel.from - q.length}:${q.query}` } : null;
   };
   const suggestPlugin = new Plugin({
     view: (v) => {
@@ -1034,7 +1068,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
         }
         suggestAt = q;
         const at = ev.coordsAtPos(q.from);
-        void sg.show(q.query, at);
+        void sg.show(q.query, at, q.slash);
       };
       return { update, destroy: () => { sg.close(); if (visualSuggest === sg) visualSuggest = null; } };
     },
@@ -1534,7 +1568,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
       return;
     }
     mdAt = { from: end - q.length, to: end, typed };
-    void mdSuggest.show(q.query, caretRect(textarea, end - q.length));
+    void mdSuggest.show(q.query, caretRect(textarea, end - q.length), q.slash);
   };
   textarea.addEventListener('input', mdSuggestUpdate);
   textarea.addEventListener('keydown', (e) => { mdSuggest.key(e, mdAt.typed); });

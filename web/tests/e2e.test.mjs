@@ -616,6 +616,30 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.goto(`${BASE}/e/${book.id}`);
   await page.locator('.ew-content .ewprop-block').getByText('ISBN 9783161484100').waitFor();
   await a11y('a property of a type of an SDK plugin', page);
+  // a command of the plugin in the "/" menu: its form, then the Markdown
+  // the wiki checked, inserted in the editor; saved with the page
+  await newPage('core.html', `Command ${run}`);
+  const cmdEd = page.locator('.ewe-prose');
+  await cmdEd.click();
+  await page.keyboard.type('/gree');
+  const cmdList = page.getByRole('listbox', { name: /^(blocks|bausteine)$/i });
+  const cmdOption = cmdList.getByRole('option', { name: /^(greeting as text \(example plugin\)|gruß als text \(beispiel-plugin\))$/i });
+  await cmdOption.waitFor();
+  await a11y('a command of an extension in the suggestions', page);
+  for (let i = 0; i < 10 && (await cmdOption.getAttribute('aria-selected')) !== 'true'; i++) await page.keyboard.press('ArrowDown');
+  assert.equal(await cmdOption.getAttribute('aria-selected'), 'true', 'the command is chosen with the keyboard');
+  await page.keyboard.press('Enter');
+  const cmdDlg = page.locator('dialog[open]').last();
+  await cmdDlg.getByLabel(/^(to whom|an wen)$/i).fill(`Ada ${run}`);
+  await a11y('the form of a command', page);
+  const ran = page.waitForResponse((r) => r.url().endsWith('/api/v1/editor/commands/example.hello/greeting') && r.status() === 200);
+  await cmdDlg.getByRole('button', { name: /^(insert|einfügen)$/i }).click();
+  await ran;
+  await cmdEd.locator('strong', { hasText: `Hello, Ada ${run}!` }).waitFor();
+  assert.equal(await cmdEd.getByText('/gree').count(), 0, 'the typed text is replaced');
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  await page.locator('.ew-content strong', { hasText: `Hello, Ada ${run}!` }).waitFor();
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
 

@@ -46,7 +46,7 @@ func TestSDKEditorCommands(t *testing.T) {
 	admin.must("GET", "/api/v1/editor/commands", nil, &list, 200)
 	found := false
 	for _, c := range list.Commands {
-		found = found || (c.Plugin == "example.hello" && c.Name == "greeting" && c.Labels["de"] == "Gruß (Beispiel-Plugin)" && len(c.Params) == 1 && c.Params[0].Name == "to")
+		found = found || (c.Plugin == "example.hello" && c.Name == "greeting" && c.Labels["de"] == "Gruß als Text (Beispiel-Plugin)" && len(c.Params) == 1 && c.Params[0].Name == "to")
 	}
 	if !found {
 		t.Fatalf("the command is not listed: %+v", list.Commands)

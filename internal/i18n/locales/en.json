@@ -3943,6 +3943,8 @@
  "editor.task_need": "Choose a person or a due date.",
  "editor.task_desc": "A task item with responsible people and a due date; it appears in the report of tasks and under “My tasks”.",
  "editor.task_inserted": "Task inserted.",
+ "editor.command_run": "Insert",
+ "editor.command_inserted": "Inserted the answer of the command.",
  "editor.suggest_all": "All blocks …",
  "editor.suggest_label": "Blocks",
  "editor.suggest_count_one": "{count} block suggested. Arrow keys choose, Enter inserts, Escape closes.",
