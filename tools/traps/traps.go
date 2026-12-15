@@ -5294,6 +5294,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPublishOptions$",
 	},
 	{
+		ID: "policy.without-grant", About: "the content policies of a plugin get the content although its grant content.inspect was not confirmed",
+		File: "internal/sdkplugins/contentpolicies.go",
+		Old:  "if e.info.Error != \"\" || e.manifest == nil || !slices.Contains(e.info.Grants, GrantContentInspect) {",
+		New:  "if e.info.Error != \"\" || e.manifest == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKContentPoliciesNeedGrant$",
+	},
+	{
 		ID: "policy.save-unchecked", About: "saving a page does not ask the content policies",
 		File: "internal/content/elements.go",
 		Old:  "policy, err := s.CheckPolicies(withDecision(ctx, in.PolicyDecision), elementPolicyCheck(id, e.CategoryID, e.Type, in.Lang, title, body))",

@@ -15,11 +15,18 @@ import (
 // body of pages and comments before they are saved and allows, warns or
 // refuses; the wiki asks it before the transaction, within its time limit,
 // and without the person who writes unless the policy needs the person and
-// the administration confirmed it. Reading files (reads_files) and setting
-// properties (sets_properties) are refused until the host offers them.
+// the administration confirmed it. A policy sees all content that is saved,
+// so the plugin needs the provider grant content.inspect, confirmed at the
+// installation (or in plugins.sdk_dev); without it its policies are never
+// asked. Reading files (reads_files) and setting properties
+// (sets_properties) are refused until the host offers them.
 
 // ServesContentPolicy is the extension service of content policies.
 const ServesContentPolicy = "ContentPolicy"
+
+// GrantContentInspect is the provider grant a plugin needs for content
+// policies: it receives all content when it is saved.
+const GrantContentInspect = "content.inspect"
 
 // contentPoliciesMax is the most content policies a plugin declares.
 const contentPoliciesMax = 10
@@ -46,6 +53,9 @@ func checkContentPolicies(mf *pluginv1.Manifest) error {
 	}
 	if !slices.Contains(mf.GetServes(), ServesContentPolicy) {
 		return fmt.Errorf("content_policies need serves: [%s]", ServesContentPolicy)
+	}
+	if !slices.ContainsFunc(mf.GetGrants(), func(g *pluginv1.Grant) bool { return g.GetKey() == GrantContentInspect }) {
+		return fmt.Errorf("content_policies need the grant %s (they receive all content when it is saved)", GrantContentInspect)
 	}
 	seen := map[string]bool{}
 	for _, d := range defs {
@@ -76,7 +86,9 @@ func checkContentPolicies(mf *pluginv1.Manifest) error {
 	return nil
 }
 
-// ContentPolicies lists the content policies of the usable plugins.
+// ContentPolicies lists the content policies of the usable plugins whose
+// grant content.inspect was confirmed; the policies of the others are
+// never asked and get no content.
 func (m *Manager) ContentPolicies() []ContentPolicy {
 	if m == nil {
 		return nil
@@ -85,7 +97,7 @@ func (m *Manager) ContentPolicies() []ContentPolicy {
 	defer m.mu.Unlock()
 	var out []ContentPolicy
 	for _, e := range m.entries {
-		if e.info.Error != "" || e.manifest == nil {
+		if e.info.Error != "" || e.manifest == nil || !slices.Contains(e.info.Grants, GrantContentInspect) {
 			continue
 		}
 		for _, d := range e.manifest.GetContentPolicies() {
