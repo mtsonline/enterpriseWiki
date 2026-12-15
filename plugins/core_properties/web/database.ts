@@ -1,7 +1,7 @@
 // The element "Property database" in the browser: search, filters, views,
 // grouping, changing the properties of a row, new entries, managing the
 // definitions — everything with the rights of the reader (POST /query).
-import { announce, api, button, checkbox, errorText, field, formDialog, h, newest, qs, select, state, t, textInput, toast } from '@ewiki/coreplugin';
+import { announce, api, button, checkbox, errorText, field, formDialog, h, newest, qs, select, showPropertyChanges, state, t, textInput, toast } from '@ewiki/coreplugin';
 import { BASE, type Props } from './model';
 import { propertiesForm } from './edit';
 import { chart } from './charts';
@@ -61,7 +61,7 @@ export async function databaseWidget(el: HTMLElement): Promise<void> {
     formDialog(t('props.edit_title', { title: r.title }), [form.el], t('common.save'), async () => {
       const e = form.validate();
       if (e) throw new Error(e);
-      await api.put(`${BASE}/elements/${r.id}${qs({ lang: state.lang })}`, form.value());
+      showPropertyChanges(await api.put(`${BASE}/elements/${r.id}${qs({ lang: state.lang })}`, form.value()));
       toast(t('props.saved'));
       void load();
     }, { wide: true });

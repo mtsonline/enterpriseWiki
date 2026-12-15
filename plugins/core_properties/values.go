@@ -793,7 +793,8 @@ func (p *Plugin) routesValues() {
 		if err != nil {
 			return nil, err
 		}
-		if err := p.apply(ctx, id, cat, typ, raw); err != nil {
+		set, err := p.apply(ctx, id, cat, typ, raw)
+		if err != nil {
 			return nil, err
 		}
 		lang := r.URL.Query().Get("lang")
@@ -805,7 +806,8 @@ func (p *Plugin) routesValues() {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"items": items, "refs": names, "can_edit": true}, nil
+		// what content policies set over the person's values (shown to them)
+		return map[string]any{"items": items, "refs": names, "can_edit": true, "policy_properties": set}, nil
 	})
 	// GET /refs?user=1,2&group=…&element=…&category=… – names for pickers
 	// action: core.properties.refs
@@ -884,11 +886,17 @@ func (p *Plugin) hiddenKeys(ctx context.Context, categoryID int64, typ string) (
 // editor (types, guards, who may change a property) and stores them with
 // their audit entry and webhooks in one transaction. The caller checked
 // the right to change the element.
-func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.RawMessage) error {
+func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.RawMessage) (*content.PolicyProperties, error) {
 	host := p.host
+	// content policies that set properties keep their values here too
+	// (else a classification could be changed back past them)
+	ctx, note, err := host.Content.PolicyPropertiesFor(ctx, id, raw)
+	if err != nil {
+		return nil, err
+	}
 	ch, err := p.checkInput(ctx, host.Content, id, cat, typ, raw)
 	if err != nil || ch == nil {
-		return err
+		return note.Properties(), err
 	}
 	before, _ := p.load(ctx, host.DB, []int64{id})
 	var after func()
@@ -907,6 +915,9 @@ func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.
 		if err := audit.Log(ctx, tx, "element.properties", "element", id, map[string]any{"properties": before[id]}, ch); err != nil {
 			return err
 		}
+		if err := note.Log(ctx, tx, "element", id); err != nil {
+			return err
+		}
 		// a switched status reaches the watchers of the page (as a change
 		// of the page, in this transaction; their own watch settings apply)
 		if ch.Status {
@@ -919,7 +930,7 @@ func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.
 	if err == nil && after != nil {
 		after() // announced only once the change is committed
 	}
-	return err
+	return note.Properties(), err
 }
 
 // SetValues changes properties of an element for a plugin that checked
@@ -945,7 +956,8 @@ func SetValues(ctx context.Context, elementID int64, values map[string]json.RawM
 	if err != nil {
 		return err
 	}
-	return p.apply(ctx, elementID, cat, typ, raw)
+	_, err = p.apply(ctx, elementID, cat, typ, raw)
+	return err
 }
 
 func readBody(r *http.Request) (json.RawMessage, error) {

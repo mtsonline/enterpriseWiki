@@ -5329,6 +5329,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPolicyProperties$",
 	},
 	{
+		ID: "policyprop.properties-only", About: "changing only the properties of a page sets a value back past a content policy",
+		File: "plugins/core_properties/values.go",
+		Old:  "\tctx, note, err := host.Content.PolicyPropertiesFor(ctx, id, raw)",
+		New:  "\tnote, err := &content.PolicyNote{}, error(nil)",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPolicyProperties$",
+	},
+	{
 		ID: "policy.save-unchecked", About: "saving a page does not ask the content policies",
 		File: "internal/content/elements.go",
 		Old:  "policy, err := s.CheckPolicies(withDecision(ctx, in.PolicyDecision), elementPolicyCheck(id, e.CategoryID, e.Type, in.Lang, title, body,\n\t\ts.policyProperties(ctx, id, in.Fields)))",

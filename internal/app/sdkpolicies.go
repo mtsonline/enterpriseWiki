@@ -72,6 +72,9 @@ func (s sdkPolicies) CheckPolicies(ctx context.Context, c content.PolicyCheck) c
 		if opts.Off || (len(p.Def.GetTypes()) > 0 && !slices.Contains(p.Def.GetTypes(), c.Type)) {
 			continue
 		}
+		if c.Kind == "properties" && len(policyProperties(p, opts)) == 0 {
+			continue // only the properties change: only policies that set them
+		}
 		wg.Add(1)
 		safe.Go(s.a.Log, "content policy", func() {
 			defer wg.Done()
@@ -110,13 +113,18 @@ func (s sdkPolicies) ask(ctx context.Context, p sdkplugins.ContentPolicy, opts c
 	pr := identity.From(ctx)
 	call := sdkhost.Call{RequestID: newCallID(), Site: s.a.Site, Language: policyLanguage(pr, c.Lang), Identity: pr, Principal: PluginPrincipal(pr)}
 	person := p.Def.GetNeedsPerson() && opts.WithPerson && pr != nil && pr.UserID > 0
-	req := &pluginv1.CheckContentRequest{Policy: p.Def.GetName(), Kind: c.Kind, Type: c.Type, BodyJson: string(c.Body),
+	page := c.Kind == "element" || c.Kind == "properties"
+	kind := c.Kind
+	if page {
+		kind = "element" // the plugin checks the page either way
+	}
+	req := &pluginv1.CheckContentRequest{Policy: p.Def.GetName(), Kind: kind, Type: c.Type, BodyJson: string(c.Body),
 		Title: &pluginv1.LocalizedText{Text: map[string]string{c.Lang: c.Title}}}
 	if c.ElementID > 0 {
 		req.Element = elementRef(c.ElementID)
 	}
 	allowed := policyProperties(p, opts)
-	if len(allowed) > 0 && c.Kind == "element" {
+	if len(allowed) > 0 && page {
 		// the policy sees only the properties it may set
 		vals := map[string]json.RawMessage{}
 		for k, v := range c.Properties {
@@ -138,7 +146,7 @@ func (s sdkPolicies) ask(ctx context.Context, p sdkplugins.ContentPolicy, opts c
 		f.Refuse, f.Failed, f.Messages = true, true, []string{}
 		return f, nil, true
 	}
-	if verdict != pluginv1.CheckContentResponse_VERDICT_REFUSE && len(allowed) > 0 && c.Kind == "element" {
+	if verdict != pluginv1.CheckContentResponse_VERDICT_REFUSE && len(allowed) > 0 && page {
 		sets = s.policySets(p, allowed, res.GetSetPropertiesJson())
 	}
 	if verdict == pluginv1.CheckContentResponse_VERDICT_ALLOW {

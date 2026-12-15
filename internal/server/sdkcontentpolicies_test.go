@@ -305,6 +305,25 @@ func TestSDKPolicyProperties(t *testing.T) {
 	if v := value(s.ID); v != "confidential" {
 		t.Fatalf("after another save: %q", v)
 	}
+	// changing only the properties keeps the policy's value too, and tells it
+	var props struct {
+		PolicyProperties *struct {
+			Changed []struct {
+				Old any `json:"old"`
+				New any `json:"new"`
+			} `json:"changed"`
+		} `json:"policy_properties"`
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", s.ID), map[string]any{"values": map[string]string{"classification": "public"}}, &props, 200)
+	if v := value(s.ID); v != "confidential" || props.PolicyProperties == nil || len(props.PolicyProperties.Changed) != 1 || props.PolicyProperties.Changed[0].Old != "public" {
+		t.Fatalf("changing only the properties: %q %+v", v, props.PolicyProperties)
+	}
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action='content.policy_properties' AND entity_id=$1`, s.ID).Scan(&audited); err != nil {
+		t.Fatal(err)
+	}
+	if audited != 3 {
+		t.Fatalf("audit entries after the changes: %d", audited)
+	}
 	// without an IBAN the policy sets nothing: the person decides
 	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", s.ID), map[string]any{"lang": "en", "title": "Invoice", "body": htmlBody("<p>Paid.</p>"),
 		"fields": map[string]any{"core.properties": map[string]any{"values": map[string]string{"classification": "public"}}}}, nil, 200)

@@ -24,7 +24,10 @@ import (
 
 // PolicyCheck is what the policies are asked about.
 type PolicyCheck struct {
-	// Kind is "element" or "comment".
+	// Kind is "element" or "comment"; "properties" when only the
+	// properties of a page change (the policies are asked for the
+	// properties they set, their verdict on the unchanged content stops
+	// nothing).
 	Kind       string
 	ElementID  int64 // 0: a page not created yet
 	CategoryID int64
@@ -264,6 +267,34 @@ func (s *Service) CheckPolicies(ctx context.Context, c PolicyCheck) (PolicyNote,
 func IsPolicyStop(err error) bool {
 	var e *apperr.Error
 	return errors.As(err, &e) && (e.Code == "policy_refused" || e.Code == "policy_warning")
+}
+
+// PolicyPropertiesFor asks the content policies that set properties
+// about a change of only the properties of a page (sent: the value of the
+// field of the properties), with the stored title and body. The returned
+// ctx carries their values for the field of the properties, which applies
+// them over what the person entered; the note writes them to the audit
+// log in the transaction of the change. The content does not change, so
+// nothing is refused or warned about here.
+func (s *Service) PolicyPropertiesFor(ctx context.Context, elementID int64, sent json.RawMessage) (context.Context, *PolicyNote, error) {
+	s.mu.Lock()
+	src := s.policies
+	s.mu.Unlock()
+	note := &PolicyNote{}
+	if src == nil {
+		return ctx, note, nil
+	}
+	c := PolicyCheck{Kind: "properties", ElementID: elementID}
+	// acl: the caller checked the right to edit the page
+	err := s.pool.QueryRow(ctx, `SELECT e.category_id, e.type, r.lang, r.title, r.body FROM elements e
+		JOIN element_revisions r ON r.element_id=e.id AND r.lang=e.original_lang
+		WHERE e.id=$1 AND e.deleted_at IS NULL ORDER BY r.rev DESC LIMIT 1`, elementID).Scan(&c.CategoryID, &c.Type, &c.Lang, &c.Title, &c.Body)
+	if err != nil {
+		return nil, nil, apperr.NotFound("element")
+	}
+	c.Properties = s.policyProperties(ctx, elementID, map[string]json.RawMessage{policyPropertyField: sent})
+	note.sets = src.CheckPolicies(ctx, c).Sets
+	return withPolicyProperties(ctx, note), note, nil
 }
 
 // PolicyPropertyReader is an ElementField that tells the content policies
