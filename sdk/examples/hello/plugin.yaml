@@ -31,6 +31,11 @@ grants:
   - key: "net:localhost:8180"
     optional: true
     reason: {text: {en: "Connects to a sign-in service on this computer (example).", de: "Verbindet sich mit einem Anmeldedienst auf diesem Rechner (Beispiel)."}}
+  # a provider grant: the content policy no-secrets receives all content
+  # when it is saved; without the confirmation it is never asked
+  - key: content.inspect
+    optional: true
+    reason: {text: {en: "Checks pages and comments for secrets before they are saved (example).", de: "Prüft Seiten und Kommentare vor dem Speichern auf Geheimnisse (Beispiel)."}}
 # connections to other services: the wiki signs the person in there (or
 # keeps a key) and adds the access to the plugin's requests to these hosts;
 # the plugin never sees it
