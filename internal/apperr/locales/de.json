@@ -1789,5 +1789,10 @@
  "channel not found": "Kanal nicht gefunden",
  "the extension of a field is not available; please try again later": "Die Erweiterung eines Feldes ist gerade nicht verfügbar; bitte versuchen Sie es später noch einmal",
  "at most %d fields of extension types": "Höchstens %d Felder mit Typen von Erweiterungen",
- "field %q: no usable extension offers the type %q": "Feld %q: Keine nutzbare Erweiterung bietet den Typ %q an"
+ "field %q: no usable extension offers the type %q": "Feld %q: Keine nutzbare Erweiterung bietet den Typ %q an",
+ "step %q: a condition needs the step for false": "Schritt %q: Eine Bedingung braucht den Schritt für „falsch“",
+ "step %q: at most 50 settings": "Schritt %q: höchstens 50 Einstellungen",
+ "step %q: invalid setting %q": "Schritt %q: ungültige Einstellung %q",
+ "step %q: no usable extension offers %q": "Schritt %q: Keine nutzbare Erweiterung bietet %q an",
+ "step %q: the block of an extension is missing": "Schritt %q: Der Baustein der Erweiterung fehlt"
 }
