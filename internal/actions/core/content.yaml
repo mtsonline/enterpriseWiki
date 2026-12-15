@@ -2594,6 +2594,21 @@ actions:
     examples:
       - name: default
         as: guest
+  - id: core.publish_options.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/publish-options
+    success_status: 200
+    summary:
+      text:
+        en: The choices of extensions in the publish dialog
+        de: Die Auswahlen von Erweiterungen im Dialog Veröffentlichen
+    signed_in: true
+    cli: {command: [publish-options, list]}
+    ui: {entry: /app/new}
+    examples:
+      - name: default
+        as: admin
   - id: core.editor.commands.list
     category: CATEGORY_ACTION
     method: GET

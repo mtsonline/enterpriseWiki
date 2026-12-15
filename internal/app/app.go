@@ -241,6 +241,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// property types of SDK plugins, checked by the plugin when a value is saved
 	a.Content.SetPropertyTypeSource(sdkPropertyTypes{a})
 	a.Content.SetPolicySource(sdkPolicies{a})
+	a.Content.SetPublishChoiceSource(sdkPublishChoices{a})
 	// values of SDK plugins on elements (element_data), as they come and go
 	a.Content.SetPluginKinds(func(all bool) []content.DataKind {
 		if a.Instance == nil || a.Instance.SDK == nil {
@@ -443,6 +444,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Content.OnChangeDurable("webhooks", a.emitContent)
 	// events for SDK plugins: in the transaction of the change itself
 	a.Content.OnChangeTx(a.sdkEvents)
+	a.Content.OnChangeTx(a.publishedEvents)
 	a.Workers.Register(worker.Job{Name: "webhooks", Interval: 30 * time.Second, Run: func(ctx context.Context) error {
 		_, err := a.Webhooks.Deliver(ctx)
 		return err

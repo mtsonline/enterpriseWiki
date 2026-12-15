@@ -670,6 +670,25 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await opens('e', () => refDlg.getByRole('button', { name: /^(override and save|überstimmen und speichern)$/i }).click(), page);
   await idle();
   await page.locator('.ew-content', { hasText: `top secret ${run}` }).waitFor();
+  // a publish option of the plugin: ticked in the publish dialog, its
+  // field filled in; the plugin gets the value with core.element.published
+  await newPage('core.html', `Greeting ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('A page with a greeting.');
+  await page.getByRole('button', { name: /publish with options|veröffentlichen mit optionen/i }).click();
+  const pubDlg = page.locator('dialog[open]');
+  const greetBox = pubDlg.getByRole('checkbox', { name: /^(greet the readers \(example plugin\)|die lesenden grüßen \(beispiel-plugin\))/i });
+  await greetBox.check();
+  await pubDlg.getByLabel(/^(greeting|gruß)/i).fill(`Hello readers ${run}`);
+  await a11y('a publish option of an extension', page);
+  await opens('e', () => pubDlg.locator('button[type=submit]').click(), page);
+  await idle();
+  for (let i = 0; i < 100; i++) {
+    const g = await call('GET', '/api/v1/x/example.hello/greeting');
+    if (g.last_greeting === `Hello readers ${run}`) break;
+    assert.ok(i < 99, 'the plugin got the greeting');
+    await page.waitForTimeout(100);
+  }
   // the administration's choices for the policy
   await page.goto(BASE + '/app/admin/plugins');
   await idle();

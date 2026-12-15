@@ -5189,6 +5189,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPropertyTypes$",
 	},
 	{
+		ID: "pubopt.value-unchecked", About: "the value of a publish option of an SDK plugin reaches the plugin without being checked against its form",
+		File: "internal/app/sdkpublishoptions.go",
+		Old:  "\tif o.Schema.Validate(v) == nil {\n\t\tnorm, _ := json.Marshal(v)",
+		New:  "\tif true {\n\t\tnorm, _ := json.Marshal(v)",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPublishOptions$",
+	},
+	{
+		ID: "pubopt.not-chosen", About: "a publish option that was not chosen (null) still reaches its plugin",
+		File: "internal/content/drafts.go",
+		Old:  "\t\tif string(v) == \"null\" {\n\t\t\tcontinue\n\t\t}\n\t\tif known, norm, err := src.CheckChoice(key, v); known && err == nil {",
+		New:  "\t\tif known, norm, err := src.CheckChoice(key, v); known && err == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPublishOptions$",
+	},
+	{
+		ID: "pubopt.scheduled-unchecked", About: "a scheduled publication keeps a publish option without checking its value",
+		File: "internal/content/drafts.go",
+		Old:  "\tif err := s.checkChoices(in.Options); err != nil {\n\t\treturn nil, err\n\t}",
+		New:  "\tif in.At == nil {\n\t\tif err := s.checkChoices(in.Options); err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPublishOptions$",
+	},
+	{
 		ID: "policy.save-unchecked", About: "saving a page does not ask the content policies",
 		File: "internal/content/elements.go",
 		Old:  "policy, err := s.CheckPolicies(withDecision(ctx, in.PolicyDecision), elementPolicyCheck(id, e.CategoryID, e.Type, in.Lang, title, body))",

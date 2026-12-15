@@ -126,6 +126,8 @@ type entry struct {
 	propertyTypes map[string]bool
 	// editorCommands: the schema of the form of each editor command (editorcommands.go)
 	editorCommands map[string]*jsonschema.Schema
+	// publishOptions: the schema of the value of each publish option (publishoptions.go)
+	publishOptions map[string]*jsonschema.Schema
 	// emits: the compiled payload of each event the plugin emits (emits.go)
 	emits map[string]*jsonschema.Schema
 	// texts: the plugin's own texts by language (languages.go)
@@ -313,6 +315,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := checkContentPolicies(mf); err != nil {
+		return err
+	}
+	if e.publishOptions, err = checkPublishOptions(mf); err != nil {
 		return err
 	}
 	if e.emits, err = checkEmits(mf); err != nil {
@@ -636,6 +641,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if err := checkContentPolicies(mf); err != nil {
+		return err
+	}
+	if _, err := checkPublishOptions(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {

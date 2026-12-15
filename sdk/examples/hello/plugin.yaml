@@ -259,6 +259,14 @@ editor_commands:
     kind: KIND_SLASH
     params:
       json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+# a choice in the publish dialog: a greeting to the readers; the plugin
+# gets it with the event core.element.published (no subscription needed)
+publish_options:
+  - name: greet-readers
+    label: {text: {en: Greet the readers (example plugin), de: Die Lesenden grüßen (Beispiel-Plugin)}}
+    description: {text: {en: The example plugin counts the greetings., de: Das Beispiel-Plugin zählt die Grüße.}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 80, "title": "Greeting", "x-ewiki-i18n": {"de": {"title": "Gruß"}}}}}'
 # a content policy: asked before a page or a comment is saved; it refuses
 # "top secret" and warns about an IBAN (the administration chooses what a
 # policy that does not answer means)

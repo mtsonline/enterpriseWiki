@@ -7,6 +7,7 @@ import { toast } from '../core/announce';
 import { button, checkbox, errorText, field, formDialog, openDialog, select, textArea, textInput } from './ui';
 import { categorySelect } from './pickers';
 import { withPolicies } from './policies';
+import { sdkPublishOptions } from './publishoptions';
 import { can, currentSpace } from './widgets';
 import { listPublishOptions } from '../coreplugin';
 import { personName, tParts } from './person';
@@ -147,7 +148,7 @@ export async function publishDialog(s: EditorState, isNew: boolean): Promise<Pub
   const notify = checkbox(t('publish.notify'), true, { help: t('publish.notify_help') });
   const plugins: { id: string; value: () => unknown }[] = [];
   const pluginEls: HTMLElement[] = [];
-  for (const o of listPublishOptions()) {
+  for (const o of [...listPublishOptions(), ...(await sdkPublishOptions())]) {
     const r = await o.render({ categoryId: s.categoryId, type: s.type, elementId: s.elementId ?? null, lang: s.lang });
     if (r) { plugins.push({ id: o.id, value: r.value }); pluginEls.push(r.el); }
   }

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -411,6 +412,89 @@ type PublishOption interface {
 	Apply(ctx context.Context, svc *Service, el *ElementView, value json.RawMessage) error
 }
 
+// PublishChoiceSource knows the publish options of extensions (SDK
+// plugins): CheckChoice reports whether key is one, and checks and
+// normalises its value.
+type PublishChoiceSource interface {
+	CheckChoice(key string, value json.RawMessage) (known bool, norm json.RawMessage, err error)
+}
+
+// SetPublishChoiceSource sets the source of publish options of extensions.
+func (s *Service) SetPublishChoiceSource(src PublishChoiceSource) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.publishChoices = src
+}
+
+// publishChoices are the chosen publish options of extensions of one
+// publication, taken once by the transaction of the publication (the
+// events core.element.published).
+type publishChoices struct {
+	mu    sync.Mutex
+	taken bool
+	m     map[string]json.RawMessage
+}
+
+type publishChoicesKey struct{}
+
+// TakePublishChoices returns the publish options of extensions chosen for
+// the publication running with ctx, once (nil afterwards or without one).
+func TakePublishChoices(ctx context.Context) map[string]json.RawMessage {
+	c, _ := ctx.Value(publishChoicesKey{}).(*publishChoices)
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.taken {
+		return nil
+	}
+	c.taken = true
+	return c.m
+}
+
+// checkChoices checks the options of extensions in opts and normalises
+// their values in place; options of core plugins and unknown keys stay.
+func (s *Service) checkChoices(opts map[string]json.RawMessage) error {
+	s.mu.Lock()
+	src := s.publishChoices
+	s.mu.Unlock()
+	if src == nil {
+		return nil
+	}
+	for key, v := range opts {
+		known, norm, err := src.CheckChoice(key, v)
+		if err != nil {
+			return err
+		}
+		if known {
+			opts[key] = norm
+		}
+	}
+	return nil
+}
+
+// extensionChoices picks the options of extensions out of opts (null
+// values are not chosen).
+func (s *Service) extensionChoices(opts map[string]json.RawMessage) map[string]json.RawMessage {
+	s.mu.Lock()
+	src := s.publishChoices
+	s.mu.Unlock()
+	out := map[string]json.RawMessage{}
+	if src == nil {
+		return out
+	}
+	for key, v := range opts {
+		if string(v) == "null" {
+			continue
+		}
+		if known, norm, err := src.CheckChoice(key, v); known && err == nil {
+			out[key] = norm
+		}
+	}
+	return out
+}
+
 // RegisterPublishOption adds a publish option of a plugin.
 func (s *Service) RegisterPublishOption(pluginID string, o PublishOption) {
 	s.mu.Lock()
@@ -465,6 +549,10 @@ func (s *Service) PublishDraft(ctx context.Context, id int64, in PublishInput) (
 			return nil, err
 		}
 	}
+	// the options of extensions are checked now, also for a later publication
+	if err := s.checkChoices(in.Options); err != nil {
+		return nil, err
+	}
 	if in.At != nil && in.At.After(time.Now().Add(30*time.Second)) {
 		opts, _ := json.Marshal(in)
 		if _, err := s.pool.Exec(ctx, `UPDATE element_drafts SET publish_at=$2, publish_by=$3, publish_options=$4, category_id=CASE WHEN element_id IS NULL THEN $5 ELSE category_id END WHERE id=$1`,
@@ -489,6 +577,11 @@ func (s *Service) Unschedule(ctx context.Context, id int64) error {
 func (s *Service) publish(ctx context.Context, d *Draft, target int64, in PublishInput) (*PublishResult, error) {
 	if in.Notify != nil && !*in.Notify {
 		ctx = WithSilent(ctx)
+	}
+	// the options of extensions go to their plugins with the event
+	// core.element.published, written in the transaction of the version
+	if c := s.extensionChoices(in.Options); len(c) > 0 {
+		ctx = context.WithValue(ctx, publishChoicesKey{}, &publishChoices{m: c})
 	}
 	var el *ElementView
 	var err error
