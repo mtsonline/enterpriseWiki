@@ -203,7 +203,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers]
 # personal data: who wrote the note last; in the overview of every person
 # and in the copy of their data (Privacy.ExportPersonalData)
 personal_data:
@@ -271,6 +271,15 @@ workflow_conditions:
     label: {text: {en: The ISBN is valid (example plugin), de: Die ISBN ist gültig (Beispiel-Plugin)}}
     config:
       json: '{"type": "object", "additionalProperties": false, "required": ["field"], "properties": {"field": {"type": "string", "minLength": 1, "maxLength": 40, "title": "Field with the ISBN", "x-ewiki-i18n": {"de": {"title": "Feld mit der ISBN"}}}}}'
+# a trigger for workflows: each greeting chosen when a page was published
+# (publish option greet-readers) starts a case; the wiki asks every minute
+workflow_triggers:
+  - trigger:
+      name: greetings
+      label: {text: {en: A greeting was chosen (example plugin), de: Ein Gruß wurde gewählt (Beispiel-Plugin)}}
+      config:
+        json: '{"type": "object", "additionalProperties": false, "properties": {"tag": {"type": "string", "maxLength": 40, "title": "Tag for the case data", "x-ewiki-i18n": {"de": {"title": "Kennzeichen für die Vorgangsdaten"}}}}}'
+    poll_seconds: 60
 # a field type for forms: an ISBN, checked and normalised by the plugin
 # when a form is submitted (as the property type isbn)
 form_field_types:

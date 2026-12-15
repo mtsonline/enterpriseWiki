@@ -3,17 +3,21 @@ package content
 import "context"
 
 // Workflow building blocks of extensions (SDK plugins, manifest:
-// workflow_steps and workflow_conditions): automatic steps and conditions
-// the workflow plugin runs in its worker, with the rights the step runs
-// with (the definer's or the starter's).
+// workflow_steps, workflow_conditions and workflow_triggers): automatic
+// steps and conditions the workflow plugin runs in its worker, with the
+// rights the step runs with (the definer's or the starter's), and triggers
+// it asks for new matches, each starting one case with the definer's
+// rights.
 
 // WorkflowExtType is a step or condition of an extension.
 type WorkflowExtType struct {
 	ID     string            `json:"id"`
-	Kind   string            `json:"kind"` // step | condition
+	Kind   string            `json:"kind"` // step | condition | trigger
 	Labels map[string]string `json:"labels"`
 	// Params is the form of its configuration in the workflow editor.
 	Params []MacroParam `json:"params"`
+	// PollSeconds: how often a trigger is asked for new matches.
+	PollSeconds int64 `json:"poll_seconds,omitempty"`
 }
 
 // WorkflowExtCall is one run of a step or condition of an extension.
@@ -40,10 +44,33 @@ type WorkflowExtResult struct {
 	Message string
 }
 
+// WorkflowPollCall asks a trigger of an extension for new matches.
+type WorkflowPollCall struct {
+	Type   string
+	Config map[string]string
+	// Cursor is what the extension answered last time ("" at first).
+	Cursor string
+}
+
+// WorkflowMatch is one new match of a trigger: ID is unique for the
+// trigger (a match starts a case only once), Data goes into the case as
+// trigger.data.*.
+type WorkflowMatch struct {
+	ID   string
+	Data map[string]any
+}
+
+// WorkflowPollResult holds the new matches and the cursor for next time.
+type WorkflowPollResult struct {
+	Matches []WorkflowMatch
+	Cursor  string
+}
+
 // WorkflowExtSource gives the workflow building blocks of extensions.
 type WorkflowExtSource interface {
 	WorkflowExtTypes() []WorkflowExtType
 	RunWorkflowExt(ctx context.Context, c WorkflowExtCall) (WorkflowExtResult, error)
+	PollWorkflowTrigger(ctx context.Context, c WorkflowPollCall) (WorkflowPollResult, error)
 }
 
 // SetWorkflowExtSource sets the source of workflow building blocks of

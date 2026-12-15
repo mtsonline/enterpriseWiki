@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -49,6 +50,7 @@ type hello struct {
 	pluginv1.UnimplementedFormFieldsServer
 	pluginv1.UnimplementedWorkflowStepsServer
 	pluginv1.UnimplementedWorkflowConditionsServer
+	pluginv1.UnimplementedWorkflowTriggersServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -677,6 +679,39 @@ func (h *hello) Evaluate(_ context.Context, req *pluginv1.EvaluateRequest) (*plu
 	}
 	v, _ := data[cfg.Field].(string)
 	return &pluginv1.EvaluateResponse{Result: isbnValid(isbnDigits(v))}, nil
+}
+
+// Poll is the workflow trigger "greetings" (manifest: workflow_triggers):
+// each greeting chosen when a page was published is one match, at most 100
+// a time. The cursor is the number of the last greeting reported; the
+// wiki starts one case per match id, even when a poll repeats one. The
+// counter lives in memory: after a restart of the plugin it starts again
+// at 0 and the cursor of the wiki is reset with it.
+func (h *hello) Poll(_ context.Context, req *pluginv1.PollRequest) (*pluginv1.PollResponse, error) {
+	if req.GetTrigger() != "greetings" {
+		return nil, status.Errorf(codes.NotFound, "unknown trigger %q", req.GetTrigger())
+	}
+	var cfg struct {
+		Tag string `json:"tag"`
+	}
+	_ = json.Unmarshal([]byte(req.GetConfigJson()), &cfg)
+	from, _ := strconv.ParseInt(req.GetCursor(), 10, 64)
+	n := h.greetings.Load()
+	if from > n { // the plugin was restarted
+		from = 0
+	}
+	last, _ := h.lastGreeting.Load().(string)
+	res := &pluginv1.PollResponse{Cursor: strconv.FormatInt(from, 10)}
+	for i := from + 1; i <= n && len(res.Matches) < 100; i++ {
+		d := map[string]any{"number": i, "tag": cfg.Tag}
+		if i == n {
+			d["text"] = last
+		}
+		raw, _ := json.Marshal(d)
+		res.Matches = append(res.Matches, &pluginv1.PollResponse_Match{Id: "greeting-" + strconv.FormatInt(i, 10), DataJson: string(raw)})
+		res.Cursor = strconv.FormatInt(i, 10)
+	}
+	return res, nil
 }
 
 // isbnDigits keeps the digits of an ISBN (and a final X of an ISBN-10).

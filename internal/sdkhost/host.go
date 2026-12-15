@@ -55,6 +55,7 @@ type Plugin struct {
 	fields  pluginv1.FormFieldsClient          // the plugin's FormFields service (serves: FormFields)
 	steps   pluginv1.WorkflowStepsClient       // the plugin's WorkflowSteps service (serves: WorkflowSteps)
 	conds   pluginv1.WorkflowConditionsClient  // the plugin's WorkflowConditions service (serves: WorkflowConditions)
+	trigs   pluginv1.WorkflowTriggersClient    // the plugin's WorkflowTriggers service (serves: WorkflowTriggers)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -302,6 +303,19 @@ func (p *Plugin) Evaluate(ctx context.Context, req *pluginv1.EvaluateRequest, c 
 	}
 	req.Workflow.Context = cc
 	return wc.Evaluate(ctx, req)
+}
+
+// Poll asks the plugin for new matches of one of its workflow triggers
+// (serves: WorkflowTriggers). There is no person: the case a match starts
+// has the rights of the workflow's definer, checked by the wiki.
+func (p *Plugin) Poll(ctx context.Context, req *pluginv1.PollRequest) (*pluginv1.PollResponse, error) {
+	p.mu.Lock()
+	wt := p.trigs
+	p.mu.Unlock()
+	if wt == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return wt.Poll(ctx, req)
 }
 
 // ValidateValue asks the plugin to check and normalise a value of one of
@@ -618,11 +632,12 @@ func (p *Plugin) runOnce() error {
 	p.fields = pluginv1.NewFormFieldsClient(conn)
 	p.steps = pluginv1.NewWorkflowStepsClient(conn)
 	p.conds = pluginv1.NewWorkflowConditionsClient(conn)
+	p.trigs = pluginv1.NewWorkflowTriggersClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

@@ -744,6 +744,16 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await extRow.getByLabel(/^(stamp|stempel)$/i).fill(`Seen ${run}`);
   await a11y('a step of an extension in the workflow editor', page);
   await extRow.getByRole('button', { name: /^(delete|löschen)/i }).last().click();
+  // a trigger of the plugin: chosen under Start, its settings from its
+  // form; switched off here, so it starts no cases in later steps
+  await page.locator('.ewf-add-trigger select').selectOption('extension');
+  await page.getByRole('button', { name: /^(add trigger|auslöser hinzufügen)$/i }).click();
+  const trigRow = page.locator('.ewf-trigger-row').last();
+  await trigRow.getByRole('combobox', { name: /^(trigger|auslöser)(?!\s+(of|einer))/i }).selectOption('example.hello.greetings');
+  await trigRow.getByLabel(/^(tag for the case data|kennzeichen für die vorgangsdaten)/i).fill(`run ${run}`);
+  await trigRow.getByText(/(asks about every 1 min\.|fragt etwa alle 1 min\.)/i).waitFor();
+  await a11y('a trigger of an extension in the workflow editor', page);
+  await trigRow.getByLabel(/^(switched off|ausgeschaltet)$/i).check();
   await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
   await idle();
   // the administration's choices for the policy
