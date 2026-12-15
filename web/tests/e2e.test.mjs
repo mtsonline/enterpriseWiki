@@ -26,6 +26,9 @@ if (!axeSource && REQUIRE_AXE) throw new Error('axe-core is required (npm instal
 
 let browser, page;
 const errors = [];
+// answers a step expects (a content policy refuses or warns, a form field
+// is refused): the browser logs them as failed requests, they are no error
+const expectedStatus = new Set();
 
 // Interface coverage: every API request the pages send is recorded and
 // mapped to the actions of the register (tools/uicoverage). Requests the test
@@ -69,7 +72,11 @@ before(async () => {
   // bypassCSP: the strict CSP of the wiki (script-src 'self') would block injecting axe-core
   page = await browser.newPage({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/status of 40[134]/.test(m.text())) errors.push(m.text()); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error' || /status of 40[134]/.test(m.text())) return;
+    if ([...expectedStatus].some((st) => m.text().includes(`status of ${st} `))) return;
+    errors.push(m.text());
+  });
 });
 after(async () => {
   await browser?.close();
@@ -646,6 +653,7 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await newPage('core.html', `Invoice ${run}`);
   await page.locator('.ewe-prose').click();
   await page.keyboard.type('Pay to DE89 3704 0044 0532 0130 00.');
+  expectedStatus.add(409).add(422); // the answers of the policy
   await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
   const warnDlg = page.getByRole('dialog', { name: /^(please check before saving|bitte vor dem speichern prüfen)$/i });
   await warnDlg.getByText(/bank account number \(IBAN\)/).waitFor();
@@ -670,6 +678,7 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await opens('e', () => refDlg.getByRole('button', { name: /^(override and save|überstimmen und speichern)$/i }).click(), page);
   await idle();
   await page.locator('.ew-content', { hasText: `top secret ${run}` }).waitFor();
+  expectedStatus.clear();
   // the administration's choices for the policy
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
