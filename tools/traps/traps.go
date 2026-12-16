@@ -5402,7 +5402,7 @@ var traps = []trap{
 		ID: "auditsink.part-as-whole", About: "a batch the plugin stored only part of counts as sent whole",
 		File: "internal/app/sdkauditsink.go",
 		Old:  "\t\t\treturn i + 1, nil\n",
-		New:  "\t\t\treturn len(entries), nil\n",
+		New:  "\t\t\treturn i*0 + len(entries), nil\n",
 		Pkg:  "./internal/app/", Tests: "^TestStoredUpTo$",
 	},
 	{
