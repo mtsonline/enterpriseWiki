@@ -15,6 +15,7 @@
 //	bin/linux-arm64/<id>
 //	migrations/NNNN_name.sql   the plugin's database (optional)
 //	locales/<language>.json    texts (optional)
+//	ui/<name>.js               scripts of views that draw themselves (optional)
 //	docs/de|en/<name>.md       documentation (optional)
 //	sbom.cdx.json              the software bill of materials (CycloneDX)
 //	LICENSES/<name>            the licence texts
@@ -60,9 +61,10 @@ var (
 	reBin       = regexp.MustCompile(`^bin/linux-(amd64|arm64)/([a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+)$`)
 	reMigration = regexp.MustCompile(`^migrations/[0-9]{4}_[a-z0-9_]{1,60}\.sql$`)
 	reLocale    = regexp.MustCompile(`^locales/[a-z]{2,3}(-[A-Za-z0-9]{1,8})?\.json$`)
+	reUI        = regexp.MustCompile(`^ui/[a-z0-9][a-z0-9-]{0,40}\.js$`)
 	reDoc       = regexp.MustCompile(`^docs/(de|en)/[a-z0-9][a-z0-9-]{0,60}\.md$`)
 	reLicense   = regexp.MustCompile(`^LICENSES/[A-Za-z0-9][A-Za-z0-9._-]{0,80}$`)
-	reDir       = regexp.MustCompile(`^(bin|bin/linux-(amd64|arm64)|migrations|locales|docs|docs/(de|en)|LICENSES)/?$`)
+	reDir       = regexp.MustCompile(`^(bin|bin/linux-(amd64|arm64)|migrations|locales|ui|docs|docs/(de|en)|LICENSES)/?$`)
 	reSumLine   = regexp.MustCompile(`^([0-9a-f]{64})  (\S+)$`)
 )
 
@@ -73,7 +75,7 @@ func allowed(path string) bool {
 		return true
 	}
 	return reBin.MatchString(path) || reMigration.MatchString(path) || reLocale.MatchString(path) ||
-		reDoc.MatchString(path) || reLicense.MatchString(path)
+		reUI.MatchString(path) || reDoc.MatchString(path) || reLicense.MatchString(path)
 }
 
 // Program reports the architecture and plugin id of a program's path.
@@ -141,16 +143,29 @@ func (p *Package) CheckMigrations(database bool) error {
 // package holds no texts its manifest does not name (they would never be
 // used).
 func (p *Package) CheckLanguages(files []string) error {
+	return p.checkNamed(files, reLocale, "texts", "languages")
+}
+
+// CheckUIScripts checks the scripts of views (ui/<name>.js) against the
+// assets its manifest names (ui, way 2) in the same way.
+func (p *Package) CheckUIScripts(files []string) error {
+	return p.checkNamed(files, reUI, "script", "ui")
+}
+
+// checkNamed checks that each file the manifest names (in its field) is
+// in the package, and that the package holds no file of the kind (re)
+// the manifest does not name.
+func (p *Package) checkNamed(files []string, re *regexp.Regexp, kind, field string) error {
 	named := map[string]bool{}
 	for _, f := range files {
 		named[f] = true
 		if _, ok := p.Sums[f]; !ok {
-			return invalid("the manifest names the texts %s, which the package does not hold", f)
+			return invalid("the manifest names the %s %s, which the package does not hold", kind, f)
 		}
 	}
 	for path := range p.Sums {
-		if reLocale.MatchString(path) && !named[path] {
-			return invalid("the package holds the texts %s, which its manifest does not name (languages)", path)
+		if re.MatchString(path) && !named[path] {
+			return invalid("the package holds the %s %s, which its manifest does not name (%s)", kind, path, field)
 		}
 	}
 	return nil

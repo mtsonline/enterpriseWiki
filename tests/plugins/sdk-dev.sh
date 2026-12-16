@@ -22,6 +22,9 @@ cp sdk/examples/hello/plugin.yaml "$dir/plugin.yaml"
 # its texts lie next to the manifest (manifest: languages)
 rm -rf "$dir/locales"
 cp -r sdk/examples/hello/locales "$dir/locales"
+# and the scripts of its views that draw themselves (manifest: ui, asset)
+rm -rf "$dir/ui"
+cp -r sdk/examples/hello/ui "$dir/ui"
 cp sdk/examples/notes/plugin.yaml "$dir/notes/plugin.yaml"
 rm -rf "$dir/notes/migrations"
 cp -r sdk/examples/notes/migrations "$dir/notes/migrations"

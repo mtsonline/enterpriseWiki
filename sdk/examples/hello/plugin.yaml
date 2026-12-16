@@ -337,6 +337,13 @@ ui:
     slot: admin.page
     title: {text: {en: Example plugin, de: Beispiel-Plugin}}
     way: WAY_BLOCKS
+  # way 2: the script ui/counter.js draws the view itself in the browser,
+  # in a sandboxed worker without network; the wiki checks each tree
+  - id: counter
+    slot: global.page
+    title: {text: {en: Counter (example plugin), de: Zähler (Beispiel-Plugin)}}
+    way: WAY_REMOTE
+    asset: ui/counter.js
 # a copy of the audit log, as a system for security events would keep it
 audit_sink: true
 # a template: a project with a category for its minutes, an overview page

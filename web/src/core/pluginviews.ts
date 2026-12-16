@@ -1,11 +1,13 @@
-// Views of SDK plugins, way 1 (plan-sdk-oberflaeche-ui.md;
-// internal/app/sdkviews.go, internal/uitree): the plugin describes a view
-// as a tree of building blocks, the server checks it, and here the wiki
-// draws it with its own components. Nothing of the plugin becomes HTML:
-// every text goes in as text, links only as the server allowed them. A
-// button or form calls the action it names through the wiki
+// Views of SDK plugins (plan-sdk-oberflaeche-ui.md;
+// internal/app/sdkviews.go, internal/uitree). Way 1: the plugin describes
+// a view as a tree of building blocks, the server checks it, and here the
+// wiki draws it with its own components. Nothing of the plugin becomes
+// HTML: every text goes in as text, links only as the server allowed them.
+// A button or form calls the action it names through the wiki
 // (/api/v1/x/<plugin>/<path>, with rights, checks and audit there); after
-// it the view is asked for again and drawn anew.
+// it the view is asked for again and drawn anew. Way 2: the plugin's
+// script builds the trees itself (remoteview.ts); they are drawn the same
+// way after the server checked them.
 import { api } from './api';
 import { h, mount } from './dom';
 import { state } from './state';
@@ -13,10 +15,11 @@ import { t } from './i18n';
 import { button, checkbox, errorText, field, select, textArea, textInput } from '../components/ui';
 import { tabs } from '../components/tabs';
 import { toast } from './announce';
+import { showRemoteView } from './remoteview';
 
 type Text = Record<string, string>;
 
-interface UINode {
+export interface UINode {
   kind: string;
   children?: UINode[];
   text?: Text; title?: Text; label?: Text; tone?: string; level?: number; href?: string;
@@ -36,9 +39,17 @@ export interface PluginView {
   view: string;
   slot: string;
   title: Text;
-  tree: UINode;
-  actions: Record<string, { method: string; path: string }>;
+  /** "blocks" (way 1, tree is here) or "remote" (way 2, frame is the address of its script's frame) */
+  way: 'blocks' | 'remote';
+  tree?: UINode;
+  frame?: string;
+  /** way 2: how long to wait for the first tree */
+  start_seconds?: number;
+  actions: Record<string, ViewAction>;
 }
+
+/** How the browser calls an action of a plugin. */
+export interface ViewAction { method: string; path: string }
 
 /** A view a person may open. */
 export interface PluginViewInfo { plugin: string; view: string; slot: string; title: Text }
@@ -60,35 +71,46 @@ export async function showPluginView(box: HTMLElement, plugin: string, view: str
     mount(box, h('p', { class: 'ew-notice ew-notice--error', role: 'alert' }, errorText(e)));
     return;
   }
-  const again = () => showPluginView(box, plugin, view, params);
-  mount(box, draw(v.tree, { view: v, again }));
-}
-
-interface DrawCtx { view: PluginView; again: () => Promise<void> }
-
-/** Calls an action of the view's plugin through the wiki, then draws the view again. */
-async function run(ctx: DrawCtx, action: string, body: Record<string, unknown>): Promise<void> {
-  const a = ctx.view.actions[action];
-  if (!a) return;
-  const path = `/api/v1/x/${encodeURIComponent(ctx.view.plugin)}/${a.path}`;
-  try {
-    switch (a.method) {
-      case 'GET': await api.get(path); break;
-      case 'POST': await api.post(path, body); break;
-      case 'PUT': await api.put(path, body); break;
-      case 'PATCH': await api.patch(path, body); break;
-      case 'DELETE': await api.del(path); break;
-      default: return;
-    }
-    toast(t('pluginview.done'));
-  } catch (e) {
-    toast(errorText(e), 'error');
+  if (v.way === 'remote') {
+    showRemoteView(box, v, params);
     return;
   }
-  await ctx.again();
+  const again = () => showPluginView(box, plugin, view, params);
+  if (v.tree) mount(box, draw(v.tree, { act: async (action, body) => { if (await run(v, action, body)) await again(); } }));
 }
 
-function draw(n: UINode, ctx: DrawCtx): HTMLElement {
+/** What a button or a form of a drawn tree does with its action and values. */
+export interface DrawCtx { act: (action: string, body: Record<string, unknown>, kind: 'click' | 'submit') => Promise<void> }
+
+/** Calls an action of the view's plugin through the wiki and returns its answer (an error is thrown). */
+export async function callAction(plugin: string, a: ViewAction, body: Record<string, unknown>): Promise<unknown> {
+  const path = `/api/v1/x/${encodeURIComponent(plugin)}/${a.path}`;
+  switch (a.method) {
+    case 'GET': return api.get(path);
+    case 'POST': return api.post(path, body);
+    case 'PUT': return api.put(path, body);
+    case 'PATCH': return api.patch(path, body);
+    case 'DELETE': return api.del(path);
+  }
+  throw new Error(`unknown method ${a.method}`);
+}
+
+/** Calls an action of the view and tells the person how it went; true when it worked. */
+async function run(v: PluginView, action: string, body: Record<string, unknown>): Promise<boolean> {
+  const a = v.actions[action];
+  if (!a) return false;
+  try {
+    await callAction(v.plugin, a, body);
+    toast(t('pluginview.done'));
+    return true;
+  } catch (e) {
+    toast(errorText(e), 'error');
+    return false;
+  }
+}
+
+/** Draws a checked tree with the wiki's own components. */
+export function draw(n: UINode, ctx: DrawCtx): HTMLElement {
   const kids = (list?: UINode[]) => (list ?? []).map((c) => draw(c, ctx));
   switch (n.kind) {
     case 'stack': return h('div', { class: 'ew-pv-stack' }, ...kids(n.children));
@@ -111,7 +133,7 @@ function draw(n: UINode, ctx: DrawCtx): HTMLElement {
       h('tbody', null, ...(n.rows ?? []).map((r) => h('tr', null, ...(n.columns ?? []).map((c) => h('td', null, r[c.key] ?? '')))))));
     case 'button': {
       const variant = n.variant === 'danger' ? 'danger' : n.variant === 'secondary' ? 'secondary' : 'primary';
-      return h('p', null, button(inLang(n.label), () => run(ctx, n.action ?? '', n.params ?? {}), { variant }));
+      return h('p', null, button(inLang(n.label), () => ctx.act(n.action ?? '', n.params ?? {}, 'click'), { variant }));
     }
     case 'form': return form(n, ctx);
     case 'tabs': return h('div', { class: 'ew-pv-tabs' }, ...tabs(inLang(n.label), (n.tabs ?? []).map((tb) => ({ label: inLang(tb.title), panel: h('div', null, ...kids(tb.children)) }))).nodes);
@@ -158,7 +180,7 @@ function form(n: UINode, ctx: DrawCtx): HTMLElement {
   el.addEventListener('submit', (ev) => {
     ev.preventDefault();
     if (!el.reportValidity()) return;
-    void run(ctx, n.action ?? '', Object.fromEntries(read.map((r) => r())));
+    void ctx.act(n.action ?? '', Object.fromEntries(read.map((r) => r())), 'submit');
   });
   return el;
 }

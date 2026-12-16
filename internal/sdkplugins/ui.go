@@ -133,6 +133,19 @@ func (m *Manager) DescribeView(ctx context.Context, pluginID string, req *plugin
 	return p.DescribeView(ctx, req, c)
 }
 
+// UIAssets are the scripts of views a manifest names (ui, way 2), each once.
+func UIAssets(mf *pluginv1.Manifest) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, d := range mf.GetUi() {
+		if a := d.GetAsset(); a != "" && !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 // loadUIAssets reads the scripts of the views of way 2, below the plugin's
 // directory (dir), each a regular file of at most maxUIAsset.
 func loadUIAssets(mf *pluginv1.Manifest, dir string) (map[string][]byte, error) {

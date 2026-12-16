@@ -138,6 +138,9 @@ func (a *App) ReadSDKPackage(ctx context.Context, r io.Reader) (*SDKPackageView,
 	if err := p.CheckLanguages(localeFiles); err != nil {
 		return nil, apperr.BadRequest("%s", err.Error())
 	}
+	if err := p.CheckUIScripts(sdkplugins.UIAssets(mf)); err != nil {
+		return nil, apperr.BadRequest("%s", err.Error())
+	}
 	// what this wiki cannot run is refused now, not after the consent
 	if err := sdkplugins.CheckSupported(mf); err != nil {
 		return nil, apperr.BadRequest("%s", err.Error())
