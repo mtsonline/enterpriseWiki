@@ -1873,6 +1873,8 @@
  "audit.log_views_help": "Wer wann welche Seite geöffnet hat. Erzeugt viele Einträge und personenbezogene Daten – vorher Datenschutz und Betriebsrat einbeziehen.",
  "audit.forward": "Weiterleitung",
  "audit.forward_help": "Einträge werden laufend an andere Systeme übertragen (z. B. SIEM, Graylog, Splunk, Elastic, Loki). Ist ein Ziel nicht erreichbar, wird später nachgeliefert – es geht nichts verloren.",
+ "audit.sinks": "Plugins, die das Audit-Protokoll erhalten",
+ "audit.sinks_help": "Diese SDK-Plugins erhalten jeden Eintrag des Audit-Protokolls, aus allen Bereichen. Sie haben das bei der Installation bestätigt (Freigabe audit.export). Mit dem Entfernen des Plugins endet es.",
  "audit.fw_type": "Art",
  "audit.fw_address": "Adresse",
  "audit.fw_disabled": "(aus)",

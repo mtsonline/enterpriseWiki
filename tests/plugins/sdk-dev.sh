@@ -25,7 +25,7 @@ cp -r sdk/examples/hello/locales "$dir/locales"
 cp sdk/examples/notes/plugin.yaml "$dir/notes/plugin.yaml"
 rm -rf "$dir/notes/migrations"
 cp -r sdk/examples/notes/migrations "$dir/notes/migrations"
-./bin/ewiki config set plugins.sdk_dev "[{program: $dir/hello, manifest: $dir/plugin.yaml, grants: [content.inspect, workflow.run, files.inspect]}, {program: $dir/notes/notes, manifest: $dir/notes/plugin.yaml, grants: [audit.write, notify.send, mail.send, content.read, content.write, users.read, emails.read]}]"
+./bin/ewiki config set plugins.sdk_dev "[{program: $dir/hello, manifest: $dir/plugin.yaml, grants: [content.inspect, workflow.run, files.inspect, audit.export]}, {program: $dir/notes/notes, manifest: $dir/notes/plugin.yaml, grants: [audit.write, notify.send, mail.send, content.read, content.write, users.read, emails.read]}]"
 ./bin/ewiki config set plugins.sdk_unsigned true
 # the example to install from a package (not in the development mode)
 rm -rf "$dir/package-src" "$dir/example.package.ewp"

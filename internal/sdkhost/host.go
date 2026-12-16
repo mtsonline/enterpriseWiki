@@ -59,6 +59,7 @@ type Plugin struct {
 	tmpls   pluginv1.TemplatesClient           // the plugin's Templates service (serves: Templates)
 	scanner pluginv1.UploadScannerClient       // the plugin's UploadScanner service (serves: UploadScanner)
 	sources pluginv1.SourceResolversClient     // the plugin's SourceResolvers service (serves: SourceResolvers)
+	audit   pluginv1.AuditSinkClient           // the plugin's AuditSink service (serves: AuditSink)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -283,6 +284,21 @@ func (p *Plugin) ResolveSource(ctx context.Context, req *pluginv1.SourceResolveR
 	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
 		Language: c.Language, Deadline: timestamppb.New(deadline)}
 	return sc.Resolve(ctx, req)
+}
+
+// WriteAudit hands a batch of the audit log to the plugin (serves:
+// AuditSink). It acts for no one: no principal, no call token. The
+// deadline of ctx applies, at most the call timeout of the plugin.
+func (p *Plugin) WriteAudit(ctx context.Context, batch *pluginv1.AuditBatch) (*pluginv1.AuditBatchResponse, error) {
+	p.mu.Lock()
+	a := p.audit
+	p.mu.Unlock()
+	if a == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	return a.Write(ctx, batch)
 }
 
 // templateCallParts are what a call of the Templates service needs: the
@@ -760,11 +776,12 @@ func (p *Plugin) runOnce() error {
 	p.tmpls = pluginv1.NewTemplatesClient(conn)
 	p.scanner = pluginv1.NewUploadScannerClient(conn)
 	p.sources = pluginv1.NewSourceResolversClient(conn)
+	p.audit = pluginv1.NewAuditSinkClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.sources = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.sources, p.audit = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

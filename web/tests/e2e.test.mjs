@@ -3709,6 +3709,11 @@ test('audit log: export, settings saved, a destination added, tested and removed
   await page.getByRole('button', { name: new RegExp(`^(delete|löschen): Console ${run}$`, 'i') }).click();
   await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
   await page.getByRole('rowheader', { name: `Console ${run}` }).waitFor({ state: 'detached' });
+  // an SDK plugin that receives the audit log (grant audit.export, confirmed
+  // in the development mode): shown with its state, not set up here
+  const sinks = page.getByRole('table', { name: /^(plugins that receive the audit log|plugins, die das audit-protokoll erhalten)$/i });
+  await sinks.getByRole('rowheader', { name: 'example.hello' }).waitFor();
+  await a11y('plugins that receive the audit log');
 });
 
 test('share a page, notification bell, assigned watches', async () => {

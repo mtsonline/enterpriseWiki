@@ -41,6 +41,11 @@ grants:
   - key: files.inspect
     optional: true
     reason: {text: {en: "Checks uploaded files for a test marker (example).", de: "Prüft hochgeladene Dateien auf eine Testmarke (Beispiel)."}}
+  # a provider grant: the plugin receives every entry of the audit log
+  # (audit_sink); without the confirmation it receives none
+  - key: audit.export
+    optional: true
+    reason: {text: {en: "Counts the entries of the audit log (example).", de: "Zählt die Einträge des Audit-Protokolls (Beispiel)."}}
   # the trigger greetings starts workflow cases
   - key: workflow.run
     optional: true
@@ -217,7 +222,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, SourceResolvers]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, SourceResolvers, AuditSink]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -311,6 +316,8 @@ source_kinds:
       description: {text: {en: "The pages greeted when they were published, newest first.", de: "Die Seiten, die beim Veröffentlichen begrüßt wurden, die neuesten zuerst."}}
       config:
         json: '{"type": "object", "additionalProperties": false, "properties": {"texts": {"type": "boolean", "title": "With the greetings", "x-ewiki-i18n": {"de": {"title": "Mit den Grüßen"}}}}}'
+# a copy of the audit log, as a system for security events would keep it
+audit_sink: true
 # a template: a project with a category for its minutes, an overview page
 # (with the plugin's greeting block) and, if wanted, a first minutes page
 templates:

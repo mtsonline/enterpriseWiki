@@ -192,12 +192,17 @@ func (s *Server) routesAudit() {
 		if err != nil {
 			return nil, err
 		}
+		// SDK plugins that receive the audit log (provider grant audit.export)
+		sinks, err := s.app.AuditSinkStatuses(r.Context())
+		if err != nil {
+			return nil, err
+		}
 		disabled := c.Disabled
 		if disabled == nil {
 			disabled = []string{}
 		}
 		return map[string]any{"settings": auditSettings{Disabled: disabled, LogLogins: c.Logins(), LogDenied: c.LogDenied, LogViews: c.LogViews, Forward: maskForward(c.Forward)},
-			"status": status, "areas": areas, "always": audit.Always, "types": audit.ForwardTypes}, nil
+			"status": status, "areas": areas, "always": audit.Always, "types": audit.ForwardTypes, "plugin_sinks": sinks}, nil
 	})
 	// action: core.audit.settings.update
 	s.handle("PUT /api/v1/admin/audit/settings", func(w http.ResponseWriter, r *http.Request) (any, error) {
