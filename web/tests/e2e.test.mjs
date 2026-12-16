@@ -762,10 +762,29 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const polForm = page.locator('form', { has: page.getByRole('heading', { name: /^(content policies of|inhaltsrichtlinien von) example\.hello$/i }) });
   await polForm.getByRole('combobox', { name: /^(when the plugin does not answer|wenn das plugin nicht antwortet)/i }).waitFor();
   await a11y('the choices for content policies', page);
-  // saved unchanged: the policy stays on and refuses when the plugin is silent
+  // the policy may set the property classification where it is defined
+  await polForm.getByRole('group', { name: /^(properties it may set|eigenschaften, die sie setzen darf)$/i })
+    .getByRole('combobox', { name: /^classification/ }).selectOption('change');
+  // saved: the policy stays on and refuses when the plugin is silent
   const polSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/policies') && r.request().method() === 'PUT');
   await polForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
   assert.equal((await polSaved).status(), 200, 'the choices for the policy are saved');
+  // the policy sets the property on a page with an IBAN; the person is told
+  // (the property is defined for all pages only for this step)
+  const clsDef = await call('POST', '/api/v1/x/core.properties/defs', { key: 'classification', type: 'text', labels: { en: 'Classification', de: 'Vertraulichkeit' } });
+  await newPage('core.html', `Payslip ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('Salary to DE89 3704 0044 0532 0130 00.');
+  expectedStatus.add(409);
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await opens('e', () => page.getByRole('dialog', { name: /^(please check before saving|bitte vor dem speichern prüfen)$/i })
+    .getByRole('button', { name: /^(save anyway|trotzdem speichern)$/i }).click(), page);
+  const propDlg = page.getByRole('dialog', { name: /^(properties set by a policy|eigenschaften von einer richtlinie gesetzt)$/i });
+  await propDlg.getByText(/(classification|vertraulichkeit).*confidential.*(no secrets|keine geheimnisse)/i).waitFor();
+  await a11y('properties set by a content policy', page);
+  await propDlg.getByRole('button', { name: /^ok$/i }).click();
+  expectedStatus.clear();
+  await call('DELETE', `/api/v1/x/core.properties/defs/${clsDef.id}?values=delete`);
 
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });

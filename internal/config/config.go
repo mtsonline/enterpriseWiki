@@ -978,6 +978,16 @@ type PolicyOptions struct {
 	// WithPerson: the plugin sees who writes (only for a policy that
 	// declares needs_person).
 	WithPerson bool `yaml:"with_person,omitempty" json:"with_person"`
+	// Properties: for each property the policy declares (sets_properties)
+	// whether its value is taken: "change" (only where the property is
+	// defined for the page) or "create" (also define it in the category of
+	// the page); a property not listed is not set by the policy.
+	Properties map[string]string `yaml:"properties,omitempty" json:"properties,omitempty"`
+}
+
+// IsZero reports whether o holds only the defaults.
+func (o PolicyOptions) IsZero() bool {
+	return !o.Off && !o.AllowOnFailure && !o.WithPerson && len(o.Properties) == 0
 }
 
 // PluginRunner is how the wiki reaches the runner of SDK plugins.

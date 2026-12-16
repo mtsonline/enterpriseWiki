@@ -18,8 +18,9 @@ import (
 // the administration confirmed it. A policy sees all content that is saved,
 // so the plugin needs the provider grant content.inspect, confirmed at the
 // installation (or in plugins.sdk_dev); without it its policies are never
-// asked. Reading files (reads_files) and setting properties
-// (sets_properties) are refused until the host offers them.
+// asked. A policy may set the properties it declares (sets_properties);
+// the administration chooses for each whether its value is taken. Reading
+// files (reads_files) is refused until the host offers it.
 
 // ServesContentPolicy is the extension service of content policies.
 const ServesContentPolicy = "ContentPolicy"
@@ -31,13 +32,21 @@ const GrantContentInspect = "content.inspect"
 // contentPoliciesMax is the most content policies a plugin declares.
 const contentPoliciesMax = 10
 
+// policyPropertiesMax is the most properties a policy may set.
+const policyPropertiesMax = 20
+
+// propertyKeyRe is the key of a property (as in core.properties).
+var propertyKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
 // typeNameRe is the name of an element type a policy checks ("core.html").
 var typeNameRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,40}(\.[a-z][a-z0-9_-]{0,40}){1,4}$`)
 
 // ContentPolicy is a declared content policy of a usable plugin.
 type ContentPolicy struct {
 	Plugin string
-	Def    *pluginv1.ContentPolicyDef
+	// Names: the name of the plugin by language (manifest: name).
+	Names map[string]string
+	Def   *pluginv1.ContentPolicyDef
 }
 
 // checkContentPolicies: names once each (as editor commands), a label in
@@ -71,8 +80,8 @@ func checkContentPolicies(mf *pluginv1.Manifest) error {
 			return fmt.Errorf("content policy %s: timeout_ms must not be negative", name)
 		case d.GetReadsFiles():
 			return fmt.Errorf("content policy %s: reads_files is not offered yet", name)
-		case len(d.GetSetsProperties()) > 0:
-			return fmt.Errorf("content policy %s: sets_properties is not offered yet", name)
+		case len(d.GetSetsProperties()) > policyPropertiesMax:
+			return fmt.Errorf("content policy %s: at most %d sets_properties", name, policyPropertiesMax)
 		case len(d.GetTypes()) > 50:
 			return fmt.Errorf("content policy %s: at most 50 types", name)
 		}
@@ -80,6 +89,13 @@ func checkContentPolicies(mf *pluginv1.Manifest) error {
 			if !typeNameRe.MatchString(t) {
 				return fmt.Errorf("content policy %s: %q is not the name of an element type", name, t)
 			}
+		}
+		keys := map[string]bool{}
+		for _, k := range d.GetSetsProperties() {
+			if !propertyKeyRe.MatchString(k) || keys[k] {
+				return fmt.Errorf("content policy %s: %q in sets_properties is not the key of a property, or listed twice", name, k)
+			}
+			keys[k] = true
 		}
 		seen[name] = true
 	}
@@ -101,7 +117,7 @@ func (m *Manager) ContentPolicies() []ContentPolicy {
 			continue
 		}
 		for _, d := range e.manifest.GetContentPolicies() {
-			out = append(out, ContentPolicy{Plugin: e.info.ID, Def: d})
+			out = append(out, ContentPolicy{Plugin: e.info.ID, Names: e.manifest.GetName().GetText(), Def: d})
 		}
 	}
 	return out

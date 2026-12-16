@@ -317,6 +317,9 @@ content_policies:
     label: {text: {en: No secrets (example plugin), de: Keine Geheimnisse (Beispiel-Plugin)}}
     timeout_ms: 2000
     refuse_on_timeout: true
+    # a page with a bank account number is classified confidential (only
+    # where the administration lets the policy set the property)
+    sets_properties: [classification]
 link_previews:
   - name: account-page
     connection: account

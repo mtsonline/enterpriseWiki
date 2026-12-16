@@ -4,7 +4,7 @@
 // choices. Switching stores the value of the page or of its block without
 // a new version of the page; the server checks the rights again and tells
 // the watchers of the page.
-import { api, checkbox, errorText, field, h, registerMacroParamControl, select, state, t, textOn, toast } from '@ewiki/coreplugin';
+import { api, checkbox, errorText, field, h, registerMacroParamControl, select, showPropertyChanges, state, t, textOn, toast } from '@ewiki/coreplugin';
 import { BASE, choiceLabel, type Choice, type Def } from './model';
 
 interface BlocksResponse { values: Record<string, Record<string, unknown>>; defs: Record<string, { label: string; type: string; options: { choices?: Choice[] }; can_edit: boolean }> }
@@ -52,7 +52,7 @@ export function statusWidget(el: HTMLElement): void {
     const values = { [key]: c.value };
     try {
       if (block) await api.put(`${BASE}/elements/${element}/blocks/${encodeURIComponent(block)}`, { values });
-      else await api.put(`${BASE}/elements/${element}`, { values });
+      else showPropertyChanges(await api.put(`${BASE}/elements/${element}`, { values }));
       value = c.value;
       current = choiceLabel(c, c.value);
       fill(btn, name, current);

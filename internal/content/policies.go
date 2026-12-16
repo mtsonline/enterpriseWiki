@@ -24,7 +24,10 @@ import (
 
 // PolicyCheck is what the policies are asked about.
 type PolicyCheck struct {
-	// Kind is "element" or "comment".
+	// Kind is "element" or "comment"; "properties" when only the
+	// properties of a page change (the policies are asked for the
+	// properties they set, their verdict on the unchanged content stops
+	// nothing).
 	Kind       string
 	ElementID  int64 // 0: a page not created yet
 	CategoryID int64
@@ -33,6 +36,10 @@ type PolicyCheck struct {
 	Title      string
 	// Body is the normalised body of the page, or {"text": …} of a comment.
 	Body json.RawMessage
+	// Properties are the values of the properties of the page after the
+	// save (stored values with what the save changes), for policies that
+	// set properties (each policy sees only the keys it may set).
+	Properties map[string]json.RawMessage
 }
 
 // PolicyFinding is the answer of one policy that did not simply allow.
@@ -48,9 +55,30 @@ type PolicyFinding struct {
 	Messages []string `json:"messages"`
 }
 
+// PolicySet is a value of a property a policy sets (sets_properties) and
+// the administration lets it set.
+type PolicySet struct {
+	Plugin      string            `json:"plugin"`
+	PluginNames map[string]string `json:"plugin_names"`
+	Policy      string            `json:"policy"`
+	Labels      map[string]string `json:"labels"`
+	Key         string            `json:"key"`
+	Value       json.RawMessage   `json:"value"`
+	// Create: the property may be defined in the category of the page if
+	// it is missing there.
+	Create bool `json:"-"`
+}
+
+// PolicyAnswer is what the policies answer about a change: the answers
+// that did not simply allow, and the properties they set.
+type PolicyAnswer struct {
+	Findings []PolicyFinding
+	Sets     []PolicySet
+}
+
 // PolicySource asks the content policies of extensions (SDK plugins).
 type PolicySource interface {
-	CheckPolicies(ctx context.Context, c PolicyCheck) []PolicyFinding
+	CheckPolicies(ctx context.Context, c PolicyCheck) PolicyAnswer
 }
 
 // SetPolicySource sets the source of content policies (the app, nil: none).
@@ -94,15 +122,25 @@ func policyDecisionFrom(ctx context.Context) PolicyDecision {
 const minOverrideReason = 10
 
 // PolicyNote is what a save that passed the policies writes to the audit
-// log in its transaction (nothing when all allowed).
+// log in its transaction (nothing when all allowed), and the properties
+// the policies set.
 type PolicyNote struct {
 	findings []PolicyFinding
 	override string
+	sets     []PolicySet
+	// applied: the properties set and skipped, filled by the field of the
+	// properties when the save is checked (see PolicyPropertiesFrom).
+	applied *PolicyProperties
 }
 
 // Log writes the note for the object saved (entity, id) with q, inside
 // the transaction of the save.
 func (n PolicyNote) Log(ctx context.Context, q db.Querier, entity string, id int64) error {
+	if n.applied != nil && (len(n.applied.Changed) > 0 || len(n.applied.Skipped) > 0) {
+		if err := audit.Log(ctx, q, "content.policy_properties", entity, id, nil, map[string]any{"changed": n.applied.Changed, "skipped": n.applied.Skipped}); err != nil {
+			return err
+		}
+	}
 	if len(n.findings) == 0 {
 		return nil
 	}
@@ -111,6 +149,68 @@ func (n PolicyNote) Log(ctx context.Context, q db.Querier, entity string, id int
 		action = "content.policy_overridden"
 	}
 	return audit.Log(ctx, q, action, entity, id, nil, map[string]any{"findings": n.findings, "reason": n.override})
+}
+
+// Properties are the properties the policies set or skipped in the save
+// (nil: none).
+func (n PolicyNote) Properties() *PolicyProperties {
+	if n.applied == nil || (len(n.applied.Changed) == 0 && len(n.applied.Skipped) == 0) {
+		return nil
+	}
+	return n.applied
+}
+
+// PolicyPropertyChange is a property a policy set in a save: the value
+// before (stored or entered by the person; null: none) and after.
+type PolicyPropertyChange struct {
+	Key         string            `json:"key"`
+	Label       string            `json:"label"`
+	Old         json.RawMessage   `json:"old"`
+	New         json.RawMessage   `json:"new"`
+	Plugin      string            `json:"plugin"`
+	PluginNames map[string]string `json:"plugin_names"`
+	Policy      string            `json:"policy"`
+	Labels      map[string]string `json:"labels"`
+}
+
+// PolicyPropertySkip is a property a policy wanted to set that was not
+// set: "missing" (not defined for the page), "invalid" (the value does not
+// fit the property) or "computed".
+type PolicyPropertySkip struct {
+	Key    string `json:"key"`
+	Reason string `json:"reason"`
+	Plugin string `json:"plugin"`
+	Policy string `json:"policy"`
+}
+
+// PolicyProperties collects what the policies did to the properties of a
+// save.
+type PolicyProperties struct {
+	Sets    []PolicySet            `json:"-"`
+	Changed []PolicyPropertyChange `json:"changed"`
+	Skipped []PolicyPropertySkip   `json:"skipped"`
+}
+
+type policyPropertiesKey struct{}
+
+// withPolicyProperties gives the field of the properties the values the
+// policies set (and where to note what it did with them).
+func withPolicyProperties(ctx context.Context, n *PolicyNote) context.Context {
+	if len(n.sets) == 0 {
+		return ctx
+	}
+	n.applied = &PolicyProperties{Sets: n.sets, Changed: []PolicyPropertyChange{}, Skipped: []PolicyPropertySkip{}}
+	return context.WithValue(ctx, policyPropertiesKey{}, n.applied)
+}
+
+// PolicyPropertiesFrom returns the values the content policies set in the
+// save of ctx (nil: none). The field of the properties applies them over
+// what the person entered, without the person's rights on the property
+// (the administration let the plugin set it), and notes each change and
+// each value it skipped.
+func PolicyPropertiesFrom(ctx context.Context) *PolicyProperties {
+	p, _ := ctx.Value(policyPropertiesKey{}).(*PolicyProperties)
+	return p
 }
 
 // policyErrorStatus: a refusal is 422 (the request is understood, the
@@ -130,9 +230,13 @@ func (s *Service) CheckPolicies(ctx context.Context, c PolicyCheck) (PolicyNote,
 	if src == nil {
 		return PolicyNote{}, nil
 	}
-	findings := src.CheckPolicies(ctx, c)
+	answer := src.CheckPolicies(ctx, c)
+	findings := answer.Findings
+	if c.Kind != "element" {
+		answer.Sets = nil // only pages have properties
+	}
 	if len(findings) == 0 {
-		return PolicyNote{}, nil
+		return PolicyNote{sets: answer.Sets}, nil
 	}
 	d := policyDecisionFrom(ctx)
 	refused := false
@@ -149,13 +253,13 @@ func (s *Service) CheckPolicies(ctx context.Context, c PolicyCheck) (PolicyNote,
 		if utf8.RuneCountInString(reason) < minOverrideReason || utf8.RuneCountInString(reason) > 1000 {
 			return PolicyNote{}, apperr.BadRequest("give a reason of %d to 1000 characters to override a content policy", minOverrideReason)
 		}
-		return PolicyNote{findings: findings, override: reason}, nil
+		return PolicyNote{findings: findings, override: reason, sets: answer.Sets}, nil
 	case refused:
 		return PolicyNote{}, &apperr.Error{Status: policyRefusedStatus, Code: "policy_refused", Msg: "a content policy refuses this change", Detail: string(detail)}
 	case !d.AcceptWarnings && d.OverrideReason == "":
 		return PolicyNote{}, &apperr.Error{Status: policyWarningStatus, Code: "policy_warning", Msg: "a content policy warns about this change; send it again to save it anyway", Detail: string(detail)}
 	}
-	return PolicyNote{findings: findings}, nil
+	return PolicyNote{findings: findings, sets: answer.Sets}, nil
 }
 
 // IsPolicyStop reports whether err is a content policy stopping a save
@@ -165,7 +269,84 @@ func IsPolicyStop(err error) bool {
 	return errors.As(err, &e) && (e.Code == "policy_refused" || e.Code == "policy_warning")
 }
 
-// elementPolicyCheck is the check of the title and body of a page.
-func elementPolicyCheck(id, category int64, typ, lang, title string, body json.RawMessage) PolicyCheck {
-	return PolicyCheck{Kind: "element", ElementID: id, CategoryID: category, Type: typ, Lang: lang, Title: title, Body: body}
+// PolicyPropertiesFor asks the content policies that set properties
+// about a change of only the properties of a page (sent: the value of the
+// field of the properties), with the stored title and body. The returned
+// ctx carries their values for the field of the properties, which applies
+// them over what the person entered; the note writes them to the audit
+// log in the transaction of the change. The content does not change, so
+// nothing is refused or warned about here.
+func (s *Service) PolicyPropertiesFor(ctx context.Context, elementID int64, sent json.RawMessage) (context.Context, *PolicyNote, error) {
+	s.mu.Lock()
+	src := s.policies
+	s.mu.Unlock()
+	note := &PolicyNote{}
+	if src == nil {
+		return ctx, note, nil
+	}
+	c := PolicyCheck{Kind: "properties", ElementID: elementID}
+	// acl: the caller checked the right to edit the page
+	err := s.pool.QueryRow(ctx, `SELECT e.category_id, e.type, r.lang, r.title, r.body FROM elements e
+		JOIN element_revisions r ON r.element_id=e.id AND r.lang=e.original_lang
+		WHERE e.id=$1 AND e.deleted_at IS NULL ORDER BY r.rev DESC LIMIT 1`, elementID).Scan(&c.CategoryID, &c.Type, &c.Lang, &c.Title, &c.Body)
+	if err != nil {
+		return nil, nil, apperr.NotFound("element")
+	}
+	c.Properties = s.policyProperties(ctx, elementID, map[string]json.RawMessage{policyPropertyField: sent})
+	note.sets = src.CheckPolicies(ctx, c).Sets
+	return withPolicyProperties(ctx, note), note, nil
+}
+
+// PolicyPropertyReader is an ElementField that tells the content policies
+// the values of the properties of a page after a save: the stored values
+// (elementID 0: none yet) with what the save sends (sent, the value of
+// the field; nil: nothing).
+type PolicyPropertyReader interface {
+	PolicyPropertyValues(ctx context.Context, elementID int64, sent json.RawMessage) (map[string]json.RawMessage, error)
+}
+
+// policyProperties are the values of the properties of a page after a
+// save, for the policies (nil when no field tells them).
+func (s *Service) policyProperties(ctx context.Context, elementID int64, fields map[string]json.RawMessage) map[string]json.RawMessage {
+	s.mu.Lock()
+	src := s.policies
+	f, ok := s.fields[policyPropertyField]
+	s.mu.Unlock()
+	if src == nil || !ok || (s.enabled != nil && !s.enabled(f.plugin)) {
+		return nil
+	}
+	r, ok := f.f.(PolicyPropertyReader)
+	if !ok {
+		return nil
+	}
+	vals, err := r.PolicyPropertyValues(ctx, elementID, fields[policyPropertyField])
+	if err != nil {
+		return nil
+	}
+	return vals
+}
+
+// withPolicyView adds to a view returned by a save what the policies did
+// to the properties.
+func withPolicyView(v *ElementView, err error, n PolicyNote) (*ElementView, error) {
+	if err == nil && v != nil {
+		v.PolicyProperties = n.Properties()
+	}
+	return v, err
+}
+
+// hasField reports whether the field id is registered and its plugin on.
+func (s *Service) hasField(id string) bool {
+	s.mu.Lock()
+	f, ok := s.fields[id]
+	s.mu.Unlock()
+	return ok && (s.enabled == nil || s.enabled(f.plugin))
+}
+
+// policyPropertyField is the field of the properties of pages.
+const policyPropertyField = "core.properties"
+
+// elementPolicyCheck is the check of the title, body and properties of a page.
+func elementPolicyCheck(id, category int64, typ, lang, title string, body json.RawMessage, props map[string]json.RawMessage) PolicyCheck {
+	return PolicyCheck{Kind: "element", ElementID: id, CategoryID: category, Type: typ, Lang: lang, Title: title, Body: body, Properties: props}
 }

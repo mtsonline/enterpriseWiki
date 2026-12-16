@@ -64,15 +64,48 @@ function askDecision(fs: Finding[]): Promise<PolicyDecision | null> {
   });
 }
 
+/** A property a content policy set in a save (sets_properties). */
+interface PropertyChange {
+  key: string; label: string; old: unknown; new: unknown; plugin: string; plugin_names: Record<string, string>; policy: string; labels: Record<string, string>;
+}
+
+/** The value of a property as text ("–" for none). */
+const valueText = (v: unknown): string => (v === null || v === undefined || v === '' ? '–' : typeof v === 'string' ? v : JSON.stringify(v));
+
+/** The properties content policies set in a save, from its answer (an
+ * element, or a publication with its element). */
+function propertyChanges(res: unknown): PropertyChange[] {
+  const r = res as { policy_properties?: { changed?: PropertyChange[] }; element?: { policy_properties?: { changed?: PropertyChange[] } } } | null;
+  const changed = r?.policy_properties?.changed ?? r?.element?.policy_properties?.changed;
+  return Array.isArray(changed) ? changed : [];
+}
+
+/** Tells the person which properties content policies set, over what they
+ * entered: the property, before and after, the policy and its plugin. */
+export function showPropertyChanges(res: unknown): void {
+  const cs = propertyChanges(res);
+  if (!cs.length) return;
+  const lang = uiLang();
+  const items = cs.map((c) => h('li', null, t('policy.property_changed', {
+    property: c.label || c.key, old: valueText(c.old), new: valueText(c.new),
+    policy: c.labels[lang] || c.labels.en || c.policy, plugin: c.plugin_names[lang] || c.plugin_names.en || c.plugin,
+  })));
+  const d = openDialog(t('policy.properties_title'), h('div', null, h('p', null, t('policy.properties_intro')), h('ul', null, ...items)),
+    [button(t('common.ok'), () => d.close(), { variant: 'primary' })]);
+}
+
 /** Runs send (a save) and, when a content policy stops it, asks the
  * person and sends again with the decision. Resolves with the result, or
  * null when the person went back to the text (nothing was saved). Other
- * errors are thrown as they are. */
+ * errors are thrown as they are. Properties the policies set are shown to
+ * the person after the save. */
 export async function withPolicies<T>(send: (d: PolicyDecision) => Promise<T>): Promise<T | null> {
   let decision: PolicyDecision = {};
   for (;;) {
     try {
-      return await send(decision);
+      const res = await send(decision);
+      showPropertyChanges(res);
+      return res;
     } catch (e) {
       const fs = policyFindings(e);
       if (!fs.length) throw e;

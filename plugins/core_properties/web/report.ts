@@ -1,7 +1,7 @@
 // The property report in the browser: the views of the macro "properties"
 // with sorting, filters for readers, paging and CSV download. The data comes
 // from POST /report with the rights of the reader.
-import { api, button, errorText, field, formDialog, h, select, state, t, textInput, toast, uid } from '@ewiki/coreplugin';
+import { api, button, errorText, field, formDialog, h, select, showPropertyChanges, state, t, textInput, toast, uid } from '@ewiki/coreplugin';
 import { BASE, builtinLabel, choiceLabel, formatNumber, formatValue, plainValue, type Options, type Ref } from './model';
 import { chart, type ChartData } from './charts';
 
@@ -167,7 +167,7 @@ export function kanbanView(res: Result, cols: Column[], p: Record<string, string
   const canMove = gcol && ['select', 'status', 'boolean'].includes(gcol.type);
   const move = async (r: Row, to: unknown) => {
     try {
-      await api.put(`${BASE}/elements/${r.id}`, { values: { [key]: to } });
+      showPropertyChanges(await api.put(`${BASE}/elements/${r.id}`, { values: { [key]: to } }));
       toast(t('props.moved', { title: r.title, to: groupLabel(to, gcol, res.refs) }));
       reload();
     } catch (e) { toast(errorText(e), 'error'); }
