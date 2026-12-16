@@ -2895,6 +2895,7 @@
  "notify.keys_expiry_help": "Ein Schlüssel oder Zertifikat des Wikis endet bald oder ist abgelaufen (für alle, die Schlüssel verwalten).",
  "notify.publish_refused": "Von einer Inhaltsrichtlinie gestoppte Veröffentlichungen",
  "notify.policy_failing": "Inhaltsrichtlinien, die nicht antworten",
+ "notify.policy_failing_help": "Eine Inhaltsrichtlinie einer Erweiterung hat bei einer Prüfung nicht geantwortet (für die Administration).",
  "notify.publish_refused_help": "Eine Seite, die Sie geplant haben, wurde nicht veröffentlicht, weil eine Inhaltsrichtlinie sie abgelehnt oder davor gewarnt hat. Der Entwurf bleibt.",
  "policy.publish_refused_title": "„{title}“ wurde nicht veröffentlicht",
  "policy.publish_refused_body": "Eine Inhaltsrichtlinie hat die geplante Veröffentlichung abgelehnt oder davor gewarnt. Der Entwurf bleibt: Öffnen Sie ihn, prüfen Sie den Text und veröffentlichen Sie ihn selbst.",

@@ -2895,6 +2895,7 @@
  "notify.keys_expiry_help": "A key or certificate of the wiki ends soon or has ended (for who manages keys).",
  "notify.publish_refused": "Publications stopped by a content policy",
  "notify.policy_failing": "Content policies that do not answer",
+ "notify.policy_failing_help": "A content policy of an extension did not answer when content was checked (for administrators).",
  "notify.publish_refused_help": "A page you scheduled was not published because a content policy refused it or warned about it. The draft stays.",
  "policy.publish_refused_title": "“{title}” was not published",
  "policy.publish_refused_body": "A content policy refused the scheduled publication or warned about it. The draft stays: open it, check the text and publish it yourself.",
