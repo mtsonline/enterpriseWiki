@@ -3,6 +3,8 @@ package sdkplugins
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 
@@ -11,13 +13,18 @@ import (
 )
 
 // The interface of SDK plugins (manifest: ui; plan-sdk-oberflaeche-ui.md).
-// Step 1 offers way 1: the plugin describes a view as a tree of building
-// blocks (ewiki.ui.v1, internal/uitree) when the wiki asks Views.DescribeView,
-// and the wiki draws it with its own components. Offered are the plugin's
-// own places (its settings page, a page of the administration and a page
-// of its own for everyone); ways 2 and 3 and the other places follow in
-// later steps and are refused until then, so a manifest never promises
-// what the wiki does not show.
+//   - Way 1: the plugin describes a view as a tree of building blocks
+//     (ewiki.ui.v1, internal/uitree) when the wiki asks Views.DescribeView,
+//     and the wiki draws it with its own components.
+//   - Way 2: the plugin brings a script (asset ui/<name>.js in its
+//     package) that builds such trees in the reader's browser. It runs in a
+//     Web Worker inside a sandboxed frame of the wiki's own, never in the
+//     page (internal/app/sdkremoteui.go); every tree is checked by the
+//     server like those of way 1.
+// Offered are the plugin's own places (its settings page, a page of the
+// administration and a page of its own for everyone); way 3 and the other
+// places follow in later steps and are refused until then, so a manifest
+// never promises what the wiki does not show.
 
 // ServesViews is the extension service of described views.
 const ServesViews = "Views"
@@ -27,7 +34,15 @@ var uiSlots = map[string]bool{"settings": true, "admin.page": true, "global.page
 
 const maxUIContributions = 20
 
-var uiIDRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+var (
+	uiIDRe    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	uiAssetRe = regexp.MustCompile(`^ui/[a-z0-9][a-z0-9-]{0,40}\.js$`)
+)
+
+// maxUIAsset is the largest script a package may bring for a view; the
+// expert setting core.plugins.sdk_remote_kb (512 KB) is checked when it is
+// delivered.
+const maxUIAsset = 4 << 20
 
 // View is a contribution of a plugin to the interface.
 type View struct {
@@ -56,14 +71,18 @@ func checkUI(mf *pluginv1.Manifest) error {
 		switch {
 		case !uiIDRe.MatchString(id) || seen[id]:
 			return fmt.Errorf("ui: the id %q is not valid or not unique", id)
-		case d.GetWay() != pluginv1.UiContribution_WAY_BLOCKS:
-			return fmt.Errorf("ui %s: only way 1 (WAY_BLOCKS) is offered yet", id)
+		case d.GetWay() != pluginv1.UiContribution_WAY_BLOCKS && d.GetWay() != pluginv1.UiContribution_WAY_REMOTE:
+			return fmt.Errorf("ui %s: only ways 1 and 2 (WAY_BLOCKS, WAY_REMOTE) are offered yet", id)
+		case d.GetWay() == pluginv1.UiContribution_WAY_REMOTE && !uiAssetRe.MatchString(d.GetAsset()):
+			return fmt.Errorf("ui %s: way 2 needs an asset ui/<name>.js", id)
+		case d.GetWay() == pluginv1.UiContribution_WAY_BLOCKS && d.GetAsset() != "":
+			return fmt.Errorf("ui %s: an asset only for way 2", id)
 		case !uiSlots[d.GetSlot()]:
 			return fmt.Errorf("ui %s: the place %q is not offered yet (settings, admin.page, global.page)", id, d.GetSlot())
 		case d.GetTitle().GetText()["en"] == "":
 			return fmt.Errorf("ui %s: a title in English is required", id)
-		case d.GetAsset() != "" || len(d.GetFrameOrigins()) > 0 || d.GetAction() != "" || d.GetShortcut() != "" || d.GetIcon() != "":
-			return fmt.Errorf("ui %s: asset, frame_origins, action, shortcut and icon are not offered yet", id)
+		case len(d.GetFrameOrigins()) > 0 || d.GetAction() != "" || d.GetShortcut() != "" || d.GetIcon() != "":
+			return fmt.Errorf("ui %s: frame_origins, action, shortcut and icon are not offered yet", id)
 		case d.GetPermission() != "" && !permOfPlugin(mf, d.GetPermission()):
 			return fmt.Errorf("ui %s: the permission %q is not one the plugin declares", id, d.GetPermission())
 		}
@@ -112,4 +131,56 @@ func (m *Manager) DescribeView(ctx context.Context, pluginID string, req *plugin
 		return nil, err
 	}
 	return p.DescribeView(ctx, req, c)
+}
+
+// loadUIAssets reads the scripts of the views of way 2, below the plugin's
+// directory (dir), each a regular file of at most maxUIAsset.
+func loadUIAssets(mf *pluginv1.Manifest, dir string) (map[string][]byte, error) {
+	out := map[string][]byte{}
+	for _, d := range mf.GetUi() {
+		a := d.GetAsset()
+		if d.GetWay() != pluginv1.UiContribution_WAY_REMOTE || out[a] != nil {
+			continue
+		}
+		if !uiAssetRe.MatchString(a) { // checked before; the path is built from it
+			return nil, fmt.Errorf("ui %s: the asset %q is not valid", d.GetId(), a)
+		}
+		path := filepath.Join(dir, filepath.FromSlash(a))
+		st, err := os.Lstat(path) // #nosec G703 -- a checked asset name (ui/<name>.js) below the plugin's directory
+		switch {
+		case err != nil:
+			return nil, fmt.Errorf("ui %s: %w", d.GetId(), err)
+		case !st.Mode().IsRegular():
+			return nil, fmt.Errorf("ui %s: %s is not a file", d.GetId(), a)
+		case st.Size() > maxUIAsset:
+			return nil, fmt.Errorf("ui %s: %s is larger than %d MB", d.GetId(), a, maxUIAsset>>20)
+		}
+		b, err := os.ReadFile(path) // #nosec G304 G703 -- a checked asset name below the plugin's directory, a regular file
+		if err != nil {
+			return nil, fmt.Errorf("ui %s: %w", d.GetId(), err)
+		}
+		out[a] = b
+	}
+	return out, nil
+}
+
+// ViewScript returns the script of a view of way 2 of a usable plugin.
+func (m *Manager) ViewScript(pluginID, view string) ([]byte, bool) {
+	if m == nil {
+		return nil, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.entries {
+		if e.info.ID != pluginID || e.info.Error != "" || e.manifest == nil {
+			continue
+		}
+		for _, d := range e.manifest.GetUi() {
+			if d.GetId() == view && d.GetWay() == pluginv1.UiContribution_WAY_REMOTE {
+				b, ok := e.uiAssets[d.GetAsset()]
+				return b, ok
+			}
+		}
+	}
+	return nil, false
 }

@@ -152,6 +152,8 @@ type entry struct {
 	emits map[string]*jsonschema.Schema
 	// texts: the plugin's own texts by language (languages.go)
 	texts map[string]map[string]string
+	// uiAssets: the scripts of its views of way 2 (ui.go), by asset path
+	uiAssets map[string][]byte
 }
 
 // runner is a started plugin (sdkhost.Plugin on Linux).
@@ -402,6 +404,10 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 	}
 	// the texts lie next to the manifest (also in an unpacked package)
 	if e.texts, err = loadLanguages(mf, filepath.Dir(e.conf.Manifest)); err != nil {
+		return err
+	}
+	// the scripts of its views of way 2, next to the manifest too
+	if e.uiAssets, err = loadUIAssets(mf, filepath.Dir(e.conf.Manifest)); err != nil {
 		return err
 	}
 	if err := registerPermissions(mf); err != nil {
