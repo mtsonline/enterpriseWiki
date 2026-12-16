@@ -55,7 +55,11 @@ type hello struct {
 	// example.notes.note.added, manifest: events), and the last one's id
 	notesAdded atomic.Int64
 	lastNote   atomic.Int64
-	stop       context.CancelFunc
+	// greetings chosen when a page was published (publish option
+	// greet-readers, event core.element.published) and the last one
+	greetings    atomic.Int64
+	lastGreeting atomic.Value
+	stop         context.CancelFunc
 }
 
 // Start starts the plugin and its stream of events (manifest: events).
@@ -73,10 +77,26 @@ func (h *hello) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartR
 	return &pluginv1.StartResponse{}, nil
 }
 
-// handleEvent counts the notes added in example.notes. The payload is
-// what that plugin declared (its id and for how many people); the host
-// checked it against the schema of the emitter's manifest.
+// handleEvent counts the greetings chosen when publishing (the value the
+// wiki checked against the option's config) and the notes added in
+// example.notes. The payload of a note is what that plugin declared (its
+// id and for how many people); the host checked it against the schema of
+// the emitter's manifest.
 func (h *hello) handleEvent(_ context.Context, ev *pluginv1.Event) error {
+	if ev.GetType() == "core.element.published" {
+		// the publish option greet-readers was chosen for a page
+		var p struct {
+			Option string `json:"option"`
+			Value  struct {
+				Text string `json:"text"`
+			} `json:"value"`
+		}
+		if json.Unmarshal([]byte(ev.GetPayloadJson()), &p) == nil && p.Option == "greet-readers" {
+			h.greetings.Add(1)
+			h.lastGreeting.Store(p.Value.Text)
+		}
+		return nil
+	}
 	if ev.GetType() != "example.notes.note.added" {
 		return nil
 	}
@@ -171,6 +191,9 @@ func (h *hello) mux() http.Handler {
 		}
 		if n := h.notesAdded.Load(); n > 0 {
 			out["notes_added"], out["last_note"] = n, h.lastNote.Load()
+		}
+		if n := h.greetings.Load(); n > 0 {
+			out["greetings"], out["last_greeting"] = n, h.lastGreeting.Load()
 		}
 		// texts in the language of the request: its own (manifest:
 		// languages) and one of the wiki's; a host without them answers

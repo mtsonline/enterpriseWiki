@@ -79,6 +79,8 @@ type Service struct {
 	redirectors    []redirector
 	// policies asks the content policies of extensions (policies.go)
 	policies PolicySource
+	// publishChoices knows the publish options of extensions (drafts.go)
+	publishChoices PublishChoiceSource
 }
 
 // New creates the content service.
