@@ -1830,5 +1830,9 @@
  "upload scanner of the plugin not found": "Upload-Scanner des Plugins nicht gefunden",
  "too many lists from sources; try again in a minute": "Zu viele Listen aus Quellen. Bitte versuchen Sie es in einer Minute noch einmal",
  "source kinds of the plugin not found": "Quellenarten des Plugins nicht gefunden",
- "the time to keep lists: 0 (until new data is there) up to %d seconds": "Zeit zum Aufbewahren der Listen: 0 (bis neue Daten da sind) bis %d Sekunden"
+ "the time to keep lists: 0 (until new data is there) up to %d seconds": "Zeit zum Aufbewahren der Listen: 0 (bis neue Daten da sind) bis %d Sekunden",
+ "connections of the wiki are set up on the main site": "Verbindungen für das Wiki werden auf der Hauptwebsite eingerichtet",
+ "the block %s with these settings needs the permission %s": "Der Baustein %s mit diesen Einstellungen braucht das Recht %s",
+ "the settings of this block are not valid: connection is own or wiki": "Die Einstellungen dieses Bausteins sind ungültig: connection ist own oder wiki",
+ "this list cannot be read through the connection of the wiki": "Diese Liste kann nicht über die Verbindung für das Wiki gelesen werden"
 }
