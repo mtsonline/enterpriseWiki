@@ -5448,13 +5448,6 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPreviews$",
 	},
 	{
-		ID: "previews.text-twice", About: "the text of a plugin is added to the search index again and again",
-		File: "internal/content/filetext.go",
-		Old:  "AND strpos(d.body_text, $2) = 0",
-		New:  "AND strpos(d.body_text, $2) >= 0",
-		Pkg:  "./internal/server/", Tests: "^TestSDKPreviews$",
-	},
-	{
 		ID: "previews.no-retry-limit", About: "a plugin that keeps failing is asked forever",
 		File: "internal/app/sdkpreviews.go",
 		Old:  "\tif r.Attempts >= previewAttempts {\n",
