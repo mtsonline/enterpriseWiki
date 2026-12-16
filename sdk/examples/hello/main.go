@@ -51,6 +51,7 @@ type hello struct {
 	pluginv1.UnimplementedWorkflowStepsServer
 	pluginv1.UnimplementedWorkflowConditionsServer
 	pluginv1.UnimplementedWorkflowTriggersServer
+	pluginv1.UnimplementedTemplatesServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -713,6 +714,55 @@ func (h *hello) Poll(_ context.Context, req *pluginv1.PollRequest) (*pluginv1.Po
 		raw, _ := json.Marshal(d)
 		res.Matches = append(res.Matches, &pluginv1.PollResponse_Match{Id: "greeting-" + strconv.FormatInt(i, 10), DataJson: string(raw)})
 		res.Cursor = strconv.FormatInt(i, 10)
+	}
+	return res, nil
+}
+
+// Questions are the questions of the template "project" (manifest:
+// templates): its name, and whether a first minutes page is made.
+func (h *hello) Questions(_ context.Context, req *pluginv1.TemplateQuestionsRequest) (*pluginv1.TemplateQuestionsResponse, error) {
+	if req.GetTemplate() != "project" {
+		return nil, status.Errorf(codes.NotFound, "unknown template %q", req.GetTemplate())
+	}
+	return &pluginv1.TemplateQuestionsResponse{Form: &pluginv1.Schema{Json: `{"type": "object", "additionalProperties": false, "required": ["name"],
+		"properties": {"name": {"type": "string", "minLength": 1, "maxLength": 80, "title": "Name of the project", "x-ewiki-i18n": {"de": {"title": "Name des Projekts"}}},
+		"minutes": {"type": "boolean", "title": "With a first minutes page", "x-ewiki-i18n": {"de": {"title": "Mit einer ersten Protokollseite"}}}}}`}}, nil
+}
+
+// Instantiate makes the project: the category of the project with a
+// category for minutes below it, an overview page with the greeting block
+// in the project's category and, if asked, a minutes page. The wiki checks
+// all of it with the rights of the person and creates it at once or not
+// at all.
+func (h *hello) Instantiate(_ context.Context, req *pluginv1.InstantiateRequest) (*pluginv1.InstantiateResponse, error) {
+	if req.GetTemplate() != "project" {
+		return nil, status.Errorf(codes.NotFound, "unknown template %q", req.GetTemplate())
+	}
+	var a struct {
+		Name    string `json:"name"`
+		Minutes bool   `json:"minutes"`
+	}
+	if err := json.Unmarshal([]byte(req.GetAnswersJson()), &a); err != nil || strings.TrimSpace(a.Name) == "" {
+		return nil, status.Error(codes.InvalidArgument, "the name of the project is missing")
+	}
+	text := func(en, de string) *pluginv1.LocalizedText {
+		return &pluginv1.LocalizedText{Text: map[string]string{"en": en, "de": de}}
+	}
+	page := func(src string) string {
+		b, _ := json.Marshal(map[string]string{"format": "markdown", "source": src})
+		return string(b)
+	}
+	res := &pluginv1.InstantiateResponse{
+		Categories: []*pluginv1.InstantiateResponse_NewCategory{
+			{Title: text(a.Name, a.Name), ParentIndex: -1},
+			{Title: text("Minutes", "Protokolle"), ParentIndex: 0},
+		},
+		Elements: []*pluginv1.InstantiateResponse_NewElement{{Type: "core.html", Title: text("Overview", "Übersicht"), CategoryIndex: 0,
+			BodyJson: page("What " + markdownText(a.Name) + " is about.\n\n::example.hello.greeting{to=\"the team\"}\n")}},
+	}
+	if a.Minutes {
+		res.Elements = append(res.Elements, &pluginv1.InstantiateResponse_NewElement{Type: "core.html", Title: text("Kickoff", "Kickoff"), CategoryIndex: 1,
+			BodyJson: page("Who was there, what was decided.\n")})
 	}
 	return res, nil
 }

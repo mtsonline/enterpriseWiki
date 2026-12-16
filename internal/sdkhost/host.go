@@ -56,6 +56,7 @@ type Plugin struct {
 	steps   pluginv1.WorkflowStepsClient       // the plugin's WorkflowSteps service (serves: WorkflowSteps)
 	conds   pluginv1.WorkflowConditionsClient  // the plugin's WorkflowConditions service (serves: WorkflowConditions)
 	trigs   pluginv1.WorkflowTriggersClient    // the plugin's WorkflowTriggers service (serves: WorkflowTriggers)
+	tmpls   pluginv1.TemplatesClient           // the plugin's Templates service (serves: Templates)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -188,6 +189,62 @@ func (p *Plugin) RunCommand(ctx context.Context, req *pluginv1.RunCommandRequest
 	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
 		Language: c.Language, Deadline: timestamppb.New(deadline)}
 	return e.RunCommand(ctx, req)
+}
+
+// TemplateQuestions asks the plugin for the questions of one of its
+// templates (serves: Templates), with a call token of the person of c.
+func (p *Plugin) TemplateQuestions(ctx context.Context, req *pluginv1.TemplateQuestionsRequest, c Call) (*pluginv1.TemplateQuestionsResponse, error) {
+	cc, withdraw, cancel, err := p.templateCall(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	defer cancel()
+	req.Context = cc.context
+	return cc.client.Questions(cc.ctx, req)
+}
+
+// Instantiate asks the plugin what one of its templates makes from the
+// answers (serves: Templates), with a call token of the person of c; the
+// wiki checks and creates it.
+func (p *Plugin) Instantiate(ctx context.Context, req *pluginv1.InstantiateRequest, c Call) (*pluginv1.InstantiateResponse, error) {
+	cc, withdraw, cancel, err := p.templateCall(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	defer cancel()
+	req.Context = cc.context
+	return cc.client.Instantiate(cc.ctx, req)
+}
+
+// templateCallParts are what a call of the Templates service needs: the
+// client, the context with the deadline and the call context with the
+// call token of the person.
+type templateCallParts struct {
+	client  pluginv1.TemplatesClient
+	ctx     context.Context
+	context *pluginv1.CallContext
+}
+
+// templateCall prepares a call of the Templates service; withdraw takes
+// the call token back and cancel ends the deadline (both after the call).
+func (p *Plugin) templateCall(ctx context.Context, c Call) (templateCallParts, func(), context.CancelFunc, error) {
+	p.mu.Lock()
+	t := p.tmpls
+	p.mu.Unlock()
+	if t == nil {
+		return templateCallParts{}, nil, nil, errors.New("the plugin is not running")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return templateCallParts{}, nil, nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	deadline, _ := ctx.Deadline()
+	cc := &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return templateCallParts{client: t, ctx: ctx, context: cc}, withdraw, cancel, nil
 }
 
 // CheckContent asks one of the plugin's content policies about a change
@@ -633,11 +690,12 @@ func (p *Plugin) runOnce() error {
 	p.steps = pluginv1.NewWorkflowStepsClient(conn)
 	p.conds = pluginv1.NewWorkflowConditionsClient(conn)
 	p.trigs = pluginv1.NewWorkflowTriggersClient(conn)
+	p.tmpls = pluginv1.NewTemplatesClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

@@ -335,15 +335,28 @@ message InstantiateRequest {
   ObjectRef category = 4;
 }
 
+// What a template makes: new categories and elements below the category
+// the person chose. Categories are the parents of elements (elements are
+// never below elements). The host checks everything with the rights of
+// the person, as if they created each part themselves (element types,
+// blocks of plugins, properties, content policies), and creates all of it
+// in one transaction or nothing.
 message InstantiateResponse {
+  message NewCategory {
+    LocalizedText title = 1;
+    // Index of the parent in categories (an earlier one), or -1 for the
+    // chosen category.
+    int32 parent_index = 2;
+  }
   message NewElement {
     string type = 1;
     LocalizedText title = 2;
     string body_json = 3;
     string properties_json = 4;
     repeated string tags = 5;
-    // Index of the parent element in this list, or -1 for the category.
-    int32 parent_index = 6;
+    // Index of its category in categories, or -1 for the chosen category.
+    int32 category_index = 6;
   }
   repeated NewElement elements = 1;
+  repeated NewCategory categories = 2;
 }

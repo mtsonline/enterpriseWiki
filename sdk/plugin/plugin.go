@@ -246,6 +246,9 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	if c, ok := impl.(pluginv1.WorkflowTriggersServer); ok {
 		pluginv1.RegisterWorkflowTriggersServer(srv, c)
 	}
+	if c, ok := impl.(pluginv1.TemplatesServer); ok {
+		pluginv1.RegisterTemplatesServer(srv, c)
+	}
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})

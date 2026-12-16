@@ -161,10 +161,12 @@ type runner interface {
 	RunStep(ctx context.Context, req *pluginv1.RunStepRequest, c sdkhost.Call) (*pluginv1.RunStepResponse, error)
 	Evaluate(ctx context.Context, req *pluginv1.EvaluateRequest, c sdkhost.Call) (*pluginv1.EvaluateResponse, error)
 	Poll(ctx context.Context, req *pluginv1.PollRequest) (*pluginv1.PollResponse, error)
+	TemplateQuestions(ctx context.Context, req *pluginv1.TemplateQuestionsRequest, c sdkhost.Call) (*pluginv1.TemplateQuestionsResponse, error)
+	Instantiate(ctx context.Context, req *pluginv1.InstantiateRequest, c sdkhost.Call) (*pluginv1.InstantiateResponse, error)
 }
 
 // servedServices are the extension services the host calls.
-var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers}
+var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates}
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
@@ -341,6 +343,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if e.workflowTrigs, err = checkWorkflowTriggers(mf); err != nil {
+		return err
+	}
+	if err := checkTemplates(mf); err != nil {
 		return err
 	}
 	if e.emits, err = checkEmits(mf); err != nil {
@@ -679,6 +684,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if _, err := checkWorkflowTriggers(mf); err != nil {
+		return err
+	}
+	if err := checkTemplates(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {

@@ -1930,6 +1930,61 @@ actions:
         given: ['core.categories.template.set#default']
         body_json: '{"template_id": ${given.core.categories.create#default.id}, "parent_id": 0, "titles": {"en": "Project ${unique}"}}'
         status: 201
+  - id: core.templates.extensions.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/categories/{id}/extension-templates
+    success_status: 200
+    summary:
+      text:
+        en: The templates of extensions for a category (only where you may create)
+        de: "Die Vorlagen von Erweiterungen für eine Kategorie (nur, wo Sie anlegen dürfen)"
+    signed_in: true
+    cli: {command: [category, extension-templates], args: [id]}
+    ui: {entry: /c/:id}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+  - id: core.templates.extensions.questions
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/categories/{id}/extension-templates/{template}/questions
+    success_status: 200
+    summary:
+      text:
+        en: The questions of a template of an extension, as a form
+        de: Die Fragen einer Vorlage einer Erweiterung, als Formular
+    signed_in: true
+    cli: {command: [category, extension-template, questions], args: [id, template]}
+    ui: {entry: /c/:id}
+    examples:
+      - name: unknown
+        given: ['core.categories.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.categories.create#default.id}", "template": "example.none.x"}'
+        status: 404
+  - id: core.templates.extensions.use
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/categories/{id}/extension-templates/{template}
+    success_status: 201
+    summary:
+      text:
+        en: Create what a template of an extension makes from your answers (categories and elements, all or nothing)
+        de: Anlegen, was eine Vorlage einer Erweiterung aus Ihren Antworten macht (Kategorien und Elemente, ganz oder gar nicht)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [category, extension-template, use], args: [id, template]}
+    ui: {entry: /c/:id}
+    examples:
+      - name: unknown
+        given: ['core.categories.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.categories.create#default.id}", "template": "example.none.x"}'
+        body_json: '{"answers": {}}'
+        status: 404
   - id: core.spaces.personal
     category: CATEGORY_ACTION
     method: POST
