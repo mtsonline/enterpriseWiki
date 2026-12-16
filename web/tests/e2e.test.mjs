@@ -785,6 +785,16 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const polSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/policies') && r.request().method() === 'PUT');
   await polForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
   assert.equal((await polSaved).status(), 200, 'the choices for the policy are saved');
+  // a policy that does not answer: refused, and marked for the
+  // administration until it answers again
+  const silent = await page.request.post(`${BASE}/api/v1/elements`, { headers: { 'X-Requested-With': 'ewiki' },
+    data: { category_id: lpCat.id, type: 'core.html', title: `Silent ${run}`, body: { format: 'markdown', source: 'example-policy-silent' } } });
+  assert.equal(silent.status(), 422, 'refused while the policy does not answer');
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  await polForm.locator('.ew-notice', { hasText: /^(does not answer|antwortet nicht)/i }).waitFor();
+  await a11y('a content policy that does not answer', page);
+  await call('POST', '/api/v1/elements', { category_id: lpCat.id, type: 'core.html', title: `Answered ${run}`, body: { format: 'markdown', source: 'all fine' } });
   // the policy sets the property on a page with an IBAN; the person is told
   // (the property is defined for all pages only for this step)
   const clsDef = await call('POST', '/api/v1/x/core.properties/defs', { key: 'classification', type: 'text', labels: { en: 'Classification', de: 'Vertraulichkeit' } });
