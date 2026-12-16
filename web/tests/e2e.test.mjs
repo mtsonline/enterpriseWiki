@@ -731,6 +731,21 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.getByRole('button', { name: /^order$/i }).click();
   await page.getByRole('status').filter({ hasText: `Ordered ${run}!` }).waitFor();
   expectedStatus.clear();
+  // a step of the plugin in the workflow editor: chosen as a step of an
+  // extension, its settings from its form
+  await newPage('workflow.process', `Stamped ${run}`);
+  await page.locator('.ewf-template:not(.ewf-add-step) select').selectOption('hr');
+  await page.getByRole('button', { name: /use template|vorlage verwenden/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.ewf-step-row').length >= 4);
+  await page.locator('.ewf-add-step select').selectOption('extension');
+  await page.getByRole('button', { name: /^(add step|schritt hinzufügen)$/i }).click();
+  const extRow = page.locator('.ewf-step-row--extension').last();
+  await extRow.getByLabel(/^(step or condition|schritt oder bedingung)/i).selectOption('example.hello.stamp');
+  await extRow.getByLabel(/^(stamp|stempel)$/i).fill(`Seen ${run}`);
+  await a11y('a step of an extension in the workflow editor', page);
+  await extRow.getByRole('button', { name: /^(delete|löschen)/i }).last().click();
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
   // the administration's choices for the policy
   await page.goto(BASE + '/app/admin/plugins');
   await idle();

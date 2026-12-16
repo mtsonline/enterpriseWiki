@@ -47,6 +47,8 @@ type hello struct {
 	pluginv1.UnimplementedContentPolicyServer
 	pluginv1.UnimplementedNotificationChannelServer
 	pluginv1.UnimplementedFormFieldsServer
+	pluginv1.UnimplementedWorkflowStepsServer
+	pluginv1.UnimplementedWorkflowConditionsServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -634,6 +636,47 @@ func (h *hello) ValidateField(_ context.Context, req *pluginv1.ValidateFieldRequ
 	}
 	norm, _ := json.Marshal(digits)
 	return &pluginv1.ValidateFieldResponse{ValueJson: string(norm)}, nil
+}
+
+// RunStep is the workflow step "stamp" (manifest: workflow_steps): it
+// answers with a stamp for the case data, which the wiki keeps under the
+// id of the step. The person it acts for comes with the call; the key is
+// the same for every try of the same step, so the example uses it as the
+// number of the stamp. With "fail" it fails for good.
+func (h *hello) RunStep(_ context.Context, req *pluginv1.RunStepRequest) (*pluginv1.RunStepResponse, error) {
+	if req.GetStep() != "stamp" {
+		return nil, status.Error(codes.InvalidArgument, "unknown step")
+	}
+	var cfg struct {
+		Text string `json:"text"`
+		Fail bool   `json:"fail"`
+	}
+	if json.Unmarshal([]byte(req.GetConfigJson()), &cfg) != nil {
+		return nil, status.Error(codes.InvalidArgument, "config")
+	}
+	if cfg.Fail {
+		return &pluginv1.RunStepResponse{Result: pluginv1.RunStepResponse_RESULT_FAILED, Message: "asked to fail"}, nil
+	}
+	out, _ := json.Marshal(map[string]string{"stamp": cfg.Text, "by": req.GetWorkflow().GetContext().GetPrincipal().GetPerson().GetUsername(), "key": req.GetIdempotencyKey()})
+	return &pluginv1.RunStepResponse{Result: pluginv1.RunStepResponse_RESULT_DONE, OutputJson: string(out)}, nil
+}
+
+// Evaluate is the workflow condition "isbn_valid" (manifest:
+// workflow_conditions): true when the field of the case data named in the
+// configuration holds a valid ISBN.
+func (h *hello) Evaluate(_ context.Context, req *pluginv1.EvaluateRequest) (*pluginv1.EvaluateResponse, error) {
+	if req.GetCondition() != "isbn_valid" {
+		return nil, status.Error(codes.InvalidArgument, "unknown condition")
+	}
+	var cfg struct {
+		Field string `json:"field"`
+	}
+	var data map[string]any
+	if json.Unmarshal([]byte(req.GetConfigJson()), &cfg) != nil || json.Unmarshal([]byte(req.GetWorkflow().GetDataJson()), &data) != nil {
+		return nil, status.Error(codes.InvalidArgument, "config or data")
+	}
+	v, _ := data[cfg.Field].(string)
+	return &pluginv1.EvaluateResponse{Result: isbnValid(isbnDigits(v))}, nil
 }
 
 // isbnDigits keeps the digits of an ISBN (and a final X of an ISBN-10).

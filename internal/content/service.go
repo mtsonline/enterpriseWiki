@@ -83,6 +83,8 @@ type Service struct {
 	publishChoices PublishChoiceSource
 	// formFieldTypes gives the form field types of extensions (formfieldtypes.go)
 	formFieldTypes FormFieldTypeSource
+	// workflowExt gives the workflow building blocks of extensions (workflowext.go)
+	workflowExt WorkflowExtSource
 }
 
 // New creates the content service.

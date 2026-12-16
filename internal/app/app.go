@@ -243,6 +243,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Content.SetPolicySource(sdkPolicies{a})
 	a.Content.SetPublishChoiceSource(sdkPublishChoices{a})
 	a.Content.SetFormFieldTypeSource(sdkFormFields{a})
+	a.Content.SetWorkflowExtSource(sdkWorkflow{a})
 	// values of SDK plugins on elements (element_data), as they come and go
 	a.Content.SetPluginKinds(func(all bool) []content.DataKind {
 		if a.Instance == nil || a.Instance.SDK == nil {

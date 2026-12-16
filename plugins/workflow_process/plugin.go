@@ -30,6 +30,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
@@ -330,7 +331,7 @@ func (pl *Plugin) decorate(ctx context.Context, w *who, x *Instance, manage bool
 			markSign(s, x.Actions)
 			x.Form = s.Form
 		}
-	case StepWebhook, StepHTTP, StepCreate, StepProps, StepSubflow, StepAccess, StepMember, StepMove, StepFile, StepCalendar, StepShell:
+	case StepWebhook, StepHTTP, StepCreate, StepProps, StepSubflow, StepAccess, StepMember, StepMove, StepFile, StepCalendar, StepShell, StepExt:
 		if x.WakeAt == nil && x.LastError != "" && (manage || w.p.Admin()) { // failed, waiting for a decision
 			x.Actions = []Action{{ID: ActRetry, Next: s.ID}, {ID: ActSkip, Next: s.Next, Note: "optional"}}
 		}
@@ -725,7 +726,11 @@ func (pl *Plugin) Setup(host *coreplugin.Host) error {
 	host.Handle("GET", "/meta", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		st, err := host.Mail.GetStatus(r.Context())
 		mailOK := err == nil && st.Transport != ""
-		return map[string]any{"step_types": StepTypes, "rule_ops": RuleOps, "placeholders": Placeholders,
+		ext := []content.WorkflowExtType{}
+		if src := host.Content.WorkflowExtSource(); src != nil {
+			ext = src.WorkflowExtTypes()
+		}
+		return map[string]any{"step_types": StepTypes, "rule_ops": RuleOps, "placeholders": Placeholders, "ext_types": ext,
 			"field_types": FieldTypes, "mail_configured": mailOK, "http_allow": len(host.Config.Get().Plugins.Macros.HTTPAllow) > 0,
 			"shell_enabled": host.Config.Get().Plugins.Macros.ShellEnabled,
 			"trigger_types": TriggerTypes, "content_events": ContentEvents, "trigger_events": TriggerEvents,
