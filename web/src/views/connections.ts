@@ -123,8 +123,13 @@ export async function connectionsSection(): Promise<HTMLElement | null> {
   return sec;
 }
 
-/** Administration of an SDK plugin: the client of each connection and the instance's connections. */
-export async function adminConnectionsSection(pluginID: string): Promise<HTMLElement | null> {
+/**
+ * Administration of an SDK plugin: the client of each connection and the
+ * instance's connections. With wikiOnly only the connections of the
+ * instance (the connections of the wiki), for who may set those up
+ * without administering plugins.
+ */
+export async function adminConnectionsSection(pluginID: string, wikiOnly = false): Promise<HTMLElement | null> {
   const id = encodeURIComponent(pluginID);
   const sec = h('section', { 'aria-labelledby': `conn-${pluginID}` });
   const render = async (): Promise<boolean> => {
@@ -151,7 +156,7 @@ export async function adminConnectionsSection(pluginID: string): Promise<HTMLEle
       });
     };
     mount(sec, h('h3', { id: `conn-${pluginID}` }, t('connections.admin_title', { name: pluginID })),
-      h('ul', { class: 'ew-list' }, ...list.map((c) => {
+      h('ul', { class: 'ew-list' }, ...list.filter((c) => !wikiOnly || !c.per_person).map((c) => {
         const row = c.per_person
           ? h('li', null, h('strong', null, c.label), ' ', h('span', { class: 'ew-help' }, t('connections.per_person')))
           : connectionRow(c, {
@@ -164,7 +169,7 @@ export async function adminConnectionsSection(pluginID: string): Promise<HTMLEle
               try { await api.del(`admin/plugins/sdk/${id}/connections/${nm(c)}`); toast(t('connections.removed', { name: c.label })); await render(); } catch (e) { toast(errorText(e), 'error'); }
             },
           });
-        if (c.kind === 'oauth2') {
+        if (c.kind === 'oauth2' && !wikiOnly) {
           row.append(h('br'), h('span', null, c.client_id ? t('connections.client_set', { id: c.client_id }) : t('connections.client_missing')), ' ',
             button(t('connections.client_edit', { name: c.label }), () => client(c), { variant: 'secondary' }));
         }

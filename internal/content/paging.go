@@ -150,6 +150,26 @@ func WithSourceRefresh(ctx context.Context) context.Context {
 	return context.WithValue(ctx, sourceRefreshKey{}, true)
 }
 
+// guestKeyKey carries the session of a guest for lists from sources.
+type guestKeyKey struct{}
+
+// WithGuestKey lets a list from a source read through the connection of
+// the wiki ask for the session of a guest: key returns the hash of the
+// guest's session cookie, setting the cookie first if there is none (it
+// is set only when such a list asks for it; decision of 16.12.2026).
+func WithGuestKey(ctx context.Context, key func() string) context.Context {
+	return context.WithValue(ctx, guestKeyKey{}, key)
+}
+
+// GuestKey returns the hash of the session of the guest of ctx ("" when
+// the request has none and cannot get one).
+func GuestKey(ctx context.Context) string {
+	if f, _ := ctx.Value(guestKeyKey{}).(func() string); f != nil {
+		return f()
+	}
+	return ""
+}
+
 // SourceRefresh reports whether lists from sources are to be read again.
 func SourceRefresh(ctx context.Context) bool {
 	v, _ := ctx.Value(sourceRefreshKey{}).(bool)

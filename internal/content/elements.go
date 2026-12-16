@@ -818,12 +818,16 @@ func (s *Service) saveElement(ctx context.Context, id int64, in SaveInput, check
 	if err != nil {
 		return nil, apperr.BadRequest("invalid body: %v", err)
 	}
+	var old json.RawMessage
+	_ = s.pool.QueryRow(ctx, `SELECT body FROM element_revisions WHERE element_id=$1 AND lang=$2 ORDER BY rev DESC LIMIT 1`, id, in.Lang).Scan(&old)
 	if g, ok := t.(Guard); ok {
-		var old json.RawMessage
-		_ = s.pool.QueryRow(ctx, `SELECT body FROM element_revisions WHERE element_id=$1 AND lang=$2 ORDER BY rev DESC LIMIT 1`, id, in.Lang).Scan(&old)
 		if err := g.CheckChange(ctx, s, e, old, body); err != nil {
 			return nil, err
 		}
+	}
+	// blocks whose settings need a permission (guardedmacros.go)
+	if err := s.guardMacros(ctx, e.Type, old, body); err != nil {
+		return nil, err
 	}
 	// the content policies of extensions, asked before the transaction;
 	// the properties they set are applied by the field of the properties
@@ -1371,14 +1375,18 @@ func (s *Service) restoreRev(ctx context.Context, tx pgx.Tx, e *Element, lang st
 	}
 	// an old revision becomes the content again: a change like any other,
 	// so a type with own permissions decides (Guard), with the bodies
+	var curBody json.RawMessage
+	if err := tx.QueryRow(ctx, `SELECT body FROM element_revisions WHERE element_id=$1 AND lang=$2 AND rev=$3`, e.ID, lang, cur).Scan(&curBody); err != nil {
+		return false, err
+	}
 	if g, ok := s.Type(e.Type).(Guard); ok {
-		var curBody json.RawMessage
-		if err := tx.QueryRow(ctx, `SELECT body FROM element_revisions WHERE element_id=$1 AND lang=$2 AND rev=$3`, e.ID, lang, cur).Scan(&curBody); err != nil {
-			return false, err
-		}
 		if err := g.CheckChange(ctx, s, e, curBody, body); err != nil {
 			return false, err
 		}
+	}
+	// blocks whose settings need a permission, against the current body
+	if err := s.guardMacros(ctx, e.Type, curBody, body); err != nil {
+		return false, err
 	}
 	uid := nullID(ctx)
 	definer, err := s.definerOf(ctx, tx, e.Type, e.ID, lang, cur, body, uid)
@@ -1450,6 +1458,10 @@ func (s *Service) guardCreate(ctx context.Context, typ string, categoryID int64)
 // created in categoryID by the caller (as for a change of its body: a body
 // refused for a change is refused for a new element, a copy too).
 func (s *Service) guardNew(ctx context.Context, typ string, categoryID int64, body json.RawMessage) error {
+	// blocks whose settings need a permission: all of them are new here
+	if err := s.guardMacros(ctx, typ, nil, body); err != nil {
+		return err
+	}
 	g, ok := s.Type(typ).(Guard)
 	if !ok {
 		return nil
@@ -1466,11 +1478,15 @@ func (s *Service) guardNew(ctx context.Context, typ string, categoryID int64, bo
 func (s *Service) guardCopy(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, id int64, typ string, categoryID int64) error {
-	if _, ok := s.Type(typ).(Guard); !ok {
+	_, guarded := s.Type(typ).(Guard)
+	_, blocks := s.Type(typ).(MacroHTMLer)
+	if !guarded && !blocks {
 		return nil
 	}
-	if err := s.guardCreate(ctx, typ, categoryID); err != nil {
-		return err
+	if guarded {
+		if err := s.guardCreate(ctx, typ, categoryID); err != nil {
+			return err
+		}
 	}
 	rows, err := q.Query(ctx, `SELECT DISTINCT ON (lang) body FROM element_revisions WHERE element_id=$1 ORDER BY lang, rev DESC`, id)
 	if err != nil {
@@ -1481,6 +1497,8 @@ func (s *Service) guardCopy(ctx context.Context, q interface {
 		return err
 	}
 	for _, b := range bodies {
+		// the blocks whose settings need a permission are new in the copy
+		// (guardNew checks them, and the type's Guard)
 		if err := s.guardNew(ctx, typ, categoryID, b); err != nil {
 			return err
 		}

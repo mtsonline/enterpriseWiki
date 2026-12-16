@@ -38,8 +38,12 @@ import (
 //   - an answer that is late, fails or breaks a rule shows a note that the
 //     source is not reachable, never a part of it.
 //
-// Guests see a note: sources need a person (step 3 of the plan adds
-// connections of the wiki and limits for guests).
+// A kind with shared_connection_ok may also be set to the connection of
+// the wiki (the plugin's connection of the instance): then every reader
+// sees the list, guests too, the plugin is asked with no person, and only
+// who has core.plugins.connections.shared.use may put such a block on a
+// page. Guests count against limits per guest and for all guests per day
+// (sdksourceguests.go). Without it, guests see a note.
 
 // Limits of lists from sources.
 const (
@@ -76,39 +80,81 @@ func (x *sourceBlock) HasBody() bool { return false }
 func (x *sourceBlock) Group() string { return "lists" }
 
 // Params are the settings of the kind's configuration, for the dialog of
-// the editor (in the order of the schema).
+// the editor (in the order of the schema); a kind that may run with the
+// connection of the wiki adds the wiki's own question who uses which
+// connection.
 func (x *sourceBlock) Params() []content.MacroParam {
-	return schemaParams(x.k.Def.GetConfig().GetJson())
+	ps := schemaParams(x.k.Def.GetConfig().GetJson())
+	if x.k.Shared {
+		ps = append(ps, content.MacroParam{Name: content.SharedConnectionParam, Type: "select",
+			Labels:  map[string]string{"en": "Who uses which connection?", "de": "Wer nutzt welche Verbindung?"},
+			Options: []string{"own", content.SharedConnectionWiki}, Default: "own",
+			OptionLabels: map[string]map[string]string{
+				"own":                        {"en": "Each reader their own (guests see nothing)", "de": "Jede Person ihre eigene (Gäste sehen nichts)"},
+				content.SharedConnectionWiki: {"en": "The connection of the wiki, for every reader, guests too", "de": "Die Verbindung für das Wiki, für alle Lesenden, auch Gäste"},
+			}})
+	}
+	return ps
+}
+
+// GuardKey: a list read through the connection of the wiki shows the same
+// to every reader, guests too, so only who has the permission
+// core.plugins.connections.shared.use may put one on a page (checked when
+// it is saved, internal/content/guardedmacros.go).
+func (x *sourceBlock) GuardKey(params map[string]string) string {
+	if params[content.SharedConnectionParam] == content.SharedConnectionWiki {
+		return content.SharedConnectionUse
+	}
+	return ""
 }
 
 // config checks the settings of the block against the configuration of
-// the kind and returns them as JSON.
-func (x *sourceBlock) config(params map[string]string) ([]byte, error) {
-	raw, err := paramsJSON(x.k.Def.GetConfig().GetJson(), params)
+// the kind and returns them as JSON, and which connection it is read
+// through: "own" (the reader's) or "wiki" (only for a kind that allows
+// it).
+func (x *sourceBlock) config(params map[string]string) ([]byte, string, error) {
+	conn := cmpOr(params[content.SharedConnectionParam], "own")
+	switch {
+	case conn != "own" && conn != content.SharedConnectionWiki:
+		return nil, "", apperr.BadRequest("the settings of this block are not valid: connection is own or wiki")
+	case conn == content.SharedConnectionWiki && !x.k.Shared:
+		return nil, "", apperr.BadRequest("this list cannot be read through the connection of the wiki")
+	}
+	own := make(map[string]string, len(params))
+	for k, v := range params {
+		if k != content.SharedConnectionParam || !x.k.Shared {
+			own[k] = v
+		}
+	}
+	raw, err := paramsJSON(x.k.Def.GetConfig().GetJson(), own)
 	if err != nil {
-		return nil, apperr.BadRequest("the settings of this block are not valid: %s", err.Error())
+		return nil, "", apperr.BadRequest("the settings of this block are not valid: %s", err.Error())
 	}
 	if x.k.Config != nil {
 		var v any
 		if json.Unmarshal(raw, &v) != nil || x.k.Config.Validate(v) != nil {
-			return nil, apperr.BadRequest("the settings of this block are not valid")
+			return nil, "", apperr.BadRequest("the settings of this block are not valid")
 		}
 	} else if string(raw) != "{}" {
-		return nil, apperr.BadRequest("this block has no settings")
+		return nil, "", apperr.BadRequest("this block has no settings")
 	}
-	return raw, nil
+	return raw, conn, nil
 }
 
 // Render shows a placeholder in the page and the list only when the
-// browser of a signed-in reader asks for this block alone (mc.Single).
+// browser of a reader asks for this block alone (mc.Single): of a
+// signed-in reader with their own connection, or of any reader, guests
+// too, with the connection of the wiki.
 func (x *sourceBlock) Render(ctx context.Context, mc content.MacroContext) (string, error) {
-	raw, err := x.config(mc.Params)
+	raw, conn, err := x.config(mc.Params)
 	if err != nil {
 		return "", err
 	}
+	wiki := conn == content.SharedConnectionWiki
 	p := mc.Principal
+	signedIn := p != nil && p.UserID > 0
 	switch {
-	case p == nil || p.UserID <= 0:
+	case !signedIn && !wiki:
 		return sourceNote(byLang(mc.Lang, "Sign in to see this list.", "Melden Sie sich an, um diese Liste zu sehen."), "guest"), nil
 	case mc.ElementID <= 0:
 		return sourceNote(byLang(mc.Lang, "The list appears when the page is read.", "Die Liste erscheint, wenn die Seite gelesen wird."), "preview"), nil
@@ -118,24 +164,46 @@ func (x *sourceBlock) Render(ctx context.Context, mc content.MacroContext) (stri
 		return fmt.Sprintf(`<div class="ew-source-list" data-source-list data-element="%d"><p class="ew-muted">%s</p></div>`, mc.ElementID,
 			html.EscapeString(byLang(mc.Lang, "This list is shown when the page is open in the wiki.", "Diese Liste erscheint, wenn die Seite im Wiki geöffnet ist."))), nil
 	}
-	// kept for this reader (sdksourcekept.go): shown at once; with keeping
-	// "until new data" the browser asks again for the list read anew
+	if wiki && !x.a.instanceConnected(ctx, x.k.Plugin) {
+		return sourceNote(byLang(mc.Lang, "The connection of the wiki is not set up.", "Die Verbindung für das Wiki ist nicht eingerichtet."), "unconnected"), nil
+	}
+	// whose list: the person, or the session of a guest (none: nothing
+	// is kept, and only the limit of all guests applies)
+	v := visitor{}
+	if signedIn {
+		v.user = p.UserID
+	} else {
+		v.guest = content.GuestKey(ctx)
+	}
+	// kept for this visitor (sdksourcekept.go): shown at once; with
+	// keeping "until new data" the browser asks again for the list read anew
 	keep := x.a.Config.Get().Plugins.SDKSourceKeep[x.k.Plugin]
-	key := sourceKey(x.k.Def.GetName(), raw)
+	key := sourceKey(x.k.Def.GetName(), conn, raw)
+	canKeep := keep.On && (v.user > 0 || v.guest != "")
 	var kept *keptList
-	if keep.On {
-		var err error
-		if kept, err = x.a.keptSource(ctx, p.UserID, x.k.Plugin, x.k.Def.GetName(), key); err != nil {
+	if canKeep {
+		if kept, err = x.a.keptSource(ctx, v, x.k.Plugin, x.k.Def.GetName(), key); err != nil {
 			return "", err
 		}
 		if kept != nil && !content.SourceRefresh(ctx) {
 			return x.a.sourceList(ctx, mc.Lang, kept.res, listShown{asOf: kept.at, refresh: keep.Seconds == 0})
 		}
 	}
-	if !sourceRate.allow(x.a.Site + "\x00" + strconv.FormatInt(p.UserID, 10)) {
-		return "", apperr.TooMany("too many lists from sources; try again in a minute")
+	if signedIn {
+		if !sourceRate.allow(x.a.Site + "\x00" + strconv.FormatInt(p.UserID, 10)) {
+			return "", apperr.TooMany("too many lists from sources; try again in a minute")
+		}
+	} else {
+		ok, err := x.a.countGuestSource(ctx, v.guest)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return sourceNote(byLang(mc.Lang, "This list is not available to guests right now. Please try again later.",
+				"Diese Liste ist gerade für Gäste nicht verfügbar. Bitte versuchen Sie es später noch einmal."), "guest-limit"), nil
+		}
 	}
-	res, err := x.resolve(ctx, p, mc.Lang, raw)
+	res, err := x.resolve(ctx, p, wiki, mc.Lang, raw)
 	if err != nil {
 		x.a.Log.Info("SDK plugin: list from a source not shown", "plugin", x.k.Plugin, "source", x.k.Def.GetName(), "err", err)
 		if kept != nil { // the kept list, honestly marked
@@ -144,8 +212,8 @@ func (x *sourceBlock) Render(ctx context.Context, mc content.MacroContext) (stri
 		return sourceNote(byLang(mc.Lang, "The source is not reachable right now. Please try again later.",
 			"Die Quelle ist gerade nicht erreichbar. Bitte versuchen Sie es später noch einmal."), "unreachable"), nil
 	}
-	if keep.On {
-		if err := x.a.keepSource(ctx, p.UserID, x.k.Plugin, x.k.Def.GetName(), key, keep, res); err != nil {
+	if canKeep {
+		if err := x.a.keepSource(ctx, v, x.k.Plugin, x.k.Def.GetName(), key, keep, res); err != nil {
 			return "", err
 		}
 	}
@@ -160,12 +228,18 @@ type listShown struct {
 	unreachable bool
 }
 
-// resolve asks the plugin for the first page of the source for the reader
-// p, within the time limit, and checks the size of the answer.
-func (x *sourceBlock) resolve(ctx context.Context, p *identity.Principal, lang string, raw []byte) (*pluginv1.SourceResolveResponse, error) {
+// resolve asks the plugin for the first page of the source, within the
+// time limit, and checks the size of the answer: for the reader p with a
+// call token of that person, or, through the connection of the wiki, with
+// no person at all (the plugin learns nothing of the reader; decision of
+// 16.12.2026) and its connection of the instance.
+func (x *sourceBlock) resolve(ctx context.Context, p *identity.Principal, wiki bool, lang string, raw []byte) (*pluginv1.SourceResolveResponse, error) {
 	tctx, cancel := context.WithTimeout(ctx, time.Duration(limits.Value(x.a.Config.Get(), limits.SDKSourceSeconds))*time.Second)
 	defer cancel()
 	call := sdkhost.Call{RequestID: newCallID(), Principal: PluginPrincipal(p), Site: x.a.Site, Language: lang, Identity: p}
+	if wiki {
+		call = sdkhost.Call{RequestID: newCallID(), Site: x.a.Site, Language: lang}
+	}
 	res, err := x.a.Instance.SDK.ResolveSource(tctx, x.k.Plugin, &pluginv1.SourceResolveRequest{
 		Kind: x.k.Def.GetName(), SourceJson: string(raw), Page: &pluginv1.PageRequest{Size: sourcePageSize}}, call)
 	if err != nil {
