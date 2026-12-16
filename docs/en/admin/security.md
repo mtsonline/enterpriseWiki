@@ -288,7 +288,7 @@ With *Configure log* you decide what is logged:
 
 - Areas can be switched off – except security-relevant ones (permissions, roles, users, sign-in, log settings), which are always logged.
 - Sign-ins (successful and failed), rejected accesses (403) and, if wanted, page views.
-- **Forwarding** to other systems: syslog (UDP/TCP/TLS, RFC 5424), webhook (JSON, HMAC-signed, own headers), OpenTelemetry logs (OTLP/HTTP), file (JSON Lines) or standard output. Per target you choose the areas; every target remembers the last line sent and catches up after outages. *Test* sends a test entry, the overview shows backlog and last error.
+- **Forwarding** to other systems: syslog (UDP/TCP/TLS, RFC 5424), webhook (JSON, HMAC-signed, own headers), OpenTelemetry logs (OTLP/HTTP), file (JSON Lines) or standard output. Per target you choose the areas; every target remembers the last line sent and catches up after outages. No entry is ever skipped: an entry is sent once every transaction of the database server older than its own has ended, in that order. A transaction that stays open (for example a long import) therefore holds the forwarding back until it ends; the backlog shows it. *Test* sends a test entry, the overview shows backlog and last error.
 - **SDK plugins that receive the audit log** (`audit_sink`): only with the provider grant `audit.export`, confirmed at the installation. They get every entry of all areas, in order, with retries; *Settings* lists them with their state. Removing the plugin ends it.
 
 API: `GET /api/v1/admin/audit/search`, `/app/admin/audit/export`, `GET|PUT /admin/audit/settings`, `POST /admin/audit/forward/{id}/test`. CLI: `ewiki audit search …`.

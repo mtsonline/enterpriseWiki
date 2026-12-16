@@ -5394,15 +5394,15 @@ var traps = []trap{
 	{
 		ID: "auditsink.nothing-stored-passes", About: "a batch the plugin stored nothing of counts as sent",
 		File: "internal/app/sdkauditsink.go",
-		Old:  "\tcase up < first:\n",
-		New:  "\tcase up < first-1000000:\n",
-		Pkg:  "./internal/server/", Tests: "^TestSDKAuditSink$",
+		Old:  "\treturn 0, fmt.Errorf(\"the plugin stored none of the batch (stored_up_to %d is no entry of it)\", up)\n",
+		New:  "\treturn len(entries), nil\n",
+		Pkg:  "./internal/app/", Tests: "^TestStoredUpTo$",
 	},
 	{
-		ID: "auditsink.overclaim", About: "a plugin may claim entries it did not get",
+		ID: "auditsink.part-as-whole", About: "a batch the plugin stored only part of counts as sent whole",
 		File: "internal/app/sdkauditsink.go",
-		Old:  "\tcase up > lastID:\n",
-		New:  "\tcase false:\n",
+		Old:  "\t\t\treturn i + 1, nil\n",
+		New:  "\t\t\treturn len(entries), nil\n",
 		Pkg:  "./internal/app/", Tests: "^TestStoredUpTo$",
 	},
 	{
@@ -5411,6 +5411,13 @@ var traps = []trap{
 		Old:  "\tcase mf.GetAuditSink() && !slices.ContainsFunc(",
 		New:  "\tcase false && mf.GetAuditSink() && !slices.ContainsFunc(",
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckAuditSink$",
+	},
+	{
+		ID: "audit.forward-past-running", About: "the forwarding of the audit log moves past an entry whose transaction is still running, which is then never sent",
+		File: "internal/audit/cursor.go",
+		Old:  "WHERE (xid, id) > ($1::bigint::text::xid8, $2) AND xid < pg_snapshot_xmin(pg_current_snapshot())",
+		New:  "WHERE (xid, id) > ($1::bigint::text::xid8, $2)",
+		Pkg:  "./internal/server/", Tests: "^TestAuditForwardLateCommit$",
 	},
 	{
 		ID: "policy.form-unchecked", About: "answers to a form are stored without asking the content policies",

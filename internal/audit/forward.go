@@ -1,10 +1,11 @@
 package audit
 
 // Forwarding the audit log to other systems. A worker reads new entries
-// (by id) for every enabled destination and sends them in batches; the
-// position per destination is stored in audit_forward_state, so nothing is
-// lost or sent twice when a destination is unreachable for a while (it is
-// retried on the next run) or the server restarts. In a cluster the row
+// of finished transactions (cursor.go) for every enabled destination and
+// sends them in batches; the position per destination is stored in
+// audit_forward_state, so nothing is lost or sent twice when a destination
+// is unreachable for a while (it is retried on the next run), the server
+// restarts or an entry is committed after one with a higher id. In a cluster the row
 // lock makes sure that only one node sends to a destination at a time.
 
 import (
@@ -31,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/version"
 )
 
@@ -98,12 +100,16 @@ func (f *Forwarder) Run(ctx context.Context) error {
 
 func (f *Forwarder) forward(ctx context.Context, d config.AuditForward) error {
 	return pgx.BeginFunc(ctx, f.Pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO audit_forward_state(id, last_id) VALUES ($1, (SELECT COALESCE(max(id), 0) FROM audit_log))
-			ON CONFLICT (id) DO NOTHING`, d.ID); err != nil {
+		start, err := StartCursor(ctx, tx)
+		if err != nil {
 			return err
 		}
-		var last int64
-		err := tx.QueryRow(ctx, `SELECT last_id FROM audit_forward_state WHERE id=$1 FOR UPDATE SKIP LOCKED`, d.ID).Scan(&last)
+		if _, err := tx.Exec(ctx, `INSERT INTO audit_forward_state(id, last_xid, last_id) VALUES ($1, $2, $3)
+			ON CONFLICT (id) DO NOTHING`, d.ID, start.XID, start.ID); err != nil {
+			return err
+		}
+		var c Cursor
+		err = tx.QueryRow(ctx, `SELECT last_xid, last_id FROM audit_forward_state WHERE id=$1 FOR UPDATE SKIP LOCKED`, d.ID).Scan(&c.XID, &c.ID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // another node is sending
 		}
@@ -111,11 +117,10 @@ func (f *Forwarder) forward(ctx context.Context, d config.AuditForward) error {
 			return err
 		}
 		for range 20 { // at most 20 batches per run
-			batch, _, err := Find(ctx, tx, Search{AfterID: last, Limit: 500})
+			batch, next, err := Next(ctx, tx, c, 500)
 			if err != nil || len(batch) == 0 {
 				return err
 			}
-			newLast := batch[len(batch)-1].ID
 			if len(d.Areas) > 0 {
 				batch = slices.DeleteFunc(batch, func(e Entry) bool { return !slices.Contains(d.Areas, Area(e.Action)) })
 			}
@@ -125,8 +130,8 @@ func (f *Forwarder) forward(ctx context.Context, d config.AuditForward) error {
 					return nil // keep the position, retry on the next run
 				}
 			}
-			last = newLast
-			if _, err := tx.Exec(ctx, `UPDATE audit_forward_state SET last_id=$2, last_at=now(), last_error='', errors=0 WHERE id=$1`, d.ID, last); err != nil {
+			c = next
+			if _, err := tx.Exec(ctx, `UPDATE audit_forward_state SET last_xid=$2, last_id=$3, last_at=now(), last_error='', errors=0 WHERE id=$1`, d.ID, c.XID, c.ID); err != nil {
 				return err
 			}
 		}
@@ -144,21 +149,33 @@ func (f *Forwarder) Test(ctx context.Context, d config.AuditForward, actor strin
 
 // Status returns the state of all destinations.
 func (f *Forwarder) Status(ctx context.Context) ([]ForwardStatus, error) {
-	var max int64
-	if err := f.Pool.QueryRow(ctx, `SELECT COALESCE(max(id), 0) FROM audit_log`).Scan(&max); err != nil {
-		return nil, err
-	}
 	out := []ForwardStatus{}
 	for _, d := range f.Cfg.Get().Audit.Forward {
-		st := ForwardStatus{ID: d.ID, LastID: max}
-		err := f.Pool.QueryRow(ctx, `SELECT last_id, last_at, last_error, errors FROM audit_forward_state WHERE id=$1`, d.ID).Scan(&st.LastID, &st.LastAt, &st.LastError, &st.Errors)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		st, err := StateOf(ctx, f.Pool, d.ID)
+		if err != nil {
 			return nil, err
 		}
-		st.Pending = max - st.LastID
 		out = append(out, st)
 	}
 	return out, nil
+}
+
+// StateOf returns the state of the reader id (a destination, or an SDK
+// plugin); a reader that has not run yet has nothing pending.
+func StateOf(ctx context.Context, q db.Querier, id string) (ForwardStatus, error) {
+	st := ForwardStatus{ID: id}
+	var c Cursor
+	err := q.QueryRow(ctx, `SELECT last_xid, last_id, last_at, last_error, errors FROM audit_forward_state WHERE id=$1`, id).
+		Scan(&c.XID, &c.ID, &st.LastAt, &st.LastError, &st.Errors)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return st, nil
+	}
+	if err != nil {
+		return st, err
+	}
+	st.LastID = c.ID
+	st.Pending, err = Pending(ctx, q, c)
+	return st, err
 }
 
 // record is the JSON form of an entry for other systems.

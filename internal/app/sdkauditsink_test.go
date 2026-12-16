@@ -9,14 +9,14 @@ import (
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
-// TestStoredUpTo: a plugin may store part of a batch or all of it, never
-// less than the first entry and never more than it got.
+// TestStoredUpTo: a plugin may store part of a batch or all of it, from
+// the start; an id that is not in the batch counts as nothing stored.
 func TestStoredUpTo(t *testing.T) {
-	entries := []audit.Entry{{ID: 10}, {ID: 11}, {ID: 14}}
-	for up, ok := range map[int64]bool{9: false, 10: true, 11: true, 14: true, 15: false, 0: false} {
+	entries := []audit.Entry{{ID: 14}, {ID: 10}, {ID: 11}} // the order of the cursor: ids need not rise
+	for up, want := range map[int64]int{14: 1, 10: 2, 11: 3, 9: 0, 12: 0, 0: 0, 15: 0} {
 		got, err := storedUpTo(entries, up)
-		if ok != (err == nil) || (ok && got != up) {
-			t.Errorf("stored_up_to %d: %d %v", up, got, err)
+		if got != want || (want == 0) != (err != nil) {
+			t.Errorf("stored_up_to %d: %d %v, want %d", up, got, err, want)
 		}
 	}
 }

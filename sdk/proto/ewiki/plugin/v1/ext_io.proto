@@ -164,7 +164,10 @@ message AuditBatch {
     // of this host has no hash chain yet.
     bytes chain_hash = 8;
   }
-  // Oldest first, ids rising, at most 500 per batch.
+  // At most 500 per batch, in the order they became final (their
+  // transactions ended): an entry is never sent before an older one, and
+  // ids are not always rising. Each id comes once, unless the plugin did
+  // not store it.
   repeated Entry entries = 1;
   // The site the entries belong to ("main" for the main site); ids count
   // per site.
@@ -172,8 +175,9 @@ message AuditBatch {
 }
 
 message AuditBatchResponse {
-  // Highest id stored for good; the host resends the rest. An id below
-  // the first of the batch counts as an error (nothing stored).
+  // The id of the last entry of the batch stored for good, with all
+  // entries before it in the batch; the host sends the rest again. An id
+  // that is not in the batch counts as nothing stored (an error).
   int64 stored_up_to = 1;
 }
 

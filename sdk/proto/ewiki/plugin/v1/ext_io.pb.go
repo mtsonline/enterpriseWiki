@@ -920,7 +920,10 @@ func (x *ExportHead) GetContentType() string {
 
 type AuditBatch struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Oldest first, ids rising, at most 500 per batch.
+	// At most 500 per batch, in the order they became final (their
+	// transactions ended): an entry is never sent before an older one, and
+	// ids are not always rising. Each id comes once, unless the plugin did
+	// not store it.
 	Entries []*AuditBatch_Entry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
 	// The site the entries belong to ("main" for the main site); ids count
 	// per site.
@@ -975,8 +978,9 @@ func (x *AuditBatch) GetSite() string {
 
 type AuditBatchResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Highest id stored for good; the host resends the rest. An id below
-	// the first of the batch counts as an error (nothing stored).
+	// The id of the last entry of the batch stored for good, with all
+	// entries before it in the batch; the host sends the rest again. An id
+	// that is not in the batch counts as nothing stored (an error).
 	StoredUpTo    int64 `protobuf:"varint,1,opt,name=stored_up_to,json=storedUpTo,proto3" json:"stored_up_to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

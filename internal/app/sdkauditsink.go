@@ -18,10 +18,11 @@ import (
 // the provider grant audit.export confirmed at the installation; see
 // internal/sdkplugins/auditsink.go). Like the forwarding of the
 // administration (internal/audit/forward.go), the job audit.plugins reads
-// new entries of this site by id and hands them over in batches, oldest
-// first; the place per plugin is kept in audit_forward_state
-// ("plugin:<id>"), so nothing is lost or skipped when the plugin is
-// stopped or slow, and only one node sends at a time (row lock). The
+// the new entries of finished transactions of this site in their order
+// (internal/audit/cursor.go) and hands them over in batches; the place per
+// plugin is kept in audit_forward_state ("plugin:<id>"), so nothing is
+// lost or skipped when the plugin is stopped or slow or an entry is
+// committed late, and only one node sends at a time (row lock). The
 // plugin answers up to which id it stored the entries for good; the rest
 // is sent again. A plugin starts with the entries written after it was
 // first asked, as a destination of the forwarding does.
@@ -54,12 +55,16 @@ func (a *App) sendAuditToPlugins(ctx context.Context) error {
 func (a *App) sendAuditTo(ctx context.Context, plugin string) error {
 	id := auditSinkID(plugin)
 	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO audit_forward_state(id, last_id) VALUES ($1, (SELECT COALESCE(max(id), 0) FROM audit_log))
-			ON CONFLICT (id) DO NOTHING`, id); err != nil {
+		start, err := audit.StartCursor(ctx, tx)
+		if err != nil {
 			return err
 		}
-		var last int64
-		err := tx.QueryRow(ctx, `SELECT last_id FROM audit_forward_state WHERE id = $1 FOR UPDATE SKIP LOCKED`, id).Scan(&last)
+		if _, err := tx.Exec(ctx, `INSERT INTO audit_forward_state(id, last_xid, last_id) VALUES ($1, $2, $3)
+			ON CONFLICT (id) DO NOTHING`, id, start.XID, start.ID); err != nil {
+			return err
+		}
+		var c audit.Cursor
+		err = tx.QueryRow(ctx, `SELECT last_xid, last_id FROM audit_forward_state WHERE id = $1 FOR UPDATE SKIP LOCKED`, id).Scan(&c.XID, &c.ID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // another node is sending
 		}
@@ -67,20 +72,21 @@ func (a *App) sendAuditTo(ctx context.Context, plugin string) error {
 			return err
 		}
 		for range auditSinkBatches {
-			entries, _, err := audit.Find(ctx, tx, audit.Search{AfterID: last, Limit: auditSinkBatch})
+			entries, _, err := audit.Next(ctx, tx, c, auditSinkBatch)
 			if err != nil || len(entries) == 0 {
 				return err
 			}
-			stored, err := a.writeAudit(ctx, plugin, entries)
+			n, err := a.writeAudit(ctx, plugin, entries)
 			if err != nil {
 				_, _ = tx.Exec(ctx, `UPDATE audit_forward_state SET last_error = $2, errors = errors + 1, error_at = now() WHERE id = $1`, id, err.Error())
 				return nil // the place stays; sent again on the next run
 			}
-			last = stored
-			if _, err := tx.Exec(ctx, `UPDATE audit_forward_state SET last_id = $2, last_at = now(), last_error = '', errors = 0 WHERE id = $1`, id, last); err != nil {
+			c = entries[n-1].Cursor()
+			if _, err := tx.Exec(ctx, `UPDATE audit_forward_state SET last_xid = $2, last_id = $3, last_at = now(), last_error = '', errors = 0 WHERE id = $1`,
+				id, c.XID, c.ID); err != nil {
 				return err
 			}
-			if stored < entries[len(entries)-1].ID {
+			if n < len(entries) {
 				return nil // the plugin took part of the batch: the rest next time
 			}
 		}
@@ -88,9 +94,9 @@ func (a *App) sendAuditTo(ctx context.Context, plugin string) error {
 	})
 }
 
-// writeAudit hands entries (ids rising) to the plugin and returns up to
-// which id it stored them; an answer outside the batch is an error.
-func (a *App) writeAudit(ctx context.Context, plugin string, entries []audit.Entry) (int64, error) {
+// writeAudit hands entries (in the order of the audit cursor) to the
+// plugin and returns how many of them, from the start, it stored.
+func (a *App) writeAudit(ctx context.Context, plugin string, entries []audit.Entry) (int, error) {
 	batch := &pluginv1.AuditBatch{Site: a.Site, Entries: make([]*pluginv1.AuditBatch_Entry, 0, len(entries))}
 	for _, e := range entries {
 		batch.Entries = append(batch.Entries, auditSinkEntry(e))
@@ -102,18 +108,16 @@ func (a *App) writeAudit(ctx context.Context, plugin string, entries []audit.Ent
 	return storedUpTo(entries, res.GetStoredUpTo())
 }
 
-// storedUpTo checks the answer of a plugin to a batch: the id up to which
-// it stored the entries must lie within the batch.
-func storedUpTo(entries []audit.Entry, up int64) (int64, error) {
-	first, lastID := entries[0].ID, entries[len(entries)-1].ID
-	switch {
-	case up < first:
-		return 0, fmt.Errorf("the plugin stored nothing (stored_up_to %d, first id %d)", up, first)
-	case up > lastID:
-		return 0, fmt.Errorf("the plugin claims entries it did not get (stored_up_to %d, last id %d)", up, lastID)
-	default:
-		return up, nil
+// storedUpTo checks the answer of a plugin to a batch: stored_up_to names
+// the last entry of the batch it stored (with all before it). Any other
+// id counts as nothing stored.
+func storedUpTo(entries []audit.Entry, up int64) (int, error) {
+	for i, e := range entries {
+		if e.ID == up {
+			return i + 1, nil
+		}
 	}
+	return 0, fmt.Errorf("the plugin stored none of the batch (stored_up_to %d is no entry of it)", up)
 }
 
 // auditSinkEntry is an entry of the audit log as the contract has it.
@@ -156,19 +160,12 @@ func (a *App) AuditSinkStatuses(ctx context.Context) ([]AuditSinkStatus, error) 
 	if a.Instance == nil || a.Instance.SDK == nil {
 		return out, nil
 	}
-	var max int64
-	if err := a.DB.QueryRow(ctx, `SELECT COALESCE(max(id), 0) FROM audit_log`).Scan(&max); err != nil {
-		return nil, err
-	}
 	for _, plugin := range a.Instance.SDK.AuditSinks() {
-		st := AuditSinkStatus{Plugin: plugin, ForwardStatus: audit.ForwardStatus{ID: auditSinkID(plugin), LastID: max}}
-		err := a.DB.QueryRow(ctx, `SELECT last_id, last_at, last_error, errors FROM audit_forward_state WHERE id = $1`, st.ID).
-			Scan(&st.LastID, &st.LastAt, &st.LastError, &st.Errors)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		st, err := audit.StateOf(ctx, a.DB, auditSinkID(plugin))
+		if err != nil {
 			return nil, err
 		}
-		st.Pending = max - st.LastID
-		out = append(out, st)
+		out = append(out, AuditSinkStatus{Plugin: plugin, ForwardStatus: st})
 	}
 	return out, nil
 }

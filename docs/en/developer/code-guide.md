@@ -48,7 +48,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`actions`](../../../internal/actions/) | the action register: one entry per action of the API (core in `core/*.yaml`) |
 | [`app`](../../../internal/app/) | wiring of configuration, database, services and plugins; sites of an instance |
 | [`apperr`](../../../internal/apperr/) | typed errors and their messages in German and English |
-| [`audit`](../../../internal/audit/) | the unchangeable audit log (before and after of every change); its forwarding in [`forward.go`](../../../internal/audit/forward.go); to SDK plugins with `audit_sink` in [`internal/app/sdkauditsink.go`](../../../internal/app/sdkauditsink.go) (checked in [`internal/sdkplugins/auditsink.go`](../../../internal/sdkplugins/auditsink.go)) |
+| [`audit`](../../../internal/audit/) | the unchangeable audit log (before and after of every change); read in order for other systems without ever skipping an entry in [`cursor.go`](../../../internal/audit/cursor.go) (only entries of finished transactions, by transaction and id), forwarded in [`forward.go`](../../../internal/audit/forward.go); to SDK plugins with `audit_sink` in [`internal/app/sdkauditsink.go`](../../../internal/app/sdkauditsink.go) (checked in [`internal/sdkplugins/auditsink.go`](../../../internal/sdkplugins/auditsink.go)) |
 | [`auth`](../../../internal/auth/) | sign-in methods, sessions, API keys, SSH keys, users, groups, roles, SCIM, multi-factor sign-in |
 | [`catlist`](../../../internal/catlist/) | shared parts of types that present a category (blog, FAQ) |
 | [`cli`](../../../internal/cli/) | the command line `ewiki`; every command goes through the API in process |

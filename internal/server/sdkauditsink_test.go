@@ -105,30 +105,34 @@ func TestSDKAuditSink(t *testing.T) {
 		return st
 	}
 
+	// entries are sent once every older transaction of the database server
+	// has ended (internal/audit/cursor.go): each step runs until it is done
+	flush := func() {
+		t.Helper()
+		waitFor(t, "nothing pending", func() bool { run(); return sink().Pending == 0 })
+	}
 	// the first run takes its place: what was written before is not sent
 	run()
+	flush()
 	before := plugin().AuditEntries
-	one := logged("example.one")
+	logged("example.one")
 	two := logged("example.two")
-	run()
-	if st := plugin(); st.AuditLastID < two || st.AuditEntries-before < 2 {
-		t.Fatalf("after two entries (%d, %d): %+v", one, two, st)
+	waitFor(t, "two entries at the plugin", func() bool { run(); return plugin().AuditLastID == two })
+	if st := plugin(); st.AuditEntries-before < 2 || st.AuditLastAction != "example.two" {
+		t.Fatalf("after two entries: %+v", st)
 	}
-	if s := sink(); s.LastID < two || s.LastError != "" {
+	if s := sink(); s.LastID != two || s.LastError != "" {
 		t.Fatalf("state: %+v", s)
 	}
 	// refused once: the place stays, the error is shown, the next run sends it again
-	run() // what the reads above wrote
+	flush()
 	refused := logged("example.refuse-audit")
-	run()
-	if s := sink(); s.LastID >= refused || s.Errors != 1 || s.LastError == "" || s.Pending < 1 {
+	waitFor(t, "the refusal", func() bool { run(); return sink().Errors == 1 })
+	if s := sink(); s.LastID == refused || s.LastError == "" || s.Pending < 1 {
 		t.Fatalf("refused once: %+v (refused id %d)", s, refused)
 	}
-	run()
-	if st := plugin(); st.AuditLastID < refused {
-		t.Fatalf("sent again: %+v", st)
-	}
-	if s := sink(); s.LastID < refused || s.Errors != 0 || s.LastError != "" {
+	waitFor(t, "sent again", func() bool { run(); return plugin().AuditLastID == refused })
+	if s := sink(); s.LastID != refused || s.Errors != 0 || s.LastError != "" {
 		t.Fatalf("after sending again: %+v", s)
 	}
 }

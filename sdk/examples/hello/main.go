@@ -912,24 +912,22 @@ func (h *hello) ErasePersonalData(_ context.Context, req *pluginv1.ErasePersonal
 }
 
 // Write receives entries of the audit log (manifest: audit_sink, with the
-// confirmed grant audit.export). It counts them and keeps the last one; it
-// takes entries only in order (a repeated entry is not counted twice) and
-// answers up to which id it stored them. The first entry whose action is
+// confirmed grant audit.export). It counts them and keeps the last one;
+// the wiki sends an entry again only when it was not stored, so each is
+// counted once. It answers the id of the last entry of the batch it
+// stored. The first entry whose action is
 // "example.refuse-audit" is not stored the first time, to show that the
 // wiki sends it again.
 func (h *hello) Write(_ context.Context, b *pluginv1.AuditBatch) (*pluginv1.AuditBatchResponse, error) {
-	stored := h.auditLast.Load()
+	var stored int64
 	for _, e := range b.GetEntries() {
-		if e.GetId() <= stored {
-			continue // sent again: already stored
-		}
 		if e.GetAction() == "example.refuse-audit" && h.auditRefused.CompareAndSwap(0, e.GetId()) {
-			break // the rest of the batch comes again
+			break // this entry and the rest of the batch come again
 		}
 		h.auditEntries.Add(1)
 		h.auditAction.Store(e.GetAction())
+		h.auditLast.Store(e.GetId())
 		stored = e.GetId()
-		h.auditLast.Store(stored)
 	}
 	return &pluginv1.AuditBatchResponse{StoredUpTo: stored}, nil
 }
