@@ -5385,6 +5385,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKContentKinds$",
 	},
 	{
+		ID: "audit.forward-past-running", About: "the forwarding of the audit log moves past an entry whose transaction is still running, which is then never sent",
+		File: "internal/audit/cursor.go",
+		Old:  "WHERE (xid, id) > ($1::bigint::text::xid8, $2) AND xid < pg_snapshot_xmin(pg_current_snapshot())",
+		New:  "WHERE (xid, id) > ($1::bigint::text::xid8, $2)",
+		Pkg:  "./internal/server/", Tests: "^TestAuditForwardLateCommit$",
+	},
+	{
 		ID: "policy.form-unchecked", About: "answers to a form are stored without asking the content policies",
 		File: "plugins/content_forms/submit.go",
 		Old:  "\tpolicy, err := p.checkPolicies(ctx, f, id, cat, shown, title, values, in.PolicyDecision)",

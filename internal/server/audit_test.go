@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
 )
@@ -127,16 +126,22 @@ func TestAuditLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Forwarded role"}, nil, 201)
-	if err := e.app.Workers.RunOnce(context.Background(), "audit.forward"); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case b := <-recv:
-		if !strings.Contains(string(b), "role.save") || !strings.Contains(string(b), "Forwarded role") {
-			t.Fatalf("webhook body: %s", b)
+	// an entry is sent once every transaction older than its own has ended
+	// (also those of other databases of the server): run until it is there
+	var body []byte
+	waitFor(t, "the entry at the webhook", func() bool {
+		if err := e.app.Workers.RunOnce(context.Background(), "audit.forward"); err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("nothing forwarded to the webhook")
+		select {
+		case body = <-recv:
+			return true
+		default:
+			return false
+		}
+	})
+	if !strings.Contains(string(body), "role.save") || !strings.Contains(string(body), "Forwarded role") {
+		t.Fatalf("webhook body: %s", body)
 	}
 	data, err := os.ReadFile(filepath.Join(filepath.Dir(e.app.Config.Path()), "logs", "audit.jsonl"))
 	if err != nil || !strings.Contains(string(data), `"action":"role.save"`) {

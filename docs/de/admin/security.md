@@ -289,7 +289,7 @@ Mit *Protokoll konfigurieren* legen Sie fest, was protokolliert wird:
 
 - Bereiche lassen sich abschalten – außer sicherheitsrelevanten (Rechte, Rollen, Benutzer, Anmeldung, Protokoll-Einstellungen), die immer protokolliert werden.
 - Anmeldungen (erfolgreich und fehlgeschlagen), abgewiesene Zugriffe (403) und auf Wunsch Seitenaufrufe.
-- **Weiterleitung** an andere Systeme: Syslog (UDP/TCP/TLS, RFC 5424), Webhook (JSON, HMAC-signiert, eigene Header), OpenTelemetry-Logs (OTLP/HTTP), Datei (JSON Lines) oder Standardausgabe. Je Ziel wählen Sie die Bereiche; jedes Ziel merkt sich die letzte gesendete Zeile und holt bei Ausfällen nach. *Test* sendet einen Probe-Eintrag, die Übersicht zeigt Rückstand und letzten Fehler.
+- **Weiterleitung** an andere Systeme: Syslog (UDP/TCP/TLS, RFC 5424), Webhook (JSON, HMAC-signiert, eigene Header), OpenTelemetry-Logs (OTLP/HTTP), Datei (JSON Lines) oder Standardausgabe. Je Ziel wählen Sie die Bereiche; jedes Ziel merkt sich die letzte gesendete Zeile und holt bei Ausfällen nach. Kein Eintrag wird je übersprungen: Ein Eintrag geht hinaus, sobald jede ältere Transaktion des Datenbankservers beendet ist, in dieser Reihenfolge. Eine offene Transaktion (zum Beispiel ein langer Import) hält die Weiterleitung deshalb auf, bis sie endet; der Rückstand zeigt das. *Test* sendet einen Probe-Eintrag, die Übersicht zeigt Rückstand und letzten Fehler.
 
 API: `GET /api/v1/admin/audit/search`, `/app/admin/audit/export`, `GET|PUT /admin/audit/settings`, `POST /admin/audit/forward/{id}/test`. CLI: `ewiki audit search …`.
 
