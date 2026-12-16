@@ -24,6 +24,8 @@ interface SdkPlugin {
   allow_internal: boolean;
   /** content it keeps itself and has the content policies check */
   content_kinds?: string[];
+  /** checks every file before it is stored (grant files.inspect confirmed) */
+  upload_scanner?: boolean;
   error?: string;
   status?: SdkStatus;
   actions: SdkAction[];
@@ -331,6 +333,33 @@ async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   return form;
 }
 
+interface ScanChoices { allow_on_failure: boolean; allow_unknown: boolean }
+
+/**
+ * scannerSection holds what happens with a file when the plugin's upload
+ * scanner does not answer, fails or cannot tell: refused (the default) or
+ * stored unchecked. Saving needs a recent sign-in and goes into the audit
+ * log.
+ */
+async function scannerSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (p.error || !p.upload_scanner) return null;
+  const path = `admin/plugins/sdk/${encodeURIComponent(p.id)}/scanner`;
+  const cur = await api.get<ScanChoices>(path);
+  const failure = checkbox(t('plugins.sdk.scanner.allow_on_failure'), cur.allow_on_failure, { help: t('plugins.sdk.scanner.allow_on_failure_help') });
+  const unknown = checkbox(t('plugins.sdk.scanner.allow_unknown'), cur.allow_unknown, { help: t('plugins.sdk.scanner.allow_unknown_help') });
+  const form = h('form', { class: 'ew-form', novalidate: true },
+    h('fieldset', null, h('legend', null, t('plugins.sdk.scanner.title', { name: p.id })), h('p', { class: 'ew-help' }, t('plugins.sdk.scanner.help')), failure.el, unknown.el),
+    h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      await api.put(path, { allow_on_failure: failure.input.checked, allow_unknown: unknown.input.checked });
+      toast(t('common.saved'));
+    } catch (e) { toast(errorText(e), 'error'); }
+  });
+  return form;
+}
+
 interface SdkPolicy {
   name: string; labels: Record<string, string>; types: string[]; needs_person: boolean; suggest_refuse: boolean; sets_properties: string[];
   off: boolean; allow_on_failure: boolean; with_person: boolean; properties?: Record<string, string>;
@@ -431,6 +460,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => settingsSection(p, lang)))),
     ...(await Promise.all(data.plugins.map((p) => optionsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => policiesSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => scannerSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => jobsSection(p, lang)))),

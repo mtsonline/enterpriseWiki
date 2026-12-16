@@ -57,6 +57,7 @@ type Plugin struct {
 	conds   pluginv1.WorkflowConditionsClient  // the plugin's WorkflowConditions service (serves: WorkflowConditions)
 	trigs   pluginv1.WorkflowTriggersClient    // the plugin's WorkflowTriggers service (serves: WorkflowTriggers)
 	tmpls   pluginv1.TemplatesClient           // the plugin's Templates service (serves: Templates)
+	scanner pluginv1.UploadScannerClient       // the plugin's UploadScanner service (serves: UploadScanner)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -216,6 +217,47 @@ func (p *Plugin) Instantiate(ctx context.Context, req *pluginv1.InstantiateReque
 	defer cancel()
 	req.Context = cc.context
 	return cc.client.Instantiate(cc.ctx, req)
+}
+
+// scanChunk is the size of the parts a file is streamed in.
+const scanChunk = 64 << 10
+
+// ScanFile streams a file to the plugin (serves: UploadScanner): first
+// its head (name, type, size, who uploads), then its content in parts;
+// the answer is the verdict. The deadline of ctx applies.
+func (p *Plugin) ScanFile(ctx context.Context, head *pluginv1.FileHead, r io.Reader) (*pluginv1.ScanResponse, error) {
+	p.mu.Lock()
+	sc := p.scanner
+	p.mu.Unlock()
+	if sc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stream, err := sc.Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := stream.Send(&pluginv1.FileStreamPart{Part: &pluginv1.FileStreamPart_Head{Head: head}}); err != nil {
+		return nil, err
+	}
+	buf := make([]byte, scanChunk)
+	for {
+		n, rerr := r.Read(buf)
+		if n > 0 {
+			chunk := append([]byte(nil), buf[:n]...)
+			if err := stream.Send(&pluginv1.FileStreamPart{Part: &pluginv1.FileStreamPart_Chunk{Chunk: &pluginv1.Chunk{Data: chunk}}}); err != nil {
+				return nil, err
+			}
+		}
+		if errors.Is(rerr, io.EOF) {
+			break
+		}
+		if rerr != nil {
+			return nil, rerr
+		}
+	}
+	return stream.CloseAndRecv()
 }
 
 // templateCallParts are what a call of the Templates service needs: the
@@ -691,11 +733,12 @@ func (p *Plugin) runOnce() error {
 	p.conds = pluginv1.NewWorkflowConditionsClient(conn)
 	p.trigs = pluginv1.NewWorkflowTriggersClient(conn)
 	p.tmpls = pluginv1.NewTemplatesClient(conn)
+	p.scanner = pluginv1.NewUploadScannerClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

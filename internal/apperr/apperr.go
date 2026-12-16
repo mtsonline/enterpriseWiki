@@ -67,6 +67,13 @@ func Within(err error, format string, a ...any) error {
 	return &Error{Status: e.Status, Code: e.Code, Msg: place + ": " + e.Msg, Detail: e.Detail, format: format, args: a, inner: e}
 }
 
+// Refused is content the server understood but will not keep (422), with
+// a code of its own (e.g. "file_refused" by a scanner); nothing was
+// stored.
+func Refused(code, format string, a ...any) error {
+	return newf(http.StatusUnprocessableEntity, code, format, a...)
+}
+
 func TooLarge(format string, a ...any) error {
 	return newf(http.StatusRequestEntityTooLarge, "too_large", format, a...)
 }

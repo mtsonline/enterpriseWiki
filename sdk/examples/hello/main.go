@@ -52,6 +52,7 @@ type hello struct {
 	pluginv1.UnimplementedWorkflowConditionsServer
 	pluginv1.UnimplementedWorkflowTriggersServer
 	pluginv1.UnimplementedTemplatesServer
+	pluginv1.UnimplementedUploadScannerServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -900,4 +901,44 @@ func (h *hello) ErasePersonalData(_ context.Context, req *pluginv1.ErasePersonal
 	}
 	h.note, h.noteBy = "", 0
 	return &pluginv1.ErasePersonalDataResponse{Erased: 1}, nil
+}
+
+// Scan is the upload scanner (manifest: upload_scanner, with the confirmed
+// grant files.inspect): the wiki streams every file before it stores it.
+// It stands for a virus scanner with test markers instead of signatures:
+// a file containing "EXAMPLE-MALWARE-MARKER" is infected, one containing
+// "EXAMPLE-SECRET-MARKER" breaks a rule, one whose name ends in ".locked"
+// cannot be checked; everything else is clean. A marker may be split
+// between two parts of the stream, so the end of each part is kept.
+func (h *hello) Scan(stream grpc.ClientStreamingServer[pluginv1.FileStreamPart, pluginv1.ScanResponse]) error {
+	const malware, secret = "EXAMPLE-MALWARE-MARKER", "EXAMPLE-SECRET-MARKER"
+	var name string
+	var tail []byte
+	found := pluginv1.ScanResponse_VERDICT_CLEAN
+	finding := ""
+	for {
+		part, err := stream.Recv()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if hd := part.GetHead(); hd != nil {
+			name = hd.GetName()
+			continue
+		}
+		data := append(append([]byte(nil), tail...), part.GetChunk().GetData()...)
+		switch {
+		case found == pluginv1.ScanResponse_VERDICT_CLEAN && strings.Contains(string(data), malware):
+			found, finding = pluginv1.ScanResponse_VERDICT_INFECTED, "Example.Test.Marker"
+		case found == pluginv1.ScanResponse_VERDICT_CLEAN && strings.Contains(string(data), secret):
+			found, finding = pluginv1.ScanResponse_VERDICT_POLICY, "contains a secret marker"
+		}
+		tail = data[max(0, len(data)-len(malware)):]
+	}
+	if found == pluginv1.ScanResponse_VERDICT_CLEAN && strings.HasSuffix(name, ".locked") {
+		found, finding = pluginv1.ScanResponse_VERDICT_UNKNOWN, "encrypted, cannot be read"
+	}
+	return stream.SendAndClose(&pluginv1.ScanResponse{Verdict: found, Finding: finding, Engine: "hello example scanner"})
 }
