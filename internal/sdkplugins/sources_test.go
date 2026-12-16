@@ -33,6 +33,12 @@ func TestCheckSourceKinds(t *testing.T) {
 	if _, err := checkSourceKinds(mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].CacheSuggestSeconds = 3600 })); err != nil {
 		t.Fatalf("a suggestion to keep lists: %v", err)
 	}
+	if _, err := checkSourceKinds(mf(func(m *pluginv1.Manifest) {
+		m.SourceKinds[0].SharedConnectionOk = true
+		m.Connections = []*pluginv1.ConnectionDef{{Name: "wiki"}}
+	})); err != nil {
+		t.Fatalf("with the connection of the wiki: %v", err)
+	}
 	if got, err := checkSourceKinds(&pluginv1.Manifest{Id: "example.test"}); err != nil || len(got) != 0 {
 		t.Fatalf("no kinds: %v %v", got, err)
 	}
@@ -55,8 +61,14 @@ func TestCheckSourceKinds(t *testing.T) {
 		}), "a block of the plugin has the same name"},
 		"keep long":  {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].CacheSuggestSeconds = 30*24*3600 + 1 }), "from 0 to"},
 		"keep minus": {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].CacheSuggestSeconds = -1 }), "from 0 to"},
-		"shared":     {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].SharedConnectionOk = true }), "not offered yet"},
-		"no label":   {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].Kind.Label = nil }), "label in English"},
+		"shared alone": {mf(func(m *pluginv1.Manifest) {
+			m.SourceKinds[0].SharedConnectionOk = true
+			m.Connections = []*pluginv1.ConnectionDef{{Name: "mine", PerPerson: true}}
+		}), "needs a connection of the instance"},
+		"own connection setting": {mf(func(m *pluginv1.Manifest) {
+			m.SourceKinds[0].Kind.Config = &pluginv1.Schema{Json: `{"type": "object", "properties": {"connection": {"type": "string"}}}`}
+		}), "belongs to the wiki"},
+		"no label": {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].Kind.Label = nil }), "label in English"},
 		"output": {mf(func(m *pluginv1.Manifest) {
 			m.SourceKinds[0].Kind.Output = &pluginv1.Schema{Json: `{"type": "object"}`}
 		}), "not offered"},

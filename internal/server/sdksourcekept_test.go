@@ -163,8 +163,8 @@ func TestSDKSourceKeep(t *testing.T) {
 	// at most the limit: the oldest go first
 	for i := range 12 {
 		key := sha256.Sum256([]byte{byte(i)})
-		if _, err := e.app.DB.Exec(ctx, `INSERT INTO sdk_source_kept (user_id, plugin_id, kind, key, answer, bytes, stored_at, expires_at)
-			VALUES ($1, 'example.hello', 'greetings', $2, '\x00', 1, now() - interval '1 hour', now() + interval '1 hour')`, bob.ID, key[:]); err != nil {
+		if _, err := e.app.DB.Exec(ctx, `INSERT INTO sdk_source_kept (visitor, user_id, plugin_id, kind, key, answer, bytes, stored_at, expires_at)
+			VALUES ('u:' || $1::bigint, $1, 'example.hello', 'greetings', $2, '\x00', 1, now() - interval '1 hour', now() + interval '1 hour')`, bob.ID, key[:]); err != nil {
 			t.Fatal(err)
 		}
 	}

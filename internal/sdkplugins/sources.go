@@ -41,16 +41,25 @@ type SourceKind struct {
 	// Suggest is how long the plugin suggests to keep a list for its
 	// reader, in seconds (0: no suggestion); the administration decides.
 	Suggest int64
+	// Shared: the source may run with the connection of the wiki (the
+	// plugin's connection of the instance), for every reader.
+	Shared bool
 }
+
+// SourceConnectionParam is the wiki's own setting of a source block with
+// shared_connection_ok: "own" (each reader their own connection, the
+// default) or "wiki" (the connection of the wiki for every reader).
+const SourceConnectionParam = "connection"
 
 // Block is the name of the block of the kind on pages ("<plugin>.<name>").
 func (k SourceKind) Block() string { return MacroName(k.Plugin, k.Def.GetName()) }
 
 // checkSourceKinds: names like those of blocks, not the name of one of the
 // plugin's own blocks, an English label, a configuration that describes
-// an object, a suggestion to keep lists of at most 30 days; output,
-// patterns, icon and preview are not offered, and connections of the wiki
-// not yet; serves: SourceResolvers.
+// an object without a setting "connection" (the wiki's own setting of who
+// uses which connection), a suggestion to keep lists of at most 30 days;
+// shared_connection_ok only with a connection of the instance; output,
+// patterns, icon and preview are not offered; serves: SourceResolvers.
 func checkSourceKinds(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, error) {
 	defs := mf.GetSourceKinds()
 	serves := slices.Contains(mf.GetServes(), ServesSources)
@@ -62,6 +71,9 @@ func checkSourceKinds(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, err
 	case len(defs) > sourceKindsMax:
 		return nil, fmt.Errorf("source_kinds: at most %d", sourceKindsMax)
 	}
+	// a source may run with the connection of the wiki only when the plugin
+	// has one (a connection of the instance)
+	instanceConn := slices.ContainsFunc(mf.GetConnections(), func(c *pluginv1.ConnectionDef) bool { return !c.GetPerPerson() })
 	blocks := map[string]bool{}
 	for _, d := range mf.GetMacros() {
 		blocks[d.GetName()] = true
@@ -72,8 +84,8 @@ func checkSourceKinds(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, err
 		d := sk.GetKind()
 		name := d.GetName()
 		switch {
-		case sk.GetSharedConnectionOk():
-			return nil, fmt.Errorf("source kind %q: shared_connection_ok is not offered yet", name)
+		case sk.GetSharedConnectionOk() && !instanceConn:
+			return nil, fmt.Errorf("source kind %q: shared_connection_ok needs a connection of the instance (connections with per_person: false)", name)
 		case sk.GetCacheSuggestSeconds() < 0 || sk.GetCacheSuggestSeconds() > sourceSuggestMax:
 			return nil, fmt.Errorf("source kind %q: cache_suggest_seconds from 0 to %d", name, sourceSuggestMax)
 		case !macroLocalRe.MatchString(name):
@@ -97,10 +109,14 @@ func checkSourceKinds(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, err
 		}
 		if s != nil {
 			var top struct {
-				Type string `json:"type"`
+				Type       string                     `json:"type"`
+				Properties map[string]json.RawMessage `json:"properties"`
 			}
 			if json.Unmarshal([]byte(text), &top) != nil || top.Type != "object" {
 				return nil, fmt.Errorf("source kind %s: the configuration must describe an object", name)
+			}
+			if _, ok := top.Properties[SourceConnectionParam]; ok {
+				return nil, fmt.Errorf("source kind %s: the setting %q belongs to the wiki (who uses which connection)", name, SourceConnectionParam)
 			}
 		}
 		out[name] = s
@@ -122,7 +138,7 @@ func (m *Manager) SourceKinds() []SourceKind {
 		}
 		for _, sk := range e.manifest.GetSourceKinds() {
 			d := sk.GetKind()
-			out = append(out, SourceKind{Plugin: e.info.ID, Version: e.info.Version, Def: d, Config: e.sources[d.GetName()], Suggest: sk.GetCacheSuggestSeconds()})
+			out = append(out, SourceKind{Plugin: e.info.ID, Version: e.info.Version, Def: d, Config: e.sources[d.GetName()], Suggest: sk.GetCacheSuggestSeconds(), Shared: sk.GetSharedConnectionOk()})
 		}
 	}
 	return out

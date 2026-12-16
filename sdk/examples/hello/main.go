@@ -1109,7 +1109,11 @@ func (h *hello) Resolve(_ context.Context, req *pluginv1.SourceResolveRequest) (
 	if size <= 0 || size > greetedMax {
 		size = greetedMax
 	}
+	// with the connection of the wiki the wiki names no reader
 	reader := req.GetContext().GetPrincipal().GetPerson().GetUsername()
+	if req.GetContext().GetPrincipal() == nil {
+		reader = "the wiki"
+	}
 	h.mu.Lock()
 	list := slices.Clone(h.greeted)
 	h.mu.Unlock()

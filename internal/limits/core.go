@@ -84,6 +84,8 @@ const (
 	SDKPreviewSeconds          = "core.plugins.sdk_preview_seconds"
 	SDKPreviewMB               = "core.plugins.sdk_preview_mb"
 	SDKSourceSeconds           = "core.plugins.sdk_source_seconds"
+	SDKSourceGuestDay          = "core.plugins.sdk_source_guest_day"
+	SDKSourceGuestsDay         = "core.plugins.sdk_source_guests_day"
 	SDKSourceKeepDays          = "core.plugins.sdk_source_keep_days"
 	SDKSourceKeptLists         = "core.plugins.sdk_source_kept_lists"
 	SDKSourceKeptKB            = "core.plugins.sdk_source_kept_kb"
@@ -238,6 +240,10 @@ func init() {
 			Label: "Size of a view of an SDK plugin", Help: "The largest description of one view of an SDK plugin. A larger view is not shown."},
 		Def{Key: SDKSourceSeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
 			Label: "Time for a list from a source of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to answer a list from one of its sources. After that the reader sees a note that the source is not reachable."},
+		Def{Key: SDKSourceGuestDay, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 100000,
+			Label: "Lists from sources per guest and day", Help: "How many lists read through the connection of the wiki one guest may load per day. Lists kept for the guest do not count."},
+		Def{Key: SDKSourceGuestsDay, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 10000000,
+			Label: "Lists from sources for all guests per day", Help: "How many lists read through the connection of the wiki all guests together may load per day. Above it, guests see a note."},
 		Def{Key: SDKSourceKeepDays, Group: "plugins", Unit: "days", Default: 7, Min: 1, Max: 30,
 			Label: "How long lists from sources are kept", Help: "The longest time a list from a source of an SDK plugin is kept for its reader. It applies also when the plugin is set to keep lists until new data is there."},
 		Def{Key: SDKSourceKeptLists, Group: "plugins", Unit: "count", Default: 200, Min: 10, Max: 5000,

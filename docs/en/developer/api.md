@@ -593,6 +593,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `DELETE` | `/api/v1/admin/plugins/sdk/{id}/events/{event}` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/jobs` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/jobs/{job}/run` |
+| `GET` | `/api/v1/admin/connections` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/connections` |
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/connections/{name}/client` |
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/connections/{name}/key` |

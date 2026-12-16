@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -41,36 +42,66 @@ type keptList struct {
 	at  time.Time
 }
 
-// sourceKey names a list of a kind by its settings (and, later, its page).
-func sourceKey(kind string, raw []byte) []byte {
+// guestKeepMax: a guest's list lives at most as long as the session
+// cookie of the guest.
+const guestKeepMax = 24 * time.Hour
+
+// visitor is whose list is kept: a person, or the session of a guest
+// (lists read through the connection of the wiki).
+type visitor struct {
+	user  int64
+	guest string // hash of the guest's session cookie
+}
+
+// id is the visitor as stored (sdk_source_kept.visitor).
+func (v visitor) id() string {
+	if v.user > 0 {
+		return "u:" + strconv.FormatInt(v.user, 10)
+	}
+	return "g:" + v.guest
+}
+
+// userID is the person, nil for a guest.
+func (v visitor) userID() *int64 {
+	if v.user > 0 {
+		return &v.user
+	}
+	return nil
+}
+
+// sourceKey names a list of a kind by its settings and the connection it
+// is read through ("own" or "wiki"); later also by its page.
+func sourceKey(kind, connection string, raw []byte) []byte {
 	h := sha256.New()
 	h.Write([]byte(kind))
+	h.Write([]byte{0})
+	h.Write([]byte(connection))
 	h.Write([]byte{0})
 	h.Write(raw)
 	h.Write([]byte{0, '1'}) // the first page: the only one shown yet
 	return h.Sum(nil)
 }
 
-// keptAAD binds a sealed list to its place: site, person, plugin, kind
+// keptAAD binds a sealed list to its place: site, visitor, plugin, kind
 // and key.
-func keptAAD(site string, user int64, plugin, kind string, key []byte) string {
-	return fmt.Sprintf("sdk-source-kept:%s:%d:%s:%s:%s", site, user, plugin, kind, hex.EncodeToString(key))
+func keptAAD(site string, v visitor, plugin, kind string, key []byte) string {
+	return fmt.Sprintf("sdk-source-kept:%s:%s:%s:%s:%s", site, v.id(), plugin, kind, hex.EncodeToString(key))
 }
 
-// keptSource returns the list kept for user, nil if there is none (or it
-// expired, or cannot be read any more).
-func (a *App) keptSource(ctx context.Context, user int64, plugin, kind string, key []byte) (*keptList, error) {
+// keptSource returns the list kept for the visitor, nil if there is none
+// (or it expired, or cannot be read any more).
+func (a *App) keptSource(ctx context.Context, v visitor, plugin, kind string, key []byte) (*keptList, error) {
 	var sealed []byte
 	var at time.Time
 	err := a.DB.QueryRow(ctx, `SELECT answer, stored_at FROM sdk_source_kept
-		WHERE user_id = $1 AND plugin_id = $2 AND kind = $3 AND key = $4 AND expires_at > now()`, user, plugin, kind, key).Scan(&sealed, &at)
+		WHERE visitor = $1 AND plugin_id = $2 AND kind = $3 AND key = $4 AND expires_at > now()`, v.id(), plugin, kind, key).Scan(&sealed, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	raw, err := a.Instance.Secrets.Open(sealed, keptAAD(a.Site, user, plugin, kind, key))
+	raw, err := a.Instance.Secrets.Open(sealed, keptAAD(a.Site, v, plugin, kind, key))
 	if err != nil {
 		a.Log.Warn("SDK plugin: a kept list cannot be read", "plugin", plugin, "source", kind, "err", err)
 		return nil, nil // read anew
@@ -82,15 +113,16 @@ func (a *App) keptSource(ctx context.Context, user int64, plugin, kind string, k
 	return &keptList{res: res, at: at}, nil
 }
 
-// keepSource keeps a list for user as keep says, then drops the person's
-// oldest lists beyond the limits, in one transaction.
-func (a *App) keepSource(ctx context.Context, user int64, plugin, kind string, key []byte, keep config.SourceKeep, res *pluginv1.SourceResolveResponse) error {
+// keepSource keeps a list for the visitor as keep says, then drops the
+// visitor's oldest lists beyond the limits, in one transaction. A guest's
+// lists live at most as long as the session cookie (one day).
+func (a *App) keepSource(ctx context.Context, v visitor, plugin, kind string, key []byte, keep config.SourceKeep, res *pluginv1.SourceResolveResponse) error {
 	cfg := a.Config.Get()
 	raw, err := proto.Marshal(res)
 	if err != nil {
 		return err
 	}
-	sealed, err := a.Instance.Secrets.Seal(raw, keptAAD(a.Site, user, plugin, kind, key))
+	sealed, err := a.Instance.Secrets.Seal(raw, keptAAD(a.Site, v, plugin, kind, key))
 	if err != nil {
 		return err
 	}
@@ -102,20 +134,23 @@ func (a *App) keepSource(ctx context.Context, user int64, plugin, kind string, k
 	if d := time.Duration(keep.Seconds) * time.Second; d > 0 && d < life {
 		life = d
 	}
+	if v.user <= 0 && life > guestKeepMax {
+		life = guestKeepMax
+	}
 	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO sdk_source_kept (user_id, plugin_id, kind, key, answer, bytes, stored_at, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $6, now(), now() + $7 * interval '1 second')
-			ON CONFLICT (user_id, plugin_id, kind, key) DO UPDATE SET answer = EXCLUDED.answer, bytes = EXCLUDED.bytes,
+		if _, err := tx.Exec(ctx, `INSERT INTO sdk_source_kept (visitor, user_id, plugin_id, kind, key, answer, bytes, stored_at, expires_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, now(), now() + $8 * interval '1 second')
+			ON CONFLICT (visitor, plugin_id, kind, key) DO UPDATE SET answer = EXCLUDED.answer, bytes = EXCLUDED.bytes,
 				stored_at = EXCLUDED.stored_at, expires_at = EXCLUDED.expires_at`,
-			user, plugin, kind, key, sealed, len(sealed), int64(life/time.Second)); err != nil {
+			v.id(), v.userID(), plugin, kind, key, sealed, len(sealed), int64(life/time.Second)); err != nil {
 			return err
 		}
 		// the newest first: what does not fit any more goes
 		_, err := tx.Exec(ctx, `DELETE FROM sdk_source_kept k USING (
 				SELECT plugin_id, kind, key, row_number() OVER w AS n, sum(bytes) OVER w AS total
-				FROM sdk_source_kept WHERE user_id = $1 WINDOW w AS (ORDER BY stored_at DESC, plugin_id, kind, key)) x
-			WHERE k.user_id = $1 AND k.plugin_id = x.plugin_id AND k.kind = x.kind AND k.key = x.key AND (x.n > $2 OR x.total > $3)`,
-			user, limits.Value(cfg, limits.SDKSourceKeptLists), maxBytes)
+				FROM sdk_source_kept WHERE visitor = $1 WINDOW w AS (ORDER BY stored_at DESC, plugin_id, kind, key)) x
+			WHERE k.visitor = $1 AND k.plugin_id = x.plugin_id AND k.kind = x.kind AND k.key = x.key AND (x.n > $2 OR x.total > $3)`,
+			v.id(), limits.Value(cfg, limits.SDKSourceKeptLists), maxBytes)
 		return err
 	})
 }

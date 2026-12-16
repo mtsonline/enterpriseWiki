@@ -298,7 +298,8 @@ func sendFile(stream interface {
 
 // ResolveSource asks the plugin for one page of a source of one of its
 // source kinds (serves: SourceResolvers), for the reader of c: with a call
-// token of that person, withdrawn when the answer is there. The deadline
+// token of that person, withdrawn when the answer is there; without a
+// person in c (the connection of the wiki) with none. The deadline
 // of ctx applies, at most the call timeout of the plugin.
 func (p *Plugin) ResolveSource(ctx context.Context, req *pluginv1.SourceResolveRequest, c Call) (*pluginv1.SourceResolveResponse, error) {
 	p.mu.Lock()
@@ -307,11 +308,17 @@ func (p *Plugin) ResolveSource(ctx context.Context, req *pluginv1.SourceResolveR
 	if sc == nil {
 		return nil, errors.New("the plugin is not running")
 	}
-	tok, withdraw, err := p.newCallToken(c)
-	if err != nil {
-		return nil, err
+	// with no person (a list read through the connection of the wiki) no
+	// call token: the plugin acts with its own account
+	tok := ""
+	if c.Principal != nil {
+		t, withdraw, err := p.newCallToken(c)
+		if err != nil {
+			return nil, err
+		}
+		defer withdraw()
+		tok = t
 	}
-	defer withdraw()
 	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
