@@ -101,6 +101,51 @@ func (s *Server) routesCategories() {
 		}
 		return h.Created{V: c}, nil
 	})
+	// templates of extensions (SDK plugins): new categories and elements
+	// below a category, made from the answers to their questions
+	// action: core.templates.extensions.list
+	s.handle("GET /api/v1/categories/{id}/extension-templates", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		list, err := s.app.ExtensionTemplates(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"templates": list}, nil
+	})
+	// action: core.templates.extensions.questions
+	s.handle("GET /api/v1/categories/{id}/extension-templates/{template}/questions", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		params, err := s.app.TemplateQuestions(r.Context(), id, r.PathValue("template"))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"params": params}, nil
+	})
+	// action: core.templates.extensions.use
+	s.handle("POST /api/v1/categories/{id}/extension-templates/{template}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Answers map[string]string `json:"answers"`
+			content.PolicyDecision
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		res, err := s.app.UseTemplate(r.Context(), id, r.PathValue("template"), in.Answers, in.PolicyDecision)
+		if err != nil {
+			return nil, err
+		}
+		return h.Created{V: res}, nil
+	})
 	// page views (counted per element and day only) and the evaluation of a category
 	// action: core.elements.view
 	s.handle("POST /api/v1/elements/{id}/view", func(w http.ResponseWriter, r *http.Request) (any, error) {

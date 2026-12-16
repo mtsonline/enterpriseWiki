@@ -490,6 +490,47 @@ func (s *Service) CreateElement(ctx context.Context, in ElementInput) (*ElementV
 
 // createElement creates the element; CreateElement handles its key.
 func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementView, error) {
+	plan, err := s.prepareElement(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	var id, noted int64
+	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		id, noted, err = s.writeElement(ctx, tx, plan, plan.in.CategoryID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if plan.owner != nil {
+		ctx = withVia(ctx, *plan.owner) // read back as created: through the instance
+	}
+	plan.afterCommit(ctx, s, id, noted)
+	v, err := s.GetElement(ctx, id, plan.in.Lang, true)
+	return withPolicyView(v, err, plan.policy)
+}
+
+// elementPlan is a new element checked by prepareElement and written by
+// writeElement (in the transaction of the caller).
+type elementPlan struct {
+	in ElementInput
+	// owner: the instance the element is created through (nil: none)
+	owner  *int64
+	t      ElementType
+	title  string
+	body   json.RawMessage
+	first  *firstRules
+	policy PolicyNote
+	links  []linkPreviewUse
+	tags   []string
+	short  string
+	fields map[string]json.RawMessage
+}
+
+// prepareElement checks a new element in in.CategoryID with the rights of
+// the caller and asks the content policies (nothing is written).
+func (s *Service) prepareElement(ctx context.Context, in ElementInput) (*elementPlan, error) {
 	var owner *int64
 	if in.Via != 0 {
 		inst, err := s.requireVia(ctx, in.Via, in.CategoryID, in.Type)
@@ -558,8 +599,18 @@ func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementV
 	if err != nil {
 		return nil, err
 	}
-	var id, noted int64
-	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+	return &elementPlan{in: in, owner: owner, t: t, title: title, body: body, first: first, policy: policy, links: links, tags: tags, short: short, fields: fields}, nil
+}
+
+// writeElement writes a checked element into category in tx; noted is
+// what follows the change (afterCommit).
+func (s *Service) writeElement(ctx context.Context, tx pgx.Tx, plan *elementPlan, category int64) (id, noted int64, err error) {
+	if plan.owner != nil {
+		ctx = withVia(ctx, *plan.owner)
+	}
+	in, owner, t, title, body, first, policy, links, tags, short, fields := plan.in, plan.owner, plan.t, plan.title, plan.body, plan.first, plan.policy, plan.links, plan.tags, plan.short, plan.fields
+	in.CategoryID = category
+	err = func() error {
 		var catPath string
 		if err := tx.QueryRow(ctx, `SELECT path::text FROM categories WHERE id=$1 AND deleted_at IS NULL`, in.CategoryID).Scan(&catPath); err != nil {
 			return apperr.NotFound("category")
@@ -626,16 +677,16 @@ func (s *Service) createElement(ctx context.Context, in ElementInput) (*ElementV
 		}
 		noted, err = s.note(ctx, tx, "create", "element", id) // what follows (notifications) commits with the page
 		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	if isInstanceType(in.Type) || len(first.element) > 0 {
+	}()
+	return id, noted, err
+}
+
+// afterCommit announces a created element once its transaction committed.
+func (plan *elementPlan) afterCommit(ctx context.Context, s *Service, id, noted int64) {
+	if isInstanceType(plan.in.Type) || len(plan.first.element) > 0 {
 		s.aclChanged(ctx) // the rule of the creator, the first rules
 	}
 	s.fireNoted(ctx, noted, "create", "element", id)
-	v, err := s.GetElement(ctx, id, in.Lang, true)
-	return withPolicyView(v, err, policy)
 }
 
 // creatorManages gives the person who creates an instance (a form, a

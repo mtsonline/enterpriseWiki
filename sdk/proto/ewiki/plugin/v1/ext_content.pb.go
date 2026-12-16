@@ -1894,9 +1894,16 @@ func (x *InstantiateRequest) GetCategory() *ObjectRef {
 	return nil
 }
 
+// What a template makes: new categories and elements below the category
+// the person chose. Categories are the parents of elements (elements are
+// never below elements). The host checks everything with the rights of
+// the person, as if they created each part themselves (element types,
+// blocks of plugins, properties, content policies), and creates all of it
+// in one transaction or nothing.
 type InstantiateResponse struct {
-	state         protoimpl.MessageState            `protogen:"open.v1"`
-	Elements      []*InstantiateResponse_NewElement `protobuf:"bytes,1,rep,name=elements,proto3" json:"elements,omitempty"`
+	state         protoimpl.MessageState             `protogen:"open.v1"`
+	Elements      []*InstantiateResponse_NewElement  `protobuf:"bytes,1,rep,name=elements,proto3" json:"elements,omitempty"`
+	Categories    []*InstantiateResponse_NewCategory `protobuf:"bytes,2,rep,name=categories,proto3" json:"categories,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1934,6 +1941,13 @@ func (*InstantiateResponse) Descriptor() ([]byte, []int) {
 func (x *InstantiateResponse) GetElements() []*InstantiateResponse_NewElement {
 	if x != nil {
 		return x.Elements
+	}
+	return nil
+}
+
+func (x *InstantiateResponse) GetCategories() []*InstantiateResponse_NewCategory {
+	if x != nil {
+		return x.Categories
 	}
 	return nil
 }
@@ -2085,6 +2099,60 @@ func (x *SourceResolveResponse_Item) GetPropertiesJson() string {
 	return ""
 }
 
+type InstantiateResponse_NewCategory struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Title *LocalizedText         `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
+	// Index of the parent in categories (an earlier one), or -1 for the
+	// chosen category.
+	ParentIndex   int32 `protobuf:"varint,2,opt,name=parent_index,json=parentIndex,proto3" json:"parent_index,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InstantiateResponse_NewCategory) Reset() {
+	*x = InstantiateResponse_NewCategory{}
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InstantiateResponse_NewCategory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InstantiateResponse_NewCategory) ProtoMessage() {}
+
+func (x *InstantiateResponse_NewCategory) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InstantiateResponse_NewCategory.ProtoReflect.Descriptor instead.
+func (*InstantiateResponse_NewCategory) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{27, 0}
+}
+
+func (x *InstantiateResponse_NewCategory) GetTitle() *LocalizedText {
+	if x != nil {
+		return x.Title
+	}
+	return nil
+}
+
+func (x *InstantiateResponse_NewCategory) GetParentIndex() int32 {
+	if x != nil {
+		return x.ParentIndex
+	}
+	return 0
+}
+
 type InstantiateResponse_NewElement struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Type           string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
@@ -2092,15 +2160,15 @@ type InstantiateResponse_NewElement struct {
 	BodyJson       string                 `protobuf:"bytes,3,opt,name=body_json,json=bodyJson,proto3" json:"body_json,omitempty"`
 	PropertiesJson string                 `protobuf:"bytes,4,opt,name=properties_json,json=propertiesJson,proto3" json:"properties_json,omitempty"`
 	Tags           []string               `protobuf:"bytes,5,rep,name=tags,proto3" json:"tags,omitempty"`
-	// Index of the parent element in this list, or -1 for the category.
-	ParentIndex   int32 `protobuf:"varint,6,opt,name=parent_index,json=parentIndex,proto3" json:"parent_index,omitempty"`
+	// Index of its category in categories, or -1 for the chosen category.
+	CategoryIndex int32 `protobuf:"varint,6,opt,name=category_index,json=categoryIndex,proto3" json:"category_index,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InstantiateResponse_NewElement) Reset() {
 	*x = InstantiateResponse_NewElement{}
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[30]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2112,7 +2180,7 @@ func (x *InstantiateResponse_NewElement) String() string {
 func (*InstantiateResponse_NewElement) ProtoMessage() {}
 
 func (x *InstantiateResponse_NewElement) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[30]
+	mi := &file_ewiki_plugin_v1_ext_content_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2125,7 +2193,7 @@ func (x *InstantiateResponse_NewElement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InstantiateResponse_NewElement.ProtoReflect.Descriptor instead.
 func (*InstantiateResponse_NewElement) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{27, 0}
+	return file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP(), []int{27, 1}
 }
 
 func (x *InstantiateResponse_NewElement) GetType() string {
@@ -2163,9 +2231,9 @@ func (x *InstantiateResponse_NewElement) GetTags() []string {
 	return nil
 }
 
-func (x *InstantiateResponse_NewElement) GetParentIndex() int32 {
+func (x *InstantiateResponse_NewElement) GetCategoryIndex() int32 {
 	if x != nil {
-		return x.ParentIndex
+		return x.CategoryIndex
 	}
 	return 0
 }
@@ -2321,17 +2389,23 @@ const file_ewiki_plugin_v1_ext_content_proto_rawDesc = "" +
 	"\acontext\x18\x01 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\x12\x1a\n" +
 	"\btemplate\x18\x02 \x01(\tR\btemplate\x12!\n" +
 	"\fanswers_json\x18\x03 \x01(\tR\vanswersJson\x126\n" +
-	"\bcategory\x18\x04 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\bcategory\"\xb8\x02\n" +
+	"\bcategory\x18\x04 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\bcategory\"\xf6\x03\n" +
 	"\x13InstantiateResponse\x12K\n" +
-	"\belements\x18\x01 \x03(\v2/.ewiki.plugin.v1.InstantiateResponse.NewElementR\belements\x1a\xd3\x01\n" +
+	"\belements\x18\x01 \x03(\v2/.ewiki.plugin.v1.InstantiateResponse.NewElementR\belements\x12P\n" +
+	"\n" +
+	"categories\x18\x02 \x03(\v20.ewiki.plugin.v1.InstantiateResponse.NewCategoryR\n" +
+	"categories\x1af\n" +
+	"\vNewCategory\x124\n" +
+	"\x05title\x18\x01 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05title\x12!\n" +
+	"\fparent_index\x18\x02 \x01(\x05R\vparentIndex\x1a\xd7\x01\n" +
 	"\n" +
 	"NewElement\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x124\n" +
 	"\x05title\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05title\x12\x1b\n" +
 	"\tbody_json\x18\x03 \x01(\tR\bbodyJson\x12'\n" +
 	"\x0fproperties_json\x18\x04 \x01(\tR\x0epropertiesJson\x12\x12\n" +
-	"\x04tags\x18\x05 \x03(\tR\x04tags\x12!\n" +
-	"\fparent_index\x18\x06 \x01(\x05R\vparentIndex2\xd4\x01\n" +
+	"\x04tags\x18\x05 \x03(\tR\x04tags\x12%\n" +
+	"\x0ecategory_index\x18\x06 \x01(\x05R\rcategoryIndex2\xd4\x01\n" +
 	"\fElementTypes\x12d\n" +
 	"\x0fValidateElement\x12'.ewiki.plugin.v1.ValidateElementRequest\x1a(.ewiki.plugin.v1.ValidateElementResponse\x12^\n" +
 	"\rRenderElement\x12%.ewiki.plugin.v1.RenderElementRequest\x1a&.ewiki.plugin.v1.RenderElementResponse2b\n" +
@@ -2368,119 +2442,122 @@ func file_ewiki_plugin_v1_ext_content_proto_rawDescGZIP() []byte {
 }
 
 var file_ewiki_plugin_v1_ext_content_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_ewiki_plugin_v1_ext_content_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
+var file_ewiki_plugin_v1_ext_content_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_ewiki_plugin_v1_ext_content_proto_goTypes = []any{
-	(CheckContentResponse_Verdict)(0),      // 0: ewiki.plugin.v1.CheckContentResponse.Verdict
-	(*ValidateElementRequest)(nil),         // 1: ewiki.plugin.v1.ValidateElementRequest
-	(*ValidateElementResponse)(nil),        // 2: ewiki.plugin.v1.ValidateElementResponse
-	(*RenderElementRequest)(nil),           // 3: ewiki.plugin.v1.RenderElementRequest
-	(*RenderElementResponse)(nil),          // 4: ewiki.plugin.v1.RenderElementResponse
-	(*ElementDataEntry)(nil),               // 5: ewiki.plugin.v1.ElementDataEntry
-	(*RenderMacroRequest)(nil),             // 6: ewiki.plugin.v1.RenderMacroRequest
-	(*RenderMacroResponse)(nil),            // 7: ewiki.plugin.v1.RenderMacroResponse
-	(*CheckContentRequest)(nil),            // 8: ewiki.plugin.v1.CheckContentRequest
-	(*FileRef)(nil),                        // 9: ewiki.plugin.v1.FileRef
-	(*CheckContentResponse)(nil),           // 10: ewiki.plugin.v1.CheckContentResponse
-	(*PreviewRequest)(nil),                 // 11: ewiki.plugin.v1.PreviewRequest
-	(*PreviewResponse)(nil),                // 12: ewiki.plugin.v1.PreviewResponse
-	(*RunCommandRequest)(nil),              // 13: ewiki.plugin.v1.RunCommandRequest
-	(*EditorInsert)(nil),                   // 14: ewiki.plugin.v1.EditorInsert
-	(*MacroCall)(nil),                      // 15: ewiki.plugin.v1.MacroCall
-	(*HandlePasteRequest)(nil),             // 16: ewiki.plugin.v1.HandlePasteRequest
-	(*MentionsRequest)(nil),                // 17: ewiki.plugin.v1.MentionsRequest
-	(*MentionsResponse)(nil),               // 18: ewiki.plugin.v1.MentionsResponse
-	(*ValidateValueRequest)(nil),           // 19: ewiki.plugin.v1.ValidateValueRequest
-	(*ValidateValueResponse)(nil),          // 20: ewiki.plugin.v1.ValidateValueResponse
-	(*FormatValueRequest)(nil),             // 21: ewiki.plugin.v1.FormatValueRequest
-	(*FormatValueResponse)(nil),            // 22: ewiki.plugin.v1.FormatValueResponse
-	(*SourceResolveRequest)(nil),           // 23: ewiki.plugin.v1.SourceResolveRequest
-	(*SourceResolveResponse)(nil),          // 24: ewiki.plugin.v1.SourceResolveResponse
-	(*TemplateQuestionsRequest)(nil),       // 25: ewiki.plugin.v1.TemplateQuestionsRequest
-	(*TemplateQuestionsResponse)(nil),      // 26: ewiki.plugin.v1.TemplateQuestionsResponse
-	(*InstantiateRequest)(nil),             // 27: ewiki.plugin.v1.InstantiateRequest
-	(*InstantiateResponse)(nil),            // 28: ewiki.plugin.v1.InstantiateResponse
-	(*MentionsResponse_Mention)(nil),       // 29: ewiki.plugin.v1.MentionsResponse.Mention
-	(*SourceResolveResponse_Item)(nil),     // 30: ewiki.plugin.v1.SourceResolveResponse.Item
-	(*InstantiateResponse_NewElement)(nil), // 31: ewiki.plugin.v1.InstantiateResponse.NewElement
-	(*CallContext)(nil),                    // 32: ewiki.plugin.v1.CallContext
-	(*ObjectRef)(nil),                      // 33: ewiki.plugin.v1.ObjectRef
-	(*ErrorInfo)(nil),                      // 34: ewiki.plugin.v1.ErrorInfo
-	(*LocalizedText)(nil),                  // 35: ewiki.plugin.v1.LocalizedText
-	(*FileData)(nil),                       // 36: ewiki.plugin.v1.FileData
-	(*PageRequest)(nil),                    // 37: ewiki.plugin.v1.PageRequest
-	(*PageResponse)(nil),                   // 38: ewiki.plugin.v1.PageResponse
-	(*Schema)(nil),                         // 39: ewiki.plugin.v1.Schema
+	(CheckContentResponse_Verdict)(0),       // 0: ewiki.plugin.v1.CheckContentResponse.Verdict
+	(*ValidateElementRequest)(nil),          // 1: ewiki.plugin.v1.ValidateElementRequest
+	(*ValidateElementResponse)(nil),         // 2: ewiki.plugin.v1.ValidateElementResponse
+	(*RenderElementRequest)(nil),            // 3: ewiki.plugin.v1.RenderElementRequest
+	(*RenderElementResponse)(nil),           // 4: ewiki.plugin.v1.RenderElementResponse
+	(*ElementDataEntry)(nil),                // 5: ewiki.plugin.v1.ElementDataEntry
+	(*RenderMacroRequest)(nil),              // 6: ewiki.plugin.v1.RenderMacroRequest
+	(*RenderMacroResponse)(nil),             // 7: ewiki.plugin.v1.RenderMacroResponse
+	(*CheckContentRequest)(nil),             // 8: ewiki.plugin.v1.CheckContentRequest
+	(*FileRef)(nil),                         // 9: ewiki.plugin.v1.FileRef
+	(*CheckContentResponse)(nil),            // 10: ewiki.plugin.v1.CheckContentResponse
+	(*PreviewRequest)(nil),                  // 11: ewiki.plugin.v1.PreviewRequest
+	(*PreviewResponse)(nil),                 // 12: ewiki.plugin.v1.PreviewResponse
+	(*RunCommandRequest)(nil),               // 13: ewiki.plugin.v1.RunCommandRequest
+	(*EditorInsert)(nil),                    // 14: ewiki.plugin.v1.EditorInsert
+	(*MacroCall)(nil),                       // 15: ewiki.plugin.v1.MacroCall
+	(*HandlePasteRequest)(nil),              // 16: ewiki.plugin.v1.HandlePasteRequest
+	(*MentionsRequest)(nil),                 // 17: ewiki.plugin.v1.MentionsRequest
+	(*MentionsResponse)(nil),                // 18: ewiki.plugin.v1.MentionsResponse
+	(*ValidateValueRequest)(nil),            // 19: ewiki.plugin.v1.ValidateValueRequest
+	(*ValidateValueResponse)(nil),           // 20: ewiki.plugin.v1.ValidateValueResponse
+	(*FormatValueRequest)(nil),              // 21: ewiki.plugin.v1.FormatValueRequest
+	(*FormatValueResponse)(nil),             // 22: ewiki.plugin.v1.FormatValueResponse
+	(*SourceResolveRequest)(nil),            // 23: ewiki.plugin.v1.SourceResolveRequest
+	(*SourceResolveResponse)(nil),           // 24: ewiki.plugin.v1.SourceResolveResponse
+	(*TemplateQuestionsRequest)(nil),        // 25: ewiki.plugin.v1.TemplateQuestionsRequest
+	(*TemplateQuestionsResponse)(nil),       // 26: ewiki.plugin.v1.TemplateQuestionsResponse
+	(*InstantiateRequest)(nil),              // 27: ewiki.plugin.v1.InstantiateRequest
+	(*InstantiateResponse)(nil),             // 28: ewiki.plugin.v1.InstantiateResponse
+	(*MentionsResponse_Mention)(nil),        // 29: ewiki.plugin.v1.MentionsResponse.Mention
+	(*SourceResolveResponse_Item)(nil),      // 30: ewiki.plugin.v1.SourceResolveResponse.Item
+	(*InstantiateResponse_NewCategory)(nil), // 31: ewiki.plugin.v1.InstantiateResponse.NewCategory
+	(*InstantiateResponse_NewElement)(nil),  // 32: ewiki.plugin.v1.InstantiateResponse.NewElement
+	(*CallContext)(nil),                     // 33: ewiki.plugin.v1.CallContext
+	(*ObjectRef)(nil),                       // 34: ewiki.plugin.v1.ObjectRef
+	(*ErrorInfo)(nil),                       // 35: ewiki.plugin.v1.ErrorInfo
+	(*LocalizedText)(nil),                   // 36: ewiki.plugin.v1.LocalizedText
+	(*FileData)(nil),                        // 37: ewiki.plugin.v1.FileData
+	(*PageRequest)(nil),                     // 38: ewiki.plugin.v1.PageRequest
+	(*PageResponse)(nil),                    // 39: ewiki.plugin.v1.PageResponse
+	(*Schema)(nil),                          // 40: ewiki.plugin.v1.Schema
 }
 var file_ewiki_plugin_v1_ext_content_proto_depIdxs = []int32{
-	32, // 0: ewiki.plugin.v1.ValidateElementRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	33, // 1: ewiki.plugin.v1.ValidateElementRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
-	34, // 2: ewiki.plugin.v1.ValidateElementResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
-	32, // 3: ewiki.plugin.v1.RenderElementRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	33, // 4: ewiki.plugin.v1.RenderElementRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	33, // 0: ewiki.plugin.v1.ValidateElementRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	34, // 1: ewiki.plugin.v1.ValidateElementRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	35, // 2: ewiki.plugin.v1.ValidateElementResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
+	33, // 3: ewiki.plugin.v1.RenderElementRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	34, // 4: ewiki.plugin.v1.RenderElementRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
 	5,  // 5: ewiki.plugin.v1.RenderElementResponse.data:type_name -> ewiki.plugin.v1.ElementDataEntry
-	32, // 6: ewiki.plugin.v1.RenderMacroRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	33, // 7: ewiki.plugin.v1.RenderMacroRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
-	32, // 8: ewiki.plugin.v1.CheckContentRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	33, // 9: ewiki.plugin.v1.CheckContentRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
-	35, // 10: ewiki.plugin.v1.CheckContentRequest.title:type_name -> ewiki.plugin.v1.LocalizedText
+	33, // 6: ewiki.plugin.v1.RenderMacroRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	34, // 7: ewiki.plugin.v1.RenderMacroRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	33, // 8: ewiki.plugin.v1.CheckContentRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	34, // 9: ewiki.plugin.v1.CheckContentRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	36, // 10: ewiki.plugin.v1.CheckContentRequest.title:type_name -> ewiki.plugin.v1.LocalizedText
 	9,  // 11: ewiki.plugin.v1.CheckContentRequest.files:type_name -> ewiki.plugin.v1.FileRef
-	33, // 12: ewiki.plugin.v1.FileRef.ref:type_name -> ewiki.plugin.v1.ObjectRef
+	34, // 12: ewiki.plugin.v1.FileRef.ref:type_name -> ewiki.plugin.v1.ObjectRef
 	0,  // 13: ewiki.plugin.v1.CheckContentResponse.verdict:type_name -> ewiki.plugin.v1.CheckContentResponse.Verdict
-	34, // 14: ewiki.plugin.v1.CheckContentResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
-	32, // 15: ewiki.plugin.v1.PreviewRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	35, // 16: ewiki.plugin.v1.PreviewResponse.title:type_name -> ewiki.plugin.v1.LocalizedText
-	32, // 17: ewiki.plugin.v1.RunCommandRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	33, // 18: ewiki.plugin.v1.RunCommandRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	35, // 14: ewiki.plugin.v1.CheckContentResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
+	33, // 15: ewiki.plugin.v1.PreviewRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	36, // 16: ewiki.plugin.v1.PreviewResponse.title:type_name -> ewiki.plugin.v1.LocalizedText
+	33, // 17: ewiki.plugin.v1.RunCommandRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	34, // 18: ewiki.plugin.v1.RunCommandRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
 	15, // 19: ewiki.plugin.v1.EditorInsert.macro:type_name -> ewiki.plugin.v1.MacroCall
-	32, // 20: ewiki.plugin.v1.HandlePasteRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	33, // 21: ewiki.plugin.v1.HandlePasteRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
-	36, // 22: ewiki.plugin.v1.HandlePasteRequest.file:type_name -> ewiki.plugin.v1.FileData
-	32, // 23: ewiki.plugin.v1.MentionsRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	33, // 20: ewiki.plugin.v1.HandlePasteRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	34, // 21: ewiki.plugin.v1.HandlePasteRequest.element:type_name -> ewiki.plugin.v1.ObjectRef
+	37, // 22: ewiki.plugin.v1.HandlePasteRequest.file:type_name -> ewiki.plugin.v1.FileData
+	33, // 23: ewiki.plugin.v1.MentionsRequest.context:type_name -> ewiki.plugin.v1.CallContext
 	29, // 24: ewiki.plugin.v1.MentionsResponse.mentions:type_name -> ewiki.plugin.v1.MentionsResponse.Mention
-	34, // 25: ewiki.plugin.v1.ValidateValueResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
-	32, // 26: ewiki.plugin.v1.SourceResolveRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	37, // 27: ewiki.plugin.v1.SourceResolveRequest.page:type_name -> ewiki.plugin.v1.PageRequest
+	35, // 25: ewiki.plugin.v1.ValidateValueResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
+	33, // 26: ewiki.plugin.v1.SourceResolveRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	38, // 27: ewiki.plugin.v1.SourceResolveRequest.page:type_name -> ewiki.plugin.v1.PageRequest
 	30, // 28: ewiki.plugin.v1.SourceResolveResponse.items:type_name -> ewiki.plugin.v1.SourceResolveResponse.Item
-	38, // 29: ewiki.plugin.v1.SourceResolveResponse.page:type_name -> ewiki.plugin.v1.PageResponse
-	32, // 30: ewiki.plugin.v1.TemplateQuestionsRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	39, // 31: ewiki.plugin.v1.TemplateQuestionsResponse.form:type_name -> ewiki.plugin.v1.Schema
-	32, // 32: ewiki.plugin.v1.InstantiateRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	33, // 33: ewiki.plugin.v1.InstantiateRequest.category:type_name -> ewiki.plugin.v1.ObjectRef
-	31, // 34: ewiki.plugin.v1.InstantiateResponse.elements:type_name -> ewiki.plugin.v1.InstantiateResponse.NewElement
-	33, // 35: ewiki.plugin.v1.SourceResolveResponse.Item.ref:type_name -> ewiki.plugin.v1.ObjectRef
-	35, // 36: ewiki.plugin.v1.SourceResolveResponse.Item.title:type_name -> ewiki.plugin.v1.LocalizedText
-	35, // 37: ewiki.plugin.v1.InstantiateResponse.NewElement.title:type_name -> ewiki.plugin.v1.LocalizedText
-	1,  // 38: ewiki.plugin.v1.ElementTypes.ValidateElement:input_type -> ewiki.plugin.v1.ValidateElementRequest
-	3,  // 39: ewiki.plugin.v1.ElementTypes.RenderElement:input_type -> ewiki.plugin.v1.RenderElementRequest
-	6,  // 40: ewiki.plugin.v1.Macros.RenderMacro:input_type -> ewiki.plugin.v1.RenderMacroRequest
-	8,  // 41: ewiki.plugin.v1.ContentPolicy.CheckContent:input_type -> ewiki.plugin.v1.CheckContentRequest
-	11, // 42: ewiki.plugin.v1.LinkPreviews.Preview:input_type -> ewiki.plugin.v1.PreviewRequest
-	13, // 43: ewiki.plugin.v1.EditorCommands.RunCommand:input_type -> ewiki.plugin.v1.RunCommandRequest
-	16, // 44: ewiki.plugin.v1.EditorCommands.HandlePaste:input_type -> ewiki.plugin.v1.HandlePasteRequest
-	17, // 45: ewiki.plugin.v1.EditorCommands.Mentions:input_type -> ewiki.plugin.v1.MentionsRequest
-	19, // 46: ewiki.plugin.v1.PropertyTypes.ValidateValue:input_type -> ewiki.plugin.v1.ValidateValueRequest
-	21, // 47: ewiki.plugin.v1.PropertyTypes.FormatValue:input_type -> ewiki.plugin.v1.FormatValueRequest
-	23, // 48: ewiki.plugin.v1.SourceResolvers.Resolve:input_type -> ewiki.plugin.v1.SourceResolveRequest
-	25, // 49: ewiki.plugin.v1.Templates.Questions:input_type -> ewiki.plugin.v1.TemplateQuestionsRequest
-	27, // 50: ewiki.plugin.v1.Templates.Instantiate:input_type -> ewiki.plugin.v1.InstantiateRequest
-	2,  // 51: ewiki.plugin.v1.ElementTypes.ValidateElement:output_type -> ewiki.plugin.v1.ValidateElementResponse
-	4,  // 52: ewiki.plugin.v1.ElementTypes.RenderElement:output_type -> ewiki.plugin.v1.RenderElementResponse
-	7,  // 53: ewiki.plugin.v1.Macros.RenderMacro:output_type -> ewiki.plugin.v1.RenderMacroResponse
-	10, // 54: ewiki.plugin.v1.ContentPolicy.CheckContent:output_type -> ewiki.plugin.v1.CheckContentResponse
-	12, // 55: ewiki.plugin.v1.LinkPreviews.Preview:output_type -> ewiki.plugin.v1.PreviewResponse
-	14, // 56: ewiki.plugin.v1.EditorCommands.RunCommand:output_type -> ewiki.plugin.v1.EditorInsert
-	14, // 57: ewiki.plugin.v1.EditorCommands.HandlePaste:output_type -> ewiki.plugin.v1.EditorInsert
-	18, // 58: ewiki.plugin.v1.EditorCommands.Mentions:output_type -> ewiki.plugin.v1.MentionsResponse
-	20, // 59: ewiki.plugin.v1.PropertyTypes.ValidateValue:output_type -> ewiki.plugin.v1.ValidateValueResponse
-	22, // 60: ewiki.plugin.v1.PropertyTypes.FormatValue:output_type -> ewiki.plugin.v1.FormatValueResponse
-	24, // 61: ewiki.plugin.v1.SourceResolvers.Resolve:output_type -> ewiki.plugin.v1.SourceResolveResponse
-	26, // 62: ewiki.plugin.v1.Templates.Questions:output_type -> ewiki.plugin.v1.TemplateQuestionsResponse
-	28, // 63: ewiki.plugin.v1.Templates.Instantiate:output_type -> ewiki.plugin.v1.InstantiateResponse
-	51, // [51:64] is the sub-list for method output_type
-	38, // [38:51] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	39, // 29: ewiki.plugin.v1.SourceResolveResponse.page:type_name -> ewiki.plugin.v1.PageResponse
+	33, // 30: ewiki.plugin.v1.TemplateQuestionsRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	40, // 31: ewiki.plugin.v1.TemplateQuestionsResponse.form:type_name -> ewiki.plugin.v1.Schema
+	33, // 32: ewiki.plugin.v1.InstantiateRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	34, // 33: ewiki.plugin.v1.InstantiateRequest.category:type_name -> ewiki.plugin.v1.ObjectRef
+	32, // 34: ewiki.plugin.v1.InstantiateResponse.elements:type_name -> ewiki.plugin.v1.InstantiateResponse.NewElement
+	31, // 35: ewiki.plugin.v1.InstantiateResponse.categories:type_name -> ewiki.plugin.v1.InstantiateResponse.NewCategory
+	34, // 36: ewiki.plugin.v1.SourceResolveResponse.Item.ref:type_name -> ewiki.plugin.v1.ObjectRef
+	36, // 37: ewiki.plugin.v1.SourceResolveResponse.Item.title:type_name -> ewiki.plugin.v1.LocalizedText
+	36, // 38: ewiki.plugin.v1.InstantiateResponse.NewCategory.title:type_name -> ewiki.plugin.v1.LocalizedText
+	36, // 39: ewiki.plugin.v1.InstantiateResponse.NewElement.title:type_name -> ewiki.plugin.v1.LocalizedText
+	1,  // 40: ewiki.plugin.v1.ElementTypes.ValidateElement:input_type -> ewiki.plugin.v1.ValidateElementRequest
+	3,  // 41: ewiki.plugin.v1.ElementTypes.RenderElement:input_type -> ewiki.plugin.v1.RenderElementRequest
+	6,  // 42: ewiki.plugin.v1.Macros.RenderMacro:input_type -> ewiki.plugin.v1.RenderMacroRequest
+	8,  // 43: ewiki.plugin.v1.ContentPolicy.CheckContent:input_type -> ewiki.plugin.v1.CheckContentRequest
+	11, // 44: ewiki.plugin.v1.LinkPreviews.Preview:input_type -> ewiki.plugin.v1.PreviewRequest
+	13, // 45: ewiki.plugin.v1.EditorCommands.RunCommand:input_type -> ewiki.plugin.v1.RunCommandRequest
+	16, // 46: ewiki.plugin.v1.EditorCommands.HandlePaste:input_type -> ewiki.plugin.v1.HandlePasteRequest
+	17, // 47: ewiki.plugin.v1.EditorCommands.Mentions:input_type -> ewiki.plugin.v1.MentionsRequest
+	19, // 48: ewiki.plugin.v1.PropertyTypes.ValidateValue:input_type -> ewiki.plugin.v1.ValidateValueRequest
+	21, // 49: ewiki.plugin.v1.PropertyTypes.FormatValue:input_type -> ewiki.plugin.v1.FormatValueRequest
+	23, // 50: ewiki.plugin.v1.SourceResolvers.Resolve:input_type -> ewiki.plugin.v1.SourceResolveRequest
+	25, // 51: ewiki.plugin.v1.Templates.Questions:input_type -> ewiki.plugin.v1.TemplateQuestionsRequest
+	27, // 52: ewiki.plugin.v1.Templates.Instantiate:input_type -> ewiki.plugin.v1.InstantiateRequest
+	2,  // 53: ewiki.plugin.v1.ElementTypes.ValidateElement:output_type -> ewiki.plugin.v1.ValidateElementResponse
+	4,  // 54: ewiki.plugin.v1.ElementTypes.RenderElement:output_type -> ewiki.plugin.v1.RenderElementResponse
+	7,  // 55: ewiki.plugin.v1.Macros.RenderMacro:output_type -> ewiki.plugin.v1.RenderMacroResponse
+	10, // 56: ewiki.plugin.v1.ContentPolicy.CheckContent:output_type -> ewiki.plugin.v1.CheckContentResponse
+	12, // 57: ewiki.plugin.v1.LinkPreviews.Preview:output_type -> ewiki.plugin.v1.PreviewResponse
+	14, // 58: ewiki.plugin.v1.EditorCommands.RunCommand:output_type -> ewiki.plugin.v1.EditorInsert
+	14, // 59: ewiki.plugin.v1.EditorCommands.HandlePaste:output_type -> ewiki.plugin.v1.EditorInsert
+	18, // 60: ewiki.plugin.v1.EditorCommands.Mentions:output_type -> ewiki.plugin.v1.MentionsResponse
+	20, // 61: ewiki.plugin.v1.PropertyTypes.ValidateValue:output_type -> ewiki.plugin.v1.ValidateValueResponse
+	22, // 62: ewiki.plugin.v1.PropertyTypes.FormatValue:output_type -> ewiki.plugin.v1.FormatValueResponse
+	24, // 63: ewiki.plugin.v1.SourceResolvers.Resolve:output_type -> ewiki.plugin.v1.SourceResolveResponse
+	26, // 64: ewiki.plugin.v1.Templates.Questions:output_type -> ewiki.plugin.v1.TemplateQuestionsResponse
+	28, // 65: ewiki.plugin.v1.Templates.Instantiate:output_type -> ewiki.plugin.v1.InstantiateResponse
+	53, // [53:66] is the sub-list for method output_type
+	40, // [40:53] is the sub-list for method input_type
+	40, // [40:40] is the sub-list for extension type_name
+	40, // [40:40] is the sub-list for extension extendee
+	0,  // [0:40] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_ext_content_proto_init() }
@@ -2499,7 +2576,7 @@ func file_ewiki_plugin_v1_ext_content_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ewiki_plugin_v1_ext_content_proto_rawDesc), len(file_ewiki_plugin_v1_ext_content_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   31,
+			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   8,
 		},

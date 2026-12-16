@@ -731,6 +731,22 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.getByRole('button', { name: /^order$/i }).click();
   await page.getByRole('status').filter({ hasText: `Ordered ${run}!` }).waitFor();
   expectedStatus.clear();
+  // a template of the plugin: its questions, then a project with its
+  // minutes below the category, created at once
+  await page.goto(`${BASE}/c/${lpCat.id}`);
+  await idle();
+  const tplEdit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await tplEdit.getAttribute('aria-pressed')) !== 'true') { await tplEdit.click(); await idle(); }
+  await page.getByRole('button', { name: /^(from a template of an extension|aus einer vorlage einer erweiterung)$/i }).click();
+  const tplDlg = page.getByRole('dialog', { name: /^(new from a template|neu aus einer vorlage)$/i });
+  await tplDlg.getByLabel(/^(name of the project|name des projekts)/i).fill(`Apollo ${run}`);
+  await tplDlg.getByLabel(/^(with a first minutes page|mit einer ersten protokollseite)/i).check();
+  await a11y('the questions of a template of an extension', page);
+  const tplMade = page.waitForResponse((r) => /\/extension-templates\/example\.hello\.project$/.test(r.url()) && r.request().method() === 'POST');
+  await tplDlg.getByRole('button', { name: /^(create|anlegen)$/i }).click();
+  assert.equal((await tplMade).status(), 201, 'the template made the project');
+  await page.getByRole('heading', { level: 1, name: `Apollo ${run}` }).waitFor();
+  await idle();
   // a step of the plugin in the workflow editor: chosen as a step of an
   // extension, its settings from its form
   await newPage('workflow.process', `Stamped ${run}`);
