@@ -290,6 +290,7 @@ Mit *Protokoll konfigurieren* legen Sie fest, was protokolliert wird:
 - Bereiche lassen sich abschalten – außer sicherheitsrelevanten (Rechte, Rollen, Benutzer, Anmeldung, Protokoll-Einstellungen), die immer protokolliert werden.
 - Anmeldungen (erfolgreich und fehlgeschlagen), abgewiesene Zugriffe (403) und auf Wunsch Seitenaufrufe.
 - **Weiterleitung** an andere Systeme: Syslog (UDP/TCP/TLS, RFC 5424), Webhook (JSON, HMAC-signiert, eigene Header), OpenTelemetry-Logs (OTLP/HTTP), Datei (JSON Lines) oder Standardausgabe. Je Ziel wählen Sie die Bereiche; jedes Ziel merkt sich die letzte gesendete Zeile und holt bei Ausfällen nach. *Test* sendet einen Probe-Eintrag, die Übersicht zeigt Rückstand und letzten Fehler.
+- **SDK-Plugins, die das Audit-Protokoll erhalten** (`audit_sink`): nur mit der Anbieter-Freigabe `audit.export`, bestätigt bei der Installation. Sie bekommen jeden Eintrag aller Bereiche, der Reihe nach, mit Wiederholungen; *Einstellungen* listet sie mit ihrem Zustand. Mit dem Entfernen des Plugins endet es.
 
 API: `GET /api/v1/admin/audit/search`, `/app/admin/audit/export`, `GET|PUT /admin/audit/settings`, `POST /admin/audit/forward/{id}/test`. CLI: `ewiki audit search …`.
 

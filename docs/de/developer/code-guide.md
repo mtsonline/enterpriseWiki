@@ -48,7 +48,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`actions`](../../../internal/actions/) | das Aktionsregister: ein Eintrag je Aktion der API (Kern in `core/*.yaml`) |
 | [`app`](../../../internal/app/) | Verdrahtung von Konfiguration, Datenbank, Diensten und Plugins; Websites einer Instanz |
 | [`apperr`](../../../internal/apperr/) | typisierte Fehler und ihre Meldungen auf Deutsch und Englisch |
-| [`audit`](../../../internal/audit/) | das unveränderliche Audit-Log (vorher und nachher jeder Änderung) |
+| [`audit`](../../../internal/audit/) | das unveränderliche Audit-Log (vorher und nachher jeder Änderung); seine Weiterleitung in [`forward.go`](../../../internal/audit/forward.go); an SDK-Plugins mit `audit_sink` in [`internal/app/sdkauditsink.go`](../../../internal/app/sdkauditsink.go) (geprüft in [`internal/sdkplugins/auditsink.go`](../../../internal/sdkplugins/auditsink.go)) |
 | [`auth`](../../../internal/auth/) | Anmeldeverfahren, Sitzungen, API-Schlüssel, SSH-Schlüssel, Benutzer, Gruppen, Rollen, SCIM, Mehr-Faktor-Anmeldung |
 | [`catlist`](../../../internal/catlist/) | gemeinsame Teile von Typen, die eine Kategorie darstellen (Blog, FAQ) |
 | [`cli`](../../../internal/cli/) | die Kommandozeile `ewiki`; jeder Befehl geht im Prozess über die API |
