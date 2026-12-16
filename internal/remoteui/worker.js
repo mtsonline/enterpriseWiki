@@ -1,4 +1,4 @@
-// The API of the wiki inside the worker of a view of way 2 (Apache-2.0).
+// The API of the wiki inside the worker of a view of ways 2 and 3 (Apache-2.0).
 // The plugin's script follows this prelude and uses the global ewiki:
 //   ewiki.render(tree)          draw a tree of building blocks (ewiki.ui.v1);
 //                               the wiki checks it on its server first
@@ -12,13 +12,47 @@
 //                               of the plugin (the wiki calls it first; name
 //                               is its id) or "ewiki.event:<name>" (only the
 //                               event, name without the prefix).
+// Way 3 (a view with a canvas) also has:
+//   ewiki.canvas                the OffscreenCanvas to draw on (null in way 2);
+//                               the wiki sizes it to the frame, at most
+//                               ewiki.maxPixels a side
+//   ewiki.size                  {width, height, dpr}: its size in CSS pixels
+//   ewiki.setHeight(px)         asks the page for another height of the frame
+//   events {type: "resize", size} and {type: "pointer", kind ("down", "up",
+//   "move", "leave"), x, y (CSS pixels), buttons}.
+// Everything one can do on the canvas must also be a button or a form of
+// the tree (accessibility): the canvas is a picture for the eyes and a
+// comfort for the mouse.
 var ewiki = (function () {
   'use strict';
   var handlers = [];
   var calls = {};
   var next = 1;
+  var api;
+  var emit = function (e) {
+    for (var i = 0; i < handlers.length; i++) {
+      try { handlers[i](e); } catch (err) { /* the plugin's own error */ }
+    }
+  };
   self.onmessage = function (ev) {
     var m = ev.data || {};
+    if (m.type === 'canvas' && !api.canvas && m.canvas) {
+      api.canvas = m.canvas;
+      api.maxPixels = m.max;
+      return;
+    }
+    if (m.type === 'resize' && api.canvas) {
+      var dpr = Math.min(Math.max(Number(m.dpr) || 1, 1), 4);
+      api.size = { width: Number(m.width) || 0, height: Number(m.height) || 0, dpr: dpr };
+      api.canvas.width = Math.max(1, Math.min(api.maxPixels, Math.round(api.size.width * dpr)));
+      api.canvas.height = Math.max(1, Math.min(api.maxPixels, Math.round(api.size.height * dpr)));
+      emit({ type: 'resize', size: api.size });
+      return;
+    }
+    if (m.type === 'pointer' && api.canvas) {
+      emit({ type: 'pointer', kind: m.kind, x: m.x, y: m.y, buttons: m.buttons });
+      return;
+    }
     if (m.type === 'result' && calls[m.id]) {
       var c = calls[m.id];
       delete calls[m.id];
@@ -26,12 +60,14 @@ var ewiki = (function () {
       return;
     }
     if (m.type === 'start' || m.type === 'click' || m.type === 'submit') {
-      for (var i = 0; i < handlers.length; i++) {
-        try { handlers[i]({ type: m.type, name: m.name, values: m.values, context: m.context }); } catch (e) { /* the plugin's own error */ }
-      }
+      emit({ type: m.type, name: m.name, values: m.values, context: m.context });
     }
   };
-  return {
+  api = {
+    canvas: null,
+    maxPixels: 0,
+    size: { width: 0, height: 0, dpr: 1 },
+    setHeight: function (px) { self.postMessage({ type: 'height', height: Number(px) || 0 }); },
     render: function (tree) { self.postMessage({ type: 'render', tree: tree }); },
     call: function (action, body) {
       var id = next++;
@@ -42,4 +78,5 @@ var ewiki = (function () {
     },
     on: function (handler) { if (typeof handler === 'function') handlers.push(handler); },
   };
+  return api;
 })();

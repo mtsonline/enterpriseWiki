@@ -76,12 +76,18 @@ func TestDevMode(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(otherDir, "ui"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	script, err := os.ReadFile(filepath.Join(filepath.Dir(mf), "ui", "counter.js"))
+	scripts, err := os.ReadDir(filepath.Join(filepath.Dir(mf), "ui"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(otherDir, "ui", "counter.js"), script, 0o600); err != nil {
-		t.Fatal(err)
+	for _, f := range scripts {
+		script, err := os.ReadFile(filepath.Join(filepath.Dir(mf), "ui", f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(otherDir, "ui", f.Name()), script, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	self, err := os.Executable()
 	if err != nil {

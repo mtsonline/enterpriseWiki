@@ -1134,6 +1134,8 @@ body.ewc-dark .ew-on-light { display: none; }
 .ew-pv-stack { display: grid; gap: 1rem; }
 .ew-pv-columns { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
 .ew-pv-section > h3 { margin-top: 0; }
+/* the frame of a view of way 3, with the canvas its script draws on (web/src/core/remoteview.ts) */
+.ew-pv-canvas { display: block; width: 100%; height: 15rem; border: 1px solid var(--ew-border); border-radius: var(--ew-radius); }
 /* panels and menu entries of SDK plugins beside content (web/src/views/pluginPages.ts) */
 .ew-plugin-panel { display: grid; gap: .5rem; padding: .75rem; border: 1px solid var(--ew-border); border-radius: var(--ew-radius); }
 .ew-plugin-panel-title { margin: 0; font-size: 1rem; }

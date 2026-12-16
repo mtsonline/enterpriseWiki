@@ -39,8 +39,9 @@ type PluginView struct {
 	Slot   string            `json:"slot"`
 	Title  map[string]string `json:"title"`
 	Format string            `json:"format"` // uitree.Format
-	// Way: "blocks" (the tree is here) or "remote" (Frame is the address
-	// of the frame whose script builds the trees; sdkremoteui.go)
+	// Way: "blocks" (the tree is here), "remote" (Frame is the address of
+	// the frame whose script builds the trees; sdkremoteui.go) or "canvas"
+	// (the same, and the frame is shown: its script also draws)
 	Way   string `json:"way"`
 	Frame string `json:"frame,omitempty"`
 	// StartSeconds is how long the page waits for the first tree of a
@@ -158,12 +159,15 @@ func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON str
 	}
 	out := &PluginView{Plugin: plugin, View: view, Slot: v.Def.GetSlot(), Title: v.Def.GetTitle().GetText(), Format: uitree.Format, Way: "blocks"}
 	actions := a.viewActions(plugin)
-	if v.Def.GetWay() == pluginv1.UiContribution_WAY_REMOTE {
+	if sdkplugins.HasScript(v.Def) {
 		frame, err := a.remoteFrameURL(ctx, plugin, view, lang)
 		if err != nil {
 			return nil, err
 		}
 		out.Way, out.Frame, out.Actions = "remote", frame, actions
+		if v.Def.GetWay() == pluginv1.UiContribution_WAY_FRAME {
+			out.Way = "canvas" // way 3: the frame is shown, its script also draws
+		}
 		out.StartSeconds = limits.Value(a.Config.Get(), limits.SDKRemoteStartSeconds)
 		return out, nil
 	}

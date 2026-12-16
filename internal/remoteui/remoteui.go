@@ -35,8 +35,10 @@ func CSP(nonce string) string {
 }
 
 // Page builds the frame page: script is the plugin's code, origin the
-// wiki's origin (the only one the go-between talks to), lang the language.
-func Page(nonce string, script []byte, origin, lang string) ([]byte, error) {
+// wiki's origin (the only one the go-between talks to), lang the language;
+// canvas > 0 for way 3: the frame shows a canvas of at most canvas pixels
+// a side, which the go-between hands to the worker (OffscreenCanvas).
+func Page(nonce string, script []byte, origin, lang string, canvas int) ([]byte, error) {
 	// json.Marshal escapes <, > and & in strings: no text can end the
 	// script elements below
 	src, err := json.Marshal(string(script))
@@ -47,7 +49,7 @@ func Page(nonce string, script []byte, origin, lang string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := json.Marshal(map[string]string{"origin": origin})
+	cfg, err := json.Marshal(map[string]any{"origin": origin, "canvas": canvas})
 	if err != nil {
 		return nil, err
 	}

@@ -21,6 +21,11 @@ import (
 //     Web Worker inside a sandboxed frame of the wiki's own, never in the
 //     page (internal/app/sdkremoteui.go); every tree is checked by the
 //     server like those of way 1.
+//   - Way 3: the same script also draws on a canvas (an OffscreenCanvas in
+//     the same worker; the frame is shown, the script still has no DOM, no
+//     network and cannot navigate). For accessibility it keeps a tree of
+//     building blocks beside the canvas, where everything one can do is a
+//     button or a form (decision of the project owner, 16.12.2026).
 // Offered are the plugin's own places (its settings page, a page of the
 // administration and a page of its own for everyone) and tiles of the
 // dashboard (for everyone, or only for the administration), and places
@@ -30,9 +35,9 @@ import (
 // wiki (internal/app/sdkviews.go). A place
 // outside the plugin's own pages needs the grant ui.slot:<place>, asked
 // for in the manifest and confirmed at the installation; without it the
-// view is not shown. Way 3 and the other places follow in later steps and
-// are refused until then, so a manifest never promises what the wiki does
-// not show.
+// view is not shown. The other places follow in later steps and are
+// refused until then, so a manifest never promises what the wiki does not
+// show.
 
 // ServesViews is the extension service of described views.
 const ServesViews = "Views"
@@ -86,12 +91,12 @@ func checkUI(mf *pluginv1.Manifest) error {
 		switch {
 		case !uiIDRe.MatchString(id) || seen[id]:
 			return fmt.Errorf("ui: the id %q is not valid or not unique", id)
-		case d.GetWay() != pluginv1.UiContribution_WAY_BLOCKS && d.GetWay() != pluginv1.UiContribution_WAY_REMOTE:
-			return fmt.Errorf("ui %s: only ways 1 and 2 (WAY_BLOCKS, WAY_REMOTE) are offered yet", id)
-		case d.GetWay() == pluginv1.UiContribution_WAY_REMOTE && !uiAssetRe.MatchString(d.GetAsset()):
-			return fmt.Errorf("ui %s: way 2 needs an asset ui/<name>.js", id)
+		case d.GetWay() != pluginv1.UiContribution_WAY_BLOCKS && !HasScript(d):
+			return fmt.Errorf("ui %s: only ways 1, 2 and 3 (WAY_BLOCKS, WAY_REMOTE, WAY_FRAME) are offered", id)
+		case HasScript(d) && !uiAssetRe.MatchString(d.GetAsset()):
+			return fmt.Errorf("ui %s: ways 2 and 3 need an asset ui/<name>.js", id)
 		case d.GetWay() == pluginv1.UiContribution_WAY_BLOCKS && d.GetAsset() != "":
-			return fmt.Errorf("ui %s: an asset only for way 2", id)
+			return fmt.Errorf("ui %s: an asset only for ways 2 and 3", id)
 		case !slotOffered(d.GetSlot()):
 			return fmt.Errorf("ui %s: the place %q is not offered yet (settings, admin.page, global.page, dashboard.tile, admin.dashboard.tile, element.panel, element.action, space.sidebar)", id, d.GetSlot())
 		case uiSlots[d.GetSlot()] && !asksGrant(mf, GrantUISlot+d.GetSlot()):
@@ -112,6 +117,13 @@ func checkUI(mf *pluginv1.Manifest) error {
 		return fmt.Errorf("ui: at most one settings page")
 	}
 	return nil
+}
+
+// HasScript reports whether a contribution runs a script of the plugin in
+// the browser: way 2 (it builds trees) and way 3 (it also draws on a
+// canvas); both in a Web Worker of the wiki's sandboxed frame.
+func HasScript(d *pluginv1.UiContribution) bool {
+	return d.GetWay() == pluginv1.UiContribution_WAY_REMOTE || d.GetWay() == pluginv1.UiContribution_WAY_FRAME
 }
 
 // slotOffered reports whether the wiki shows contributions at the place.
@@ -178,13 +190,13 @@ func UIAssets(mf *pluginv1.Manifest) []string {
 	return out
 }
 
-// loadUIAssets reads the scripts of the views of way 2, below the plugin's
+// loadUIAssets reads the scripts of the views of ways 2 and 3, below the plugin's
 // directory (dir), each a regular file of at most maxUIAsset.
 func loadUIAssets(mf *pluginv1.Manifest, dir string) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	for _, d := range mf.GetUi() {
 		a := d.GetAsset()
-		if d.GetWay() != pluginv1.UiContribution_WAY_REMOTE || out[a] != nil {
+		if !HasScript(d) || out[a] != nil {
 			continue
 		}
 		if !uiAssetRe.MatchString(a) { // checked before; the path is built from it
@@ -209,7 +221,7 @@ func loadUIAssets(mf *pluginv1.Manifest, dir string) (map[string][]byte, error) 
 	return out, nil
 }
 
-// ViewScript returns the script of a view of way 2 of a usable plugin.
+// ViewScript returns the script of a view of way 2 or 3 of a usable plugin.
 func (m *Manager) ViewScript(pluginID, view string) ([]byte, bool) {
 	if m == nil {
 		return nil, false
@@ -221,7 +233,7 @@ func (m *Manager) ViewScript(pluginID, view string) ([]byte, bool) {
 			continue
 		}
 		for _, d := range e.manifest.GetUi() {
-			if d.GetId() == view && d.GetWay() == pluginv1.UiContribution_WAY_REMOTE {
+			if d.GetId() == view && HasScript(d) {
 				b, ok := e.uiAssets[d.GetAsset()]
 				return b, ok
 			}
