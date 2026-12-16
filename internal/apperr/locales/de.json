@@ -1823,5 +1823,7 @@
  "this template has no questions": "Diese Vorlage hat keine Fragen",
  "too many templates used; try again in a minute": "Zu viele Vorlagen verwendet. Bitte versuchen Sie es in einer Minute noch einmal",
  "the plugin declares no content kind %q (manifest: content_kinds)": "Das Plugin meldet keine Inhaltsart %q an (Manifest: content_kinds)",
- "too many lists from sources; try again in a minute": "Zu viele Listen aus Quellen. Bitte versuchen Sie es in einer Minute noch einmal"
+ "too many lists from sources; try again in a minute": "Zu viele Listen aus Quellen. Bitte versuchen Sie es in einer Minute noch einmal",
+ "source kinds of the plugin not found": "Quellenarten des Plugins nicht gefunden",
+ "the time to keep lists: 0 (until new data is there) up to %d seconds": "Zeit zum Aufbewahren der Listen: 0 (bis neue Daten da sind) bis %d Sekunden"
 }
