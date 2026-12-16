@@ -46,6 +46,7 @@ type hello struct {
 	pluginv1.UnimplementedEditorCommandsServer
 	pluginv1.UnimplementedContentPolicyServer
 	pluginv1.UnimplementedNotificationChannelServer
+	pluginv1.UnimplementedFormFieldsServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -610,6 +611,29 @@ func markdownText(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// ValidateField is the form field type "isbn" (manifest:
+// form_field_types): asked when a form is submitted, without the person,
+// in the language of the context; it keeps the digits of a valid ISBN.
+func (h *hello) ValidateField(_ context.Context, req *pluginv1.ValidateFieldRequest) (*pluginv1.ValidateFieldResponse, error) {
+	if req.GetType() != "isbn" {
+		return nil, status.Error(codes.InvalidArgument, "unknown type")
+	}
+	var s string
+	if json.Unmarshal([]byte(req.GetValueJson()), &s) != nil {
+		return nil, status.Error(codes.InvalidArgument, "value")
+	}
+	digits := isbnDigits(s)
+	if !isbnValid(digits) {
+		msg := "This is not a valid ISBN (check digit)."
+		if req.GetContext().GetLanguage() == "de" {
+			msg = "Das ist keine gültige ISBN (Prüfziffer)."
+		}
+		return &pluginv1.ValidateFieldResponse{Problems: []*pluginv1.ErrorInfo{{Code: "isbn", Message: msg}}}, nil
+	}
+	norm, _ := json.Marshal(digits)
+	return &pluginv1.ValidateFieldResponse{ValueJson: string(norm)}, nil
 }
 
 // isbnDigits keeps the digits of an ISBN (and a final X of an ISBN-10).

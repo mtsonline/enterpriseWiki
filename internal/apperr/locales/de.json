@@ -1786,5 +1786,8 @@
  "the value of the publish option %s is not valid": "Der Wert der Option %s beim Veröffentlichen ist nicht gültig",
  "the value of the publish option %s is not valid: %s": "Der Wert der Option %s beim Veröffentlichen ist nicht gültig: %s",
  "the value of the publish option %s is too large": "Der Wert der Option %s beim Veröffentlichen ist zu groß",
- "channel not found": "Kanal nicht gefunden"
+ "channel not found": "Kanal nicht gefunden",
+ "the extension of a field is not available; please try again later": "Die Erweiterung eines Feldes ist gerade nicht verfügbar; bitte versuchen Sie es später noch einmal",
+ "at most %d fields of extension types": "Höchstens %d Felder mit Typen von Erweiterungen",
+ "field %q: no usable extension offers the type %q": "Feld %q: Keine nutzbare Erweiterung bietet den Typ %q an"
 }

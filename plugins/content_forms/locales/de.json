@@ -59,6 +59,7 @@
  "forms.err.virus": "{param}: Der Virenscanner hat eine Bedrohung gefunden.",
  "forms.err.scan_unavailable": "{param}: Die Datei konnte nicht auf Viren geprüft werden. Bitte versuchen Sie es später noch einmal.",
  "forms.err.file_size": "{param} ist größer als erlaubt.",
+ "forms.err.extension": "{param}",
  "forms.err.invalid": "Bitte prüfen Sie diesen Wert.",
  "forms.submissions": "Einsendungen",
  "forms.submissions_count": "{n} Einsendung(en)",

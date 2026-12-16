@@ -284,7 +284,7 @@ func (f *Form) Validate() error {
 }
 
 func (x *Field) validate() error {
-	if !slices.Contains(InputTypes, x.Type) && !slices.Contains(StaticTypes, x.Type) {
+	if !slices.Contains(InputTypes, x.Type) && !slices.Contains(StaticTypes, x.Type) && !x.Ext() {
 		return fmt.Errorf("unknown type %q", x.Type)
 	}
 	if !idRe.MatchString(x.ID) {
@@ -335,7 +335,7 @@ func (x *Field) validate() error {
 	x.MinLen, x.MaxLen = max(x.MinLen, 0), max(x.MaxLen, 0)
 	if x.MaxLen == 0 || x.MaxLen > MaxText {
 		x.MaxLen = MaxText
-		if x.Type == "text" || x.Type == "email" || x.Type == "tel" || x.Type == "url" {
+		if x.Type == "text" || x.Type == "email" || x.Type == "tel" || x.Type == "url" || x.Ext() {
 			x.MaxLen = 500
 		}
 	}
@@ -524,7 +524,19 @@ func Recipients(s string) []string {
 }
 
 // Input reports whether the field takes a value.
-func (x *Field) Input() bool { return slices.Contains(InputTypes, x.Type) }
+func (x *Field) Input() bool { return slices.Contains(InputTypes, x.Type) || x.Ext() }
+
+// extTypeRe is the type of a field of an extension ("<plugin>.<name>").
+var extTypeRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,40}(\.[a-z][a-z0-9_-]{0,40}){1,4}$`)
+
+// Ext reports whether the field has a type of an extension (an SDK
+// plugin, content.FormFieldTypeSource): a single line of text whose value
+// the extension checks when the form is submitted.
+func (x *Field) Ext() bool { return extTypeRe.MatchString(x.Type) }
+
+// MaxExtFields is the most fields of extension types in one form (each
+// asks its extension once per submission).
+const MaxExtFields = 20
 
 // Visible evaluates the condition of x for the values.
 func (x *Field) Visible(values map[string]any) bool {

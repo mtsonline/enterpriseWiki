@@ -1,7 +1,7 @@
 // Form editor: settings, the field list (add by click or drag from the
 // palette, order by drag or buttons, edit in place), the free layout as a
 // canvas (drag or arrow keys; numbers as alternative) and the targets.
-import { announce, api, button, categorySelect, checkbox, elementSelect, field, h, select, t, textArea, textInput, type EditorContext, type EditorInstance } from '@ewiki/coreplugin';
+import { announce, api, button, state, categorySelect, checkbox, elementSelect, field, h, select, t, textArea, textInput, type EditorContext, type EditorInstance } from '@ewiki/coreplugin';
 import { BASE } from './widget';
 
 interface Option { value: string; label: string }
@@ -25,7 +25,7 @@ export interface FormBody {
   once_per_user?: boolean; signed_in?: boolean; opens_at?: string | null; closes_at?: string | null; max_submissions?: number;
   retention_days?: number; copy_to_submitter?: boolean; proof_of_work?: boolean; public_results?: boolean; targets: Targets;
 }
-interface Meta { input_types: string[]; static_types: string[]; cond_ops: string[]; file_kinds: Record<string, string[]>; autocomplete: string[]; http_allow: boolean; virus_scan: boolean }
+interface Meta { input_types: string[]; static_types: string[]; cond_ops: string[]; file_kinds: Record<string, string[]>; autocomplete: string[]; http_allow: boolean; virus_scan: boolean; ext_types?: { id: string; labels: Record<string, string> }[] }
 
 const TYPES = ['text', 'textarea', 'email', 'tel', 'url', 'number', 'date', 'time', 'datetime', 'select', 'multiselect', 'radio', 'checkbox', 'checkboxes',
   'rating', 'range', 'calc', 'repeat', 'file', 'signature', 'consent', 'hidden', 'heading', 'paragraph', 'divider', 'page'];
@@ -33,12 +33,19 @@ const CHOICE = ['select', 'multiselect', 'radio', 'checkboxes'];
 const STATIC = ['heading', 'paragraph', 'divider', 'page'];
 const DRAG = 'application/x-ewiki-form-field';
 
-const typeLabel = (x: string) => t(`forms.type.${x}`);
+// field types of extensions ("<plugin>.<name>": a line of text the
+// extension checks); their names come with the meta data
+const extLabels = new Map<string, Record<string, string>>();
+const typeLabel = (x: string) => {
+  const ext = extLabels.get(x);
+  if (ext) return ext[state.lang] || ext.en || x;
+  return x.includes('.') ? x : t(`forms.type.${x}`);
+};
 const num = (v: string) => (v.trim() === '' ? null : Number(v));
 const localDT = (iso?: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16) : '');
 
 function newId(fields: FField[], type: string): string {
-  const base = type.replace(/[^a-z]/g, '') || 'field';
+  const base = (type.split('.').pop() ?? '').replace(/[^a-z]/g, '') || 'field';
   for (let i = 1; ; i++) {
     const id = `${base}${i}`;
     if (!fields.some((f) => f.id === id)) return id;
@@ -52,7 +59,14 @@ export function createFormEditor(container: HTMLElement, raw: unknown, _ctx: Edi
   body.targets ??= { store: true };
   body.targets.email ??= [];
   let meta: Meta | null = null;
-  void api.get<Meta>(`${BASE}/meta`).then((m) => { meta = m; drawFields(); }).catch(() => undefined);
+  void api.get<Meta>(`${BASE}/meta`).then((m) => {
+    meta = m;
+    for (const x of m.ext_types ?? []) {
+      extLabels.set(x.id, x.labels);
+      palette.append(paletteItem(x.id));
+    }
+    drawFields();
+  }).catch(() => undefined);
 
   // ---------------------------------------------------------------- settings
   const intro = textArea({ value: body.intro ?? '', rows: 3 });
@@ -79,13 +93,14 @@ export function createFormEditor(container: HTMLElement, raw: unknown, _ctx: Edi
   // ---------------------------------------------------------------- fields
   const list = h('ol', { class: 'ewfm-ed-list', 'aria-label': t('forms.ed.fields') });
   const open = new Set<string>();
-  const palette = h('ul', { class: 'ewfm-ed-palette', 'aria-label': t('forms.ed.palette') }, ...TYPES.map((ty) => {
+  function paletteItem(ty: string): HTMLElement {
     const b = button(h('span', null, h('span', { 'aria-hidden': 'true' }, '+ '), typeLabel(ty)), () => addField(ty, body.fields.length), {
       variant: 'secondary', ariaLabel: t('forms.ed.add_named', { type: typeLabel(ty) }) });
     b.draggable = true;
     b.addEventListener('dragstart', (e) => e.dataTransfer?.setData(DRAG, JSON.stringify({ type: ty })));
     return h('li', null, b);
-  }));
+  }
+  const palette = h('ul', { class: 'ewfm-ed-palette', 'aria-label': t('forms.ed.palette') }, ...TYPES.map(paletteItem));
 
   function addField(type: string, at: number): void {
     const f: FField = { id: newId(body.fields, type), type, label: STATIC.includes(type) && type === 'divider' ? '' : typeLabel(type), width: 12 };

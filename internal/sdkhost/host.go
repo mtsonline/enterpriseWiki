@@ -52,6 +52,7 @@ type Plugin struct {
 	editor  pluginv1.EditorCommandsClient      // the plugin's EditorCommands service (serves: EditorCommands)
 	policy  pluginv1.ContentPolicyClient       // the plugin's ContentPolicy service (serves: ContentPolicy)
 	channel pluginv1.NotificationChannelClient // the plugin's NotificationChannel service (serves: NotificationChannel)
+	fields  pluginv1.FormFieldsClient          // the plugin's FormFields service (serves: FormFields)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -233,6 +234,18 @@ func (p *Plugin) Deliver(ctx context.Context, req *pluginv1.DeliverRequest, c Ca
 	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
 		Language: c.Language, Deadline: timestamppb.New(deadline)}
 	return ch.Deliver(ctx, req)
+}
+
+// ValidateField asks the plugin to check and normalise a value of one of
+// its form field types (serves: FormFields), without a person.
+func (p *Plugin) ValidateField(ctx context.Context, req *pluginv1.ValidateFieldRequest) (*pluginv1.ValidateFieldResponse, error) {
+	p.mu.Lock()
+	c := p.fields
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.ValidateField(ctx, req)
 }
 
 // ValidateValue asks the plugin to check and normalise a value of one of
@@ -546,11 +559,12 @@ func (p *Plugin) runOnce() error {
 	p.editor = pluginv1.NewEditorCommandsClient(conn)
 	p.policy = pluginv1.NewContentPolicyClient(conn)
 	p.channel = pluginv1.NewNotificationChannelClient(conn)
+	p.fields = pluginv1.NewFormFieldsClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel = nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

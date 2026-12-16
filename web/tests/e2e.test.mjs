@@ -712,6 +712,25 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const off = page.waitForResponse((r) => r.url().endsWith('/api/v1/me/notify-channels/example.hello/log') && r.status() === 204);
   await logBox.uncheck();
   await off;
+  // a form field of the plugin (ISBN): a line of text, checked by the
+  // plugin when the form is sent; its reason is shown at the field
+  const isbnForm = await call('POST', '/api/v1/elements', { category_id: lpCat.id, type: 'content.forms', title: `Book order ${run}`, body: {
+    submit_label: 'Order', success_message: `Ordered ${run}!`,
+    fields: [{ id: 'book', type: 'example.hello.isbn', label: 'ISBN of the book', required: true }], targets: { store: true } } });
+  await page.goto(`${BASE}/e/${isbnForm.id}`);
+  const isbnField = page.getByLabel(/^isbn of the book/i);
+  await isbnField.waitFor();
+  const shownAt = Date.now();
+  await isbnField.fill('978-3-16-148410-1');
+  expectedStatus.add(422); // the refused field
+  await page.waitForTimeout(Math.max(0, 2500 - (Date.now() - shownAt))); // the form refuses what is sent faster than a person can
+  await page.getByRole('button', { name: /^order$/i }).click();
+  await page.getByText(/not a valid isbn|keine gültige isbn/i).first().waitFor();
+  await a11y('a form field of an extension with its reason', page);
+  await isbnField.fill('978-3-16-148410-0');
+  await page.getByRole('button', { name: /^order$/i }).click();
+  await page.getByRole('status').filter({ hasText: `Ordered ${run}!` }).waitFor();
+  expectedStatus.clear();
   // the administration's choices for the policy
   await page.goto(BASE + '/app/admin/plugins');
   await idle();

@@ -151,10 +151,11 @@ type runner interface {
 	RunCommand(ctx context.Context, req *pluginv1.RunCommandRequest, c sdkhost.Call) (*pluginv1.EditorInsert, error)
 	CheckContent(ctx context.Context, req *pluginv1.CheckContentRequest, c sdkhost.Call, person bool) (*pluginv1.CheckContentResponse, error)
 	Deliver(ctx context.Context, req *pluginv1.DeliverRequest, c sdkhost.Call) (*pluginv1.DeliverResponse, error)
+	ValidateField(ctx context.Context, req *pluginv1.ValidateFieldRequest) (*pluginv1.ValidateFieldResponse, error)
 }
 
 // servedServices are the extension services the host calls.
-var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel}
+var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields}
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
@@ -322,6 +323,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := checkNotifyChannels(mf); err != nil {
+		return err
+	}
+	if err := checkFormFieldTypes(mf); err != nil {
 		return err
 	}
 	if e.emits, err = checkEmits(mf); err != nil {
@@ -651,6 +655,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if err := checkNotifyChannels(mf); err != nil {
+		return err
+	}
+	if err := checkFormFieldTypes(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {
