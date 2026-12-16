@@ -3513,6 +3513,8 @@
  "block.core.dash.recent": "Changed recently",
  "block.core.dash.watches": "Watched pages",
  "block.core.dash.plugin": "Tile of an extension",
+ "block.core.element.plugin": "Panel of an extension",
+ "block.core.element.plugin-actions": "Menu entries of extensions",
  "position.dashboard-wide": "Dashboard: full width",
  "settings.dashboard_home": "Own dashboard as the start page",
  "settings.dashboard_home_help": "Signed-in people see their own dashboard after signing in and at “/”. The start page of the wiki stays at “/start”. Guests still see the start page.",

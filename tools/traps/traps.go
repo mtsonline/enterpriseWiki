@@ -5644,6 +5644,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKViewTiles$",
 	},
 	{
+		ID: "views.place-hidden-page", About: "a view beside content learns of a page the person may not see",
+		File: "internal/app/sdkviews.go",
+		Old:  "\t\tif !seen[id] {\n\t\t\treturn apperr.NotFound(\"element\")\n",
+		New:  "\t\tif !seen[id] && false {\n\t\t\treturn apperr.NotFound(\"element\")\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKViewPlaces$",
+	},
+	{
+		ID: "views.place-extra-params", About: "a view beside content takes parameters of the page besides its page or space",
+		File: "internal/app/sdkviews.go",
+		Old:  "\tif len(params) != 1 || !isNum",
+		New:  "\tif len(params) < 1 || !isNum",
+		Pkg:  "./internal/server/", Tests: "^TestSDKViewPlaces$",
+	},
+	{
+		ID: "views.place-inner-category", About: "a view of a space is asked for a category inside a space",
+		File: "internal/app/sdkviews.go",
+		Old:  "\tif sp == nil || sp.ID != id {",
+		New:  "\tif sp == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKViewPlaces$",
+	},
+	{
 		ID: "scanner.unconfirmed", About: "an upload scanner sees files without the confirmed grant files.inspect",
 		File: "internal/sdkplugins/uploadscanner.go",
 		Old:  "|| !e.manifest.GetUploadScanner() || !slices.Contains(e.info.Grants, GrantFilesInspect) {",
