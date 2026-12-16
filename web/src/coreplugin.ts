@@ -54,6 +54,8 @@ export { navigate, route, rerender } from './core/router';
 export { applyScheme, setTemplateScheme, type Scheme } from './core/scheme';
 export { BRAND, brandHeader, brandMark, licensed, licenseSeal, logosOf, poweredBy, type TemplateLogos } from './components/brand';
 export { button, field, textInput, textArea, select, checkbox, openDialog, confirmDialog, formDialog, langFields, errorText, loading, pageHeader } from './components/ui';
+/** Saves with the answer to content policies of extensions (dialog with the reasons; null: back to the text). */
+export { withPolicies, type PolicyDecision } from './components/policies';
 export type * from './core/types';
 export { registerWidget, hydrate, claimWidgetControls, provideWidgetControls, type WidgetControl } from './core/widgets';
 import { widgetControls } from './core/widgets';

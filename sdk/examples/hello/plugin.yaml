@@ -31,6 +31,11 @@ grants:
   - key: "net:localhost:8180"
     optional: true
     reason: {text: {en: "Connects to a sign-in service on this computer (example).", de: "Verbindet sich mit einem Anmeldedienst auf diesem Rechner (Beispiel)."}}
+  # a provider grant: the content policy no-secrets receives all content
+  # when it is saved; without the confirmation it is never asked
+  - key: content.inspect
+    optional: true
+    reason: {text: {en: "Checks pages and comments for secrets before they are saved (example).", de: "Prüft Seiten und Kommentare vor dem Speichern auf Geheimnisse (Beispiel)."}}
 # connections to other services: the wiki signs the person in there (or
 # keeps a key) and adds the access to the plugin's requests to these hosts;
 # the plugin never sees it
@@ -203,7 +208,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy]
 # personal data: who wrote the note last; in the overview of every person
 # and in the copy of their data (Privacy.ExportPersonalData)
 personal_data:
@@ -240,6 +245,33 @@ personal_data:
 # link previews: addresses of the account pages of the sign-in service
 # show the account of the reader (with the reader's own connection), or of
 # the person who saved the page (stored for all)
+# a property type for pages: an ISBN, checked (check digit) and shown in
+# one form; lists sort by its digits
+property_types:
+  - name: isbn
+    label: {text: {en: ISBN (example plugin), de: ISBN (Beispiel-Plugin)}}
+    description: {text: {en: "A book number, checked by its check digit.", de: "Eine Buchnummer, geprüft mit ihrer Prüfziffer."}}
+# commands in the "/" menu of the editor: one inserts Markdown, one the
+# block "greeting" of this plugin; the wiki checks the form and the answer
+editor_commands:
+  - name: greeting
+    label: {text: {en: Greeting as text (example plugin), de: Gruß als Text (Beispiel-Plugin)}}
+    kind: KIND_SLASH
+    params:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+  - name: greeting-block
+    label: {text: {en: Greeting block (example plugin), de: Gruß-Baustein (Beispiel-Plugin)}}
+    kind: KIND_SLASH
+    params:
+      json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+# a content policy: asked before a page or a comment is saved; it refuses
+# "top secret" and warns about an IBAN (the administration chooses what a
+# policy that does not answer means)
+content_policies:
+  - name: no-secrets
+    label: {text: {en: No secrets (example plugin), de: Keine Geheimnisse (Beispiel-Plugin)}}
+    timeout_ms: 2000
+    refuse_on_timeout: true
 link_previews:
   - name: account-page
     connection: account

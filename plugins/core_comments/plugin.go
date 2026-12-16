@@ -11,6 +11,7 @@ package core_comments
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -28,6 +29,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -125,6 +127,20 @@ const (
 	permDelOwn   = "core.comments.delete_own"
 	permModerate = "core.comments.moderate"
 )
+
+// checkPolicies asks the content policies of extensions about the text
+// of a comment on the page elementID (before the transaction), with the
+// person's answer to earlier findings.
+func (p *Plugin) checkPolicies(ctx context.Context, host *coreplugin.Host, elementID, cat int64, body string, d content.PolicyDecision) (content.PolicyNote, error) {
+	var typ string
+	// acl: internal – the type of the page already checked by the caller
+	if err := host.DB.QueryRow(ctx, `SELECT type FROM elements WHERE id=$1`, elementID).Scan(&typ); err != nil {
+		return content.PolicyNote{}, err
+	}
+	text, _ := json.Marshal(map[string]string{"text": body})
+	return host.Content.CheckPolicies(content.WithPolicyDecision(ctx, d),
+		content.PolicyCheck{Kind: "comment", ElementID: elementID, CategoryID: cat, Type: typ, Body: text})
+}
 
 // canRead reports whether the caller may read the comments of an element
 // (core.comments.read, or moderating them); guests too, with the
@@ -286,11 +302,17 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			ParentID *int64 `json:"parent_id"`
 			// Name: the name a guest gives (guests only)
 			Name string `json:"name"`
+			// the answer to the content policies of extensions
+			content.PolicyDecision
 		}
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
 		body, err := validBody(in.Body)
+		if err != nil {
+			return nil, err
+		}
+		policy, err := p.checkPolicies(ctx, host, id, cat, body, in.PolicyDecision)
 		if err != nil {
 			return nil, err
 		}
@@ -348,6 +370,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 					return err
 				}
 			}
+			if err := policy.Log(ctx, tx, "comment", c.ID); err != nil {
+				return err
+			}
 			return audit.Log(ctx, tx, "comment.create", "comment", c.ID, nil, map[string]any{"element_id": id, "body": body, "status": status, "guest_net": net})
 		})
 		if err != nil {
@@ -381,6 +406,8 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		}
 		var in struct {
 			Body string `json:"body"`
+			// the answer to the content policies of extensions
+			content.PolicyDecision
 		}
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
@@ -389,9 +416,16 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
+		policy, err := p.checkPolicies(ctx, host, c.ElementID, cat, body, in.PolicyDecision)
+		if err != nil {
+			return nil, err
+		}
 		before := c.Body
 		err = pgx.BeginFunc(ctx, host.DB, func(tx pgx.Tx) error {
 			if err := tx.QueryRow(ctx, `UPDATE plugin_comments SET body=$2, edited=true, updated_at=now() WHERE id=$1 RETURNING updated_at`, id, body).Scan(&c.UpdatedAt); err != nil {
+				return err
+			}
+			if err := policy.Log(ctx, tx, "comment", id); err != nil {
 				return err
 			}
 			return audit.Log(ctx, tx, "comment.update", "comment", id, map[string]string{"body": before}, map[string]string{"body": body})

@@ -37,7 +37,7 @@ async function notesWidget(root: HTMLElement): Promise<void> {
   const time = () => new Date().toLocaleTimeString(state.lang, { hour: '2-digit', minute: '2-digit' });
 
   const ed = mod.createMarkdownEditor(box, {
-    markdown: body.source ?? '', lang: el.lang, labelId,
+    markdown: body.source ?? '', lang: el.lang, labelId, elementId: id,
     collab: state.site.collaboration === false ? undefined : {
       elementId: id, userId: state.user.id,
       onSaved: (rev, by) => {

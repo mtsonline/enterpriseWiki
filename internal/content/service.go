@@ -77,6 +77,8 @@ type Service struct {
 	fields         map[string]elementField
 	headHooks      []pageHeadHook
 	redirectors    []redirector
+	// policies asks the content policies of extensions (policies.go)
+	policies PolicySource
 }
 
 // New creates the content service.

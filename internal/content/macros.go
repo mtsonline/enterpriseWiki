@@ -129,6 +129,9 @@ type MacroInfo struct {
 	// Picture: the visual editor shows the result of the macro (one
 	// without a body) while editing.
 	Picture bool `json:"picture,omitempty"`
+	// Extension: the macro comes from an SDK plugin (a MacroSource), not
+	// from the core or a core plugin.
+	Extension bool `json:"-"`
 }
 
 type macroRegistry struct {
@@ -232,7 +235,7 @@ func (s *Service) Macros() []MacroInfo {
 		if r.sourced || s.enabled(r.pluginID) {
 			p := r.m.Params()
 			p = withOptionLabels(p) // a copy: the macro's own parameters stay as they are
-			info := MacroInfo{Name: name, Plugin: r.pluginID, Labels: r.m.Labels(), Description: r.m.Description(), Params: p, HasBody: r.m.HasBody()}
+			info := MacroInfo{Name: name, Plugin: r.pluginID, Labels: r.m.Labels(), Description: r.m.Description(), Params: p, HasBody: r.m.HasBody(), Extension: r.sourced}
 			if im, ok := r.m.(InlineMacro); ok {
 				info.Inline = im.Inline() && !info.HasBody
 			}

@@ -2348,7 +2348,7 @@ type ContentPolicyDef struct {
 	// Element types it checks; empty: all.
 	Types []string `protobuf:"bytes,3,rep,name=types,proto3" json:"types,omitempty"`
 	// Time limit per check; at most the limit
-	// "core.plugins.policy_timeout_ms".
+	// "core.plugins.sdk_policy_seconds".
 	TimeoutMs int64 `protobuf:"varint,4,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
 	// Suggested behaviour on timeout; the administrator decides.
 	RefuseOnTimeout bool `protobuf:"varint,5,opt,name=refuse_on_timeout,json=refuseOnTimeout,proto3" json:"refuse_on_timeout,omitempty"`
@@ -2356,8 +2356,11 @@ type ContentPolicyDef struct {
 	ReadsFiles bool `protobuf:"varint,6,opt,name=reads_files,json=readsFiles,proto3" json:"reads_files,omitempty"`
 	// Properties it may set (e.g. a classification).
 	SetsProperties []string `protobuf:"bytes,7,rep,name=sets_properties,json=setsProperties,proto3" json:"sets_properties,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The check needs the person who writes (call token and principal).
+	// Only if the administration confirms it; otherwise asked without one.
+	NeedsPerson   bool `protobuf:"varint,8,opt,name=needs_person,json=needsPerson,proto3" json:"needs_person,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ContentPolicyDef) Reset() {
@@ -2437,6 +2440,13 @@ func (x *ContentPolicyDef) GetSetsProperties() []string {
 		return x.SetsProperties
 	}
 	return nil
+}
+
+func (x *ContentPolicyDef) GetNeedsPerson() bool {
+	if x != nil {
+		return x.NeedsPerson
+	}
+	return false
 }
 
 type LinkPreviewDef struct {
@@ -3359,7 +3369,7 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\tRendering\x12\x19\n" +
 	"\x15RENDERING_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10RENDERING_STATIC\x10\x01\x12\x12\n" +
-	"\x0eRENDERING_LIVE\x10\x02\"\x87\x02\n" +
+	"\x0eRENDERING_LIVE\x10\x02\"\xaa\x02\n" +
 	"\x10ContentPolicyDef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x124\n" +
 	"\x05label\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05label\x12\x14\n" +
@@ -3369,7 +3379,8 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\x11refuse_on_timeout\x18\x05 \x01(\bR\x0frefuseOnTimeout\x12\x1f\n" +
 	"\vreads_files\x18\x06 \x01(\bR\n" +
 	"readsFiles\x12'\n" +
-	"\x0fsets_properties\x18\a \x03(\tR\x0esetsProperties\"`\n" +
+	"\x0fsets_properties\x18\a \x03(\tR\x0esetsProperties\x12!\n" +
+	"\fneeds_person\x18\b \x01(\bR\vneedsPerson\"`\n" +
 	"\x0eLinkPreviewDef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bpatterns\x18\x02 \x03(\tR\bpatterns\x12\x1e\n" +

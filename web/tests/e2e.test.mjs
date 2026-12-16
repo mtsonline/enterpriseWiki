@@ -26,6 +26,9 @@ if (!axeSource && REQUIRE_AXE) throw new Error('axe-core is required (npm instal
 
 let browser, page;
 const errors = [];
+// answers a step expects (a content policy refuses or warns, a form field
+// is refused): the browser logs them as failed requests, they are no error
+const expectedStatus = new Set();
 
 // Interface coverage: every API request the pages send is recorded and
 // mapped to the actions of the register (tools/uicoverage). Requests the test
@@ -69,7 +72,11 @@ before(async () => {
   // bypassCSP: the strict CSP of the wiki (script-src 'self') would block injecting axe-core
   page = await browser.newPage({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/status of 40[134]/.test(m.text())) errors.push(m.text()); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error' || /status of 40[134]/.test(m.text())) return;
+    if ([...expectedStatus].some((st) => m.text().includes(`status of ${st} `))) return;
+    errors.push(m.text());
+  });
 });
 after(async () => {
   await browser?.close();
@@ -608,8 +615,80 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   assert.equal(lpAnswer.preview, null, 'no preview without a connection');
   await page.getByRole('link', { name: lpURL }).waitFor();
   await a11y('a link preview without a connection', page);
+  // a property type of the plugin (ISBN): offered with the own types,
+  // checked by the plugin when saved, shown with the text it gave
+  await call('POST', '/api/v1/x/core.properties/defs', { category_id: lpCat.id, key: 'isbn', type: 'example.hello.isbn', show_on_page: true, labels: { en: 'ISBN', de: 'ISBN' } });
+  const book = await call('POST', '/api/v1/elements', { category_id: lpCat.id, type: 'core.html', title: `Book ${run}`,
+    body: { format: 'markdown', source: '::pageproperties{show=selected keys="isbn"}\n' }, fields: { 'core.properties': { values: { isbn: '978-3-16-148410-0' } } } });
+  await page.goto(`${BASE}/e/${book.id}`);
+  await page.locator('.ew-content .ewprop-block').getByText('ISBN 9783161484100').waitFor();
+  await a11y('a property of a type of an SDK plugin', page);
+  // a command of the plugin in the "/" menu: its form, then the Markdown
+  // the wiki checked, inserted in the editor; saved with the page
+  await newPage('core.html', `Command ${run}`);
+  const cmdEd = page.locator('.ewe-prose');
+  await cmdEd.click();
+  await page.keyboard.type('/gree');
+  const cmdList = page.getByRole('listbox', { name: /^(blocks|bausteine)$/i });
+  const cmdOption = cmdList.getByRole('option', { name: /^(greeting as text \(example plugin\)|gruß als text \(beispiel-plugin\))$/i });
+  await cmdOption.waitFor();
+  await a11y('a command of an extension in the suggestions', page);
+  for (let i = 0; i < 10 && (await cmdOption.getAttribute('aria-selected')) !== 'true'; i++) await page.keyboard.press('ArrowDown');
+  assert.equal(await cmdOption.getAttribute('aria-selected'), 'true', 'the command is chosen with the keyboard');
+  await page.keyboard.press('Enter');
+  const cmdDlg = page.locator('dialog[open]').last();
+  await cmdDlg.getByLabel(/^(to whom|an wen)$/i).fill(`Ada ${run}`);
+  await a11y('the form of a command', page);
+  const ran = page.waitForResponse((r) => r.url().endsWith('/api/v1/editor/commands/example.hello/greeting') && r.status() === 200);
+  await cmdDlg.getByRole('button', { name: /^(insert|einfügen)$/i }).click();
+  await ran;
+  await cmdEd.locator('strong', { hasText: `Hello, Ada ${run}!` }).waitFor();
+  assert.equal(await cmdEd.getByText('/gree').count(), 0, 'the typed text is replaced');
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  await page.locator('.ew-content strong', { hasText: `Hello, Ada ${run}!` }).waitFor();
+  // a content policy of the plugin: a warning is saved only when the
+  // person confirms it, a refusal keeps the text in the editor and only an
+  // administrator overrides it, with a reason
+  await newPage('core.html', `Invoice ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('Pay to DE89 3704 0044 0532 0130 00.');
+  expectedStatus.add(409).add(422); // the answers of the policy
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  const warnDlg = page.getByRole('dialog', { name: /^(please check before saving|bitte vor dem speichern prüfen)$/i });
+  await warnDlg.getByText(/bank account number \(IBAN\)/).waitFor();
+  await a11y('a warning of a content policy', page);
+  await opens('e', () => warnDlg.getByRole('button', { name: /^(save anyway|trotzdem speichern)$/i }).click(), page);
+  await idle();
+  await page.locator('.ew-content', { hasText: 'DE89 3704' }).waitFor();
+  await newPage('core.html', `Plan ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type(`This plan is top secret ${run}.`);
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  const refDlg = page.getByRole('dialog', { name: /^(not saved|nicht gespeichert)$/i });
+  await refDlg.getByText(/marked top secret/).waitFor();
+  await a11y('a refusal of a content policy', page);
+  await refDlg.getByRole('button', { name: /^(back to the text|zurück zum text)$/i }).click();
+  await refDlg.waitFor({ state: 'detached' });
+  await page.locator('.ewe-prose', { hasText: `This plan is top secret ${run}.` }).waitFor();
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await refDlg.getByRole('button', { name: /^(override and save|überstimmen und speichern)$/i }).click();
+  await refDlg.getByRole('alert').getByText(/(at least 10|mindestens 10)/i).waitFor();
+  await refDlg.getByLabel(/^(reason for overriding|begründung für das überstimmen)/i).fill('Approved by the board for the e2e test.');
+  await opens('e', () => refDlg.getByRole('button', { name: /^(override and save|überstimmen und speichern)$/i }).click(), page);
+  await idle();
+  await page.locator('.ew-content', { hasText: `top secret ${run}` }).waitFor();
+  expectedStatus.clear();
+  // the administration's choices for the policy
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
+  const polForm = page.locator('form', { has: page.getByRole('heading', { name: /^(content policies of|inhaltsrichtlinien von) example\.hello$/i }) });
+  await polForm.getByRole('combobox', { name: /^(when the plugin does not answer|wenn das plugin nicht antwortet)/i }).waitFor();
+  await a11y('the choices for content policies', page);
+  // saved unchanged: the policy stays on and refuses when the plugin is silent
+  const polSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/policies') && r.request().method() === 'PUT');
+  await polForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await polSaved).status(), 200, 'the choices for the policy are saved');
 
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });

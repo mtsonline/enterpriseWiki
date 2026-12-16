@@ -257,7 +257,7 @@ func (p *Plugin) check(d *Def) error {
 		return apperr.BadRequest("keys that start with u, digits and _ belong to personal properties")
 	}
 	t, ok := TypeByID(d.Type)
-	if !ok {
+	if !ok || !p.typeExists(d.Type) {
 		return apperr.BadRequest("unknown type %q", d.Type)
 	}
 	if err := CheckOptions(t, &d.Options); err != nil {
@@ -315,7 +315,7 @@ func (p *Plugin) routesDefs() {
 	// GET /types – the types with their options
 	// action: core.properties.types
 	host.Handle("GET", "/types", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		return map[string]any{"types": Types, "palette": Palette, "builtins": Builtins}, nil
+		return map[string]any{"types": append(slices.Clone(Types), p.pluginTypes()...), "palette": Palette, "builtins": Builtins}, nil
 	})
 	// GET /defs?category=ID – definitions that apply there (with own=true for
 	// those of the category itself); without category: the global ones.

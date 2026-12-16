@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,6 +42,9 @@ type hello struct {
 	pluginv1.UnimplementedElementTypesServer
 	pluginv1.UnimplementedPrivacyServer
 	pluginv1.UnimplementedLinkPreviewsServer
+	pluginv1.UnimplementedPropertyTypesServer
+	pluginv1.UnimplementedEditorCommandsServer
+	pluginv1.UnimplementedContentPolicyServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -454,6 +458,152 @@ func (h *hello) Preview(ctx context.Context, req *pluginv1.PreviewRequest) (*plu
 		Title:       &pluginv1.LocalizedText{Text: map[string]string{"en": "Account " + info.Username, "de": "Konto " + info.Username}},
 		Description: "Signed in at the sign-in service (example).",
 		Status:      "active", MaxAgeSeconds: 60}, nil
+}
+
+// ValidateValue checks a value of the property type isbn (manifest:
+// property_types): an ISBN-13 (or ISBN-10) with a correct check digit; the
+// wiki keeps the digits it answers.
+func (h *hello) ValidateValue(_ context.Context, req *pluginv1.ValidateValueRequest) (*pluginv1.ValidateValueResponse, error) {
+	if req.GetType() != "isbn" {
+		return nil, status.Error(codes.InvalidArgument, "unknown type")
+	}
+	var s string
+	if json.Unmarshal([]byte(req.GetValueJson()), &s) != nil {
+		return &pluginv1.ValidateValueResponse{Problems: []*pluginv1.ErrorInfo{{Code: "text", Message: "an ISBN is written as text"}}}, nil
+	}
+	digits := isbnDigits(s)
+	if !isbnValid(digits) {
+		return &pluginv1.ValidateValueResponse{Problems: []*pluginv1.ErrorInfo{{Code: "isbn", Message: "not a valid ISBN (check digit)"}}}, nil
+	}
+	norm, _ := json.Marshal(digits)
+	return &pluginv1.ValidateValueResponse{ValueJson: string(norm)}, nil
+}
+
+// FormatValue gives the text of an ISBN ("ISBN " and its digits, kept
+// simple for an example) and its digits as the sort key.
+func (h *hello) FormatValue(_ context.Context, req *pluginv1.FormatValueRequest) (*pluginv1.FormatValueResponse, error) {
+	var s string
+	if json.Unmarshal([]byte(req.GetValueJson()), &s) != nil {
+		return nil, status.Error(codes.InvalidArgument, "value")
+	}
+	return &pluginv1.FormatValueResponse{Text: "ISBN " + s, SortKey: s}, nil
+}
+
+// RunCommand answers the commands of the "/" menu of the editor
+// (manifest: editor_commands). "greeting" inserts Markdown, "greeting-block"
+// the plugin's own block. The wiki checks the form before and the answer
+// after; nothing is saved until the person saves the page.
+func (h *hello) RunCommand(_ context.Context, req *pluginv1.RunCommandRequest) (*pluginv1.EditorInsert, error) {
+	var form struct {
+		To string `json:"to"`
+	}
+	if req.GetParamsJson() != "" && json.Unmarshal([]byte(req.GetParamsJson()), &form) != nil {
+		return nil, status.Error(codes.InvalidArgument, "params")
+	}
+	switch req.GetCommand() {
+	case "greeting":
+		to := form.To
+		if to == "" {
+			to = req.GetSelection()
+		}
+		if to == "" {
+			to = "world"
+		}
+		return &pluginv1.EditorInsert{Insert: &pluginv1.EditorInsert_Markdown{Markdown: "**Hello, " + markdownText(to) + "!**"}}, nil
+	case "greeting-block":
+		params, _ := json.Marshal(map[string]string{"to": form.To})
+		return &pluginv1.EditorInsert{Insert: &pluginv1.EditorInsert_Macro{Macro: &pluginv1.MacroCall{Name: "greeting", ParamsJson: string(params)}}}, nil
+	}
+	return nil, status.Error(codes.InvalidArgument, "unknown command")
+}
+
+// ibanRe finds an IBAN written as usual in groups of four ("DE89 3704
+// 0044 0532 0130 00"); kept narrow for an example.
+var ibanRe = regexp.MustCompile(`\b[A-Z]{2}[0-9]{2}(?: [A-Z0-9]{4}){3,7}(?: [A-Z0-9]{1,4})?\b`)
+
+// CheckContent is the content policy "no-secrets" (manifest:
+// content_policies): asked before a page or a comment is saved, without
+// the person who writes. It refuses "top secret" in the title or text and
+// warns about an IBAN; the wiki shows the messages and keeps the text.
+func (h *hello) CheckContent(_ context.Context, req *pluginv1.CheckContentRequest) (*pluginv1.CheckContentResponse, error) {
+	if req.GetPolicy() != "no-secrets" {
+		return nil, status.Error(codes.InvalidArgument, "unknown policy")
+	}
+	text := req.GetBodyJson()
+	for _, t := range req.GetTitle().GetText() {
+		text += "\n" + t
+	}
+	switch {
+	case strings.Contains(strings.ToLower(text), "top secret"):
+		return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_REFUSE,
+			Problems: []*pluginv1.ErrorInfo{{Code: "secret", Message: "The text is marked top secret; it must not be saved here."}}}, nil
+	case ibanRe.MatchString(text):
+		return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_WARN,
+			Problems: []*pluginv1.ErrorInfo{{Code: "iban", Message: "The text seems to contain a bank account number (IBAN)."}}}, nil
+	}
+	return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_ALLOW}, nil
+}
+
+// markdownText escapes the characters that would make text Markdown, and
+// keeps it in one line.
+func markdownText(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\n' || r == '\r':
+			b.WriteRune(' ')
+		case strings.ContainsRune("\\`*_{}[]()<>#+-.!|:~", r):
+			b.WriteRune('\\')
+			b.WriteRune(r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// isbnDigits keeps the digits of an ISBN (and a final X of an ISBN-10).
+func isbnDigits(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToUpper(s) {
+		if (r >= '0' && r <= '9') || r == 'X' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// isbnValid checks the check digit of an ISBN-13 or ISBN-10.
+func isbnValid(d string) bool {
+	switch len(d) {
+	case 13:
+		sum := 0
+		for i, r := range d {
+			if r == 'X' {
+				return false
+			}
+			n := int(r - '0')
+			if i%2 == 1 {
+				n *= 3
+			}
+			sum += n
+		}
+		return sum%10 == 0
+	case 10:
+		sum := 0
+		for i, r := range d {
+			n := int(r - '0')
+			if r == 'X' {
+				if i != 9 {
+					return false
+				}
+				n = 10
+			}
+			sum += n * (10 - i)
+		}
+		return sum%11 == 0
+	}
+	return false
 }
 
 // RunJob runs one of the plugin's jobs (manifest: jobs). The summary is

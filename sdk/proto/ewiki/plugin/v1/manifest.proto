@@ -451,7 +451,7 @@ message ContentPolicyDef {
   // Element types it checks; empty: all.
   repeated string types = 3;
   // Time limit per check; at most the limit
-  // "core.plugins.policy_timeout_ms".
+  // "core.plugins.sdk_policy_seconds".
   int64 timeout_ms = 4;
   // Suggested behaviour on timeout; the administrator decides.
   bool refuse_on_timeout = 5;
@@ -459,6 +459,9 @@ message ContentPolicyDef {
   bool reads_files = 6;
   // Properties it may set (e.g. a classification).
   repeated string sets_properties = 7;
+  // The check needs the person who writes (call token and principal).
+  // Only if the administration confirms it; otherwise asked without one.
+  bool needs_person = 8;
 }
 
 message LinkPreviewDef {

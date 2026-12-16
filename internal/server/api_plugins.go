@@ -193,6 +193,41 @@ func (s *Server) routesPlugins() {
 			map[string]any{"plugin": id, "mail_external": in.MailExternal, "mail_html": in.MailHTML, "mail_attachments": in.MailAttachments, "mail_bulk": in.MailBulk})
 		return in, nil
 	})
+	// action: core.plugins.sdk.policies.get (the content policies of an SDK plugin and the administration's choices)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/policies", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"policies": s.app.PluginPolicies(id)}, nil
+	})
+	// action: core.plugins.sdk.policies.set (critical: allow changes when a policy does not answer, show who writes; needs a recent sign-in)
+	s.handle("PUT /api/v1/admin/plugins/sdk/{id}/policies", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Policies map[string]config.PolicyOptions `json:"policies"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if err := s.app.SetPluginPolicies(r.Context(), id, in.Policies); err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.policies", "plugin", 0, nil, map[string]any{"plugin": id, "policies": in.Policies})
+		return map[string]any{"policies": s.app.PluginPolicies(id)}, nil
+	})
 	// action: core.plugins.sources.check (origin level of a source before installing)
 	s.handle("POST /api/v1/admin/plugins/origin", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireInstance(r); err != nil {
