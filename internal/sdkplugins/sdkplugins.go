@@ -48,6 +48,9 @@ type Info struct {
 	Program  string   `json:"program"`
 	Net      []string `json:"net"`
 	Internal bool     `json:"allow_internal"`
+	// ContentKinds are the content kinds it declares (content it keeps
+	// itself and has the content policies check).
+	ContentKinds []string `json:"content_kinds"`
 	// Grants are the confirmed grants other than net:.
 	Grants []string `json:"grants"`
 	// Error is why the plugin was not started (an invalid manifest, a
@@ -346,6 +349,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := checkTemplates(mf); err != nil {
+		return err
+	}
+	if err := checkContentKinds(mf); err != nil {
 		return err
 	}
 	if e.emits, err = checkEmits(mf); err != nil {
@@ -689,6 +695,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	if err := checkTemplates(mf); err != nil {
 		return err
 	}
+	if err := checkContentKinds(mf); err != nil {
+		return err
+	}
 	if err := checkJobs(mf); err != nil {
 		return err
 	}
@@ -792,6 +801,11 @@ func (m *Manager) List() []Info {
 		info.Actions = slices.Clone(e.info.Actions)
 		if info.Actions == nil {
 			info.Actions = []ActionInfo{}
+		}
+		// the content it keeps itself and has the policies check
+		info.ContentKinds = []string{}
+		for _, d := range e.manifest.GetContentKinds() {
+			info.ContentKinds = append(info.ContentKinds, info.ID+"."+d.GetName())
 		}
 		if e.plugin != nil {
 			st := e.plugin.Status()

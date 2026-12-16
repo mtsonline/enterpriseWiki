@@ -352,3 +352,78 @@ func TestSDKPolicyProperties(t *testing.T) {
 		t.Fatalf("defined by the policy: %d %d %q %+v", defined, viaPlugin, value(b.ID), b.PolicyProperties)
 	}
 }
+
+// TestSDKContentKinds: content a plugin keeps itself (the note of
+// example.hello, manifest: content_kinds) is checked by the content
+// policies before the plugin keeps it: a refusal keeps nothing, a warning
+// passes only when accepted, an administrator overrides a refusal with a
+// reason; both are in the audit log. The administration sees the kinds.
+func TestSDKContentKinds(t *testing.T) {
+	program := filepath.Join(t.TempDir(), "hello")
+	build := exec.Command("go", "build", "-o", program, "./examples/hello")
+	build.Dir = "../../sdk"
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	manifest, err := filepath.Abs("../../sdk/examples/hello/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setupWith(t, func(c *config.Config) {
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"content.inspect"}}}
+	})
+	t.Cleanup(e.app.Instance.SDK.Stop)
+	ctx := context.Background()
+	admin := e.client()
+	admin.login("admin", adminPW)
+
+	var list struct {
+		Plugins []struct {
+			ID           string   `json:"id"`
+			ContentKinds []string `json:"content_kinds"`
+		} `json:"plugins"`
+	}
+	admin.must("GET", "/api/v1/admin/plugins/sdk", nil, &list, 200)
+	if len(list.Plugins) != 1 || len(list.Plugins[0].ContentKinds) != 1 || list.Plugins[0].ContentKinds[0] != "example.hello.note" {
+		t.Fatalf("content kinds: %+v", list.Plugins)
+	}
+	const path = "/api/v1/x/example.hello/note"
+	note := func() string {
+		var n struct {
+			Note string `json:"note"`
+		}
+		admin.must("PUT", path, map[string]any{"text": "Plain."}, &n, 200)
+		return n.Note
+	}
+	audit := func(action string) int {
+		var n int
+		if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action=$1 AND entity_type='example.hello.note'`, action).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if note() != "Plain." {
+		t.Fatal("a plain note is kept")
+	}
+	// refused: nothing kept; overridden by an administrator with a reason
+	admin.must("PUT", path, map[string]any{"text": "top secret"}, nil, 422)
+	var kept struct {
+		Note string `json:"note"`
+	}
+	admin.must("PATCH", path, map[string]any{"text": ""}, &kept, 200)
+	if kept.Note != "Plain." {
+		t.Fatalf("kept although refused: %q", kept.Note)
+	}
+	admin.must("PUT", path, map[string]any{"text": "top secret", "override_policy": "short"}, nil, 400) // a reason of 10 characters at least
+	admin.must("PUT", path, map[string]any{"text": "top secret", "override_policy": "Approved for the test run."}, nil, 200)
+	if n := audit("content.policy_overridden"); n != 1 {
+		t.Fatalf("overrides in the audit log: %d", n)
+	}
+	// warned: kept only when accepted
+	iban := "Pay to DE89 3704 0044 0532 0130 00."
+	admin.must("PUT", path, map[string]any{"text": iban}, nil, 409)
+	admin.must("PUT", path, map[string]any{"text": iban, "accept_warnings": true}, nil, 200)
+	if n := audit("content.policy_warning_accepted"); n != 1 {
+		t.Fatalf("accepted warnings in the audit log: %d", n)
+	}
+}

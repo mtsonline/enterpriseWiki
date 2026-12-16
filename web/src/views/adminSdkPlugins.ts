@@ -22,6 +22,8 @@ interface SdkPlugin {
   program: string;
   net: string[] | null;
   allow_internal: boolean;
+  /** content it keeps itself and has the content policies check */
+  content_kinds?: string[];
   error?: string;
   status?: SdkStatus;
   actions: SdkAction[];
@@ -408,7 +410,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
   const data = await api.get<{ plugins: SdkPlugin[] }>('admin/plugins/sdk');
   if (!data.plugins.length) return null;
   const lang = document.documentElement.lang || 'en';
-  const headers = [t('common.name'), t('plugins.kinds'), t('plugins.sdk.program'), t('plugins.sdk.state_title'), t('plugins.sdk.sandbox'), t('plugins.sdk.net')];
+  const headers = [t('common.name'), t('plugins.kinds'), t('plugins.sdk.program'), t('plugins.sdk.state_title'), t('plugins.sdk.sandbox'), t('plugins.sdk.net'), t('plugins.sdk.content_kinds')];
   // ordered like the core plugins: by the first kind, then by id
   const rank = (p: SdkPlugin) => KIND_ORDER.indexOf(p.kinds?.[0] ?? 'general');
   data.plugins.sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
@@ -424,7 +426,8 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
         stateCell(p),
         sandboxCell(p),
         h('td', null, p.net?.length ? h('ul', { class: 'ew-plain-list' }, ...p.net.map((n) => h('li', null, h('code', null, n)))) : t('plugins.sdk.no_net'),
-          p.allow_internal ? h('p', { class: 'ew-help' }, t('plugins.sdk.internal_allowed')) : null))))),
+          p.allow_internal ? h('p', { class: 'ew-help' }, t('plugins.sdk.internal_allowed')) : null),
+        h('td', null, p.content_kinds?.length ? h('ul', { class: 'ew-plain-list' }, ...p.content_kinds.map((k) => h('li', null, h('code', null, k)))) : t('plugins.sdk.no_content_kinds')))))),
     ...(await Promise.all(data.plugins.map((p) => settingsSection(p, lang)))),
     ...(await Promise.all(data.plugins.map((p) => optionsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => policiesSection(p)))),

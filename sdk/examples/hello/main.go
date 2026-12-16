@@ -269,11 +269,42 @@ func (h *hello) mux() http.Handler {
 	// of keeping data).
 	note := func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Text string `json:"text"`
+			Text           string `json:"text"`
+			AcceptWarnings bool   `json:"accept_warnings"`
+			OverridePolicy string `json:"override_policy"`
 		}
 		if r.Method != http.MethodDelete {
 			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 				http.Error(w, "bad body", http.StatusBadRequest)
+				return
+			}
+			// the content policies of the wiki check the note before it is
+			// kept (manifest: content_kinds), with the decision the person
+			// sent: a warning is accepted, a refusal overridden (admins)
+			h.mu.Lock()
+			next := in.Text
+			if r.Method == http.MethodPatch {
+				next = h.note + in.Text
+			}
+			h.mu.Unlock()
+			res, err := h.host.Content.CheckPolicies(plugin.ForCall(r.Context()), &pluginv1.CheckPoliciesRequest{Kind: "note", Text: next,
+				AcceptWarnings: in.AcceptWarnings, OverrideReason: in.OverridePolicy})
+			if status.Code(err) == codes.InvalidArgument {
+				http.Error(w, status.Convert(err).Message(), http.StatusBadRequest) // e.g. a reason too short
+				return
+			}
+			if err != nil {
+				http.Error(w, "the content policies could not be asked", http.StatusServiceUnavailable)
+				return
+			}
+			if res.GetResult() != pluginv1.CheckPoliciesResponse_RESULT_ALLOW {
+				code, st := "policy_warning", http.StatusConflict
+				if res.GetResult() == pluginv1.CheckPoliciesResponse_RESULT_REFUSE {
+					code, st = "policy_refused", http.StatusUnprocessableEntity
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(st)
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": code, "findings": res.GetFindings()})
 				return
 			}
 		}

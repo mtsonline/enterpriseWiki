@@ -370,7 +370,14 @@ type Manifest struct {
 	// come with the event core.element.published.
 	PublishOptions []*NamedDef `protobuf:"bytes,70,rep,name=publish_options,json=publishOptions,proto3" json:"publish_options,omitempty"`
 	// Own kinds of sources for reading plugins and macros.
-	SourceKinds          []*NamedDef           `protobuf:"bytes,71,rep,name=source_kinds,json=sourceKinds,proto3" json:"source_kinds,omitempty"`
+	SourceKinds []*NamedDef `protobuf:"bytes,71,rep,name=source_kinds,json=sourceKinds,proto3" json:"source_kinds,omitempty"`
+	// Content people write that the plugin keeps itself (its own comments,
+	// answers, messages): the plugin asks Content.CheckPolicies before it
+	// stores it, so the content policies of the wiki check it as they check
+	// pages and comments. "<plugin-id>.<name>" is what policies name in
+	// their types. The host cannot see the plugin's database, so the
+	// installation shows which kinds a plugin declares.
+	ContentKinds         []*NamedDef           `protobuf:"bytes,74,rep,name=content_kinds,json=contentKinds,proto3" json:"content_kinds,omitempty"`
 	AuthProviders        []*AuthProviderDef    `protobuf:"bytes,42,rep,name=auth_providers,json=authProviders,proto3" json:"auth_providers,omitempty"`
 	AccessDecisions      []*NamedDef           `protobuf:"bytes,43,rep,name=access_decisions,json=accessDecisions,proto3" json:"access_decisions,omitempty"`
 	SearchBackend        bool                  `protobuf:"varint,44,opt,name=search_backend,json=searchBackend,proto3" json:"search_backend,omitempty"`
@@ -733,6 +740,13 @@ func (x *Manifest) GetPublishOptions() []*NamedDef {
 func (x *Manifest) GetSourceKinds() []*NamedDef {
 	if x != nil {
 		return x.SourceKinds
+	}
+	return nil
+}
+
+func (x *Manifest) GetContentKinds() []*NamedDef {
+	if x != nil {
+		return x.ContentKinds
 	}
 	return nil
 }
@@ -3166,7 +3180,7 @@ var File_ewiki_plugin_v1_manifest_proto protoreflect.FileDescriptor
 
 const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\n" +
-	"\x1eewiki/plugin/v1/manifest.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/action.proto\x1a\x1cewiki/plugin/v1/common.proto\"\xbd\x1f\n" +
+	"\x1eewiki/plugin/v1/manifest.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/action.proto\x1a\x1cewiki/plugin/v1/common.proto\"\xfd\x1f\n" +
 	"\bManifest\x12)\n" +
 	"\x10manifest_version\x18\x01 \x01(\tR\x0fmanifestVersion\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x18\n" +
@@ -3212,7 +3226,8 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\rlink_previews\x18( \x03(\v2\x1f.ewiki.plugin.v1.LinkPreviewDefR\flinkPreviews\x12J\n" +
 	"\x0feditor_commands\x18) \x03(\v2!.ewiki.plugin.v1.EditorCommandDefR\x0eeditorCommands\x12B\n" +
 	"\x0fpublish_options\x18F \x03(\v2\x19.ewiki.plugin.v1.NamedDefR\x0epublishOptions\x12<\n" +
-	"\fsource_kinds\x18G \x03(\v2\x19.ewiki.plugin.v1.NamedDefR\vsourceKinds\x12G\n" +
+	"\fsource_kinds\x18G \x03(\v2\x19.ewiki.plugin.v1.NamedDefR\vsourceKinds\x12>\n" +
+	"\rcontent_kinds\x18J \x03(\v2\x19.ewiki.plugin.v1.NamedDefR\fcontentKinds\x12G\n" +
 	"\x0eauth_providers\x18* \x03(\v2 .ewiki.plugin.v1.AuthProviderDefR\rauthProviders\x12D\n" +
 	"\x10access_decisions\x18+ \x03(\v2\x19.ewiki.plugin.v1.NamedDefR\x0faccessDecisions\x12%\n" +
 	"\x0esearch_backend\x18, \x01(\bR\rsearchBackend\x12@\n" +
@@ -3539,78 +3554,79 @@ var file_ewiki_plugin_v1_manifest_proto_depIdxs = []int32{
 	23, // 26: ewiki.plugin.v1.Manifest.editor_commands:type_name -> ewiki.plugin.v1.EditorCommandDef
 	6,  // 27: ewiki.plugin.v1.Manifest.publish_options:type_name -> ewiki.plugin.v1.NamedDef
 	6,  // 28: ewiki.plugin.v1.Manifest.source_kinds:type_name -> ewiki.plugin.v1.NamedDef
-	24, // 29: ewiki.plugin.v1.Manifest.auth_providers:type_name -> ewiki.plugin.v1.AuthProviderDef
-	6,  // 30: ewiki.plugin.v1.Manifest.access_decisions:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 31: ewiki.plugin.v1.Manifest.search_sources:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 32: ewiki.plugin.v1.Manifest.notification_channels:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 33: ewiki.plugin.v1.Manifest.chat_integrations:type_name -> ewiki.plugin.v1.NamedDef
-	25, // 34: ewiki.plugin.v1.Manifest.inbound_mail:type_name -> ewiki.plugin.v1.InboundMailDef
-	6,  // 35: ewiki.plugin.v1.Manifest.calendar_providers:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 36: ewiki.plugin.v1.Manifest.workflow_steps:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 37: ewiki.plugin.v1.Manifest.workflow_conditions:type_name -> ewiki.plugin.v1.NamedDef
-	26, // 38: ewiki.plugin.v1.Manifest.workflow_triggers:type_name -> ewiki.plugin.v1.WorkflowTriggerDef
-	6,  // 39: ewiki.plugin.v1.Manifest.form_field_types:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 40: ewiki.plugin.v1.Manifest.file_handlers:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 41: ewiki.plugin.v1.Manifest.thumbnails:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 42: ewiki.plugin.v1.Manifest.storage_drivers:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 43: ewiki.plugin.v1.Manifest.office_programs:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 44: ewiki.plugin.v1.Manifest.importers:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 45: ewiki.plugin.v1.Manifest.exporters:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 46: ewiki.plugin.v1.Manifest.analytics_reports:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 47: ewiki.plugin.v1.Manifest.ai_providers:type_name -> ewiki.plugin.v1.NamedDef
-	27, // 48: ewiki.plugin.v1.Manifest.ai_purposes:type_name -> ewiki.plugin.v1.AIPurposeDef
-	6,  // 49: ewiki.plugin.v1.Manifest.signature_methods:type_name -> ewiki.plugin.v1.NamedDef
-	17, // 50: ewiki.plugin.v1.Manifest.keys:type_name -> ewiki.plugin.v1.KeyDef
-	29, // 51: ewiki.plugin.v1.Manifest.ui:type_name -> ewiki.plugin.v1.UiContribution
-	28, // 52: ewiki.plugin.v1.Manifest.themes:type_name -> ewiki.plugin.v1.ThemeDef
-	30, // 53: ewiki.plugin.v1.NamedDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 54: ewiki.plugin.v1.NamedDef.description:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 55: ewiki.plugin.v1.NamedDef.config:type_name -> ewiki.plugin.v1.Schema
-	31, // 56: ewiki.plugin.v1.NamedDef.output:type_name -> ewiki.plugin.v1.Schema
-	30, // 57: ewiki.plugin.v1.Grant.reason:type_name -> ewiki.plugin.v1.LocalizedText
-	33, // 58: ewiki.plugin.v1.PermissionDef.scope:type_name -> ewiki.plugin.v1.Permission.Scope
-	30, // 59: ewiki.plugin.v1.PermissionDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 60: ewiki.plugin.v1.PermissionDef.description:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 61: ewiki.plugin.v1.LimitDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 62: ewiki.plugin.v1.LimitDef.help:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 63: ewiki.plugin.v1.NotificationKindDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 64: ewiki.plugin.v1.DataDef.schema:type_name -> ewiki.plugin.v1.Schema
-	30, // 65: ewiki.plugin.v1.PersonalDataDef.what:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 66: ewiki.plugin.v1.PersonalDataDef.purpose:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 67: ewiki.plugin.v1.PersonalDataDef.retention:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 68: ewiki.plugin.v1.PersonalDataDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 69: ewiki.plugin.v1.PersonalDataDef.basis:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 70: ewiki.plugin.v1.KeyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 71: ewiki.plugin.v1.KeyDef.purpose:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 72: ewiki.plugin.v1.ConnectionDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	0,  // 73: ewiki.plugin.v1.ConnectionDef.kind:type_name -> ewiki.plugin.v1.ConnectionDef.Kind
-	30, // 74: ewiki.plugin.v1.ElementTypeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 75: ewiki.plugin.v1.ElementTypeDef.description:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 76: ewiki.plugin.v1.ElementTypeDef.body:type_name -> ewiki.plugin.v1.Schema
-	30, // 77: ewiki.plugin.v1.MacroDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 78: ewiki.plugin.v1.MacroDef.description:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 79: ewiki.plugin.v1.MacroDef.params:type_name -> ewiki.plugin.v1.Schema
-	1,  // 80: ewiki.plugin.v1.MacroDef.rendering:type_name -> ewiki.plugin.v1.MacroDef.Rendering
-	30, // 81: ewiki.plugin.v1.ContentPolicyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 82: ewiki.plugin.v1.EditorCommandDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	2,  // 83: ewiki.plugin.v1.EditorCommandDef.kind:type_name -> ewiki.plugin.v1.EditorCommandDef.Kind
-	31, // 84: ewiki.plugin.v1.EditorCommandDef.params:type_name -> ewiki.plugin.v1.Schema
-	3,  // 85: ewiki.plugin.v1.AuthProviderDef.kind:type_name -> ewiki.plugin.v1.AuthProviderDef.Kind
-	30, // 86: ewiki.plugin.v1.AuthProviderDef.name:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 87: ewiki.plugin.v1.AuthProviderDef.instance_settings:type_name -> ewiki.plugin.v1.Schema
-	6,  // 88: ewiki.plugin.v1.AuthProviderDef.presets:type_name -> ewiki.plugin.v1.NamedDef
-	30, // 89: ewiki.plugin.v1.InboundMailDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	6,  // 90: ewiki.plugin.v1.WorkflowTriggerDef.trigger:type_name -> ewiki.plugin.v1.NamedDef
-	30, // 91: ewiki.plugin.v1.AIPurposeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 92: ewiki.plugin.v1.AIPurposeDef.data:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 93: ewiki.plugin.v1.ThemeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	30, // 94: ewiki.plugin.v1.UiContribution.title:type_name -> ewiki.plugin.v1.LocalizedText
-	4,  // 95: ewiki.plugin.v1.UiContribution.way:type_name -> ewiki.plugin.v1.UiContribution.Way
-	96, // [96:96] is the sub-list for method output_type
-	96, // [96:96] is the sub-list for method input_type
-	96, // [96:96] is the sub-list for extension type_name
-	96, // [96:96] is the sub-list for extension extendee
-	0,  // [0:96] is the sub-list for field type_name
+	6,  // 29: ewiki.plugin.v1.Manifest.content_kinds:type_name -> ewiki.plugin.v1.NamedDef
+	24, // 30: ewiki.plugin.v1.Manifest.auth_providers:type_name -> ewiki.plugin.v1.AuthProviderDef
+	6,  // 31: ewiki.plugin.v1.Manifest.access_decisions:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 32: ewiki.plugin.v1.Manifest.search_sources:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 33: ewiki.plugin.v1.Manifest.notification_channels:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 34: ewiki.plugin.v1.Manifest.chat_integrations:type_name -> ewiki.plugin.v1.NamedDef
+	25, // 35: ewiki.plugin.v1.Manifest.inbound_mail:type_name -> ewiki.plugin.v1.InboundMailDef
+	6,  // 36: ewiki.plugin.v1.Manifest.calendar_providers:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 37: ewiki.plugin.v1.Manifest.workflow_steps:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 38: ewiki.plugin.v1.Manifest.workflow_conditions:type_name -> ewiki.plugin.v1.NamedDef
+	26, // 39: ewiki.plugin.v1.Manifest.workflow_triggers:type_name -> ewiki.plugin.v1.WorkflowTriggerDef
+	6,  // 40: ewiki.plugin.v1.Manifest.form_field_types:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 41: ewiki.plugin.v1.Manifest.file_handlers:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 42: ewiki.plugin.v1.Manifest.thumbnails:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 43: ewiki.plugin.v1.Manifest.storage_drivers:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 44: ewiki.plugin.v1.Manifest.office_programs:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 45: ewiki.plugin.v1.Manifest.importers:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 46: ewiki.plugin.v1.Manifest.exporters:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 47: ewiki.plugin.v1.Manifest.analytics_reports:type_name -> ewiki.plugin.v1.NamedDef
+	6,  // 48: ewiki.plugin.v1.Manifest.ai_providers:type_name -> ewiki.plugin.v1.NamedDef
+	27, // 49: ewiki.plugin.v1.Manifest.ai_purposes:type_name -> ewiki.plugin.v1.AIPurposeDef
+	6,  // 50: ewiki.plugin.v1.Manifest.signature_methods:type_name -> ewiki.plugin.v1.NamedDef
+	17, // 51: ewiki.plugin.v1.Manifest.keys:type_name -> ewiki.plugin.v1.KeyDef
+	29, // 52: ewiki.plugin.v1.Manifest.ui:type_name -> ewiki.plugin.v1.UiContribution
+	28, // 53: ewiki.plugin.v1.Manifest.themes:type_name -> ewiki.plugin.v1.ThemeDef
+	30, // 54: ewiki.plugin.v1.NamedDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 55: ewiki.plugin.v1.NamedDef.description:type_name -> ewiki.plugin.v1.LocalizedText
+	31, // 56: ewiki.plugin.v1.NamedDef.config:type_name -> ewiki.plugin.v1.Schema
+	31, // 57: ewiki.plugin.v1.NamedDef.output:type_name -> ewiki.plugin.v1.Schema
+	30, // 58: ewiki.plugin.v1.Grant.reason:type_name -> ewiki.plugin.v1.LocalizedText
+	33, // 59: ewiki.plugin.v1.PermissionDef.scope:type_name -> ewiki.plugin.v1.Permission.Scope
+	30, // 60: ewiki.plugin.v1.PermissionDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 61: ewiki.plugin.v1.PermissionDef.description:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 62: ewiki.plugin.v1.LimitDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 63: ewiki.plugin.v1.LimitDef.help:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 64: ewiki.plugin.v1.NotificationKindDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	31, // 65: ewiki.plugin.v1.DataDef.schema:type_name -> ewiki.plugin.v1.Schema
+	30, // 66: ewiki.plugin.v1.PersonalDataDef.what:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 67: ewiki.plugin.v1.PersonalDataDef.purpose:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 68: ewiki.plugin.v1.PersonalDataDef.retention:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 69: ewiki.plugin.v1.PersonalDataDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 70: ewiki.plugin.v1.PersonalDataDef.basis:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 71: ewiki.plugin.v1.KeyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 72: ewiki.plugin.v1.KeyDef.purpose:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 73: ewiki.plugin.v1.ConnectionDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	0,  // 74: ewiki.plugin.v1.ConnectionDef.kind:type_name -> ewiki.plugin.v1.ConnectionDef.Kind
+	30, // 75: ewiki.plugin.v1.ElementTypeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 76: ewiki.plugin.v1.ElementTypeDef.description:type_name -> ewiki.plugin.v1.LocalizedText
+	31, // 77: ewiki.plugin.v1.ElementTypeDef.body:type_name -> ewiki.plugin.v1.Schema
+	30, // 78: ewiki.plugin.v1.MacroDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 79: ewiki.plugin.v1.MacroDef.description:type_name -> ewiki.plugin.v1.LocalizedText
+	31, // 80: ewiki.plugin.v1.MacroDef.params:type_name -> ewiki.plugin.v1.Schema
+	1,  // 81: ewiki.plugin.v1.MacroDef.rendering:type_name -> ewiki.plugin.v1.MacroDef.Rendering
+	30, // 82: ewiki.plugin.v1.ContentPolicyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 83: ewiki.plugin.v1.EditorCommandDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	2,  // 84: ewiki.plugin.v1.EditorCommandDef.kind:type_name -> ewiki.plugin.v1.EditorCommandDef.Kind
+	31, // 85: ewiki.plugin.v1.EditorCommandDef.params:type_name -> ewiki.plugin.v1.Schema
+	3,  // 86: ewiki.plugin.v1.AuthProviderDef.kind:type_name -> ewiki.plugin.v1.AuthProviderDef.Kind
+	30, // 87: ewiki.plugin.v1.AuthProviderDef.name:type_name -> ewiki.plugin.v1.LocalizedText
+	31, // 88: ewiki.plugin.v1.AuthProviderDef.instance_settings:type_name -> ewiki.plugin.v1.Schema
+	6,  // 89: ewiki.plugin.v1.AuthProviderDef.presets:type_name -> ewiki.plugin.v1.NamedDef
+	30, // 90: ewiki.plugin.v1.InboundMailDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	6,  // 91: ewiki.plugin.v1.WorkflowTriggerDef.trigger:type_name -> ewiki.plugin.v1.NamedDef
+	30, // 92: ewiki.plugin.v1.AIPurposeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 93: ewiki.plugin.v1.AIPurposeDef.data:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 94: ewiki.plugin.v1.ThemeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	30, // 95: ewiki.plugin.v1.UiContribution.title:type_name -> ewiki.plugin.v1.LocalizedText
+	4,  // 96: ewiki.plugin.v1.UiContribution.way:type_name -> ewiki.plugin.v1.UiContribution.Way
+	97, // [97:97] is the sub-list for method output_type
+	97, // [97:97] is the sub-list for method input_type
+	97, // [97:97] is the sub-list for extension type_name
+	97, // [97:97] is the sub-list for extension extendee
+	0,  // [0:97] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_manifest_proto_init() }
