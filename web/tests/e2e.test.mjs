@@ -12607,8 +12607,12 @@ test('mentions: the name with the menu for who may find the person, @na**** for 
     const sel = page.getByLabel(/^(mentions for others|erwähnungen für andere)/i);
     assert.equal(await sel.inputValue(), 'masked');
     await sel.selectOption('name');
+    // the settings page reloads itself after saving: wait for it, or it
+    // interrupts the next navigation
+    const reloaded = page.waitForEvent('load');
     await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
     await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    await reloaded;
     await guest.reload();
     await guest.getByText(display).waitFor();
     assert.equal(await guest.locator('.ew-person').count(), 0, 'no menu for guests');
