@@ -19,6 +19,34 @@ type trap struct {
 // with every fixed security bug.
 var traps = []trap{
 	{
+		ID: "policyfail.not-recorded", About: "a content policy that does not answer is not shown to the administration",
+		File: "internal/app/sdkpolicies.go",
+		Old:  "\t\ts.a.policyFailed(ctx, p.Plugin, p.Def.GetName(), err, !opts.AllowOnFailure)\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPolicyFailing$",
+	},
+	{
+		ID: "policyfail.never-cleared", About: "a content policy that answers again stays shown as failing",
+		File: "internal/app/sdkpolicies.go",
+		Old:  "\ts.a.policyAnswered(ctx, p.Plugin, p.Def.GetName())\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPolicyFailing$",
+	},
+	{
+		ID: "policyfail.notice-each-time", About: "the administrators are told of every single failure of a content policy",
+		File: "internal/app/sdkpolicyfailures.go",
+		Old:  "CASE WHEN sdk_policy_failures.notified_at IS NULL OR sdk_policy_failures.notified_at < now() - $4::interval",
+		New:  "CASE WHEN $4::interval IS NOT NULL",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPolicyFailing$",
+	},
+	{
+		ID: "policyfail.no-notice", About: "the administrators are not told when a content policy does not answer",
+		File: "internal/app/sdkpolicyfailures.go",
+		Old:  "\t\t_, err = a.Notify.SendQ(ctx, tx, admins, notifyPolicyFailure(a, ctx, plugin, policy, refused))\n",
+		New:  "\t\t_, _ = admins, refused\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPolicyFailing$",
+	},
+	{
 		ID: "element-acl.replace-lose-grant", About: "saving the rules of a page at once lets someone take away their own permission to give rights",
 		File: "internal/content/elementrulesreplace.go",
 		Old:  "\tif !s.keepsGrant(ctx, e, result) {",

@@ -1414,6 +1414,21 @@ CREATE TABLE plugin_person_data (
 );
 CREATE INDEX plugin_person_data_user ON plugin_person_data (user_id);
 
+-- Content policies of SDK plugins that did not answer (off, too slow, no
+-- valid verdict): shown to the administration until the policy answers
+-- again; the administrators are told at the first failure and then at most
+-- once an hour (internal/app/sdkpolicyfailures.go).
+CREATE TABLE sdk_policy_failures (
+    plugin_id   text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    policy      text NOT NULL CHECK (length(policy) BETWEEN 1 AND 64),
+    failures    bigint NOT NULL DEFAULT 1,
+    first_at    timestamptz NOT NULL DEFAULT now(),
+    last_at     timestamptz NOT NULL DEFAULT now(),
+    last_error  text NOT NULL DEFAULT '' CHECK (length(last_error) <= 500),
+    notified_at timestamptz,
+    PRIMARY KEY (plugin_id, policy)
+);
+
 -- ---------------------------------------------------------------- connections of SDK plugins
 -- A person's connection of an SDK plugin to another service (manifest:
 -- connections, per_person). The wiki keeps the credentials, sealed with

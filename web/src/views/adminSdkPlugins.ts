@@ -3,7 +3,7 @@
 // as their own process, confined, without a signature check; the panel says
 // so plainly and shows why a plugin does not run.
 import { api, ApiError } from '../core/api';
-import { h } from '../core/dom';
+import { fmtDate, h } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
 import { state } from '../core/state';
@@ -406,6 +406,8 @@ async function sourceKeepSection(p: SdkPlugin): Promise<HTMLElement | null> {
 interface SdkPolicy {
   name: string; labels: Record<string, string>; types: string[]; needs_person: boolean; suggest_refuse: boolean; sets_properties: string[];
   off: boolean; allow_on_failure: boolean; with_person: boolean; properties?: Record<string, string>;
+  /** it did not answer: how often and since when (absent: it answers) */
+  failing?: { failures: number; first_at: string; last_at: string; last_error: string };
 }
 
 /**
@@ -440,7 +442,13 @@ async function policiesSection(p: SdkPlugin): Promise<HTMLElement | null> {
     const propBox = props.length ? h('fieldset', null, h('legend', null, t('plugins.sdk.policies.properties')),
       h('p', { class: 'ew-help' }, t('plugins.sdk.policies.properties_help')),
       ...props.map((p) => field(p.key, p.sel))) : null;
-    const el = h('fieldset', null, h('legend', null, name),
+    // a policy that does not answer: plainly, with what happens meanwhile
+    const f = x.failing;
+    const failing = f ? h('div', { class: 'ew-notice ew-notice--warning', role: 'note' },
+      h('p', null, h('strong', null, t('plugins.sdk.policies.failing', { count: String(f.failures), since: fmtDate(f.first_at, lang), last: fmtDate(f.last_at, lang) })), ' ',
+        x.allow_on_failure ? t('plugins.sdk.policies.failing_allowed') : t('plugins.sdk.policies.failing_refused')),
+      f.last_error ? h('p', null, t('plugins.sdk.policies.failing_error', { error: f.last_error })) : null) : null;
+    const el = h('fieldset', null, h('legend', null, name), failing,
       h('p', { class: 'ew-help' }, x.types.length ? t('plugins.sdk.policies.types', { types: x.types.join(', ') }) : t('plugins.sdk.policies.all_types'),
         ' ', x.suggest_refuse ? t('plugins.sdk.policies.suggest_refuse') : t('plugins.sdk.policies.suggest_allow')),
       on.el, field(t('plugins.sdk.policies.failure'), failure), person?.el ?? null, propBox);

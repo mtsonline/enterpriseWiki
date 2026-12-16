@@ -140,12 +140,14 @@ func (s sdkPolicies) ask(ctx context.Context, p sdkplugins.ContentPolicy, opts c
 	verdict := res.GetVerdict()
 	if err != nil || (verdict != pluginv1.CheckContentResponse_VERDICT_ALLOW && verdict != pluginv1.CheckContentResponse_VERDICT_WARN && verdict != pluginv1.CheckContentResponse_VERDICT_REFUSE) {
 		s.a.Log.Warn("SDK plugin: a content policy did not answer", "plugin", p.Plugin, "policy", p.Def.GetName(), "err", err, "allow", opts.AllowOnFailure)
+		s.a.policyFailed(ctx, p.Plugin, p.Def.GetName(), err, !opts.AllowOnFailure)
 		if opts.AllowOnFailure {
 			return f, nil, false
 		}
 		f.Refuse, f.Failed, f.Messages = true, true, []string{}
 		return f, nil, true
 	}
+	s.a.policyAnswered(ctx, p.Plugin, p.Def.GetName())
 	if verdict != pluginv1.CheckContentResponse_VERDICT_REFUSE && len(allowed) > 0 && page {
 		sets = s.policySets(p, allowed, res.GetSetPropertiesJson())
 	}
@@ -262,14 +264,21 @@ type PolicyInfo struct {
 	// SetsProperties: the properties the policy may set (manifest).
 	SetsProperties []string `json:"sets_properties"`
 	config.PolicyOptions
+	// Failing: the policy did not answer, how often and since when (nil:
+	// it answers).
+	Failing *PolicyFailure `json:"failing,omitempty"`
 }
 
 // PluginPolicies lists the content policies of the SDK plugin with the
-// administration's choices.
-func (a *App) PluginPolicies(pluginID string) []PolicyInfo {
+// administration's choices and, for those that did not answer, how.
+func (a *App) PluginPolicies(ctx context.Context, pluginID string) ([]PolicyInfo, error) {
 	out := []PolicyInfo{}
 	if a.Instance == nil || a.Instance.SDK == nil {
-		return out
+		return out, nil
+	}
+	failures, err := a.policyFailures(ctx, pluginID)
+	if err != nil {
+		return nil, err
 	}
 	cfg := a.Config.Get()
 	for _, p := range a.Instance.SDK.ContentPolicies() {
@@ -287,8 +296,11 @@ func (a *App) PluginPolicies(pluginID string) []PolicyInfo {
 		out = append(out, PolicyInfo{Name: p.Def.GetName(), Labels: p.Def.GetLabel().GetText(), Types: types,
 			NeedsPerson: p.Def.GetNeedsPerson(), SuggestRefuse: p.Def.GetRefuseOnTimeout(), SetsProperties: props,
 			PolicyOptions: cfg.Plugins.SDKPolicies[PolicyKey(pluginID, p.Def.GetName())]})
+		if f, ok := failures[p.Def.GetName()]; ok {
+			out[len(out)-1].Failing = &f
+		}
 	}
-	return out
+	return out, nil
 }
 
 // SetPluginPolicies stores the administration's choices for content
@@ -297,7 +309,11 @@ func (a *App) PluginPolicies(pluginID string) []PolicyInfo {
 // sets only properties it declares.
 func (a *App) SetPluginPolicies(ctx context.Context, pluginID string, choices map[string]config.PolicyOptions) error {
 	known := map[string]PolicyInfo{}
-	for _, p := range a.PluginPolicies(pluginID) {
+	current, err := a.PluginPolicies(ctx, pluginID)
+	if err != nil {
+		return err
+	}
+	for _, p := range current {
 		known[p.Name] = p
 	}
 	for name, o := range choices {
