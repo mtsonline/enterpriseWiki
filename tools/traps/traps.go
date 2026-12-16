@@ -5189,6 +5189,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPropertyTypes$",
 	},
 	{
+		ID: "notifych.default-on", About: "notifications go to a channel of an SDK plugin the person did not switch on",
+		File: "internal/app/sdknotify.go",
+		Old:  "SELECT plugin_id, channel FROM sdk_notify_choices WHERE user_id=$1 AND enabled",
+		New:  "SELECT plugin_id, channel FROM sdk_notify_choices WHERE user_id=$1 OR true",
+		Pkg:  "./internal/server/", Tests: "^TestSDKNotifyChannels$",
+	},
+	{
+		ID: "notifych.kind-ignored", About: "a channel of an SDK plugin gets kinds of notifications the person switched off",
+		File: "internal/app/sdknotify.go",
+		Old:  "if !d.KindOn || c.a.Instance == nil",
+		New:  "if c.a.Instance == nil",
+		Pkg:  "./internal/server/", Tests: "^TestSDKNotifyChannels$",
+	},
+	{
+		ID: "notifych.key-switches", About: "a key switches a channel of an extension on, sending one's notifications to it",
+		File: "internal/server/api.go",
+		Old:  "\t\t\"PUT /api/v1/me/notify-channels/{plugin}/{channel}\": true,\n\t}\n\tmeEveryday = map[string]bool{",
+		New:  "\t}\n\tmeEveryday = map[string]bool{\n\t\t\"PUT /api/v1/me/notify-channels/{plugin}/{channel}\": true,",
+		Pkg:  "./internal/server/", Tests: "^TestSDKNotifyChannels$",
+	},
+	{
 		ID: "pubopt.value-unchecked", About: "the value of a publish option of an SDK plugin reaches the plugin without being checked against its form",
 		File: "internal/app/sdkpublishoptions.go",
 		Old:  "\tif o.Schema.Validate(v) == nil {\n\t\tnorm, _ := json.Marshal(v)",

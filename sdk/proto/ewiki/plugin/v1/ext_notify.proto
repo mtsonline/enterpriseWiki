@@ -63,6 +63,9 @@ message DeliverRequest {
   // Unique per delivery; the plugin passes it to the service if it
   // supports deduplication.
   string delivery_id = 7;
+  // With a call token of the person, so that the plugin can use the
+  // person's connection (their account at the service).
+  CallContext context = 8;
 }
 
 message DeliverResponse {

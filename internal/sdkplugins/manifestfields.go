@@ -27,7 +27,7 @@ var offeredManifestFields = map[protoreflect.Name]bool{
 	"permissions": true, "limits": true, "settings": true, "actions": true, "jobs": true, "kinds": true,
 	"notification_kinds": true, "database": true, "events": true,
 	"element_types": true, "macros": true, "keys": true, "personal_data": true, "emits": true, "settings_per_site": true, "resources": true, "languages": true, "person_data": true, "connections": true,
-	"element_data": true, "link_previews": true, "property_types": true, "editor_commands": true, "content_policies": true, "publish_options": true,
+	"element_data": true, "link_previews": true, "property_types": true, "editor_commands": true, "content_policies": true, "publish_options": true, "notification_channels": true,
 }
 
 // refusedManifestFields are the fields of the contract this host does not
@@ -39,7 +39,7 @@ var refusedManifestFields = map[protoreflect.Name]bool{
 	"templates":    true,
 	"source_kinds": true, "auth_providers": true, "access_decisions": true,
 	"search_backend": true, "search_sources": true, "suggestions": true,
-	"notification_channels": true, "chat_integrations": true, "inbound_mail": true,
+	"chat_integrations": true, "inbound_mail": true,
 	"calendar_providers": true, "mail_signer": true, "workflow_steps": true,
 	"workflow_conditions": true, "workflow_triggers": true, "form_field_types": true,
 	"file_handlers": true, "thumbnails": true, "upload_scanner": true, "storage_drivers": true,

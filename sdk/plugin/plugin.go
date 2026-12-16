@@ -231,6 +231,9 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	if c, ok := impl.(pluginv1.ContentPolicyServer); ok {
 		pluginv1.RegisterContentPolicyServer(srv, c)
 	}
+	if c, ok := impl.(pluginv1.NotificationChannelServer); ok {
+		pluginv1.RegisterNotificationChannelServer(srv, c)
+	}
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})

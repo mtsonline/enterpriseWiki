@@ -486,6 +486,9 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Workers.Register(worker.Job{Name: "views.flush", Interval: time.Minute, Run: a.Content.FlushViews})
 	a.Workers.Register(worker.Job{Name: "notifications.cleanup", Interval: 24 * time.Hour, Run: func(ctx context.Context) error { return a.Notify.Cleanup(ctx, 90) }})
 	// scheduled publication of drafts (with the permissions of who scheduled it)
+	// notifications through channels of SDK plugins (sdknotify.go)
+	a.Notify.RegisterChannel(sdkNotifyChannel{a})
+	a.Workers.Register(worker.Job{Name: notifyJob, Interval: time.Minute, Run: a.deliverNotifications})
 	a.Workers.Register(worker.Job{Name: "drafts.publish", Interval: time.Minute, Run: func(ctx context.Context) error {
 		_, err := a.Content.PublishDue(ctx, a.Auth.LoadPrincipal, a.publishRefused)
 		return err

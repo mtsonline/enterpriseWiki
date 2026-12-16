@@ -698,6 +698,20 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
     assert.ok(i < 99, 'the plugin got the greeting');
     await page.waitForTimeout(100);
   }
+  // a notification channel of the plugin: switched on by the person in
+  // the profile (off by default), then off again
+  await page.goto(BASE + '/app/profile');
+  await idle();
+  const chans = page.getByRole('region', { name: /^(other channels|weitere kanäle)$/i });
+  const logBox = chans.getByRole('checkbox', { name: /^(log of the example plugin|protokoll des beispiel-plugins)/i });
+  assert.equal(await logBox.isChecked(), false, 'off by default');
+  const switched = page.waitForResponse((r) => r.url().endsWith('/api/v1/me/notify-channels/example.hello/log') && r.status() === 204);
+  await logBox.check();
+  await switched;
+  await a11y('channels of extensions for notifications', page);
+  const off = page.waitForResponse((r) => r.url().endsWith('/api/v1/me/notify-channels/example.hello/log') && r.status() === 204);
+  await logBox.uncheck();
+  await off;
   // the administration's choices for the policy
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
