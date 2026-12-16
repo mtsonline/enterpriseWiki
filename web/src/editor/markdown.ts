@@ -297,6 +297,16 @@ export const serializer = new MarkdownSerializer({
       s.esc = orig;
     }
   },
+  paragraph(state, node) {
+    // the blank line after the block before is written first: since
+    // prosemirror-markdown 1.14.1 the text of a line is gathered before it
+    // is written, and a node that writes within the line (an image, a line
+    // break, a block in the line) would else put that blank line into the
+    // middle of the paragraph and join the paragraph to the block before
+    state.write();
+    state.renderInline(node);
+    state.closeBlock(node);
+  },
   bullet_list(state, node) {
     state.renderList(node, '  ', () => '- ');
   },

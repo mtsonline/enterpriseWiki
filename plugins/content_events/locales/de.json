@@ -118,6 +118,7 @@
  "content.events.start_time": "Beginn",
  "content.events.status": "Status",
  "content.events.status_registered": "Sie sind angemeldet. Eine Bestätigung kommt per E-Mail.",
+ "content.events.not_registered": "Sie sind noch nicht angemeldet.",
  "content.events.status_waitlist": "Sie stehen auf der Warteliste und werden informiert, sobald ein Platz frei wird.",
  "content.events.status_interested": "Sie werden an diesen Termin erinnert.",
  "content.events.stop_remind": "Nicht mehr erinnern",

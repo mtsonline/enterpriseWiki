@@ -182,7 +182,7 @@ actions:
     permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}, "accept_warnings": {"type": "boolean"}, "override_policy": {"type": "string", "maxLength": 1000}}}'
     success_status: 200
   - id: example.hello.note.append
     category: CATEGORY_ACTION
@@ -192,7 +192,7 @@ actions:
     permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}, "accept_warnings": {"type": "boolean"}, "override_policy": {"type": "string", "maxLength": 1000}}}'
     success_status: 200
   - id: example.hello.note.clear
     category: CATEGORY_ACTION
@@ -213,6 +213,11 @@ actions:
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
 serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates]
+# content people write that the plugin keeps itself: the note is checked
+# by the content policies of the wiki before it is kept
+content_kinds:
+  - name: note
+    label: {text: {en: The note of the example plugin, de: Die Notiz des Beispiel-Plugins}}
 # personal data: who wrote the note last; in the overview of every person
 # and in the copy of their data (Privacy.ExportPersonalData)
 personal_data:

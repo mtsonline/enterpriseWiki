@@ -638,6 +638,8 @@
  "plugins.sdk.internal_allowed": "Internal addresses allowed.",
  "plugins.sdk.net": "Confirmed targets",
  "plugins.sdk.no_net": "none",
+ "plugins.sdk.content_kinds": "Own content checked",
+ "plugins.sdk.no_content_kinds": "None declared. Content the plugin keeps itself is not checked by content policies.",
  "plugins.sdk.not_here": "Not started by this process",
  "plugins.sdk.not_running": "Not running",
  "plugins.sdk.program": "Program",

@@ -118,6 +118,7 @@
  "content.events.start_time": "Start",
  "content.events.status": "Status",
  "content.events.status_registered": "You are registered. A confirmation is on its way by e-mail.",
+ "content.events.not_registered": "You are not registered yet.",
  "content.events.status_waitlist": "You are on the waiting list and will be told when a place becomes free.",
  "content.events.status_interested": "You will be reminded of this event.",
  "content.events.stop_remind": "Stop reminders",

@@ -27,7 +27,7 @@ var offeredManifestFields = map[protoreflect.Name]bool{
 	"permissions": true, "limits": true, "settings": true, "actions": true, "jobs": true, "kinds": true,
 	"notification_kinds": true, "database": true, "events": true,
 	"element_types": true, "macros": true, "keys": true, "personal_data": true, "emits": true, "settings_per_site": true, "resources": true, "languages": true, "person_data": true, "connections": true,
-	"element_data": true, "link_previews": true, "property_types": true, "editor_commands": true, "content_policies": true, "publish_options": true, "notification_channels": true, "form_field_types": true, "workflow_steps": true, "workflow_conditions": true, "workflow_triggers": true, "templates": true,
+	"element_data": true, "link_previews": true, "property_types": true, "editor_commands": true, "content_policies": true, "publish_options": true, "notification_channels": true, "form_field_types": true, "workflow_steps": true, "workflow_conditions": true, "workflow_triggers": true, "templates": true, "content_kinds": true,
 }
 
 // refusedManifestFields are the fields of the contract this host does not
