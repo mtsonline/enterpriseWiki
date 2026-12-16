@@ -141,10 +141,16 @@ func (x *sourceBlock) resolve(ctx context.Context, p *identity.Principal, lang s
 	if err != nil {
 		return nil, err
 	}
+	return res, checkSourceAnswer(res)
+}
+
+// checkSourceAnswer refuses an answer of more than sourceItemsMax entries
+// (the wiki asked for sourcePageSize): such a plugin is not shown at all.
+func checkSourceAnswer(res *pluginv1.SourceResolveResponse) error {
 	if n := len(res.GetItems()); n > sourceItemsMax {
-		return nil, fmt.Errorf("%d entries, at most %d are allowed", n, sourceItemsMax)
+		return fmt.Errorf("%d entries, at most %d are allowed", n, sourceItemsMax)
 	}
-	return res, nil
+	return nil
 }
 
 // sourceEntry is one entry of a list as the reader sees it.
