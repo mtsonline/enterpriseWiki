@@ -59,6 +59,10 @@ var CoreElementParts = []ElementPart{
 	// (core.category.action/<id>)
 	{ID: "core.category.element", Position: "element-content"},
 	{ID: "core.category.action", Position: "element-toolbar"},
+	// views of SDK plugins beside the content (core.element.plugin/<key>:
+	// element.panel on pages, space.sidebar on the pages and category
+	// pages of a space; web/src/views/pluginPages.ts)
+	{ID: "core.element.plugin", Position: "element-aside"},
 	// in the edit mode its pages and subcategories (no automatic overview:
 	// decision of the project owner, 30.11.2026)
 	{ID: "core.category.contents", Position: "element-content"},

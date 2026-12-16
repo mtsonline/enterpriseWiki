@@ -103,6 +103,12 @@ var (
 
 // pluginOf is the plugin of a block or template id ("workflow.process.tasks"
 // → "workflow.process"; "core.search" → "core").
+// blockBase is the id of a block without the key of an instance.
+func blockBase(id string) string {
+	base, _, _ := strings.Cut(id, "/")
+	return base
+}
+
 func pluginOf(id string) string {
 	if i := strings.IndexByte(id, '/'); i > 0 {
 		id = id[:i] // an instance of a block
@@ -439,7 +445,7 @@ func (s *Service) SetPlacements(ctx context.Context, level, target, template str
 		}
 		// a part of an element page goes only to the positions of a page,
 		// and in the layout of a type only when it belongs to that type
-		if part, ok := parts[pl.Block]; ok {
+		if part, ok := parts[blockBase(pl.Block)]; ok { // an instance is a part like its block
 			if pl.Position != "" && !strings.HasPrefix(pl.Position, ElementPositionPrefix) {
 				return nil, apperr.BadRequest("placement %d: %q is a part of an element page; it goes only to the positions of a page (%s…)", i+1, pl.Block, ElementPositionPrefix)
 			}
