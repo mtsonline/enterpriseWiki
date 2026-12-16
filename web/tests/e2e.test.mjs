@@ -957,6 +957,27 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.locator('main .ew-plugin-view').getByText(/^(notifications delivered|zugestellte benachrichtigungen): \d+$/i).waitFor();
   await page.goto(`${BASE}/app/admin/plugins`);
   await idle();
+  // a view that draws itself (way 2): the plugin's script runs in a worker
+  // inside a hidden frame (sandboxed, no network); the wiki checks each
+  // tree on the server and draws it with its own components
+  await page.goto(`${BASE}/app/dashboard`);
+  await page.getByRole('link', { name: /^(counter \(example plugin\)|zähler \(beispiel-plugin\))$/i }).click();
+  await page.waitForURL(/\/app\/p\/example\.hello\/counter$/);
+  const rv = page.locator('main .ew-plugin-view');
+  await rv.getByText(/^(network: blocked|netzwerk: gesperrt)$/i).waitFor();
+  const rframe = rv.locator('iframe');
+  assert.equal(await rframe.getAttribute('sandbox'), 'allow-scripts', 'the frame of the script is sandboxed, only scripts');
+  assert.ok(await rframe.isHidden(), 'the frame of the script is not shown');
+  await a11y('a page of an SDK plugin that draws itself', page);
+  await rv.getByRole('button', { name: /^(count up|hochzählen)$/i }).click();
+  await rv.getByText(/^(count|stand): 1$/i).waitFor();
+  // a message of the page itself is no message of the frame: never drawn
+  await page.evaluate(() => window.postMessage({ ch: 'ewiki-ui', type: 'render', tree: { kind: 'text', text: 'Injected' } }, '*'));
+  const greeted = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting') && r.request().method() === 'GET');
+  await rv.getByRole('button', { name: /^(ask for a greeting|um einen gruß bitten)$/i }).click();
+  assert.equal((await greeted).status(), 200, 'the script calls the action of its plugin through the wiki');
+  await rv.getByRole('note').getByText(/^admin$/).waitFor();
+  assert.equal(await rv.getByText('Injected').count(), 0, 'a tree from another window is not drawn');
   // kept for the reader (chosen by the administration per plugin): the
   // kept list is shown at once with its date, then read again
   await page.goto(BASE + '/app/admin/plugins');
