@@ -3,6 +3,7 @@
 // administration sets the default, required tiles and which tiles are
 // offered. Arranging works with the mouse (dragging) and without it: the
 // arrangement dialog with selects and ↑ ↓ (WCAG 2.2, 2.5.7).
+import { pluginPagesList } from './pluginPages';
 import { api } from '../core/api';
 import { h, mount, fmtDate } from '../core/dom';
 import { tile } from '../components/tile';
@@ -121,7 +122,7 @@ export async function dashboardView({ main }: RouteCtx): Promise<void> {
     h('p', { class: 'ew-help' }, t('dashboard.help'),
       // the dashboard is the start page: the start page of the site stays reachable
       state.site.dashboard_home ? [' ', h('a', { href: '/app/start' }, t('dashboard.site_home'))] : null),
-    empty, board));
+    empty, board, await pluginPagesList('global.page', t('pluginview.pages'))));
 }
 
 /** Tiles of the core. */

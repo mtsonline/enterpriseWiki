@@ -1129,3 +1129,8 @@ body.ewc-dark .ew-on-light { display: none; }
   body.ew-print-shares .ew-dialog-head button, body.ew-print-shares .ew-dialog-actions, body.ew-print-shares .ew-share-intro { display: none !important; }
   body.ew-print-shares .ew-share-sheet { break-after: page; }
 }
+
+/* views of SDK plugins, drawn from building blocks (web/src/core/pluginviews.ts) */
+.ew-pv-stack { display: grid; gap: 1rem; }
+.ew-pv-columns { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.ew-pv-section > h3 { margin-top: 0; }
