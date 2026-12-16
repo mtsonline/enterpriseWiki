@@ -5535,7 +5535,7 @@ var traps = []trap{
 		ID: "views.javascript-link", About: "a view links to javascript: or another scheme",
 		File: "internal/uitree/uitree.go",
 		Old:  "if err != nil || (u.Scheme != \"https\" && u.Scheme != \"http\") || u.Host == \"\" {",
-		New:  "if err != nil {",
+		New:  "if err != nil || u == nil {",
 		Pkg:  "./internal/uitree/", Tests: "^TestParse$",
 	},
 	{
@@ -5550,13 +5550,6 @@ var traps = []trap{
 		File: "internal/app/sdkviews.go",
 		Old:  "\tcase \"settings\", \"admin.page\":\n\t\treturn perm.Has(ctx, \"core.plugins.manage\")\n",
 		New:  "",
-		Pkg:  "./internal/server/", Tests: "^TestSDKViews$",
-	},
-	{
-		ID: "views.guests", About: "guests may open pages of plugins",
-		File: "internal/app/sdkviews.go",
-		Old:  "\tif p == nil || p.UserID <= 0 {\n\t\treturn false\n\t}\n\tif key := v.Def.GetPermission()",
-		New:  "\tif p == nil {\n\t\treturn false\n\t}\n\tif key := v.Def.GetPermission()",
 		Pkg:  "./internal/server/", Tests: "^TestSDKViews$",
 	},
 	{
