@@ -223,7 +223,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -323,6 +323,17 @@ source_kinds:
       description: {text: {en: "The pages greeted when they were published, newest first.", de: "Die Seiten, die beim Veröffentlichen begrüßt wurden, die neuesten zuerst."}}
       config:
         json: '{"type": "object", "additionalProperties": false, "properties": {"texts": {"type": "boolean", "title": "With the greetings", "x-ewiki-i18n": {"de": {"title": "Mit den Grüßen"}}}}}'
+# its own interface, described as building blocks the wiki draws (way 1):
+# a page for everyone and a page of the administration
+ui:
+  - id: greetings
+    slot: global.page
+    title: {text: {en: Greetings (example plugin), de: Grüße (Beispiel-Plugin)}}
+    way: WAY_BLOCKS
+  - id: status
+    slot: admin.page
+    title: {text: {en: Example plugin, de: Beispiel-Plugin}}
+    way: WAY_BLOCKS
 # a copy of the audit log, as a system for security events would keep it
 audit_sink: true
 # a template: a project with a category for its minutes, an overview page

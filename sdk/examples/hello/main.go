@@ -60,6 +60,7 @@ type hello struct {
 	pluginv1.UnimplementedWorkflowTriggersServer
 	pluginv1.UnimplementedTemplatesServer
 	pluginv1.UnimplementedUploadScannerServer
+	pluginv1.UnimplementedViewsServer
 	pluginv1.UnimplementedThumbnailsServer
 	pluginv1.UnimplementedSourceResolversServer
 	pluginv1.UnimplementedAuditSinkServer
@@ -986,6 +987,55 @@ func (h *hello) Thumbnail(stream grpc.ClientStreamingServer[pluginv1.FileStreamP
 	}
 	return stream.SendAndClose(&pluginv1.ThumbnailResponse{Picture: &pluginv1.FileData{Name: "preview.png", ContentType: "image/png", Data: pic.Bytes()},
 		Text: "Example preview: " + text, Pages: 1})
+}
+
+// DescribeView describes the plugin's views (manifest: ui, way 1) as a
+// tree of building blocks (ewiki.ui.v1); the wiki checks it and draws it
+// with its own components. "greetings" is a page for everyone: the
+// greetings so far as a table and a form to choose the name one is
+// greeted with (the action example.hello.greeting.name). "status" is a
+// page of the administration with the counts of the plugin.
+func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewRequest) (*pluginv1.DescribeViewResponse, error) {
+	type node = map[string]any
+	t := func(en, de string) map[string]string { return map[string]string{"en": en, "de": de} }
+	var tree node
+	switch req.GetView() {
+	case "greetings":
+		h.mu.Lock()
+		rows := []map[string]string{}
+		for i := len(h.greeted) - 1; i >= 0 && len(rows) < 50; i-- {
+			g := h.greeted[i]
+			rows = append(rows, map[string]string{"number": strconv.FormatInt(g.number, 10), "text": g.text})
+		}
+		h.mu.Unlock()
+		reader := req.GetContext().GetPrincipal().GetPerson().GetUsername()
+		list := node{"kind": "notice", "tone": "info", "text": t("No greetings yet.", "Noch keine Grüße.")}
+		if len(rows) > 0 {
+			list = node{"kind": "table", "label": t("Greetings", "Grüße"), "rows": rows, "columns": []node{
+				{"key": "number", "label": t("Number", "Nummer")}, {"key": "text", "label": t("Greeting", "Gruß")}}}
+		}
+		tree = node{"kind": "stack", "children": []node{
+			{"kind": "text", "text": t("Hello "+reader+", these are the greetings of the example plugin.", "Hallo "+reader+", das sind die Grüße des Beispiel-Plugins.")},
+			list,
+			{"kind": "form", "label": t("Your name for greetings", "Ihr Name für Grüße"), "action": "example.hello.greeting.name",
+				"submit": t("Save", "Speichern"), "fields": []node{
+					{"name": "name", "label": t("Name", "Name"), "type": "text", "required": true}}},
+		}}
+	case "status":
+		tree = node{"kind": "section", "title": t("Counts", "Zahlen"), "children": []node{
+			{"kind": "list", "items": []map[string]string{
+				t("Notifications delivered: "+strconv.FormatInt(h.delivered.Load(), 10), "Zugestellte Benachrichtigungen: "+strconv.FormatInt(h.delivered.Load(), 10)),
+			}},
+			{"kind": "link", "text": t("Documentation of SDK plugins", "Dokumentation der SDK-Plugins"), "href": "/app/help"},
+		}}
+	default:
+		return nil, status.Error(codes.NotFound, "unknown view")
+	}
+	b, err := json.Marshal(tree)
+	if err != nil {
+		return nil, err
+	}
+	return &pluginv1.DescribeViewResponse{TreeJson: string(b)}, nil
 }
 
 // Scan is the upload scanner (manifest: upload_scanner, with the confirmed
