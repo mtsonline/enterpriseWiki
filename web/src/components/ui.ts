@@ -123,7 +123,7 @@ export interface DialogHandle {
 }
 
 /** Opens a modal dialog (native <dialog>: focus trap, Escape to close). */
-export function openDialog(title: string, content: Child, actions: Child[] = [], opts: { onClose?: () => void; wide?: boolean; mayClose?: () => Promise<boolean> } = {}): DialogHandle {
+export function openDialog(title: string, content: Child, actions: Child[] = [], opts: { onClose?: () => void; wide?: boolean; mayClose?: () => Promise<boolean>; keepOnLeave?: boolean } = {}): DialogHandle {
   const opener = document.activeElement as HTMLElement | null;
   const titleId = uid('dlg');
   const heading = h('h2', { id: titleId }, title);
@@ -163,14 +163,16 @@ export function openDialog(title: string, content: Child, actions: Child[] = [],
   // a dialog belongs to the page it was opened on: going to another page
   // (a link inside it, back, a new address) closes it, so that it never
   // covers the next page (focus and screen readers would stay inside);
-  // the same page drawn anew keeps it open
+  // the same page drawn anew keeps it open. keepOnLeave: a notice about
+  // what was just saved, which the page shown next is about (e.g. after
+  // saving, the editor goes to the page)
   const openedAt = location.pathname + location.search;
   const closeOnLeave = () => {
     if (finished) return;
     if (location.pathname + location.search !== openedAt) close();
     else onLeave(closeOnLeave);
   };
-  onLeave(closeOnLeave);
+  if (!opts.keepOnLeave) onLeave(closeOnLeave);
   document.body.append(dialog);
   dialog.showModal();
   const first = dialog.querySelector<HTMLElement>('.ew-dialog-body input, .ew-dialog-body select, .ew-dialog-body textarea, .ew-dialog-body button, .ew-dialog-actions button');
