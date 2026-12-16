@@ -44,13 +44,19 @@ type Plugin struct {
 	mu      sync.Mutex
 	status  Status
 	client  pluginv1.PluginClient
-	macros  pluginv1.MacrosClient         // the plugin's Macros service (serves: Macros)
-	types   pluginv1.ElementTypesClient   // the plugin's ElementTypes service (serves: ElementTypes)
-	privacy pluginv1.PrivacyClient        // the plugin's Privacy service (serves: Privacy)
-	links   pluginv1.LinkPreviewsClient   // the plugin's LinkPreviews service (serves: LinkPreviews)
-	props   pluginv1.PropertyTypesClient  // the plugin's PropertyTypes service (serves: PropertyTypes)
-	editor  pluginv1.EditorCommandsClient // the plugin's EditorCommands service (serves: EditorCommands)
-	policy  pluginv1.ContentPolicyClient  // the plugin's ContentPolicy service (serves: ContentPolicy)
+	macros  pluginv1.MacrosClient              // the plugin's Macros service (serves: Macros)
+	types   pluginv1.ElementTypesClient        // the plugin's ElementTypes service (serves: ElementTypes)
+	privacy pluginv1.PrivacyClient             // the plugin's Privacy service (serves: Privacy)
+	links   pluginv1.LinkPreviewsClient        // the plugin's LinkPreviews service (serves: LinkPreviews)
+	props   pluginv1.PropertyTypesClient       // the plugin's PropertyTypes service (serves: PropertyTypes)
+	editor  pluginv1.EditorCommandsClient      // the plugin's EditorCommands service (serves: EditorCommands)
+	policy  pluginv1.ContentPolicyClient       // the plugin's ContentPolicy service (serves: ContentPolicy)
+	channel pluginv1.NotificationChannelClient // the plugin's NotificationChannel service (serves: NotificationChannel)
+	fields  pluginv1.FormFieldsClient          // the plugin's FormFields service (serves: FormFields)
+	steps   pluginv1.WorkflowStepsClient       // the plugin's WorkflowSteps service (serves: WorkflowSteps)
+	conds   pluginv1.WorkflowConditionsClient  // the plugin's WorkflowConditions service (serves: WorkflowConditions)
+	trigs   pluginv1.WorkflowTriggersClient    // the plugin's WorkflowTriggers service (serves: WorkflowTriggers)
+	tmpls   pluginv1.TemplatesClient           // the plugin's Templates service (serves: Templates)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -185,6 +191,62 @@ func (p *Plugin) RunCommand(ctx context.Context, req *pluginv1.RunCommandRequest
 	return e.RunCommand(ctx, req)
 }
 
+// TemplateQuestions asks the plugin for the questions of one of its
+// templates (serves: Templates), with a call token of the person of c.
+func (p *Plugin) TemplateQuestions(ctx context.Context, req *pluginv1.TemplateQuestionsRequest, c Call) (*pluginv1.TemplateQuestionsResponse, error) {
+	cc, withdraw, cancel, err := p.templateCall(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	defer cancel()
+	req.Context = cc.context
+	return cc.client.Questions(cc.ctx, req)
+}
+
+// Instantiate asks the plugin what one of its templates makes from the
+// answers (serves: Templates), with a call token of the person of c; the
+// wiki checks and creates it.
+func (p *Plugin) Instantiate(ctx context.Context, req *pluginv1.InstantiateRequest, c Call) (*pluginv1.InstantiateResponse, error) {
+	cc, withdraw, cancel, err := p.templateCall(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	defer cancel()
+	req.Context = cc.context
+	return cc.client.Instantiate(cc.ctx, req)
+}
+
+// templateCallParts are what a call of the Templates service needs: the
+// client, the context with the deadline and the call context with the
+// call token of the person.
+type templateCallParts struct {
+	client  pluginv1.TemplatesClient
+	ctx     context.Context
+	context *pluginv1.CallContext
+}
+
+// templateCall prepares a call of the Templates service; withdraw takes
+// the call token back and cancel ends the deadline (both after the call).
+func (p *Plugin) templateCall(ctx context.Context, c Call) (templateCallParts, func(), context.CancelFunc, error) {
+	p.mu.Lock()
+	t := p.tmpls
+	p.mu.Unlock()
+	if t == nil {
+		return templateCallParts{}, nil, nil, errors.New("the plugin is not running")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return templateCallParts{}, nil, nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	deadline, _ := ctx.Deadline()
+	cc := &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return templateCallParts{client: t, ctx: ctx, context: cc}, withdraw, cancel, nil
+}
+
 // CheckContent asks one of the plugin's content policies about a change
 // (serves: ContentPolicy). Without person the plugin sees only the site,
 // the language and the request of c, never who writes (the rule); with
@@ -210,6 +272,107 @@ func (p *Plugin) CheckContent(ctx context.Context, req *pluginv1.CheckContentReq
 	defer withdraw()
 	req.Context.Principal, req.Context.CallToken = c.Principal, tok
 	return pc.CheckContent(ctx, req)
+}
+
+// Deliver asks the plugin to deliver a notification through one of its
+// channels (serves: NotificationChannel), with a call token of the person
+// who gets it (so it can use their connection), withdrawn when the answer
+// is there.
+func (p *Plugin) Deliver(ctx context.Context, req *pluginv1.DeliverRequest, c Call) (*pluginv1.DeliverResponse, error) {
+	p.mu.Lock()
+	ch := p.channel
+	p.mu.Unlock()
+	if ch == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return ch.Deliver(ctx, req)
+}
+
+// ValidateField asks the plugin to check and normalise a value of one of
+// its form field types (serves: FormFields), without a person.
+func (p *Plugin) ValidateField(ctx context.Context, req *pluginv1.ValidateFieldRequest) (*pluginv1.ValidateFieldResponse, error) {
+	p.mu.Lock()
+	c := p.fields
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.ValidateField(ctx, req)
+}
+
+// workflowContext is the context of a call for the person a workflow step
+// acts for, with a call token withdrawn when the answer is there.
+func (p *Plugin) workflowContext(ctx context.Context, c Call) (*pluginv1.CallContext, func(), error) {
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, nil, err
+	}
+	deadline, _ := ctx.Deadline()
+	return &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}, withdraw, nil
+}
+
+// RunStep asks the plugin to carry out a workflow step (serves:
+// WorkflowSteps) for the person of c.
+func (p *Plugin) RunStep(ctx context.Context, req *pluginv1.RunStepRequest, c Call) (*pluginv1.RunStepResponse, error) {
+	p.mu.Lock()
+	ws := p.steps
+	p.mu.Unlock()
+	if ws == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	cc, withdraw, err := p.workflowContext(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	if req.Workflow == nil {
+		req.Workflow = &pluginv1.WorkflowContext{}
+	}
+	req.Workflow.Context = cc
+	return ws.RunStep(ctx, req)
+}
+
+// Evaluate asks the plugin about a workflow condition (serves:
+// WorkflowConditions) for the person of c.
+func (p *Plugin) Evaluate(ctx context.Context, req *pluginv1.EvaluateRequest, c Call) (*pluginv1.EvaluateResponse, error) {
+	p.mu.Lock()
+	wc := p.conds
+	p.mu.Unlock()
+	if wc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	cc, withdraw, err := p.workflowContext(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	if req.Workflow == nil {
+		req.Workflow = &pluginv1.WorkflowContext{}
+	}
+	req.Workflow.Context = cc
+	return wc.Evaluate(ctx, req)
+}
+
+// Poll asks the plugin for new matches of one of its workflow triggers
+// (serves: WorkflowTriggers). There is no person: the case a match starts
+// has the rights of the workflow's definer, checked by the wiki.
+func (p *Plugin) Poll(ctx context.Context, req *pluginv1.PollRequest) (*pluginv1.PollResponse, error) {
+	p.mu.Lock()
+	wt := p.trigs
+	p.mu.Unlock()
+	if wt == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return wt.Poll(ctx, req)
 }
 
 // ValidateValue asks the plugin to check and normalise a value of one of
@@ -522,11 +685,17 @@ func (p *Plugin) runOnce() error {
 	p.props = pluginv1.NewPropertyTypesClient(conn)
 	p.editor = pluginv1.NewEditorCommandsClient(conn)
 	p.policy = pluginv1.NewContentPolicyClient(conn)
+	p.channel = pluginv1.NewNotificationChannelClient(conn)
+	p.fields = pluginv1.NewFormFieldsClient(conn)
+	p.steps = pluginv1.NewWorkflowStepsClient(conn)
+	p.conds = pluginv1.NewWorkflowConditionsClient(conn)
+	p.trigs = pluginv1.NewWorkflowTriggersClient(conn)
+	p.tmpls = pluginv1.NewTemplatesClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy = nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

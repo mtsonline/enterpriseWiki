@@ -77,7 +77,7 @@ CREATE INDEX plugin_workflow_events_votes ON plugin_workflow_events(instance_id,
 CREATE TABLE plugin_workflow_triggers (
     element_id  bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
     trigger_id  text NOT NULL,
-    type        text NOT NULL,          -- schedule | content | event | webhook
+    type        text NOT NULL,          -- schedule | content | event | webhook | extension
     events      text[] NOT NULL DEFAULT '{}',
     spec        jsonb NOT NULL,
     -- the trigger reacts to what happens from this time on (kept when the
@@ -112,6 +112,20 @@ CREATE TABLE plugin_workflow_fired (
     PRIMARY KEY (element_id, trigger_id, ref)
 );
 CREATE INDEX plugin_workflow_fired_at ON plugin_workflow_fired(at);
+
+-- Triggers of extensions (SDK plugins): when the worker asks the extension
+-- next and the position (cursor) it answered last. spec_hash identifies
+-- the trigger and its settings; a changed trigger starts again without a
+-- cursor (matches already started stay in plugin_workflow_fired).
+CREATE TABLE plugin_workflow_polls (
+    element_id  bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
+    trigger_id  text NOT NULL,
+    spec_hash   text NOT NULL,
+    cursor      text NOT NULL DEFAULT '' CHECK (octet_length(cursor) <= 4096),
+    next_at     timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (element_id, trigger_id)
+);
+CREATE INDEX plugin_workflow_polls_next ON plugin_workflow_polls(next_at);
 
 -- Secrets of incoming webhooks: never part of the workflow (whoever may
 -- edit the page would read them), shown once when generated.

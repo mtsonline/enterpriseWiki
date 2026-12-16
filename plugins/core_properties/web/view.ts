@@ -1,6 +1,6 @@
 // The properties above the content of an element, the quick editing and the
 // history of changes.
-import { api, button, fmtDate, formDialog, h, openDialog, qs, state, t, toast, type ElementView } from '@ewiki/coreplugin';
+import { api, button, fmtDate, formDialog, h, openDialog, qs, showPropertyChanges, state, t, toast, type ElementView } from '@ewiki/coreplugin';
 import { BASE, formatValue, plainValue, type Props } from './model';
 import { propertiesForm } from './edit';
 
@@ -41,6 +41,7 @@ export async function section(el: ElementView): Promise<Node | null> {
       const e = form.validate();
       if (e) throw new Error(e);
       data = await api.put<Props>(`${BASE}/elements/${el.id}${qs({ lang: state.lang })}`, form.value());
+      showPropertyChanges(data);
       const fresh = await api.get<Props>(`${BASE}/elements/${el.id}${qs({ lang: state.lang })}`);
       data = fresh;
       toast(t('props.saved'));

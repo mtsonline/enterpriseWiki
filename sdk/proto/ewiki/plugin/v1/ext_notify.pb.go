@@ -162,7 +162,10 @@ type DeliverRequest struct {
 	Kind string `protobuf:"bytes,6,opt,name=kind,proto3" json:"kind,omitempty"`
 	// Unique per delivery; the plugin passes it to the service if it
 	// supports deduplication.
-	DeliveryId    string `protobuf:"bytes,7,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
+	DeliveryId string `protobuf:"bytes,7,opt,name=delivery_id,json=deliveryId,proto3" json:"delivery_id,omitempty"`
+	// With a call token of the person, so that the plugin can use the
+	// person's connection (their account at the service).
+	Context       *CallContext `protobuf:"bytes,8,opt,name=context,proto3" json:"context,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -244,6 +247,13 @@ func (x *DeliverRequest) GetDeliveryId() string {
 		return x.DeliveryId
 	}
 	return ""
+}
+
+func (x *DeliverRequest) GetContext() *CallContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
 }
 
 type DeliverResponse struct {
@@ -1338,7 +1348,7 @@ var File_ewiki_plugin_v1_ext_notify_proto protoreflect.FileDescriptor
 
 const file_ewiki_plugin_v1_ext_notify_proto_rawDesc = "" +
 	"\n" +
-	" ewiki/plugin/v1/ext_notify.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcf\x01\n" +
+	" ewiki/plugin/v1/ext_notify.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x87\x02\n" +
 	"\x0eDeliverRequest\x12\x18\n" +
 	"\achannel\x18\x01 \x01(\tR\achannel\x122\n" +
 	"\x06person\x18\x02 \x01(\v2\x1a.ewiki.plugin.v1.PersonRefR\x06person\x12\x14\n" +
@@ -1347,7 +1357,8 @@ const file_ewiki_plugin_v1_ext_notify_proto_rawDesc = "" +
 	"\x03url\x18\x05 \x01(\tR\x03url\x12\x12\n" +
 	"\x04kind\x18\x06 \x01(\tR\x04kind\x12\x1f\n" +
 	"\vdelivery_id\x18\a \x01(\tR\n" +
-	"deliveryId\"\xd0\x01\n" +
+	"deliveryId\x126\n" +
+	"\acontext\x18\b \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\"\xd0\x01\n" +
 	"\x0fDeliverResponse\x12?\n" +
 	"\x06result\x18\x01 \x01(\x0e2'.ewiki.plugin.v1.DeliverResponse.ResultR\x06result\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"b\n" +
@@ -1502,49 +1513,50 @@ var file_ewiki_plugin_v1_ext_notify_proto_goTypes = []any{
 }
 var file_ewiki_plugin_v1_ext_notify_proto_depIdxs = []int32{
 	19, // 0: ewiki.plugin.v1.DeliverRequest.person:type_name -> ewiki.plugin.v1.PersonRef
-	0,  // 1: ewiki.plugin.v1.DeliverResponse.result:type_name -> ewiki.plugin.v1.DeliverResponse.Result
-	20, // 2: ewiki.plugin.v1.ChatCommandRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	20, // 3: ewiki.plugin.v1.ChatInteractionRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	17, // 4: ewiki.plugin.v1.ChatReply.buttons:type_name -> ewiki.plugin.v1.ChatReply.Button
-	19, // 5: ewiki.plugin.v1.ReceiveMailRequest.from:type_name -> ewiki.plugin.v1.PersonRef
-	21, // 6: ewiki.plugin.v1.ReceiveMailRequest.attachments:type_name -> ewiki.plugin.v1.FileData
-	22, // 7: ewiki.plugin.v1.ReceiveMailResponse.created:type_name -> ewiki.plugin.v1.ObjectRef
-	1,  // 8: ewiki.plugin.v1.SignMailResponse.result:type_name -> ewiki.plugin.v1.SignMailResponse.Result
-	20, // 9: ewiki.plugin.v1.FreeBusyRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	19, // 10: ewiki.plugin.v1.FreeBusyRequest.people:type_name -> ewiki.plugin.v1.PersonRef
-	23, // 11: ewiki.plugin.v1.FreeBusyRequest.from:type_name -> google.protobuf.Timestamp
-	23, // 12: ewiki.plugin.v1.FreeBusyRequest.to:type_name -> google.protobuf.Timestamp
-	18, // 13: ewiki.plugin.v1.FreeBusyResponse.busy:type_name -> ewiki.plugin.v1.FreeBusyResponse.Busy
-	19, // 14: ewiki.plugin.v1.FreeBusyResponse.unknown:type_name -> ewiki.plugin.v1.PersonRef
-	20, // 15: ewiki.plugin.v1.PutEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	23, // 16: ewiki.plugin.v1.PutEventRequest.start:type_name -> google.protobuf.Timestamp
-	23, // 17: ewiki.plugin.v1.PutEventRequest.end:type_name -> google.protobuf.Timestamp
-	19, // 18: ewiki.plugin.v1.PutEventRequest.attendees:type_name -> ewiki.plugin.v1.PersonRef
-	20, // 19: ewiki.plugin.v1.DeleteEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	19, // 20: ewiki.plugin.v1.FreeBusyResponse.Busy.person:type_name -> ewiki.plugin.v1.PersonRef
-	23, // 21: ewiki.plugin.v1.FreeBusyResponse.Busy.start:type_name -> google.protobuf.Timestamp
-	23, // 22: ewiki.plugin.v1.FreeBusyResponse.Busy.end:type_name -> google.protobuf.Timestamp
-	2,  // 23: ewiki.plugin.v1.NotificationChannel.Deliver:input_type -> ewiki.plugin.v1.DeliverRequest
-	4,  // 24: ewiki.plugin.v1.ChatIntegration.Command:input_type -> ewiki.plugin.v1.ChatCommandRequest
-	5,  // 25: ewiki.plugin.v1.ChatIntegration.Interaction:input_type -> ewiki.plugin.v1.ChatInteractionRequest
-	7,  // 26: ewiki.plugin.v1.InboundMail.Receive:input_type -> ewiki.plugin.v1.ReceiveMailRequest
-	9,  // 27: ewiki.plugin.v1.MailSigner.SignMail:input_type -> ewiki.plugin.v1.SignMailRequest
-	11, // 28: ewiki.plugin.v1.CalendarProvider.FreeBusy:input_type -> ewiki.plugin.v1.FreeBusyRequest
-	13, // 29: ewiki.plugin.v1.CalendarProvider.PutEvent:input_type -> ewiki.plugin.v1.PutEventRequest
-	15, // 30: ewiki.plugin.v1.CalendarProvider.DeleteEvent:input_type -> ewiki.plugin.v1.DeleteEventRequest
-	3,  // 31: ewiki.plugin.v1.NotificationChannel.Deliver:output_type -> ewiki.plugin.v1.DeliverResponse
-	6,  // 32: ewiki.plugin.v1.ChatIntegration.Command:output_type -> ewiki.plugin.v1.ChatReply
-	6,  // 33: ewiki.plugin.v1.ChatIntegration.Interaction:output_type -> ewiki.plugin.v1.ChatReply
-	8,  // 34: ewiki.plugin.v1.InboundMail.Receive:output_type -> ewiki.plugin.v1.ReceiveMailResponse
-	10, // 35: ewiki.plugin.v1.MailSigner.SignMail:output_type -> ewiki.plugin.v1.SignMailResponse
-	12, // 36: ewiki.plugin.v1.CalendarProvider.FreeBusy:output_type -> ewiki.plugin.v1.FreeBusyResponse
-	14, // 37: ewiki.plugin.v1.CalendarProvider.PutEvent:output_type -> ewiki.plugin.v1.PutEventResponse
-	16, // 38: ewiki.plugin.v1.CalendarProvider.DeleteEvent:output_type -> ewiki.plugin.v1.DeleteEventResponse
-	31, // [31:39] is the sub-list for method output_type
-	23, // [23:31] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	20, // 1: ewiki.plugin.v1.DeliverRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	0,  // 2: ewiki.plugin.v1.DeliverResponse.result:type_name -> ewiki.plugin.v1.DeliverResponse.Result
+	20, // 3: ewiki.plugin.v1.ChatCommandRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	20, // 4: ewiki.plugin.v1.ChatInteractionRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	17, // 5: ewiki.plugin.v1.ChatReply.buttons:type_name -> ewiki.plugin.v1.ChatReply.Button
+	19, // 6: ewiki.plugin.v1.ReceiveMailRequest.from:type_name -> ewiki.plugin.v1.PersonRef
+	21, // 7: ewiki.plugin.v1.ReceiveMailRequest.attachments:type_name -> ewiki.plugin.v1.FileData
+	22, // 8: ewiki.plugin.v1.ReceiveMailResponse.created:type_name -> ewiki.plugin.v1.ObjectRef
+	1,  // 9: ewiki.plugin.v1.SignMailResponse.result:type_name -> ewiki.plugin.v1.SignMailResponse.Result
+	20, // 10: ewiki.plugin.v1.FreeBusyRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	19, // 11: ewiki.plugin.v1.FreeBusyRequest.people:type_name -> ewiki.plugin.v1.PersonRef
+	23, // 12: ewiki.plugin.v1.FreeBusyRequest.from:type_name -> google.protobuf.Timestamp
+	23, // 13: ewiki.plugin.v1.FreeBusyRequest.to:type_name -> google.protobuf.Timestamp
+	18, // 14: ewiki.plugin.v1.FreeBusyResponse.busy:type_name -> ewiki.plugin.v1.FreeBusyResponse.Busy
+	19, // 15: ewiki.plugin.v1.FreeBusyResponse.unknown:type_name -> ewiki.plugin.v1.PersonRef
+	20, // 16: ewiki.plugin.v1.PutEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	23, // 17: ewiki.plugin.v1.PutEventRequest.start:type_name -> google.protobuf.Timestamp
+	23, // 18: ewiki.plugin.v1.PutEventRequest.end:type_name -> google.protobuf.Timestamp
+	19, // 19: ewiki.plugin.v1.PutEventRequest.attendees:type_name -> ewiki.plugin.v1.PersonRef
+	20, // 20: ewiki.plugin.v1.DeleteEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	19, // 21: ewiki.plugin.v1.FreeBusyResponse.Busy.person:type_name -> ewiki.plugin.v1.PersonRef
+	23, // 22: ewiki.plugin.v1.FreeBusyResponse.Busy.start:type_name -> google.protobuf.Timestamp
+	23, // 23: ewiki.plugin.v1.FreeBusyResponse.Busy.end:type_name -> google.protobuf.Timestamp
+	2,  // 24: ewiki.plugin.v1.NotificationChannel.Deliver:input_type -> ewiki.plugin.v1.DeliverRequest
+	4,  // 25: ewiki.plugin.v1.ChatIntegration.Command:input_type -> ewiki.plugin.v1.ChatCommandRequest
+	5,  // 26: ewiki.plugin.v1.ChatIntegration.Interaction:input_type -> ewiki.plugin.v1.ChatInteractionRequest
+	7,  // 27: ewiki.plugin.v1.InboundMail.Receive:input_type -> ewiki.plugin.v1.ReceiveMailRequest
+	9,  // 28: ewiki.plugin.v1.MailSigner.SignMail:input_type -> ewiki.plugin.v1.SignMailRequest
+	11, // 29: ewiki.plugin.v1.CalendarProvider.FreeBusy:input_type -> ewiki.plugin.v1.FreeBusyRequest
+	13, // 30: ewiki.plugin.v1.CalendarProvider.PutEvent:input_type -> ewiki.plugin.v1.PutEventRequest
+	15, // 31: ewiki.plugin.v1.CalendarProvider.DeleteEvent:input_type -> ewiki.plugin.v1.DeleteEventRequest
+	3,  // 32: ewiki.plugin.v1.NotificationChannel.Deliver:output_type -> ewiki.plugin.v1.DeliverResponse
+	6,  // 33: ewiki.plugin.v1.ChatIntegration.Command:output_type -> ewiki.plugin.v1.ChatReply
+	6,  // 34: ewiki.plugin.v1.ChatIntegration.Interaction:output_type -> ewiki.plugin.v1.ChatReply
+	8,  // 35: ewiki.plugin.v1.InboundMail.Receive:output_type -> ewiki.plugin.v1.ReceiveMailResponse
+	10, // 36: ewiki.plugin.v1.MailSigner.SignMail:output_type -> ewiki.plugin.v1.SignMailResponse
+	12, // 37: ewiki.plugin.v1.CalendarProvider.FreeBusy:output_type -> ewiki.plugin.v1.FreeBusyResponse
+	14, // 38: ewiki.plugin.v1.CalendarProvider.PutEvent:output_type -> ewiki.plugin.v1.PutEventResponse
+	16, // 39: ewiki.plugin.v1.CalendarProvider.DeleteEvent:output_type -> ewiki.plugin.v1.DeleteEventResponse
+	32, // [32:40] is the sub-list for method output_type
+	24, // [24:32] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_ext_notify_proto_init() }

@@ -79,6 +79,12 @@ type Service struct {
 	redirectors    []redirector
 	// policies asks the content policies of extensions (policies.go)
 	policies PolicySource
+	// publishChoices knows the publish options of extensions (drafts.go)
+	publishChoices PublishChoiceSource
+	// formFieldTypes gives the form field types of extensions (formfieldtypes.go)
+	formFieldTypes FormFieldTypeSource
+	// workflowExt gives the workflow building blocks of extensions (workflowext.go)
+	workflowExt WorkflowExtSource
 }
 
 // New creates the content service.

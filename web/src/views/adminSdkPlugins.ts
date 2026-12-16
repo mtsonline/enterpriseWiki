@@ -330,16 +330,17 @@ async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
 }
 
 interface SdkPolicy {
-  name: string; labels: Record<string, string>; types: string[]; needs_person: boolean; suggest_refuse: boolean;
-  off: boolean; allow_on_failure: boolean; with_person: boolean;
+  name: string; labels: Record<string, string>; types: string[]; needs_person: boolean; suggest_refuse: boolean; sets_properties: string[];
+  off: boolean; allow_on_failure: boolean; with_person: boolean; properties?: Record<string, string>;
 }
 
 /**
  * policiesSection holds the administration's choices for the content
  * policies of a plugin (checks before pages and comments are saved): on or
  * off, what happens when the plugin does not answer (refuse by default),
- * and, for a policy that asks for it, whether it sees who writes. Saving
- * needs a recent sign-in and goes into the audit log.
+ * for a policy that asks for it, whether it sees who writes, and which of
+ * the properties it declares it may set. Saving needs a recent sign-in and
+ * goes into the audit log.
  */
 async function policiesSection(p: SdkPlugin): Promise<HTMLElement | null> {
   if (p.error) return null;
@@ -355,11 +356,22 @@ async function policiesSection(p: SdkPlugin): Promise<HTMLElement | null> {
       { value: 'allow', label: t('plugins.sdk.policies.failure_allow') },
     ], x.allow_on_failure ? 'allow' : 'refuse');
     const person = x.needs_person ? checkbox(t('plugins.sdk.policies.with_person'), x.with_person, { help: t('plugins.sdk.policies.with_person_help') }) : null;
+    // the properties it declares: not set (default), set where defined, or
+    // also defined in the category of a page where missing
+    const props = x.sets_properties.map((key) => ({ key, sel: select([
+      { value: 'off', label: t('plugins.sdk.policies.prop_off') },
+      { value: 'change', label: t('plugins.sdk.policies.prop_change') },
+      { value: 'create', label: t('plugins.sdk.policies.prop_create') },
+    ], x.properties?.[key] ?? 'off') }));
+    const propBox = props.length ? h('fieldset', null, h('legend', null, t('plugins.sdk.policies.properties')),
+      h('p', { class: 'ew-help' }, t('plugins.sdk.policies.properties_help')),
+      ...props.map((p) => field(p.key, p.sel))) : null;
     const el = h('fieldset', null, h('legend', null, name),
       h('p', { class: 'ew-help' }, x.types.length ? t('plugins.sdk.policies.types', { types: x.types.join(', ') }) : t('plugins.sdk.policies.all_types'),
         ' ', x.suggest_refuse ? t('plugins.sdk.policies.suggest_refuse') : t('plugins.sdk.policies.suggest_allow')),
-      on.el, field(t('plugins.sdk.policies.failure'), failure), person?.el ?? null);
-    return { x, el, value: () => ({ off: !on.input.checked, allow_on_failure: failure.value === 'allow', with_person: !!person?.input.checked }) };
+      on.el, field(t('plugins.sdk.policies.failure'), failure), person?.el ?? null, propBox);
+    return { x, el, value: () => ({ off: !on.input.checked, allow_on_failure: failure.value === 'allow', with_person: !!person?.input.checked,
+      properties: Object.fromEntries(props.map((p) => [p.key, p.sel.value])) }) };
   });
   const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': `sdk-pol-${p.id}` },
     h('h3', { id: `sdk-pol-${p.id}` }, t('plugins.sdk.policies.title', { name: p.id })),

@@ -36,6 +36,10 @@ grants:
   - key: content.inspect
     optional: true
     reason: {text: {en: "Checks pages and comments for secrets before they are saved (example).", de: "Prüft Seiten und Kommentare vor dem Speichern auf Geheimnisse (Beispiel)."}}
+  # the trigger greetings starts workflow cases
+  - key: workflow.run
+    optional: true
+    reason: {text: {en: "Starts workflow cases when a greeting is chosen (example).", de: "Startet Workflow-Vorgänge, wenn ein Gruß gewählt wird (Beispiel)."}}
 # connections to other services: the wiki signs the person in there (or
 # keeps a key) and adds the access to the plugin's requests to these hosts;
 # the plugin never sees it
@@ -208,7 +212,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates]
 # personal data: who wrote the note last; in the overview of every person
 # and in the copy of their data (Privacy.ExportPersonalData)
 personal_data:
@@ -264,6 +268,53 @@ editor_commands:
     kind: KIND_SLASH
     params:
       json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+# building blocks for workflows: a step that stamps the case (its output
+# goes into the case data) and a condition on an ISBN of the case
+workflow_steps:
+  - name: stamp
+    label: {text: {en: Stamp the case (example plugin), de: Vorgang stempeln (Beispiel-Plugin)}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"text": {"type": "string", "maxLength": 80, "title": "Stamp", "x-ewiki-i18n": {"de": {"title": "Stempel"}}}, "fail": {"type": "boolean", "title": "Fail (for tests)", "x-ewiki-i18n": {"de": {"title": "Fehlschlagen (für Tests)"}}}}}'
+workflow_conditions:
+  - name: isbn_valid
+    label: {text: {en: The ISBN is valid (example plugin), de: Die ISBN ist gültig (Beispiel-Plugin)}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "required": ["field"], "properties": {"field": {"type": "string", "minLength": 1, "maxLength": 40, "title": "Field with the ISBN", "x-ewiki-i18n": {"de": {"title": "Feld mit der ISBN"}}}}}'
+# a trigger for workflows: each greeting chosen when a page was published
+# (publish option greet-readers) starts a case; the wiki asks every minute
+workflow_triggers:
+  - trigger:
+      name: greetings
+      label: {text: {en: A greeting was chosen (example plugin), de: Ein Gruß wurde gewählt (Beispiel-Plugin)}}
+      config:
+        json: '{"type": "object", "additionalProperties": false, "properties": {"tag": {"type": "string", "maxLength": 40, "title": "Tag for the case data", "x-ewiki-i18n": {"de": {"title": "Kennzeichen für die Vorgangsdaten"}}}}}'
+    poll_seconds: 60
+# a template: a project with a category for its minutes, an overview page
+# (with the plugin's greeting block) and, if wanted, a first minutes page
+templates:
+  - name: project
+    label: {text: {en: Project (example plugin), de: Projekt (Beispiel-Plugin)}}
+    description: {text: {en: A category for a project with an overview and its minutes., de: Eine Kategorie für ein Projekt mit Übersicht und Protokollen.}}
+# a field type for forms: an ISBN, checked and normalised by the plugin
+# when a form is submitted (as the property type isbn)
+form_field_types:
+  - name: isbn
+    label: {text: {en: ISBN (example plugin), de: ISBN (Beispiel-Plugin)}}
+# a channel for notifications: each person switches it on in the profile;
+# the example only counts what it gets (a title with "[unreachable]" or
+# "[retry]" shows what a channel answers when it cannot deliver)
+notification_channels:
+  - name: log
+    label: {text: {en: Log of the example plugin, de: Protokoll des Beispiel-Plugins}}
+    description: {text: {en: "Counts the notifications it gets.", de: "Zählt die Benachrichtigungen, die es bekommt."}}
+# a choice in the publish dialog: a greeting to the readers; the plugin
+# gets it with the event core.element.published (no subscription needed)
+publish_options:
+  - name: greet-readers
+    label: {text: {en: Greet the readers (example plugin), de: Die Lesenden grüßen (Beispiel-Plugin)}}
+    description: {text: {en: The example plugin counts the greetings., de: Das Beispiel-Plugin zählt die Grüße.}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 80, "title": "Greeting", "x-ewiki-i18n": {"de": {"title": "Gruß"}}}}}'
 # a content policy: asked before a page or a comment is saved; it refuses
 # "top secret" and warns about an IBAN (the administration chooses what a
 # policy that does not answer means)
@@ -272,6 +323,9 @@ content_policies:
     label: {text: {en: No secrets (example plugin), de: Keine Geheimnisse (Beispiel-Plugin)}}
     timeout_ms: 2000
     refuse_on_timeout: true
+    # a page with a bank account number is classified confidential (only
+    # where the administration lets the policy set the property)
+    sets_properties: [classification]
 link_previews:
   - name: account-page
     connection: account

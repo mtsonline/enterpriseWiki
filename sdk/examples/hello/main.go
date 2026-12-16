@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,6 +46,12 @@ type hello struct {
 	pluginv1.UnimplementedPropertyTypesServer
 	pluginv1.UnimplementedEditorCommandsServer
 	pluginv1.UnimplementedContentPolicyServer
+	pluginv1.UnimplementedNotificationChannelServer
+	pluginv1.UnimplementedFormFieldsServer
+	pluginv1.UnimplementedWorkflowStepsServer
+	pluginv1.UnimplementedWorkflowConditionsServer
+	pluginv1.UnimplementedWorkflowTriggersServer
+	pluginv1.UnimplementedTemplatesServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -55,7 +62,14 @@ type hello struct {
 	// example.notes.note.added, manifest: events), and the last one's id
 	notesAdded atomic.Int64
 	lastNote   atomic.Int64
-	stop       context.CancelFunc
+	// greetings chosen when a page was published (publish option
+	// greet-readers, event core.element.published) and the last one
+	greetings    atomic.Int64
+	lastGreeting atomic.Value
+	// notifications delivered through the channel "log" and the last title
+	delivered     atomic.Int64
+	lastDelivered atomic.Value
+	stop          context.CancelFunc
 }
 
 // Start starts the plugin and its stream of events (manifest: events).
@@ -73,10 +87,26 @@ func (h *hello) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartR
 	return &pluginv1.StartResponse{}, nil
 }
 
-// handleEvent counts the notes added in example.notes. The payload is
-// what that plugin declared (its id and for how many people); the host
-// checked it against the schema of the emitter's manifest.
+// handleEvent counts the greetings chosen when publishing (the value the
+// wiki checked against the option's config) and the notes added in
+// example.notes. The payload of a note is what that plugin declared (its
+// id and for how many people); the host checked it against the schema of
+// the emitter's manifest.
 func (h *hello) handleEvent(_ context.Context, ev *pluginv1.Event) error {
+	if ev.GetType() == "core.element.published" {
+		// the publish option greet-readers was chosen for a page
+		var p struct {
+			Option string `json:"option"`
+			Value  struct {
+				Text string `json:"text"`
+			} `json:"value"`
+		}
+		if json.Unmarshal([]byte(ev.GetPayloadJson()), &p) == nil && p.Option == "greet-readers" {
+			h.greetings.Add(1)
+			h.lastGreeting.Store(p.Value.Text)
+		}
+		return nil
+	}
 	if ev.GetType() != "example.notes.note.added" {
 		return nil
 	}
@@ -171,6 +201,12 @@ func (h *hello) mux() http.Handler {
 		}
 		if n := h.notesAdded.Load(); n > 0 {
 			out["notes_added"], out["last_note"] = n, h.lastNote.Load()
+		}
+		if n := h.greetings.Load(); n > 0 {
+			out["greetings"], out["last_greeting"] = n, h.lastGreeting.Load()
+		}
+		if n := h.delivered.Load(); n > 0 {
+			out["delivered"], out["last_delivered"] = n, h.lastDelivered.Load()
 		}
 		// texts in the language of the request: its own (manifest:
 		// languages) and one of the wiki's; a host without them answers
@@ -517,6 +553,26 @@ func (h *hello) RunCommand(_ context.Context, req *pluginv1.RunCommandRequest) (
 	return nil, status.Error(codes.InvalidArgument, "unknown command")
 }
 
+// Deliver is the notification channel "log" (manifest:
+// notification_channels): the wiki hands over a notification of a person
+// who switched the channel on, already in their language. The example
+// counts it; "[unreachable]" in the title answers that the person cannot
+// be reached (the wiki switches the channel off for them), "[retry]" asks
+// the wiki to try again later.
+func (h *hello) Deliver(_ context.Context, req *pluginv1.DeliverRequest) (*pluginv1.DeliverResponse, error) {
+	switch {
+	case req.GetChannel() != "log":
+		return nil, status.Error(codes.InvalidArgument, "unknown channel")
+	case strings.Contains(req.GetTitle(), "[unreachable]"):
+		return &pluginv1.DeliverResponse{Result: pluginv1.DeliverResponse_RESULT_NOT_REACHABLE, Message: "no account at the example service"}, nil
+	case strings.Contains(req.GetTitle(), "[retry]"):
+		return &pluginv1.DeliverResponse{Result: pluginv1.DeliverResponse_RESULT_RETRY, Message: "busy"}, nil
+	}
+	h.delivered.Add(1)
+	h.lastDelivered.Store(req.GetTitle())
+	return &pluginv1.DeliverResponse{Result: pluginv1.DeliverResponse_RESULT_DELIVERED}, nil
+}
+
 // ibanRe finds an IBAN written as usual in groups of four ("DE89 3704
 // 0044 0532 0130 00"); kept narrow for an example.
 var ibanRe = regexp.MustCompile(`\b[A-Z]{2}[0-9]{2}(?: [A-Z0-9]{4}){3,7}(?: [A-Z0-9]{1,4})?\b`)
@@ -538,8 +594,11 @@ func (h *hello) CheckContent(_ context.Context, req *pluginv1.CheckContentReques
 		return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_REFUSE,
 			Problems: []*pluginv1.ErrorInfo{{Code: "secret", Message: "The text is marked top secret; it must not be saved here."}}}, nil
 	case ibanRe.MatchString(text):
+		// the page is classified confidential (the wiki takes the value only
+		// where the administration lets the policy set the property)
 		return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_WARN,
-			Problems: []*pluginv1.ErrorInfo{{Code: "iban", Message: "The text seems to contain a bank account number (IBAN)."}}}, nil
+			Problems:          []*pluginv1.ErrorInfo{{Code: "iban", Message: "The text seems to contain a bank account number (IBAN)."}},
+			SetPropertiesJson: `{"classification": "confidential"}`}, nil
 	}
 	return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_ALLOW}, nil
 }
@@ -560,6 +619,152 @@ func markdownText(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// ValidateField is the form field type "isbn" (manifest:
+// form_field_types): asked when a form is submitted, without the person,
+// in the language of the context; it keeps the digits of a valid ISBN.
+func (h *hello) ValidateField(_ context.Context, req *pluginv1.ValidateFieldRequest) (*pluginv1.ValidateFieldResponse, error) {
+	if req.GetType() != "isbn" {
+		return nil, status.Error(codes.InvalidArgument, "unknown type")
+	}
+	var s string
+	if json.Unmarshal([]byte(req.GetValueJson()), &s) != nil {
+		return nil, status.Error(codes.InvalidArgument, "value")
+	}
+	digits := isbnDigits(s)
+	if !isbnValid(digits) {
+		msg := "This is not a valid ISBN (check digit)."
+		if req.GetContext().GetLanguage() == "de" {
+			msg = "Das ist keine gültige ISBN (Prüfziffer)."
+		}
+		return &pluginv1.ValidateFieldResponse{Problems: []*pluginv1.ErrorInfo{{Code: "isbn", Message: msg}}}, nil
+	}
+	norm, _ := json.Marshal(digits)
+	return &pluginv1.ValidateFieldResponse{ValueJson: string(norm)}, nil
+}
+
+// RunStep is the workflow step "stamp" (manifest: workflow_steps): it
+// answers with a stamp for the case data, which the wiki keeps under the
+// id of the step. The person it acts for comes with the call; the key is
+// the same for every try of the same step, so the example uses it as the
+// number of the stamp. With "fail" it fails for good.
+func (h *hello) RunStep(_ context.Context, req *pluginv1.RunStepRequest) (*pluginv1.RunStepResponse, error) {
+	if req.GetStep() != "stamp" {
+		return nil, status.Error(codes.InvalidArgument, "unknown step")
+	}
+	var cfg struct {
+		Text string `json:"text"`
+		Fail bool   `json:"fail"`
+	}
+	if json.Unmarshal([]byte(req.GetConfigJson()), &cfg) != nil {
+		return nil, status.Error(codes.InvalidArgument, "config")
+	}
+	if cfg.Fail {
+		return &pluginv1.RunStepResponse{Result: pluginv1.RunStepResponse_RESULT_FAILED, Message: "asked to fail"}, nil
+	}
+	out, _ := json.Marshal(map[string]string{"stamp": cfg.Text, "by": req.GetWorkflow().GetContext().GetPrincipal().GetPerson().GetUsername(), "key": req.GetIdempotencyKey()})
+	return &pluginv1.RunStepResponse{Result: pluginv1.RunStepResponse_RESULT_DONE, OutputJson: string(out)}, nil
+}
+
+// Evaluate is the workflow condition "isbn_valid" (manifest:
+// workflow_conditions): true when the field of the case data named in the
+// configuration holds a valid ISBN.
+func (h *hello) Evaluate(_ context.Context, req *pluginv1.EvaluateRequest) (*pluginv1.EvaluateResponse, error) {
+	if req.GetCondition() != "isbn_valid" {
+		return nil, status.Error(codes.InvalidArgument, "unknown condition")
+	}
+	var cfg struct {
+		Field string `json:"field"`
+	}
+	var data map[string]any
+	if json.Unmarshal([]byte(req.GetConfigJson()), &cfg) != nil || json.Unmarshal([]byte(req.GetWorkflow().GetDataJson()), &data) != nil {
+		return nil, status.Error(codes.InvalidArgument, "config or data")
+	}
+	v, _ := data[cfg.Field].(string)
+	return &pluginv1.EvaluateResponse{Result: isbnValid(isbnDigits(v))}, nil
+}
+
+// Poll is the workflow trigger "greetings" (manifest: workflow_triggers):
+// each greeting chosen when a page was published is one match, at most 100
+// a time. The cursor is the number of the last greeting reported; the
+// wiki starts one case per match id, even when a poll repeats one. The
+// counter lives in memory: after a restart of the plugin it starts again
+// at 0 and the cursor of the wiki is reset with it.
+func (h *hello) Poll(_ context.Context, req *pluginv1.PollRequest) (*pluginv1.PollResponse, error) {
+	if req.GetTrigger() != "greetings" {
+		return nil, status.Errorf(codes.NotFound, "unknown trigger %q", req.GetTrigger())
+	}
+	var cfg struct {
+		Tag string `json:"tag"`
+	}
+	_ = json.Unmarshal([]byte(req.GetConfigJson()), &cfg)
+	from, _ := strconv.ParseInt(req.GetCursor(), 10, 64)
+	n := h.greetings.Load()
+	if from > n { // the plugin was restarted
+		from = 0
+	}
+	last, _ := h.lastGreeting.Load().(string)
+	res := &pluginv1.PollResponse{Cursor: strconv.FormatInt(from, 10)}
+	for i := from + 1; i <= n && len(res.Matches) < 100; i++ {
+		d := map[string]any{"number": i, "tag": cfg.Tag}
+		if i == n {
+			d["text"] = last
+		}
+		raw, _ := json.Marshal(d)
+		res.Matches = append(res.Matches, &pluginv1.PollResponse_Match{Id: "greeting-" + strconv.FormatInt(i, 10), DataJson: string(raw)})
+		res.Cursor = strconv.FormatInt(i, 10)
+	}
+	return res, nil
+}
+
+// Questions are the questions of the template "project" (manifest:
+// templates): its name, and whether a first minutes page is made.
+func (h *hello) Questions(_ context.Context, req *pluginv1.TemplateQuestionsRequest) (*pluginv1.TemplateQuestionsResponse, error) {
+	if req.GetTemplate() != "project" {
+		return nil, status.Errorf(codes.NotFound, "unknown template %q", req.GetTemplate())
+	}
+	return &pluginv1.TemplateQuestionsResponse{Form: &pluginv1.Schema{Json: `{"type": "object", "additionalProperties": false, "required": ["name"],
+		"properties": {"name": {"type": "string", "minLength": 1, "maxLength": 80, "title": "Name of the project", "x-ewiki-i18n": {"de": {"title": "Name des Projekts"}}},
+		"minutes": {"type": "boolean", "title": "With a first minutes page", "x-ewiki-i18n": {"de": {"title": "Mit einer ersten Protokollseite"}}}}}`}}, nil
+}
+
+// Instantiate makes the project: the category of the project with a
+// category for minutes below it, an overview page with the greeting block
+// in the project's category and, if asked, a minutes page. The wiki checks
+// all of it with the rights of the person and creates it at once or not
+// at all.
+func (h *hello) Instantiate(_ context.Context, req *pluginv1.InstantiateRequest) (*pluginv1.InstantiateResponse, error) {
+	if req.GetTemplate() != "project" {
+		return nil, status.Errorf(codes.NotFound, "unknown template %q", req.GetTemplate())
+	}
+	var a struct {
+		Name    string `json:"name"`
+		Minutes bool   `json:"minutes"`
+	}
+	if err := json.Unmarshal([]byte(req.GetAnswersJson()), &a); err != nil || strings.TrimSpace(a.Name) == "" {
+		return nil, status.Error(codes.InvalidArgument, "the name of the project is missing")
+	}
+	text := func(en, de string) *pluginv1.LocalizedText {
+		return &pluginv1.LocalizedText{Text: map[string]string{"en": en, "de": de}}
+	}
+	page := func(src string) string {
+		b, _ := json.Marshal(map[string]string{"format": "markdown", "source": src})
+		return string(b)
+	}
+	res := &pluginv1.InstantiateResponse{
+		Categories: []*pluginv1.InstantiateResponse_NewCategory{
+			{Title: text(a.Name, a.Name), ParentIndex: -1},
+			{Title: text("Minutes", "Protokolle"), ParentIndex: 0},
+		},
+		Elements: []*pluginv1.InstantiateResponse_NewElement{{Type: "core.html", Title: text("Overview", "Übersicht"), CategoryIndex: 0,
+			BodyJson: page("What " + markdownText(a.Name) + " is about.\n\n::example.hello.greeting{to=\"the team\"}\n")}},
+	}
+	if a.Minutes {
+		res.Elements = append(res.Elements, &pluginv1.InstantiateResponse_NewElement{Type: "core.html", Title: text("Kickoff", "Kickoff"), CategoryIndex: 1,
+			BodyJson: page("Who was there, what was decided.\n")})
+	}
+	return res, nil
 }
 
 // isbnDigits keeps the digits of an ISBN (and a final X of an ISBN-10).

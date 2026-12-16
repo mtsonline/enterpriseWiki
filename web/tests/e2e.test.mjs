@@ -679,16 +679,131 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await idle();
   await page.locator('.ew-content', { hasText: `top secret ${run}` }).waitFor();
   expectedStatus.clear();
+  // a publish option of the plugin: ticked in the publish dialog, its
+  // field filled in; the plugin gets the value with core.element.published
+  await newPage('core.html', `Greeting ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('A page with a greeting.');
+  await page.getByRole('button', { name: /publish with options|veröffentlichen mit optionen/i }).click();
+  const pubDlg = page.locator('dialog[open]');
+  const greetBox = pubDlg.getByRole('checkbox', { name: /^(greet the readers \(example plugin\)|die lesenden grüßen \(beispiel-plugin\))/i });
+  await greetBox.check();
+  await pubDlg.getByLabel(/^(greeting|gruß)/i).fill(`Hello readers ${run}`);
+  await a11y('a publish option of an extension', page);
+  await opens('e', () => pubDlg.locator('button[type=submit]').click(), page);
+  await idle();
+  for (let i = 0; i < 100; i++) {
+    const g = await call('GET', '/api/v1/x/example.hello/greeting');
+    if (g.last_greeting === `Hello readers ${run}`) break;
+    assert.ok(i < 99, 'the plugin got the greeting');
+    await page.waitForTimeout(100);
+  }
+  // a notification channel of the plugin: switched on by the person in
+  // the profile (off by default), then off again
+  await page.goto(BASE + '/app/profile');
+  await idle();
+  const chans = page.getByRole('region', { name: /^(other channels|weitere kanäle)$/i });
+  const logBox = chans.getByRole('checkbox', { name: /^(log of the example plugin|protokoll des beispiel-plugins)/i });
+  assert.equal(await logBox.isChecked(), false, 'off by default');
+  const switched = page.waitForResponse((r) => r.url().endsWith('/api/v1/me/notify-channels/example.hello/log') && r.status() === 204);
+  await logBox.check();
+  await switched;
+  await a11y('channels of extensions for notifications', page);
+  const off = page.waitForResponse((r) => r.url().endsWith('/api/v1/me/notify-channels/example.hello/log') && r.status() === 204);
+  await logBox.uncheck();
+  await off;
+  // a form field of the plugin (ISBN): a line of text, checked by the
+  // plugin when the form is sent; its reason is shown at the field
+  const isbnForm = await call('POST', '/api/v1/elements', { category_id: lpCat.id, type: 'content.forms', title: `Book order ${run}`, body: {
+    submit_label: 'Order', success_message: `Ordered ${run}!`,
+    fields: [{ id: 'book', type: 'example.hello.isbn', label: 'ISBN of the book', required: true }], targets: { store: true } } });
+  await page.goto(`${BASE}/e/${isbnForm.id}`);
+  const isbnField = page.getByLabel(/^isbn of the book/i);
+  await isbnField.waitFor();
+  const shownAt = Date.now();
+  await isbnField.fill('978-3-16-148410-1');
+  expectedStatus.add(422); // the refused field
+  await page.waitForTimeout(Math.max(0, 2500 - (Date.now() - shownAt))); // the form refuses what is sent faster than a person can
+  await page.getByRole('button', { name: /^order$/i }).click();
+  await page.getByText(/not a valid isbn|keine gültige isbn/i).first().waitFor();
+  await a11y('a form field of an extension with its reason', page);
+  await isbnField.fill('978-3-16-148410-0');
+  await page.getByRole('button', { name: /^order$/i }).click();
+  await page.getByRole('status').filter({ hasText: `Ordered ${run}!` }).waitFor();
+  expectedStatus.clear();
+  // a template of the plugin: its questions, then a project with its
+  // minutes below the category, created at once
+  await page.goto(`${BASE}/c/${lpCat.id}`);
+  await idle();
+  const tplEdit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await tplEdit.getAttribute('aria-pressed')) !== 'true') { await tplEdit.click(); await idle(); }
+  await page.getByRole('button', { name: /^(from a template of an extension|aus einer vorlage einer erweiterung)$/i }).click();
+  const tplDlg = page.getByRole('dialog', { name: /^(new from a template|neu aus einer vorlage)$/i });
+  await tplDlg.getByLabel(/^(name of the project|name des projekts)/i).fill(`Apollo ${run}`);
+  await tplDlg.getByLabel(/^(with a first minutes page|mit einer ersten protokollseite)/i).check();
+  await a11y('the questions of a template of an extension', page);
+  const tplMade = page.waitForResponse((r) => /\/extension-templates\/example\.hello\.project$/.test(r.url()) && r.request().method() === 'POST');
+  await tplDlg.getByRole('button', { name: /^(create|anlegen)$/i }).click();
+  assert.equal((await tplMade).status(), 201, 'the template made the project');
+  await page.getByRole('heading', { level: 1, name: `Apollo ${run}` }).waitFor();
+  await idle();
+  // a step of the plugin in the workflow editor: chosen as a step of an
+  // extension, its settings from its form
+  await newPage('workflow.process', `Stamped ${run}`);
+  await page.locator('.ewf-template:not(.ewf-add-step) select').selectOption('hr');
+  await page.getByRole('button', { name: /use template|vorlage verwenden/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.ewf-step-row').length >= 4);
+  await page.locator('.ewf-add-step select').selectOption('extension');
+  await page.getByRole('button', { name: /^(add step|schritt hinzufügen)$/i }).click();
+  const extRow = page.locator('.ewf-step-row--extension').last();
+  await extRow.getByLabel(/^(step or condition|schritt oder bedingung)/i).selectOption('example.hello.stamp');
+  await extRow.getByLabel(/^(stamp|stempel)$/i).fill(`Seen ${run}`);
+  await a11y('a step of an extension in the workflow editor', page);
+  await extRow.getByRole('button', { name: /^(delete|löschen)/i }).last().click();
+  // a trigger of the plugin: chosen under Start, its settings from its
+  // form; switched off here, so it starts no cases in later steps
+  await page.locator('.ewf-add-trigger select').selectOption('extension');
+  await page.getByRole('button', { name: /^(add trigger|auslöser hinzufügen)$/i }).click();
+  const trigRow = page.locator('.ewf-trigger-row').last();
+  await trigRow.getByRole('combobox', { name: /^(trigger|auslöser)(?!\s+(of|einer))/i }).selectOption('example.hello.greetings');
+  await trigRow.getByLabel(/^(tag for the case data|kennzeichen für die vorgangsdaten)/i).fill(`run ${run}`);
+  await trigRow.getByText(/(asks about every 1 min\.|fragt etwa alle 1 min\.)/i).waitFor();
+  await a11y('a trigger of an extension in the workflow editor', page);
+  await trigRow.getByLabel(/^(switched off|ausgeschaltet)$/i).check();
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
   // the administration's choices for the policy
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
   const polForm = page.locator('form', { has: page.getByRole('heading', { name: /^(content policies of|inhaltsrichtlinien von) example\.hello$/i }) });
   await polForm.getByRole('combobox', { name: /^(when the plugin does not answer|wenn das plugin nicht antwortet)/i }).waitFor();
   await a11y('the choices for content policies', page);
-  // saved unchanged: the policy stays on and refuses when the plugin is silent
+  // the policy may set the property classification where it is defined
+  await polForm.getByRole('group', { name: /^(properties it may set|eigenschaften, die sie setzen darf)$/i })
+    .getByRole('combobox', { name: /^classification/ }).selectOption('change');
+  // saved: the policy stays on and refuses when the plugin is silent
   const polSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/policies') && r.request().method() === 'PUT');
   await polForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
   assert.equal((await polSaved).status(), 200, 'the choices for the policy are saved');
+  // the policy sets the property on a page with an IBAN; the person is told
+  // (the property is defined for all pages only for this step)
+  const clsDef = await call('POST', '/api/v1/x/core.properties/defs', { key: 'classification', type: 'text', labels: { en: 'Classification', de: 'Vertraulichkeit' } });
+  await newPage('core.html', `Payslip ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('Salary to DE89 3704 0044 0532 0130 00.');
+  expectedStatus.add(409);
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await opens('e', () => page.getByRole('dialog', { name: /^(please check before saving|bitte vor dem speichern prüfen)$/i })
+    .getByRole('button', { name: /^(save anyway|trotzdem speichern)$/i }).click(), page);
+  const propDlg = page.getByRole('dialog', { name: /^(properties set by a policy|eigenschaften von einer richtlinie gesetzt)$/i });
+  await propDlg.getByText(/(classification|vertraulichkeit).*confidential.*(no secrets|keine geheimnisse)/i).waitFor();
+  await a11y('properties set by a content policy', page);
+  await propDlg.getByRole('button', { name: /^ok$/i }).click();
+  expectedStatus.clear();
+  await call('DELETE', `/api/v1/x/core.properties/defs/${clsDef.id}?values=delete`);
+  // back to the plugins of the administration (the console below)
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
 
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });

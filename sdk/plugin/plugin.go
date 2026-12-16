@@ -231,6 +231,24 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	if c, ok := impl.(pluginv1.ContentPolicyServer); ok {
 		pluginv1.RegisterContentPolicyServer(srv, c)
 	}
+	if c, ok := impl.(pluginv1.NotificationChannelServer); ok {
+		pluginv1.RegisterNotificationChannelServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.FormFieldsServer); ok {
+		pluginv1.RegisterFormFieldsServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.WorkflowStepsServer); ok {
+		pluginv1.RegisterWorkflowStepsServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.WorkflowConditionsServer); ok {
+		pluginv1.RegisterWorkflowConditionsServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.WorkflowTriggersServer); ok {
+		pluginv1.RegisterWorkflowTriggersServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.TemplatesServer); ok {
+		pluginv1.RegisterTemplatesServer(srv, c)
+	}
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})

@@ -241,6 +241,9 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// property types of SDK plugins, checked by the plugin when a value is saved
 	a.Content.SetPropertyTypeSource(sdkPropertyTypes{a})
 	a.Content.SetPolicySource(sdkPolicies{a})
+	a.Content.SetPublishChoiceSource(sdkPublishChoices{a})
+	a.Content.SetFormFieldTypeSource(sdkFormFields{a})
+	a.Content.SetWorkflowExtSource(sdkWorkflow{a})
 	// values of SDK plugins on elements (element_data), as they come and go
 	a.Content.SetPluginKinds(func(all bool) []content.DataKind {
 		if a.Instance == nil || a.Instance.SDK == nil {
@@ -443,6 +446,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Content.OnChangeDurable("webhooks", a.emitContent)
 	// events for SDK plugins: in the transaction of the change itself
 	a.Content.OnChangeTx(a.sdkEvents)
+	a.Content.OnChangeTx(a.publishedEvents)
 	a.Workers.Register(worker.Job{Name: "webhooks", Interval: 30 * time.Second, Run: func(ctx context.Context) error {
 		_, err := a.Webhooks.Deliver(ctx)
 		return err
@@ -484,6 +488,9 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Workers.Register(worker.Job{Name: "views.flush", Interval: time.Minute, Run: a.Content.FlushViews})
 	a.Workers.Register(worker.Job{Name: "notifications.cleanup", Interval: 24 * time.Hour, Run: func(ctx context.Context) error { return a.Notify.Cleanup(ctx, 90) }})
 	// scheduled publication of drafts (with the permissions of who scheduled it)
+	// notifications through channels of SDK plugins (sdknotify.go)
+	a.Notify.RegisterChannel(sdkNotifyChannel{a})
+	a.Workers.Register(worker.Job{Name: notifyJob, Interval: time.Minute, Run: a.deliverNotifications})
 	a.Workers.Register(worker.Job{Name: "drafts.publish", Interval: time.Minute, Run: func(ctx context.Context) error {
 		_, err := a.Content.PublishDue(ctx, a.Auth.LoadPrincipal, a.publishRefused)
 		return err
