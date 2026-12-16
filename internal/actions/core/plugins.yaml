@@ -791,6 +791,29 @@ actions:
         path_params_json: '{"id": "example.none"}'
         body_json: '{}'
         status: 403
+  - id: core.plugins.sdk.previews.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/{id}/previews
+    summary:
+      text:
+        en: Show how many preview pictures and search texts an SDK plugin made of files on this site
+        de: Zeigen, wie viele Vorschaubilder und Suchtexte ein SDK-Plugin von Dateien dieser Website gemacht hat
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, previews, show], args: [id]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
+        status: 403
   - id: core.plugins.sdk.source_keep.get
     category: CATEGORY_ACTION
     method: GET

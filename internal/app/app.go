@@ -259,6 +259,9 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Files = storage.New(pool, cfg)
 	// every file passes the upload scanners of SDK plugins first (sdkscanner.go)
 	a.Files.SetScanner(a.scanUpload)
+	// previews and search text of SDK plugins (sdkpreviews.go)
+	a.Files.SetOnStored(a.queuePreview)
+	a.Files.SetTextOf(a.previewText)
 	a.Files.AddReference("users", "profile") // profile photos
 	a.Mail = mail.New(pool, cfg, log)
 	a.Mail.Secrets = in.Secrets // the key of the bounce marks
@@ -487,6 +490,10 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.AuditForward = &audit.Forwarder{Pool: pool, Cfg: cfg, DataDir: filepath.Dir(cfg.Path()), Site: func() string { return cfg.Get().UI.SiteName }}
 	a.Workers.Register(worker.Job{Name: "audit.forward", Interval: 15 * time.Second, Active: func() bool { return len(cfg.Get().Audit.Forward) > 0 }, Run: a.AuditForward.Run})
 	// the audit log for SDK plugins that receive it (sdkauditsink.go)
+	// preview pictures and search text of SDK plugins (sdkpreviews.go)
+	a.Workers.Register(worker.Job{Name: "files.previews", Interval: 15 * time.Second, Active: func() bool {
+		return a.Instance != nil && a.Instance.SDK != nil
+	}, Run: a.makePreviews})
 	a.Workers.Register(worker.Job{Name: "audit.plugins", Interval: 15 * time.Second, Active: func() bool {
 		return a.Instance != nil && a.Instance.SDK != nil && len(a.Instance.SDK.AuditSinks()) > 0
 	}, Run: a.sendAuditToPlugins})

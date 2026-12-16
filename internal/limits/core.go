@@ -78,6 +78,8 @@ const (
 	SDKBulkPortion             = "core.plugins.sdk_bulk_portion"
 	SDKMacroSeconds            = "core.plugins.sdk_macro_seconds"
 	SDKScanSeconds             = "core.plugins.sdk_scan_seconds"
+	SDKPreviewSeconds          = "core.plugins.sdk_preview_seconds"
+	SDKPreviewMB               = "core.plugins.sdk_preview_mb"
 	SDKSourceSeconds           = "core.plugins.sdk_source_seconds"
 	SDKSourceGuestDay          = "core.plugins.sdk_source_guest_day"
 	SDKSourceGuestsDay         = "core.plugins.sdk_source_guests_day"
@@ -223,6 +225,10 @@ func init() {
 			Label: "Time for a block of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to render one of its blocks. After that the page shows a note instead of the block."},
 		Def{Key: SDKScanSeconds, Group: "plugins", Unit: "seconds", Default: 30, Min: 1, Max: 600,
 			Label: "Time for an upload scanner", Help: "How long the wiki waits for an upload scanner of an SDK plugin to check a file. After that its setting decides: refuse the file (the default) or store it."},
+		Def{Key: SDKPreviewSeconds, Group: "plugins", Unit: "seconds", Default: 30, Min: 1, Max: 600,
+			Label: "Time for a preview of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to make the preview picture and search text of a file. After that it tries again later, at most 5 times."},
+		Def{Key: SDKPreviewMB, Group: "plugins", Unit: "mb", Default: 100, Min: 1, Max: 4096,
+			Label: "Largest file for a preview of an SDK plugin", Help: "Files above this size are not sent to an SDK plugin for a preview picture and search text."},
 		Def{Key: SDKSourceSeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
 			Label: "Time for a list from a source of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to answer a list from one of its sources. After that the reader sees a note that the source is not reachable."},
 		Def{Key: SDKSourceGuestDay, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 100000,

@@ -235,8 +235,9 @@ func HumanSize(n int64) string {
 	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
 }
 
-// Render shows a preview (PDF, image, video, audio), the description and a
-// download link. All dynamic values are escaped.
+// Render shows a preview (PDF, image, video, audio; for other types the
+// place for a preview of an SDK plugin), the description and a download
+// link. All dynamic values are escaped.
 func (t *Type) Render(_ context.Context, rc content.RenderContext, raw json.RawMessage) (string, error) {
 	b, err := decode(raw)
 	if err != nil {
@@ -263,6 +264,10 @@ func (t *Type) Render(_ context.Context, rc content.RenderContext, raw json.RawM
 		fmt.Fprintf(&sb, `<video class="ew-attachment-media" controls preload="metadata" src="%s&amp;inline=1"></video>`, esc(base))
 	case strings.HasPrefix(m, "audio/"):
 		fmt.Fprintf(&sb, `<audio controls preload="metadata" src="%s&amp;inline=1"></audio>`, esc(base))
+	default:
+		// a type the wiki does not show itself: the browser asks whether an
+		// SDK plugin made a preview the reader may see (web/src/core/filepreviews.ts)
+		fmt.Fprintf(&sb, `<div class="ew-file-preview" data-file-preview="%s" data-file-name="%s"></div>`, esc(b.File.Hash), esc(b.File.Name))
 	}
 	sb.WriteString(`<figcaption>`)
 	if b.Description != "" {

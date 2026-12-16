@@ -28,6 +28,7 @@ interface SdkPlugin {
   source_kinds?: string[];
   /** checks every file before it is stored (grant files.inspect confirmed) */
   upload_scanner?: boolean;
+  thumbnails?: string[];
   error?: string;
   status?: SdkStatus;
   actions: SdkAction[];
@@ -362,6 +363,28 @@ async function scannerSection(p: SdkPlugin): Promise<HTMLElement | null> {
   return form;
 }
 
+interface PreviewCounts { types: string[]; pending: number; done: number; failed: number; skipped: number; last_error: string }
+
+/**
+ * previewsSection shows how many preview pictures and search texts the
+ * plugin made of files on this site (job files.previews), and the last
+ * reason one failed.
+ */
+async function previewsSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (p.error || !p.thumbnails?.length) return null;
+  const c = await api.get<PreviewCounts>(`admin/plugins/sdk/${encodeURIComponent(p.id)}/previews`);
+  return h('section', { class: 'ew-section', 'aria-labelledby': `previews-${p.id}` },
+    h('h2', { id: `previews-${p.id}` }, t('plugins.sdk.previews.title', { name: p.id })),
+    h('p', { class: 'ew-help' }, t('plugins.sdk.previews.help')),
+    h('p', null, t('plugins.sdk.previews.types'), ' ', ...c.types.map((ty, i) => [i ? ', ' : '', h('code', null, ty)]).flat()),
+    h('dl', { class: 'ew-facts' },
+      h('dt', null, t('plugins.sdk.previews.done')), h('dd', null, String(c.done)),
+      h('dt', null, t('plugins.sdk.previews.pending')), h('dd', null, String(c.pending)),
+      h('dt', null, t('plugins.sdk.previews.failed')), h('dd', null, String(c.failed)),
+      h('dt', null, t('plugins.sdk.previews.skipped')), h('dd', null, String(c.skipped))),
+    c.last_error ? h('p', { class: 'ew-help' }, t('plugins.sdk.previews.last_error', { reason: c.last_error })) : null);
+}
+
 interface SourceKeep {
   on: boolean;
   seconds: number;
@@ -512,6 +535,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => optionsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => policiesSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => scannerSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => previewsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => sourceKeepSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),

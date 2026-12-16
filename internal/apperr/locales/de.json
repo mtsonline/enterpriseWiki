@@ -1834,5 +1834,7 @@
  "connections of the wiki are set up on the main site": "Verbindungen für das Wiki werden auf der Hauptwebsite eingerichtet",
  "the block %s with these settings needs the permission %s": "Der Baustein %s mit diesen Einstellungen braucht das Recht %s",
  "the settings of this block are not valid: connection is own or wiki": "Die Einstellungen dieses Bausteins sind ungültig: connection ist own oder wiki",
- "this list cannot be read through the connection of the wiki": "Diese Liste kann nicht über die Verbindung für das Wiki gelesen werden"
+ "this list cannot be read through the connection of the wiki": "Diese Liste kann nicht über die Verbindung für das Wiki gelesen werden",
+ "preview not found": "Vorschau nicht gefunden",
+ "previews of the plugin not found": "Vorschauen des Plugins nicht gefunden"
 }

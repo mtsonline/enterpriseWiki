@@ -9,11 +9,17 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
 	htmlpkg "html"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"io"
 	"net/http"
 	"os"
@@ -54,6 +60,7 @@ type hello struct {
 	pluginv1.UnimplementedWorkflowTriggersServer
 	pluginv1.UnimplementedTemplatesServer
 	pluginv1.UnimplementedUploadScannerServer
+	pluginv1.UnimplementedThumbnailsServer
 	pluginv1.UnimplementedSourceResolversServer
 	pluginv1.UnimplementedAuditSinkServer
 	host    *plugin.Host
@@ -924,6 +931,61 @@ func (h *hello) ErasePersonalData(_ context.Context, req *pluginv1.ErasePersonal
 	}
 	h.note, h.noteBy = "", 0
 	return &pluginv1.ErasePersonalDataResponse{Erased: 1}, nil
+}
+
+// Thumbnail makes the preview of a gzip file (manifest: thumbnails, with
+// the confirmed grant files.inspect), a type the wiki does not show
+// itself: the beginning of the unpacked content as search text, and a
+// picture of how often each byte value occurs. Test markers in the
+// content: "EXAMPLE-PREVIEW-FAIL" makes the call fail (the wiki tries
+// again later), "EXAMPLE-PREVIEW-BROKEN" answers bytes that are no
+// picture (the wiki refuses them).
+func (h *hello) Thumbnail(stream grpc.ClientStreamingServer[pluginv1.FileStreamPart, pluginv1.ThumbnailResponse]) error {
+	var packed bytes.Buffer
+	for {
+		part, err := stream.Recv()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if packed.Len() < 1<<20 { // the beginning is enough for the example
+			packed.Write(part.GetChunk().GetData())
+		}
+	}
+	zr, err := gzip.NewReader(&packed)
+	if err != nil {
+		return status.Error(codes.InvalidArgument, "not a gzip file")
+	}
+	content, _ := io.ReadAll(io.LimitReader(zr, 64<<10))
+	text := strings.ToValidUTF8(string(content), " ")
+	switch {
+	case strings.Contains(text, "EXAMPLE-PREVIEW-FAIL"):
+		return status.Error(codes.Unavailable, "the example preview fails on purpose")
+	case strings.Contains(text, "EXAMPLE-PREVIEW-BROKEN"):
+		return stream.SendAndClose(&pluginv1.ThumbnailResponse{Picture: &pluginv1.FileData{ContentType: "image/png", Data: []byte("not a picture")}})
+	}
+	var counts [256]int
+	most := 1
+	for _, b := range content {
+		counts[b]++
+		most = max(most, counts[b])
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 256, 128))
+	draw.Draw(img, img.Bounds(), image.White, image.Point{}, draw.Src)
+	bar := color.RGBA{R: 0x1f, G: 0x6f, B: 0xb2, A: 0xff}
+	for x, n := range counts {
+		for y := 128 - n*128/most; y < 128; y++ {
+			img.Set(x, y, bar)
+		}
+	}
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, img); err != nil {
+		return err
+	}
+	return stream.SendAndClose(&pluginv1.ThumbnailResponse{Picture: &pluginv1.FileData{Name: "preview.png", ContentType: "image/png", Data: pic.Bytes()},
+		Text: "Example preview: " + text, Pages: 1})
 }
 
 // Scan is the upload scanner (manifest: upload_scanner, with the confirmed
