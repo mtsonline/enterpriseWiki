@@ -26,9 +26,19 @@ import (
 // itself; Type is its content kind ("<plugin>.<name>").
 const PolicyKindPlugin = "plugin_content"
 
+// PolicyKindForm is the kind of a check of the answers to a form (core
+// plugin content.forms); Type is the element type of the form, ElementID
+// the form, Body {"text": …} the answers as "label: value" lines.
+const PolicyKindForm = "form_answers"
+
+// PolicyKindRegistration is the kind of a check of the note of a
+// registration for an event (core plugin content.events); ElementID is the
+// calendar, Title the event, Body {"text": …} the note.
+const PolicyKindRegistration = "event_registration"
+
 // PolicyCheck is what the policies are asked about.
 type PolicyCheck struct {
-	// Kind is "element", "comment" or PolicyKindPlugin; "properties" when only the
+	// Kind is "element", "comment", PolicyKindForm, PolicyKindRegistration or PolicyKindPlugin; "properties" when only the
 	// properties of a page change (the policies are asked for the
 	// properties they set, their verdict on the unchanged content stops
 	// nothing).

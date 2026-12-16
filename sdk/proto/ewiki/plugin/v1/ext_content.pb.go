@@ -574,7 +574,11 @@ type CheckContentRequest struct {
 	// What is checked: "element" (title and body of a page), "comment"
 	// (body_json is {"text": …}; element is the page it is on) or
 	// "plugin_content" (content another plugin keeps itself; type is its
-	// content kind "<plugin-id>.<name>", body_json is {"text": …}).
+	// content kind "<plugin-id>.<name>", body_json is {"text": …}),
+	// "form_answers" (the answers to a form as "label: value" lines in
+	// {"text": …}; type content.forms, element the form) or
+	// "event_registration" (the note of a registration; type
+	// content.events, element the calendar, title the event).
 	Kind          string `protobuf:"bytes,9,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

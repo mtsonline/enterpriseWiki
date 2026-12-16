@@ -3,7 +3,7 @@
 // .ics), the event form (series, registration, reminders) and iCal
 // subscription.
 import {
-  addressRow, announce, api, button, checkbox, confirmDialog, errorText, feedURL, field, formDialog, h, mount, newest, openDialog, personalLinks, personName, qs, registerEditor, registerWidget, select, state, t, textArea, textInput, toast, trustedHTML, uid, type EditorInstance, sourcesEditor, registerSourceKind, registerMacroParamControl, elementSelect, registerSlot, tile,
+  addressRow, announce, api, button, checkbox, confirmDialog, errorText, feedURL, field, formDialog, h, mount, newest, openDialog, personalLinks, personName, qs, registerEditor, registerWidget, select, state, t, textArea, textInput, toast, trustedHTML, uid, type EditorInstance, sourcesEditor, registerSourceKind, registerMacroParamControl, elementSelect, registerSlot, tile, withPolicies,
 } from '@ewiki/coreplugin';
 import './style.css';
 
@@ -157,7 +157,10 @@ async function showEvent(series: Ev, o: Occ, cfg: Config, reload: () => Promise<
         actions.push(button(label, async () => {
           const note = textInput({ maxlength: 500 });
           formDialog(t('content.events.register_title', { title: e.title }), [h('p', null, whenText(e, o)), field(t('content.events.note'), note, { help: t('content.events.note_help') })], label, async () => {
-            const r = await api.post<{ status: string }>(reg, { occurrence: o.date, note: note.value });
+            // the note is checked by content policies: warnings and
+            // refusals are answered in their dialog (null: back to the note)
+            const r = await withPolicies((decision) => api.post<{ status: string }>(reg, { occurrence: o.date, note: note.value, ...decision }));
+            if (!r) throw new Error(t('content.events.not_registered'));
             toast(t(`content.events.status_${r.status}`));
             close();
             await reload();
