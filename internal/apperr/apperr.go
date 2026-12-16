@@ -19,6 +19,9 @@ type Error struct {
 	// language of the person (Localized). Empty format: Msg is the format.
 	format string
 	args   []any
+	// inner: the error this one names the place of (Within); its message
+	// follows after ": ", said in the same language
+	inner *Error
 }
 
 func (e *Error) Error() string { return e.Msg }
@@ -49,6 +52,19 @@ func Conflict(format string, a ...any) error {
 // nothing was changed and the request can be repeated.
 func Busy(format string, a ...any) error {
 	return newf(http.StatusServiceUnavailable, "busy", format, a...)
+}
+
+// Within names the place of err (e.g. "element %d" of a template): the
+// message becomes "<place>: <message of err>", status, code and detail stay.
+// Both parts are said in the language of the person. An error that is no
+// *Error stays as it is.
+func Within(err error, format string, a ...any) error {
+	var e *Error
+	if !errors.As(err, &e) {
+		return err
+	}
+	place := fmt.Sprintf(format, a...)
+	return &Error{Status: e.Status, Code: e.Code, Msg: place + ": " + e.Msg, Detail: e.Detail, format: format, args: a, inner: e}
 }
 
 func TooLarge(format string, a ...any) error {

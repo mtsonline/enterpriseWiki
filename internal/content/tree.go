@@ -2,8 +2,6 @@ package content
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 
@@ -64,16 +62,6 @@ type TreeResult struct {
 	Elements   []int64 `json:"elements"`
 }
 
-// treePartError says which part of a tree a check refused (the error of
-// the part, with its place, for the person).
-func treePartError(kind string, i int, err error) error {
-	var e *apperr.Error
-	if !errors.As(err, &e) || IsPolicyStop(err) {
-		return err // policy answers keep their code and findings
-	}
-	return &apperr.Error{Status: e.Status, Code: e.Code, Msg: fmt.Sprintf("%s %d: %s", kind, i+1, e.Msg), Detail: e.Detail}
-}
-
 // CreateTree checks and creates t (see above).
 func (s *Service) CreateTree(ctx context.Context, t Tree) (*TreeResult, error) {
 	if len(t.Categories) > TreeMaxCategories || len(t.Elements) > TreeMaxElements {
@@ -90,7 +78,7 @@ func (s *Service) CreateTree(ctx context.Context, t Tree) (*TreeResult, error) {
 		}
 		plan, err := s.prepareCategory(ctx, CategoryInput{ParentID: &parent, Titles: c.Titles})
 		if err != nil {
-			return nil, treePartError("category", i, err)
+			return nil, apperr.Within(err, "category %d", i+1)
 		}
 		cats[i] = plan
 	}
@@ -103,10 +91,10 @@ func (s *Service) CreateTree(ctx context.Context, t Tree) (*TreeResult, error) {
 		in.CategoryID, in.Via, in.Once = parent, 0, nil
 		plan, err := s.prepareElement(ctx, in)
 		if err != nil {
-			return nil, treePartError("element", i, err)
+			return nil, apperr.Within(err, "element %d", i+1)
 		}
 		if err := s.checkTreeBlocks(plan); err != nil {
-			return nil, treePartError("element", i, err)
+			return nil, apperr.Within(err, "element %d", i+1)
 		}
 		els[i] = plan
 	}
@@ -121,7 +109,7 @@ func (s *Service) CreateTree(ctx context.Context, t Tree) (*TreeResult, error) {
 			}
 			id, noted, err := s.writeCategory(ctx, tx, plan, at)
 			if err != nil {
-				return treePartError("category", i, err)
+				return apperr.Within(err, "category %d", i+1)
 			}
 			res.Categories[i], catNoted[i] = id, noted
 		}
@@ -132,7 +120,7 @@ func (s *Service) CreateTree(ctx context.Context, t Tree) (*TreeResult, error) {
 			}
 			id, noted, err := s.writeElement(ctx, tx, plan, cat)
 			if err != nil {
-				return treePartError("element", i, err)
+				return apperr.Within(err, "element %d", i+1)
 			}
 			res.Elements[i], elNoted[i] = id, noted
 		}
@@ -184,8 +172,8 @@ func (s *Service) checkTreeBlocks(plan *elementPlan) error {
 		if !slices.ContainsFunc(info.Params, func(p MacroParam) bool { return p.Name == "text" }) {
 			delete(params, "text") // the text of an inline block, not a parameter
 		}
-		if err := CheckMacroParams(info.Params, params); err != nil {
-			return apperr.BadRequest("the block %q: %s", u.Name, err.Error())
+		if CheckMacroParams(info.Params, params) != nil {
+			return apperr.BadRequest("the parameters of the block %q do not fit its form", u.Name)
 		}
 	}
 	return nil
