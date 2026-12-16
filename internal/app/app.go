@@ -301,7 +301,9 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Workers.Register(worker.Job{Name: "keys.expiry", Interval: 6 * time.Hour, Run: a.checkKeyExpiry})
 	// lists from sources of SDK plugins kept for their readers: expired,
 	// of plugins that are gone or whose lists are not kept any more
-	a.Workers.Register(worker.Job{Name: "plugin.sources.cleanup", Interval: time.Hour, Run: a.cleanKeptSources})
+	a.Workers.Register(worker.Job{Name: "plugin.sources.cleanup", Interval: time.Hour, Run: func(ctx context.Context) error {
+		return errors.Join(a.cleanKeptSources(ctx), a.cleanGuestCounts(ctx))
+	}})
 	// copies of one's own data: built when asked for (woken at once),
 	// removed after their days; the files stay referenced until then
 	a.Workers.Register(worker.Job{Name: "privacy.export", Interval: 5 * time.Minute, Run: a.RunPrivacyExports})

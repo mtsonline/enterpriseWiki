@@ -316,6 +316,9 @@ source_kinds:
       description: {text: {en: "The pages greeted when they were published, newest first.", de: "Die Seiten, die beim Veröffentlichen begrüßt wurden, die neuesten zuerst."}}
       config:
         json: '{"type": "object", "additionalProperties": false, "properties": {"texts": {"type": "boolean", "title": "With the greetings", "x-ewiki-i18n": {"de": {"title": "Mit den Grüßen"}}}}}'
+    # it may also run with the connection of the wiki (wiki-account or
+    # wiki-key above), for every reader, guests too
+    shared_connection_ok: true
 # a copy of the audit log, as a system for security events would keep it
 audit_sink: true
 # a template: a project with a category for its minutes, an overview page

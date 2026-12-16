@@ -1486,7 +1486,10 @@ CREATE TRIGGER plugin_connections_revoke AFTER DELETE ON plugin_connections
 -- the plugin, with the account, when the plugin is removed or keeping is
 -- switched off, and after expires_at (job plugin.sources.cleanup).
 CREATE TABLE sdk_source_kept (
-    user_id    bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- whose list: a person ("u:<id>") or the session of a guest ("g:<hash
+    -- of the cookie>", lists read through the connection of the wiki)
+    visitor    text NOT NULL CHECK (visitor ~ '^(u:[0-9]+|g:[0-9a-f]{64})$'),
+    user_id    bigint REFERENCES users(id) ON DELETE CASCADE,
     plugin_id  text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
     kind       text NOT NULL CHECK (length(kind) BETWEEN 1 AND 31),
     key        bytea NOT NULL CHECK (length(key) = 32),   -- SHA-256 of the settings of the block and the page
@@ -1494,9 +1497,20 @@ CREATE TABLE sdk_source_kept (
     bytes      int NOT NULL CHECK (bytes >= 0),
     stored_at  timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL,
-    PRIMARY KEY (user_id, plugin_id, kind, key)
+    PRIMARY KEY (visitor, plugin_id, kind, key),
+    CHECK ((user_id IS NOT NULL) = (visitor LIKE 'u:%'))
 );
+CREATE INDEX sdk_source_kept_user ON sdk_source_kept (user_id) WHERE user_id IS NOT NULL;
 CREATE INDEX sdk_source_kept_expires ON sdk_source_kept (expires_at);
+-- Lists from sources read through the connection of the wiki for guests,
+-- counted per day: per session of a guest (hash of the cookie) and for all
+-- guests ("*"); internal/app/sdksourceguests.go.
+CREATE TABLE sdk_source_guest_calls (
+    day   date NOT NULL,
+    guest text NOT NULL CHECK (guest = '*' OR guest ~ '^[0-9a-f]{64}$'),
+    calls int NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, guest)
+);
 CREATE INDEX sdk_source_kept_plugin ON sdk_source_kept (plugin_id);
 CREATE FUNCTION sdk_source_kept_session_end() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
