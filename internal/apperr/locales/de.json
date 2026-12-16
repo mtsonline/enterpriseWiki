@@ -1827,5 +1827,8 @@
  "the file was refused: it contains malware (%s)": "Die Datei wurde abgelehnt: Sie enthält Schadsoftware (%s)",
  "the file was refused: it breaks a rule of your organisation (%s)": "Die Datei wurde abgelehnt: Sie verstößt gegen eine Regel Ihrer Organisation (%s)",
  "the file was refused: it could not be checked (%s)": "Die Datei wurde abgelehnt: Sie konnte nicht geprüft werden (%s)",
- "upload scanner of the plugin not found": "Upload-Scanner des Plugins nicht gefunden"
+ "upload scanner of the plugin not found": "Upload-Scanner des Plugins nicht gefunden",
+ "too many lists from sources; try again in a minute": "Zu viele Listen aus Quellen. Bitte versuchen Sie es in einer Minute noch einmal",
+ "source kinds of the plugin not found": "Quellenarten des Plugins nicht gefunden",
+ "the time to keep lists: 0 (until new data is there) up to %d seconds": "Zeit zum Aufbewahren der Listen: 0 (bis neue Daten da sind) bis %d Sekunden"
 }

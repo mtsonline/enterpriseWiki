@@ -202,7 +202,11 @@ func (s *Server) routesPlugins() {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"policies": s.app.PluginPolicies(id)}, nil
+		list, err := s.app.PluginPolicies(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"policies": list}, nil
 	})
 	// action: core.plugins.sdk.policies.set (critical: allow changes when a policy does not answer, show who writes; needs a recent sign-in)
 	s.handle("PUT /api/v1/admin/plugins/sdk/{id}/policies", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -226,7 +230,11 @@ func (s *Server) routesPlugins() {
 			return nil, err
 		}
 		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.policies", "plugin", 0, nil, map[string]any{"plugin": id, "policies": in.Policies})
-		return map[string]any{"policies": s.app.PluginPolicies(id)}, nil
+		list, err := s.app.PluginPolicies(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"policies": list}, nil
 	})
 	// action: core.plugins.sdk.scanner.get (the upload scanner of an SDK plugin and the choices for it)
 	s.handle("GET /api/v1/admin/plugins/sdk/{id}/scanner", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -260,6 +268,39 @@ func (s *Server) routesPlugins() {
 		}
 		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.scanner", "plugin", 0, nil, map[string]any{"plugin": id, "allow_on_failure": in.AllowOnFailure, "allow_unknown": in.AllowUnknown})
 		return s.app.ScannerOf(id)
+	})
+	// action: core.plugins.sdk.source_keep.get (how the lists of the sources of an SDK plugin are kept for their readers)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/source-keep", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.SourceKeepOf(id)
+	})
+	// action: core.plugins.sdk.source_keep.set (keeping lists from sources for their readers: personal data; needs a recent sign-in)
+	s.handle("PUT /api/v1/admin/plugins/sdk/{id}/source-keep", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in config.SourceKeep
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if err := s.app.SetSourceKeep(r.Context(), id, in); err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.source_keep", "plugin", 0, nil, map[string]any{"plugin": id, "on": in.On, "seconds": in.Seconds})
+		return s.app.SourceKeepOf(id)
 	})
 	// action: core.plugins.sources.check (origin level of a source before installing)
 	s.handle("POST /api/v1/admin/plugins/origin", func(w http.ResponseWriter, r *http.Request) (any, error) {

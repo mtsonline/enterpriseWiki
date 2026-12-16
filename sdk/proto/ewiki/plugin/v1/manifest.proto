@@ -105,8 +105,9 @@ message Manifest {
   // Options in the publish dialog (e.g. "as news"); the chosen values
   // come with the event core.element.published.
   repeated NamedDef publish_options = 70;
-  // Own kinds of sources for reading plugins and macros.
-  repeated NamedDef source_kinds = 71;
+  // Own kinds of sources: each is a block "list from a source" on pages,
+  // read for each reader (serves SourceResolvers).
+  repeated SourceKindDef source_kinds = 71;
   // Content people write that the plugin keeps itself (its own comments,
   // answers, messages): the plugin asks Content.CheckPolicies before it
   // stores it, so the content policies of the wiki check it as they check
@@ -538,6 +539,18 @@ message InboundMailDef {
   LocalizedText label = 2;
   // Largest message in KiB (at most the core's limit).
   int64 max_kb = 3;
+}
+
+message SourceKindDef {
+  // name (like a block), label, description and config (the settings of
+  // the block, a JSON schema of an object).
+  NamedDef kind = 1;
+  // How long a list may be kept for a reader, as the plugin suggests it
+  // (the administration decides; at most 30 days).
+  int64 cache_suggest_seconds = 2;
+  // The kind may run with a connection of the wiki, not only with the
+  // reader's own. Not offered by the host yet.
+  bool shared_connection_ok = 3;
 }
 
 message WorkflowTriggerDef {

@@ -252,6 +252,12 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	if c, ok := impl.(pluginv1.UploadScannerServer); ok {
 		pluginv1.RegisterUploadScannerServer(srv, c)
 	}
+	if c, ok := impl.(pluginv1.SourceResolversServer); ok {
+		pluginv1.RegisterSourceResolversServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.AuditSinkServer); ok {
+		pluginv1.RegisterAuditSinkServer(srv, c)
+	}
 
 	// the end: the host closes the standard input (or dies)
 	done := make(chan struct{})

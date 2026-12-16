@@ -78,6 +78,10 @@ const (
 	SDKBulkPortion             = "core.plugins.sdk_bulk_portion"
 	SDKMacroSeconds            = "core.plugins.sdk_macro_seconds"
 	SDKScanSeconds             = "core.plugins.sdk_scan_seconds"
+	SDKSourceSeconds           = "core.plugins.sdk_source_seconds"
+	SDKSourceKeepDays          = "core.plugins.sdk_source_keep_days"
+	SDKSourceKeptLists         = "core.plugins.sdk_source_kept_lists"
+	SDKSourceKeptKB            = "core.plugins.sdk_source_kept_kb"
 	SDKMacroKB                 = "core.plugins.sdk_macro_kb"
 	SDKPolicySeconds           = "core.plugins.sdk_policy_seconds"
 	SDKMacroCache              = "core.plugins.sdk_macro_cache_seconds"
@@ -217,6 +221,14 @@ func init() {
 			Label: "Time for a block of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to render one of its blocks. After that the page shows a note instead of the block."},
 		Def{Key: SDKScanSeconds, Group: "plugins", Unit: "seconds", Default: 30, Min: 1, Max: 600,
 			Label: "Time for an upload scanner", Help: "How long the wiki waits for an upload scanner of an SDK plugin to check a file. After that its setting decides: refuse the file (the default) or store it."},
+		Def{Key: SDKSourceSeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
+			Label: "Time for a list from a source of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to answer a list from one of its sources. After that the reader sees a note that the source is not reachable."},
+		Def{Key: SDKSourceKeepDays, Group: "plugins", Unit: "days", Default: 7, Min: 1, Max: 30,
+			Label: "How long lists from sources are kept", Help: "The longest time a list from a source of an SDK plugin is kept for its reader. It applies also when the plugin is set to keep lists until new data is there."},
+		Def{Key: SDKSourceKeptLists, Group: "plugins", Unit: "count", Default: 200, Min: 10, Max: 5000,
+			Label: "Kept lists per person", Help: "How many lists from sources are kept for one person. Above it, the oldest go first."},
+		Def{Key: SDKSourceKeptKB, Group: "plugins", Unit: "kb", Default: 2048, Min: 64, Max: 65536,
+			Label: "Size of kept lists per person", Help: "How much space the kept lists from sources of one person may take. Above it, the oldest go first."},
 		Def{Key: SDKPolicySeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
 			Label: "Time for a content policy of an SDK plugin", Help: "How long the wiki waits for a content policy of an SDK plugin before a change is saved. A policy may ask for less. After that the choice of the administration for the policy applies (refuse or allow)."},
 		Def{Key: SDKMacroKB, Group: "plugins", Unit: "kb", Default: 256, Min: 1, Max: 4096,

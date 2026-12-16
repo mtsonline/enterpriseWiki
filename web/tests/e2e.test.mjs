@@ -785,6 +785,16 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const polSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/policies') && r.request().method() === 'PUT');
   await polForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
   assert.equal((await polSaved).status(), 200, 'the choices for the policy are saved');
+  // a policy that does not answer: refused, and marked for the
+  // administration until it answers again
+  const silent = await page.request.post(`${BASE}/api/v1/elements`, { headers: { 'X-Requested-With': 'ewiki' },
+    data: { category_id: lpCat.id, type: 'core.html', title: `Silent ${run}`, body: { format: 'markdown', source: 'example-policy-silent' } } });
+  assert.equal(silent.status(), 422, 'refused while the policy does not answer');
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  await polForm.locator('.ew-notice', { hasText: /^(does not answer|antwortet nicht)/i }).waitFor();
+  await a11y('a content policy that does not answer', page);
+  await call('POST', '/api/v1/elements', { category_id: lpCat.id, type: 'core.html', title: `Answered ${run}`, body: { format: 'markdown', source: 'all fine' } });
   // the policy sets the property on a page with an IBAN; the person is told
   // (the property is defined for all pages only for this step)
   const clsDef = await call('POST', '/api/v1/x/core.properties/defs', { key: 'classification', type: 'text', labels: { en: 'Classification', de: 'Vertraulichkeit' } });
@@ -871,6 +881,38 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await shown.waitFor();
   assert.match(await shown.innerText(), /^(Hello|Hallo), Walrus <b>!$/);
   await a11y('a block of an SDK plugin');
+
+  // a list from a source of the plugin (the pages greeted when they were
+  // published): the page keeps a placeholder; the browser asks for the
+  // list, which the plugin answers with the reader's call token
+  assert.ok(blocks.some((b) => b.name === 'example.hello.greetings' && b.group === 'lists'), 'the source kind of the plugin is a block');
+  const listed = await call('POST', '/api/v1/elements', { category_id: sumCat.id, type: 'core.html', title: `Greeted ${run}`,
+    body: { format: 'markdown', source: 'Greeted pages:\n\n::example.hello.greetings{texts=true}\n' } });
+  await page.goto(`${BASE}/e/${listed.id}`);
+  const fromSource = page.locator('main .ew-source-list[data-source-state="loaded"]');
+  await fromSource.waitFor();
+  await fromSource.getByText(`Hello readers ${run}`).first().waitFor();
+  await fromSource.getByText(/^Asked for admin\.$/).first().waitFor();
+  await page.locator('main [role="status"]', { hasText: /^(the list is there|die liste ist da)/i }).waitFor({ state: 'attached' });
+  await a11y('a list from a source of an SDK plugin');
+  // kept for the reader (chosen by the administration per plugin): the
+  // kept list is shown at once with its date, then read again
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const keepForm = page.locator('form', { has: page.locator('legend', { hasText: /^(lists from the sources of|listen aus den quellen von) example\.hello$/i }) });
+  await keepForm.getByRole('checkbox', { name: /^(keep the lists for their readers|listen für ihre lesenden aufbewahren)/i }).check();
+  await keepForm.getByLabel(/^(keep for minutes|aufbewahren für minuten)/i).fill('0');
+  await a11y('keeping lists from sources', page);
+  const keepSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/source-keep') && r.request().method() === 'PUT');
+  await keepForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await keepSaved).status(), 200, 'keeping lists is saved');
+  await page.goto(`${BASE}/e/${listed.id}`);
+  await page.locator('main .ew-source-list[data-source-state="loaded"]').waitFor();
+  const reread = page.waitForResponse((r) => r.url().includes(`/api/v1/elements/${listed.id}/macro/`) && r.url().includes('fresh=1'));
+  await page.goto(`${BASE}/e/${listed.id}`);
+  assert.equal((await reread).status(), 200, 'the kept list is read again');
+  await page.locator('main [role="status"]', { hasText: /^(the list is updated|die liste ist aktualisiert)/i }).waitFor({ state: 'attached' });
+  await page.locator('main .ew-source-list[data-source-state="loaded"]').getByText(`Hello readers ${run}`).first().waitFor();
 
   // an element type of the plugin: the editor of core.html with a form of
   // the fields from the schema below it; the plugin checks the card and
@@ -3677,6 +3719,11 @@ test('audit log: export, settings saved, a destination added, tested and removed
   await page.getByRole('button', { name: new RegExp(`^(delete|löschen): Console ${run}$`, 'i') }).click();
   await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
   await page.getByRole('rowheader', { name: `Console ${run}` }).waitFor({ state: 'detached' });
+  // an SDK plugin that receives the audit log (grant audit.export, confirmed
+  // in the development mode): shown with its state, not set up here
+  const sinks = page.getByRole('table', { name: /^(plugins that receive the audit log|plugins, die das audit-protokoll erhalten)$/i });
+  await sinks.getByRole('rowheader', { name: 'example.hello' }).waitFor();
+  await a11y('plugins that receive the audit log');
 });
 
 test('share a page, notification bell, assigned watches', async () => {

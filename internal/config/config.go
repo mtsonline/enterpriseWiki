@@ -948,6 +948,10 @@ type Plugins struct {
 	// of SDK plugins, by plugin id (missing: a file is refused when the
 	// scanner does not answer or cannot tell).
 	SDKScanners map[string]ScanOptions `yaml:"sdk_scanners,omitempty" json:"sdk_scanners"`
+	// SDKSourceKeep: how long lists from the sources of each SDK plugin
+	// are kept for the person who read them, by plugin id (missing: not
+	// kept; decision of the project owner, 16.12.2026).
+	SDKSourceKeep map[string]SourceKeep `yaml:"sdk_source_keep,omitempty" json:"sdk_source_keep"`
 	// Runner: SDK plugins are started by the runner (ewiki plugin-runner),
 	// a service of its own under another Linux user, instead of from the
 	// wiki's process. Only in config.yaml.
@@ -998,6 +1002,18 @@ type ScanOptions struct {
 	// AllowUnknown: a file is stored when the scanner cannot tell (e.g. an
 	// encrypted archive).
 	AllowUnknown bool `yaml:"allow_unknown,omitempty" json:"allow_unknown"`
+}
+
+// SourceKeep is how lists from the sources of one SDK plugin are kept,
+// always for the one person who read them, never shared.
+type SourceKeep struct {
+	// On: lists are kept; the page shows the kept list with its date at
+	// once and reads it again in the background.
+	On bool `yaml:"on" json:"on"`
+	// Seconds: a kept list younger than this is shown without reading it
+	// again; 0 means it is always read again and shown until the new one
+	// is there. Kept at most core.plugins.sdk_source_keep_days.
+	Seconds int64 `yaml:"seconds,omitempty" json:"seconds"`
 }
 
 // IsZero reports whether o holds only the defaults.

@@ -166,7 +166,11 @@ func (s *Server) routesElements() {
 		if page < 1 || page > 100000 {
 			page = 1
 		}
-		out, err := s.app.Content.RenderMacroPage(r.Context(), id, int(idx), page, r.URL.Query().Get("lang"))
+		ctx := r.Context()
+		if r.URL.Query().Get("fresh") == "1" {
+			ctx = content.WithSourceRefresh(ctx) // a list from a source read again, not the kept one
+		}
+		out, err := s.app.Content.RenderMacroPage(ctx, id, int(idx), page, r.URL.Query().Get("lang"))
 		if err != nil {
 			return nil, err
 		}

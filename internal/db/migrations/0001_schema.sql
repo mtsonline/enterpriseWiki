@@ -915,8 +915,13 @@ CREATE TABLE audit_log (
     -- who: IP address, browser, channel (session, api, cli, worker, ...)
     ip          text,
     user_agent  text,
-    via         text
+    via         text,
+    -- the transaction that wrote the entry: readers for other systems take
+    -- only entries of finished transactions, in the order (xid, id), so an
+    -- entry committed late is never skipped (internal/audit/cursor.go)
+    xid         xid8 NOT NULL DEFAULT pg_current_xact_id()
 );
+CREATE INDEX audit_forward_order ON audit_log(xid, id);
 CREATE INDEX audit_entity ON audit_log(entity_type, entity_id, at);
 CREATE INDEX audit_at ON audit_log(at);
 CREATE INDEX audit_action ON audit_log(action, at);
@@ -925,6 +930,8 @@ CREATE INDEX audit_user ON audit_log(user_id, at);
 -- position of each forwarding destination (Administration → Audit log → Forwarding)
 CREATE TABLE audit_forward_state (
     id         text PRIMARY KEY,
+    -- the place: the last entry sent, by transaction and id (cursor.go)
+    last_xid   bigint NOT NULL DEFAULT 0,
     last_id    bigint NOT NULL DEFAULT 0,
     last_at    timestamptz,
     last_error text NOT NULL DEFAULT '',
@@ -1407,6 +1414,21 @@ CREATE TABLE plugin_person_data (
 );
 CREATE INDEX plugin_person_data_user ON plugin_person_data (user_id);
 
+-- Content policies of SDK plugins that did not answer (off, too slow, no
+-- valid verdict): shown to the administration until the policy answers
+-- again; the administrators are told at the first failure and then at most
+-- once an hour (internal/app/sdkpolicyfailures.go).
+CREATE TABLE sdk_policy_failures (
+    plugin_id   text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    policy      text NOT NULL CHECK (length(policy) BETWEEN 1 AND 64),
+    failures    bigint NOT NULL DEFAULT 1,
+    first_at    timestamptz NOT NULL DEFAULT now(),
+    last_at     timestamptz NOT NULL DEFAULT now(),
+    last_error  text NOT NULL DEFAULT '' CHECK (length(last_error) <= 500),
+    notified_at timestamptz,
+    PRIMARY KEY (plugin_id, policy)
+);
+
 -- ---------------------------------------------------------------- connections of SDK plugins
 -- A person's connection of an SDK plugin to another service (manifest:
 -- connections, per_person). The wiki keeps the credentials, sealed with
@@ -1453,6 +1475,45 @@ BEGIN
 END $$;
 CREATE TRIGGER plugin_connections_revoke AFTER DELETE ON plugin_connections
     FOR EACH ROW EXECUTE FUNCTION plugin_connections_revoke();
+
+-- Lists from sources of SDK plugins kept for the one person who read them
+-- (config plugins.sdk_source_keep; never shared between people). The
+-- answer is the plugin's, as it came (protobuf, sealed like secrets with
+-- its place as AAD); the elements of the wiki in it are filtered by the
+-- rights of the reader each time it is shown. Personal data of the kind
+-- core.plugin_connections. Gone when the person's last session ends
+-- (signing out, disabling the account), with the person's connection of
+-- the plugin, with the account, when the plugin is removed or keeping is
+-- switched off, and after expires_at (job plugin.sources.cleanup).
+CREATE TABLE sdk_source_kept (
+    user_id    bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin_id  text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    kind       text NOT NULL CHECK (length(kind) BETWEEN 1 AND 31),
+    key        bytea NOT NULL CHECK (length(key) = 32),   -- SHA-256 of the settings of the block and the page
+    answer     bytea NOT NULL,
+    bytes      int NOT NULL CHECK (bytes >= 0),
+    stored_at  timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY (user_id, plugin_id, kind, key)
+);
+CREATE INDEX sdk_source_kept_expires ON sdk_source_kept (expires_at);
+CREATE INDEX sdk_source_kept_plugin ON sdk_source_kept (plugin_id);
+CREATE FUNCTION sdk_source_kept_session_end() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM sessions WHERE user_id = OLD.user_id AND kind = 'web') THEN
+        DELETE FROM sdk_source_kept WHERE user_id = OLD.user_id;
+    END IF;
+    RETURN OLD;
+END $$;
+CREATE TRIGGER sdk_source_kept_session_end AFTER DELETE ON sessions
+    FOR EACH ROW WHEN (OLD.kind = 'web') EXECUTE FUNCTION sdk_source_kept_session_end();
+CREATE FUNCTION sdk_source_kept_disconnect() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM sdk_source_kept WHERE user_id = OLD.user_id AND plugin_id = OLD.plugin_id;
+    RETURN OLD;
+END $$;
+CREATE TRIGGER sdk_source_kept_disconnect AFTER DELETE ON plugin_connections
+    FOR EACH ROW EXECUTE FUNCTION sdk_source_kept_disconnect();
 
 -- A sign-in at another service in progress (OAuth 2.0 with PKCE): used
 -- once, within minutes, by the person who started it.

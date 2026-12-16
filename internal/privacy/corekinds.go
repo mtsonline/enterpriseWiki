@@ -49,7 +49,9 @@ var coreKinds = []Kind{
 	{Key: "core.plugin_data", TextKey: "privacy.core.plugin_data", Columns: []string{"plugin_person_data.user_id:own"}},
 	{Key: "core.plugin_connections", TextKey: "privacy.core.plugin_connections", Columns: []string{
 		"plugin_connections.user_id:own", "plugin_connections_instance.connected_by:handle",
-		"plugin_connection_clients.updated_by:handle"}},
+		"plugin_connection_clients.updated_by:handle",
+		// lists from sources of plugins kept for the person who read them
+		"sdk_source_kept.user_id:own"}},
 	{Key: "core.signatures", TextKey: "privacy.core.signatures", Columns: []string{
 		"signatures.user_id:own", "signature_pending.user_id:own",
 	}},

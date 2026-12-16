@@ -30,6 +30,7 @@ var withheldColumns = map[string]string{
 	"plugin_connections.refresh":            "renews the access a service gave",
 	"plugin_connections_instance.access":    "the access a service gave the wiki",
 	"plugin_connections_instance.refresh":   "renews the access a service gave the wiki",
+	"sdk_source_kept.answer":                "a list a plugin showed the person, sealed; it is read again on the page",
 	"plugin_connection_revocations.access":  "the access of a connection that went, until it is revoked",
 	"plugin_connection_revocations.refresh": "renews the access of a connection that went, until it is revoked",
 }

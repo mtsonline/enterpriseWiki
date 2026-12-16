@@ -48,6 +48,10 @@ func (s sdkMacroSource) list() []content.SourcedMacro {
 	for _, m := range s.a.Instance.SDK.Macros() {
 		out = append(out, content.SourcedMacro{Plugin: m.Plugin, Macro: &sdkMacro{a: s.a, m: m}})
 	}
+	// every source kind is a block "list from a source" (sdksources.go)
+	for _, k := range s.a.Instance.SDK.SourceKinds() {
+		out = append(out, content.SourcedMacro{Plugin: k.Plugin, Macro: &sourceBlock{a: s.a, k: k}})
+	}
 	return out
 }
 

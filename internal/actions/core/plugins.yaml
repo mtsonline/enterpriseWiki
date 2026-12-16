@@ -773,6 +773,57 @@ actions:
         path_params_json: '{"id": "example.none"}'
         body_json: '{}'
         status: 403
+  - id: core.plugins.sdk.source_keep.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/{id}/source-keep
+    summary:
+      text:
+        en: Show how the lists of the sources of an SDK plugin are kept for their readers
+        de: Zeigen, wie die Listen aus den Quellen eines SDK-Plugins für ihre Lesenden aufbewahrt werden
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, source-keep, show], args: [id]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
+        status: 403
+  - id: core.plugins.sdk.source_keep.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/plugins/sdk/{id}/source-keep
+    summary:
+      text:
+        en: "Choose whether the lists of the sources of an SDK plugin are kept for their readers, and how long"
+        de: "Wählen, ob und wie lange die Listen aus den Quellen eines SDK-Plugins für ihre Lesenden aufbewahrt werden"
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"on": {"type": "boolean"}, "seconds": {"type": "integer", "minimum": 0, "maximum": 2592000}}}'
+    success_status: 200
+    safety: {changes: true, recent_sign_in: true, idempotent: true, audit_event: plugin.sdk.source_keep}
+    cli: {command: [plugin, sdk, source-keep, set], args: [id]}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Save, de: Speichern}}}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        body_json: '{"on": false}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
+        body_json: '{"on": false}'
+        status: 403
   - id: core.plugins.sdk.policies.get
     category: CATEGORY_ACTION
     method: GET

@@ -3,7 +3,7 @@
 // as their own process, confined, without a signature check; the panel says
 // so plainly and shows why a plugin does not run.
 import { api, ApiError } from '../core/api';
-import { h } from '../core/dom';
+import { fmtDate, h } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
 import { state } from '../core/state';
@@ -24,6 +24,8 @@ interface SdkPlugin {
   allow_internal: boolean;
   /** content it keeps itself and has the content policies check */
   content_kinds?: string[];
+  /** blocks of its source kinds (lists read for each reader) */
+  source_kinds?: string[];
   /** checks every file before it is stored (grant files.inspect confirmed) */
   upload_scanner?: boolean;
   error?: string;
@@ -360,9 +362,52 @@ async function scannerSection(p: SdkPlugin): Promise<HTMLElement | null> {
   return form;
 }
 
+interface SourceKeep {
+  on: boolean;
+  seconds: number;
+  kinds: { name: string; labels: Record<string, string>; suggest_seconds: number }[];
+}
+
+/**
+ * sourceKeepSection holds whether the lists from the plugin's sources are
+ * kept for their readers (each list only for the person who read it), and
+ * how long: for a time without asking the plugin again, or until new data
+ * is there (shown at once with its date, then read again). With the
+ * plugin's suggestions. Saving needs a recent sign-in and goes into the
+ * audit log; switched off, the kept lists go.
+ */
+async function sourceKeepSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (p.error || !p.source_kinds?.length) return null;
+  const path = `admin/plugins/sdk/${encodeURIComponent(p.id)}/source-keep`;
+  const cur = await api.get<SourceKeep>(path);
+  const on = checkbox(t('plugins.sdk.source_keep.on'), cur.on, { help: t('plugins.sdk.source_keep.on_help') });
+  const minutes = textInput({ type: 'number', value: String(Math.round(cur.seconds / 60)) });
+  minutes.min = '0';
+  minutes.max = '43200';
+  minutes.step = '1';
+  const suggestions = cur.kinds.filter((k) => k.suggest_seconds > 0);
+  const form = h('form', { class: 'ew-form', novalidate: true },
+    h('fieldset', null, h('legend', null, t('plugins.sdk.source_keep.title', { name: p.id })),
+      on.el,
+      field(t('plugins.sdk.source_keep.minutes'), minutes, { help: t('plugins.sdk.source_keep.minutes_help') }),
+      suggestions.length ? h('ul', { class: 'ew-help' }, ...suggestions.map((k) => h('li', null,
+        t('plugins.sdk.source_keep.suggest', { kind: k.labels[state.lang] || k.labels.en || k.name, minutes: String(Math.round(k.suggest_seconds / 60)) })))) : ''),
+    h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      await api.put(path, { on: on.input.checked, seconds: Math.max(0, Math.round(Number(minutes.value) || 0)) * 60 });
+      toast(t('common.saved'));
+    } catch (e) { toast(errorText(e), 'error'); }
+  });
+  return form;
+}
+
 interface SdkPolicy {
   name: string; labels: Record<string, string>; types: string[]; needs_person: boolean; suggest_refuse: boolean; sets_properties: string[];
   off: boolean; allow_on_failure: boolean; with_person: boolean; properties?: Record<string, string>;
+  /** it did not answer: how often and since when (absent: it answers) */
+  failing?: { failures: number; first_at: string; last_at: string; last_error: string };
 }
 
 /**
@@ -397,7 +442,13 @@ async function policiesSection(p: SdkPlugin): Promise<HTMLElement | null> {
     const propBox = props.length ? h('fieldset', null, h('legend', null, t('plugins.sdk.policies.properties')),
       h('p', { class: 'ew-help' }, t('plugins.sdk.policies.properties_help')),
       ...props.map((p) => field(p.key, p.sel))) : null;
-    const el = h('fieldset', null, h('legend', null, name),
+    // a policy that does not answer: plainly, with what happens meanwhile
+    const f = x.failing;
+    const failing = f ? h('div', { class: 'ew-notice ew-notice--warning', role: 'note' },
+      h('p', null, h('strong', null, t('plugins.sdk.policies.failing', { count: String(f.failures), since: fmtDate(f.first_at, lang), last: fmtDate(f.last_at, lang) })), ' ',
+        x.allow_on_failure ? t('plugins.sdk.policies.failing_allowed') : t('plugins.sdk.policies.failing_refused')),
+      f.last_error ? h('p', null, t('plugins.sdk.policies.failing_error', { error: f.last_error })) : null) : null;
+    const el = h('fieldset', null, h('legend', null, name), failing,
       h('p', { class: 'ew-help' }, x.types.length ? t('plugins.sdk.policies.types', { types: x.types.join(', ') }) : t('plugins.sdk.policies.all_types'),
         ' ', x.suggest_refuse ? t('plugins.sdk.policies.suggest_refuse') : t('plugins.sdk.policies.suggest_allow')),
       on.el, field(t('plugins.sdk.policies.failure'), failure), person?.el ?? null, propBox);
@@ -461,6 +512,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => optionsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => policiesSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => scannerSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => sourceKeepSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => jobsSection(p, lang)))),

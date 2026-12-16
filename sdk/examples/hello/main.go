@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,6 +54,8 @@ type hello struct {
 	pluginv1.UnimplementedWorkflowTriggersServer
 	pluginv1.UnimplementedTemplatesServer
 	pluginv1.UnimplementedUploadScannerServer
+	pluginv1.UnimplementedSourceResolversServer
+	pluginv1.UnimplementedAuditSinkServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -67,6 +70,13 @@ type hello struct {
 	// greet-readers, event core.element.published) and the last one
 	greetings    atomic.Int64
 	lastGreeting atomic.Value
+	// the pages of the last greetings, newest last (the source "greetings")
+	greeted []greeted
+	// entries of the audit log received (audit_sink), the last id and action
+	auditEntries atomic.Int64
+	auditLast    atomic.Int64
+	auditAction  atomic.Value
+	auditRefused atomic.Int64 // the id of the entry refused once
 	// notifications delivered through the channel "log" and the last title
 	delivered     atomic.Int64
 	lastDelivered atomic.Value
@@ -103,8 +113,14 @@ func (h *hello) handleEvent(_ context.Context, ev *pluginv1.Event) error {
 			} `json:"value"`
 		}
 		if json.Unmarshal([]byte(ev.GetPayloadJson()), &p) == nil && p.Option == "greet-readers" {
-			h.greetings.Add(1)
+			n := h.greetings.Add(1)
 			h.lastGreeting.Store(p.Value.Text)
+			h.mu.Lock()
+			h.greeted = append(h.greeted, greeted{number: n, element: ev.GetObject().GetId(), text: p.Value.Text})
+			if len(h.greeted) > greetedMax {
+				h.greeted = h.greeted[len(h.greeted)-greetedMax:]
+			}
+			h.mu.Unlock()
 		}
 		return nil
 	}
@@ -208,6 +224,9 @@ func (h *hello) mux() http.Handler {
 		}
 		if n := h.delivered.Load(); n > 0 {
 			out["delivered"], out["last_delivered"] = n, h.lastDelivered.Load()
+		}
+		if n := h.auditEntries.Load(); n > 0 {
+			out["audit_entries"], out["audit_last_id"], out["audit_last_action"] = n, h.auditLast.Load(), h.auditAction.Load()
 		}
 		// texts in the language of the request: its own (manifest:
 		// languages) and one of the wiki's; a host without them answers
@@ -622,6 +641,10 @@ func (h *hello) CheckContent(_ context.Context, req *pluginv1.CheckContentReques
 		text += "\n" + t
 	}
 	switch {
+	case strings.Contains(text, "example-policy-silent"):
+		// stands for a policy that fails (a service behind it is down), to
+		// show how the wiki handles it
+		return nil, status.Error(codes.Unavailable, "the example check is not available")
 	case strings.Contains(strings.ToLower(text), "top secret"):
 		return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_REFUSE,
 			Problems: []*pluginv1.ErrorInfo{{Code: "secret", Message: "The text is marked top secret; it must not be saved here."}}}, nil
@@ -941,4 +964,77 @@ func (h *hello) Scan(stream grpc.ClientStreamingServer[pluginv1.FileStreamPart, 
 		found, finding = pluginv1.ScanResponse_VERDICT_UNKNOWN, "encrypted, cannot be read"
 	}
 	return stream.SendAndClose(&pluginv1.ScanResponse{Verdict: found, Finding: finding, Engine: "hello example scanner"})
+}
+
+// greeted is a greeting chosen when a page was published: its number, the
+// page and the text.
+type greeted struct {
+	number  int64
+	element string
+	text    string
+}
+
+// greetedMax is the most greetings the source "greetings" keeps.
+const greetedMax = 50
+
+// Resolve is the source "greetings" (manifest: source_kinds): the pages
+// greeted when they were published, newest first, as elements of the wiki
+// (the wiki shows only those the reader may see, with their own title);
+// with "texts" also each greeting as an entry of its own with the name of
+// the reader who asked (the wiki asks with the call token of each
+// reader), its number as a property and an address outside the wiki.
+func (h *hello) Resolve(_ context.Context, req *pluginv1.SourceResolveRequest) (*pluginv1.SourceResolveResponse, error) {
+	if req.GetKind() != "greetings" {
+		return nil, status.Errorf(codes.NotFound, "unknown source kind %q", req.GetKind())
+	}
+	var cfg struct {
+		Texts bool `json:"texts"`
+	}
+	if err := json.Unmarshal([]byte(req.GetSourceJson()), &cfg); err != nil {
+		return nil, status.Error(codes.InvalidArgument, "the source is not valid JSON")
+	}
+	size := int(req.GetPage().GetSize())
+	if size <= 0 || size > greetedMax {
+		size = greetedMax
+	}
+	reader := req.GetContext().GetPrincipal().GetPerson().GetUsername()
+	h.mu.Lock()
+	list := slices.Clone(h.greeted)
+	h.mu.Unlock()
+	res := &pluginv1.SourceResolveResponse{}
+	for i := len(list) - 1; i >= 0 && len(res.Items) < size; i-- {
+		g := list[i]
+		res.Items = append(res.Items, &pluginv1.SourceResolveResponse_Item{Ref: &pluginv1.ObjectRef{Kind: "element", Id: g.element}})
+		if cfg.Texts && len(res.Items) < size {
+			props, _ := json.Marshal(map[string]any{"number": g.number})
+			res.Items = append(res.Items, &pluginv1.SourceResolveResponse_Item{
+				Title:          &pluginv1.LocalizedText{Text: map[string]string{"en": "Greeting " + strconv.FormatInt(g.number, 10) + ": " + g.text}},
+				Url:            "https://example.com/greetings/" + strconv.FormatInt(g.number, 10),
+				Excerpt:        "Asked for " + reader + ".",
+				PropertiesJson: string(props),
+			})
+		}
+	}
+	return res, nil
+}
+
+// Write receives entries of the audit log (manifest: audit_sink, with the
+// confirmed grant audit.export). It counts them and keeps the last one;
+// the wiki sends an entry again only when it was not stored, so each is
+// counted once. It answers the id of the last entry of the batch it
+// stored. The first entry whose action is
+// "example.refuse-audit" is not stored the first time, to show that the
+// wiki sends it again.
+func (h *hello) Write(_ context.Context, b *pluginv1.AuditBatch) (*pluginv1.AuditBatchResponse, error) {
+	var stored int64
+	for _, e := range b.GetEntries() {
+		if e.GetAction() == "example.refuse-audit" && h.auditRefused.CompareAndSwap(0, e.GetId()) {
+			break // this entry and the rest of the batch come again
+		}
+		h.auditEntries.Add(1)
+		h.auditAction.Store(e.GetAction())
+		h.auditLast.Store(e.GetId())
+		stored = e.GetId()
+	}
+	return &pluginv1.AuditBatchResponse{StoredUpTo: stored}, nil
 }

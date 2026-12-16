@@ -11,7 +11,8 @@ import { button, checkbox, confirmDialog, errorText, field, formDialog, pageHead
 interface Entry { id: number; at: string; user_id: number | null; actor: string; action: string; entity_type: string; entity_id: number | null; before?: unknown; after?: unknown; ip?: string; user_agent?: string; via?: string }
 interface Forward { id: string; name: string; enabled: boolean; type: string; address: string; protocol: string; secret: string; headers: Record<string, string>; areas: string[] }
 interface Status { id: string; last_id: number; last_at: string | null; last_error: string; errors: number; pending: number }
-interface SettingsResp { settings: { disabled: string[]; log_logins: boolean; log_denied: boolean; log_views: boolean; forward: Forward[] }; status: Status[]; areas: string[]; always: string[]; types: string[] }
+interface SinkStatus extends Status { plugin: string }
+interface SettingsResp { settings: { disabled: string[]; log_logins: boolean; log_denied: boolean; log_views: boolean; forward: Forward[] }; status: Status[]; areas: string[]; always: string[]; types: string[]; plugin_sinks: SinkStatus[] }
 
 const FILTERS = ['q', 'area', 'action', 'actor', 'ip', 'from', 'to', 'entity_type', 'entity_id'] as const;
 const PAGE = 100;
@@ -156,9 +157,20 @@ async function settings(panel: HTMLElement): Promise<void> {
             try { await save(); } catch (e) { toast(errorText(e), 'error'); }
           }, { variant: 'link', ariaLabel: `${t('common.delete')}: ${f.name}` })));
     }) : [h('tr', null, h('td', { colspan: '5' }, t('audit.fw_none')))])));
+  // SDK plugins that receive the whole audit log (confirmed at their
+  // installation with the grant audit.export); shown, not set up here
+  const sinks = data.plugin_sinks ?? [];
+  const sinkSection = sinks.length ? h('section', { class: 'ew-panel', 'aria-labelledby': 'sink-h' }, h('h2', { id: 'sink-h' }, t('audit.sinks')),
+    h('p', null, t('audit.sinks_help')),
+    h('table', { class: 'ew-table' }, h('caption', null, t('audit.sinks')),
+      h('thead', null, h('tr', null, ...[t('common.name'), t('common.status')].map((x) => h('th', { scope: 'col' }, x)))),
+      h('tbody', null, ...sinks.map((st) => h('tr', null, h('th', { scope: 'row' }, h('code', null, st.plugin)),
+        h('td', null, st.last_at ? t('audit.fw_last', { date: fmtDate(st.last_at, state.lang) }) : t('audit.fw_never'), h('br'), t('audit.fw_pending', { n: st.pending }),
+          st.last_error ? h('p', { class: 'ew-field-error' }, t('audit.fw_error', { n: st.errors, error: st.last_error })) : null)))))) : null;
   mount(panel, form,
     h('section', { class: 'ew-panel', 'aria-labelledby': 'fw-h' }, h('h2', { id: 'fw-h' }, t('audit.forward')), h('p', null, t('audit.forward_help')), fwTable,
-      button(t('audit.fw_add'), () => void forwardDialog(data, null, async (nf) => { forward = [...forward, nf]; await save(); }), { variant: 'primary' })));
+      button(t('audit.fw_add'), () => void forwardDialog(data, null, async (nf) => { forward = [...forward, nf]; await save(); }), { variant: 'primary' })),
+    sinkSection);
 }
 
 async function forwardDialog(data: SettingsResp, f: Forward | null, done: (f: Forward) => Promise<void>): Promise<void> {
