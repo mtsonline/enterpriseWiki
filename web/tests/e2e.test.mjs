@@ -872,6 +872,20 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   assert.match(await shown.innerText(), /^(Hello|Hallo), Walrus <b>!$/);
   await a11y('a block of an SDK plugin');
 
+  // a list from a source of the plugin (the pages greeted when they were
+  // published): the page keeps a placeholder; the browser asks for the
+  // list, which the plugin answers with the reader's call token
+  assert.ok(blocks.some((b) => b.name === 'example.hello.greetings' && b.group === 'lists'), 'the source kind of the plugin is a block');
+  const listed = await call('POST', '/api/v1/elements', { category_id: sumCat.id, type: 'core.html', title: `Greeted ${run}`,
+    body: { format: 'markdown', source: 'Greeted pages:\n\n::example.hello.greetings{texts=true}\n' } });
+  await page.goto(`${BASE}/e/${listed.id}`);
+  const fromSource = page.locator('main .ew-source-list[data-source-state="loaded"]');
+  await fromSource.waitFor();
+  await fromSource.getByText(`Hello readers ${run}`).first().waitFor();
+  await fromSource.getByText(/^Asked for admin\.$/).first().waitFor();
+  await page.locator('main [role="status"]', { hasText: /^(the list is there|die liste ist da)/i }).waitFor({ state: 'attached' });
+  await a11y('a list from a source of an SDK plugin');
+
   // an element type of the plugin: the editor of core.html with a form of
   // the fields from the schema below it; the plugin checks the card and
   // renders it when it is saved, the page shows what was stored

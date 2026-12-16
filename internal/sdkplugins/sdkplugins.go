@@ -121,6 +121,8 @@ type entry struct {
 	settingsSums map[string][32]byte
 	// macros: the compiled parameters of each macro (macros.go)
 	macros map[string]*jsonschema.Schema
+	// sources: the compiled configuration of each source kind (sources.go)
+	sources map[string]*jsonschema.Schema
 	// types: the compiled fields of each element type (elementtypes.go)
 	types map[string]*jsonschema.Schema
 	// personData: the compiled schema of each key of person_data (persondata.go)
@@ -171,10 +173,11 @@ type runner interface {
 	TemplateQuestions(ctx context.Context, req *pluginv1.TemplateQuestionsRequest, c sdkhost.Call) (*pluginv1.TemplateQuestionsResponse, error)
 	Instantiate(ctx context.Context, req *pluginv1.InstantiateRequest, c sdkhost.Call) (*pluginv1.InstantiateResponse, error)
 	ScanFile(ctx context.Context, head *pluginv1.FileHead, r io.Reader) (*pluginv1.ScanResponse, error)
+	ResolveSource(ctx context.Context, req *pluginv1.SourceResolveRequest, c sdkhost.Call) (*pluginv1.SourceResolveResponse, error)
 }
 
 // servedServices are the extension services the host calls.
-var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner}
+var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner, ServesSources}
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
@@ -360,6 +363,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := checkUploadScanner(mf); err != nil {
+		return err
+	}
+	if e.sources, err = checkSourceKinds(mf); err != nil {
 		return err
 	}
 	if e.emits, err = checkEmits(mf); err != nil {
@@ -707,6 +713,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if err := checkUploadScanner(mf); err != nil {
+		return err
+	}
+	if _, err := checkSourceKinds(mf); err != nil {
 		return err
 	}
 	if err := checkJobs(mf); err != nil {

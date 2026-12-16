@@ -61,6 +61,11 @@ type MacroContext struct {
 	// page of its list a reader asked for (see Paging).
 	Index int
 	Page  int
+	// Single: only this macro is rendered, for a reader's browser that
+	// asked for it (RenderMacroPage). Blocks whose content is read for
+	// each reader when the page is open (lists from sources of plugins)
+	// render a placeholder in the page and their content only then.
+	Single bool
 }
 
 // Macro is implemented by macro plugins.
@@ -431,7 +436,8 @@ func (s *Service) RenderMacros(ctx context.Context, rc RenderContext, src string
 			if _, ok := params["text"]; !ok && n.DataAtom == atom.Span {
 				params["text"] = textOf(n) // :status[DONE]: the label is the text
 			}
-			res, err := m.Render(ctx, MacroContext{RenderContext: rc, Params: params, Body: body, Headings: headings, Index: count, Page: page})
+			single := mp != nil && mp.only && mp.index == count
+			res, err := m.Render(ctx, MacroContext{RenderContext: rc, Params: params, Body: body, Headings: headings, Index: count, Page: page, Single: single})
 			if err != nil {
 				// in the language of the page: "Makro Akkordeon: …"
 				label := m.Labels()[rc.Lang]

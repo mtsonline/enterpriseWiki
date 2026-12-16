@@ -12,12 +12,14 @@
 //   sources (@-mention objects of other systems).
 // - PropertyTypes: own property types (check, format, sort key).
 // - Templates: templates with an assistant (questions, then content).
+// - SourceResolvers: own kinds of sources; each is a block "list from a
+//   source" on pages.
 //
-// None of these runs on a plain page view (results are stored by the
-// host), with one exception: a link preview that the author shows "only to
-// those allowed" is asked when a signed-in reader views the page, with a
-// call token of that reader, so the plugin's connection reads only what
-// that reader may see. Without a connection of the reader there is none.
+// Most of these do not run on a plain page view (results are stored by
+// the host). Two run when a signed-in reader views the page, with a call
+// token of that reader, so the plugin's connection reads only what that
+// reader may see: a link preview that the author shows "only to those
+// allowed", and a list from a source. Guests get neither.
 syntax = "proto3";
 
 package ewiki.plugin.v1;
@@ -60,9 +62,13 @@ service PropertyTypes {
   rpc FormatValue(FormatValueRequest) returns (FormatValueResponse);
 }
 
-// SourceResolvers: own kinds of sources for reading plugins and macros
-// (e.g. "tickets of a project" from another system as a source for a
-// list or a calendar).
+// SourceResolvers: own kinds of sources (manifest: source_kinds), e.g.
+// "tickets of a project" from another system. Each kind is a block "list
+// from a source"; the author sets it up with the kind's config. When a
+// signed-in reader opens the page, the host asks Resolve with a call token
+// of that reader. The host shows at most 50 entries and refuses an answer
+// of more than 200; it shows elements of the wiki only to readers who may
+// view them, with the title of the wiki, and other objects only as text.
 service SourceResolvers {
   rpc Resolve(SourceResolveRequest) returns (SourceResolveResponse);
 }
@@ -302,17 +308,23 @@ message FormatValueResponse {
 
 message SourceResolveRequest {
   CallContext context = 1;
-  // Kind declared in the manifest (source_kinds) and its definition.
+  // Kind declared in the manifest (source_kinds).
   string kind = 2;
+  // The settings of the block, checked against the kind's config.
   string source_json = 3;
+  // Not used by the host yet (always empty).
   string narrowing_json = 4;
+  // The host asks for the first page (size 50; no cursor yet).
   PageRequest page = 5;
 }
 
 message SourceResolveResponse {
   message Item {
-    // An element of the wiki, or an outside object shown with title and
-    // address.
+    // An element of the wiki (kind "element", id), or an outside object
+    // shown with title and address. The address must be http or https,
+    // else the entry is shown without a link; the excerpt is plain text;
+    // of properties_json (an object, at most 16 KB) the host shows the
+    // first 10 texts, numbers and yes/no values by name.
     ObjectRef ref = 1;
     LocalizedText title = 2;
     string url = 3;
