@@ -172,6 +172,14 @@ func TestSDKSourceShared(t *testing.T) {
 	manager := csUser(t, e, admin, "connmanager", "core.plugins.connections.shared.manage")
 	nobody := csUser(t, e, admin, "connnobody", "core.audit.view")
 	nobody.must("GET", "/api/v1/admin/plugins/sdk/example.hello/connections", nil, nil, 403)
+	nobody.must("GET", "/api/v1/admin/connections", nil, nil, 403)
+	var withWiki struct {
+		Plugins []string `json:"plugins"`
+	}
+	manager.must("GET", "/api/v1/admin/connections", nil, &withWiki, 200)
+	if strings.Join(withWiki.Plugins, ",") != "example.hello" {
+		t.Fatalf("the plugins with connections of the wiki: %v", withWiki.Plugins)
+	}
 	manager.must("GET", "/api/v1/admin/plugins/sdk/example.hello/connections", nil, nil, 200)
 	manager.must("PUT", "/api/v1/admin/plugins/sdk/example.hello/connections/wiki-key/key", map[string]string{"key": "example-key-of-the-wiki"}, nil, 204)
 	manager.must("PUT", "/api/v1/admin/plugins/sdk/example.hello/connections/wiki-key/client", map[string]string{"client_id": "x"}, nil, 403)
