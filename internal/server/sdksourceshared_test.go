@@ -105,6 +105,11 @@ func TestSDKSourceShared(t *testing.T) {
 	if code := editor.do("POST", "/api/v1/elements", page("<p>a</p>"+shared), nil); code != 403 {
 		t.Fatalf("an editor without the permission: %d", code)
 	}
+	// nor a block of a plugin that is not there now (it may come back)
+	gone := `<div data-macro="example.gone.list" data-params='{"connection":"wiki"}'></div>`
+	if code := editor.do("POST", "/api/v1/elements", page("<p>a</p>"+gone), nil); code != 403 {
+		t.Fatalf("an editor with a block of a plugin that is gone: %d", code)
+	}
 	var mine elem
 	editor.must("POST", "/api/v1/elements", page("<p>a</p>"+own), &mine, 201)
 	if code := editor.do("PUT", fmt.Sprintf("/api/v1/elements/%d", mine.ID), map[string]any{"title": "Hub", "body": htmlBody("<p>a</p>" + shared)}, nil); code != 403 {
