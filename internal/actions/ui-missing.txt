@@ -13,7 +13,6 @@ core.access.answer
 core.access.request
 core.categories.export
 core.categories.import
-core.elements.macro
 core.feeds.category
 core.html.to_markdown
 core.instance.admins.add
