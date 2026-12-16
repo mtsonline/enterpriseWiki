@@ -588,6 +588,24 @@ actions:
         de: Rückkehr von einem Dienst nach der Anmeldung für eine Verbindung (OAuth 2.0)
     signed_in: true
     safety: {changes: true, audit_event: plugin.connection.connect}
+  - id: core.plugins.connections.shared.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/connections
+    summary:
+      text:
+        en: List the SDK plugins with connections of the wiki (connections of the instance)
+        de: Die SDK-Plugins mit Verbindungen für das Wiki auflisten (Verbindungen der Instanz)
+    permission: {key: core.plugins.connections.shared.manage, scope: SCOPE_GLOBAL, instance: true}
+    success_status: 200
+    cli: {command: [plugin, connections, wiki, list]}
+    ui: {entry: /app/admin/connections}
+    examples:
+      - name: default
+        as: admin
+      - name: refused
+        as: outsider
+        status: 403
   - id: core.plugins.sdk.connections.list
     category: CATEGORY_ACTION
     method: GET

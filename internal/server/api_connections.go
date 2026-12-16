@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
@@ -165,6 +166,20 @@ func (s *Server) routesConnections() {
 		}
 		return conn(r, id)
 	}
+	// action: core.plugins.connections.shared.list (the SDK plugins with connections of the wiki, for who sets them up)
+	s.handle("GET /api/v1/admin/connections", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := s.requireSharedManage(r); err != nil {
+			return nil, err
+		}
+		plugins := []string{}
+		for _, c := range s.app.Instance.SDK.Connections("") {
+			if !c.Def.GetPerPerson() && !slices.Contains(plugins, c.Plugin) {
+				plugins = append(plugins, c.Plugin)
+			}
+		}
+		slices.Sort(plugins)
+		return map[string]any{"plugins": plugins}, nil
+	})
 	// action: core.plugins.sdk.connections.list (the connections of an SDK plugin: client set up, the instance's state)
 	s.handle("GET /api/v1/admin/plugins/sdk/{id}/connections", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := s.requireSharedManage(r); err != nil {

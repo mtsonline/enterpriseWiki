@@ -1,4 +1,5 @@
 // Administration: users, groups, roles, plugins, settings, languages, audit.
+import { adminConnectionsSection } from './connections';
 import { KIND_ORDER } from './pluginKinds';
 import { editorToolsField } from '../components/editorTools';
 import { profileCardForm } from '../components/profilecard';
@@ -50,12 +51,12 @@ import { packageInspect, packageKeys, packageLeftovers, packageRevocations, pack
 
 interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean; upload_quota_mb?: number | null; upload?: Quota }
 
-const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'updates', 'settings', 'limits', 'data', 'consent', 'privacy', 'erasure', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'license', 'sites', 'maintenance', 'demo'];
+const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'connections', 'updates', 'settings', 'limits', 'data', 'consent', 'privacy', 'erasure', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'license', 'sites', 'maintenance', 'demo'];
 
 /** global permission of each administration page ('' = category managers too) */
 const SECTION_PERMS: Record<string, string> = {
   users: 'core.users.manage', scim: 'core.users.manage', mfa: 'core.settings.manage', groups: 'core.groups.manage', roles: 'core.roles.manage', permissions: '',
-  elements: 'core.elements.admin', plugins: 'core.plugins.manage', updates: 'core.plugins.manage', settings: 'core.settings.manage', dashboard: 'core.settings.manage', website: 'core.settings.manage', limits: 'core.settings.manage', data: 'core.settings.manage', consent: 'core.settings.manage', privacy: 'core.settings.manage', erasure: 'core.users.manage',
+  elements: 'core.elements.admin', plugins: 'core.plugins.manage', connections: 'core.plugins.connections.shared.manage', updates: 'core.plugins.manage', settings: 'core.settings.manage', dashboard: 'core.settings.manage', website: 'core.settings.manage', limits: 'core.settings.manage', data: 'core.settings.manage', consent: 'core.settings.manage', privacy: 'core.settings.manage', erasure: 'core.users.manage',
   mail: 'core.mail.manage', webhooks: 'core.webhooks.manage', cache: 'core.system.manage', languages: 'core.i18n.manage',
   audit: 'core.audit.view', keys: 'core.keys.view', watches: 'core.watches.assign', license: 'core.license.manage',
 };
@@ -67,7 +68,7 @@ const CORE_AREAS: Record<string, AdminArea> = {
   users: 'people', groups: 'people', roles: 'people', permissions: 'people', watches: 'people',
   templates: 'appearance', dashboard: 'appearance', languages: 'appearance',
   elements: 'content', website: 'content', data: 'content', demo: 'content',
-  webhooks: 'integrations', mail: 'integrations',
+  webhooks: 'integrations', mail: 'integrations', connections: 'integrations',
   audit: 'security', keys: 'security', consent: 'security', privacy: 'security', erasure: 'security',
   settings: 'operations', limits: 'operations', cache: 'operations', plugins: 'operations', updates: 'operations',
   license: 'operations', sites: 'operations', maintenance: 'operations',
@@ -228,6 +229,7 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
       case 'roles': await roles(panel); break;
       case 'permissions': await permissionsAdmin(panel, query); break;
       case 'plugins': await plugins(panel); break;
+      case 'connections': await wikiConnectionsAdmin(panel); break;
       case 'updates': await updates(panel, false); break;
       case 'settings': await settings(panel); break;
       case 'mail': await mailAdmin(panel, query); break;
@@ -1268,4 +1270,18 @@ function quotaInput(mb: number | null | undefined): HTMLInputElement {
 function quotaValue(input: HTMLInputElement): number | null {
   const v = input.value.trim();
   return v === '' ? null : Math.max(0, Math.floor(Number(v)));
+}
+
+/**
+ * The connections of the wiki (connections of the instance of SDK
+ * plugins): every reader of a page with a block that uses one sees what it
+ * shows, guests too. For administrators and for who has
+ * core.plugins.connections.shared.manage.
+ */
+async function wikiConnectionsAdmin(panel: HTMLElement): Promise<void> {
+  const data = await api.get<{ plugins: string[] }>('admin/connections');
+  const sections = (await Promise.all(data.plugins.map((id) => adminConnectionsSection(id, true)))).filter((x): x is HTMLElement => x !== null);
+  mount(panel, h('h1', null, t('admin.connections')),
+    h('p', { class: 'ew-notice ew-notice--warning', role: 'note' }, t('connections.wiki_warning')),
+    ...(sections.length ? sections : [h('p', { class: 'ew-muted' }, t('connections.wiki_none'))]));
 }
