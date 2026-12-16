@@ -1,7 +1,7 @@
 // The form on the page: conditions, prefilling, files by drag and drop or
 // the file dialog, checks with an error summary (WCAG 3.3.1/3.3.3) and the
 // submission. The server checks everything again.
-import { announce, button, h, humanSize, state, t } from '@ewiki/coreplugin';
+import { announce, ApiError, button, h, humanSize, state, t, withPolicies, type PolicyDecision } from '@ewiki/coreplugin';
 
 export const BASE = 'x/content.forms';
 
@@ -389,37 +389,58 @@ export async function formWidget(root: HTMLElement): Promise<void> {
         : w.dataset.type === 'repeat' ? rowsValue(w) : valueOf(n);
     }
     const hp = form.querySelector<HTMLInputElement>('input[name=website]')?.value ?? '';
-    const fd = new FormData();
     if (nonce) status.textContent = t('forms.preparing');
     const solved = nonce ? await nonce.catch(() => '') : '';
-    fd.append('data', JSON.stringify({ values, token: start.token, website: hp, lang: state.lang, nonce: solved }));
+    // the files and signatures go with each sending (again after the
+    // answer to a content policy)
+    const parts: [string, Blob, string?][] = [];
     for (const [name, sig] of signatures) {
       const w = wrappers.find((x) => x.dataset.field === name);
       const typed = w?.querySelector<HTMLInputElement>('input[type=text]')?.value.trim();
       const b = !w || w.hidden || typed ? null : await sig.blob();
-      if (b) fd.append(`file.${name}`, b, 'signature.png');
+      if (b) parts.push([`file.${name}`, b, 'signature.png']);
     }
+    const comments: [string, string][] = [];
     for (const [name, items] of files) {
       const w = wrappers.find((x) => x.dataset.field === name);
       if (!w || w.hidden) continue;
       items.forEach((it, i) => {
-        fd.append(`file.${name}`, it.file, it.file.name);
-        if (it.comment) fd.append(`comment.${name}.${i}`, it.comment);
+        parts.push([`file.${name}`, it.file, it.file.name]);
+        if (it.comment) comments.push([`comment.${name}.${i}`, it.comment]);
       });
     }
+    type Answer = { ok: boolean; status: number; body: { message?: string; error?: { message?: string; code?: string; detail?: string; fields?: FieldError[] } } };
+    // one sending; a refusal or warning of a content policy is thrown so
+    // that withPolicies asks the person and sends again with the decision
+    const send = async (decision: PolicyDecision): Promise<Answer> => {
+      const fd = new FormData();
+      fd.append('data', JSON.stringify({ values, token: start.token, website: hp, lang: state.lang, nonce: solved, ...decision }));
+      for (const [k, v, n] of parts) fd.append(k, v, n);
+      for (const [k, v] of comments) fd.append(k, v);
+      const res = await fetch(`/api/v1/${BASE}/elements/${id}/submit?lang=${encodeURIComponent(state.lang)}`, {
+        method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'ewiki' } });
+      const body = await res.json().catch(() => ({})) as Answer['body'];
+      const code = body.error?.code ?? '';
+      if (code === 'policy_refused' || code === 'policy_warning') throw new ApiError(res.status, code, body.error?.message ?? '', body.error?.detail ?? '');
+      return { ok: res.ok, status: res.status, body };
+    };
     submit.disabled = true;
     status.textContent = t('forms.sending');
     try {
-      const res = await fetch(`/api/v1/${BASE}/elements/${id}/submit?lang=${encodeURIComponent(state.lang)}`, {
-        method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'ewiki' } });
-      const body = await res.json().catch(() => ({})) as { message?: string; error?: { message?: string; fields?: FieldError[] } };
-      if (res.ok) {
+      const answer = await withPolicies(send);
+      if (!answer) { // back to the form: nothing was sent
+        status.textContent = '';
+        submit.disabled = false;
+        return;
+      }
+      const { body, status: code } = answer;
+      if (answer.ok) {
         const done = h('div', { class: 'ewfm-done', role: 'status', tabindex: '-1' }, h('p', null, body.message || t('forms.sent')));
         form.replaceWith(done);
         done.focus();
         return;
       }
-      if (res.status === 422 && body.error?.fields) {
+      if (code === 422 && body.error?.fields) {
         status.textContent = '';
         gotoError(body.error.fields);
         showErrors(body.error.fields);

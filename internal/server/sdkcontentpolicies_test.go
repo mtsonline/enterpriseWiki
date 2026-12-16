@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
 )
 
 // TestSDKContentPolicies: the content policy of an SDK plugin (the example
@@ -425,5 +428,127 @@ func TestSDKContentKinds(t *testing.T) {
 	admin.must("PUT", path, map[string]any{"text": iban, "accept_warnings": true}, nil, 200)
 	if n := audit("content.policy_warning_accepted"); n != 1 {
 		t.Fatalf("accepted warnings in the audit log: %d", n)
+	}
+}
+
+// TestFormPolicies: the answers to a form are checked by the content
+// policies before anything is stored (core plugin content.forms): a
+// refusal stores nothing, a warning stores only when the person sends
+// again accepting it (noted in the audit log). Guests too.
+func TestFormPolicies(t *testing.T) {
+	program := filepath.Join(t.TempDir(), "hello")
+	build := exec.Command("go", "build", "-o", program, "./examples/hello")
+	build.Dir = "../../sdk"
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	manifest, err := filepath.Abs("../../sdk/examples/hello/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setupWith(t, func(c *config.Config) {
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"content.inspect"}}}
+	})
+	t.Cleanup(e.app.Instance.SDK.Stop)
+	ctx := context.Background()
+	admin := e.client()
+	admin.login("admin", adminPW)
+	guest := e.client()
+
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Contact"}, "rules": []map[string]any{
+		{"subject_type": "guest", "permissions": 1}}}, &c, 201)
+	var form elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "content.forms", "title": "Contact", "body": map[string]any{
+		"fields": []map[string]any{{"id": "msg", "type": "textarea", "label": "Message", "required": true}}, "targets": map[string]any{"store": true}}}, &form, 201)
+	old := content_forms.MinAge
+	content_forms.MinAge = 0
+	t.Cleanup(func() { content_forms.MinAge = old })
+	submit := func(msg string, accept bool) (int, string) {
+		t.Helper()
+		var st struct {
+			Token string `json:"token"`
+		}
+		guest.must("GET", fmt.Sprintf("/api/v1/x/content.forms/elements/%d/start", form.ID), nil, &st, 200)
+		return guest.submitForm(t, form.ID, map[string]any{"token": st.Token, "values": map[string]any{"msg": msg}, "accept_warnings": accept}, nil)
+	}
+	stored := func() int {
+		var n int
+		if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_form_submissions WHERE element_id=$1`, form.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if code, body := submit("Hello.", false); code != 201 || stored() != 1 {
+		t.Fatalf("a plain message: %d %s", code, body)
+	}
+	if code, body := submit("This is top secret.", true); code != 422 || !strings.Contains(body, "policy_refused") || stored() != 1 {
+		t.Fatalf("refused: %d %s", code, body)
+	}
+	iban := "Pay to DE89 3704 0044 0532 0130 00."
+	if code, body := submit(iban, false); code != 409 || !strings.Contains(body, "policy_warning") || stored() != 1 {
+		t.Fatalf("warned: %d %s", code, body)
+	}
+	if code, body := submit(iban, true); code != 201 || stored() != 2 {
+		t.Fatalf("accepted: %d %s", code, body)
+	}
+	var audited int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action='content.policy_warning_accepted' AND entity_type='form_submission'`).Scan(&audited); err != nil {
+		t.Fatal(err)
+	}
+	if audited != 1 {
+		t.Fatalf("audit entries: %d", audited)
+	}
+}
+
+// TestEventNotePolicies: the note of a registration for an event
+// is checked by the content policies (core plugin content.events): a
+// refusal registers nobody, a warning only when accepted.
+func TestEventNotePolicies(t *testing.T) {
+	program := filepath.Join(t.TempDir(), "hello")
+	build := exec.Command("go", "build", "-o", program, "./examples/hello")
+	build.Dir = "../../sdk"
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	manifest, err := filepath.Abs("../../sdk/examples/hello/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setupWith(t, func(c *config.Config) {
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"content.inspect"}}}
+	})
+	t.Cleanup(e.app.Instance.SDK.Stop)
+	ctx := context.Background()
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var team cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Team"}}, &team, 201)
+	var calEl elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": team.ID, "type": "content.events", "title": "Courses", "body": map[string]any{"view": "list"}}, &calEl, 201)
+	start := time.Now().Add(72 * time.Hour).Truncate(time.Hour)
+	var ev struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/x/content.events/calendars/%d/events", calEl.ID), map[string]any{"title": "Yoga", "starts_at": start, "ends_at": start.Add(time.Hour),
+		"tz": "UTC", "registration": true}, &ev, 201)
+	reg := fmt.Sprintf("/api/v1/x/content.events/events/%d/registrations", ev.ID)
+	date := start.UTC().Format("2006-01-02")
+	registered := func() int {
+		var n int
+		if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_event_registrations WHERE event_id=$1 AND status='registered'`, ev.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	admin.must("POST", reg, map[string]any{"occurrence": date, "note": "top secret", "accept_warnings": true}, nil, 422)
+	iban := "Refund to DE89 3704 0044 0532 0130 00."
+	admin.must("POST", reg, map[string]any{"occurrence": date, "note": iban}, nil, 409)
+	if n := registered(); n != 0 {
+		t.Fatalf("registered although stopped: %d", n)
+	}
+	admin.must("POST", reg, map[string]any{"occurrence": date, "note": iban, "accept_warnings": true}, nil, 200)
+	if n := registered(); n != 1 {
+		t.Fatalf("registered: %d", n)
 	}
 }
