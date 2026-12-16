@@ -136,6 +136,24 @@ type ContentBackend interface {
 	PutElementData(ctx context.Context, q ContentQuery, id int64, key, valueJSON string, base int64) (*pluginv1.ElementData, error)
 	// DeleteElementData removes it from an element the person may edit.
 	DeleteElementData(ctx context.Context, q ContentQuery, id int64, key string) error
+	// CheckPolicies asks the content policies about content of a declared
+	// content kind the person wrote and the plugin keeps itself.
+	CheckPolicies(ctx context.Context, q ContentQuery, in PolicyCheck) (*pluginv1.CheckPoliciesResponse, error)
+}
+
+// PolicyCheck is content of a plugin the content policies are asked
+// about (Content.CheckPolicies), checked by the host for its form.
+type PolicyCheck struct {
+	// Kind is the name of a content kind of the plugin (without its id).
+	Kind  string
+	Lang  string
+	Title string
+	Text  string
+	// Object is the plugin's object it belongs to ("" if none), for the
+	// audit log.
+	Object         string
+	AcceptWarnings bool
+	OverrideReason string
 }
 
 // ContentQuery is whom a Content call acts for.

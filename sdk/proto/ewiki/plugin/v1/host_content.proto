@@ -47,6 +47,51 @@ service Content {
   rpc GetElementData(GetElementDataRequest) returns (ElementData);
   rpc PutElementData(PutElementDataRequest) returns (ElementData);
   rpc DeleteElementData(DeleteElementDataRequest) returns (DeleteElementDataResponse);
+
+  // Content policies for content the plugin keeps itself (manifest:
+  // content_kinds), asked with the call token of the person who wrote it,
+  // before the plugin stores it. A warning passes only with
+  // accept_warnings, a refusal only with an override_reason of an
+  // administrator: the decision of the person, which the plugin relays
+  // from its interface. The host notes accepted warnings and overrides in
+  // the audit log.
+  rpc CheckPolicies(CheckPoliciesRequest) returns (CheckPoliciesResponse);
+}
+
+message CheckPoliciesRequest {
+  // A declared content kind (its name, without the plugin id).
+  string kind = 1;
+  LocalizedText title = 2;
+  // What the person wrote (text or Markdown), at most 1 MB.
+  string text = 3;
+  // The plugin's object it belongs to (for the audit log), if any.
+  ObjectRef object = 4;
+  bool accept_warnings = 5;
+  string override_reason = 6;
+}
+
+message CheckPoliciesResponse {
+  enum Result {
+    RESULT_UNSPECIFIED = 0;
+    // Store it (also with warnings accepted or a refusal overridden).
+    RESULT_ALLOW = 1;
+    // Show the findings; store only when the person sends it again
+    // accepting them.
+    RESULT_WARN = 2;
+    // Do not store it; the person keeps the text and sees the findings.
+    RESULT_REFUSE = 3;
+  }
+  message Finding {
+    string plugin = 1;
+    string policy = 2;
+    LocalizedText label = 3;
+    bool refuse = 4;
+    // The policy did not answer (refused by the administration's choice).
+    bool failed = 5;
+    repeated string messages = 6;
+  }
+  Result result = 1;
+  repeated Finding findings = 2;
 }
 
 // Element is a page or another element type. The body depends on the

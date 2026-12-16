@@ -571,8 +571,10 @@ type CheckContentRequest struct {
 	Files []*FileRef `protobuf:"bytes,7,rep,name=files,proto3" json:"files,omitempty"`
 	// The policy asked (its name in content_policies).
 	Policy string `protobuf:"bytes,8,opt,name=policy,proto3" json:"policy,omitempty"`
-	// What is checked: "element" (title and body of a page) or "comment"
-	// (body_json is {"text": …}; element is the page it is on).
+	// What is checked: "element" (title and body of a page), "comment"
+	// (body_json is {"text": …}; element is the page it is on) or
+	// "plugin_content" (content another plugin keeps itself; type is its
+	// content kind "<plugin-id>.<name>", body_json is {"text": …}).
 	Kind          string `protobuf:"bytes,9,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

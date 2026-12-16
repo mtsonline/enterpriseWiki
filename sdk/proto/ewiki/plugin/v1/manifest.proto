@@ -107,6 +107,13 @@ message Manifest {
   repeated NamedDef publish_options = 70;
   // Own kinds of sources for reading plugins and macros.
   repeated NamedDef source_kinds = 71;
+  // Content people write that the plugin keeps itself (its own comments,
+  // answers, messages): the plugin asks Content.CheckPolicies before it
+  // stores it, so the content policies of the wiki check it as they check
+  // pages and comments. "<plugin-id>.<name>" is what policies name in
+  // their types. The host cannot see the plugin's database, so the
+  // installation shows which kinds a plugin declares.
+  repeated NamedDef content_kinds = 74;
 
   // ---------------------------------------------------------- sign-in
 

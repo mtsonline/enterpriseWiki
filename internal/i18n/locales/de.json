@@ -638,6 +638,8 @@
  "plugins.sdk.internal_allowed": "Interne Adressen erlaubt.",
  "plugins.sdk.net": "Bestätigte Ziele",
  "plugins.sdk.no_net": "keine",
+ "plugins.sdk.content_kinds": "Eigene Inhalte geprüft",
+ "plugins.sdk.no_content_kinds": "Keine angemeldet. Inhalte, die das Plugin selbst speichert, prüfen die Inhaltsrichtlinien nicht.",
  "plugins.sdk.not_here": "Von diesem Prozess nicht gestartet",
  "plugins.sdk.not_running": "Läuft nicht",
  "plugins.sdk.program": "Programm",

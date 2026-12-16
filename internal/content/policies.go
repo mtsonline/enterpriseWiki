@@ -22,9 +22,13 @@ import (
 // administrator may override a refusal, with a reason. Both are noted in
 // the audit log in the transaction of the save.
 
+// PolicyKindPlugin is the kind of a check of content a plugin keeps
+// itself; Type is its content kind ("<plugin>.<name>").
+const PolicyKindPlugin = "plugin_content"
+
 // PolicyCheck is what the policies are asked about.
 type PolicyCheck struct {
-	// Kind is "element" or "comment"; "properties" when only the
+	// Kind is "element", "comment" or PolicyKindPlugin; "properties" when only the
 	// properties of a page change (the policies are asked for the
 	// properties they set, their verdict on the unchanged content stops
 	// nothing).
@@ -141,6 +145,19 @@ func (n PolicyNote) Log(ctx context.Context, q db.Querier, entity string, id int
 			return err
 		}
 	}
+	return n.logFindings(ctx, q, entity, id, nil)
+}
+
+// LogPluginContent writes the note for content of a plugin (its content
+// kind and the plugin's object it belongs to, "" if none), outside a
+// transaction of the wiki: the plugin stores the content itself.
+func (n PolicyNote) LogPluginContent(ctx context.Context, q db.Querier, kind, object string) error {
+	return n.logFindings(ctx, q, kind, 0, map[string]any{"object": object})
+}
+
+// logFindings writes the accepted warnings or the override (nothing when
+// all allowed), with extra details.
+func (n PolicyNote) logFindings(ctx context.Context, q db.Querier, entity string, id int64, extra map[string]any) error {
 	if len(n.findings) == 0 {
 		return nil
 	}
@@ -148,7 +165,11 @@ func (n PolicyNote) Log(ctx context.Context, q db.Querier, entity string, id int
 	if n.override != "" {
 		action = "content.policy_overridden"
 	}
-	return audit.Log(ctx, q, action, entity, id, nil, map[string]any{"findings": n.findings, "reason": n.override})
+	details := map[string]any{"findings": n.findings, "reason": n.override}
+	for k, v := range extra {
+		details[k] = v
+	}
+	return audit.Log(ctx, q, action, entity, id, nil, details)
 }
 
 // Properties are the properties the policies set or skipped in the save
