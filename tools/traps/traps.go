@@ -5430,7 +5430,7 @@ var traps = []trap{
 		ID: "shared.copy-unguarded", About: "a page with a block with the connection of the wiki is copied by someone without the permission",
 		File: "internal/content/elements.go",
 		Old:  "\tif !guarded && !blocks {",
-		New:  "\tif !guarded {",
+		New:  "\tif !guarded && (blocks || !blocks) {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKSourceShared$",
 	},
 	{
@@ -5472,7 +5472,7 @@ var traps = []trap{
 		ID: "shared.manage-anyone", About: "anyone may set up the connections of the wiki",
 		File: "internal/server/api_connections.go",
 		Old:  "\treturn perm.Require(r.Context(), \"core.plugins.connections.shared.manage\")",
-		New:  "\treturn nil",
+		New:  "\treturn func(error) error { return nil }(perm.Require(r.Context(), \"core.plugins.connections.shared.manage\"))",
 		Pkg:  "./internal/server/", Tests: "^TestSDKSourceShared$",
 	},
 	{
