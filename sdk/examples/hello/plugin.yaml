@@ -36,6 +36,11 @@ grants:
   - key: content.inspect
     optional: true
     reason: {text: {en: "Checks pages and comments for secrets before they are saved (example).", de: "Prüft Seiten und Kommentare vor dem Speichern auf Geheimnisse (Beispiel)."}}
+  # a provider grant: the plugin checks every file before it is stored
+  # (upload_scanner); without the confirmation it sees none
+  - key: files.inspect
+    optional: true
+    reason: {text: {en: "Checks uploaded files for a test marker (example).", de: "Prüft hochgeladene Dateien auf eine Testmarke (Beispiel)."}}
   # the trigger greetings starts workflow cases
   - key: workflow.run
     optional: true
@@ -212,7 +217,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -294,6 +299,8 @@ workflow_triggers:
       config:
         json: '{"type": "object", "additionalProperties": false, "properties": {"tag": {"type": "string", "maxLength": 40, "title": "Tag for the case data", "x-ewiki-i18n": {"de": {"title": "Kennzeichen für die Vorgangsdaten"}}}}}'
     poll_seconds: 60
+# a check of every file before it is stored, as a virus scanner does it
+upload_scanner: true
 # a template: a project with a category for its minutes, an overview page
 # (with the plugin's greeting block) and, if wanted, a first minutes page
 templates:

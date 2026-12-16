@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -51,6 +52,9 @@ type Info struct {
 	// ContentKinds are the content kinds it declares (content it keeps
 	// itself and has the content policies check).
 	ContentKinds []string `json:"content_kinds"`
+	// UploadScanner: it checks every file before it is stored (with the
+	// grant files.inspect confirmed).
+	UploadScanner bool `json:"upload_scanner"`
 	// Grants are the confirmed grants other than net:.
 	Grants []string `json:"grants"`
 	// Error is why the plugin was not started (an invalid manifest, a
@@ -166,10 +170,11 @@ type runner interface {
 	Poll(ctx context.Context, req *pluginv1.PollRequest) (*pluginv1.PollResponse, error)
 	TemplateQuestions(ctx context.Context, req *pluginv1.TemplateQuestionsRequest, c sdkhost.Call) (*pluginv1.TemplateQuestionsResponse, error)
 	Instantiate(ctx context.Context, req *pluginv1.InstantiateRequest, c sdkhost.Call) (*pluginv1.InstantiateResponse, error)
+	ScanFile(ctx context.Context, head *pluginv1.FileHead, r io.Reader) (*pluginv1.ScanResponse, error)
 }
 
 // servedServices are the extension services the host calls.
-var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates}
+var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner}
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
@@ -352,6 +357,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := checkContentKinds(mf); err != nil {
+		return err
+	}
+	if err := checkUploadScanner(mf); err != nil {
 		return err
 	}
 	if e.emits, err = checkEmits(mf); err != nil {
@@ -698,6 +706,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	if err := checkContentKinds(mf); err != nil {
 		return err
 	}
+	if err := checkUploadScanner(mf); err != nil {
+		return err
+	}
 	if err := checkJobs(mf); err != nil {
 		return err
 	}
@@ -807,6 +818,7 @@ func (m *Manager) List() []Info {
 		for _, d := range e.manifest.GetContentKinds() {
 			info.ContentKinds = append(info.ContentKinds, info.ID+"."+d.GetName())
 		}
+		info.UploadScanner = e.manifest.GetUploadScanner() && slices.Contains(info.Grants, GrantFilesInspect)
 		if e.plugin != nil {
 			st := e.plugin.Status()
 			info.Status = &st
