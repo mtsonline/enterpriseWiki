@@ -5371,6 +5371,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKTemplates$",
 	},
 	{
+		ID: "contentkind.warning-passes", About: "content of a plugin with a warning of a content policy may be stored without the person accepting it",
+		File: "internal/app/sdkcontent.go",
+		Old:  "res := &pluginv1.CheckPoliciesResponse{Result: pluginv1.CheckPoliciesResponse_RESULT_WARN}",
+		New:  "res := &pluginv1.CheckPoliciesResponse{Result: pluginv1.CheckPoliciesResponse_RESULT_ALLOW}",
+		Pkg:  "./internal/server/", Tests: "^TestSDKContentKinds$",
+	},
+	{
+		ID: "contentkind.unaudited", About: "an override of a content policy for content of a plugin is not in the audit log",
+		File: "internal/app/sdkcontent.go",
+		Old:  "if err := note.LogPluginContent(ctx, a.DB, kind, in.Object); err != nil {",
+		New:  "if err := error(nil); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKContentKinds$",
+	},
+	{
 		ID: "policy.save-unchecked", About: "saving a page does not ask the content policies",
 		File: "internal/content/elements.go",
 		Old:  "policy, err := s.CheckPolicies(withDecision(ctx, in.PolicyDecision), elementPolicyCheck(id, e.CategoryID, e.Type, in.Lang, title, body,\n\t\ts.policyProperties(ctx, id, in.Fields)))",
