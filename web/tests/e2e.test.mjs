@@ -976,7 +976,8 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const greeted = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting') && r.request().method() === 'GET');
   await rv.getByRole('button', { name: /^(ask for a greeting|um einen gruß bitten)$/i }).click();
   assert.equal((await greeted).status(), 200, 'the script calls the action of its plugin through the wiki');
-  await rv.getByRole('note').getByText(/^admin$/).waitFor();
+  // the greeting of the plugin: the name set for greetings above
+  await rv.getByRole('note').getByText(new RegExp(`^Admin ${run}$`)).waitFor();
   assert.equal(await rv.getByText('Injected').count(), 0, 'a tree from another window is not drawn');
   // kept for the reader (chosen by the administration per plugin): the
   // kept list is shown at once with its date, then read again
