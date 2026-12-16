@@ -202,7 +202,11 @@ func (s *Server) routesPlugins() {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"policies": s.app.PluginPolicies(id)}, nil
+		list, err := s.app.PluginPolicies(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"policies": list}, nil
 	})
 	// action: core.plugins.sdk.policies.set (critical: allow changes when a policy does not answer, show who writes; needs a recent sign-in)
 	s.handle("PUT /api/v1/admin/plugins/sdk/{id}/policies", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -226,7 +230,11 @@ func (s *Server) routesPlugins() {
 			return nil, err
 		}
 		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.policies", "plugin", 0, nil, map[string]any{"plugin": id, "policies": in.Policies})
-		return map[string]any{"policies": s.app.PluginPolicies(id)}, nil
+		list, err := s.app.PluginPolicies(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"policies": list}, nil
 	})
 	// action: core.plugins.sources.check (origin level of a source before installing)
 	s.handle("POST /api/v1/admin/plugins/origin", func(w http.ResponseWriter, r *http.Request) (any, error) {

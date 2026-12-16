@@ -621,6 +621,10 @@ func (h *hello) CheckContent(_ context.Context, req *pluginv1.CheckContentReques
 		text += "\n" + t
 	}
 	switch {
+	case strings.Contains(text, "example-policy-silent"):
+		// stands for a policy that fails (a service behind it is down), to
+		// show how the wiki handles it
+		return nil, status.Error(codes.Unavailable, "the example check is not available")
 	case strings.Contains(strings.ToLower(text), "top secret"):
 		return &pluginv1.CheckContentResponse{Verdict: pluginv1.CheckContentResponse_VERDICT_REFUSE,
 			Problems: []*pluginv1.ErrorInfo{{Code: "secret", Message: "The text is marked top secret; it must not be saved here."}}}, nil

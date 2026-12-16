@@ -312,13 +312,16 @@ func (s *Server) routesOverview() {
 		out["mail_failed"], out["mail_queued"], out["queue_pending"], out["queue_oldest"] = failed, queued, pending, oldest
 		// security: failed sign-ins of the last 24 hours, audit forwarding
 		// that fails
-		var loginFailed, forwardErrors int
+		var loginFailed, forwardErrors, policiesFailing int
 		if err := s.app.DB.QueryRow(r.Context(), `SELECT
 			(SELECT count(*) FROM audit_log WHERE action = 'auth.login_failed' AND at > now() - interval '24 hours'),
-			(SELECT count(*) FROM audit_forward_state WHERE errors > 0)`).Scan(&loginFailed, &forwardErrors); err != nil {
+			(SELECT count(*) FROM audit_forward_state WHERE errors > 0),
+			(SELECT count(*) FROM sdk_policy_failures)`).Scan(&loginFailed, &forwardErrors, &policiesFailing); err != nil {
 			return nil, err
 		}
 		out["login_failed_24h"], out["audit_forward_errors"] = loginFailed, forwardErrors
+		// content policies of SDK plugins that do not answer
+		out["policies_failing"] = policiesFailing
 		// blocks at positions their template does not have (not shown)
 		missing, err := s.app.Content.MissingPositions(r.Context())
 		if err != nil {
