@@ -23,17 +23,18 @@ export interface FileSpec { category: number; name: string; formats: FileFormat[
 export interface UploadSpec { mode: 'upload' | 'confirm'; field: string; label: string; reject_label?: string; media?: number }
 export interface ShellSpec { command: string; fields?: string[]; timeout?: number; output?: string; exit?: string }
 export interface CalendarSpec { calendar: number; title: string; description?: string; location?: string; start: string; minutes?: number; all_day?: boolean; tz?: string; registration?: boolean; store_id?: string; store_url?: string }
-/** A step or condition of an extension: its type and its settings (texts). */
+/** A step, condition or trigger of an extension: its type and its settings (texts). */
 export interface ExtSpec { type: string; config?: Record<string, string> }
 export interface ExtParam { name: string; labels: Record<string, string>; type: string; options?: string[]; required?: boolean; default?: string }
-export interface ExtType { id: string; kind: 'step' | 'condition'; labels: Record<string, string>; params: ExtParam[] }
+export interface ExtType { id: string; kind: 'step' | 'condition' | 'trigger'; labels: Record<string, string>; params: ExtParam[]; poll_seconds?: number }
 export interface SubflowSpec { workflow: number; title?: string; data?: Record<string, string>; wait?: boolean; return?: Record<string, string> }
 export interface Escalation { action: '' | 'notify' | 'reassign' | 'action' | 'cancel'; notify?: NotifySpec; assignee?: Assignee; action_id?: string }
 export interface Deadline { days?: number; hours?: number; field?: string; workdays?: boolean; warn?: number[]; escalate?: Escalation }
-export type TriggerType = 'schedule' | 'content' | 'event' | 'webhook';
+export type TriggerType = 'schedule' | 'content' | 'event' | 'webhook' | 'extension';
 export interface Trigger {
   id: string; type: TriggerType; name?: string; off?: boolean; title?: string; data?: Record<string, string>; run_as?: 'definer' | 'actor';
   cron?: string; events?: string[]; sources?: string; prop?: Rule; event?: string; category?: number; workflow?: number; outcome?: string; allow_from?: string[]; group?: number;
+  extension?: ExtSpec;
 }
 export interface TriggerStatus { id: string; type: TriggerType; name?: string; active: boolean; has_secret?: boolean; url?: string; next?: string; last_at?: string; last_error?: string; starts_24h: number }
 export interface Step {

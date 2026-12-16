@@ -5191,7 +5191,7 @@ var traps = []trap{
 	{
 		ID: "wfext.config-unchecked", About: "the settings of a workflow step of an extension reach the plugin without being checked against its form",
 		File: "internal/app/sdkworkflow.go",
-		Old:  "if json.Unmarshal(raw, &v) != nil || w.Schema.Validate(v) != nil {",
+		Old:  "if json.Unmarshal(raw, &v) != nil || schema.Validate(v) != nil {",
 		New:  "if json.Unmarshal(raw, &v) != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowSteps$",
 	},
@@ -5208,6 +5208,34 @@ var traps = []trap{
 		Old:  "\tif res.Failed {\n\t\tif s.NextElse != \"\" {\n\t\t\treturn result{next: s.NextElse, action: \"extension_failed\", note: res.Message}, nil",
 		New:  "\tif false {\n\t\tif s.NextElse != \"\" {\n\t\t\treturn result{next: s.NextElse, action: \"extension_failed\", note: res.Message}, nil",
 		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowSteps$",
+	},
+	{
+		ID: "wftrig.without-grant", About: "the triggers of a plugin are offered and asked although its grant workflow.run was not confirmed",
+		File: "internal/sdkplugins/workflowtriggers.go",
+		Old:  "if e.info.Error != \"\" || e.manifest == nil || !slices.Contains(e.info.Grants, GrantWorkflowRun) {",
+		New:  "if e.info.Error != \"\" || e.manifest == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowSteps$",
+	},
+	{
+		ID: "wftrig.started-twice", About: "a match of a trigger of an extension that the plugin reports again starts a second case",
+		File: "plugins/workflow_process/triggers_ext.go",
+		Old:  `pl.startByTrigger(pctx, element, def, t, "ext:"+m.ID, tv, 0)`,
+		New:  `pl.startByTrigger(pctx, element, def, t, "ext:"+m.ID+now.String(), tv, 0)`,
+		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowTriggers$",
+	},
+	{
+		ID: "wftrig.cursor-moves-on-failure", About: "the cursor of a trigger of an extension moves on although a match did not start a case (the match is lost)",
+		File: "plugins/workflow_process/triggers_ext.go",
+		Old:  "\t\t\treturn err // the cursor stays: the next poll asks again",
+		New:  "\t\t\tcontinue",
+		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowTriggers$",
+	},
+	{
+		ID: "wftrig.answer-unchecked", About: "an answer of a trigger of an extension with a match without an id is taken",
+		File: "internal/app/sdkworkflow.go",
+		Old:  "if id == \"\" || utf8.RuneCountInString(id) > workflowMatchID",
+		New:  "if utf8.RuneCountInString(id) > workflowMatchID",
+		Pkg:  "./internal/app/", Tests: "^TestCheckPoll$",
 	},
 	{
 		ID: "formfield.unchecked", About: "a value of a form field of an extension type is kept without asking the extension",

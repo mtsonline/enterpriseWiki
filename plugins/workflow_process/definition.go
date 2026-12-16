@@ -1028,7 +1028,8 @@ func checkCategoryGroups(ctx context.Context, svc *content.Service, categoryID i
 }
 
 // checkExtSteps: every step of an extension uses a step or condition a
-// usable extension offers (a condition needs both ways).
+// usable extension offers (a condition needs both ways), every trigger of
+// an extension a trigger one offers.
 func checkExtSteps(svc *content.Service, d *Definition) error {
 	var types []content.WorkflowExtType
 	if svc != nil {
@@ -1040,12 +1041,20 @@ func checkExtSteps(svc *content.Service, d *Definition) error {
 		if st.Type != StepExt || st.Ext == nil {
 			continue
 		}
-		i := slices.IndexFunc(types, func(t content.WorkflowExtType) bool { return t.ID == st.Ext.Type })
+		i := slices.IndexFunc(types, func(t content.WorkflowExtType) bool { return t.ID == st.Ext.Type && t.Kind != "trigger" })
 		if i < 0 {
 			return apperr.BadRequest("step %q: no usable extension offers %q", st.ID, st.Ext.Type)
 		}
 		if types[i].Kind == "condition" && st.NextElse == "" {
 			return apperr.BadRequest("step %q: a condition needs the step for false", st.ID)
+		}
+	}
+	for _, t := range d.Triggers {
+		if t.Type != TrigExt || t.Ext == nil || t.Off {
+			continue
+		}
+		if !slices.ContainsFunc(types, func(x content.WorkflowExtType) bool { return x.ID == t.Ext.Type && x.Kind == "trigger" }) {
+			return apperr.BadRequest("trigger %q: no usable extension offers %q", t.ID, t.Ext.Type)
 		}
 	}
 	return nil
