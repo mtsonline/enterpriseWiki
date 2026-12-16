@@ -31,7 +31,7 @@ const sourceKindsMax = 20
 type SourceKind struct {
 	Plugin  string
 	Version string
-	Def     *pluginv1.NamedDef
+	Def     *pluginv1.NamedDef // the kind of SourceKindDef
 	// Config is the compiled schema of the configuration (nil: none).
 	Config *jsonschema.Schema
 }
@@ -41,7 +41,8 @@ func (k SourceKind) Block() string { return MacroName(k.Plugin, k.Def.GetName())
 
 // checkSourceKinds: names like those of blocks, not the name of one of the
 // plugin's own blocks, an English label, a configuration that describes
-// an object; output, patterns, icon and preview are not offered; serves:
+// an object; output, patterns, icon and preview are not offered, and
+// neither are keeping lists and connections of the wiki yet; serves:
 // SourceResolvers.
 func checkSourceKinds(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, error) {
 	defs := mf.GetSourceKinds()
@@ -60,9 +61,12 @@ func checkSourceKinds(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, err
 	}
 	out := map[string]*jsonschema.Schema{}
 	seen := map[string]bool{}
-	for _, d := range defs {
+	for _, sk := range defs {
+		d := sk.GetKind()
 		name := d.GetName()
 		switch {
+		case sk.GetCacheSuggestSeconds() != 0 || sk.GetSharedConnectionOk():
+			return nil, fmt.Errorf("source kind %q: cache_suggest_seconds and shared_connection_ok are not offered yet", name)
 		case !macroLocalRe.MatchString(name):
 			return nil, fmt.Errorf("source kind %q: a name of lower-case letters, digits, - and _ (at most 31)", name)
 		case len(MacroName(mf.GetId(), name)) > 64:
@@ -107,7 +111,8 @@ func (m *Manager) SourceKinds() []SourceKind {
 		if e.info.Error != "" || e.manifest == nil {
 			continue
 		}
-		for _, d := range e.manifest.GetSourceKinds() {
+		for _, sk := range e.manifest.GetSourceKinds() {
+			d := sk.GetKind()
 			out = append(out, SourceKind{Plugin: e.info.ID, Version: e.info.Version, Def: d, Config: e.sources[d.GetName()]})
 		}
 	}
