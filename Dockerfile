@@ -12,7 +12,7 @@ COPY plugins plugins
 COPY internal/content/blockoptions.json internal/content/blockoptions.json
 RUN cd web && node build.mjs
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:cf40e1b34de12ac6ed54971f02603801f1ae6071e4cf469d34af8b5f7ac5be3b AS backend
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS backend
 ARG TARGETOS=linux
 ARG TARGETARCH
 WORKDIR /src
@@ -57,7 +57,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund \
  && rm -rf node_modules/typescript node_modules/@typescript node_modules/.bin/tsc node_modules/.bin/tsserver
 
-FROM golang:1.27-alpine@sha256:cf40e1b34de12ac6ed54971f02603801f1ae6071e4cf469d34af8b5f7ac5be3b AS full
+FROM golang:1.27-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS full
 # security fixes of Alpine reach the image at once, also before a new base
 # image is published (the base stays pinned by digest); PACKAGES_REFRESH
 # changes with every published build, so a cached layer never keeps old
