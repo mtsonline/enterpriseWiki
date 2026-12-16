@@ -5562,8 +5562,22 @@ var traps = []trap{
 	{
 		ID: "remote.token-reuse", About: "the address of a frame of a view opens more than once",
 		File: "internal/app/sdkremoteui.go",
-		Old:  "\tif tag.RowsAffected() == 0 {\n",
-		New:  "\tif false && tag.RowsAffected() == 0 {\n",
+		Old:  "`DELETE FROM ui_frame_tokens WHERE token_hash = $1 RETURNING plugin, view, lang, expires_at > now()`",
+		New:  "`SELECT plugin, view, lang, expires_at > now() FROM ui_frame_tokens WHERE token_hash = $1`",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRemoteViews$",
+	},
+	{
+		ID: "remote.token-expired", About: "the address of a frame of a view opens after it expired",
+		File: "internal/app/sdkremoteui.go",
+		Old:  "\tif errors.Is(err, pgx.ErrNoRows) || (err == nil && !fresh) {\n",
+		New:  "\tif errors.Is(err, pgx.ErrNoRows) || (err == nil && !fresh && false) {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRemoteViews$",
+	},
+	{
+		ID: "remote.token-stored", About: "the database keeps the token of a frame itself, not its hash",
+		File: "internal/app/sdkremoteui.go",
+		Old:  "\tsum := sha256.Sum256(tok)\n\tif _, err := a.DB.Exec(",
+		New:  "\tsum := sha256.Sum256(tok)\n\tcopy(sum[:], tok)\n\tif _, err := a.DB.Exec(",
 		Pkg:  "./internal/server/", Tests: "^TestSDKRemoteViews$",
 	},
 	{
