@@ -78,6 +78,9 @@ const (
 	SDKBulkPortion             = "core.plugins.sdk_bulk_portion"
 	SDKMacroSeconds            = "core.plugins.sdk_macro_seconds"
 	SDKScanSeconds             = "core.plugins.sdk_scan_seconds"
+	SDKViewSeconds             = "core.plugins.sdk_view_seconds"
+	SDKViewNodes               = "core.plugins.sdk_view_nodes"
+	SDKViewKB                  = "core.plugins.sdk_view_kb"
 	SDKPreviewSeconds          = "core.plugins.sdk_preview_seconds"
 	SDKPreviewMB               = "core.plugins.sdk_preview_mb"
 	SDKSourceSeconds           = "core.plugins.sdk_source_seconds"
@@ -229,6 +232,12 @@ func init() {
 			Label: "Time for a preview of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to make the preview picture and search text of a file. After that it tries again later, at most 5 times."},
 		Def{Key: SDKPreviewMB, Group: "plugins", Unit: "mb", Default: 100, Min: 1, Max: 4096,
 			Label: "Largest file for a preview of an SDK plugin", Help: "Files above this size are not sent to an SDK plugin for a preview picture and search text."},
+		Def{Key: SDKViewSeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
+			Label: "Time for a view of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to describe one of its views. After that the page shows a note."},
+		Def{Key: SDKViewNodes, Group: "plugins", Unit: "count", Default: 2000, Min: 50, Max: 20000,
+			Label: "Building blocks of a view of an SDK plugin", Help: "The most building blocks one view of an SDK plugin may have. A larger view is not shown."},
+		Def{Key: SDKViewKB, Group: "plugins", Unit: "kb", Default: 256, Min: 16, Max: 4096,
+			Label: "Size of a view of an SDK plugin", Help: "The largest description of one view of an SDK plugin. A larger view is not shown."},
 		Def{Key: SDKSourceSeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
 			Label: "Time for a list from a source of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to answer a list from one of its sources. After that the reader sees a note that the source is not reachable."},
 		Def{Key: SDKSourceGuestDay, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 100000,

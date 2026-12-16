@@ -258,6 +258,9 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	if c, ok := impl.(pluginv1.SourceResolversServer); ok {
 		pluginv1.RegisterSourceResolversServer(srv, c)
 	}
+	if c, ok := impl.(pluginv1.ViewsServer); ok {
+		pluginv1.RegisterViewsServer(srv, c)
+	}
 	if c, ok := impl.(pluginv1.AuditSinkServer); ok {
 		pluginv1.RegisterAuditSinkServer(srv, c)
 	}

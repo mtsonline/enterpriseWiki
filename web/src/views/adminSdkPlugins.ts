@@ -2,6 +2,7 @@
 // panel of the plugin administration for instance administrators. They run
 // as their own process, confined, without a signature check; the panel says
 // so plainly and shows why a plugin does not run.
+import { pluginPagesList } from './pluginPages';
 import { api, ApiError } from '../core/api';
 import { fmtDate, h } from '../core/dom';
 import { t } from '../core/i18n';
@@ -531,6 +532,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
         h('td', null, p.net?.length ? h('ul', { class: 'ew-plain-list' }, ...p.net.map((n) => h('li', null, h('code', null, n)))) : t('plugins.sdk.no_net'),
           p.allow_internal ? h('p', { class: 'ew-help' }, t('plugins.sdk.internal_allowed')) : null),
         h('td', null, p.content_kinds?.length ? h('ul', { class: 'ew-plain-list' }, ...p.content_kinds.map((k) => h('li', null, h('code', null, k)))) : t('plugins.sdk.no_content_kinds')))))),
+    await pluginPagesList('admin.page', t('pluginview.admin_pages')),
     ...(await Promise.all(data.plugins.map((p) => settingsSection(p, lang)))),
     ...(await Promise.all(data.plugins.map((p) => optionsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => policiesSection(p)))),

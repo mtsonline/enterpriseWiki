@@ -1836,5 +1836,8 @@
  "the settings of this block are not valid: connection is own or wiki": "Die Einstellungen dieses Bausteins sind ungültig: connection ist own oder wiki",
  "this list cannot be read through the connection of the wiki": "Diese Liste kann nicht über die Verbindung für das Wiki gelesen werden",
  "preview not found": "Vorschau nicht gefunden",
- "previews of the plugin not found": "Vorschauen des Plugins nicht gefunden"
+ "previews of the plugin not found": "Vorschauen des Plugins nicht gefunden",
+ "the parameters of a view are a JSON object of at most 4 KB": "Die Parameter einer Ansicht sind ein JSON-Objekt mit höchstens 4 KB",
+ "the view of the plugin cannot be shown: %s": "Die Ansicht des Plugins kann nicht gezeigt werden: %s",
+ "the view of the plugin is not available right now": "Die Ansicht des Plugins ist gerade nicht verfügbar"
 }

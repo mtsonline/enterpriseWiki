@@ -1,4 +1,5 @@
 // Application bootstrap.
+import { pluginPageView } from './views/pluginPages';
 import { dashboardView, registerDashboardTiles } from './views/dashboard';
 import { verifyEmailView } from './views/identity';
 import { unsubscribeView } from './views/unsubscribe';
@@ -81,6 +82,7 @@ function registerCore(): void {
   route('/app/password-reset/confirm', resetConfirmView);
   route('/app/profile', profileView);
   route('/app/connect/:state', connectView);
+  route('/app/p/:plugin/:view', pluginPageView);
   route('/app/people/:id', personView);
   route('/app/dashboard', dashboardView);
   route('/app/tasks', tasksView);

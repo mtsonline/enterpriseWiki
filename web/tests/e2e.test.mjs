@@ -935,6 +935,28 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   assert.ok((await guestCtx.cookies()).some((c) => c.name === 'ewiki_guest' && c.httpOnly), 'the guest gets a session for the list');
   await guestCtx.close();
   await call('DELETE', '/api/v1/admin/plugins/sdk/example.hello/connections/wiki-key');
+  // views of the plugin (way 1): described as building blocks, drawn by
+  // the wiki; a page for everyone on the dashboard, a page for the
+  // administration on the plugins page; a form calls the plugin's action
+  await page.goto(`${BASE}/app/dashboard`);
+  await page.getByRole('heading', { name: /^(pages of extensions|seiten von erweiterungen)$/i }).waitFor();
+  await page.getByRole('link', { name: /^(greetings \(example plugin\)|grüße \(beispiel-plugin\))$/i }).click();
+  await page.waitForURL(/\/app\/p\/example\.hello\/greetings$/);
+  const pv = page.locator('main .ew-plugin-view');
+  await pv.getByRole('table', { name: /^(greetings|grüße)$/i }).waitFor();
+  await a11y('a page of an SDK plugin, drawn from building blocks', page);
+  const pvForm = pv.getByRole('form', { name: /^(your name for greetings|ihr name für grüße)$/i });
+  await pvForm.getByLabel(/^name/i).fill(`Admin ${run}`);
+  const pvSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting/name') && r.request().method() === 'PUT');
+  await pvForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await pvSaved).status(), 200, 'the form of the view calls the action of the plugin');
+  await page.locator('[role="status"], .ew-toast').getByText(/^(done|erledigt)\.$/i).first().waitFor();
+  await page.goto(`${BASE}/app/admin/plugins`);
+  await page.getByRole('heading', { name: /^(pages of extensions for the administration|seiten von erweiterungen für die verwaltung)$/i }).waitFor();
+  await page.getByRole('link', { name: /^(example plugin|beispiel-plugin)$/i }).click();
+  await page.locator('main .ew-plugin-view').getByText(/^(notifications delivered|zugestellte benachrichtigungen): \d+$/i).waitFor();
+  await page.goto(`${BASE}/app/admin/plugins`);
+  await idle();
   // kept for the reader (chosen by the administration per plugin): the
   // kept list is shown at once with its date, then read again
   await page.goto(BASE + '/app/admin/plugins');
