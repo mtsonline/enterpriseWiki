@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
+	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -93,6 +94,55 @@ func (s *Server) routesFiles() {
 	})
 }
 
+// routesFilePreviews serves the preview pictures SDK plugins made of files
+// the wiki cannot show itself (internal/app/sdkpreviews.go): with the
+// rights of the file (fileVisible), never more, and with the viewer's name
+// and the time where the file is seen in confidential content.
+func (s *Server) routesFilePreviews() {
+	// action: core.files.preview_info
+	s.handle("GET /api/v1/files/{hash}/preview-info", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		hash := r.PathValue("hash")
+		if !storage.ValidHash(hash) {
+			return nil, apperr.NotFound("preview")
+		}
+		if ok, _ := s.fileVisible(r, hash); !ok {
+			return nil, apperr.NotFound("preview")
+		}
+		p, ok := s.app.FilePreviewOf(r.Context(), hash, false)
+		if !ok {
+			return nil, apperr.NotFound("preview")
+		}
+		return map[string]any{"plugin": p.Plugin, "plugin_name": p.Name, "width": p.Width, "height": p.Height, "pages": p.Pages,
+			"src": "/api/v1/files/" + hash + "/preview"}, nil
+	})
+	// action: core.files.preview
+	h.RecordRoute("GET /api/v1/files/{hash}/preview")
+	s.app.Mux.HandleFunc("GET /api/v1/files/{hash}/preview", func(w http.ResponseWriter, r *http.Request) {
+		hash := r.PathValue("hash")
+		ok, level := false, 0
+		if storage.ValidHash(hash) {
+			ok, level = s.fileVisible(r, hash)
+		}
+		var p *app.FilePreview
+		if ok {
+			p, ok = s.app.FilePreviewOf(r.Context(), hash, true)
+		}
+		if !ok {
+			h.WriteError(w, r, apperr.NotFound("preview"))
+			return
+		}
+		if level >= acl.Confidential {
+			s.writeMarked(w, r, p.Picture)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		_, _ = w.Write(p.Picture)
+	})
+}
+
 // sharedProfilePhoto reports whether hash is the profile photo of a shared
 // (instance) account.
 func (s *Server) sharedProfilePhoto(ctx context.Context, hash string) bool {
@@ -117,6 +167,12 @@ func (s *Server) serveMarked(w http.ResponseWriter, r *http.Request, store *stor
 		h.WriteError(w, r, err)
 		return
 	}
+	s.writeMarked(w, r, data)
+}
+
+// writeMarked writes the picture data with the name of the viewer and the
+// time on it.
+func (s *Server) writeMarked(w http.ResponseWriter, r *http.Request, data []byte) {
 	img, format, err := media.Decode(data)
 	if err != nil {
 		h.WriteError(w, r, apperr.NotFound("image"))

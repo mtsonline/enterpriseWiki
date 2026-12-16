@@ -27,7 +27,7 @@ var offeredManifestFields = map[protoreflect.Name]bool{
 	"permissions": true, "limits": true, "settings": true, "actions": true, "jobs": true, "kinds": true,
 	"notification_kinds": true, "database": true, "events": true,
 	"element_types": true, "macros": true, "keys": true, "personal_data": true, "emits": true, "settings_per_site": true, "resources": true, "languages": true, "person_data": true, "connections": true,
-	"element_data": true, "link_previews": true, "property_types": true, "editor_commands": true, "content_policies": true, "publish_options": true, "notification_channels": true, "form_field_types": true, "workflow_steps": true, "workflow_conditions": true, "workflow_triggers": true, "templates": true, "content_kinds": true, "upload_scanner": true, "source_kinds": true, "audit_sink": true,
+	"element_data": true, "link_previews": true, "property_types": true, "editor_commands": true, "content_policies": true, "publish_options": true, "notification_channels": true, "form_field_types": true, "workflow_steps": true, "workflow_conditions": true, "workflow_triggers": true, "templates": true, "content_kinds": true, "upload_scanner": true, "thumbnails": true, "source_kinds": true, "audit_sink": true,
 }
 
 // refusedManifestFields are the fields of the contract this host does not
@@ -40,7 +40,7 @@ var refusedManifestFields = map[protoreflect.Name]bool{
 	"search_backend": true, "search_sources": true, "suggestions": true,
 	"chat_integrations": true, "inbound_mail": true,
 	"calendar_providers": true, "mail_signer": true,
-	"file_handlers": true, "thumbnails": true, "storage_drivers": true,
+	"file_handlers": true, "storage_drivers": true,
 	"office_programs": true, "importers": true, "exporters": true,
 	"analytics_reports": true, "ai_providers": true, "ai_purposes": true,
 	"signature_methods": true, "federation_provider": true, "ui": true, "themes": true,

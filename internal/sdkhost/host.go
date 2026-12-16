@@ -58,6 +58,7 @@ type Plugin struct {
 	trigs   pluginv1.WorkflowTriggersClient    // the plugin's WorkflowTriggers service (serves: WorkflowTriggers)
 	tmpls   pluginv1.TemplatesClient           // the plugin's Templates service (serves: Templates)
 	scanner pluginv1.UploadScannerClient       // the plugin's UploadScanner service (serves: UploadScanner)
+	thumbs  pluginv1.ThumbnailsClient          // the plugin's Thumbnails service (serves: Thumbnails)
 	sources pluginv1.SourceResolversClient     // the plugin's SourceResolvers service (serves: SourceResolvers)
 	audit   pluginv1.AuditSinkClient           // the plugin's AuditSink service (serves: AuditSink)
 	crashes []time.Time
@@ -240,8 +241,41 @@ func (p *Plugin) ScanFile(ctx context.Context, head *pluginv1.FileHead, r io.Rea
 	if err != nil {
 		return nil, err
 	}
-	if err := stream.Send(&pluginv1.FileStreamPart{Part: &pluginv1.FileStreamPart_Head{Head: head}}); err != nil {
+	if err := sendFile(stream, head, r); err != nil {
 		return nil, err
+	}
+	return stream.CloseAndRecv()
+}
+
+// Thumbnail streams a file to the plugin (serves: Thumbnails) like
+// ScanFile; the answer is a preview picture and text for the search.
+// The deadline of ctx applies.
+func (p *Plugin) Thumbnail(ctx context.Context, head *pluginv1.FileHead, r io.Reader) (*pluginv1.ThumbnailResponse, error) {
+	p.mu.Lock()
+	tc := p.thumbs
+	p.mu.Unlock()
+	if tc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stream, err := tc.Thumbnail(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := sendFile(stream, head, r); err != nil {
+		return nil, err
+	}
+	return stream.CloseAndRecv()
+}
+
+// sendFile sends the head of a file and then its content in parts of
+// scanChunk bytes.
+func sendFile(stream interface {
+	Send(*pluginv1.FileStreamPart) error
+}, head *pluginv1.FileHead, r io.Reader) error {
+	if err := stream.Send(&pluginv1.FileStreamPart{Part: &pluginv1.FileStreamPart_Head{Head: head}}); err != nil {
+		return err
 	}
 	buf := make([]byte, scanChunk)
 	for {
@@ -249,17 +283,16 @@ func (p *Plugin) ScanFile(ctx context.Context, head *pluginv1.FileHead, r io.Rea
 		if n > 0 {
 			chunk := append([]byte(nil), buf[:n]...)
 			if err := stream.Send(&pluginv1.FileStreamPart{Part: &pluginv1.FileStreamPart_Chunk{Chunk: &pluginv1.Chunk{Data: chunk}}}); err != nil {
-				return nil, err
+				return err
 			}
 		}
 		if errors.Is(rerr, io.EOF) {
-			break
+			return nil
 		}
 		if rerr != nil {
-			return nil, rerr
+			return rerr
 		}
 	}
-	return stream.CloseAndRecv()
 }
 
 // ResolveSource asks the plugin for one page of a source of one of its
@@ -775,13 +808,14 @@ func (p *Plugin) runOnce() error {
 	p.trigs = pluginv1.NewWorkflowTriggersClient(conn)
 	p.tmpls = pluginv1.NewTemplatesClient(conn)
 	p.scanner = pluginv1.NewUploadScannerClient(conn)
+	p.thumbs = pluginv1.NewThumbnailsClient(conn)
 	p.sources = pluginv1.NewSourceResolversClient(conn)
 	p.audit = pluginv1.NewAuditSinkClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.sources, p.audit = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.thumbs, p.sources, p.audit = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

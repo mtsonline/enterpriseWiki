@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import net from 'node:net';
 import http from 'node:http';
 import { axeSource, checkPage, checkSkipLink, variantFindings, layoutShift, CLS_LIMIT } from './a11y-lib.mjs';
@@ -826,6 +827,23 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const refusedUpload = await page.request.post(`${BASE}/api/v1/files`, { headers: { 'X-Requested-With': 'ewiki' },
     multipart: { file: { name: `marked-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('EXAMPLE-MALWARE-MARKER') } } });
   assert.equal(refusedUpload.status(), 422, 'the scanner refuses the marked file');
+  // a preview of the plugin (thumbnails, grant files.inspect): a gzip file
+  // on a page gets the picture the plugin made, after the job ran
+  const gzUpload = await page.request.post(`${BASE}/api/v1/files`, { headers: { 'X-Requested-With': 'ewiki' },
+    multipart: { file: { name: `archive-${run}.gz`, mimeType: 'application/gzip', buffer: gzipSync(Buffer.from(`numbat preview ${run}`)) } } });
+  assert.equal(gzUpload.status(), 201, 'the gzip file is stored');
+  const gzFile = await gzUpload.json();
+  const gzCat = await call('POST', '/api/v1/categories', { titles: { en: `Archives ${run}` } });
+  const gzPage = await call('POST', '/api/v1/elements', { category_id: gzCat.id, type: 'core.attachment', title: `Archive ${run}`,
+    body: { file: { hash: gzFile.hash, name: gzFile.name } } });
+  await call('POST', '/api/v1/admin/jobs/files.previews/run', {});
+  await page.goto(`${BASE}/e/${gzPage.id}`);
+  await page.locator('main img.ew-file-preview-img[width="256"][height="128"]').waitFor();
+  await page.locator('main .ew-file-preview-by').getByText(/^(preview made by|vorschau erstellt von) /i).waitFor();
+  await a11y('a preview picture of an SDK plugin', page);
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  await page.getByRole('heading', { name: /^(previews of|vorschauen von) example\.hello$/i }).waitFor();
 
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });
