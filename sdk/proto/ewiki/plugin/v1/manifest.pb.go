@@ -2809,7 +2809,7 @@ type SourceKindDef struct {
 	// the block, a JSON schema of an object).
 	Kind *NamedDef `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	// How long a list may be kept for a reader, as the plugin suggests it
-	// (the administration decides). Not offered by the host yet.
+	// (the administration decides; at most 30 days).
 	CacheSuggestSeconds int64 `protobuf:"varint,2,opt,name=cache_suggest_seconds,json=cacheSuggestSeconds,proto3" json:"cache_suggest_seconds,omitempty"`
 	// The kind may run with a connection of the wiki, not only with the
 	// reader's own. Not offered by the host yet.

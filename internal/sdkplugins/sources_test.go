@@ -30,6 +30,9 @@ func TestCheckSourceKinds(t *testing.T) {
 	if got, err := checkSourceKinds(mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].Kind.Config = nil })); err != nil || got["tickets"] != nil {
 		t.Fatalf("a kind without settings: %v %v", got, err)
 	}
+	if _, err := checkSourceKinds(mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].CacheSuggestSeconds = 3600 })); err != nil {
+		t.Fatalf("a suggestion to keep lists: %v", err)
+	}
 	if got, err := checkSourceKinds(&pluginv1.Manifest{Id: "example.test"}); err != nil || len(got) != 0 {
 		t.Fatalf("no kinds: %v %v", got, err)
 	}
@@ -50,9 +53,10 @@ func TestCheckSourceKinds(t *testing.T) {
 		"a block's name": {mf(func(m *pluginv1.Manifest) {
 			m.Macros = []*pluginv1.MacroDef{{Name: "tickets"}}
 		}), "a block of the plugin has the same name"},
-		"keeping":  {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].CacheSuggestSeconds = 60 }), "not offered yet"},
-		"shared":   {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].SharedConnectionOk = true }), "not offered yet"},
-		"no label": {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].Kind.Label = nil }), "label in English"},
+		"keep long":  {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].CacheSuggestSeconds = 30*24*3600 + 1 }), "from 0 to"},
+		"keep minus": {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].CacheSuggestSeconds = -1 }), "from 0 to"},
+		"shared":     {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].SharedConnectionOk = true }), "not offered yet"},
+		"no label":   {mf(func(m *pluginv1.Manifest) { m.SourceKinds[0].Kind.Label = nil }), "label in English"},
 		"output": {mf(func(m *pluginv1.Manifest) {
 			m.SourceKinds[0].Kind.Output = &pluginv1.Schema{Json: `{"type": "object"}`}
 		}), "not offered"},

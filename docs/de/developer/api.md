@@ -508,6 +508,8 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `PUT` | `/api/v1/me/notify-channels/{plugin}/{channel}` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/policies` |
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/policies` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/source-keep` |
+| `PUT` | `/api/v1/admin/plugins/sdk/{id}/source-keep` |
 | `POST` | `/api/v1/editor/commands/{plugin}/{name}` |
 | `POST` | `/api/v1/admin/data/rebuild` |
 | `GET` | `/api/v1/admin/maintenance` |

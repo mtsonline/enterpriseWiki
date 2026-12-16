@@ -118,16 +118,46 @@ func (x *sourceBlock) Render(ctx context.Context, mc content.MacroContext) (stri
 		return fmt.Sprintf(`<div class="ew-source-list" data-source-list data-element="%d"><p class="ew-muted">%s</p></div>`, mc.ElementID,
 			html.EscapeString(byLang(mc.Lang, "This list is shown when the page is open in the wiki.", "Diese Liste erscheint, wenn die Seite im Wiki geöffnet ist."))), nil
 	}
+	// kept for this reader (sdksourcekept.go): shown at once; with keeping
+	// "until new data" the browser asks again for the list read anew
+	keep := x.a.Config.Get().Plugins.SDKSourceKeep[x.k.Plugin]
+	key := sourceKey(x.k.Def.GetName(), raw)
+	var kept *keptList
+	if keep.On {
+		var err error
+		if kept, err = x.a.keptSource(ctx, p.UserID, x.k.Plugin, x.k.Def.GetName(), key); err != nil {
+			return "", err
+		}
+		if kept != nil && !content.SourceRefresh(ctx) {
+			return x.a.sourceList(ctx, mc.Lang, kept.res, listShown{asOf: kept.at, refresh: keep.Seconds == 0})
+		}
+	}
 	if !sourceRate.allow(x.a.Site + "\x00" + strconv.FormatInt(p.UserID, 10)) {
 		return "", apperr.TooMany("too many lists from sources; try again in a minute")
 	}
 	res, err := x.resolve(ctx, p, mc.Lang, raw)
 	if err != nil {
 		x.a.Log.Info("SDK plugin: list from a source not shown", "plugin", x.k.Plugin, "source", x.k.Def.GetName(), "err", err)
+		if kept != nil { // the kept list, honestly marked
+			return x.a.sourceList(ctx, mc.Lang, kept.res, listShown{asOf: kept.at, unreachable: true})
+		}
 		return sourceNote(byLang(mc.Lang, "The source is not reachable right now. Please try again later.",
 			"Die Quelle ist gerade nicht erreichbar. Bitte versuchen Sie es später noch einmal."), "unreachable"), nil
 	}
-	return x.a.sourceList(ctx, mc.Lang, res)
+	if keep.On {
+		if err := x.a.keepSource(ctx, p.UserID, x.k.Plugin, x.k.Def.GetName(), key, keep, res); err != nil {
+			return "", err
+		}
+	}
+	return x.a.sourceList(ctx, mc.Lang, res, listShown{})
+}
+
+// listShown says how a list is shown: kept (with its date), whether the
+// browser reads it again, and whether the source did not answer now.
+type listShown struct {
+	asOf        time.Time
+	refresh     bool
+	unreachable bool
 }
 
 // resolve asks the plugin for the first page of the source for the reader
@@ -164,7 +194,7 @@ type sourceEntry struct {
 
 // sourceList checks the entries of an answer and renders them for the
 // reader of ctx: elements of the wiki only if the reader may view them.
-func (a *App) sourceList(ctx context.Context, lang string, res *pluginv1.SourceResolveResponse) (string, error) {
+func (a *App) sourceList(ctx context.Context, lang string, res *pluginv1.SourceResolveResponse, how listShown) (string, error) {
 	var entries []sourceEntry
 	var ids []int64
 	for _, it := range res.GetItems() {
@@ -233,16 +263,33 @@ func (a *App) sourceList(ctx context.Context, lang string, res *pluginv1.SourceR
 		}
 		b.WriteString(`</li>`)
 	}
+	// a kept list says how old it is, and whether the source answered now
+	asOf, state, attrs := "", "loaded", ""
+	if !how.asOf.IsZero() {
+		at := how.asOf.UTC().Format(time.RFC3339)
+		day := how.asOf.UTC().Format("2006-01-02 15:04") + " UTC"
+		state = "kept"
+		lead := byLang(lang, "As of", "Stand:")
+		if how.unreachable {
+			state = "stale"
+			lead = byLang(lang, "The source is not reachable right now. As of", "Die Quelle ist gerade nicht erreichbar. Stand:")
+		}
+		asOf = fmt.Sprintf(`<p class="ew-muted ew-source-asof">%s <time datetime="%s">%s</time></p>`, html.EscapeString(lead), at, day)
+		if how.refresh {
+			attrs = ` data-source-refresh="1"`
+		}
+	}
 	if shown == 0 {
-		return sourceNote(byLang(lang, "The source has no entries for you.", "Die Quelle hat keine Einträge für Sie."), "empty"), nil
+		return `<div class="ew-source-list" data-source-state="empty"` + attrs + `>` + asOf + `<p class="ew-muted" role="note">` +
+			html.EscapeString(byLang(lang, "The source has no entries for you.", "Die Quelle hat keine Einträge für Sie.")) + `</p></div>`, nil
 	}
 	more := ""
 	if len(entries) > shown || res.GetPage().GetNextCursor() != "" {
 		more = `<p class="ew-muted">` + html.EscapeString(byLang(lang, fmt.Sprintf("The first %d entries of the source.", shown),
 			fmt.Sprintf("Die ersten %d Einträge der Quelle.", shown))) + `</p>`
 	}
-	return fmt.Sprintf(`<div class="ew-source-list" data-source-state="loaded" data-source-count="%d"><ul class="ew-source-items">%s</ul>%s</div>`,
-		shown, b.String(), more), nil
+	return fmt.Sprintf(`<div class="ew-source-list" data-source-state="%s" data-source-count="%d"%s>%s<ul class="ew-source-items">%s</ul>%s</div>`,
+		state, shown, attrs, asOf, b.String(), more), nil
 }
 
 // sourceNote is a list with only a note; state says why (for the

@@ -27,6 +27,10 @@ const ServesSources = "SourceResolvers"
 // sourceKindsMax is the most source kinds a plugin declares.
 const sourceKindsMax = 20
 
+// sourceSuggestMax is the longest time a plugin may suggest to keep a list
+// (30 days).
+const sourceSuggestMax = 30 * 24 * 3600
+
 // SourceKind is a declared source kind of a usable plugin.
 type SourceKind struct {
 	Plugin  string
@@ -34,6 +38,9 @@ type SourceKind struct {
 	Def     *pluginv1.NamedDef // the kind of SourceKindDef
 	// Config is the compiled schema of the configuration (nil: none).
 	Config *jsonschema.Schema
+	// Suggest is how long the plugin suggests to keep a list for its
+	// reader, in seconds (0: no suggestion); the administration decides.
+	Suggest int64
 }
 
 // Block is the name of the block of the kind on pages ("<plugin>.<name>").
@@ -41,9 +48,9 @@ func (k SourceKind) Block() string { return MacroName(k.Plugin, k.Def.GetName())
 
 // checkSourceKinds: names like those of blocks, not the name of one of the
 // plugin's own blocks, an English label, a configuration that describes
-// an object; output, patterns, icon and preview are not offered, and
-// neither are keeping lists and connections of the wiki yet; serves:
-// SourceResolvers.
+// an object, a suggestion to keep lists of at most 30 days; output,
+// patterns, icon and preview are not offered, and connections of the wiki
+// not yet; serves: SourceResolvers.
 func checkSourceKinds(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, error) {
 	defs := mf.GetSourceKinds()
 	serves := slices.Contains(mf.GetServes(), ServesSources)
@@ -65,8 +72,10 @@ func checkSourceKinds(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, err
 		d := sk.GetKind()
 		name := d.GetName()
 		switch {
-		case sk.GetCacheSuggestSeconds() != 0 || sk.GetSharedConnectionOk():
-			return nil, fmt.Errorf("source kind %q: cache_suggest_seconds and shared_connection_ok are not offered yet", name)
+		case sk.GetSharedConnectionOk():
+			return nil, fmt.Errorf("source kind %q: shared_connection_ok is not offered yet", name)
+		case sk.GetCacheSuggestSeconds() < 0 || sk.GetCacheSuggestSeconds() > sourceSuggestMax:
+			return nil, fmt.Errorf("source kind %q: cache_suggest_seconds from 0 to %d", name, sourceSuggestMax)
 		case !macroLocalRe.MatchString(name):
 			return nil, fmt.Errorf("source kind %q: a name of lower-case letters, digits, - and _ (at most 31)", name)
 		case len(MacroName(mf.GetId(), name)) > 64:
@@ -113,7 +122,7 @@ func (m *Manager) SourceKinds() []SourceKind {
 		}
 		for _, sk := range e.manifest.GetSourceKinds() {
 			d := sk.GetKind()
-			out = append(out, SourceKind{Plugin: e.info.ID, Version: e.info.Version, Def: d, Config: e.sources[d.GetName()]})
+			out = append(out, SourceKind{Plugin: e.info.ID, Version: e.info.Version, Def: d, Config: e.sources[d.GetName()], Suggest: sk.GetCacheSuggestSeconds()})
 		}
 	}
 	return out

@@ -24,6 +24,8 @@ interface SdkPlugin {
   allow_internal: boolean;
   /** content it keeps itself and has the content policies check */
   content_kinds?: string[];
+  /** blocks of its source kinds (lists read for each reader) */
+  source_kinds?: string[];
   error?: string;
   status?: SdkStatus;
   actions: SdkAction[];
@@ -331,6 +333,47 @@ async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   return form;
 }
 
+interface SourceKeep {
+  on: boolean;
+  seconds: number;
+  kinds: { name: string; labels: Record<string, string>; suggest_seconds: number }[];
+}
+
+/**
+ * sourceKeepSection holds whether the lists from the plugin's sources are
+ * kept for their readers (each list only for the person who read it), and
+ * how long: for a time without asking the plugin again, or until new data
+ * is there (shown at once with its date, then read again). With the
+ * plugin's suggestions. Saving needs a recent sign-in and goes into the
+ * audit log; switched off, the kept lists go.
+ */
+async function sourceKeepSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (p.error || !p.source_kinds?.length) return null;
+  const path = `admin/plugins/sdk/${encodeURIComponent(p.id)}/source-keep`;
+  const cur = await api.get<SourceKeep>(path);
+  const on = checkbox(t('plugins.sdk.source_keep.on'), cur.on, { help: t('plugins.sdk.source_keep.on_help') });
+  const minutes = textInput({ type: 'number', value: String(Math.round(cur.seconds / 60)) });
+  minutes.min = '0';
+  minutes.max = '43200';
+  minutes.step = '1';
+  const suggestions = cur.kinds.filter((k) => k.suggest_seconds > 0);
+  const form = h('form', { class: 'ew-form', novalidate: true },
+    h('fieldset', null, h('legend', null, t('plugins.sdk.source_keep.title', { name: p.id })),
+      on.el,
+      field(t('plugins.sdk.source_keep.minutes'), minutes, { help: t('plugins.sdk.source_keep.minutes_help') }),
+      suggestions.length ? h('ul', { class: 'ew-help' }, ...suggestions.map((k) => h('li', null,
+        t('plugins.sdk.source_keep.suggest', { kind: k.labels[state.lang] || k.labels.en || k.name, minutes: String(Math.round(k.suggest_seconds / 60)) })))) : ''),
+    h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      await api.put(path, { on: on.input.checked, seconds: Math.max(0, Math.round(Number(minutes.value) || 0)) * 60 });
+      toast(t('common.saved'));
+    } catch (e) { toast(errorText(e), 'error'); }
+  });
+  return form;
+}
+
 interface SdkPolicy {
   name: string; labels: Record<string, string>; types: string[]; needs_person: boolean; suggest_refuse: boolean; sets_properties: string[];
   off: boolean; allow_on_failure: boolean; with_person: boolean; properties?: Record<string, string>;
@@ -431,6 +474,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => settingsSection(p, lang)))),
     ...(await Promise.all(data.plugins.map((p) => optionsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => policiesSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => sourceKeepSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => jobsSection(p, lang)))),

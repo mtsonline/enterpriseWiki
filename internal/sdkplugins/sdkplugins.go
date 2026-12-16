@@ -51,6 +51,8 @@ type Info struct {
 	// ContentKinds are the content kinds it declares (content it keeps
 	// itself and has the content policies check).
 	ContentKinds []string `json:"content_kinds"`
+	// SourceKinds are the blocks of its source kinds ("<plugin>.<name>").
+	SourceKinds []string `json:"source_kinds"`
 	// Grants are the confirmed grants other than net:.
 	Grants []string `json:"grants"`
 	// Error is why the plugin was not started (an invalid manifest, a
@@ -815,6 +817,10 @@ func (m *Manager) List() []Info {
 		info.ContentKinds = []string{}
 		for _, d := range e.manifest.GetContentKinds() {
 			info.ContentKinds = append(info.ContentKinds, info.ID+"."+d.GetName())
+		}
+		info.SourceKinds = []string{}
+		for _, sk := range e.manifest.GetSourceKinds() {
+			info.SourceKinds = append(info.SourceKinds, MacroName(info.ID, sk.GetKind().GetName()))
 		}
 		if e.plugin != nil {
 			st := e.plugin.Status()
