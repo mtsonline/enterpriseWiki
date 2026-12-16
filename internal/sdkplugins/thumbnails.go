@@ -104,6 +104,8 @@ func TypeMatches(patterns []string, ct string) bool {
 type Thumbnailer struct {
 	Plugin  string
 	Version string
+	// Name is the plugin's name by language (shown with the preview).
+	Name map[string]string
 }
 
 // ThumbnailerFor returns the usable plugin that makes previews of the
@@ -123,7 +125,7 @@ func (m *Manager) ThumbnailerFor(ct string) (Thumbnailer, bool) {
 		}
 		for _, d := range e.manifest.GetThumbnails() {
 			if TypeMatches(d.GetPatterns(), ct) {
-				found = append(found, Thumbnailer{Plugin: e.info.ID, Version: e.manifest.GetVersion()})
+				found = append(found, Thumbnailer{Plugin: e.info.ID, Version: e.manifest.GetVersion(), Name: e.info.Name})
 				break
 			}
 		}

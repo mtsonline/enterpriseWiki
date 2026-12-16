@@ -53,6 +53,10 @@ type Store struct {
 	// scan checks a file before it is stored (scanners of SDK plugins);
 	// nil: none
 	scan atomic.Pointer[ScanFunc]
+	// stored runs in the transaction that stores a file (SetOnStored).
+	stored atomic.Pointer[StoredFunc]
+	// textOf finds text of formats the wiki cannot read itself (SetTextOf).
+	textOf atomic.Pointer[TextOfFunc]
 }
 
 // ScanFunc checks the content of a file (at path, not yet stored) before
@@ -61,6 +65,14 @@ type ScanFunc func(ctx context.Context, path string, f *File) error
 
 // SetScanner sets the check every file passes before it is stored.
 func (s *Store) SetScanner(f ScanFunc) { s.scan.Store(&f) }
+
+// StoredFunc runs in the transaction that stores a file (also when the
+// same content is stored again), so work that follows from the file is
+// kept with it or not at all.
+type StoredFunc func(ctx context.Context, tx pgx.Tx, f *File) error
+
+// SetOnStored sets the function that runs when a file is stored.
+func (s *Store) SetOnStored(f StoredFunc) { s.stored.Store(&f) }
 
 // New creates the store.
 func New(pool *pgxpool.Pool, cfg *config.Store) *Store { return &Store{pool: pool, cfg: cfg} }
@@ -218,8 +230,15 @@ func (s *Store) PutLimited(ctx context.Context, r io.Reader, name string, limit 
 			}
 			_ = os.Chmod(dst, 0o400)
 		}
-		return tx.QueryRow(ctx, `INSERT INTO files(hash, size, mime, name, created_by) VALUES ($1,$2,$3,$4,$5)
-			ON CONFLICT (hash) DO UPDATE SET hash=EXCLUDED.hash RETURNING created_at, name`, f.Hash, f.Size, f.Mime, f.Name, uid).Scan(&f.CreatedAt, new(string))
+		if err := tx.QueryRow(ctx, `INSERT INTO files(hash, size, mime, name, created_by) VALUES ($1,$2,$3,$4,$5)
+			ON CONFLICT (hash) DO UPDATE SET hash=EXCLUDED.hash RETURNING created_at, name`, f.Hash, f.Size, f.Mime, f.Name, uid).Scan(&f.CreatedAt, new(string)); err != nil {
+			return err
+		}
+		// what follows from the file (a preview to make) is stored with it
+		if after := s.stored.Load(); after != nil && *after != nil {
+			return (*after)(ctx, tx, f)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

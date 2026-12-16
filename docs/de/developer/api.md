@@ -489,6 +489,8 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 |---|---|
 | `POST` | `/api/v1/files` |
 | `GET` | `/api/v1/files/{hash}` |
+| `GET` | `/api/v1/files/{hash}/preview` |
+| `GET` | `/api/v1/files/{hash}/preview-info` |
 
 ### Papierkorb, Suche, Tags
 

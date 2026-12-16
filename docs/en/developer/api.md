@@ -489,6 +489,8 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 |---|---|
 | `POST` | `/api/v1/files` |
 | `GET` | `/api/v1/files/{hash}` |
+| `GET` | `/api/v1/files/{hash}/preview` |
+| `GET` | `/api/v1/files/{hash}/preview-info` |
 
 ### Trash, search, tags
 

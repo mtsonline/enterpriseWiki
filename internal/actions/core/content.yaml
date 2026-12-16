@@ -2158,6 +2158,46 @@ actions:
         given: ['core.elements.create#with_image', 'core.categories.acl.add#self_view']
         as: self
         path_params_json: '{"hash": "${given.core.files.upload#png.hash}"}'
+  - id: core.files.preview_info
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/files/{hash}/preview-info
+    success_status: 200
+    summary:
+      text:
+        en: Show whether an SDK plugin made a preview picture of a file, with its size (only what you may see)
+        de: "Zeigen, ob ein SDK-Plugin ein Vorschaubild einer Datei gemacht hat, mit seiner Größe (nur, was Sie sehen dürfen)"
+    public: true
+    path_params:
+      json: '{"type": "object", "required": ["hash"], "properties": {"hash": {"type": "string"}}}'
+    cli: {command: [file, preview, show], args: [hash]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#with_image', 'core.categories.acl.add#self_view']
+        as: self
+        path_params_json: '{"hash": "${given.core.files.upload#png.hash}"}'
+        status: 404
+  - id: core.files.preview
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/files/{hash}/preview
+    success_status: 200
+    summary:
+      text:
+        en: Show the preview picture an SDK plugin made of a file (only what you may see; confidential with your name)
+        de: "Vorschaubild anzeigen, das ein SDK-Plugin von einer Datei gemacht hat (nur, was Sie sehen dürfen; vertraulich mit Ihrem Namen)"
+    public: true
+    path_params:
+      json: '{"type": "object", "required": ["hash"], "properties": {"hash": {"type": "string"}}}'
+    cli: {command: [file, preview, get], args: [hash]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#with_image', 'core.categories.acl.add#self_view']
+        as: self
+        path_params_json: '{"hash": "${given.core.files.upload#png.hash}"}'
+        status: 404
   - id: core.files.upload
     category: CATEGORY_ACTION
     method: POST

@@ -651,6 +651,30 @@ CREATE TABLE files (
 -- the upload quota sums the files an account uploaded first
 CREATE INDEX files_created_by ON files (created_by) WHERE created_by IS NOT NULL;
 
+-- Preview pictures and search text of files the wiki cannot show itself,
+-- made by an SDK plugin (manifest: thumbnails, grant files.inspect;
+-- internal/app/sdkthumbs.go). A row is queued in the transaction that
+-- stores the file and worked off by the job files.previews; it goes with
+-- the file. The picture is the plugin's answer decoded and encoded anew
+-- by the wiki (PNG); the text is plain text for the search.
+CREATE TABLE file_previews (
+    hash           text NOT NULL REFERENCES files(hash) ON DELETE CASCADE,
+    plugin_id      text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    plugin_version text NOT NULL DEFAULT '' CHECK (length(plugin_version) <= 64),
+    status         text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'done', 'failed', 'skipped')),
+    attempts       int NOT NULL DEFAULT 0,
+    next_at        timestamptz NOT NULL DEFAULT now(),
+    error          text NOT NULL DEFAULT '' CHECK (length(error) <= 500),
+    picture        bytea,
+    width          int NOT NULL DEFAULT 0,
+    height         int NOT NULL DEFAULT 0,
+    text           text NOT NULL DEFAULT '',
+    pages          int NOT NULL DEFAULT 0,
+    made_at        timestamptz,
+    PRIMARY KEY (hash, plugin_id)
+);
+CREATE INDEX file_previews_due ON file_previews (next_at) WHERE status = 'pending';
+
 -- ---------------------------------------------------------------- media library
 -- A medium is a file in a category with versions (image editor, new uploads),
 -- its own rights (optional), a download switch and a watermark mode.
