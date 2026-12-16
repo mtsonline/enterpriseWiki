@@ -8,7 +8,11 @@
 // - Exporter: formats for elements and categories (PDF, Word, EPUB,
 //   static HTML, ...); the host passes what the person may see.
 // - AuditSink: copies of audit events to other systems (SIEM, archive);
-//   at least once, in order, with the host's retry.
+//   at least once, in order, with the host's retry. Needs the manifest
+//   field audit_sink, serves AuditSink and the provider grant
+//   audit.export, confirmed when the plugin is installed: the plugin then
+//   receives every entry of the audit log of every site, also of the
+//   areas the forwarding of the administration leaves out.
 // - Analytics: page views and searches for reports (only if the
 //   administrators switch it on; people can be anonymised).
 syntax = "proto3";
@@ -145,19 +149,31 @@ message AuditBatch {
   message Entry {
     int64 id = 1;
     google.protobuf.Timestamp at = 2;
+    // Who: a person (id and name), or KIND_SYSTEM with the name the
+    // audit log has (worker, cli, a plugin account).
     Principal actor = 3;
+    // "user.update", "content.policy_overridden", ...
     string action = 4;
+    // kind (entity type) and id (empty when the entry has none).
     ObjectRef object = 5;
+    // {"before": …, "after": …, "user_agent": "…", "via": "…"}, each only
+    // when the entry has it.
     string detail_json = 6;
     string ip = 7;
-    // Hash chain of the audit log (tamper evidence).
+    // Hash chain of the audit log (tamper evidence). Empty: the audit log
+    // of this host has no hash chain yet.
     bytes chain_hash = 8;
   }
+  // Oldest first, ids rising, at most 500 per batch.
   repeated Entry entries = 1;
+  // The site the entries belong to ("main" for the main site); ids count
+  // per site.
+  string site = 2;
 }
 
 message AuditBatchResponse {
-  // Highest id stored for good; the host resends the rest.
+  // Highest id stored for good; the host resends the rest. An id below
+  // the first of the batch counts as an error (nothing stored).
   int64 stored_up_to = 1;
 }
 

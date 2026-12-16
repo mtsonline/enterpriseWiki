@@ -479,6 +479,10 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	})
 	a.AuditForward = &audit.Forwarder{Pool: pool, Cfg: cfg, DataDir: filepath.Dir(cfg.Path()), Site: func() string { return cfg.Get().UI.SiteName }}
 	a.Workers.Register(worker.Job{Name: "audit.forward", Interval: 15 * time.Second, Active: func() bool { return len(cfg.Get().Audit.Forward) > 0 }, Run: a.AuditForward.Run})
+	// the audit log for SDK plugins that receive it (sdkauditsink.go)
+	a.Workers.Register(worker.Job{Name: "audit.plugins", Interval: 15 * time.Second, Active: func() bool {
+		return a.Instance != nil && a.Instance.SDK != nil && len(a.Instance.SDK.AuditSinks()) > 0
+	}, Run: a.sendAuditToPlugins})
 	a.Notify = notify.New(pool, cfg, a.Mail)
 	a.Auth.SetApproverNotice(a.noticeApprovers)
 	a.Signatures = signature.New(pool)

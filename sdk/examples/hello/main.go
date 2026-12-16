@@ -52,6 +52,7 @@ type hello struct {
 	pluginv1.UnimplementedWorkflowConditionsServer
 	pluginv1.UnimplementedWorkflowTriggersServer
 	pluginv1.UnimplementedTemplatesServer
+	pluginv1.UnimplementedAuditSinkServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -66,6 +67,11 @@ type hello struct {
 	// greet-readers, event core.element.published) and the last one
 	greetings    atomic.Int64
 	lastGreeting atomic.Value
+	// entries of the audit log received (audit_sink), the last id and action
+	auditEntries atomic.Int64
+	auditLast    atomic.Int64
+	auditAction  atomic.Value
+	auditRefused atomic.Int64 // the id of the entry refused once
 	// notifications delivered through the channel "log" and the last title
 	delivered     atomic.Int64
 	lastDelivered atomic.Value
@@ -207,6 +213,9 @@ func (h *hello) mux() http.Handler {
 		}
 		if n := h.delivered.Load(); n > 0 {
 			out["delivered"], out["last_delivered"] = n, h.lastDelivered.Load()
+		}
+		if n := h.auditEntries.Load(); n > 0 {
+			out["audit_entries"], out["audit_last_id"], out["audit_last_action"] = n, h.auditLast.Load(), h.auditAction.Load()
 		}
 		// texts in the language of the request: its own (manifest:
 		// languages) and one of the wiki's; a host without them answers
@@ -900,4 +909,27 @@ func (h *hello) ErasePersonalData(_ context.Context, req *pluginv1.ErasePersonal
 	}
 	h.note, h.noteBy = "", 0
 	return &pluginv1.ErasePersonalDataResponse{Erased: 1}, nil
+}
+
+// Write receives entries of the audit log (manifest: audit_sink, with the
+// confirmed grant audit.export). It counts them and keeps the last one; it
+// takes entries only in order (a repeated entry is not counted twice) and
+// answers up to which id it stored them. The first entry whose action is
+// "example.refuse-audit" is not stored the first time, to show that the
+// wiki sends it again.
+func (h *hello) Write(_ context.Context, b *pluginv1.AuditBatch) (*pluginv1.AuditBatchResponse, error) {
+	stored := h.auditLast.Load()
+	for _, e := range b.GetEntries() {
+		if e.GetId() <= stored {
+			continue // sent again: already stored
+		}
+		if e.GetAction() == "example.refuse-audit" && h.auditRefused.CompareAndSwap(0, e.GetId()) {
+			break // the rest of the batch comes again
+		}
+		h.auditEntries.Add(1)
+		h.auditAction.Store(e.GetAction())
+		stored = e.GetId()
+		h.auditLast.Store(stored)
+	}
+	return &pluginv1.AuditBatchResponse{StoredUpTo: stored}, nil
 }

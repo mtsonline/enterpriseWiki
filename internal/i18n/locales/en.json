@@ -1851,6 +1851,8 @@
  "audit.log_views_help": "Who opened which page when. Creates many entries and personal data – involve data protection and the works council first.",
  "audit.forward": "Forwarding",
  "audit.forward_help": "Entries are continuously sent to other systems (e.g. SIEM, Graylog, Splunk, Elastic, Loki). If a destination is unreachable they are delivered later – nothing is lost.",
+ "audit.sinks": "Plugins that receive the audit log",
+ "audit.sinks_help": "These SDK plugins receive every entry of the audit log, of all areas. You confirmed it when you installed them (grant audit.export). Removing the plugin ends it.",
  "audit.fw_type": "Type",
  "audit.fw_address": "Address",
  "audit.fw_disabled": "(off)",
