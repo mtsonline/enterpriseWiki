@@ -5,6 +5,7 @@
 // preview the reader may see; only then the picture appears, with its size
 // reserved before it loads and a line naming the plugin that made it.
 import { api } from './api';
+import { h } from './dom';
 import { state } from './state';
 import { t } from './i18n';
 
@@ -36,13 +37,8 @@ async function show(el: HTMLElement, hash: string): Promise<void> {
   if (!(info.width > 0 && info.height > 0) || info.src !== `/api/v1/files/${hash}/preview`) return;
   const plugin = info.plugin_name?.[state.lang] || info.plugin_name?.en || info.plugin;
   const name = el.dataset.fileName ?? '';
-  const img = document.createElement('img');
-  img.className = 'ew-file-preview-img';
-  img.width = info.width;
-  img.height = info.height;
-  img.loading = 'lazy';
-  img.alt = t('filepreview.alt', { name });
-  img.src = info.src;
+  const img = h('img', { class: 'ew-file-preview-img', width: info.width, height: info.height, loading: 'lazy',
+    alt: t('filepreview.alt', { name }), src: info.src });
   const by = document.createElement('p');
   by.className = 'ew-muted ew-file-preview-by';
   by.textContent = t('filepreview.by', { plugin });
