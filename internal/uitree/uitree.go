@@ -20,6 +20,9 @@ import (
 	"unicode/utf8"
 )
 
+// Format is the name and version of the tree format.
+const Format = "ewiki.ui.v1"
+
 // Limits of a tree.
 type Limits struct {
 	Nodes int // nodes in all

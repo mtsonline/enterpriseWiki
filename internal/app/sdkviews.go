@@ -37,6 +37,7 @@ type PluginView struct {
 	View   string            `json:"view"`
 	Slot   string            `json:"slot"`
 	Title  map[string]string `json:"title"`
+	Format string            `json:"format"` // uitree.Format
 	Tree   *uitree.Node      `json:"tree"`
 	// Actions the tree names, with how the browser calls them.
 	Actions map[string]ViewAction `json:"actions"`
@@ -141,7 +142,7 @@ func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON str
 	}
 	used := map[string]ViewAction{}
 	collectActions(tree, actions, used)
-	return &PluginView{Plugin: plugin, View: view, Slot: v.Def.GetSlot(), Title: v.Def.GetTitle().GetText(), Tree: tree, Actions: used}, nil
+	return &PluginView{Plugin: plugin, View: view, Slot: v.Def.GetSlot(), Title: v.Def.GetTitle().GetText(), Format: uitree.Format, Tree: tree, Actions: used}, nil
 }
 
 // collectActions keeps the actions the tree names (the browser learns no
