@@ -57,6 +57,7 @@ type Plugin struct {
 	conds   pluginv1.WorkflowConditionsClient  // the plugin's WorkflowConditions service (serves: WorkflowConditions)
 	trigs   pluginv1.WorkflowTriggersClient    // the plugin's WorkflowTriggers service (serves: WorkflowTriggers)
 	tmpls   pluginv1.TemplatesClient           // the plugin's Templates service (serves: Templates)
+	sources pluginv1.SourceResolversClient     // the plugin's SourceResolvers service (serves: SourceResolvers)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -216,6 +217,30 @@ func (p *Plugin) Instantiate(ctx context.Context, req *pluginv1.InstantiateReque
 	defer cancel()
 	req.Context = cc.context
 	return cc.client.Instantiate(cc.ctx, req)
+}
+
+// ResolveSource asks the plugin for one page of a source of one of its
+// source kinds (serves: SourceResolvers), for the reader of c: with a call
+// token of that person, withdrawn when the answer is there. The deadline
+// of ctx applies, at most the call timeout of the plugin.
+func (p *Plugin) ResolveSource(ctx context.Context, req *pluginv1.SourceResolveRequest, c Call) (*pluginv1.SourceResolveResponse, error) {
+	p.mu.Lock()
+	sc := p.sources
+	p.mu.Unlock()
+	if sc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return sc.Resolve(ctx, req)
 }
 
 // templateCallParts are what a call of the Templates service needs: the
@@ -691,11 +716,12 @@ func (p *Plugin) runOnce() error {
 	p.conds = pluginv1.NewWorkflowConditionsClient(conn)
 	p.trigs = pluginv1.NewWorkflowTriggersClient(conn)
 	p.tmpls = pluginv1.NewTemplatesClient(conn)
+	p.sources = pluginv1.NewSourceResolversClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.sources = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

@@ -77,6 +77,7 @@ const (
 	SDKMailRecipients          = "core.plugins.sdk_mail_recipients"
 	SDKBulkPortion             = "core.plugins.sdk_bulk_portion"
 	SDKMacroSeconds            = "core.plugins.sdk_macro_seconds"
+	SDKSourceSeconds           = "core.plugins.sdk_source_seconds"
 	SDKMacroKB                 = "core.plugins.sdk_macro_kb"
 	SDKPolicySeconds           = "core.plugins.sdk_policy_seconds"
 	SDKMacroCache              = "core.plugins.sdk_macro_cache_seconds"
@@ -214,6 +215,8 @@ func init() {
 			Label: "Subscribers in one portion of list mail of an SDK plugin", Help: "How many subscribers one entry of list mail may reach. With the entries per minute it bounds how fast a plugin sends its list mail."},
 		Def{Key: SDKMacroSeconds, Group: "plugins", Unit: "seconds", Default: 2, Min: 1, Max: 30,
 			Label: "Time for a block of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to render one of its blocks. After that the page shows a note instead of the block."},
+		Def{Key: SDKSourceSeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
+			Label: "Time for a list from a source of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to answer a list from one of its sources. After that the reader sees a note that the source is not reachable."},
 		Def{Key: SDKPolicySeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
 			Label: "Time for a content policy of an SDK plugin", Help: "How long the wiki waits for a content policy of an SDK plugin before a change is saved. A policy may ask for less. After that the choice of the administration for the policy applies (refuse or allow)."},
 		Def{Key: SDKMacroKB, Group: "plugins", Unit: "kb", Default: 256, Min: 1, Max: 4096,

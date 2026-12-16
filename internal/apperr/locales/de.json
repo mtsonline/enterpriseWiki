@@ -1822,5 +1822,6 @@
  "the template makes more than %d categories or %d elements": "Die Vorlage legt mehr als %d Kategorien oder %d Elemente an",
  "this template has no questions": "Diese Vorlage hat keine Fragen",
  "too many templates used; try again in a minute": "Zu viele Vorlagen verwendet. Bitte versuchen Sie es in einer Minute noch einmal",
- "the plugin declares no content kind %q (manifest: content_kinds)": "Das Plugin meldet keine Inhaltsart %q an (Manifest: content_kinds)"
+ "the plugin declares no content kind %q (manifest: content_kinds)": "Das Plugin meldet keine Inhaltsart %q an (Manifest: content_kinds)",
+ "too many lists from sources; try again in a minute": "Zu viele Listen aus Quellen. Bitte versuchen Sie es in einer Minute noch einmal"
 }

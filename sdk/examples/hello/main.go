@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,6 +53,7 @@ type hello struct {
 	pluginv1.UnimplementedWorkflowConditionsServer
 	pluginv1.UnimplementedWorkflowTriggersServer
 	pluginv1.UnimplementedTemplatesServer
+	pluginv1.UnimplementedSourceResolversServer
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -66,6 +68,8 @@ type hello struct {
 	// greet-readers, event core.element.published) and the last one
 	greetings    atomic.Int64
 	lastGreeting atomic.Value
+	// the pages of the last greetings, newest last (the source "greetings")
+	greeted []greeted
 	// notifications delivered through the channel "log" and the last title
 	delivered     atomic.Int64
 	lastDelivered atomic.Value
@@ -102,8 +106,14 @@ func (h *hello) handleEvent(_ context.Context, ev *pluginv1.Event) error {
 			} `json:"value"`
 		}
 		if json.Unmarshal([]byte(ev.GetPayloadJson()), &p) == nil && p.Option == "greet-readers" {
-			h.greetings.Add(1)
+			n := h.greetings.Add(1)
 			h.lastGreeting.Store(p.Value.Text)
+			h.mu.Lock()
+			h.greeted = append(h.greeted, greeted{number: n, element: ev.GetObject().GetId(), text: p.Value.Text})
+			if len(h.greeted) > greetedMax {
+				h.greeted = h.greeted[len(h.greeted)-greetedMax:]
+			}
+			h.mu.Unlock()
 		}
 		return nil
 	}
@@ -900,4 +910,56 @@ func (h *hello) ErasePersonalData(_ context.Context, req *pluginv1.ErasePersonal
 	}
 	h.note, h.noteBy = "", 0
 	return &pluginv1.ErasePersonalDataResponse{Erased: 1}, nil
+}
+
+// greeted is a greeting chosen when a page was published: its number, the
+// page and the text.
+type greeted struct {
+	number  int64
+	element string
+	text    string
+}
+
+// greetedMax is the most greetings the source "greetings" keeps.
+const greetedMax = 50
+
+// Resolve is the source "greetings" (manifest: source_kinds): the pages
+// greeted when they were published, newest first, as elements of the wiki
+// (the wiki shows only those the reader may see, with their own title);
+// with "texts" also each greeting as an entry of its own with the name of
+// the reader who asked (the wiki asks with the call token of each
+// reader), its number as a property and an address outside the wiki.
+func (h *hello) Resolve(_ context.Context, req *pluginv1.SourceResolveRequest) (*pluginv1.SourceResolveResponse, error) {
+	if req.GetKind() != "greetings" {
+		return nil, status.Errorf(codes.NotFound, "unknown source kind %q", req.GetKind())
+	}
+	var cfg struct {
+		Texts bool `json:"texts"`
+	}
+	if err := json.Unmarshal([]byte(req.GetSourceJson()), &cfg); err != nil {
+		return nil, status.Error(codes.InvalidArgument, "the source is not valid JSON")
+	}
+	size := int(req.GetPage().GetSize())
+	if size <= 0 || size > greetedMax {
+		size = greetedMax
+	}
+	reader := req.GetContext().GetPrincipal().GetPerson().GetUsername()
+	h.mu.Lock()
+	list := slices.Clone(h.greeted)
+	h.mu.Unlock()
+	res := &pluginv1.SourceResolveResponse{}
+	for i := len(list) - 1; i >= 0 && len(res.Items) < size; i-- {
+		g := list[i]
+		res.Items = append(res.Items, &pluginv1.SourceResolveResponse_Item{Ref: &pluginv1.ObjectRef{Kind: "element", Id: g.element}})
+		if cfg.Texts && len(res.Items) < size {
+			props, _ := json.Marshal(map[string]any{"number": g.number})
+			res.Items = append(res.Items, &pluginv1.SourceResolveResponse_Item{
+				Title:          &pluginv1.LocalizedText{Text: map[string]string{"en": "Greeting " + strconv.FormatInt(g.number, 10) + ": " + g.text}},
+				Url:            "https://example.com/greetings/" + strconv.FormatInt(g.number, 10),
+				Excerpt:        "Asked for " + reader + ".",
+				PropertiesJson: string(props),
+			})
+		}
+	}
+	return res, nil
 }
