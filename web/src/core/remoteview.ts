@@ -36,8 +36,14 @@ interface FrameMessage { ch: string; type: string; id?: number; tree?: unknown; 
 /** Starts the frame of a view of way 2 and draws the trees its script sends into box. */
 export function showRemoteView(box: HTMLElement, v: PluginView, params: string): void {
   const status = h('p', { class: 'ew-muted', role: 'status' }, t('pluginview.loading'));
+  // only a frame of the wiki's own route, with a token of its shape
+  const token = (v.frame ?? '').slice((v.frame ?? '').lastIndexOf('/') + 1);
+  if (!/^[0-9a-f]{64}$/.test(token) || v.frame !== `/api/v1/plugins/frames/${token}`) {
+    mount(box, h('p', { class: 'ew-notice ew-notice--error', role: 'alert' }, t('pluginview.not_started')));
+    return;
+  }
   const content = h('div', { class: 'ew-pv-remote', tabindex: '-1' });
-  const frame = h('iframe', { sandbox: 'allow-scripts', src: v.frame ?? '', hidden: true, 'aria-hidden': 'true', tabindex: '-1', title: t('pluginview.frame') }) as HTMLIFrameElement;
+  const frame = h('iframe', { sandbox: 'allow-scripts', src: `/api/v1/plugins/frames/${token}`, hidden: true, 'aria-hidden': 'true', tabindex: '-1', title: t('pluginview.frame') }) as HTMLIFrameElement;
   mount(box, status, content, frame);
 
   let drawn = false;

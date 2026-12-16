@@ -78,14 +78,31 @@ func TestSDKRemoteViews(t *testing.T) {
 		Frame string `json:"frame"`
 	}
 	rita.must("GET", "/api/v1/plugins/views/example.hello/counter", nil, &again, 200)
-	tampered := again.Frame[:len(again.Frame)-2] + map[bool]string{true: "AA", false: "BB"}[!strings.HasSuffix(again.Frame, "AA")]
-	for _, p := range []string{tampered, "/api/v1/plugins/frames/short", "/api/v1/plugins/frames/" + strings.Repeat("A", 3000)} {
+	tampered := again.Frame[:len(again.Frame)-2] + map[bool]string{true: "aa", false: "bb"}[!strings.HasSuffix(again.Frame, "aa")]
+	for _, p := range []string{tampered, "/api/v1/plugins/frames/short", "/api/v1/plugins/frames/" + strings.Repeat("a", 3000), "/api/v1/plugins/frames/" + strings.Repeat("A", 64)} {
 		if code, _, _ := guest.fetch(t, p); code != 404 {
 			t.Fatalf("%s: %d", p, code)
 		}
 	}
 	if code, _, _ := guest.fetch(t, again.Frame); code != 200 {
 		t.Fatalf("a new address: %d", code)
+	}
+	// the database keeps only the token's hash, never the token
+	var late struct {
+		Frame string `json:"frame"`
+	}
+	rita.must("GET", "/api/v1/plugins/views/example.hello/counter", nil, &late, 200)
+	token := strings.TrimPrefix(late.Frame, "/api/v1/plugins/frames/")
+	var plain, hashed int
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE token_hash = decode($1, 'hex')), count(*) FILTER (WHERE token_hash = sha256(decode($1, 'hex'))) FROM ui_frame_tokens`, token).Scan(&plain, &hashed); err != nil || plain != 0 || hashed != 1 {
+		t.Fatalf("the stored token: plain %d, hashed %d, %v", plain, hashed, err)
+	}
+	// an address that expired does not open (60 seconds)
+	if _, err := e.app.DB.Exec(t.Context(), `UPDATE ui_frame_tokens SET expires_at = now() - interval '1 second'`); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := guest.fetch(t, late.Frame); code != 404 {
+		t.Fatalf("an expired address: %d", code)
 	}
 
 	// the trees of the script: checked like way 1
