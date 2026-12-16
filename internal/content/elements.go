@@ -1478,11 +1478,15 @@ func (s *Service) guardNew(ctx context.Context, typ string, categoryID int64, bo
 func (s *Service) guardCopy(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, id int64, typ string, categoryID int64) error {
-	if _, ok := s.Type(typ).(Guard); !ok {
+	_, guarded := s.Type(typ).(Guard)
+	_, blocks := s.Type(typ).(MacroHTMLer)
+	if !guarded && !blocks {
 		return nil
 	}
-	if err := s.guardCreate(ctx, typ, categoryID); err != nil {
-		return err
+	if guarded {
+		if err := s.guardCreate(ctx, typ, categoryID); err != nil {
+			return err
+		}
 	}
 	rows, err := q.Query(ctx, `SELECT DISTINCT ON (lang) body FROM element_revisions WHERE element_id=$1 ORDER BY lang, rev DESC`, id)
 	if err != nil {
@@ -1493,6 +1497,8 @@ func (s *Service) guardCopy(ctx context.Context, q interface {
 		return err
 	}
 	for _, b := range bodies {
+		// the blocks whose settings need a permission are new in the copy
+		// (guardNew checks them, and the type's Guard)
 		if err := s.guardNew(ctx, typ, categoryID, b); err != nil {
 			return err
 		}
