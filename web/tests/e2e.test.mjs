@@ -873,6 +873,24 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await fromSource.getByText(/^Asked for admin\.$/).first().waitFor();
   await page.locator('main [role="status"]', { hasText: /^(the list is there|die liste ist da)/i }).waitFor({ state: 'attached' });
   await a11y('a list from a source of an SDK plugin');
+  // kept for the reader (chosen by the administration per plugin): the
+  // kept list is shown at once with its date, then read again
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const keepForm = page.locator('form', { has: page.locator('legend', { hasText: /^(lists from the sources of|listen aus den quellen von) example\.hello$/i }) });
+  await keepForm.getByRole('checkbox', { name: /^(keep the lists for their readers|listen für ihre lesenden aufbewahren)/i }).check();
+  await keepForm.getByLabel(/^(keep for minutes|aufbewahren für minuten)/i).fill('0');
+  await a11y('keeping lists from sources', page);
+  const keepSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/source-keep') && r.request().method() === 'PUT');
+  await keepForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await keepSaved).status(), 200, 'keeping lists is saved');
+  await page.goto(`${BASE}/e/${listed.id}`);
+  await page.locator('main .ew-source-list[data-source-state="loaded"]').waitFor();
+  const reread = page.waitForResponse((r) => r.url().includes(`/api/v1/elements/${listed.id}/macro/`) && r.url().includes('fresh=1'));
+  await page.goto(`${BASE}/e/${listed.id}`);
+  assert.equal((await reread).status(), 200, 'the kept list is read again');
+  await page.locator('main [role="status"]', { hasText: /^(the list is updated|die liste ist aktualisiert)/i }).waitFor({ state: 'attached' });
+  await page.locator('main .ew-source-list[data-source-state="loaded"]').getByText(`Hello readers ${run}`).first().waitFor();
 
   // an element type of the plugin: the editor of core.html with a form of
   // the fields from the schema below it; the plugin checks the card and
