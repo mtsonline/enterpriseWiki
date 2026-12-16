@@ -90,8 +90,9 @@ export function showPropertyChanges(res: unknown): void {
     property: c.label || c.key, old: valueText(c.old), new: valueText(c.new),
     policy: c.labels[lang] || c.labels.en || c.policy, plugin: c.plugin_names[lang] || c.plugin_names.en || c.plugin,
   })));
+  // the editor goes to the saved page right after: the notice stays
   const d = openDialog(t('policy.properties_title'), h('div', null, h('p', null, t('policy.properties_intro')), h('ul', null, ...items)),
-    [button(t('common.ok'), () => d.close(), { variant: 'primary' })]);
+    [button(t('common.ok'), () => d.close(), { variant: 'primary' })], { keepOnLeave: true });
 }
 
 /** Runs send (a save) and, when a content policy stops it, asks the
