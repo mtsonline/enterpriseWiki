@@ -1028,6 +1028,16 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 			}},
 			{"kind": "link", "text": t("Documentation of SDK plugins", "Dokumentation der SDK-Plugins"), "href": "/app/help"},
 		}}
+	case "tile":
+		h.mu.Lock()
+		n := len(h.greeted)
+		h.mu.Unlock()
+		tree = node{"kind": "stack", "children": []node{
+			{"kind": "text", "text": t("Greetings so far: "+strconv.Itoa(n), "Grüße bisher: "+strconv.Itoa(n))},
+			{"kind": "link", "text": t("All greetings", "Alle Grüße"), "href": "/app/p/example.hello/greetings"},
+		}}
+	case "admin-tile":
+		tree = node{"kind": "text", "text": t("Notifications delivered: "+strconv.FormatInt(h.delivered.Load(), 10), "Zugestellte Benachrichtigungen: "+strconv.FormatInt(h.delivered.Load(), 10))}
 	default:
 		return nil, status.Error(codes.NotFound, "unknown view")
 	}

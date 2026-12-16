@@ -87,6 +87,8 @@ func TestSDKViews(t *testing.T) {
 	vera.must("GET", "/api/v1/plugins/views/example.hello/status", nil, nil, 404)
 	admin.must("GET", "/api/v1/plugins/views/example.hello/status", nil, nil, 200)
 	vera.must("GET", "/api/v1/plugins/views/example.hello/nothing", nil, nil, 404)
+	// a tile without its confirmed grant ui.slot:<place> is not shown
+	admin.must("GET", "/api/v1/plugins/views/example.hello/tile", nil, nil, 404)
 	vera.must("GET", "/api/v1/plugins/views/example.hello/greetings?params=%5B1%5D", nil, nil, 400)
 	guest.must("GET", "/api/v1/plugins/views/example.hello/greetings", nil, nil, 401)
 	// the form's action works through the wiki like any other

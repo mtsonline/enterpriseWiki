@@ -5548,7 +5548,7 @@ var traps = []trap{
 	{
 		ID: "views.admin-for-all", About: "a page of the administration of a plugin is shown to everyone",
 		File: "internal/app/sdkviews.go",
-		Old:  "\tcase \"settings\", \"admin.page\":\n\t\treturn perm.Has(ctx, \"core.plugins.manage\")\n",
+		Old:  "\tcase \"settings\", \"admin.page\", \"admin.dashboard.tile\":\n\t\treturn perm.Has(ctx, \"core.plugins.manage\")\n",
 		New:  "",
 		Pkg:  "./internal/server/", Tests: "^TestSDKViews$",
 	},
@@ -5607,6 +5607,27 @@ var traps = []trap{
 		Old:  "\t\tif _, ok := p.Sums[f]; !ok {\n\t\t\treturn invalid(\"the manifest names the %s %s",
 		New:  "\t\tif _, ok := p.Sums[f]; false && !ok {\n\t\t\treturn invalid(\"the manifest names the %s %s",
 		Pkg:  "./sdk/pkg/", Tests: "^TestCheckUIScripts$",
+	},
+	{
+		ID: "views.tile-without-grant", About: "a tile of a plugin is shown without its confirmed grant ui.slot:<place>",
+		File: "internal/sdkplugins/ui.go",
+		Old:  "\t\t\tif uiSlots[d.GetSlot()] && !slices.Contains(e.info.Grants, GrantUISlot+d.GetSlot()) {\n",
+		New:  "\t\t\tif false && uiSlots[d.GetSlot()] && !slices.Contains(e.info.Grants, GrantUISlot+d.GetSlot()) {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKViews$",
+	},
+	{
+		ID: "views.tile-grant-not-asked", About: "a manifest puts a view outside the plugin's own pages without asking for the grant",
+		File: "internal/sdkplugins/ui.go",
+		Old:  "\t\tcase uiSlots[d.GetSlot()] && !asksGrant(mf, GrantUISlot+d.GetSlot()):\n",
+		New:  "\t\tcase false && uiSlots[d.GetSlot()] && !asksGrant(mf, GrantUISlot+d.GetSlot()):\n",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckUI$",
+	},
+	{
+		ID: "views.admin-tile-for-all", About: "a tile of the administration of a plugin is shown to everyone",
+		File: "internal/app/sdkviews.go",
+		Old:  "\tcase \"settings\", \"admin.page\", \"admin.dashboard.tile\":\n",
+		New:  "\tcase \"settings\", \"admin.page\":\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKViewTiles$",
 	},
 	{
 		ID: "scanner.unconfirmed", About: "an upload scanner sees files without the confirmed grant files.inspect",

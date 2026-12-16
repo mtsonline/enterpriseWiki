@@ -978,6 +978,15 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   assert.equal((await greeted).status(), 200, 'the script calls the action of its plugin through the wiki');
   await rv.getByRole('note').getByText(/^admin$/).waitFor();
   assert.equal(await rv.getByText('Injected').count(), 0, 'a tree from another window is not drawn');
+  // tiles of the plugin (grants ui.slot:dashboard.tile and
+  // ui.slot:admin.dashboard.tile confirmed): on the dashboard, placed like
+  // every tile, and on the overview of the administration
+  await page.goto(`${BASE}/app/dashboard`);
+  const ptile = page.locator('.ew-dashboard .ew-tile', { has: page.getByRole('heading', { level: 2, name: /^(greetings \(example plugin\)|grüße \(beispiel-plugin\))$/i }) });
+  await ptile.getByText(/^(greetings so far|grüße bisher): \d+$/i).waitFor();
+  await a11y('a tile of an SDK plugin on the dashboard', page);
+  await page.goto(`${BASE}/app/admin/overview`);
+  await page.locator('.ew-overview').getByText(/^(notifications delivered|zugestellte benachrichtigungen): \d+$/i).waitFor();
   // kept for the reader (chosen by the administration per plugin): the
   // kept list is shown at once with its date, then read again
   await page.goto(BASE + '/app/admin/plugins');
