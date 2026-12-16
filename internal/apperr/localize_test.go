@@ -83,7 +83,7 @@ func messagesOfCode(t *testing.T) map[string]string {
 							add(s, where())
 						}
 					}
-				case "Within":
+				case "Within", "Refused":
 					if len(x.Args) > 1 {
 						if s, ok := str(x.Args[1]); ok {
 							add(s, where())

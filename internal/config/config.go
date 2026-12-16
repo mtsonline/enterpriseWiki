@@ -944,6 +944,10 @@ type Plugins struct {
 	// of SDK plugins, by "<plugin-id>/<policy>" (missing: on, refusing
 	// when the plugin does not answer, without the person).
 	SDKPolicies map[string]PolicyOptions `yaml:"sdk_policies,omitempty" json:"sdk_policies"`
+	// SDKScanners are the administrator's choices for the upload scanners
+	// of SDK plugins, by plugin id (missing: a file is refused when the
+	// scanner does not answer or cannot tell).
+	SDKScanners map[string]ScanOptions `yaml:"sdk_scanners,omitempty" json:"sdk_scanners"`
 	// Runner: SDK plugins are started by the runner (ewiki plugin-runner),
 	// a service of its own under another Linux user, instead of from the
 	// wiki's process. Only in config.yaml.
@@ -983,6 +987,17 @@ type PolicyOptions struct {
 	// defined for the page) or "create" (also define it in the category of
 	// the page); a property not listed is not set by the policy.
 	Properties map[string]string `yaml:"properties,omitempty" json:"properties,omitempty"`
+}
+
+// ScanOptions are the administrator's choices for the upload scanner of
+// one SDK plugin. The zero value refuses a file in both cases.
+type ScanOptions struct {
+	// AllowOnFailure: a file is stored when the scanner is off, does not
+	// answer in time or fails.
+	AllowOnFailure bool `yaml:"allow_on_failure,omitempty" json:"allow_on_failure"`
+	// AllowUnknown: a file is stored when the scanner cannot tell (e.g. an
+	// encrypted archive).
+	AllowUnknown bool `yaml:"allow_unknown,omitempty" json:"allow_unknown"`
 }
 
 // IsZero reports whether o holds only the defaults.

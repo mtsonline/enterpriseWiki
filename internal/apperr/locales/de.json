@@ -1822,5 +1822,10 @@
  "the template makes more than %d categories or %d elements": "Die Vorlage legt mehr als %d Kategorien oder %d Elemente an",
  "this template has no questions": "Diese Vorlage hat keine Fragen",
  "too many templates used; try again in a minute": "Zu viele Vorlagen verwendet. Bitte versuchen Sie es in einer Minute noch einmal",
- "the plugin declares no content kind %q (manifest: content_kinds)": "Das Plugin meldet keine Inhaltsart %q an (Manifest: content_kinds)"
+ "the plugin declares no content kind %q (manifest: content_kinds)": "Das Plugin meldet keine Inhaltsart %q an (Manifest: content_kinds)",
+ "the file could not be checked for viruses right now; please try again later": "Die Datei kann gerade nicht auf Viren geprüft werden. Bitte versuchen Sie es später noch einmal",
+ "the file was refused: it contains malware (%s)": "Die Datei wurde abgelehnt: Sie enthält Schadsoftware (%s)",
+ "the file was refused: it breaks a rule of your organisation (%s)": "Die Datei wurde abgelehnt: Sie verstößt gegen eine Regel Ihrer Organisation (%s)",
+ "the file was refused: it could not be checked (%s)": "Die Datei wurde abgelehnt: Sie konnte nicht geprüft werden (%s)",
+ "upload scanner of the plugin not found": "Upload-Scanner des Plugins nicht gefunden"
 }

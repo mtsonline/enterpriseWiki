@@ -804,6 +804,18 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   // back to the plugins of the administration (the console below)
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
+  // the upload scanner of the plugin (grant files.inspect, confirmed in the
+  // development mode): a file with its test marker is refused; the
+  // administration's choices for when it cannot tell
+  const scanForm = page.locator('form', { has: page.locator('legend', { hasText: /^(upload scanner of|upload-scanner von) example\.hello$/i }) });
+  await scanForm.getByRole('checkbox', { name: /^(store files when the scanner does not answer|dateien speichern, wenn der scanner nicht antwortet)/i }).waitFor();
+  await a11y('the choices for an upload scanner', page);
+  const scanSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/scanner') && r.request().method() === 'PUT');
+  await scanForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await scanSaved).status(), 200, 'the choices for the scanner are saved');
+  const refusedUpload = await page.request.post(`${BASE}/api/v1/files`, { headers: { 'X-Requested-With': 'ewiki' },
+    multipart: { file: { name: `marked-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('EXAMPLE-MALWARE-MARKER') } } });
+  assert.equal(refusedUpload.status(), 422, 'the scanner refuses the marked file');
 
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });
@@ -12595,8 +12607,12 @@ test('mentions: the name with the menu for who may find the person, @na**** for 
     const sel = page.getByLabel(/^(mentions for others|erwähnungen für andere)/i);
     assert.equal(await sel.inputValue(), 'masked');
     await sel.selectOption('name');
+    // the settings page reloads itself after saving: wait for it, or it
+    // interrupts the next navigation
+    const reloaded = page.waitForEvent('load');
     await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
     await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    await reloaded;
     await guest.reload();
     await guest.getByText(display).waitFor();
     assert.equal(await guest.locator('.ew-person').count(), 0, 'no menu for guests');

@@ -84,7 +84,7 @@ With *New page*, choose the element type **File**, upload the file and describe 
 ### Media library
 Under *User menu → Media* (`/app/media`) are all images, documents and other files of the site. Every file belongs to a category and has its permissions. **Invisible categories** (*Category settings → Invisible category*) are suitable as "folders" for media: they do not appear in navigation, menus, lists and search, but have completely normal permissions. Adding, editing and deleting files are single permissions of the category (*Add files*, *Edit files*, *Delete files*, all three in the template *Editor*); editing the text of pages alone does not allow them. They also apply to pages of the type *File*: a new one needs *Add files*, another file in it *Edit files*, deleting or moving it *Delete files*.
 
-When **uploading** you set:
+If an extension checks files (for example a virus scanner), a file it refuses is not stored; the message says why. When **uploading** you set:
 - **Category** – determines the permissions. Whoever may see a page in which the file is embedded also sees it there.
 - **Download allowed** – switched off, the file can only be viewed: no download button, no direct link, the context menu is blocked. PDFs are then shown page by page as images. (Screenshots can technically never be prevented – that is what watermarks are for.)
 - **Watermark** – none; *do not store the original* (only the version with your name); *show with your watermark, original for download*; *burn in the name of the viewer when viewing*; *when viewing and downloading*. Name and date are preselected, both can be deselected, plus an optional comment. Applies to images and PDFs.

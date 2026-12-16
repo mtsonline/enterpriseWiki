@@ -257,6 +257,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	})
 	a.I18n = i18n.New(pool, cfg, a.Bus)
 	a.Files = storage.New(pool, cfg)
+	// every file passes the upload scanners of SDK plugins first (sdkscanner.go)
+	a.Files.SetScanner(a.scanUpload)
 	a.Files.AddReference("users", "profile") // profile photos
 	a.Mail = mail.New(pool, cfg, log)
 	a.Mail.Secrets = in.Secrets // the key of the bounce marks

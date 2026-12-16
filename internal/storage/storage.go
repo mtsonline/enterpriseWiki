@@ -24,6 +24,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -49,7 +50,17 @@ type File struct {
 type Store struct {
 	pool *pgxpool.Pool
 	cfg  *config.Store
+	// scan checks a file before it is stored (scanners of SDK plugins);
+	// nil: none
+	scan atomic.Pointer[ScanFunc]
 }
+
+// ScanFunc checks the content of a file (at path, not yet stored) before
+// the store keeps it; an error refuses the file and nothing is stored.
+type ScanFunc func(ctx context.Context, path string, f *File) error
+
+// SetScanner sets the check every file passes before it is stored.
+func (s *Store) SetScanner(f ScanFunc) { s.scan.Store(&f) }
 
 // New creates the store.
 func New(pool *pgxpool.Pool, cfg *config.Store) *Store { return &Store{pool: pool, cfg: cfg} }
@@ -180,6 +191,13 @@ func (s *Store) PutLimited(ctx context.Context, r io.Reader, name string, limit 
 	}
 	f := &File{Hash: hex.EncodeToString(h.Sum(nil)), Size: size, Name: CleanName(name)}
 	f.Mime = DetectMime(head, f.Name)
+	// scanners (viruses, rules of the organisation) see every file before
+	// it is stored; a refusal stores nothing
+	if scan := s.scan.Load(); scan != nil && *scan != nil {
+		if err := (*scan)(ctx, tmp.Name(), f); err != nil {
+			return nil, err
+		}
+	}
 	var uid *int64
 	if id := identity.From(ctx).ID(); id != 0 {
 		uid = &id
