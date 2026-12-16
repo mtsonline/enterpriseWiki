@@ -796,6 +796,42 @@ actions:
         as: outsider
         path_params_json: '{"id": "example.none"}'
         status: 403
+  - id: core.plugins.sdk.views.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/plugins/views
+    summary:
+      text:
+        en: List the views of SDK plugins you may open (their pages and settings)
+        de: Die Ansichten von SDK-Plugins auflisten, die Sie öffnen dürfen (ihre Seiten und Einstellungen)
+    signed_in: true
+    success_status: 200
+    cli: {command: [plugin, views, list]}
+    ui: {entry: /app}
+    examples:
+      - name: default
+        as: self
+  - id: core.plugins.sdk.views.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/plugins/views/{id}/{view}
+    summary:
+      text:
+        en: Show a view of an SDK plugin as checked building blocks, with the actions it names
+        de: Eine Ansicht eines SDK-Plugins als geprüfte Bausteine zeigen, mit den Aktionen, die sie nennt
+    path_params:
+      json: '{"type": "object", "required": ["id", "view"], "properties": {"id": {"type": "string"}, "view": {"type": "string"}}}'
+    query:
+      json: '{"type": "object", "properties": {"lang": {"type": "string"}, "params": {"type": "string"}}}'
+    signed_in: true
+    success_status: 200
+    cli: {command: [plugin, views, show], args: [id, view]}
+    ui: {entry: /app/p/:id/:view}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"id": "example.none", "view": "none"}'
+        status: 404
   - id: core.plugins.sdk.source_keep.get
     category: CATEGORY_ACTION
     method: GET

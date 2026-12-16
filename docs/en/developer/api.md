@@ -515,6 +515,8 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/scanner` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/previews` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/source-keep` |
+| `GET` | `/api/v1/plugins/views` |
+| `GET` | `/api/v1/plugins/views/{id}/{view}` |
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/source-keep` |
 | `POST` | `/api/v1/editor/commands/{plugin}/{name}` |
 | `POST` | `/api/v1/admin/data/rebuild` |

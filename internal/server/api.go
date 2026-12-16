@@ -222,6 +222,7 @@ func (s *Server) routes() {
 	s.routesNotifyChannels()
 	s.routesFiles()
 	s.routesFilePreviews()
+	s.routesPluginViews()
 	s.routesLogin()
 	s.routesMedia()
 	s.routesOffice()

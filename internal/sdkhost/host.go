@@ -58,6 +58,7 @@ type Plugin struct {
 	trigs   pluginv1.WorkflowTriggersClient    // the plugin's WorkflowTriggers service (serves: WorkflowTriggers)
 	tmpls   pluginv1.TemplatesClient           // the plugin's Templates service (serves: Templates)
 	scanner pluginv1.UploadScannerClient       // the plugin's UploadScanner service (serves: UploadScanner)
+	views   pluginv1.ViewsClient               // the plugin's Views service (serves: Views)
 	thumbs  pluginv1.ThumbnailsClient          // the plugin's Thumbnails service (serves: Thumbnails)
 	sources pluginv1.SourceResolversClient     // the plugin's SourceResolvers service (serves: SourceResolvers)
 	audit   pluginv1.AuditSinkClient           // the plugin's AuditSink service (serves: AuditSink)
@@ -317,6 +318,34 @@ func (p *Plugin) ResolveSource(ctx context.Context, req *pluginv1.SourceResolveR
 	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
 		Language: c.Language, Deadline: timestamppb.New(deadline)}
 	return sc.Resolve(ctx, req)
+}
+
+// DescribeView asks the plugin for the tree of building blocks of one of
+// its views (serves: Views), for the person of c with a call token of
+// that person, or with no token for its own account (c without a person).
+// The deadline of ctx applies, at most the call timeout of the plugin.
+func (p *Plugin) DescribeView(ctx context.Context, req *pluginv1.DescribeViewRequest, c Call) (*pluginv1.DescribeViewResponse, error) {
+	p.mu.Lock()
+	vc := p.views
+	p.mu.Unlock()
+	if vc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	tok := ""
+	if c.Principal != nil {
+		t, withdraw, err := p.newCallToken(c)
+		if err != nil {
+			return nil, err
+		}
+		defer withdraw()
+		tok = t
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return vc.DescribeView(ctx, req)
 }
 
 // WriteAudit hands a batch of the audit log to the plugin (serves:
@@ -808,6 +837,7 @@ func (p *Plugin) runOnce() error {
 	p.trigs = pluginv1.NewWorkflowTriggersClient(conn)
 	p.tmpls = pluginv1.NewTemplatesClient(conn)
 	p.scanner = pluginv1.NewUploadScannerClient(conn)
+	p.views = pluginv1.NewViewsClient(conn)
 	p.thumbs = pluginv1.NewThumbnailsClient(conn)
 	p.sources = pluginv1.NewSourceResolversClient(conn)
 	p.audit = pluginv1.NewAuditSinkClient(conn)
@@ -815,7 +845,7 @@ func (p *Plugin) runOnce() error {
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.thumbs, p.sources, p.audit = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.thumbs, p.sources, p.audit, p.views = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)
