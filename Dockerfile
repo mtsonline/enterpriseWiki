@@ -114,9 +114,13 @@ COPY internal/keys/p11proto ./internal/keys/p11proto
 RUN GOPROXY=off GOFLAGS=-mod=mod CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/ewiki-pkcs11 ./cmd/ewiki-pkcs11
 
 FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS pkcs11
+# The base image ships /usr/bin/pebble, a service manager that this image
+# never runs and no package owns; it is removed so that its Go runtime
+# cannot bring known vulnerabilities into the image.
 ARG PACKAGES_REFRESH=none
 RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
  && apt-get update && apt-get -y upgrade && rm -rf /var/lib/apt/lists/* \
+ && rm -f /usr/bin/pebble \
  && groupadd -g 10002 ewiki-pkcs11 && useradd -u 10002 -g 10002 -M -s /usr/sbin/nologin ewiki-pkcs11 \
  && install -d -o 10002 -g 10002 -m 0755 /run/ewiki-pkcs11
 # the program belongs to root: the helper's own user cannot replace it
