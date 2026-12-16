@@ -23,6 +23,7 @@ import { firstDefaultElement, forgetFeatured, registerCategoryBlocks, setShownCa
 import { placementEditor, type DeferredPlacement } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
 import { withPolicies } from '../components/policies';
+import { extensionTemplatesButton } from '../components/extensiontemplates';
 import { draftNotice, publishDialog, publishVia, saveDraft, saveTemplateDialog, showPreview, templatePicker, type Draft, type EditorState, type Template } from '../components/publishing';
 import { tagInput } from '../components/tags';
 import { editFields } from '../components/editfields';
@@ -247,6 +248,12 @@ function categoryManage(cp: CategoryPage): HTMLElement | null {
   const c = cp.category;
   const actions: HTMLElement[] = [];
   if (can('create')) actions.push(h('a', { href: `/c/${c.id}/new`, class: 'ew-btn ew-btn--primary' }, t('element.new')));
+  // templates of extensions: shown once loaded, only if there are any
+  if (can('create') && !c.site) {
+    const holder = h('span', { hidden: true });
+    actions.push(holder);
+    void extensionTemplatesButton(c.id, invalidateTree).then((b) => { if (b) holder.replaceWith(b); });
+  }
   // each action with the part of managing it needs (manage includes all;
   // the server checks each again); moving stays with manage itself
   // the category Website (category 0) is the root: its subcategories are
