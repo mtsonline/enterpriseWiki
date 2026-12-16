@@ -22,9 +22,10 @@ func (s *Service) AddFileText(ctx context.Context, tx pgx.Tx, hash, text string)
 		return 0, nil
 	}
 	// acl: internal – the index rows of the elements that hold the file
-	rows, err := tx.Query(ctx, `UPDATE search_docs d SET body_text = x.body,
-			tsv = setweight(to_tsvector('simple', d.title), 'A') || setweight(to_tsvector('simple', array_to_string(d.tags, ' ')), 'B') || setweight(to_tsvector('simple', x.body), 'C')
-		FROM elements e, LATERAL (SELECT left(d.body_text || ' ' || $2, $3) AS body) x
+	rows, err := tx.Query(ctx, `UPDATE search_docs d SET body_text = left(d.body_text || ' ' || $2, $3),
+			tsv = setweight(to_tsvector('simple', d.title), 'A') || setweight(to_tsvector('simple', array_to_string(d.tags, ' ')), 'B') ||
+				setweight(to_tsvector('simple', left(d.body_text || ' ' || $2, $3)), 'C')
+		FROM elements e
 		WHERE d.element_id = e.id AND e.type = 'core.attachment' AND strpos(d.body_text, $2) = 0
 			AND (SELECT r.body->'file'->>'hash' FROM element_revisions r
 				WHERE r.element_id = d.element_id AND r.lang = d.lang ORDER BY r.rev DESC LIMIT 1) = $1

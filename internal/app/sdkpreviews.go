@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/media"
@@ -262,10 +263,10 @@ func (a *App) forgetRemovedPreviews(ctx context.Context) error {
 type FilePreview struct {
 	Plugin  string            `json:"plugin"`
 	Name    map[string]string `json:"plugin_name"`
-	Width   int    `json:"width"`
-	Height  int    `json:"height"`
-	Pages   int    `json:"pages"`
-	Picture []byte `json:"-"`
+	Width   int               `json:"width"`
+	Height  int               `json:"height"`
+	Pages   int               `json:"pages"`
+	Picture []byte            `json:"-"`
 }
 
 // FilePreviewOf returns the preview picture of the file with hash, made by
@@ -316,20 +317,33 @@ func (a *App) previewText(ctx context.Context, f *storage.File) string {
 
 // PreviewCounts are the previews of one plugin on the site, by state.
 type PreviewCounts struct {
-	Pending   int    `json:"pending"`
-	Done      int    `json:"done"`
-	Failed    int    `json:"failed"`
-	Skipped   int    `json:"skipped"`
-	LastError string `json:"last_error"`
+	// Types are the file types the plugin makes previews of.
+	Types     []string `json:"types"`
+	Pending   int      `json:"pending"`
+	Done      int      `json:"done"`
+	Failed    int      `json:"failed"`
+	Skipped   int      `json:"skipped"`
+	LastError string   `json:"last_error"`
 }
 
-// PreviewCountsOf counts the previews of the plugin, for the
-// administration.
-func (a *App) PreviewCountsOf(ctx context.Context, pluginID string) (PreviewCounts, error) {
-	var c PreviewCounts
+// PreviewCountsOf counts the previews of the plugin on the site, for the
+// administration; only for a plugin that makes previews (with the grant).
+func (a *App) PreviewCountsOf(ctx context.Context, pluginID string) (*PreviewCounts, error) {
+	c := PreviewCounts{Types: []string{}}
+	for _, p := range a.Instance.SDK.List() {
+		if p.ID == pluginID {
+			c.Types = p.Thumbnails
+		}
+	}
+	if len(c.Types) == 0 {
+		return nil, apperr.NotFound("previews of the plugin")
+	}
 	err := a.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE status = 'pending'), count(*) FILTER (WHERE status = 'done'),
 			count(*) FILTER (WHERE status = 'failed'), count(*) FILTER (WHERE status = 'skipped'),
 			coalesce((SELECT error FROM file_previews WHERE plugin_id = $1 AND error <> '' ORDER BY next_at DESC LIMIT 1), '')
 		FROM file_previews WHERE plugin_id = $1`, pluginID).Scan(&c.Pending, &c.Done, &c.Failed, &c.Skipped, &c.LastError)
-	return c, err
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
 }

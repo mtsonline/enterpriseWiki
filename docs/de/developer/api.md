@@ -513,6 +513,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/policies` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/scanner` |
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/scanner` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/previews` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/source-keep` |
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/source-keep` |
 | `POST` | `/api/v1/editor/commands/{plugin}/{name}` |

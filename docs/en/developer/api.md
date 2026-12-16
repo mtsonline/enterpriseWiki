@@ -513,6 +513,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/policies` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/scanner` |
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/scanner` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/previews` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/source-keep` |
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/source-keep` |
 | `POST` | `/api/v1/editor/commands/{plugin}/{name}` |

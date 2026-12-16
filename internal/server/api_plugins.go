@@ -269,6 +269,17 @@ func (s *Server) routesPlugins() {
 		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.scanner", "plugin", 0, nil, map[string]any{"plugin": id, "allow_on_failure": in.AllowOnFailure, "allow_unknown": in.AllowUnknown})
 		return s.app.ScannerOf(id)
 	})
+	// action: core.plugins.sdk.previews.get (how many preview pictures and search texts an SDK plugin made on this site)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/previews", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.PreviewCountsOf(r.Context(), id)
+	})
 	// action: core.plugins.sdk.source_keep.get (how the lists of the sources of an SDK plugin are kept for their readers)
 	s.handle("GET /api/v1/admin/plugins/sdk/{id}/source-keep", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireInstance(r); err != nil {

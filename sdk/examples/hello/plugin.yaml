@@ -37,10 +37,11 @@ grants:
     optional: true
     reason: {text: {en: "Checks pages and comments for secrets before they are saved (example).", de: "Prüft Seiten und Kommentare vor dem Speichern auf Geheimnisse (Beispiel)."}}
   # a provider grant: the plugin checks every file before it is stored
-  # (upload_scanner); without the confirmation it sees none
+  # (upload_scanner) and makes previews of gzip files (thumbnails);
+  # without the confirmation it sees none
   - key: files.inspect
     optional: true
-    reason: {text: {en: "Checks uploaded files for a test marker (example).", de: "Prüft hochgeladene Dateien auf eine Testmarke (Beispiel)."}}
+    reason: {text: {en: "Checks uploaded files for a test marker and makes previews of gzip files (example).", de: "Prüft hochgeladene Dateien auf eine Testmarke und macht Vorschauen von gzip-Dateien (Beispiel)."}}
   # a provider grant: the plugin receives every entry of the audit log
   # (audit_sink); without the confirmation it receives none
   - key: audit.export
@@ -222,7 +223,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, SourceResolvers, AuditSink]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -306,6 +307,12 @@ workflow_triggers:
     poll_seconds: 60
 # a check of every file before it is stored, as a virus scanner does it
 upload_scanner: true
+# previews (picture and search text) of a file type the wiki does not
+# show itself; the wiki asks after the upload, in a job
+thumbnails:
+  - name: gzip
+    label: {text: {en: Gzip files (example), de: Gzip-Dateien (Beispiel)}}
+    patterns: [application/x-gzip]
 # a source for lists on pages: the pages greeted when they were published;
 # each reader's browser asks for it, and the wiki asks the plugin with that
 # reader's call token
