@@ -5366,8 +5366,8 @@ var traps = []trap{
 	{
 		ID: "tree.policy-refusal-partial", About: "a template whose content a policy refuses still creates the categories",
 		File: "internal/content/tree.go",
-		Old:  "\t\tplan, err := s.prepareElement(ctx, in)\n\t\tif err != nil {\n\t\t\treturn nil, treePartError(\"element\", i, err)\n\t\t}",
-		New:  "\t\tplan, err := s.prepareElement(ctx, in)\n\t\tif err != nil {\n\t\t\tfor j, c := range cats {\n\t\t\t\tif t.Categories[j].Parent < 0 {\n\t\t\t\t\t_, _ = s.CreateCategory(ctx, c.in)\n\t\t\t\t}\n\t\t\t}\n\t\t\treturn nil, treePartError(\"element\", i, err)\n\t\t}",
+		Old:  "\t\tplan, err := s.prepareElement(ctx, in)\n\t\tif err != nil {\n\t\t\treturn nil, apperr.Within(err, \"element %d\", i+1)\n\t\t}",
+		New:  "\t\tplan, err := s.prepareElement(ctx, in)\n\t\tif err != nil {\n\t\t\tfor j, c := range cats {\n\t\t\t\tif t.Categories[j].Parent < 0 {\n\t\t\t\t\t_, _ = s.CreateCategory(ctx, c.in)\n\t\t\t\t}\n\t\t\t}\n\t\t\treturn nil, apperr.Within(err, \"element %d\", i+1)\n\t\t}",
 		Pkg:  "./internal/server/", Tests: "^TestSDKTemplates$",
 	},
 	{

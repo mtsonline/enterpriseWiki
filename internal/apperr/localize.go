@@ -67,6 +67,16 @@ func Localized(err error, lang string) string {
 	}
 	format, args := strings.ReplaceAll(msg, "%", "%%"), []any(nil)
 	var e *Error
+	if errors.As(err, &e) && e.inner != nil {
+		// the place and the message within it, each in the language
+		place := fmt.Sprintf(e.format, e.args...)
+		if tr, ok := cat[e.format]; ok {
+			if p := fmt.Sprintf(tr, e.args...); !strings.Contains(p, "%!") {
+				place = p
+			}
+		}
+		return place + ": " + Localized(e.inner, lang)
+	}
 	if errors.As(err, &e) && e.format != "" {
 		format, args = e.format, e.args
 	}
