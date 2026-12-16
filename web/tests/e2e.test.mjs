@@ -895,6 +895,28 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await fromSource.getByText(/^Asked for admin\.$/).first().waitFor();
   await page.locator('main [role="status"]', { hasText: /^(the list is there|die liste ist da)/i }).waitFor({ state: 'attached' });
   await a11y('a list from a source of an SDK plugin');
+  // the same list through the connection of the wiki: set up on the page
+  // of the connections of the wiki, then a guest sees it; the plugin
+  // learns no reader
+  await call('PUT', '/api/v1/admin/plugins/sdk/example.hello/connections/wiki-key/key', { key: `example-key-${run}` });
+  await page.goto(`${BASE}/app/admin/connections`);
+  await page.getByRole('heading', { name: /^(connections of the wiki|verbindungen für das wiki)$/i, level: 1 }).waitFor();
+  await page.locator('main [role="note"]').getByText(/(guests too|auch für gäste)/i).waitFor();
+  await a11y('the connections of the wiki');
+  const guestCat = await call('POST', '/api/v1/categories', { titles: { en: `Public lists ${run}` } });
+  await call('POST', `/api/v1/categories/${guestCat.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const sharedList = await call('POST', '/api/v1/elements', { category_id: guestCat.id, type: 'core.html', title: `Greeted for all ${run}`,
+    body: { format: 'markdown', source: 'Greeted pages:\n\n::example.hello.greetings{texts=true connection=wiki}\n' } });
+  const guestCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  const guestPage = await guestCtx.newPage();
+  guestPage.on('pageerror', (e) => errors.push(`guest list: ${e.message}`));
+  await guestPage.goto(`${BASE}/e/${sharedList.id}`);
+  const forGuest = guestPage.locator('main .ew-source-list[data-source-state="loaded"]');
+  await forGuest.getByText(/^Asked for the wiki\.$/).first().waitFor();
+  await a11y('a list through the connection of the wiki, as a guest', guestPage);
+  assert.ok((await guestCtx.cookies()).some((c) => c.name === 'ewiki_guest' && c.httpOnly), 'the guest gets a session for the list');
+  await guestCtx.close();
+  await call('DELETE', '/api/v1/admin/plugins/sdk/example.hello/connections/wiki-key');
   // kept for the reader (chosen by the administration per plugin): the
   // kept list is shown at once with its date, then read again
   await page.goto(BASE + '/app/admin/plugins');
