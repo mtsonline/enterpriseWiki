@@ -2,7 +2,7 @@
 # and "full" (docker build --target full).
 # The build stages run on the build machine (BUILDPLATFORM) and cross-compile
 # for the target (multi-arch images: linux/amd64, linux/arm64).
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS web
 WORKDIR /src
 COPY web/package.json web/package-lock.json web/
 RUN cd web && npm ci --no-audit --no-fund
@@ -46,7 +46,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 # administration or copied into /data/plugins are built into /data/bin (see
 # internal/pluginmgr/image.go). Built for the target platform (native
 # esbuild, Go toolchain of the target).
-FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS node
+FROM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS node
 # the frontend modules of the full image, for its platform (esbuild brings a
 # native binary): plugins are built with build.mjs, so the image gets them
 # without npm and without the type checker – both bring components of their
@@ -128,7 +128,7 @@ ENTRYPOINT ["/usr/local/bin/ewiki-pkcs11"]
 # ---------------------------------------------------------------- lite
 # Lite image (default, ghcr.io/…/enterprisewiki:latest): only the binary.
 # Plugins can be enabled and disabled; installing needs the full image.
-FROM alpine:3.25@sha256:5cae533270ab7301a6d13ec3c452b0c9e5b5072dd042cd66a03b3d870b7ee0f1 AS lite
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS lite
 # security fixes of Alpine reach the image at once, also before a new base
 # image is published (the base stays pinned by digest); PACKAGES_REFRESH
 # changes with every published build, so a cached layer never keeps old
