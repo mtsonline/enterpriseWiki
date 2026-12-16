@@ -915,8 +915,13 @@ CREATE TABLE audit_log (
     -- who: IP address, browser, channel (session, api, cli, worker, ...)
     ip          text,
     user_agent  text,
-    via         text
+    via         text,
+    -- the transaction that wrote the entry: readers for other systems take
+    -- only entries of finished transactions, in the order (xid, id), so an
+    -- entry committed late is never skipped (internal/audit/cursor.go)
+    xid         xid8 NOT NULL DEFAULT pg_current_xact_id()
 );
+CREATE INDEX audit_forward_order ON audit_log(xid, id);
 CREATE INDEX audit_entity ON audit_log(entity_type, entity_id, at);
 CREATE INDEX audit_at ON audit_log(at);
 CREATE INDEX audit_action ON audit_log(action, at);
@@ -925,6 +930,8 @@ CREATE INDEX audit_user ON audit_log(user_id, at);
 -- position of each forwarding destination (Administration → Audit log → Forwarding)
 CREATE TABLE audit_forward_state (
     id         text PRIMARY KEY,
+    -- the place: the last entry sent, by transaction and id (cursor.go)
+    last_xid   bigint NOT NULL DEFAULT 0,
     last_id    bigint NOT NULL DEFAULT 0,
     last_at    timestamptz,
     last_error text NOT NULL DEFAULT '',
