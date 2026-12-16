@@ -55,6 +55,8 @@ type Info struct {
 	// UploadScanner: it checks every file before it is stored (with the
 	// grant files.inspect confirmed).
 	UploadScanner bool `json:"upload_scanner"`
+	// SourceKinds are the blocks of its source kinds ("<plugin>.<name>").
+	SourceKinds []string `json:"source_kinds"`
 	// Grants are the confirmed grants other than net:.
 	Grants []string `json:"grants"`
 	// Error is why the plugin was not started (an invalid manifest, a
@@ -828,6 +830,10 @@ func (m *Manager) List() []Info {
 			info.ContentKinds = append(info.ContentKinds, info.ID+"."+d.GetName())
 		}
 		info.UploadScanner = e.manifest.GetUploadScanner() && slices.Contains(info.Grants, GrantFilesInspect)
+		info.SourceKinds = []string{}
+		for _, sk := range e.manifest.GetSourceKinds() {
+			info.SourceKinds = append(info.SourceKinds, MacroName(info.ID, sk.GetKind().GetName()))
+		}
 		if e.plugin != nil {
 			st := e.plugin.Status()
 			info.Status = &st

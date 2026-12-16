@@ -71,7 +71,7 @@ func TestSourceList(t *testing.T) {
 		item("Linkless", "javascript:alert(1)", ""),
 		{Ref: &pluginv1.ObjectRef{Kind: "category", Id: "3"}}, // only elements are referenced
 	}}
-	out, err := a.sourceList(context.Background(), "en", res)
+	out, err := a.sourceList(context.Background(), "en", res, listShown{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,11 +89,11 @@ func TestSourceList(t *testing.T) {
 	for i := range sourcePageSize + 3 {
 		res.Items = append(res.Items, item(fmt.Sprintf("T%d", i), "", ""))
 	}
-	if out, _ = a.sourceList(context.Background(), "de", res); !strings.Contains(out, "Die ersten 50 Einträge der Quelle.") || strings.Contains(out, ">T50<") {
+	if out, _ = a.sourceList(context.Background(), "de", res, listShown{}); !strings.Contains(out, "Die ersten 50 Einträge der Quelle.") || strings.Contains(out, ">T50<") {
 		t.Fatalf("more than shown: %s", out)
 	}
 	// nothing for the reader
-	if out, _ = a.sourceList(context.Background(), "en", &pluginv1.SourceResolveResponse{}); !strings.Contains(out, `data-source-state="empty"`) {
+	if out, _ = a.sourceList(context.Background(), "en", &pluginv1.SourceResolveResponse{}, listShown{}); !strings.Contains(out, `data-source-state="empty"`) {
 		t.Fatalf("empty: %s", out)
 	}
 }

@@ -546,7 +546,7 @@ message SourceKindDef {
   // the block, a JSON schema of an object).
   NamedDef kind = 1;
   // How long a list may be kept for a reader, as the plugin suggests it
-  // (the administration decides). Not offered by the host yet.
+  // (the administration decides; at most 30 days).
   int64 cache_suggest_seconds = 2;
   // The kind may run with a connection of the wiki, not only with the
   // reader's own. Not offered by the host yet.

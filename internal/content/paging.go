@@ -141,6 +141,21 @@ func WithMacroPage(ctx context.Context, element int64, index, page int) context.
 	return context.WithValue(ctx, macroPageKey{}, &macroPage{element: element, index: index, page: page})
 }
 
+type sourceRefreshKey struct{}
+
+// WithSourceRefresh returns a context in which lists from sources of
+// plugins are read again, not taken from what is kept for the reader (the
+// browser asks so after it showed a kept list).
+func WithSourceRefresh(ctx context.Context) context.Context {
+	return context.WithValue(ctx, sourceRefreshKey{}, true)
+}
+
+// SourceRefresh reports whether lists from sources are to be read again.
+func SourceRefresh(ctx context.Context) bool {
+	v, _ := ctx.Value(sourceRefreshKey{}).(bool)
+	return v
+}
+
 // RenderMacroPage renders only the macro number index of an element at a
 // page (for the reader: GetElement checks the right to view).
 func (s *Service) RenderMacroPage(ctx context.Context, id int64, index, page int, lang string) (string, error) {
