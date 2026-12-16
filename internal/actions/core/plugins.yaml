@@ -597,7 +597,7 @@ actions:
       text:
         en: The connections of an SDK plugin, their client and the instance's state
         de: Die Verbindungen eines SDK-Plugins, ihr Client und der Stand der Instanz
-    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    permission: {key: core.plugins.connections.shared.manage, scope: SCOPE_GLOBAL, instance: true}
     path_params:
       json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
     cli: {command: [plugin, sdk, connections], args: [id]}
@@ -639,7 +639,7 @@ actions:
       text:
         en: Enter the key of a service for the instance; it is never shown again
         de: Den Schlüssel eines Dienstes für die Instanz eingeben; er wird nie wieder angezeigt
-    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    permission: {key: core.plugins.connections.shared.manage, scope: SCOPE_GLOBAL, instance: true}
     path_params:
       json: '{"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}}'
     body:
@@ -662,7 +662,7 @@ actions:
       text:
         en: Sign the instance in at a service; answers the page where you agree
         de: Die Instanz bei einem Dienst anmelden; antwortet die Seite, auf der Sie zustimmen
-    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    permission: {key: core.plugins.connections.shared.manage, scope: SCOPE_GLOBAL, instance: true}
     path_params:
       json: '{"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}}'
     safety: {changes: true}
@@ -683,7 +683,7 @@ actions:
       text:
         en: Disconnect the instance from a service; revoked at the service where it can
         de: Die Instanz von einem Dienst trennen; beim Dienst widerrufen, wo das geht
-    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    permission: {key: core.plugins.connections.shared.manage, scope: SCOPE_GLOBAL, instance: true}
     path_params:
       json: '{"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}}'
     safety: {changes: true, audit_event: plugin.connection.disconnect}

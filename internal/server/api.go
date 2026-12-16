@@ -154,6 +154,12 @@ var adminPerms = []struct{ prefix, perm string }{
 	{"/api/v1/admin/audit/forward", "core.audit.manage"},
 	{"/api/v1/admin/audit", "core.audit.view"},
 	{"/api/v1/admin/plugins", "core.plugins.manage"},
+	// the connections of the instance (the connection of the wiki): the
+	// handlers also let the administration of the instance in
+	{"GET /api/v1/admin/plugins/sdk/{id}/connections", "core.plugins.connections.shared.manage"},
+	{"PUT /api/v1/admin/plugins/sdk/{id}/connections/{name}/key", "core.plugins.connections.shared.manage"},
+	{"POST /api/v1/admin/plugins/sdk/{id}/connections/{name}/start", "core.plugins.connections.shared.manage"},
+	{"DELETE /api/v1/admin/plugins/sdk/{id}/connections/{name}", "core.plugins.connections.shared.manage"},
 	{"/api/v1/admin/restart", "core.plugins.manage"},
 	{"/api/v1/admin/updates", "core.plugins.manage"},
 	{"/api/v1/admin/jobs", "core.plugins.manage"},

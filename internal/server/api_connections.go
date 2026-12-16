@@ -6,6 +6,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 )
 
@@ -151,9 +152,22 @@ func (s *Server) routesConnections() {
 		}
 		return conn(r, id)
 	}
+	// the connections of the instance (the connection of the wiki): the
+	// administration of the instance, or on the main site who has the
+	// permission core.plugins.connections.shared.manage
+	shared := func(r *http.Request) (sdkplugins.Connection, error) {
+		if err := s.requireSharedManage(r); err != nil {
+			return sdkplugins.Connection{}, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return sdkplugins.Connection{}, err
+		}
+		return conn(r, id)
+	}
 	// action: core.plugins.sdk.connections.list (the connections of an SDK plugin: client set up, the instance's state)
 	s.handle("GET /api/v1/admin/plugins/sdk/{id}/connections", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		if err := requireInstance(r); err != nil {
+		if err := s.requireSharedManage(r); err != nil {
 			return nil, err
 		}
 		id, err := s.sdkPluginID(r)
@@ -186,7 +200,7 @@ func (s *Server) routesConnections() {
 	})
 	// action: core.plugins.sdk.connections.key (enter the key of a service for the instance)
 	s.handle("PUT /api/v1/admin/plugins/sdk/{id}/connections/{name}/key", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		c, err := admin(r)
+		c, err := shared(r)
 		if err != nil {
 			return nil, err
 		}
@@ -206,7 +220,7 @@ func (s *Server) routesConnections() {
 	})
 	// action: core.plugins.sdk.connections.start (sign the instance in at a service; answers the wiki's page to agree on)
 	s.handle("POST /api/v1/admin/plugins/sdk/{id}/connections/{name}/start", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		c, err := admin(r)
+		c, err := shared(r)
 		if err != nil {
 			return nil, err
 		}
@@ -221,7 +235,7 @@ func (s *Server) routesConnections() {
 	})
 	// action: core.plugins.sdk.connections.disconnect (remove the instance's connection; revoked at the service where it can)
 	s.handle("DELETE /api/v1/admin/plugins/sdk/{id}/connections/{name}", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		c, err := admin(r)
+		c, err := shared(r)
 		if err != nil {
 			return nil, err
 		}
@@ -230,4 +244,23 @@ func (s *Server) routesConnections() {
 		}
 		return h.NoContent{}, nil
 	})
+}
+
+// requireSharedManage: the connections of the instance are set up by the
+// administration of the instance or, on the main site, by who has the
+// permission core.plugins.connections.shared.manage (decision of the
+// project owner of 16.12.2026). Such a connection serves every reader of
+// a page that uses it, guests too.
+func (s *Server) requireSharedManage(r *http.Request) error {
+	p := identity.From(r.Context())
+	if p == nil {
+		return apperr.ErrUnauthorized
+	}
+	if p.Instance() {
+		return nil
+	}
+	if s.app.Site != "main" {
+		return apperr.Forbidden("connections of the wiki are set up on the main site")
+	}
+	return perm.Require(r.Context(), "core.plugins.connections.shared.manage")
 }
