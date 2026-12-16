@@ -801,6 +801,9 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await propDlg.getByRole('button', { name: /^ok$/i }).click();
   expectedStatus.clear();
   await call('DELETE', `/api/v1/x/core.properties/defs/${clsDef.id}?values=delete`);
+  // back to the plugins of the administration (the console below)
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
 
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });
