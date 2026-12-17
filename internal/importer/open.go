@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math"
 	"os"
 	"regexp"
 
@@ -81,7 +82,7 @@ func Open(f *os.File, want string, lim Limits) (*Package, error) {
 		case len(e.Name) == len(importfile.FilesDir)+64 && e.Name[:len(importfile.FilesDir)] == importfile.FilesDir:
 			// the declared size bounds what is read: archive/zip refuses
 			// more bytes than the header names
-			if e.UncompressedSize64 > uint64(lim.FileBytes) {
+			if entrySize(e) > lim.FileBytes {
 				return nil, fmt.Errorf("%w: the file %s is larger than %d bytes", ErrStructure, e.Name, lim.FileBytes)
 			}
 			p.files[e.Name[len(importfile.FilesDir):]] = e
@@ -105,7 +106,16 @@ func (p *Package) OpenFile(sum string) (io.ReadCloser, int64, error) {
 		return nil, 0, fmt.Errorf("the file %s is not in the import file", sum)
 	}
 	r, err := f.Open()
-	return r, int64(f.UncompressedSize64), err
+	return r, entrySize(f), err
+}
+
+// entrySize is the declared size of a zip entry as int64; a size beyond
+// what int64 holds counts as the largest one (it is refused by every limit).
+func entrySize(f *zip.File) int64 {
+	if f.UncompressedSize64 > math.MaxInt64 {
+		return math.MaxInt64
+	}
+	return int64(f.UncompressedSize64) // #nosec G115 -- checked against math.MaxInt64 above
 }
 
 // hashReader computes the SHA-256 of what is read through it.

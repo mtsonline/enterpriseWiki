@@ -4160,7 +4160,7 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await page.goto(`${BASE}/app/admin/import`);
   await idle();
   await a11y('import page');
-  const upload = page.locator('form[aria-labelledby="import-upload-h"]');
+  const upload = page.locator('form[aria-labelledby="ew-import-upload-h"]');
   await upload.getByLabel(/^(import file|import-datei)/i).setInputFiles(fixture);
   await upload.getByLabel(/^(sha-256 checksum|sha-256-prüfsumme)/i).fill(sum);
   await upload.getByRole('button', { name: /^(upload|hochladen)$/i }).click();
@@ -4183,7 +4183,7 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await page.locator(`tr[data-run="${run.id}"]`).getByRole('button', { name: `${de ? 'Erneut prüfen' : 'Check again'}: space.ewikiimport` }).click();
   await page.locator(`tr[data-run="${run.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
   // the same file in the import folder of the server (set up by the test run)
-  const server = page.locator('form[aria-labelledby="import-path-h"]');
+  const server = page.locator('form[aria-labelledby="ew-import-path-h"]');
   await server.getByLabel(/^(path on the server|pfad auf dem server)/i).fill('space.ewikiimport');
   await server.getByLabel(/^(sha-256 checksum|sha-256-prüfsumme)/i).fill(sum);
   // wait for the answer itself: the page may have been idle before the click
