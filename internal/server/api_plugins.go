@@ -170,7 +170,7 @@ func (s *Server) routesPlugins() {
 		}
 		return s.app.Config.Get().Plugins.SDKOptions[id], nil
 	})
-	// action: core.plugins.sdk.options.set (critical: e-mail to other addresses, HTML, attachments; needs a recent sign-in)
+	// action: core.plugins.sdk.options.set (critical: e-mail to other addresses, HTML, attachments, protected files; needs a recent sign-in)
 	s.handle("PUT /api/v1/admin/plugins/sdk/{id}/options", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireInstance(r); err != nil {
 			return nil, err
@@ -190,7 +190,7 @@ func (s *Server) routesPlugins() {
 			return nil, err
 		}
 		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.options", "plugin", 0, nil,
-			map[string]any{"plugin": id, "mail_external": in.MailExternal, "mail_html": in.MailHTML, "mail_attachments": in.MailAttachments, "mail_bulk": in.MailBulk})
+			map[string]any{"plugin": id, "mail_external": in.MailExternal, "mail_html": in.MailHTML, "mail_attachments": in.MailAttachments, "mail_bulk": in.MailBulk, "media_protected": in.MediaProtected})
 		return in, nil
 	})
 	// action: core.plugins.sdk.inbound.list (the inbound endpoints of an SDK plugin: address, verification, last requests)

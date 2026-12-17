@@ -86,6 +86,7 @@ const (
 	SDKRemoteKB                = "core.plugins.sdk_remote_kb"
 	SDKExportsDay              = "core.plugins.sdk_exports_per_day"
 	SDKExportMB                = "core.plugins.sdk_export_mb"
+	SDKMediaReadMB             = "core.plugins.sdk_media_read_mb"
 	SDKExportMinutes           = "core.plugins.sdk_export_minutes"
 	SDKAnalyticsBatch          = "core.plugins.sdk_analytics_batch"
 	SDKAnalyticsKeepDays       = "core.plugins.sdk_analytics_keep_days"
@@ -264,6 +265,9 @@ func init() {
 			Label: "Exports by SDK plugins per person and day", Help: "How many exports of pages in a format of an SDK plugin one person may ask for in a day."},
 		Def{Key: SDKExportMB, Group: "plugins", Unit: "mb", Default: 200, Min: 1, Max: 10240,
 			Label: "Size of an export by an SDK plugin", Help: "The largest file an SDK plugin may make from pages for a person. A larger export fails."},
+		// files of the media library an SDK plugin reads for a person (media.read)
+		Def{Key: SDKMediaReadMB, Group: "plugins", Unit: "mb", Default: 100, Min: 1, Max: 10240,
+			Label: "Size of a file an SDK plugin reads", Help: "How large a file of the media library may be that an SDK plugin reads for a person. Larger files are refused."},
 		Def{Key: SDKExportMinutes, Group: "plugins", Unit: "count", Default: 30, Min: 1, Max: 720,
 			Label: "Time of an export by an SDK plugin", Help: "How many minutes an SDK plugin may take for an export. After that the export fails."},
 		Def{Key: SDKRemoteKB, Group: "plugins", Unit: "kb", Default: 512, Min: 16, Max: 4096,

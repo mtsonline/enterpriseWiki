@@ -556,6 +556,12 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await inboundBox.getByText(/\/api\/v1\/x\/example\.hello\/hook$/).waitFor();
   await inboundBox.getByText(/the same request came before|dieselbe anfrage kam schon einmal/i).waitFor();
   await a11y('inbound endpoints of an SDK plugin');
+  // reading the media library (media.read): protected files only when the
+  // administration allows it here
+  const allow = page.locator('form', { has: page.getByRole('group', { name: /^(allowances for|erlaubnisse für) example\.hello$/i }) });
+  await allow.getByRole('checkbox', { name: /^(also protected files|auch geschützte dateien)$/i }).waitFor();
+  assert.equal(await allow.getByRole('checkbox', { name: /e-mail/i }).count(), 0, 'no e-mail choices without mail.send');
+  await a11y('allowances of an SDK plugin');
 
   // the jobs of the plugin: schedule, a run by hand and its summary in the history
   const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
@@ -1492,7 +1498,7 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
     /: 403 /, 'other addresses before they are allowed');
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
-  const mailForm = page.locator('form', { has: page.getByRole('group', { name: /^(e-mails of|e-mails von) example\.notes$/i }) });
+  const mailForm = page.locator('form', { has: page.getByRole('group', { name: /^(allowances for|erlaubnisse für) example\.notes$/i }) });
   const external = mailForm.getByRole('checkbox', { name: /^(also to addresses of no person of the wiki|auch an adressen, die zu keiner person im wiki gehören)$/i });
   await external.check();
   await mailForm.getByRole('button', { name: /^(save|speichern)$/i }).click();

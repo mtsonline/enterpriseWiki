@@ -971,6 +971,11 @@ type SDKPluginOptions struct {
 	// (ewiki_outbox.bulk_mail): one message each, with an address to
 	// leave the list, which the wiki keeps.
 	MailBulk bool `yaml:"mail_bulk,omitempty" json:"mail_bulk"`
+	// MediaProtected: with the grant media.read the plugin may also read
+	// protected files (view only, with a watermark, in a category whose
+	// files are marked) for the person of a call; off by default (decision
+	// of the project owner, 17.12.2026).
+	MediaProtected bool `yaml:"media_protected,omitempty" json:"media_protected"`
 }
 
 // PolicyOptions are the administrator's choices for one content policy

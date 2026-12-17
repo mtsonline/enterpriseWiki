@@ -857,6 +857,7 @@ func (p *Plugin) runOnce() error {
 	pluginv1.RegisterEventsServer(srv, &eventService{pluginID: p.spec.ID, store: p.spec.Events})
 	pluginv1.RegisterPeopleServer(srv, &peopleService{p: p})
 	pluginv1.RegisterContentServer(srv, &contentService{p: p})
+	pluginv1.RegisterMediaServer(srv, &mediaService{p: p})
 	pluginv1.RegisterConnectionsServer(srv, &connectionsService{p: p})
 	// gRPC runs each call in a goroutine of its own and does not recover
 	// panics: recoverUnary and recoverStream do

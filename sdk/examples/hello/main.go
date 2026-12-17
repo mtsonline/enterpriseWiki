@@ -14,6 +14,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	htmlpkg "html"
 	"image"
@@ -324,6 +325,37 @@ func (h *hello) mux() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"text": in.Text, "event": r.Header.Get("X-Hello-Event"),
 			"caller": who.GetKind().String(), "system": who.GetSystem(), "headers": headers})
+	})
+	// a file of the media library, read for the person of the request: the
+	// wiki hands over only what that person may download
+	mux.HandleFunc("GET /media/{medium}/lines", func(w http.ResponseWriter, r *http.Request) {
+		ctx := plugin.ForCall(r.Context())
+		ref := &pluginv1.ObjectRef{Kind: "medium", Id: r.PathValue("medium")}
+		m, err := h.host.Media.GetMedium(ctx, &pluginv1.GetMediumRequest{Ref: ref})
+		if err != nil {
+			http.Error(w, "not available", http.StatusNotFound)
+			return
+		}
+		stream, err := h.host.Media.ReadMedium(ctx, &pluginv1.ReadMediumRequest{Ref: ref})
+		if err != nil {
+			http.Error(w, "not available", http.StatusNotFound)
+			return
+		}
+		var data []byte
+		for {
+			c, err := stream.Recv()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				http.Error(w, "not available", http.StatusNotFound)
+				return
+			}
+			data = append(data, c.GetData()...)
+		}
+		lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": m.GetName(), "lines": len(lines), "first": lines[0]})
 	})
 	// the note: PUT sets it, PATCH adds to it, DELETE clears it. It lives
 	// in the memory of this process only (an example of the methods, not

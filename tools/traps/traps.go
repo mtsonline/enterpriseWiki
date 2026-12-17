@@ -5798,6 +5798,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKExports$",
 	},
 	{
+		ID: "media.protected", About: "an SDK plugin reads a protected file without the administration's allowance",
+		File: "internal/media/open.go",
+		Old:  "\tif !protected && (perms&Download == 0 ||",
+		New:  "\tif false && (perms&Download == 0 ||",
+		Pkg:  "./internal/server/", Tests: "^TestSDKMedia$",
+	},
+	{
+		ID: "media.without-grant", About: "an SDK plugin reads the media library without the confirmed grant media.read",
+		File: "internal/sdkhost/media.go",
+		Old:  "\tif !slices.Contains(s.p.spec.Granted, GrantMediaRead) {",
+		New:  "\tif !slices.Contains(s.p.spec.Granted, GrantMediaRead) && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKMedia$",
+	},
+	{
+		ID: "media.unaudited", About: "a file an SDK plugin reads is not in the audit log",
+		File: "internal/app/sdkmedia.go",
+		Old:  "audit.Log(ctx, a.DB, \"plugin.media.read\",",
+		New:  "audit.Log(ctx, a.DB, \"plugin.media.other\",",
+		Pkg:  "./internal/server/", Tests: "^TestSDKMedia$",
+	},
+	{
 		ID: "scanner.unconfirmed", About: "an upload scanner sees files without the confirmed grant files.inspect",
 		File: "internal/sdkplugins/uploadscanner.go",
 		Old:  "|| !e.manifest.GetUploadScanner() || !slices.Contains(e.info.Grants, GrantFilesInspect) {",

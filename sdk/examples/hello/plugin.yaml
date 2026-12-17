@@ -71,6 +71,9 @@ grants:
   - key: "ui.slot:macro.island"
     optional: true
     reason: {text: {en: "Makes the live greeting in pages answerable (example).", de: "Macht den lebendigen Gruß in Seiten beantwortbar (Beispiel)."}}
+  - key: media.read
+    optional: true
+    reason: {text: {en: "Counts the lines of text files you may download (example).", de: "Zählt die Zeilen von Textdateien, die Sie herunterladen dürfen (Beispiel)."}}
   - key: "ui.slot:space.sidebar"
     optional: true
     reason: {text: {en: "Shows a greeting in each space (example).", de: "Zeigt in jedem Bereich einen Gruß (Beispiel)."}}
@@ -238,6 +241,18 @@ actions:
       json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 100}}}'
     response:
       json: '{"type": "object"}'
+    success_status: 200
+  # reads a file of the media library for the person (grant media.read)
+  - id: example.hello.medium.lines
+    category: CATEGORY_ACTION
+    method: GET
+    path: media/{medium}/lines
+    summary: {text: {en: Count the lines of a text file, de: Die Zeilen einer Textdatei zählen}}
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["medium"], "properties": {"medium": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"name": {"type": "string"}, "lines": {"type": "integer"}, "first": {"type": "string"}}}'
     success_status: 200
   - id: example.hello.note.set
     category: CATEGORY_ACTION
