@@ -35,7 +35,7 @@ var (
 	meAccount = map[string]bool{
 		"PUT /api/v1/me":                       true,
 		"PUT /api/v1/me/password":              true,
-		"PUT /api/v1/me/mail-plugins/{plugin}": true,
+		"PUT /api/v1/me/acting/{plugin}/{way}": true,
 		"PUT /api/v1/me/calendar":              true,
 		"DELETE /api/v1/me/calendar":           true,
 		"PUT /api/v1/me/profile":               true,
@@ -230,7 +230,7 @@ func (s *Server) routes() {
 	s.routesEditorCommands()
 	s.routesPublishOptions()
 	s.routesNotifyChannels()
-	s.routesMailPlugins()
+	s.routesActing()
 	s.routesCalendars()
 	s.routesFiles()
 	s.routesFilePreviews()

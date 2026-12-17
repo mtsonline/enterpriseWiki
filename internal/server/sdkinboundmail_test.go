@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -213,20 +214,24 @@ func TestSDKInboundMail(t *testing.T) {
 	// administration trusts the plugin and the person did not say no
 	ada := e.client()
 	ada.login("ada", "Ada-Passw0rd!xy")
-	var mine struct {
-		Plugins []struct {
-			Plugin    string   `json:"plugin"`
-			Addresses []string `json:"addresses"`
-			Act       bool     `json:"act"`
-			Trusted   bool     `json:"trusted"`
-		} `json:"plugins"`
+	type acting struct {
+		Plugin    string   `json:"plugin"`
+		Way       string   `json:"way"`
+		Addresses []string `json:"addresses"`
+		Act       bool     `json:"act"`
+		Trusted   bool     `json:"trusted"`
 	}
-	ada.must("GET", "/api/v1/me/mail-plugins", nil, &mine, 200)
-	if len(mine.Plugins) != 1 || mine.Plugins[0].Plugin != "example.hello" || mine.Plugins[0].Act || len(mine.Plugins[0].Addresses) != 1 ||
+	var mine struct {
+		Plugins []acting `json:"plugins"`
+	}
+	ada.must("GET", "/api/v1/me/acting", nil, &mine, 200)
+	// the example plugin can also be reached in a chat: here only e-mail
+	mine.Plugins = slices.DeleteFunc(mine.Plugins, func(p acting) bool { return p.Way != "mail" })
+	if len(mine.Plugins) != 1 || mine.Plugins[0].Plugin != "example.hello" || mine.Plugins[0].Way != "mail" || mine.Plugins[0].Act || len(mine.Plugins[0].Addresses) != 1 ||
 		mine.Plugins[0].Addresses[0] != "wiki+example.hello+{page}@example.com" {
 		t.Fatalf("my plugins for e-mail: %+v", mine.Plugins)
 	}
-	ada.must("PUT", "/api/v1/me/mail-plugins/example.none", map[string]any{"act": true}, nil, 404)
+	ada.must("PUT", "/api/v1/me/acting/example.none/mail", map[string]any{"act": true}, nil, 404)
 	last := func() string {
 		t.Helper()
 		admin.must("GET", "/api/v1/x/example.hello/greeting", nil, &stats, 200)
@@ -241,7 +246,7 @@ func TestSDKInboundMail(t *testing.T) {
 	if got := send("act1", results); strings.Contains(got, "acting for") {
 		t.Fatalf("acting without being allowed: %q", got)
 	}
-	ada.must("PUT", "/api/v1/me/mail-plugins/example.hello", map[string]any{"act": true}, nil, 204)
+	ada.must("PUT", "/api/v1/me/acting/example.hello/mail", map[string]any{"act": true}, nil, 204)
 	if got := send("act2", results); !strings.Contains(got, "acting for ada") {
 		t.Fatalf("allowed by the person: %q", got)
 	}
@@ -250,12 +255,12 @@ func TestSDKInboundMail(t *testing.T) {
 		t.Fatalf("acting for an unchecked sender: %q", got)
 	}
 	// trust of the administration: on for those who did not choose
-	ada.must("PUT", "/api/v1/me/mail-plugins/example.hello", map[string]any{"act": false}, nil, 204)
+	ada.must("PUT", "/api/v1/me/acting/example.hello/mail", map[string]any{"act": false}, nil, 204)
 	admin.must("PUT", "/api/v1/admin/plugins/sdk/example.hello/options", map[string]any{"mail_addresses": []string{"example.hello+{page}"}, "mail_trust": true}, nil, 200)
 	if got := send("act4", results); strings.Contains(got, "acting for") {
 		t.Fatalf("trust overrides the person's no: %q", got)
 	}
-	if _, err := e.app.DB.Exec(ctx, `DELETE FROM sdk_mail_act WHERE user_id = $1`, adaID); err != nil {
+	if _, err := e.app.DB.Exec(ctx, `DELETE FROM sdk_act_choices WHERE user_id = $1`, adaID); err != nil {
 		t.Fatal(err)
 	}
 	if got := send("act5", results); !strings.Contains(got, "acting for ada") {
@@ -268,7 +273,7 @@ func TestSDKInboundMail(t *testing.T) {
 	if got := send("act6", results); strings.Contains(got, "acting for") || strings.Contains(got, "person") {
 		t.Fatalf("acting for a disabled account: %q", got)
 	}
-	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action = 'plugin.mail.act'`).Scan(&audited); err != nil || audited != 2 {
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action = 'plugin.act'`).Scan(&audited); err != nil || audited != 2 {
 		t.Fatalf("choices audited: %d %v", audited, err)
 	}
 

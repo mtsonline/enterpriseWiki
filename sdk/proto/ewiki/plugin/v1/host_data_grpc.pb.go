@@ -551,9 +551,10 @@ var KeyValue_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	Connections_GetConnection_FullMethodName = "/ewiki.plugin.v1.Connections/GetConnection"
-	Connections_StartConnect_FullMethodName  = "/ewiki.plugin.v1.Connections/StartConnect"
-	Connections_Disconnect_FullMethodName    = "/ewiki.plugin.v1.Connections/Disconnect"
+	Connections_GetConnection_FullMethodName  = "/ewiki.plugin.v1.Connections/GetConnection"
+	Connections_StartConnect_FullMethodName   = "/ewiki.plugin.v1.Connections/StartConnect"
+	Connections_Disconnect_FullMethodName     = "/ewiki.plugin.v1.Connections/Disconnect"
+	Connections_ResolveAccount_FullMethodName = "/ewiki.plugin.v1.Connections/ResolveAccount"
 )
 
 // ConnectionsClient is the client API for Connections service.
@@ -567,6 +568,13 @@ type ConnectionsClient interface {
 	// callback pages); after it the person returns to return_path.
 	StartConnect(ctx context.Context, in *StartConnectRequest, opts ...grpc.CallOption) (*StartConnectResponse, error)
 	Disconnect(ctx context.Context, in *DisconnectRequest, opts ...grpc.CallOption) (*DisconnectResponse, error)
+	// The person of an account at the service, for chat_integrations: only
+	// within a call of one of the plugin's inbound endpoints, and only when
+	// exactly one active person connected this connection with this account
+	// (the id the wiki got from account_url) and lets the plugin act for
+	// them in chat. Then a call context of that person, for at most 60
+	// seconds and only for reading; otherwise NOT_FOUND, whatever the reason.
+	ResolveAccount(ctx context.Context, in *ResolveAccountRequest, opts ...grpc.CallOption) (*ResolveAccountResponse, error)
 }
 
 type connectionsClient struct {
@@ -607,6 +615,16 @@ func (c *connectionsClient) Disconnect(ctx context.Context, in *DisconnectReques
 	return out, nil
 }
 
+func (c *connectionsClient) ResolveAccount(ctx context.Context, in *ResolveAccountRequest, opts ...grpc.CallOption) (*ResolveAccountResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveAccountResponse)
+	err := c.cc.Invoke(ctx, Connections_ResolveAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConnectionsServer is the server API for Connections service.
 // All implementations must embed UnimplementedConnectionsServer
 // for forward compatibility.
@@ -618,6 +636,13 @@ type ConnectionsServer interface {
 	// callback pages); after it the person returns to return_path.
 	StartConnect(context.Context, *StartConnectRequest) (*StartConnectResponse, error)
 	Disconnect(context.Context, *DisconnectRequest) (*DisconnectResponse, error)
+	// The person of an account at the service, for chat_integrations: only
+	// within a call of one of the plugin's inbound endpoints, and only when
+	// exactly one active person connected this connection with this account
+	// (the id the wiki got from account_url) and lets the plugin act for
+	// them in chat. Then a call context of that person, for at most 60
+	// seconds and only for reading; otherwise NOT_FOUND, whatever the reason.
+	ResolveAccount(context.Context, *ResolveAccountRequest) (*ResolveAccountResponse, error)
 	mustEmbedUnimplementedConnectionsServer()
 }
 
@@ -636,6 +661,9 @@ func (UnimplementedConnectionsServer) StartConnect(context.Context, *StartConnec
 }
 func (UnimplementedConnectionsServer) Disconnect(context.Context, *DisconnectRequest) (*DisconnectResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Disconnect not implemented")
+}
+func (UnimplementedConnectionsServer) ResolveAccount(context.Context, *ResolveAccountRequest) (*ResolveAccountResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveAccount not implemented")
 }
 func (UnimplementedConnectionsServer) mustEmbedUnimplementedConnectionsServer() {}
 func (UnimplementedConnectionsServer) testEmbeddedByValue()                     {}
@@ -712,6 +740,24 @@ func _Connections_Disconnect_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Connections_ResolveAccount_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveAccountRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConnectionsServer).ResolveAccount(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Connections_ResolveAccount_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConnectionsServer).ResolveAccount(ctx, req.(*ResolveAccountRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Connections_ServiceDesc is the grpc.ServiceDesc for Connections service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -730,6 +776,10 @@ var Connections_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Disconnect",
 			Handler:    _Connections_Disconnect_Handler,
+		},
+		{
+			MethodName: "ResolveAccount",
+			Handler:    _Connections_ResolveAccount_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -5,10 +5,11 @@
 //   channel (chat services, push, SMS). The host decides who gets what
 //   (people's settings, rights, digests) and retries; the plugin only
 //   delivers.
-// - ChatIntegration: commands and button presses coming from chat services
-//   (e.g. "/wiki search ..."), answered with messages. The host verifies
-//   the service's signature (inbound endpoint) and maps the chat account
-//   to a person through a connection.
+// - Chat (manifest chat_integrations, no service of its own): commands and
+//   button presses of chat services ("/wiki search ...") come to an inbound
+//   endpoint of the plugin, which the host verifies. The plugin reads the
+//   service's format and asks the host for the person of the chat account
+//   (Connections.ResolveAccount); it answers the service itself.
 // - InboundMail: e-mail to addresses the plugin declares (e.g. mail to a
 //   page or a comment); the host receives, checks (size, sender
 //   authentication results) and hands it over.
@@ -25,11 +26,6 @@ option go_package = "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/
 
 service NotificationChannel {
   rpc Deliver(DeliverRequest) returns (DeliverResponse);
-}
-
-service ChatIntegration {
-  rpc Command(ChatCommandRequest) returns (ChatReply);
-  rpc Interaction(ChatInteractionRequest) returns (ChatReply);
 }
 
 service InboundMail {
@@ -80,40 +76,6 @@ message DeliverResponse {
   }
   Result result = 1;
   string message = 2;
-}
-
-message ChatCommandRequest {
-  CallContext context = 1;
-  // Service and its ids (workspace, channel, user), for the answer.
-  string service = 2;
-  string channel_id = 3;
-  string command = 4;
-  string text = 5;
-}
-
-message ChatInteractionRequest {
-  CallContext context = 1;
-  string service = 2;
-  string channel_id = 3;
-  // Id of the button or menu and its value.
-  string action = 4;
-  string value = 5;
-  string message_id = 6;
-}
-
-message ChatReply {
-  // Only for the person, or visible in the channel.
-  bool public = 1;
-  // Markdown; the plugin converts to the service's format.
-  string text = 2;
-  message Button {
-    string action = 1;
-    string value = 2;
-    string label = 3;
-  }
-  repeated Button buttons = 3;
-  // Replace the message the interaction came from.
-  bool replace = 4;
 }
 
 message ReceiveMailRequest {

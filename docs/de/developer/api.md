@@ -510,8 +510,8 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/publish-options` |
 | `GET` | `/api/v1/me/notify-channels` |
 | `PUT` | `/api/v1/me/notify-channels/{plugin}/{channel}` |
-| `GET` | `/api/v1/me/mail-plugins` |
-| `PUT` | `/api/v1/me/mail-plugins/{plugin}` |
+| `GET` | `/api/v1/me/acting` |
+| `PUT` | `/api/v1/me/acting/{plugin}/{way}` |
 | `GET` | `/api/v1/me/calendar` |
 | `PUT` | `/api/v1/me/calendar` |
 | `DELETE` | `/api/v1/me/calendar` |

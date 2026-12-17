@@ -396,16 +396,17 @@ async function notifyChannelsSection(): Promise<HTMLElement | null> {
     h('p', null, t('notify_channels.help')), h('fieldset', null, h('legend', null, t('notify_channels.legend')), ...items));
 }
 
-interface MailPlugin { plugin: string; name: Record<string, string> | null; addresses: string[]; act: boolean; chosen: boolean; trusted: boolean }
+interface Acting { plugin: string; way: 'mail' | 'chat'; name: Record<string, string> | null; addresses?: string[]; services?: Record<string, string>[]; act: boolean; chosen: boolean; trusted: boolean }
 
-// Extensions one can e-mail (inbound mail of SDK plugins): each address,
-// and whether the extension may act for oneself when one writes to it.
-// Off until switched on, unless the administration trusts the extension
-// (then on until switched off). Only a checked sender counts as oneself.
-async function mailPluginsSection(): Promise<HTMLElement | null> {
-  let list: MailPlugin[];
+// Extensions one writes to from outside: by e-mail (inbound mail of SDK
+// plugins, with their addresses) or in a chat (chat services), and whether
+// each may act for oneself. Off until switched on, unless the
+// administration trusts the extension (then on until switched off). Only
+// a checked sender or one's own connected chat account counts as oneself.
+async function actingSection(): Promise<HTMLElement | null> {
+  let list: Acting[];
   try {
-    list = (await api.get<{ plugins: MailPlugin[] }>('me/mail-plugins')).plugins;
+    list = (await api.get<{ plugins: Acting[] }>('me/acting')).plugins;
   } catch {
     return null;
   }
@@ -413,20 +414,23 @@ async function mailPluginsSection(): Promise<HTMLElement | null> {
   const lang = document.documentElement.lang || 'en';
   const items = list.map((m) => {
     const name = m.name?.[lang] || m.name?.en || m.plugin;
-    const box = checkbox(t('mail_plugins.act', { name }), m.act, { help: m.trusted && !m.chosen ? t('mail_plugins.trusted') : undefined });
+    const box = checkbox(t(m.way === 'chat' ? 'acting.act_chat' : 'acting.act_mail', { name }), m.act, { help: m.trusted && !m.chosen ? t('acting.trusted') : undefined });
     box.input.addEventListener('change', async () => {
       try {
-        await api.put(`me/mail-plugins/${encodeURIComponent(m.plugin)}`, { act: box.input.checked });
+        await api.put(`me/acting/${encodeURIComponent(m.plugin)}/${m.way}`, { act: box.input.checked });
         toast(t('common.saved'));
       } catch (e) {
         box.input.checked = !box.input.checked;
         toast(errorText(e), 'error');
       }
     });
-    return h('div', null, box.el, h('p', { class: 'ew-help' }, t('mail_plugins.addresses', { addresses: m.addresses.join(', ') })));
+    const detail = m.way === 'chat'
+      ? t('acting.services', { services: (m.services ?? []).map((x) => x[lang] || x.en || '').join(', ') })
+      : t('acting.addresses', { addresses: (m.addresses ?? []).join(', ') });
+    return h('div', null, box.el, h('p', { class: 'ew-help' }, detail));
   });
-  return h('section', { class: 'ew-section', 'aria-labelledby': 'mp-h' }, h('h2', { id: 'mp-h' }, t('mail_plugins.title')),
-    h('p', null, t('mail_plugins.help')), h('fieldset', null, h('legend', null, t('mail_plugins.legend')), ...items));
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'ac-h' }, h('h2', { id: 'ac-h' }, t('acting.title')),
+    h('p', null, t('acting.help')), h('fieldset', null, h('legend', null, t('acting.legend')), ...items));
 }
 
 // Business card (shown on team pages).
@@ -611,7 +615,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
     ...(await profileIdentitySections()),
     await notificationSection(),
     await notifyChannelsSection(),
-    await mailPluginsSection(),
+    await actingSection(),
     await cardSection(u.display_name || u.username),
     await watchesSection(),
     ...(await renderProfileSections()),

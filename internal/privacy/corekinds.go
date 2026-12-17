@@ -52,7 +52,7 @@ var coreKinds = []Kind{
 	// exports of pages in formats of SDK plugins, for the person who asked
 	{Key: "core.exports", TextKey: "privacy.core.exports", Columns: []string{"plugin_exports.user_id:own"}},
 	// e-mails to SDK plugins: who sent them, until the list is cleaned
-	{Key: "core.plugin_mail", TextKey: "privacy.core.plugin_mail", Columns: []string{"sdk_inbound_mail.user_id:own", "sdk_inbound_mail.from_address:email", "sdk_mail_act.user_id:own"}},
+	{Key: "core.plugin_mail", TextKey: "privacy.core.plugin_mail", Columns: []string{"sdk_inbound_mail.user_id:own", "sdk_inbound_mail.from_address:email", "sdk_act_choices.user_id:own"}},
 	// the calendar a person chose and the events waiting for it
 	{Key: "core.calendar", TextKey: "privacy.core.calendar", Columns: []string{"calendar_choices.user_id:own", "calendar_outbox.user_id:own"}},
 	{Key: "core.analytics", TextKey: "privacy.core.analytics", Columns: []string{"analytics_outbox.user_id:own"}},

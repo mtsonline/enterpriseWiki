@@ -66,6 +66,8 @@ type Info struct {
 	MailAddresses []MailAddressInfo `json:"mail_addresses"`
 	// CalendarProviders are the names of its calendars.
 	CalendarProviders []string `json:"calendar_providers"`
+	// ChatIntegrations are the names of its chat services.
+	ChatIntegrations []string `json:"chat_integrations"`
 	// Grants are the confirmed grants other than net:.
 	Grants []string `json:"grants"`
 	// Error is why the plugin was not started (an invalid manifest, a
@@ -411,6 +413,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := checkCalendarProviders(mf); err != nil {
+		return err
+	}
+	if err := checkChatIntegrations(mf); err != nil {
 		return err
 	}
 	if err := checkAuditSink(mf); err != nil {
@@ -822,6 +827,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	if err := checkCalendarProviders(mf); err != nil {
 		return err
 	}
+	if err := checkChatIntegrations(mf); err != nil {
+		return err
+	}
 	if err := checkAuditSink(mf); err != nil {
 		return err
 	}
@@ -952,6 +960,10 @@ func (m *Manager) List() []Info {
 		info.SourceKinds = []string{}
 		for _, sk := range e.manifest.GetSourceKinds() {
 			info.SourceKinds = append(info.SourceKinds, MacroName(info.ID, sk.GetKind().GetName()))
+		}
+		info.ChatIntegrations = []string{}
+		for _, d := range e.manifest.GetChatIntegrations() {
+			info.ChatIntegrations = append(info.ChatIntegrations, d.GetName())
 		}
 		info.CalendarProviders = []string{}
 		for _, d := range e.manifest.GetCalendarProviders() {
