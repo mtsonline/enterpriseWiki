@@ -362,6 +362,13 @@ ui:
     title: {text: {en: Counter (example plugin), de: Zähler (Beispiel-Plugin)}}
     way: WAY_REMOTE
     asset: ui/counter.js
+  # way 3: the script also draws on a canvas in the shown frame; its tree
+  # holds everything one can do (accessibility)
+  - id: drawing
+    slot: global.page
+    title: {text: {en: Drawing (example plugin), de: Zeichnung (Beispiel-Plugin)}}
+    way: WAY_FRAME
+    asset: ui/drawing.js
   # tiles of the dashboard (each needs its grant ui.slot:<place>)
   - id: tile
     slot: dashboard.tile

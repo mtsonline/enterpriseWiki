@@ -29,6 +29,7 @@ func TestCheckUI(t *testing.T) {
 		"own pages":     mf(nil, view("a", "global.page", blocks, ""), view("b", "admin.page", blocks, ""), view("c", "settings", remote, "ui/c.js")),
 		"a tile":        mf([]string{"ui.slot:dashboard.tile"}, view("t", "dashboard.tile", blocks, "")),
 		"an admin tile": mf([]string{"ui.slot:admin.dashboard.tile"}, view("t", "admin.dashboard.tile", remote, "ui/t.js")),
+		"a canvas":      mf(nil, view("d", "global.page", pluginv1.UiContribution_WAY_FRAME, "ui/d.js")),
 	}
 	for name, m := range ok {
 		if err := checkUI(m); err != nil {
@@ -44,9 +45,10 @@ func TestCheckUI(t *testing.T) {
 		"a tile without its grant":     {mf(nil, view("t", "dashboard.tile", blocks, "")), "needs the grant ui.slot:dashboard.tile"},
 		"the grant of another place":   {mf([]string{"ui.slot:dashboard.tile"}, view("t", "admin.dashboard.tile", blocks, "")), "needs the grant ui.slot:admin.dashboard.tile"},
 		"a place not offered":          {mf([]string{"ui.slot:file.view"}, view("t", "file.view", blocks, "")), "not offered yet"},
-		"way 3":                        {mf(nil, view("f", "global.page", pluginv1.UiContribution_WAY_FRAME, "ui/f.js")), "only ways 1 and 2"},
-		"way 2 without a script":       {mf(nil, view("r", "global.page", remote, "")), "needs an asset"},
-		"a script for way 1":           {mf(nil, view("r", "global.page", blocks, "ui/r.js")), "an asset only for way 2"},
+		"way 3 without a script":       {mf(nil, view("f", "global.page", pluginv1.UiContribution_WAY_FRAME, "")), "need an asset"},
+		"no way":                       {mf(nil, view("n", "global.page", pluginv1.UiContribution_WAY_UNSPECIFIED, "")), "only ways 1, 2 and 3"},
+		"way 2 without a script":       {mf(nil, view("r", "global.page", remote, "")), "need an asset"},
+		"a script for way 1":           {mf(nil, view("r", "global.page", blocks, "ui/r.js")), "an asset only for ways 2 and 3"},
 		"a permission of the core":     {mf(nil, withPerm), "not one the plugin declares"},
 		"two with one id":              {mf(nil, view("a", "global.page", blocks, ""), view("a", "admin.page", blocks, "")), "not unique"},
 		"two settings pages":           {mf(nil, view("a", "settings", blocks, ""), view("b", "settings", blocks, "")), "at most one settings page"},

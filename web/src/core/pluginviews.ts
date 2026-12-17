@@ -39,8 +39,8 @@ export interface PluginView {
   view: string;
   slot: string;
   title: Text;
-  /** "blocks" (way 1, tree is here) or "remote" (way 2, frame is the address of its script's frame) */
-  way: 'blocks' | 'remote';
+  /** "blocks" (way 1, tree is here), "remote" (way 2, frame is the address of its script's frame) or "canvas" (way 3: the same, the frame is shown) */
+  way: 'blocks' | 'remote' | 'canvas';
   tree?: UINode;
   frame?: string;
   /** way 2: how long to wait for the first tree */
@@ -71,7 +71,7 @@ export async function showPluginView(box: HTMLElement, plugin: string, view: str
     mount(box, h('p', { class: 'ew-notice ew-notice--error', role: 'alert' }, errorText(e)));
     return;
   }
-  if (v.way === 'remote') {
+  if (v.way === 'remote' || v.way === 'canvas') {
     showRemoteView(box, v, params);
     return;
   }

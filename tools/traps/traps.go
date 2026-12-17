@@ -5611,8 +5611,8 @@ var traps = []trap{
 	{
 		ID: "remote.check-any-view", About: "a tree is checked for a view that does not draw itself",
 		File: "internal/app/sdkremoteui.go",
-		Old:  "\tif v.Def.GetWay() != pluginv1.UiContribution_WAY_REMOTE {\n\t\treturn nil, apperr.NotFound(\"view\")\n\t}\n\tactions := a.viewActions(plugin)\n",
-		New:  "\tactions := a.viewActions(plugin)\n\t_ = pluginv1.UiContribution_WAY_REMOTE\n",
+		Old:  "\tif !sdkplugins.HasScript(v.Def) {\n\t\treturn nil, apperr.NotFound(\"view\")\n\t}\n",
+		New:  "\t_ = sdkplugins.HasScript\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKRemoteViews$",
 	},
 	{
@@ -5663,6 +5663,20 @@ var traps = []trap{
 		Old:  "\tif sp == nil || sp.ID != id {",
 		New:  "\tif sp == nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKViewPlaces$",
+	},
+	{
+		ID: "canvas.unlimited", About: "the canvas of a view of way 3 has no limit of its size",
+		File: "internal/app/sdkremoteui.go",
+		Old:  "\t\t\tcanvas = int(limits.Value(a.Config.Get(), limits.SDKCanvasPx))\n",
+		New:  "\t\t\tcanvas = 1 << 20\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRemoteViews$",
+	},
+	{
+		ID: "canvas.for-way-2", About: "a view of way 2 gets a shown canvas",
+		File: "internal/app/sdkremoteui.go",
+		Old:  "\t\tif v.Def.GetId() == view && v.Def.GetWay() == pluginv1.UiContribution_WAY_FRAME {\n",
+		New:  "\t\tif v.Def.GetId() == view && sdkplugins.HasScript(v.Def) {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRemoteViews$",
 	},
 	{
 		ID: "scanner.unconfirmed", About: "an upload scanner sees files without the confirmed grant files.inspect",

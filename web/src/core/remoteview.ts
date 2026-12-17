@@ -5,7 +5,10 @@
 // building blocks; each tree is checked by the server
 // (POST /api/v1/plugins/views/<plugin>/<view>/check) and only then drawn
 // here with the wiki's own components, exactly like a tree of way 1.
-// Nothing of the script ever becomes HTML of the page.
+// Nothing of the script ever becomes HTML of the page. Way 3 ("canvas"):
+// the same, and the frame is shown, with the canvas the script draws on;
+// it is hidden from assistive technology, as the tree below it is its
+// accessible form (everything one can do is a button or form there).
 //
 // Rules for the messages of the frame: only from that frame's window and
 // the opaque origin "null", only of the channel "ewiki-ui", at most
@@ -29,9 +32,12 @@ const maxMessage = 1 << 20;
 const minGap = 200;
 const maxCalls = 4;
 const callsPerMinute = 60;
+/** The bounds of the height of the frame of way 3, in CSS pixels. */
+const minCanvas = 80;
+const maxCanvas = 1200;
 
 /** The message a frame may send (anything else is dropped). */
-interface FrameMessage { ch: string; type: string; id?: number; tree?: unknown; action?: string; body?: unknown }
+interface FrameMessage { ch: string; type: string; id?: number; tree?: unknown; action?: string; body?: unknown; height?: unknown }
 
 /** Starts the frame of a view of way 2 and draws the trees its script sends into box. */
 export function showRemoteView(box: HTMLElement, v: PluginView, params: string): void {
@@ -43,8 +49,11 @@ export function showRemoteView(box: HTMLElement, v: PluginView, params: string):
     return;
   }
   const content = h('div', { class: 'ew-pv-remote', tabindex: '-1' });
-  const frame = h('iframe', { sandbox: 'allow-scripts', src: `/api/v1/plugins/frames/${token}`, hidden: true, 'aria-hidden': 'true', tabindex: '-1', title: t('pluginview.frame') }) as HTMLIFrameElement;
-  mount(box, status, content, frame);
+  const canvas = v.way === 'canvas';
+  const frame = h('iframe', { sandbox: 'allow-scripts', src: `/api/v1/plugins/frames/${token}`, hidden: !canvas, class: [canvas && 'ew-pv-canvas'],
+    'aria-hidden': 'true', tabindex: '-1', title: t(canvas ? 'pluginview.canvas' : 'pluginview.frame') }) as HTMLIFrameElement;
+  if (canvas) mount(box, status, frame, content);
+  else mount(box, status, content, frame);
 
   let drawn = false;
   let checking = false;
@@ -143,6 +152,10 @@ export function showRemoteView(box: HTMLElement, v: PluginView, params: string):
         return;
       case 'error':
         fail('pluginview.script_error');
+        return;
+      case 'height':
+        // way 3: the height of the frame the script asks for, within bounds
+        if (canvas && typeof m.height === 'number' && Number.isFinite(m.height)) frame.style.height = `${Math.round(Math.min(Math.max(m.height, minCanvas), maxCanvas))}px`;
         return;
     }
   };
