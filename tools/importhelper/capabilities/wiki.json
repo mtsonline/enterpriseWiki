@@ -1573,6 +1573,36 @@
    ]
   },
   {
+   "name": "link-preview",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "href",
+     "type": "url",
+     "required": true
+    },
+    {
+     "name": "mode",
+     "type": "select",
+     "options": [
+      "viewer",
+      "stored"
+     ]
+    },
+    {
+     "name": "guests",
+     "type": "bool"
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
    "name": "login",
    "plugin": "core.layout",
    "has_body": false,
@@ -2316,6 +2346,14 @@
      "type": "number"
     },
     {
+     "name": "rows",
+     "type": "select",
+     "options": [
+      "pages",
+      "blocks"
+     ]
+    },
+    {
      "name": "title",
      "type": "text"
     },
@@ -2608,8 +2646,7 @@
    "params": [
     {
      "name": "text",
-     "type": "text",
-     "required": true
+     "type": "text"
     },
     {
      "name": "color",
@@ -2621,6 +2658,14 @@
       "yellow",
       "red"
      ]
+    },
+    {
+     "name": "property",
+     "type": "custom:properties.status-property"
+    },
+    {
+     "name": "block",
+     "type": "custom:properties.status-block"
     }
    ]
   },
@@ -3036,6 +3081,7 @@
    "i",
    "img",
    "ins",
+   "kbd",
    "li",
    "mark",
    "ol",
@@ -3286,6 +3332,13 @@
     "lang",
     "title"
    ],
+   "kbd": [
+    "class",
+    "dir",
+    "id",
+    "lang",
+    "title"
+   ],
    "li": [
     "class",
     "data-checked",
@@ -3308,6 +3361,7 @@
     "dir",
     "id",
     "lang",
+    "start",
     "title",
     "type"
    ],
@@ -3812,6 +3866,10 @@
     "scope": "global"
    },
    {
+    "key": "core.import.run",
+    "scope": "global"
+   },
+   {
     "key": "core.insights.view",
     "scope": "category"
    },
@@ -3853,6 +3911,14 @@
    },
    {
     "key": "core.photos.view",
+    "scope": "global"
+   },
+   {
+    "key": "core.plugins.connections.shared.manage",
+    "scope": "global"
+   },
+   {
+    "key": "core.plugins.connections.shared.use",
     "scope": "global"
    },
    {
@@ -4009,6 +4075,10 @@
    },
    {
     "key": "site.seo.manage",
+    "scope": "global"
+   },
+   {
+    "key": "site.stats.manage",
     "scope": "global"
    },
    {

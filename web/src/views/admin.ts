@@ -10,6 +10,7 @@ import { websiteAdmin } from './adminWebsite';
 import { webhooksAdmin } from './adminWebhooks';
 import { licenseSeal } from '../components/brand';
 import { licenseAdmin, licenseNotice, type LicenseStatus } from './adminLicense';
+import { importAdmin } from './adminImport';
 import { keysAdmin } from './adminKeys';
 import { limitsAdmin } from './adminLimits';
 import { overviewAdmin } from './adminOverview';
@@ -51,14 +52,14 @@ import { packageInspect, packageKeys, packageLeftovers, packageRevocations, pack
 
 interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean; upload_quota_mb?: number | null; upload?: Quota }
 
-const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'connections', 'updates', 'settings', 'limits', 'data', 'consent', 'privacy', 'erasure', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'license', 'sites', 'maintenance', 'demo'];
+const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'connections', 'updates', 'settings', 'limits', 'data', 'consent', 'privacy', 'erasure', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'import', 'license', 'sites', 'maintenance', 'demo'];
 
 /** global permission of each administration page ('' = category managers too) */
 const SECTION_PERMS: Record<string, string> = {
   users: 'core.users.manage', scim: 'core.users.manage', mfa: 'core.settings.manage', groups: 'core.groups.manage', roles: 'core.roles.manage', permissions: '',
   elements: 'core.elements.admin', plugins: 'core.plugins.manage', connections: 'core.plugins.connections.shared.manage', updates: 'core.plugins.manage', settings: 'core.settings.manage', dashboard: 'core.settings.manage', website: 'core.settings.manage', limits: 'core.settings.manage', data: 'core.settings.manage', consent: 'core.settings.manage', privacy: 'core.settings.manage', erasure: 'core.users.manage',
   mail: 'core.mail.manage', webhooks: 'core.webhooks.manage', cache: 'core.system.manage', languages: 'core.i18n.manage',
-  audit: 'core.audit.view', keys: 'core.keys.view', watches: 'core.watches.assign', license: 'core.license.manage',
+  audit: 'core.audit.view', keys: 'core.keys.view', watches: 'core.watches.assign', import: 'core.import.run', license: 'core.license.manage',
 };
 
 /** the area of the administration menu of each page of the core */
@@ -67,7 +68,7 @@ const CORE_AREAS: Record<string, AdminArea> = {
   mfa: 'auth', scim: 'auth',
   users: 'people', groups: 'people', roles: 'people', permissions: 'people', watches: 'people',
   templates: 'appearance', dashboard: 'appearance', languages: 'appearance',
-  elements: 'content', website: 'content', data: 'content', demo: 'content',
+  elements: 'content', website: 'content', data: 'content', import: 'content', demo: 'content',
   webhooks: 'integrations', mail: 'integrations', connections: 'integrations',
   audit: 'security', keys: 'security', consent: 'security', privacy: 'security', erasure: 'security',
   settings: 'operations', limits: 'operations', cache: 'operations', plugins: 'operations', updates: 'operations',
@@ -242,6 +243,7 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
       case 'watches': await watchesAdmin(panel); break;
       case 'keys': await keysAdmin(panel); break;
       case 'license': await licenseAdmin(panel); break;
+      case 'import': await importAdmin(panel, query); break;
       case 'limits': await limitsAdmin(panel); break;
       case 'data': await dataAdmin(panel); break;
       case 'consent': await consentAdmin(panel); break;

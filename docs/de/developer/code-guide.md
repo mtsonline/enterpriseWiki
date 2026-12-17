@@ -66,6 +66,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`httpx`](../../../internal/httpx/) | kleine HTTP-Helfer: JSON-Antworten, Abfrageparameter |
 | [`i18n`](../../../internal/i18n/) | Texte von Kern und Plugins, Vollständigkeit, Import und Export von Übersetzungen; Sprachpakete des Datenordners, beim Start gelesen in [`packs.go`](../../../internal/i18n/packs.go) |
 | [`identity`](../../../internal/identity/) | die Person hinter einer Anfrage (`Principal`); `Capped` begrenzt eine Person auf das, was eine zweite ebenfalls darf (`Ceiling`: ein Workflow-Schritt als startende Person, begrenzt durch die Person, die den Workflow gespeichert hat), geprüft in `perm.HasP`, den Rechten von `acl` und von `media` |
+| [`importer`](../../../internal/importer/) | die Seite des Wikis beim vollen Import: öffnet eine Import-Datei und prüft ihren Aufbau mit dem gemeinsamen `importfile.VerifyReader` ([`open.go`](../../../internal/importer/open.go)), danach, was nur das Wiki beurteilen kann: Voraussetzungen, Elementtypen, Sprachen, jede Seite so, wie das Wiki sie speichern würde, jede Datei durch die Prüfung für Uploads ([`check.go`](../../../internal/importer/check.go)); Läufe, Hochladen in Teilen und der Job `core.import.check` in [`internal/app/imports.go`](../../../internal/app/imports.go) |
 | [`importfile`](../../../internal/importfile/) | die Import-Datei (`.ewikiimport`, [import-file.md](import-file.md)): ihr Format, das Schreiben ([`importfile.go`](../../../internal/importfile/importfile.go), genutzt vom Import-Helper) und die vollständige Prüfung ihres Aufbaus (`Verify`, genutzt vom Helper und vom Wiki); eine Seite als Markdown so, wie das Wiki sie speichert, in [`pagebody.go`](../../../internal/importfile/pagebody.go); Einstellungen mit Geheimnissen in [`secrets.go`](../../../internal/importfile/secrets.go) |
 | [`kernel`](../../../internal/kernel/) | welche Plugins aktiv sind, ihre Reihenfolge und Abhängigkeiten |
 | [`license`](../../../internal/license/) | Offline-Prüfung von Lizenzschlüsseln |
@@ -123,6 +124,7 @@ Jede Datei meldet die Routen eines Bereichs in einer Funktion `routes…` an, di
 |---|---|
 | [`api.go`](../../../internal/server/api.go) | Anmeldung aller Routen, der Wrapper `handle`, gemeinsame Prüfungen |
 | [`api_system.go`](../../../internal/server/api_system.go) | Zustand, Bereitschaft, TLS-Prüfung des Proxys, Website-Informationen (`GET /api/v1/site`) |
+| [`api_imports.go`](../../../internal/server/api_imports.go) | der volle Import: Hochladen in Teilen, Datei auf dem Server, Bericht, erneut prüfen, löschen (Seite [`web/src/views/adminImport.ts`](../../../web/src/views/adminImport.ts), Befehle `ewiki import upload` und `ewiki import resume` in [`internal/cli/importfile.go`](../../../internal/cli/importfile.go)) |
 | [`api_auth.go`](../../../internal/server/api_auth.go) | Anmeldung, Abmeldung, Anmeldeverfahren |
 | [`api_sso.go`](../../../internal/server/api_sso.go) | Single Sign-on: Start und Antwort des Identity Providers |
 | [`api_login.go`](../../../internal/server/api_login.go) | Einstellungen der Anmeldeseite |

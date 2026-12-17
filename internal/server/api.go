@@ -171,6 +171,7 @@ var adminPerms = []struct{ prefix, perm string }{
 	{"/api/v1/admin/webhooks", "core.webhooks.manage"},
 	{"/api/v1/admin/watch-assignments", "core.watches.assign"},
 	{"/api/v1/admin/license", "core.license.manage"},
+	{"/api/v1/admin/imports", "core.import.run"},
 	{"/api/v1/admin/cache", "core.system.manage"},
 	{"/api/v1/admin/database", "core.system.manage"},
 	// /api/v1/admin/i18n: checked per language by the i18n service (core.i18n.manage or core.i18n.translate.<lang>)
@@ -301,6 +302,7 @@ func (s *Server) routes() {
 	s.routesPlugins()
 	s.routesSDKPlugins()
 	s.routesSDKPackages()
+	s.routesImports()
 }
 
 func asAppErr(err error, target **apperr.Error) bool { return errors.As(err, target) }
