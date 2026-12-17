@@ -9308,7 +9308,7 @@ var traps = []trap{
 		ID: "comment.guard", About: "a block whose settings need a permission can be put into a comment without it",
 		File: "plugins/core_comments/plugin.go",
 		Old:  "\treturn p.host.Content.GuardBlocks(ctx, core_html.TypeID, oldBody, newBody)\n",
-		New:  "\treturn nil\n",
+		New:  "\t_, _ = oldBody, newBody\n\treturn nil\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKSourcesShared$",
 	},
 	{
@@ -9322,7 +9322,7 @@ var traps = []trap{
 		ID: "import.comment-kept", About: "the wiki does not check what storing a comment would change",
 		File: "plugins/core_comments/plugin.go",
 		Old:  "\tif err := (&core_html.Type{}).CheckKept(raw); err != nil {",
-		New:  "\tif err := error(nil); err != nil {",
+		New:  "\tif err := error(nil); raw == nil && err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestImportDryRun$",
 	},
 	{
