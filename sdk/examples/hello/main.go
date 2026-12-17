@@ -703,8 +703,9 @@ func (h *hello) Deliver(_ context.Context, req *pluginv1.DeliverRequest) (*plugi
 }
 
 // Receive takes an e-mail to the address example.hello+{page} (manifest:
-// inbound_mail). It notes address, sender and subject and answers with a
-// thank-you; the wiki sends the answer only to a checked sender. A subject
+// inbound_mail). It notes address, sender (and whether it may act for
+// them) and subject and answers with a thank-you; the wiki sends the
+// answer only to a checked sender. A subject
 // with "[retry]" fails, so the wiki tries again later.
 func (h *hello) Receive(_ context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error) {
 	if strings.Contains(req.GetSubject(), "[retry]") {
@@ -713,6 +714,11 @@ func (h *hello) Receive(_ context.Context, req *pluginv1.ReceiveMailRequest) (*p
 	from := req.GetFromAddress()
 	if p := req.GetFrom(); p.GetId() != 0 {
 		from = fmt.Sprintf("person %d", p.GetId())
+	}
+	// the wiki lets the plugin act for the sender only when the person
+	// allows it; then the call carries their token (here only noted)
+	if c := req.GetContext(); c.GetCallToken() != "" {
+		from += ", acting for " + c.GetPrincipal().GetPerson().GetUsername()
 	}
 	h.mails.Add(1)
 	h.lastMail.Store(fmt.Sprintf("%s|%s|%s|%d attachments", req.GetTo(), from, req.GetSubject(), len(req.GetAttachments())))

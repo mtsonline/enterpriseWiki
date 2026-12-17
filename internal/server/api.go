@@ -33,28 +33,29 @@ func (s *Server) handle(pattern string, fn h.Handler) {
 // changing route of /api/v1/me is in one of the two (TestMeRoutesClassified).
 var (
 	meAccount = map[string]bool{
-		"PUT /api/v1/me":                      true,
-		"PUT /api/v1/me/password":             true,
-		"PUT /api/v1/me/profile":              true,
-		"PUT /api/v1/me/alias":                true,
-		"POST /api/v1/me/emails":              true,
-		"POST /api/v1/me/emails/{id}/resend":  true,
-		"POST /api/v1/me/emails/{id}/primary": true,
-		"DELETE /api/v1/me/emails/{id}":       true,
-		"DELETE /api/v1/me/identities":        true,
-		"POST /api/v1/me/identities/link":     true,
-		"POST /api/v1/me/api-keys":            true,
-		"DELETE /api/v1/me/api-keys/{id}":     true,
-		"PUT /api/v1/me/api-keys/{id}/rate":   true,
-		"POST /api/v1/me/ssh-keys":            true,
-		"DELETE /api/v1/me/ssh-keys/{id}":     true,
-		"POST /api/v1/me/feed-keys":           true,
-		"DELETE /api/v1/me/feed-keys":         true,
-		"DELETE /api/v1/me/feed-keys/{id}":    true,
-		"POST /api/v1/me/mfa/{method}/begin":  true,
-		"POST /api/v1/me/mfa/{method}/finish": true,
-		"DELETE /api/v1/me/sessions":          true,
-		"DELETE /api/v1/me/sessions/{id}":     true,
+		"PUT /api/v1/me":                       true,
+		"PUT /api/v1/me/password":              true,
+		"PUT /api/v1/me/mail-plugins/{plugin}": true,
+		"PUT /api/v1/me/profile":               true,
+		"PUT /api/v1/me/alias":                 true,
+		"POST /api/v1/me/emails":               true,
+		"POST /api/v1/me/emails/{id}/resend":   true,
+		"POST /api/v1/me/emails/{id}/primary":  true,
+		"DELETE /api/v1/me/emails/{id}":        true,
+		"DELETE /api/v1/me/identities":         true,
+		"POST /api/v1/me/identities/link":      true,
+		"POST /api/v1/me/api-keys":             true,
+		"DELETE /api/v1/me/api-keys/{id}":      true,
+		"PUT /api/v1/me/api-keys/{id}/rate":    true,
+		"POST /api/v1/me/ssh-keys":             true,
+		"DELETE /api/v1/me/ssh-keys/{id}":      true,
+		"POST /api/v1/me/feed-keys":            true,
+		"DELETE /api/v1/me/feed-keys":          true,
+		"DELETE /api/v1/me/feed-keys/{id}":     true,
+		"POST /api/v1/me/mfa/{method}/begin":   true,
+		"POST /api/v1/me/mfa/{method}/finish":  true,
+		"DELETE /api/v1/me/sessions":           true,
+		"DELETE /api/v1/me/sessions/{id}":      true,
 		// a copy of all one's data: never through a key
 		"POST /api/v1/me/privacy/exports": true,
 		// a request to delete one's data and its withdrawal: never through a key
@@ -227,6 +228,7 @@ func (s *Server) routes() {
 	s.routesEditorCommands()
 	s.routesPublishOptions()
 	s.routesNotifyChannels()
+	s.routesMailPlugins()
 	s.routesFiles()
 	s.routesFilePreviews()
 	s.routesPluginViews()

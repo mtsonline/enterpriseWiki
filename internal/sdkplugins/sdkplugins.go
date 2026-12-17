@@ -197,7 +197,7 @@ type runner interface {
 	AnalyticsReport(ctx context.Context, req *pluginv1.AnalyticsReportRequest) (*pluginv1.AnalyticsReportResponse, error)
 	DescribeView(ctx context.Context, req *pluginv1.DescribeViewRequest, c sdkhost.Call) (*pluginv1.DescribeViewResponse, error)
 	ViewFile(ctx context.Context, req *pluginv1.ViewFileRequest, c sdkhost.Call) (*pluginv1.ViewFileResponse, error)
-	ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error)
+	ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest, c *sdkhost.Call) (*pluginv1.ReceiveMailResponse, error)
 }
 
 // servedServices are the extension services the host calls.

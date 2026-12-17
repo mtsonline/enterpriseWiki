@@ -1875,5 +1875,6 @@
  "the view of the plugin is not available right now": "Die Ansicht des Plugins ist gerade nicht verfügbar",
  "failed e-mail not found": "Fehlgeschlagene E-Mail nicht gefunden",
  "the answered message id must look like <id@example.com>": "Die Kennung der beantworteten Nachricht muss so aussehen: <id@example.com>",
- "the plugin declares no address %q for e-mail (or it is named twice)": "Das Plugin meldet keine Adresse %q für E-Mails an (oder sie ist doppelt genannt)"
+ "the plugin declares no address %q for e-mail (or it is named twice)": "Das Plugin meldet keine Adresse %q für E-Mails an (oder sie ist doppelt genannt)",
+ "plugin for e-mail not found": "Plugin für E-Mails nicht gefunden"
 }

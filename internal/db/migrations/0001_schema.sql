@@ -1640,6 +1640,16 @@ CREATE INDEX sdk_inbound_mail_due ON sdk_inbound_mail (next_at) WHERE status = '
 CREATE INDEX sdk_inbound_mail_plugin ON sdk_inbound_mail (plugin, created_at DESC);
 CREATE INDEX sdk_inbound_mail_replied ON sdk_inbound_mail (from_address, replied_at) WHERE replied_at IS NOT NULL;
 CREATE INDEX sdk_inbound_mail_created ON sdk_inbound_mail (created_at);
+-- Whether an SDK plugin may act for a person who e-mails it ("act for me
+-- by e-mail"), as the person chose; without a row the administration's
+-- trust of the plugin decides (internal/app/sdkinboundmail.go).
+CREATE TABLE sdk_mail_act (
+    user_id    bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin     text NOT NULL,
+    act        boolean NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, plugin)
+);
 -- Lists from sources read through the connection of the wiki for guests,
 -- counted per day: per session of a guest (hash of the cookie) and for all
 -- guests ("*"); internal/app/sdksourceguests.go.

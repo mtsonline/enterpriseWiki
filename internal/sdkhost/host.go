@@ -445,11 +445,12 @@ func (p *Plugin) RecordAnalytics(ctx context.Context, batch *pluginv1.AnalyticsB
 }
 
 // ReceiveMail hands an e-mail to one of the plugin's addresses to it
-// (serves: InboundMail). It acts for no one: the sender is only named in
-// the request (when the wiki checked it), the plugin acts with its own
-// rights. The deadline of ctx applies, at most the call timeout of the
-// plugin.
-func (p *Plugin) ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error) {
+// (serves: InboundMail). Without c it acts for no one: the plugin acts
+// with its own rights. With c (the checked sender, who lets the plugin act
+// for them) the request carries a call token of that person, withdrawn
+// after the call. The deadline of ctx applies, at most the call timeout of
+// the plugin.
+func (p *Plugin) ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest, c *Call) (*pluginv1.ReceiveMailResponse, error) {
 	p.mu.Lock()
 	mc := p.inmail
 	p.mu.Unlock()
@@ -458,6 +459,20 @@ func (p *Plugin) ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailReque
 	}
 	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
 	defer cancel()
+	req.Context = nil
+	if c != nil {
+		if c.Principal == nil {
+			return nil, errors.New("acting for a sender needs the person")
+		}
+		tok, withdraw, err := p.newCallToken(*c)
+		if err != nil {
+			return nil, err
+		}
+		defer withdraw()
+		deadline, _ := ctx.Deadline()
+		req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+			Language: c.Language, Deadline: timestamppb.New(deadline)}
+	}
 	return mc.Receive(ctx, req)
 }
 
