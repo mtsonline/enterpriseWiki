@@ -213,7 +213,7 @@ async function importReport(panel: HTMLElement, id: number): Promise<void> {
   const counts = rep?.counts ?? r.manifest?.counts ?? {};
   mount(panel, pageHeader(t('import.report_title', { name: r.file_name }), h('a', { href: '/app/admin/import', class: 'ew-btn ew-btn--secondary' }, t('import.back'))),
     h('dl', { class: 'ew-dl' },
-      h('dt', null, t('common.status')), h('dd', { role: 'status' }, stateBadge(r)),
+      h('dt', null, t('common.status')), h('dd', null, h('span', { role: 'status' }, stateBadge(r))),
       h('dt', null, t('import.size')), h('dd', null, humanSize(r.bytes)),
       h('dt', null, t('import.sha256')), h('dd', null, h('code', { class: 'ew-break' }, r.sha256)),
       r.manifest?.source?.system ? [h('dt', null, t('import.source')), h('dd', null, [r.manifest.source.system, r.manifest.source.format, r.manifest.source.export_type].filter(Boolean).join(' · '))] : null,
