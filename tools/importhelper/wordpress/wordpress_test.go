@@ -434,7 +434,7 @@ func TestConvertContent(t *testing.T) {
 			"<p>SECRET first line<br>\nsecond line</p>", "<h2>SECRET heading</h2>",
 			`<a href="/.ewiki-import/ref/e-10">the page</a>`, `one bad and one <a href="/.ewiki-import/ref/e-11">by number</a>`,
 			`<figure><img alt="SECRET alt" height="200" src="/.ewiki-import/file/f-30" width="300"><figcaption>SECRET caption</figcaption></figure>`,
-			`<figure><img alt="" src="/.ewiki-import/file/f-30"></figure>` + "\n" + `<figure><img alt="" src="/.ewiki-import/file/f-30"></figure>`,
+			`<figure><img alt="" src="/.ewiki-import/file/f-30"></figure><figure><img alt="" src="/.ewiki-import/file/f-30"></figure>`,
 			"stay [sic] and [1].",
 			`<span data-macro="import-missing" data-params="` + q(`{"params":{"id":"7","title":"SECRET form"},"source":"shortcode orderform"}`) + `"></span>`,
 			q(`"address":"https://video.example.org/embed/1"`), q(`"source":"element iframe"`), `<a href="https://video.example.org/embed/1">`,
@@ -450,7 +450,7 @@ func TestConvertContent(t *testing.T) {
 			// a shared block is copied; one that contains itself ends, one that is not there is marked
 			"<p>SECRET shared text</p>", q(`"params":{"ref":61},"source":"block block"`),
 			`<div data-macro="recent" data-params="` + q(`{"_import":{"params":{"postsToShow":3},"source":"block latest-posts"},"scope":"all"}`) + `"></div>`,
-			q(`"params":{"priceSetting":"SECRET value"},"source":"block acme/price-widget"`), "<div>SECRET widget</div>",
+			q(`"params":{"priceSetting":"SECRET value"},"source":"block acme/price-widget"`), "SECRET widget</div>",
 		}, []string{"<!--", "style=", "block post-title", "block post-template"}},
 	} {
 		for _, w := range c.want {

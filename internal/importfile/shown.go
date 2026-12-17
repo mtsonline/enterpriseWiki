@@ -18,6 +18,9 @@ var (
 	dataParams    = regexp.MustCompile(`data-params="([^"]*)"`)
 	renderedCode  = regexp.MustCompile(`<pre( data-lines="")?><code class="language-([^"]+)">`)
 	explicitAncor = regexp.MustCompile(`\{#([A-Za-z][A-Za-z0-9_-]*)\}`)
+	plainCode     = regexp.MustCompile(`(?s)<pre><code>(.*?)</code></pre>`)
+	noParams      = regexp.MustCompile(`(<(?:div|span) data-macro="[^"]*")>`)
+	blockText     = regexp.MustCompile(`(<div data-macro="[^"]*" data-params="[^"]*">)<p>((?:[^<]|</?(?:a|strong|em|code|span|br|img|s|u|mark|sub|sup|kbd)\b[^>]*>)*)</p></div>`)
 )
 
 // Shown is a body as HTML in the form the import helper writes it before
@@ -62,7 +65,14 @@ func Shown(b *Body) string {
 		return `data-params="` + html.EscapeString(jsonParams(html.UnescapeString(dataParams.FindStringSubmatch(s)[1]))) + `"`
 	})
 	out = strings.ReplaceAll(out, "\n</code></pre>", "</code></pre>")
-	return strings.TrimSpace(strings.ReplaceAll(out, ">\n<", "><"))
+	out = strings.ReplaceAll(out, ">\n<", "><")
+	// a code block without a language as the converter writes it: <pre>
+	out = plainCode.ReplaceAllString(out, "<pre>$1</pre>")
+	// a block always carries its parameters, also none
+	out = noParams.ReplaceAllString(out, `$1 data-params="{}">`)
+	// the text of a block: as the converter writes it, without a paragraph
+	out = blockText.ReplaceAllString(out, "$1$2</div>")
+	return strings.TrimSpace(strings.ReplaceAll(out, "/>", ">"))
 }
 
 // jsonParams writes parameters of a block as the converter does: a text

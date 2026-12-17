@@ -108,7 +108,8 @@ func sanitize(policy interface{ Sanitize(string) string }, s string) string {
 }
 
 // The conversion must only write what the sanitizer of the wiki keeps:
-// passing the result through the sanitizer changes nothing.
+// passing the result through the sanitizer changes nothing, and the page
+// as Markdown (as the wiki stores it) keeps all of it.
 func TestSanitizerKeepsConvertedBodies(t *testing.T) {
 	policy := core_html.Policy()
 	out, err := testConverter(t).convert(sanitizerBody)
@@ -117,6 +118,10 @@ func TestSanitizerKeepsConvertedBodies(t *testing.T) {
 	}
 	if got := sanitize(policy, out); got != out {
 		t.Errorf("the sanitizer changes the converted body\nconverted: %s\nsanitized: %s", out, got)
+	}
+	// and the page as Markdown, the way the wiki stores it, keeps all of it
+	if _, err := importfile.PageBody(out); err != nil {
+		t.Errorf("the page as Markdown: %v", err)
 	}
 
 	// optional: the bodies of import files built from real exports
@@ -142,25 +147,25 @@ func TestSanitizerKeepsConvertedBodies(t *testing.T) {
 			if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
 				t.Fatal(err)
 			}
-			if l.Body == nil || l.Body.Format != "html" {
-				continue // settings of an element type are not HTML
+			if l.Body == nil || l.Body.Format != importfile.FormatMarkdown {
+				continue // settings of an element type are no page
 			}
 			bodies++
-			if got := sanitize(policy, l.Body.Source); got != l.Body.Source {
+			raw, err := json.Marshal(l.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := (&core_html.Type{}).CheckKept(raw); err != nil {
 				changed++
 				if changed <= 5 {
-					i := 0
-					for i < len(got) && i < len(l.Body.Source) && got[i] == l.Body.Source[i] {
-						i++
-					}
-					t.Errorf("%s: the sanitizer changes a body at %d:\nconverted: %.300q\nsanitized: %.300q", filepath.Base(file), i, l.Body.Source[max(0, i-80):], got[max(0, i-80):])
+					t.Errorf("%s: the wiki would change a page: %v", filepath.Base(file), err)
 				}
 			}
 		}
 		_ = rc.Close()
 		_ = zr.Close()
 	}
-	t.Logf("%d bodies of %d import files checked, %d changed by the sanitizer", bodies, len(files), changed)
+	t.Logf("%d pages of %d import files checked, %d the wiki would change", bodies, len(files), changed)
 }
 
 // The options of a block written for a panel with colours pass the check

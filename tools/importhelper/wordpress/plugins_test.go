@@ -3,6 +3,7 @@ package wordpress
 import (
 	"archive/zip"
 	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
 	"github.com/mtsonline/enterprisewiki/plugins/core_html"
-	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/report"
 )
 
@@ -214,11 +215,16 @@ func TestPluginContent(t *testing.T) {
 		t.Errorf("a script or a shortcode of the builder is left in the page:\n%s", body)
 	}
 	// the wiki keeps the page as it is
-	policy := core_html.Policy()
-	extras := regexp.MustCompile(` (rel|target)="[^"]*"`)
 	for ref, r := range rev {
-		if got := extras.ReplaceAllString(policy.Sanitize(importfile.Shown(r.Body)), ""); r.Body.Format == "html" && got != importfile.Shown(r.Body) {
-			t.Errorf("%s: the sanitizer changes the body:\n%s\n%s", ref, importfile.Shown(r.Body), got)
+		if r.Body.Format != importfile.FormatMarkdown {
+			continue
+		}
+		raw, err := json.Marshal(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := (&core_html.Type{}).CheckKept(raw); err != nil {
+			t.Errorf("%s: the wiki would change the page: %v", ref, err)
 		}
 	}
 
