@@ -5955,7 +5955,7 @@ var traps = []trap{
 		ID: "mailact.person-said-no", About: "a plugin acts for a sender who did not allow it",
 		File: "internal/app/sdkinboundmail.go",
 		Old:  "\tif err != nil || !act {\n\t\treturn nil, err\n\t}",
-		New:  "\tif err != nil {\n\t\treturn nil, err\n\t}",
+		New:  "\tif err != nil || !act && false {\n\t\treturn nil, err\n\t}",
 		Pkg:  "./internal/server/", Tests: "^TestSDKInboundMail$",
 	},
 	{
@@ -6012,7 +6012,14 @@ var traps = []trap{
 		File: "internal/sdkhost/connections.go",
 		Old:  "\tif q.Caller == nil || q.Caller.Principal.GetKind() != pluginv1.Principal_KIND_SYSTEM {",
 		New:  "\tif q.Caller == nil {",
-		Pkg:  "./internal/server/", Tests: "^TestSDKChat$",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestResolveAccountOnlyInbound$",
+	},
+	{
+		ID: "chat.other-endpoint", About: "a plugin asks for the person of a chat account in an action that is no inbound endpoint of its chat",
+		File: "internal/sdkplugins/chat.go",
+		Old:  "return a.GetId() == actionID && a.GetInbound() != nil })",
+		New:  "return a.GetId() == actionID })",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestChatEndpoint$",
 	},
 	{
 		ID: "chat.not-allowed", About: "a plugin acts in chat for a person who did not allow it",

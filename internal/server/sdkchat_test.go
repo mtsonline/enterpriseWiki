@@ -132,15 +132,17 @@ func TestSDKChat(t *testing.T) {
 	if err := e.app.DB.QueryRow(ctx, `SELECT deleted_at IS NOT NULL FROM elements WHERE id = $1`, page.ID).Scan(&trashed); err != nil || trashed {
 		t.Fatalf("the page went to the trash through the chat: %v %v", trashed, err)
 	}
-	// an unknown account, and one two people share: nobody
-	for _, acc := range []string{"sub-nobody", "sub-shared"} {
-		if a := message(acc); a.Chat != "NotFound" {
-			t.Fatalf("%s: %+v", acc, a)
-		}
+	if a := message("sub-nobody"); a.Chat != "NotFound" {
+		t.Fatalf("an unknown account: %+v", a)
 	}
 	// trust of the administration: on for those who did not choose, never
 	// against a person's "no"
 	admin.must("PUT", "/api/v1/admin/plugins/sdk/example.hello/options", map[string]any{"chat_trust": true}, nil, 200)
+	// an account two people connected (both would let the plugin act):
+	// nobody is meant for sure
+	if a := message("sub-shared"); a.Chat != "NotFound" {
+		t.Fatalf("a shared account: %+v", a)
+	}
 	if _, err := e.app.DB.Exec(ctx, `DELETE FROM plugin_connections WHERE user_id = $1`, ids["cy"]); err != nil {
 		t.Fatal(err)
 	}

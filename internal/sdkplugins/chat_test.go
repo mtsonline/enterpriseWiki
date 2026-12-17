@@ -41,3 +41,30 @@ func TestCheckChatIntegrations(t *testing.T) {
 		}
 	}
 }
+
+// TestChatEndpoint: only an inbound endpoint of a usable plugin with chat
+// services may ask for the person of a chat account.
+func TestChatEndpoint(t *testing.T) {
+	label := &pluginv1.LocalizedText{Text: map[string]string{"en": "Chat"}}
+	actions := []*pluginv1.Action{{Id: "acme.chat.hook", Inbound: &pluginv1.Inbound{}}, {Id: "acme.chat.list"}}
+	m := &Manager{entries: []*entry{
+		{info: Info{ID: "acme.chat"}, manifest: &pluginv1.Manifest{Id: "acme.chat", Actions: actions, ChatIntegrations: []*pluginv1.NamedDef{{Name: "chat", Label: label}}}},
+		{info: Info{ID: "acme.other"}, manifest: &pluginv1.Manifest{Id: "acme.other", Actions: []*pluginv1.Action{{Id: "acme.other.hook", Inbound: &pluginv1.Inbound{}}}}},
+		{info: Info{ID: "acme.broken", Error: "refused"}, manifest: &pluginv1.Manifest{Id: "acme.broken", Actions: actions, ChatIntegrations: []*pluginv1.NamedDef{{Name: "chat", Label: label}}}},
+	}}
+	for _, c := range []struct {
+		plugin, action string
+		want           bool
+	}{
+		{"acme.chat", "acme.chat.hook", true},
+		{"acme.chat", "acme.chat.list", false},
+		{"acme.chat", "acme.other.hook", false},
+		{"acme.other", "acme.other.hook", false},
+		{"acme.broken", "acme.chat.hook", false},
+		{"acme.chat", "", false},
+	} {
+		if got := m.ChatEndpoint(c.plugin, c.action); got != c.want {
+			t.Errorf("%s %s: %v, want %v", c.plugin, c.action, got, c.want)
+		}
+	}
+}
