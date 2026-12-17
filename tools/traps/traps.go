@@ -5798,6 +5798,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKExports$",
 	},
 	{
+		ID: "inbound.prefix-ignored", About: "an inbound endpoint takes a signature without the prefix it declares",
+		File: "internal/sdkplugins/inbound.go",
+		Old:  "\t\tif !ok {\n\t\t\treturn Verified{}, refused(\"no_signature\")\n\t\t}\n\t\tsig = rest",
+		New:  "\t\tif !ok && false {\n\t\t\treturn Verified{}, refused(\"no_signature\")\n\t\t}\n\t\tsig = rest",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestVerifyInbound$",
+	},
+	{
+		ID: "inbound.signed-cookie", About: "what an inbound endpoint signs may name the session cookie",
+		File: "internal/sdkplugins/inbound.go",
+		Old:  "\t\tif !headerName.MatchString(m[1]) || refusedHeader(m[1]) {",
+		New:  "\t\tif !headerName.MatchString(m[1]) {",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckInbound$",
+	},
+	{
 		ID: "scanner.unconfirmed", About: "an upload scanner sees files without the confirmed grant files.inspect",
 		File: "internal/sdkplugins/uploadscanner.go",
 		Old:  "|| !e.manifest.GetUploadScanner() || !slices.Contains(e.info.Grants, GrantFilesInspect) {",
