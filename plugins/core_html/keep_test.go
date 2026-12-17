@@ -44,6 +44,10 @@ func TestCheckKept(t *testing.T) {
 		"<pre>keep\n  this</pre>",
 		`<div data-macro="expand" data-params='{"title":"Q"}'>Answer</div>`,
 		`<p>line<br>next</p>`,
+		`<p>a <s>gone</s> <span data-macro="style" data-params='{"color":"red","text":"red"}'></span></p>`,
+		`<figure><img src="/a.png" alt="A"></figure>✅ loose <strong>text</strong><p>after</p>`,
+		`<p>a</p><p></p><p> </p><p>b</p>`,
+		`<table><tbody><tr><td>cell</td></tr></tbody></table>`,
 	}
 	for _, s := range kept {
 		if err := (&Type{}).CheckKept(htmlRaw(s)); err != nil {

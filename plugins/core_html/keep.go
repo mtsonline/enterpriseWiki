@@ -74,7 +74,7 @@ func differs(what, before, after string) error {
 
 // canonical writes a fragment so that only content counts: whitespace
 // between blocks, the order of attributes, the attributes the cleaning
-// adds to links (rel, target), the spelling b/strong, i/em, the two
+// adds to links (rel, target), the spelling b/strong, i/em, s/del, the two
 // forms of task lists and code blocks (as the editor writes them and as
 // Markdown renders them) and the parameters of a block as texts (a
 // value that is no text is kept as its JSON text) are equal.
@@ -88,6 +88,8 @@ func canonical(s string, keepIDs []string) (string, []string, error) {
 	for _, n := range nodes {
 		root.AppendChild(n)
 	}
+	unwrapBare(root)
+	wrapLoose(root)
 	for n := root.FirstChild; n != nil; n = n.NextSibling {
 		c.write(n, false)
 	}
@@ -115,7 +117,7 @@ func onlyChild(n *html.Node) bool {
 	return true
 }
 
-var sameTag = map[string]string{"b": "strong", "i": "em"}
+var sameTag = map[string]string{"b": "strong", "i": "em", "s": "del", "strike": "del"}
 
 func (c *canon) write(n *html.Node, pre bool) {
 	w := &c.w
@@ -136,6 +138,10 @@ func (c *canon) write(n *html.Node, pre bool) {
 		if s, ok := sameTag[tag]; ok {
 			tag = s
 		}
+		// an empty paragraph shows nothing
+		if tag == "p" && len(n.Attr) == 0 && strings.TrimSpace(textOf(n)) == "" && !hasElement(n) {
+			return
+		}
 		// what carries nothing: a div without attributes, the code inside a
 		// code block, a paragraph that is all its parent holds
 		if tag == "div" && len(n.Attr) == 0 || tag == "code" && pre || tag == "p" && len(n.Attr) == 0 && onlyChild(n) {
@@ -150,6 +156,7 @@ func (c *canon) write(n *html.Node, pre bool) {
 			c.ids = append(c.ids, id)
 		}
 		attrs := make([]string, 0, len(n.Attr))
+		label := ""
 		for _, a := range n.Attr {
 			switch {
 			case heading && a.Key == "id" && c.keepIDs != nil && len(c.ids) <= len(c.keepIDs) && c.keepIDs[len(c.ids)-1] == "",
@@ -164,6 +171,10 @@ func (c *canon) write(n *html.Node, pre bool) {
 			val := a.Val
 			if a.Key == "data-params" {
 				val = canonicalParams(val)
+				if tag == "span" && n.FirstChild == nil {
+					// the text of an inline block as a parameter is its label
+					val, label = labelOf(val)
+				}
 			}
 			attrs = append(attrs, a.Key+"="+html.EscapeString(val))
 		}
@@ -185,6 +196,7 @@ func (c *canon) write(n *html.Node, pre bool) {
 				w.WriteString("<input disabled= type=checkbox></input>")
 			}
 		}
+		w.WriteString(html.EscapeString(label))
 		for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
 			c.write(ch, pre || tag == "pre")
 		}
@@ -248,4 +260,107 @@ func canonicalParams(s string) string {
 		return s
 	}
 	return string(b)
+}
+
+// labelOf takes the parameter text out of the canonical parameters of an
+// inline block: Markdown writes it as the label (:name[text]{…}).
+func labelOf(params string) (string, string) {
+	var p map[string]string
+	if json.Unmarshal([]byte(params), &p) != nil || p["text"] == "" {
+		return params, ""
+	}
+	label := p["text"]
+	delete(p, "text")
+	b, err := json.Marshal(p)
+	if err != nil {
+		return params, ""
+	}
+	return string(b), label
+}
+
+// blockTags are the elements that stand as blocks of their own.
+var blockTags = map[string]bool{"p": true, "h1": true, "h2": true, "h3": true, "h4": true, "h5": true, "h6": true,
+	"ul": true, "ol": true, "blockquote": true, "pre": true, "hr": true, "table": true, "div": true, "figure": true,
+	"section": true, "article": true, "details": true, "dl": true}
+
+// wrapLoose puts text and inline elements that stand between blocks into
+// a paragraph, as Markdown does with them (outside code blocks).
+func wrapLoose(n *html.Node) {
+	if n.Type != html.ElementNode || n.Data == "pre" {
+		return
+	}
+	blocks, loose := false, false
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		switch {
+		case ch.Type == html.ElementNode && blockTags[ch.Data]:
+			blocks = true
+		case ch.Type == html.ElementNode, ch.Type == html.TextNode && strings.TrimSpace(ch.Data) != "":
+			loose = true
+		}
+	}
+	if blocks && loose {
+		var run *html.Node
+		for ch := n.FirstChild; ch != nil; {
+			next := ch.NextSibling
+			if ch.Type == html.ElementNode && blockTags[ch.Data] {
+				run = nil
+			} else if ch.Type == html.ElementNode || ch.Type == html.TextNode {
+				if run == nil {
+					if ch.Type == html.TextNode && strings.TrimSpace(ch.Data) == "" {
+						ch = next
+						continue
+					}
+					run = &html.Node{Type: html.ElementNode, Data: "p", DataAtom: atom.P}
+					n.InsertBefore(run, ch)
+				}
+				n.RemoveChild(ch)
+				run.AppendChild(ch)
+			}
+			ch = next
+		}
+	}
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		wrapLoose(ch)
+	}
+}
+
+// textOf is the text below n.
+func textOf(n *html.Node) string {
+	if n.Type == html.TextNode {
+		return n.Data
+	}
+	var b strings.Builder
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		b.WriteString(textOf(ch))
+	}
+	return b.String()
+}
+
+// hasElement reports whether an element stands below n.
+func hasElement(n *html.Node) bool {
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		if ch.Type == html.ElementNode {
+			return true
+		}
+	}
+	return false
+}
+
+// unwrapBare puts the children of every div without attributes in its
+// place: such a div carries nothing (Markdown keeps only its content).
+func unwrapBare(n *html.Node) {
+	for ch := n.FirstChild; ch != nil; {
+		next := ch.NextSibling
+		unwrapBare(ch)
+		if ch.Type == html.ElementNode && ch.Data == "div" && len(ch.Attr) == 0 {
+			for k := ch.FirstChild; k != nil; {
+				kn := k.NextSibling
+				ch.RemoveChild(k)
+				n.InsertBefore(k, ch)
+				k = kn
+			}
+			n.RemoveChild(ch)
+		}
+		ch = next
+	}
 }
