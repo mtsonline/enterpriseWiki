@@ -233,6 +233,9 @@ func (s *Service) macro(name string) Macro {
 	return nil
 }
 
+// HasMacro reports whether the macro is active (its plugin is on).
+func (s *Service) HasMacro(name string) bool { return s.macro(name) != nil }
+
 // Macros lists the active macros.
 func (s *Service) Macros() []MacroInfo {
 	s.macros.mu.RLock()

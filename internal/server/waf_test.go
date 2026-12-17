@@ -410,6 +410,18 @@ func TestWAFExclusions(t *testing.T) {
 				t.Errorf("CRS %s, POST %s (%s): still blocked: %v", crs, r.uri, r.ctype, rules)
 			}
 		}
+		// the parts of an import file (a zip: anything may be in it)
+		if crs == "4" {
+			if _, b := wafCheckType(t, plain, "PUT", "/api/v1/admin/imports/7/data?offset=0", "application/octet-stream", "x"); !b {
+				t.Error("CRS 4: a part of an import file passes without the exclusions - the test proves nothing")
+			}
+		}
+		if rules, b := wafCheckType(t, withExcl, "PUT", "/api/v1/admin/imports/7/data?offset=16777216", "application/octet-stream", big); b || len(rules) > 0 {
+			t.Errorf("CRS %s, PUT a part of an import file: still blocked: %v", crs, rules)
+		}
+		if _, b := wafCheckType(t, withExcl, "POST", "/api/v1/admin/imports/7/data", "application/octet-stream", "x"); !b && crs == "4" {
+			t.Errorf("CRS %s: POST with application/octet-stream to the parts of an import file passes", crs)
+		}
 		// other addresses keep the types closed and the body checked
 		if _, b := wafCheckType(t, withExcl, "POST", "/api/v1/elements", "application/octet-stream", "x"); !b && crs == "4" {
 			t.Errorf("CRS %s: application/octet-stream to /api/v1/elements passes", crs)

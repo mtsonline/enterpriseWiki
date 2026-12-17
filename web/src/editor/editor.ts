@@ -44,7 +44,7 @@ import { macroPicture } from './macropreview';
 import { hydrateIcons } from '../core/icons';
 import type { MacroInfo, MacroParts } from '../core/types';
 import { parse, serialize } from './markdown';
-import { CELL_BG, CELL_COLORS, CELL_SWATCHES, schema, textOn } from './schema';
+import { CELL_BG, CELL_COLORS, CELL_SWATCHES, MAX_IMAGE_SIZE, imageSize, schema, textOn } from './schema';
 import { readabilityPlugin, refreshReadability } from './readability';
 import { debounce, ReadabilityHint, readabilityMaxChars, readabilityRules, textareaItems } from '../components/readability';
 
@@ -875,11 +875,32 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
       alt0 = m.alt;
     }
     const alt = textInput({ maxlength: 300, value: alt0 });
-    const res = await ask(t('editor.image'), [field(t('editor.image_alt'), alt, { required: true, help: t('editor.image_alt_help') })], t('common.apply'), () => alt.value.trim());
+    // the size shown: empty is as large as the image; with one value the
+    // other follows the picture
+    const sizeInput = (n: unknown) => {
+      const i = textInput({ type: 'number', value: n ? String(n) : '' });
+      i.min = '1';
+      i.max = String(MAX_IMAGE_SIZE);
+      i.step = '1';
+      i.inputMode = 'numeric';
+      return i;
+    };
+    const width = sizeInput(existing?.attrs.width);
+    const height = sizeInput(existing?.attrs.height);
+    const res = await ask(t('editor.image'), [field(t('editor.image_alt'), alt, { required: true, help: t('editor.image_alt_help') }),
+      field(t('editor.image_width'), width, { help: t('editor.image_size_help', { max: MAX_IMAGE_SIZE }) }),
+      field(t('editor.image_height'), height, { help: t('editor.image_size_help', { max: MAX_IMAGE_SIZE }) })], t('common.apply'), () => {
+      for (const i of [width, height]) {
+        if (i.value.trim() !== '' && imageSize(i.value.trim()) === null) {
+          throw new Error(t('editor.image_size_invalid', { max: MAX_IMAGE_SIZE }));
+        }
+      }
+      return { alt: alt.value.trim(), width: imageSize(width.value.trim()), height: imageSize(height.value.trim()) };
+    });
     if (res === null) return v.focus();
     const tr = existing && pos !== undefined
-      ? v.state.tr.setNodeMarkup(pos, undefined, { ...existing.attrs, alt: res })
-      : v.state.tr.replaceSelectionWith(nodes.image.create({ src, alt: res }));
+      ? v.state.tr.setNodeMarkup(pos, undefined, { ...existing.attrs, ...res })
+      : v.state.tr.replaceSelectionWith(nodes.image.create({ src, ...res }));
     v.dispatch(tr.scrollIntoView());
     v.focus();
   };

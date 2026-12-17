@@ -553,6 +553,9 @@ func (r *exampleRunner) request(a actions.Action, ex actions.Example, vars map[s
 		body = r.subst(ex.BodyText, vars)
 	}
 	var up *upload
+	if ex.BodyText != "" && ex.BodyType != "" {
+		up = &upload{rawType: ex.BodyType}
+	}
 	if len(ex.Form) > 0 || len(ex.Files) > 0 {
 		up = &upload{}
 		for _, f := range ex.Form {
@@ -577,6 +580,8 @@ func (r *exampleRunner) request(a actions.Action, ex actions.Example, vars map[s
 type upload struct {
 	form  [][2]string
 	files []upFile
+	// rawType: no upload, the type of a body_text (body_type)
+	rawType string
 }
 
 type upFile struct {
@@ -973,12 +978,16 @@ func (r *exampleRunner) do(way string, a actions.Action, w who, path string, que
 		if body != "" {
 			rd = strings.NewReader(body)
 			if !json.Valid([]byte(body)) {
-				// body_text: JSON Lines of an export, as the interface sends them
-				// (a firewall in front allows only the types the wiki uses)
-				ctype = "application/x-ndjson"
+				// body_text: JSON Lines of an export or a part of a file, with
+				// the type the interface sends (a firewall in front allows only
+				// the types the wiki uses)
+				ctype = actions.BodyTypes[0]
+				if up != nil && up.rawType != "" {
+					ctype = up.rawType
+				}
 			}
 		}
-		if up != nil {
+		if up != nil && up.rawType == "" {
 			b, ct := up.encode()
 			rd, ctype = bytes.NewReader(b), ct
 		}

@@ -111,7 +111,9 @@ func Policy() *bluemonday.Policy {
 	p.AllowAttrs("data-lang").Matching(regexp.MustCompile(`^[A-Za-z0-9+#._ -]{0,40}$`)).OnElements("pre")
 	p.AllowAttrs("data-lines").Matching(regexp.MustCompile(`^$`)).OnElements("pre")
 	p.AllowAttrs("type", "checked", "disabled").OnElements("input")
-	p.AllowElements("input", "mark", "figure", "figcaption", "u", "s")
+	p.AllowElements("input", "mark", "figure", "figcaption", "u", "s", "kbd")
+	// a numbered list that does not begin at 1 (Markdown "3. item")
+	p.AllowAttrs("start").Matching(regexp.MustCompile(`^[1-9][0-9]{0,8}$`)).OnElements("ol")
 	// macros: <div data-macro="name" data-params='{"k":"v"}'>body</div>
 	p.AllowAttrs("data-macro").Matching(regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)).OnElements("div", "span")
 	p.AllowAttrs("data-params").Matching(regexp.MustCompile(`^[\s\S]*$`)).OnElements("div", "span")

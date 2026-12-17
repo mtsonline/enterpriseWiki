@@ -50,6 +50,13 @@ Für die beste PDF-Texterkennung installieren Sie `pdftotext` (Paket `poppler-ut
 
 **Upload-Kontingent:** Jedes Konto darf auf einer Website höchstens eine bestimmte Menge hochladen. Die Vorgabe ist 5 GB (*Administration → Grenzwerte → Konten*, `core.accounts.upload_quota_mb`, 0 = ohne Grenze). Eine Rolle kann einen eigenen Wert für ihre Mitglieder festlegen (*Administration → Rollen*, Feld *Upload-Kontingent der Mitglieder*); der größte Wert der Rollen einer Person zählt, 0 heißt ohne Grenze. Ein einzelnes Konto kann einen eigenen Wert haben (*Administration → Benutzer*, Feld *Upload-Kontingent*); er geht den Rollen vor. Diese Werte legen nur Administratoren fest. Gezählt werden die Dateien, die ein Konto auf dieser Website als Erstes hochgeladen hat; eine Datei, die schon gespeichert ist, kostet nichts. Dateien, die nichts mehr nutzt, zählen nicht mehr, sobald das Wiki sie löscht (nach einem Tag). Ein Upload über das Kontingent hinaus wird mit `413` abgelehnt. Gäste, die über Formulare hochladen, haben kein Kontingent; die Formulare begrenzen ihre Dateien. API: `upload_quota_mb` in `PUT /api/v1/admin/users/{id}` (`-1`: zurück zu Rollen und Vorgabe) und bei den Rollen (`-1`: keines; beim Ändern weggelassen: unverändert); `GET /api/v1/admin/users/{id}` liefert die Belegung in `upload`; Kommandozeile `ewiki user update ID --json '{"upload_quota_mb": 10240}'`.
 
+### `import`
+| Schlüssel | Bedeutung | Standard |
+|---|---|---|
+| `dir` | Ordner auf dem Server, aus dem Administratoren der Instanz Import-Dateien (`.ewikiimport`) über ihren Pfad prüfen lassen können, statt sie hochzuladen. Nur in `config.yaml`. Das Wiki liest dort nur; ein Pfad kann den Ordner nicht verlassen, auch nicht über einen symbolischen Link. Leer: nur Hochladen | leer |
+
+Siehe [Import aus anderen Systemen](operations.md#import-aus-anderen-systemen).
+
 ### `media`
 | Schlüssel | Bedeutung | Standard |
 |---|---|---|
@@ -463,6 +470,10 @@ Die Grenzwerte gelten für die ganze Instanz; in weiteren Sites ändern sie nur 
 | `core.request.content_kb` | Speichern von Seiten, Entwürfen, Vorlagen und Vorschauen | 4096 kB |
 | `core.request.sso_kb` | Nachrichten von Identity Providern (SAML, OIDC) | 1024 kB |
 | `core.request.import_mb` | Import von Kategorien und Übersetzungen | 64 MB |
+| `core.import.file_mb` | größte Import-Datei (`.ewikiimport`) des vollen Imports | 4096 MB |
+| `core.import.chunk_mb` | größter Teil beim Hochladen einer Import-Datei in Teilen | 16 MB |
+| `core.import.line_kb` | größtes Objekt (Zeile) in einer Import-Datei | 8192 kB |
+| `core.import.entries` | höchste Zahl der Einträge einer Import-Datei | 1000000 |
 | `core.request.large_parallel` | Anfragen über 1 MB, die zugleich verarbeitet werden (Uploads werden durchgereicht und zählen nicht) | 4 |
 | `core.request.large_wait_s` | so lange wartet eine große Anfrage auf einen freien Platz, dann `503` (nichts gespeichert, wiederholbar) | 30 s |
 | `core.rate.user_per_second`, `core.rate.user_burst` | Anfragen je Konto: Dauerrate und Vorrat für kurze Spitzen | 50 / 500 |

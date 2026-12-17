@@ -291,6 +291,9 @@ func (s *Service) Languages() []string { return s.cfg.Get().I18n.Languages }
 // DefaultLanguage returns the configured default language.
 func (s *Service) DefaultLanguage() string { return s.cfg.Get().I18n.DefaultLanguage }
 
+// ValidLang reports whether l is a language of this wiki.
+func (s *Service) ValidLang(l string) bool { return s.validLang(l) }
+
 func (s *Service) validLang(l string) bool {
 	for _, x := range s.Languages() {
 		if x == l {

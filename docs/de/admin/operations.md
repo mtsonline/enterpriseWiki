@@ -305,6 +305,17 @@ ewiki file upload --file file=@notizen.txt  # Hochladen (multipart): --form NAME
 - Passwörter und andere Geheimnisse besser mit `--json -` über die Standardeingabe übergeben, nicht als Option (sie stünden sonst im Verlauf der Shell).
 - Handgeschriebene Befehle (`ewiki smime list` usw.) haben Vorrang und bleiben, wie sie sind.
 
+## Import aus anderen Systemen
+
+Das Import-Hilfsprogramm macht aus dem Export eines anderen Systems eine Import-Datei (`.ewikiimport`) und gibt am Ende ihre SHA-256-Prüfsumme aus. *Administration → Inhalte → Import* (Recht `core.import.run`, in der Vorgabe nur Administratoren) nimmt die Datei an:
+
+- **Hochladen:** Datei wählen und Prüfsumme eingeben. Die Datei wird in Teilen gesendet (Grenzwert `core.import.chunk_mb`). Bricht das Hochladen ab, sendet *Hochladen fortsetzen* den Rest derselben Datei. Das Wiki vergleicht die Prüfsumme der ganzen Datei; eine Datei, die sich unterwegs verändert hat, wird abgelehnt.
+- **Datei auf dem Server:** Für große Dateien können Administratoren der Instanz die Datei in den Ordner `import.dir` aus `config.yaml` legen und dort ihren Pfad eingeben. Das Wiki liest die Datei nur und entfernt sie nie.
+
+Danach prüft das Wiki die ganze Datei im Hintergrund (Job `core.import.check`, im Cluster eine Datei nach der anderen) und **schreibt dabei nichts**. Es prüft Zip und Manifest, alles, was die Datei braucht (Typen, Bausteine, Rechte), jede Zeile, jeden Verweis und jede Datei (Prüfsumme und die Prüfung für Uploads, auch die Virenscanner). Außerdem prüft es jeden Seiteninhalt so, wie das Wiki ihn speichern würde: Seiten werden als Markdown gespeichert, der Inhalt wird also bereinigt und umgewandelt. Würde einer der beiden Schritte etwas entfernen oder verändern, nennt der Bericht die Stelle, und die Seite wird nicht importiert. Der Bericht zeigt, was die Datei enthält, und jedes Problem (höchstens 500 mit Zeile). *Erneut prüfen* wiederholt die Prüfung, zum Beispiel nachdem ein Plugin eingeschaltet wurde.
+
+Hochgeladene Import-Dateien liegen unter `storage.path` in `imports/`, mit den Rechten `0600`; sie enthalten Inhalte und personenbezogene Daten. *Löschen* entfernt die Datei mit ihrem Bericht. Das Audit-Protokoll vermerkt Hochladen, Prüfung und Löschen. Das Schreiben der Inhalte in das Wiki folgt in den nächsten Schritten.
+
 ## Demo-Inhalte und Zurücksetzen
 
 Unter *Administration → Demo* (nur Administratoren) legt **Demo anlegen** einen Bereich „Demo: Enterprise Wiki“

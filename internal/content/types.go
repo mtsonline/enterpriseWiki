@@ -45,6 +45,14 @@ type ElementType interface {
 	EmptyBody() json.RawMessage
 }
 
+// KeepChecker is implemented by element types whose storing may change a
+// body (e.g. pages convert HTML to Markdown): CheckKept reports what would
+// be lost. The import refuses such a body instead of changing it quietly;
+// for other types it compares the body with Normalize.
+type KeepChecker interface {
+	CheckKept(body json.RawMessage) error
+}
+
 // Preparer is implemented by element types that complete a body before it
 // is validated, with the permissions of the caller: e.g. the blog creates a
 // category for its posts when none was chosen. categoryID is the category

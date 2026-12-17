@@ -1746,3 +1746,25 @@ CREATE TRIGGER instance_rules_no_plugin BEFORE INSERT OR UPDATE ON instance_rule
     FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');
 CREATE TRIGGER media_acl_no_plugin BEFORE INSERT OR UPDATE ON media_acl
     FOR EACH ROW EXECUTE FUNCTION refuse_plugin_account('subject_id', 'subject');
+
+-- Runs of the full import (internal/importer, plan-import-technik.md): an
+-- import file uploaded in parts or named by path below import.dir, its dry
+-- run and the report. The file itself lies in the storage (imports/).
+CREATE TABLE import_runs (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    created_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+    file_name   text NOT NULL,
+    file_sha256 text NOT NULL CHECK (file_sha256 ~ '^[0-9a-f]{64}$'),
+    file_bytes  bigint NOT NULL CHECK (file_bytes > 0),
+    received    bigint NOT NULL DEFAULT 0 CHECK (received BETWEEN 0 AND file_bytes),
+    server_path text,                          -- a file below import.dir: never removed by the wiki
+    state       text NOT NULL CHECK (state IN ('uploading', 'queued', 'checking', 'checked', 'refused', 'failed')),
+    progress    int NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 1000),
+    manifest    jsonb,
+    report      jsonb,
+    answers     jsonb NOT NULL DEFAULT '{}',
+    error       text NOT NULL DEFAULT '',
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX import_runs_queued ON import_runs (id) WHERE state IN ('queued', 'checking');

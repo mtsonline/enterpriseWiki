@@ -2316,6 +2316,42 @@ test('visual editor: Markdown input, tables, Markdown mode, keyboard', async () 
   assert.equal(await content.locator('.ew-style.ew-fg-red', { hasText: 'Markdown' }).count(), 1, 'styled text');
 });
 
+test('own anchors of headings and sizes of images: kept through the visual editor, the image dialog sets them, the page shows them', async () => {
+  const cat = await m6Category();
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Sizes ${run}`,
+    body: { format: 'markdown', source: '## Costs {#budget}\n\n![Touch icon](/apple-touch-icon.png){width=40}\n\n[To the costs](#budget)\n' } });
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  const ed = page.locator('.ewe-prose');
+  // ProseMirror puts separator images of its own next to an image
+  const image = ed.getByRole('img', { name: 'Touch icon' });
+  await image.waitFor();
+  assert.equal(await ed.locator('h2').getAttribute('data-anchor'), 'budget', 'the anchor is kept in the editor');
+  // Enter on the selected image opens its settings with the size
+  await image.click();
+  await page.keyboard.press('Enter');
+  const dlg = page.locator('dialog[open]');
+  assert.equal(await dlg.getByLabel(/^(width in pixels|breite in pixeln)/i).inputValue(), '40');
+  await dlg.getByLabel(/^(height in pixels|höhe in pixeln)/i).fill('99999');
+  await dlg.locator('button[type=submit]').click();
+  await dlg.getByRole('alert').filter({ hasText: /4000/ }).waitFor();
+  await dlg.getByLabel(/^(width in pixels|breite in pixeln)/i).fill('60');
+  await dlg.getByLabel(/^(height in pixels|höhe in pixeln)/i).fill('50');
+  await a11y('image settings with the size');
+  await dlg.locator('button[type=submit]').click();
+  await dlg.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: /^(markdown mode|markdown-modus)$/i }).click();
+  const md = await page.locator('textarea.ewe-markdown').inputValue();
+  assert.match(md, /^## Costs \{#budget\}$/m);
+  assert.match(md, /!\[Touch icon\]\(\/apple-touch-icon\.png\)\{width=60 height=50\}/);
+  await page.getByRole('button', { name: /^(visual mode|visueller modus)$/i }).click();
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  const content = page.locator('.ew-content').first();
+  assert.equal(await content.locator('h2#budget').count(), 1, 'the own anchor on the page');
+  assert.equal(await content.locator('img[width="60"][height="50"]').count(), 1, 'the size on the page');
+  assert.equal(await content.locator('a[href="#budget"]').count(), 1, 'the link to the anchor');
+});
+
 test('live editing: two editors see each other', async () => {
   const cat = await m6Category();
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Live ${run}`, body: { format: 'markdown', source: '## Shared\n\nStart text.\n' } });
@@ -4112,6 +4148,74 @@ test('audit log: export, settings saved, a destination added, tested and removed
   const sinks = page.getByRole('table', { name: /^(plugins that receive the audit log|plugins, die das audit-protokoll erhalten)$/i });
   await sinks.getByRole('rowheader', { name: 'example.hello' }).waitFor();
   await a11y('plugins that receive the audit log');
+});
+
+test('import from other systems: an import file uploaded in parts, checked, its report read, checked again, one named on the server, an interrupted upload resumed, deleted', async () => {
+  const fixture = new URL('./fixtures/space.ewikiimport', import.meta.url).pathname;
+  const data = readFileSync(fixture);
+  const sum = createHash('sha256').update(data).digest('hex');
+  const lang = await page.evaluate(() => document.documentElement.lang);
+  const de = /^de/.test(lang);
+  const before = (await call('GET', '/api/v1/admin/imports')).map((r) => r.id);
+  await page.goto(`${BASE}/app/admin/import`);
+  await idle();
+  await a11y('import page');
+  const upload = page.locator('form[aria-labelledby="ew-import-upload-h"]');
+  await upload.getByLabel(/^(import file|import-datei)/i).setInputFiles(fixture);
+  await upload.getByLabel(/^(sha-256 checksum|sha-256-prüfsumme)/i).fill(sum);
+  await upload.getByRole('button', { name: /^(upload|hochladen)$/i }).click();
+  // the check runs in the background; the row follows it in place
+  const newRun = async () => (await call('GET', '/api/v1/admin/imports')).find((r) => !before.includes(r.id) && !r.server_path);
+  for (const deadline = Date.now() + 15000; !(await newRun()) && Date.now() < deadline;) await page.waitForTimeout(200);
+  const run = await newRun();
+  assert.ok(run, 'the upload started a run');
+  const row = page.locator(`tr[data-run="${run.id}"]`);
+  await row.getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // the report: what the file holds, no problems, the questions before the import
+  await row.getByRole('link', { name: 'space.ewikiimport' }).click();
+  await page.getByRole('heading', { name: /space\.ewikiimport/ }).waitFor();
+  await page.getByText(/^(the check found no problems\.|die prüfung hat keine probleme gefunden\.)$/i).waitFor();
+  assert.equal(await page.getByRole('row', { name: de ? /^Versionen 2$/ : /^Versions 2$/ }).count(), 1, 'two versions counted');
+  await a11y('import report');
+  await page.getByRole('link', { name: /^(all import files|alle import-dateien)$/i }).click();
+  await idle();
+  // checked again
+  const rechecked = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/admin/imports/${run.id}/check` && r.request().method() === 'POST');
+  await page.locator(`tr[data-run="${run.id}"]`).getByRole('button', { name: `${de ? 'Erneut prüfen' : 'Check again'}: space.ewikiimport` }).click();
+  assert.equal((await rechecked).status(), 200, 'checked again');
+  await page.locator(`tr[data-run="${run.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // the same file in the import folder of the server (set up by the test run)
+  const server = page.locator('form[aria-labelledby="ew-import-path-h"]');
+  await server.getByLabel(/^(path on the server|pfad auf dem server)/i).fill('space.ewikiimport');
+  await server.getByLabel(/^(sha-256 checksum|sha-256-prüfsumme)/i).fill(sum);
+  // wait for the answer itself: the page may have been idle before the click
+  const created = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/admin/imports/path' && r.request().method() === 'POST');
+  await server.getByRole('button', { name: /^(check file on the server|datei auf dem server prüfen)$/i }).click();
+  const answer = await created;
+  assert.equal(answer.status(), 201, `the file on the server: ${await answer.text()}`);
+  const onServer = await answer.json();
+  assert.ok(!before.includes(onServer.id) && onServer.server_path === 'space.ewikiimport', 'the file on the server has a run');
+  await page.locator(`tr[data-run="${onServer.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // an upload that stopped after its first part goes on with the same file
+  const stopped = await call('POST', '/api/v1/admin/imports', { name: 'space.ewikiimport', bytes: data.length, sha256: sum });
+  await page.reload();
+  await idle();
+  const srow = page.locator(`tr[data-run="${stopped.id}"]`);
+  await srow.getByRole('button', { name: `${de ? 'Hochladen fortsetzen' : 'Go on with the upload'}: space.ewikiimport` }).click();
+  const resume = page.locator(`form[aria-label="${de ? 'Hochladen fortsetzen' : 'Go on with the upload'}: space.ewikiimport"]`);
+  await resume.locator('input[type=file]').setInputFiles(fixture);
+  await a11y('import resume');
+  await resume.getByRole('button', { name: /^(go on with the upload|hochladen fortsetzen)$/i }).click();
+  await page.locator(`tr[data-run="${stopped.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // deleted: the uploaded ones with their file, the one on the server only its report
+  for (const id of [stopped.id, onServer.id, run.id]) {
+    await page.locator(`tr[data-run="${id}"]`).getByRole('button', { name: `${de ? 'Löschen' : 'Delete'}: space.ewikiimport` }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+    await page.locator('.ew-toast', { hasText: /deleted|gelöscht/i }).first().waitFor();
+    await idle();
+    await page.locator(`tr[data-run="${id}"]`).waitFor({ state: 'detached' });
+  }
+  assert.equal((await call('GET', '/api/v1/admin/imports')).some((r) => !before.includes(r.id)), false, 'all deleted');
 });
 
 test('share a page, notification bell, assigned watches', async () => {
