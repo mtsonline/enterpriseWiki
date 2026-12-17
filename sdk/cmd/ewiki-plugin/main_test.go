@@ -178,9 +178,20 @@ func TestRevoke(t *testing.T) {
 	}
 }
 
-// copyTexts copies the example's texts (manifest: languages) into dir.
+// copyTexts copies the example's texts (manifest: languages) and the
+// scripts of its views (manifest: ui) into dir.
 func copyTexts(t *testing.T, dir string) {
 	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, "ui"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script, err := os.ReadFile("../../examples/hello/ui/counter.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ui", "counter.js"), script, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(dir, "locales"), 0o755); err != nil {
 		t.Fatal(err)
 	}

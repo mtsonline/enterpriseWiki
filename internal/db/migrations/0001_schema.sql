@@ -1526,6 +1526,17 @@ CREATE TABLE sdk_source_kept (
 );
 CREATE INDEX sdk_source_kept_user ON sdk_source_kept (user_id) WHERE user_id IS NOT NULL;
 CREATE INDEX sdk_source_kept_expires ON sdk_source_kept (expires_at);
+-- Tokens of the frames of views of way 2 (internal/app/sdkremoteui.go):
+-- only the SHA-256 of the random token, what it opens, until when; taken
+-- (removed) once when the frame is opened, else removed when expired.
+CREATE TABLE ui_frame_tokens (
+    token_hash bytea PRIMARY KEY CHECK (length(token_hash) = 32),
+    plugin     text NOT NULL,
+    view       text NOT NULL,
+    lang       text NOT NULL,
+    expires_at timestamptz NOT NULL
+);
+CREATE INDEX ui_frame_tokens_expires ON ui_frame_tokens (expires_at);
 -- Lists from sources read through the connection of the wiki for guests,
 -- counted per day: per session of a guest (hash of the cookie) and for all
 -- guests ("*"); internal/app/sdksourceguests.go.

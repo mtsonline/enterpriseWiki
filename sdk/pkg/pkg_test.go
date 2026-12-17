@@ -221,3 +221,34 @@ func FuzzRead(f *testing.F) {
 		}
 	})
 }
+
+// TestAllowedUIScripts: a package may bring scripts of views (ui/<name>.js),
+// nothing else below ui/.
+func TestAllowedUIScripts(t *testing.T) {
+	for path, want := range map[string]bool{
+		"ui/board.js": true, "ui/a-1.js": true,
+		"ui/Board.js": false, "ui/board.mjs": false, "ui/x/board.js": false, "ui/../plugin.yaml": false, "ui/.js": false,
+	} {
+		if got := allowed(path); got != want {
+			t.Errorf("allowed(%q) = %v, want %v", path, got, want)
+		}
+	}
+	if !reDir.MatchString("ui/") {
+		t.Error("the directory ui/ is not allowed")
+	}
+}
+
+// TestCheckUIScripts: every script the manifest names is in the package,
+// and the package holds no script the manifest does not name.
+func TestCheckUIScripts(t *testing.T) {
+	p := &Package{Sums: map[string]string{"ui/board.js": "x", "plugin.yaml": "y"}}
+	if err := p.CheckUIScripts([]string{"ui/board.js"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.CheckUIScripts([]string{"ui/board.js", "ui/other.js"}); err == nil {
+		t.Error("a missing script was not refused")
+	}
+	if err := p.CheckUIScripts(nil); err == nil {
+		t.Error("a script the manifest does not name was not refused")
+	}
+}

@@ -53,10 +53,10 @@ func TestSDKViews(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names(admin); got != "example.hello/greetings@global.page,example.hello/status@admin.page" {
+	if got := names(admin); got != "example.hello/greetings@global.page,example.hello/status@admin.page,example.hello/counter@global.page" {
 		t.Fatalf("the administration's views: %s", got)
 	}
-	if got := names(vera); got != "example.hello/greetings@global.page" {
+	if got := names(vera); got != "example.hello/greetings@global.page,example.hello/counter@global.page" {
 		t.Fatalf("a person's views: %s", got)
 	}
 	guest.must("GET", "/api/v1/plugins/views", nil, nil, 401)

@@ -1,12 +1,23 @@
 package server
 
 import (
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
+	"net/url"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/feed"
+	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/remoteui"
 )
 
-// routesPluginViews serves the views of SDK plugins (way 1, described by
-// the plugin and drawn by the wiki; internal/app/sdkviews.go): the list a
-// person may open and one checked view.
+// routesPluginViews serves the views of SDK plugins
+// (internal/app/sdkviews.go, sdkremoteui.go): the list a person may open,
+// one checked view, the frame of a view of way 2 and the check of a tree
+// its script drew.
 func (s *Server) routesPluginViews() {
 	// action: core.plugins.sdk.views.list (the views of SDK plugins the person may open)
 	s.handle("GET /api/v1/plugins/views", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -23,4 +34,58 @@ func (s *Server) routesPluginViews() {
 		q := r.URL.Query()
 		return s.app.PluginView(r.Context(), r.PathValue("id"), r.PathValue("view"), q.Get("lang"), q.Get("params"))
 	})
+	// action: core.plugins.sdk.views.check (check a tree the script of a view of way 2 drew)
+	s.handle("POST /api/v1/plugins/views/{id}/{view}/check", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if _, err := requireUser(r); err != nil {
+			return nil, err
+		}
+		max := limits.Bytes(s.app.Config.Get(), limits.SDKViewKB)
+		r.Body = http.MaxBytesReader(w, r.Body, max+1024)
+		var in struct {
+			Tree json.RawMessage `json:"tree"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.CheckRemoteTree(r.Context(), r.PathValue("id"), r.PathValue("view"), in.Tree)
+	})
+	// The frame of a view of way 2: no session (the frame is sandboxed and
+	// sends no cookies); the sealed token in the address stands for the
+	// person and is taken once. Its own strict CSP (remoteui.CSP).
+	// action: core.plugins.sdk.views.frame
+	h.RecordRoute("GET /api/v1/plugins/frames/{token}")
+	s.app.Mux.HandleFunc("GET /api/v1/plugins/frames/{token}", func(w http.ResponseWriter, r *http.Request) {
+		n := make([]byte, 18)
+		if _, err := rand.Read(n); err != nil {
+			h.WriteError(w, r, err)
+			return
+		}
+		nonce := base64.RawURLEncoding.EncodeToString(n)
+		origin, ok := originOf(feed.BaseURL(s.app.Config.Get().Server.BaseURL, r))
+		if !ok {
+			h.WriteError(w, r, apperr.NotFound("frame"))
+			return
+		}
+		page, err := s.app.RemoteFrame(r.Context(), r.PathValue("token"), origin, nonce)
+		if err != nil {
+			h.WriteError(w, r, err)
+			return
+		}
+		hd := w.Header()
+		hd.Set("Content-Security-Policy", remoteui.CSP(nonce))
+		hd.Set("Content-Type", "text/html; charset=utf-8")
+		hd.Set("Cache-Control", "no-store")
+		hd.Set("Referrer-Policy", "no-referrer")
+		_, _ = w.Write(page)
+	})
+}
+
+// originOf is the origin (scheme, host and port) of a base address: the
+// only one the go-between of a frame talks to.
+func originOf(base string) (string, bool) {
+	u, err := url.Parse(base)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return "", false
+	}
+	return u.Scheme + "://" + u.Host, true
 }

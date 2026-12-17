@@ -434,7 +434,7 @@ func TestSDKPackageModules(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(src, "plugin.yaml"), raw, 0o644)
-	copyHelloTexts(t, src)
+	copyHelloFiles(t, src)
 	bi, err := buildinfo.ReadFile(prog)
 	if err != nil || len(bi.Deps) == 0 {
 		t.Fatalf("buildinfo: %v", err)
@@ -480,7 +480,7 @@ func TestSDKPackageInstall(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(src, "plugin.yaml"), raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	copyHelloTexts(t, src)
+	copyHelloFiles(t, src)
 	writeSBOM(t, prog, filepath.Join(src, "sbom.cdx.json"), "")
 	var data bytes.Buffer
 	if err := pkg.PackDir(src, &data); err != nil {
@@ -815,10 +815,21 @@ func TestSDKClusterUpdate(t *testing.T) {
 
 // helloPackage packs the example plugin example.hello (unsigned, with its
 // bill of materials).
-// copyHelloTexts copies the texts of the example plugin hello (manifest:
-// languages) into dir, next to a copy of its manifest.
-func copyHelloTexts(t *testing.T, dir string) {
+// copyHelloFiles copies the texts of the example plugin hello (manifest:
+// languages) and the scripts of its views (manifest: ui) into dir, next to
+// a copy of its manifest.
+func copyHelloFiles(t *testing.T, dir string) {
 	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, "ui"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script, err := os.ReadFile("../../sdk/examples/hello/ui/counter.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ui", "counter.js"), script, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(dir, "locales"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -865,7 +876,7 @@ func helloPackageWith(t *testing.T, manifest, program string, migration, databas
 		return out
 	}
 	src, work := t.TempDir(), t.TempDir()
-	copyHelloTexts(t, src)
+	copyHelloFiles(t, src)
 	prog := filepath.Join(src, "bin", "linux-"+runtime.GOARCH, "example.hello")
 	// the program embeds its manifest: built with the one of its version
 	abs, err := filepath.Abs("../../sdk/examples/hello/plugin.yaml")

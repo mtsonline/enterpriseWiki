@@ -850,6 +850,47 @@ actions:
         as: self
         path_params_json: '{"id": "example.none", "view": "none"}'
         status: 404
+  - id: core.plugins.sdk.views.check
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/plugins/views/{id}/{view}/check
+    summary:
+      text:
+        en: Check a tree of building blocks that the script of a view of an SDK plugin drew in the browser
+        de: Einen Baum aus Bausteinen prüfen, den das Skript einer Ansicht eines SDK-Plugins im Browser gezeichnet hat
+    path_params:
+      json: '{"type": "object", "required": ["id", "view"], "properties": {"id": {"type": "string"}, "view": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "required": ["tree"], "properties": {"tree": {"type": "object"}}}'
+    signed_in: true
+    success_status: 200
+    cli: {command: [plugin, views, check], args: [id, view, tree]}
+    ui: {entry: /app/p/:id/:view}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"id": "example.none", "view": "none"}'
+        body_json: '{"tree": {"kind": "text", "text": "Hello"}}'
+        status: 404
+  - id: core.plugins.sdk.views.frame
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/plugins/frames/{token}
+    summary:
+      text:
+        en: Open the sandboxed frame of a view of an SDK plugin that draws itself (once, with the address of the view)
+        de: Den abgeschotteten Rahmen einer Ansicht eines SDK-Plugins öffnen, die sich selbst zeichnet (einmal, mit der Adresse der Ansicht)
+    path_params:
+      json: '{"type": "object", "required": ["token"], "properties": {"token": {"type": "string"}}}'
+    public: true
+    success_status: 200
+    cli: {command: [plugin, views, frame], args: [token]}
+    ui: {entry: /app/p/:id/:view}
+    examples:
+      - name: default
+        as: guest
+        path_params_json: '{"token": "not-a-valid-token-0000"}'
+        status: 404
   - id: core.plugins.sdk.source_keep.get
     category: CATEGORY_ACTION
     method: GET

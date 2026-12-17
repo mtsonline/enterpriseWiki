@@ -1,0 +1,156 @@
+// Views of SDK plugins, way 2 (plan-sdk-oberflaeche-ui.md;
+// internal/app/sdkremoteui.go, internal/remoteui): the plugin's script runs
+// in a Web Worker inside a hidden, sandboxed frame (allow-scripts only, an
+// opaque origin, no network under the frame's CSP). It sends trees of
+// building blocks; each tree is checked by the server
+// (POST /api/v1/plugins/views/<plugin>/<view>/check) and only then drawn
+// here with the wiki's own components, exactly like a tree of way 1.
+// Nothing of the script ever becomes HTML of the page.
+//
+// Rules for the messages of the frame: only from that frame's window and
+// the opaque origin "null", only of the channel "ewiki-ui", at most
+// maxMessage characters. Trees: at most one check at a time, the newest
+// wins, at most one check every minGap ms. Calls: only actions of the own
+// plugin the server handed out, at most maxCalls at a time and
+// callsPerMinute in a minute; each goes through the wiki's API with the
+// person's rights. The frame's address holds a token that is taken once.
+import { api } from './api';
+import { h, mount } from './dom';
+import { state } from './state';
+import { t } from './i18n';
+import { errorText } from '../components/ui';
+import { toast } from './announce';
+import { onLeave } from './router';
+import { callAction, draw, type PluginView, type UINode } from './pluginviews';
+
+const CH = 'ewiki-ui';
+const EVENT = 'ewiki.event:';
+const maxMessage = 1 << 20;
+const minGap = 200;
+const maxCalls = 4;
+const callsPerMinute = 60;
+
+/** The message a frame may send (anything else is dropped). */
+interface FrameMessage { ch: string; type: string; id?: number; tree?: unknown; action?: string; body?: unknown }
+
+/** Starts the frame of a view of way 2 and draws the trees its script sends into box. */
+export function showRemoteView(box: HTMLElement, v: PluginView, params: string): void {
+  const status = h('p', { class: 'ew-muted', role: 'status' }, t('pluginview.loading'));
+  // only a frame of the wiki's own route, with a token of its shape
+  const token = (v.frame ?? '').slice((v.frame ?? '').lastIndexOf('/') + 1);
+  if (!/^[0-9a-f]{64}$/.test(token) || v.frame !== `/api/v1/plugins/frames/${token}`) {
+    mount(box, h('p', { class: 'ew-notice ew-notice--error', role: 'alert' }, t('pluginview.not_started')));
+    return;
+  }
+  const content = h('div', { class: 'ew-pv-remote', tabindex: '-1' });
+  const frame = h('iframe', { sandbox: 'allow-scripts', src: `/api/v1/plugins/frames/${token}`, hidden: true, 'aria-hidden': 'true', tabindex: '-1', title: t('pluginview.frame') }) as HTMLIFrameElement;
+  mount(box, status, content, frame);
+
+  let drawn = false;
+  let checking = false;
+  let pending: unknown = undefined;
+  let lastCheck = 0;
+  let running = 0;
+  const callTimes: number[] = [];
+  const send = (m: Record<string, unknown>) => frame.contentWindow?.postMessage({ ch: CH, ...m }, '*'); // opaque origin: '*' is the only target; the frame is ours and cannot be navigated by the plugin
+  const fail = (key: string) => mount(status, h('span', { class: 'ew-notice ew-notice--error', role: 'alert' }, t(key)));
+
+  const timer = window.setTimeout(() => { if (!drawn) fail('pluginview.not_started'); }, Math.max(1, v.start_seconds ?? 2) * 1000);
+
+  // a button or form: an event for the script, or first an action of the plugin through the wiki
+  const act = async (action: string, body: Record<string, unknown>, kind: 'click' | 'submit') => {
+    if (action.startsWith(EVENT)) {
+      send({ type: kind, name: action.slice(EVENT.length), values: kind === 'submit' ? body : undefined });
+      return;
+    }
+    const a = v.actions[action];
+    if (!a) return;
+    try {
+      await callAction(v.plugin, a, body);
+      toast(t('pluginview.done'));
+    } catch (e) {
+      toast(errorText(e), 'error');
+      return;
+    }
+    send({ type: kind, name: action, values: kind === 'submit' ? body : undefined });
+  };
+
+  const check = async () => {
+    if (checking || pending === undefined) return;
+    const wait = lastCheck + minGap - Date.now();
+    if (wait > 0) { window.setTimeout(() => void check(), wait); return; }
+    checking = true;
+    const tree = pending;
+    pending = undefined;
+    lastCheck = Date.now();
+    try {
+      const r = await api.post<PluginView>(`/api/v1/plugins/views/${encodeURIComponent(v.plugin)}/${encodeURIComponent(v.view)}/check`, { tree });
+      if (r.tree && box.isConnected) {
+        const hadFocus = content.contains(document.activeElement);
+        mount(content, draw(r.tree as UINode, { act }));
+        if (!drawn) { drawn = true; mount(status); }
+        if (hadFocus) content.focus();
+      }
+    } catch (e) {
+      mount(status, h('span', { class: 'ew-notice ew-notice--error', role: 'alert' }, errorText(e)));
+    } finally {
+      checking = false;
+    }
+    void check();
+  };
+
+  const call = async (id: number, action: string, body: unknown) => {
+    const now = Date.now();
+    while (callTimes.length && callTimes[0] < now - 60_000) callTimes.shift();
+    const a = v.actions[action];
+    if (!a || running >= maxCalls || callTimes.length >= callsPerMinute || typeof body !== 'object' || body === null || Array.isArray(body)) {
+      send({ type: 'result', id, ok: false, data: a ? 'too many calls' : 'unknown action' });
+      return;
+    }
+    callTimes.push(now);
+    running++;
+    try {
+      send({ type: 'result', id, ok: true, data: await callAction(v.plugin, a, body as Record<string, unknown>) });
+    } catch (e) {
+      send({ type: 'result', id, ok: false, data: errorText(e) });
+    } finally {
+      running--;
+    }
+  };
+
+  const onMessage = (ev: MessageEvent) => {
+    if (ev.source !== frame.contentWindow || ev.origin !== 'null') return;
+    if (!box.isConnected) { stop(); return; }
+    const m = ev.data as FrameMessage;
+    if (!m || typeof m !== 'object' || m.ch !== CH || typeof m.type !== 'string') return;
+    switch (m.type) {
+      case 'ready': {
+        let p: unknown = {};
+        try { p = params ? JSON.parse(params) : {}; } catch { p = {}; }
+        send({ type: 'start', context: { lang: state.lang, params: p } });
+        return;
+      }
+      case 'render': {
+        let size = 0;
+        try { size = JSON.stringify(m.tree ?? null).length; } catch { return; }
+        if (size > maxMessage) return;
+        pending = m.tree;
+        void check();
+        return;
+      }
+      case 'call':
+        if (typeof m.id === 'number' && typeof m.action === 'string') void call(m.id, m.action, m.body);
+        return;
+      case 'error':
+        fail('pluginview.script_error');
+        return;
+    }
+  };
+  const stop = () => {
+    window.removeEventListener('message', onMessage);
+    window.clearTimeout(timer);
+    frame.remove();
+  };
+  window.addEventListener('message', onMessage);
+  onLeave(stop);
+}

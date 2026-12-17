@@ -38,7 +38,14 @@ type PluginView struct {
 	Slot   string            `json:"slot"`
 	Title  map[string]string `json:"title"`
 	Format string            `json:"format"` // uitree.Format
-	Tree   *uitree.Node      `json:"tree"`
+	// Way: "blocks" (the tree is here) or "remote" (Frame is the address
+	// of the frame whose script builds the trees; sdkremoteui.go)
+	Way   string `json:"way"`
+	Frame string `json:"frame,omitempty"`
+	// StartSeconds is how long the page waits for the first tree of a
+	// view of way 2 (limit core.plugins.sdk_remote_start_seconds).
+	StartSeconds int64        `json:"start_seconds,omitempty"`
+	Tree         *uitree.Node `json:"tree,omitempty"`
 	// Actions the tree names, with how the browser calls them.
 	Actions map[string]ViewAction `json:"actions"`
 }
@@ -90,19 +97,12 @@ func (a *App) PluginViews(ctx context.Context) []ViewInfo {
 
 // PluginView asks the plugin for one of its views and checks the tree.
 // paramsJSON are the parameters of the place (an object, may be empty).
+// A view of way 2 has no tree from the server: its answer is the address
+// of its frame (sdkremoteui.go) and the actions its script may call.
 func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON string) (*PluginView, error) {
-	if a.Instance == nil || a.Instance.SDK == nil {
-		return nil, apperr.NotFound("view")
-	}
-	var v *sdkplugins.View
-	for _, x := range a.Instance.SDK.Views(plugin) {
-		if x.Def.GetId() == view {
-			v = &x
-			break
-		}
-	}
-	if v == nil || !mayView(ctx, *v) {
-		return nil, apperr.NotFound("view")
+	v, err := a.findView(ctx, plugin, view)
+	if err != nil {
+		return nil, err
 	}
 	if paramsJSON == "" {
 		paramsJSON = "{}"
@@ -110,6 +110,17 @@ func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON str
 	var obj map[string]any
 	if len(paramsJSON) > 4<<10 || json.Unmarshal([]byte(paramsJSON), &obj) != nil {
 		return nil, apperr.BadRequest("the parameters of a view are a JSON object of at most 4 KB")
+	}
+	out := &PluginView{Plugin: plugin, View: view, Slot: v.Def.GetSlot(), Title: v.Def.GetTitle().GetText(), Format: uitree.Format, Way: "blocks"}
+	actions := a.viewActions(plugin)
+	if v.Def.GetWay() == pluginv1.UiContribution_WAY_REMOTE {
+		frame, err := a.remoteFrameURL(ctx, plugin, view, lang)
+		if err != nil {
+			return nil, err
+		}
+		out.Way, out.Frame, out.Actions = "remote", frame, actions
+		out.StartSeconds = limits.Value(a.Config.Get(), limits.SDKRemoteStartSeconds)
+		return out, nil
 	}
 	cfg := a.Config.Get()
 	tctx, cancel := context.WithTimeout(ctx, time.Duration(limits.Value(cfg, limits.SDKViewSeconds))*time.Second)
@@ -121,28 +132,58 @@ func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON str
 		a.Log.Warn("SDK plugin: view not described", "plugin", plugin, "view", view, "err", err)
 		return nil, apperr.Busy("the view of the plugin is not available right now")
 	}
+	tree, used, err := a.checkTree(plugin, view, []byte(res.GetTreeJson()), actions)
+	if err != nil {
+		return nil, err
+	}
+	out.Tree, out.Actions = tree, used
+	return out, nil
+}
+
+// findView finds a view of a usable plugin that the person of ctx may see.
+func (a *App) findView(ctx context.Context, plugin, view string) (*sdkplugins.View, error) {
+	if a.Instance == nil || a.Instance.SDK == nil {
+		return nil, apperr.NotFound("view")
+	}
+	for _, x := range a.Instance.SDK.Views(plugin) {
+		if x.Def.GetId() == view && mayView(ctx, x) {
+			return &x, nil
+		}
+	}
+	return nil, apperr.NotFound("view")
+}
+
+// viewActions are the actions of the plugin a view may name: those
+// without parameters in their path (the browser sends the values of a
+// button or form as the body).
+func (a *App) viewActions(plugin string) map[string]ViewAction {
 	actions := map[string]ViewAction{}
 	for _, info := range a.Instance.SDK.List() {
 		if info.ID != plugin {
 			continue
 		}
 		for _, ac := range info.Actions {
-			// an action a view may name: no parameters in its path (the
-			// browser sends the values of a button or form as the body)
 			if !strings.Contains(ac.Path, "{") {
 				actions[ac.ID] = ViewAction{Method: ac.Method, Path: ac.Path}
 			}
 		}
 	}
+	return actions
+}
+
+// checkTree checks a tree of the plugin's view within the limits and
+// returns it with the actions it names.
+func (a *App) checkTree(plugin, view string, raw []byte, actions map[string]ViewAction) (*uitree.Node, map[string]ViewAction, error) {
+	cfg := a.Config.Get()
 	lim := uitree.Limits{Nodes: int(limits.Value(cfg, limits.SDKViewNodes)), Depth: uitree.DefaultLimits.Depth, Bytes: int(limits.Bytes(cfg, limits.SDKViewKB))}
-	tree, err := uitree.Parse([]byte(res.GetTreeJson()), lim, func(id string) bool { _, ok := actions[id]; return ok })
+	tree, err := uitree.Parse(raw, lim, func(id string) bool { _, ok := actions[id]; return ok })
 	if err != nil {
 		a.Log.Warn("SDK plugin: view refused", "plugin", plugin, "view", view, "err", err)
-		return nil, apperr.Busy("the view of the plugin cannot be shown: %s", err.Error())
+		return nil, nil, apperr.Busy("the view of the plugin cannot be shown: %s", err.Error())
 	}
 	used := map[string]ViewAction{}
 	collectActions(tree, actions, used)
-	return &PluginView{Plugin: plugin, View: view, Slot: v.Def.GetSlot(), Title: v.Def.GetTitle().GetText(), Format: uitree.Format, Tree: tree, Actions: used}, nil
+	return tree, used, nil
 }
 
 // collectActions keeps the actions the tree names (the browser learns no

@@ -72,6 +72,17 @@ func TestDevMode(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// and the scripts of its views that draw themselves (manifest: ui)
+	if err := os.MkdirAll(filepath.Join(otherDir, "ui"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	script, err := os.ReadFile(filepath.Join(filepath.Dir(mf), "ui", "counter.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(otherDir, "ui", "counter.js"), script, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
