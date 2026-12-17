@@ -4283,7 +4283,7 @@ test('share a page, notification bell, assigned watches', async () => {
   await page.locator('dialog[open]').waitFor({ state: 'detached' });
   await page.goto(`${BASE}/app/profile`);
   await idle();
-  const sec = page.locator('section[aria-labelledby=wa-h]');
+  const sec = page.locator('section[aria-labelledby=ew-wa-h]');
   await sec.getByText(`note ${run} changed`).waitFor();
   const box = sec.getByRole('checkbox').first();
   await box.uncheck();
@@ -12805,18 +12805,18 @@ test('administration overview: tiles with links, update commands, narrow and wid
   }
   // the update tile: filled after the check (or its failure), with the
   // commands to install an update; the wiki offers no button for the core
-  const updates = page.locator('section[aria-labelledby="ov-updates"]');
-  await page.waitForFunction(() => document.querySelector('section[aria-labelledby="ov-updates"] [aria-busy="false"]'));
+  const updates = page.locator('section[aria-labelledby="ew-ov-updates"]');
+  await page.waitForFunction(() => document.querySelector('section[aria-labelledby="ew-ov-updates"] [aria-busy="false"]'));
   assert.ok(/docker compose|scripts\/update\.sh/.test((await updates.textContent()) ?? ''), 'update commands');
   assert.equal(await updates.locator('button').count(), 0, 'no update button for the core');
   // users: a deactivated account is counted
-  const users = page.locator('section[aria-labelledby="ov-users"] dd');
+  const users = page.locator('section[aria-labelledby="ew-ov-users"] dd');
   const disabledBefore = Number(await users.nth(1).textContent());
   const u = await call('POST', '/api/v1/admin/users', { username: `ov${run}`, password: 'Ov-Passw0rd-123!' });
   await call('PUT', `/api/v1/admin/users/${u.id}`, { disabled: true });
   await page.reload();
   await idle();
-  assert.equal(Number(await page.locator('section[aria-labelledby="ov-users"] dd').nth(1).textContent()), disabledBefore + 1, 'deactivated accounts');
+  assert.equal(Number(await page.locator('section[aria-labelledby="ew-ov-users"] dd').nth(1).textContent()), disabledBefore + 1, 'deactivated accounts');
   await a11y('administration overview');
   // narrow: one column, nothing wider than the screen; wide: several columns
   const size = page.viewportSize();
@@ -12846,7 +12846,7 @@ test('administration overview: tiles with links, update commands, narrow and wid
   try {
     await page.goto(`${BASE}/app/admin/overview`);
     await idle();
-    await page.waitForFunction(() => document.querySelector('section[aria-labelledby="ov-updates"] [aria-busy="false"]'));
+    await page.waitForFunction(() => document.querySelector('section[aria-labelledby="ew-ov-updates"] [aria-busy="false"]'));
     await a11y('administration overview (dark)');
   } finally {
     await call('PUT', '/api/v1/scheme', { scheme: '' });
@@ -12855,7 +12855,7 @@ test('administration overview: tiles with links, update commands, narrow and wid
   // the heading of a tile leads to its page
   await page.goto(`${BASE}/app/admin`);
   await idle();
-  await page.locator('#ov-users a').click();
+  await page.locator('#ew-ov-users a').click();
   await page.waitForURL(/\/admin\/users$/);
 });
 

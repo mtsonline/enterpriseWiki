@@ -370,12 +370,15 @@ export async function noToasts(pg) {
  * content away from them (interfaceID in internal/content/blockoptions.go).
  * Allowed besides: the targets of the skip link and of the page (main, app,
  * top), the ids element types write into their content (FAQ q-1, s-1, forms
- * f1-…) and everything inside content or the editor.
+ * f1-…) and everything inside content, the editor or the drawing surface
+ * (Excalidraw, a library that names its own parts; it lies inside the
+ * dialog of a drawing and never meets the ids of the wiki, which begin
+ * with "ew").
  */
 export async function interfaceIDFindings(pg) {
   return pg.evaluate(() => {
     const allowed = new Set(['main', 'app', 'top']);
-    const content = '.ew-content, .ewcm-text, .ProseMirror, [contenteditable="true"]';
+    const content = '.ew-content, .ewcm-text, .ProseMirror, [contenteditable="true"], .ewdraw-surface';
     const bad = new Set();
     for (const el of document.querySelectorAll('[id]')) {
       const id = el.id;
