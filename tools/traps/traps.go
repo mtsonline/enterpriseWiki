@@ -9309,7 +9309,7 @@ var traps = []trap{
 		File: "plugins/core_comments/plugin.go",
 		Old:  "\treturn p.host.Content.GuardBlocks(ctx, core_html.TypeID, oldBody, newBody)\n",
 		New:  "\t_, _ = oldBody, newBody\n\treturn nil\n",
-		Pkg:  "./internal/server/", Tests: "^TestSDKSourcesShared$",
+		Pkg:  "./internal/server/", Tests: "^TestSDKSourceShared$",
 	},
 	{
 		ID: "comment.loss", About: "a comment of the import that would change is not counted as a loss",
