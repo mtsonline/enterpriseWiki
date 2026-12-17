@@ -311,6 +311,10 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Workers.Register(worker.Job{Name: "plugin.analytics", Interval: 30 * time.Second, Active: func() bool {
 		return a.Instance != nil && a.Instance.SDK != nil && len(a.Instance.SDK.AnalyticsPlugins()) > 0
 	}, Run: a.deliverAnalytics})
+	// exports of pages by SDK plugins for a person (sdkexports.go)
+	a.Workers.Register(worker.Job{Name: "plugin.exports", Interval: time.Minute, Active: func() bool {
+		return a.Instance != nil && a.Instance.SDK != nil
+	}, Run: a.RunExports})
 	a.Workers.Register(worker.Job{Name: "plugin.frames.cleanup", Interval: time.Hour, Run: a.cleanFrameTokens})
 	a.Workers.Register(worker.Job{Name: "plugin.inbound.cleanup", Interval: time.Hour, Run: a.cleanInboundSeen})
 	a.Workers.Register(worker.Job{Name: "plugin.sources.cleanup", Interval: time.Hour, Run: func(ctx context.Context) error {
@@ -323,6 +327,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// connections of plugins that went: the services are asked to end them
 	a.Workers.Register(worker.Job{Name: "plugin.connections.revoke", Interval: time.Minute, Run: a.RunConnectionRevocations})
 	a.Files.AddReference("privacy_exports", "file")
+	a.Files.AddReference("plugin_exports", "file")
 	// checkpoints of the key log (K3a): sealed daily or every 1000 entries
 	a.Workers.Register(worker.Job{Name: "keys.log.checkpoint", Interval: time.Hour, Run: a.checkpointKeyLog})
 	a.Workers.Register(worker.Job{Name: "keys.log.anchor", Interval: time.Hour, Run: a.AnchorKeyLog})

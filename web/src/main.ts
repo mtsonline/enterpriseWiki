@@ -1,5 +1,6 @@
 // Application bootstrap.
 import { pluginPageView, registerPluginPanels, registerPluginTiles } from './views/pluginPages';
+import { registerExports } from './views/exports';
 import { dashboardView, registerDashboardTiles } from './views/dashboard';
 import { verifyEmailView } from './views/identity';
 import { unsubscribeView } from './views/unsubscribe';
@@ -102,6 +103,7 @@ function registerCore(): void {
   registerDashboardTiles();
   registerPluginTiles();
   registerPluginPanels();
+  registerExports();
   // the options of every block in the content (parameter "options" of a macro)
   registerMacroParamControl('blockoptions', blockOptionsControl);
   registerMacroParamControl('icon', iconControl);

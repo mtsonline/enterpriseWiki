@@ -1401,6 +1401,32 @@ CREATE TABLE privacy_exports (
 CREATE UNIQUE INDEX privacy_exports_open ON privacy_exports (user_id) WHERE status IN ('pending', 'running');
 CREATE INDEX privacy_exports_due ON privacy_exports (status, requested_at);
 
+-- Exports of pages and categories by SDK plugins for a person
+-- (internal/app/sdkexports.go): built in the background with the person's
+-- rights, fetched only by the person until expires_at, then removed.
+CREATE TABLE plugin_exports (
+    id           bigserial PRIMARY KEY,
+    user_id      bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin       text NOT NULL,
+    exporter     text NOT NULL,
+    objects      jsonb NOT NULL,
+    recursive    boolean NOT NULL DEFAULT false,
+    options      jsonb NOT NULL DEFAULT '{}',
+    lang         text NOT NULL DEFAULT 'en',
+    status       text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'done', 'failed')),
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    started_at   timestamptz,
+    finished_at  timestamptz,
+    expires_at   timestamptz,
+    file         text,                 -- hash in the file store
+    name         text NOT NULL DEFAULT '',
+    content_type text NOT NULL DEFAULT '',
+    size         bigint,
+    error        text NOT NULL DEFAULT '' CHECK (length(error) <= 2000)
+);
+CREATE INDEX plugin_exports_due ON plugin_exports (status, requested_at);
+CREATE INDEX plugin_exports_user ON plugin_exports (user_id, requested_at);
+
 -- Requests of people to delete their data (Art. 17 GDPR; plan
 -- "Datenschutz-Löschen", part A): an administrator confirms or rejects
 -- (with a reason); confirmed requests are carried out by the guided

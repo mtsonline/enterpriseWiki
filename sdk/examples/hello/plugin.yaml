@@ -61,6 +61,10 @@ grants:
     reason: {text: {en: "Adds a greeting to the menu of each page (example).", de: "Fügt dem Menü jeder Seite einen Gruß hinzu (Beispiel)."}}
   # a provider grant: the page views, searches and downloads of the whole
   # wiki, as far as the statistics may count them
+  # reads pages with the rights of the person it acts for (exports)
+  - key: content.read
+    optional: true
+    reason: {text: {en: "Exports pages you may see as a text file (example).", de: "Exportiert Seiten, die Sie sehen dürfen, als Textdatei (Beispiel)."}}
   - key: analytics.read
     optional: true
     reason: {text: {en: "Makes reports from the page views of the wiki (example).", de: "Erstellt Berichte aus den Seitenaufrufen des Wikis (Beispiel)."}}
@@ -273,7 +277,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -433,6 +437,14 @@ ui:
 audit_sink: true
 # reports from the page views of the wiki (serves Analytics, the provider
 # grant analytics.read): only what the statistics may count
+# a format to export pages in (serves Exporter, the grant content.read:
+# the plugin reads the pages with the rights of the person who exports)
+exporters:
+  - name: text
+    label: {text: {en: Text file (example plugin), de: Textdatei (Beispiel-Plugin)}}
+    description: {text: {en: The titles and words of the pages as plain text., de: Die Titel und Wörter der Seiten als reiner Text.}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"titles_only": {"type": "boolean", "title": "Only the titles", "x-ewiki-i18n": {"de": {"title": "Nur die Titel"}}}}}'
 analytics_reports:
   - name: most-seen
     label: {text: {en: Pages seen most (example plugin), de: Meistgesehene Seiten (Beispiel-Plugin)}}

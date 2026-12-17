@@ -84,6 +84,9 @@ const (
 	SDKViewNodes               = "core.plugins.sdk_view_nodes"
 	SDKViewKB                  = "core.plugins.sdk_view_kb"
 	SDKRemoteKB                = "core.plugins.sdk_remote_kb"
+	SDKExportsDay              = "core.plugins.sdk_exports_per_day"
+	SDKExportMB                = "core.plugins.sdk_export_mb"
+	SDKExportMinutes           = "core.plugins.sdk_export_minutes"
 	SDKAnalyticsBatch          = "core.plugins.sdk_analytics_batch"
 	SDKAnalyticsKeepDays       = "core.plugins.sdk_analytics_keep_days"
 	SDKRemoteStartSeconds      = "core.plugins.sdk_remote_start_seconds"
@@ -257,6 +260,12 @@ func init() {
 			Label: "Page views per delivery to an SDK plugin", Help: "The most page views, searches and downloads the wiki hands an SDK plugin for its reports at once."},
 		Def{Key: SDKAnalyticsKeepDays, Group: "plugins", Unit: "days", Default: 7, Min: 1, Max: 90,
 			Label: "Keeping page views for SDK plugins", Help: "How long page views wait for an SDK plugin that does not take them. After that they are removed, with an entry in the audit log."},
+		Def{Key: SDKExportsDay, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 1000,
+			Label: "Exports by SDK plugins per person and day", Help: "How many exports of pages in a format of an SDK plugin one person may ask for in a day."},
+		Def{Key: SDKExportMB, Group: "plugins", Unit: "mb", Default: 200, Min: 1, Max: 10240,
+			Label: "Size of an export by an SDK plugin", Help: "The largest file an SDK plugin may make from pages for a person. A larger export fails."},
+		Def{Key: SDKExportMinutes, Group: "plugins", Unit: "count", Default: 30, Min: 1, Max: 720,
+			Label: "Time of an export by an SDK plugin", Help: "How many minutes an SDK plugin may take for an export. After that the export fails."},
 		Def{Key: SDKRemoteKB, Group: "plugins", Unit: "kb", Default: 512, Min: 16, Max: 4096,
 			Label: "Size of the script of a view of an SDK plugin", Help: "The largest script an SDK plugin may bring for a view that it draws in the browser. A larger script is not run."},
 		Def{Key: SDKIslandsPerPage, Group: "plugins", Unit: "count", Default: 20, Min: 0, Max: 200,
