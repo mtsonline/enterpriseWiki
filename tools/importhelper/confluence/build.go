@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/xmlscan"
 )
 
@@ -1093,8 +1093,12 @@ func (b *builder) write(w *importfile.Writer) error {
 			}
 			// one line per language of the page
 			for _, lb := range bodies {
+				body, err := b.pageBody(lb.html)
+				if err != nil {
+					return err
+				}
 				if err := add(importfile.Line{Kind: "revision", Element: "e-" + c.id, Number: i + 1, Lang: lb.lang, Title: v.title,
-					Body: &importfile.Body{Format: "html", Source: lb.html}, Author: author,
+					Body: body, Author: author,
 					At: b.when(v.modified), Comment: v.comment, Source: &importfile.Source{Kind: "version", ID: v.id, Title: strconv.Itoa(v.version)}}); err != nil {
 					return err
 				}
@@ -1381,8 +1385,12 @@ func (b *builder) write(w *importfile.Writer) error {
 		if err != nil {
 			return err
 		}
+		body, err := b.pageBody(html)
+		if err != nil {
+			return err
+		}
 		if err := add(importfile.Line{Kind: "template", Category: category, Name: n.Prop("name"), Description: n.Prop("description"), Title: n.Prop("name"), Variables: b.conv.variables,
-			Body: &importfile.Body{Format: "html", Source: html}, Source: &importfile.Source{Kind: "template", ID: n.ID()}}); err != nil {
+			Body: body, Source: &importfile.Source{Kind: "template", ID: n.ID()}}); err != nil {
 			return err
 		}
 	}
@@ -1401,4 +1409,18 @@ func (b *builder) write(w *importfile.Writer) error {
 		}
 	}
 	return nil
+}
+
+// pageBody is the converted HTML of a page as the wiki stores it (Markdown,
+// importfile.PageBody). What the wiki would change in it is counted as a
+// loss (the kind only, never the content).
+func (b *builder) pageBody(html string) (*importfile.Body, error) {
+	body, err := importfile.PageBody(html)
+	if body == nil {
+		return nil, err
+	}
+	if err != nil {
+		b.conv.losses[importfile.LossPageChanged]++
+	}
+	return body, nil
 }

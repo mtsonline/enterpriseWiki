@@ -45,10 +45,10 @@ func goodLines() []Line {
 		{Kind: "category", Ref: "c1", Title: "C"},
 		{Kind: "category", Ref: "c2", Parent: "c1", Title: "D"},
 		{Kind: "element", Ref: "e1", Category: "c2", Type: "core.html", CreatedBy: "u1"},
-		{Kind: "revision", Element: "e1", Number: 1, Title: "T", Body: &Body{Format: "html", Source: "<p>x</p>"}, Author: "u1"},
+		{Kind: "revision", Element: "e1", Number: 1, Title: "T", Body: &Body{Format: FormatMarkdown, Source: "x\n"}, Author: "u1"},
 		{Kind: "file", Ref: "f1", Element: "e1", Name: "a.txt"},
-		{Kind: "comment", Ref: "k1", Element: "e1", Body: &Body{Format: "html"}},
-		{Kind: "comment", Ref: "k2", Element: "e1", Parent: "k1", Body: &Body{Format: "html"}},
+		{Kind: "comment", Ref: "k1", Element: "e1", Body: &Body{Format: FormatMarkdown}},
+		{Kind: "comment", Ref: "k2", Element: "e1", Parent: "k1", Body: &Body{Format: FormatMarkdown}},
 		{Kind: "watch", Category: "c1", Author: "u1"},
 		{Kind: "favorite", Element: "e1", Author: "u1"},
 		{Kind: "like", OnComment: "k1", Author: "u1"},
@@ -239,5 +239,53 @@ func TestVerifyCalendarsAndShortcuts(t *testing.T) {
 		if _, err := Verify(writeFile(t, change(lines())), 1<<20); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: got %v, want ErrInvalid", name, err)
 		}
+	}
+}
+
+// TestVerifyRevisions: versions stand together, from 1 without gaps; the
+// languages of a version share its number; a page is Markdown, never HTML.
+func TestVerifyRevisions(t *testing.T) {
+	rev := func(el string, n int, lang string) Line {
+		return Line{Kind: "revision", Element: el, Number: n, Lang: lang, Title: "T", Body: &Body{Format: FormatMarkdown, Source: "x\n"}}
+	}
+	head := []Line{
+		{Kind: "user", Ref: "u1", Username: "a"},
+		{Kind: "category", Ref: "c1", Title: "C"},
+		{Kind: "element", Ref: "e1", Category: "c1", Type: "core.html"},
+		{Kind: "element", Ref: "e2", Category: "c1", Type: "core.html"},
+	}
+	html := rev("e1", 1, "")
+	html.Body = &Body{Format: "html", Source: "<p>x</p>"}
+	for name, c := range map[string]struct {
+		revs []Line
+		ok   bool
+	}{
+		"in order":          {[]Line{rev("e1", 1, ""), rev("e1", 2, ""), rev("e2", 1, "")}, true},
+		"languages":         {[]Line{rev("e1", 1, "de"), rev("e1", 1, "en"), rev("e1", 2, "de"), rev("e1", 2, "en")}, true},
+		"gap":               {[]Line{rev("e1", 1, ""), rev("e1", 3, "")}, false},
+		"not from 1":        {[]Line{rev("e1", 2, "")}, false},
+		"apart":             {[]Line{rev("e1", 1, ""), rev("e2", 1, ""), rev("e1", 2, "")}, false},
+		"a language twice":  {[]Line{rev("e1", 1, "de"), rev("e1", 1, "de")}, false},
+		"older after newer": {[]Line{rev("e1", 1, ""), rev("e1", 2, ""), rev("e1", 1, "en")}, false},
+		"a page as HTML":    {[]Line{html}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := writeFile(t, append(append([]Line{}, head...), c.revs...))
+			if _, err := Verify(path, 1<<20); (err == nil) != c.ok {
+				t.Fatalf("ok %v, got %v", c.ok, err)
+			}
+		})
+	}
+}
+
+// TestPageBody: a page from HTML becomes the Markdown the wiki stores, and
+// what the wiki would change is named.
+func TestPageBody(t *testing.T) {
+	b, err := PageBody(`<h2 id="costs-2026">Costs</h2><p>See <strong>this</strong>.</p><p><img src="/a.png" alt="A" width="300"></p>`)
+	if err != nil || b.Format != FormatMarkdown || b.Source != "## Costs {#costs-2026}\n\nSee **this**.\n\n![A](/a.png){width=300}\n" {
+		t.Fatalf("%+v %v", b, err)
+	}
+	if b, err := PageBody(`<p style="color:red">red</p>`); err == nil || b == nil {
+		t.Fatalf("a loss not named: %+v %v", b, err)
 	}
 }

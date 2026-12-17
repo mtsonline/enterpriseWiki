@@ -107,13 +107,13 @@ type Loss struct {
 // only refers to lines before it.
 var Kinds = []string{"user", "group", "category", "element", "revision", "file", "comment", "watch", "favorite", "like", "calendar", "event", "shortcut", "permission", "template", "redirect", "skipped"}
 
-// Body is the content of a revision. Format "html" is the HTML of a page.
-// Format "config" is for element types whose content is settings (for
-// example a blog): Source is a JSON object with the settings that differ
-// from the defaults of the type; a value that names a category is an
-// address under RefPrefix.
+// Body is the content of a revision or a template. Format "markdown" is
+// a page as the wiki stores it (see PageBody). Format "config" is for
+// element types whose content is settings (for example a blog): Source is
+// a JSON object with the settings that differ from the defaults of the
+// type; a value that names a category is an address under RefPrefix.
 type Body struct {
-	Format string `json:"format"` // html | config
+	Format string `json:"format"` // markdown | config
 	Source string `json:"source"`
 }
 
@@ -461,11 +461,25 @@ func invalid(format string, a ...any) error {
 // names an earlier line and every file version a stored file, and that the
 // counts are those of the manifest. maxLine limits one line.
 func Verify(path string, maxLine int) (*Manifest, error) {
-	zr, err := zip.OpenReader(path)
+	f, err := os.Open(path) // #nosec G304 -- the path is given by the person running the tool
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return VerifyReader(f, st.Size(), maxLine)
+}
+
+// VerifyReader is Verify for an import file the caller has opened (the
+// wiki opens a file below its import folder through os.Root).
+func VerifyReader(r io.ReaderAt, size int64, maxLine int) (*Manifest, error) {
+	zr, err := zip.NewReader(r, size)
 	if err != nil {
 		return nil, invalid("%v", err)
 	}
-	defer zr.Close()
 	entries := map[string]*zip.File{}
 	for _, f := range zr.File {
 		name := f.Name
@@ -518,6 +532,7 @@ func Verify(path string, maxLine int) (*Manifest, error) {
 	refs := map[string]string{} // ref -> kind
 	counts := map[string]int{}
 	last, n := 0, 0
+	revs := revisions{done: map[string]bool{}}
 	for sc.Scan() {
 		n++
 		var l Line
@@ -534,6 +549,11 @@ func Verify(path string, maxLine int) (*Manifest, error) {
 		counts[l.Kind]++
 		if err := checkLine(&l, refs, entries); err != nil {
 			return nil, invalid("line %d (%s): %v", n, l.Kind, err)
+		}
+		if l.Kind == "revision" {
+			if err := revs.next(&l); err != nil {
+				return nil, invalid("line %d (revision): %v", n, err)
+			}
 		}
 		if l.Ref != "" {
 			if refs[l.Ref] != "" {
@@ -592,10 +612,16 @@ func checkLine(l *Line, refs map[string]string, entries map[string]*zip.File) er
 		if l.Body == nil || l.Name == "" {
 			return errors.New("needs a name and a body")
 		}
+		if l.Body.Format != FormatMarkdown && l.Body.Format != FormatConfig {
+			return fmt.Errorf("a body of the format %q (markdown or config)", l.Body.Format)
+		}
 		checks = append(checks, need("category", l.Category, "category"))
 	case "revision":
 		if l.Element == "" || l.Body == nil || l.Number < 1 {
 			return errors.New("needs element, number and body")
+		}
+		if l.Body.Format != FormatMarkdown && l.Body.Format != FormatConfig {
+			return fmt.Errorf("a body of the format %q (markdown or config)", l.Body.Format)
 		}
 		checks = append(checks, need("element", l.Element, "element"))
 	case "file":
@@ -689,4 +715,36 @@ func sumOf(f *zip.File) (string, int64, error) {
 	h := sha256.New()
 	n, err := io.Copy(h, rc) // #nosec G110 -- hashing a stream, nothing is kept
 	return hex.EncodeToString(h.Sum(nil)), n, err
+}
+
+// revisions follows the versions of the elements: all versions of an
+// element stand together, numbered from 1 without gaps, oldest first;
+// the languages of a version share its number, each language once.
+type revisions struct {
+	element string
+	number  int
+	langs   map[string]bool
+	done    map[string]bool
+}
+
+func (r *revisions) next(l *Line) error {
+	if l.Element != r.element {
+		if r.done[l.Element] {
+			return fmt.Errorf("the versions of element %q do not stand together", l.Element)
+		}
+		r.done[l.Element] = true
+		r.element, r.number, r.langs = l.Element, 0, nil
+	}
+	switch l.Number {
+	case r.number: // another language of the same version
+		if r.langs[l.Lang] {
+			return fmt.Errorf("version %d has the language %q twice", l.Number, l.Lang)
+		}
+	case r.number + 1:
+		r.number, r.langs = l.Number, map[string]bool{}
+	default:
+		return fmt.Errorf("version %d follows version %d (from 1, without gaps)", l.Number, r.number)
+	}
+	r.langs[l.Lang] = true
+	return nil
 }

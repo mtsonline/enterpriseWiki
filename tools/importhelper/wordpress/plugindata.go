@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
 
 // What plugins store in the settings of an item (postmeta) and what the

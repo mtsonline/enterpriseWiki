@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/formdef"
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
 )
 
 // A form built inside a page (macro mail-form with field macros in its

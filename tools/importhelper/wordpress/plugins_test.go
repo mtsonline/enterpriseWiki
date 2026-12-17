@@ -3,6 +3,7 @@ package wordpress
 import (
 	"archive/zip"
 	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
 	"github.com/mtsonline/enterprisewiki/plugins/core_html"
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/report"
 )
 
@@ -186,7 +187,7 @@ func TestPluginContent(t *testing.T) {
 	for _, l := range ofKind(lines, "revision") {
 		rev[l.Element] = l
 	}
-	body := strings.ReplaceAll(rev["e-10"].Body.Source, "\n", "")
+	body := strings.ReplaceAll(importfile.Shown(rev["e-10"].Body), "\n", "")
 	for _, want := range []string{
 		`<div data-macro="grid" data-params="{&#34;desktop&#34;:&#34;2&#34;}"><p>SECRET left text</p>`,
 		`data-macro="button" data-params="{&#34;link&#34;:&#34;/.ewiki-import/ref/e-10&#34;,&#34;look&#34;:&#34;primary&#34;,&#34;text&#34;:&#34;SECRET more&#34;}"`,
@@ -214,11 +215,16 @@ func TestPluginContent(t *testing.T) {
 		t.Errorf("a script or a shortcode of the builder is left in the page:\n%s", body)
 	}
 	// the wiki keeps the page as it is
-	policy := core_html.Policy()
-	extras := regexp.MustCompile(` (rel|target)="[^"]*"`)
 	for ref, r := range rev {
-		if got := extras.ReplaceAllString(policy.Sanitize(r.Body.Source), ""); r.Body.Format == "html" && got != r.Body.Source {
-			t.Errorf("%s: the sanitizer changes the body:\n%s\n%s", ref, r.Body.Source, got)
+		if r.Body.Format != importfile.FormatMarkdown {
+			continue
+		}
+		raw, err := json.Marshal(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := (&core_html.Type{}).CheckKept(raw); err != nil {
+			t.Errorf("%s: the wiki would change the page: %v", ref, err)
 		}
 	}
 
@@ -251,7 +257,7 @@ func TestPluginContent(t *testing.T) {
 	if rev["e-10"].Lang != "de" {
 		t.Errorf("language of the page: %q", rev["e-10"].Lang)
 	}
-	if got := rev["e-52"].Body.Source; got != `<table><thead><tr><th>SECRET head</th><th>B</th></tr></thead><tbody><tr><td>SECRET <strong>cell</strong></td><td>2</td></tr></tbody></table>` {
+	if got := importfile.Shown(rev["e-52"].Body); got != `<table><thead><tr><th>SECRET head</th><th>B</th></tr></thead><tbody><tr><td>SECRET <strong>cell</strong></td><td>2</td></tr></tbody></table>` {
 		t.Errorf("table: %s", got)
 	}
 	// Security: a menu entry for some roles is no link for everybody;
@@ -432,7 +438,7 @@ func TestPluginForms(t *testing.T) {
 	}
 	for _, l := range ofKind(lines, "revision") {
 		if l.Body.Format == "config" {
-			config[l.Element] = l.Body.Source
+			config[l.Element] = importfile.Shown(l.Body)
 		}
 	}
 	for ref, c := range config {
@@ -488,7 +494,7 @@ func TestPluginLayout(t *testing.T) {
 	body := ""
 	for _, l := range ofKind(lines, "revision") {
 		if l.Element == "e-16" {
-			body = l.Body.Source
+			body = importfile.Shown(l.Body)
 		}
 	}
 	for _, want := range []string{
@@ -510,7 +516,7 @@ func TestPluginLayout(t *testing.T) {
 	config, state := "", ""
 	for _, l := range lines {
 		if l.Kind == "revision" && l.Element == "e-16-c8" {
-			config = l.Body.Source
+			config = importfile.Shown(l.Body)
 		}
 		if l.Kind == "element" && l.Ref == "e-16-c8" {
 			state = l.State + " " + l.Type + " " + l.Category
@@ -574,7 +580,7 @@ func TestPluginLibraryBlocks(t *testing.T) {
 	body := ""
 	for _, l := range ofKind(lines, "revision") {
 		if l.Element == "e-18" {
-			body = strings.ReplaceAll(l.Body.Source, "\n", "")
+			body = strings.ReplaceAll(importfile.Shown(l.Body), "\n", "")
 		}
 	}
 	for _, want := range []string{

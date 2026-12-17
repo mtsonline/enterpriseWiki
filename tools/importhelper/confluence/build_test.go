@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
 )
 
 // readImport returns the manifest and the lines of an import file.
@@ -116,10 +116,10 @@ func TestBuildImportFile(t *testing.T) {
 	if len(revs) != 2 || revs[0].Number != 1 || revs[1].Number != 2 || revs[1].Comment != "SECRET comment on version" {
 		t.Fatalf("revisions: %+v", revs)
 	}
-	if !strings.Contains(revs[0].Body.Source, `<p>SECRET old</p><div data-macro="toc"`) {
-		t.Errorf("old revision: %s", revs[0].Body.Source)
+	if !strings.Contains(importfile.Shown(revs[0].Body), `<p>SECRET old</p><div data-macro="toc"`) {
+		t.Errorf("old revision: %s", importfile.Shown(revs[0].Body))
 	}
-	body := revs[1].Body.Source
+	body := importfile.Shown(revs[1].Body)
 	for _, want := range []string{
 		`<p>SECRET text with <strong>SECRET bold</strong> &amp; more</p>`,
 		`<div data-macro="toc" data-params="{&#34;levels&#34;:&#34;3&#34;}"></div>`,
@@ -149,7 +149,7 @@ func TestBuildImportFile(t *testing.T) {
 		t.Error("the content of the file is not stored under its sum")
 	}
 	comments := ofKind(lines, "comment")
-	if len(comments) != 1 || comments[0].Element != els[0].Ref || !strings.Contains(comments[0].Body.Source, `<h1>SECRET wiki <`) || !strings.Contains(comments[0].Body.Source, `data-macro="toc"`) {
+	if len(comments) != 1 || comments[0].Element != els[0].Ref || !strings.Contains(importfile.Shown(comments[0].Body), `<h1>SECRET wiki <`) || !strings.Contains(importfile.Shown(comments[0].Body), `data-macro="toc"`) {
 		t.Errorf("comments: %+v", comments)
 	}
 	perms := ofKind(lines, "permission")
@@ -268,8 +268,8 @@ func TestBuildInlineComment(t *testing.T) {
 		t.Fatalf("comment: %+v", c)
 	}
 	rev := ofKind(lines, "revision")
-	if !strings.Contains(rev[0].Body.Source, `data-macro="import-comment-anchor" data-params="{&#34;ref&#34;:&#34;m-1&#34;}">marked</span>`) {
-		t.Errorf("body: %s", rev[0].Body.Source)
+	if !strings.Contains(importfile.Shown(rev[0].Body), `data-macro="import-comment-anchor" data-params="{&#34;ref&#34;:&#34;m-1&#34;}">marked</span>`) {
+		t.Errorf("body: %s", importfile.Shown(rev[0].Body))
 	}
 	if !contains(m.Questions, "inline_comments") {
 		t.Errorf("questions: %v", m.Questions)
@@ -324,10 +324,10 @@ func TestBuildBlog(t *testing.T) {
 			revs++
 		case element.Ref:
 			if r.Body.Format == "config" {
-				config = r.Body.Source
+				config = importfile.Shown(r.Body)
 			}
 		default:
-			home = r.Body.Source
+			home = importfile.Shown(r.Body)
 		}
 	}
 	if !strings.Contains(config, `"category":"/.ewiki-import/ref/`+blog.Ref+`"`) {
@@ -438,12 +438,12 @@ func TestBuildForm(t *testing.T) {
 	var config, page string
 	for _, r := range ofKind(lines, "revision") {
 		if r.Element == el.Ref {
-			config = r.Body.Source
+			config = importfile.Shown(r.Body)
 			if r.Title != "Contact us" || r.Body.Format != "config" {
 				t.Errorf("revision of the form: %+v", r)
 			}
 		} else {
-			page = r.Body.Source
+			page = importfile.Shown(r.Body)
 		}
 	}
 	for _, want := range []string{
@@ -493,12 +493,12 @@ func TestBuildTemplates(t *testing.T) {
 		t.Errorf("templates: %+v", tpl)
 	}
 	for _, want := range []string{`&#34;source&#34;:&#34;template variable&#34;`, `&#34;name&#34;:&#34;Customer&#34;`, `&#34;source&#34;:&#34;template placeholder&#34;`, `Write the summary here`} {
-		if !strings.Contains(offer.Body.Source, want) {
-			t.Errorf("body lacks %s\n%s", want, offer.Body.Source)
+		if !strings.Contains(importfile.Shown(offer.Body), want) {
+			t.Errorf("body lacks %s\n%s", want, importfile.Shown(offer.Body))
 		}
 	}
-	if strings.Contains(offer.Body.Source, "declarations") {
-		t.Errorf("the declarations stayed in the body: %s", offer.Body.Source)
+	if strings.Contains(importfile.Shown(offer.Body), "declarations") {
+		t.Errorf("the declarations stayed in the body: %s", importfile.Shown(offer.Body))
 	}
 }
 
@@ -577,7 +577,7 @@ func TestBuildFromTables(t *testing.T) {
 			home = append(home, r)
 		}
 	}
-	if len(home) != 2 || home[0].Body.Source != "<p>old</p>" || home[1].Body.Source != `<p>new, with &#34;quotes&#34;</p>` || home[1].At != "2024-05-02T10:00:00Z" {
+	if len(home) != 2 || importfile.Shown(home[0].Body) != "<p>old</p>" || importfile.Shown(home[1].Body) != `<p>new, with &#34;quotes&#34;</p>` || home[1].At != "2024-05-02T10:00:00Z" {
 		t.Errorf("revisions of the home page (the unpublished changes must not be one): %+v", home)
 	}
 	fl := ofKind(lines, "file")
@@ -666,7 +666,7 @@ func TestBuildFormChoices(t *testing.T) {
 	config := ""
 	for _, r := range ofKind(lines, "revision") {
 		if r.Body.Format == "config" {
-			config = r.Body.Source
+			config = importfile.Shown(r.Body)
 		}
 	}
 	for _, want := range []string{
@@ -716,9 +716,9 @@ func TestBuildFormMatrixAndConditions(t *testing.T) {
 		config, page := "", ""
 		for _, r := range ofKind(lines, "revision") {
 			if r.Body.Format == "config" {
-				config = r.Body.Source
+				config = importfile.Shown(r.Body)
 			} else {
-				page += r.Body.Source
+				page += importfile.Shown(r.Body)
 			}
 		}
 		if f, err := content_forms.Decode([]byte(config)); err != nil {
