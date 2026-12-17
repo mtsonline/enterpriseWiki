@@ -96,6 +96,10 @@ License (Business Source License 1.1, free for private use of natural persons)
   license show | install KEY|@file|- | remove
   license notices               licenses of the third-party components
 
+Import of content from other systems (.ewikiimport)
+  import upload FILE --sha256 SUM   upload in parts; the check follows in the background
+  import resume RUN-ID FILE     go on with an interrupted upload
+
 Watches (e-mail on changes)
   watch list --as USER
   watch add category|element ID [--mode link|content] [--frequency instant|daily|weekly]
@@ -806,6 +810,8 @@ func (e *env) dispatch(args []string) error {
 		err = e.jobsCmd(args[1:])
 	case "watch":
 		err = e.watchCmd(args[1:])
+	case "import":
+		err = e.importCmd(args[1:])
 	case "audit":
 		err = e.auditCmd(args[1:])
 	case "perm":

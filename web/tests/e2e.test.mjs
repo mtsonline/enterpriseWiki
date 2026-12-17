@@ -4076,6 +4076,69 @@ test('audit log: export, settings saved, a destination added, tested and removed
   await a11y('plugins that receive the audit log');
 });
 
+test('import from other systems: an import file uploaded in parts, checked, its report read, checked again, one named on the server, an interrupted upload resumed, deleted', async () => {
+  const fixture = new URL('./fixtures/space.ewikiimport', import.meta.url).pathname;
+  const data = readFileSync(fixture);
+  const sum = createHash('sha256').update(data).digest('hex');
+  const lang = await page.evaluate(() => document.documentElement.lang);
+  const de = /^de/.test(lang);
+  const before = (await call('GET', '/api/v1/admin/imports')).map((r) => r.id);
+  await page.goto(`${BASE}/app/admin/import`);
+  await idle();
+  await a11y('import page');
+  const upload = page.locator('form[aria-labelledby="import-upload-h"]');
+  await upload.getByLabel(/^(import file|import-datei)/i).setInputFiles(fixture);
+  await upload.getByLabel(/^(sha-256 checksum|sha-256-prüfsumme)/i).fill(sum);
+  await upload.getByRole('button', { name: /^(upload|hochladen)$/i }).click();
+  // the check runs in the background; the row follows it in place
+  const newRun = async () => (await call('GET', '/api/v1/admin/imports')).find((r) => !before.includes(r.id) && !r.server_path);
+  for (const deadline = Date.now() + 15000; !(await newRun()) && Date.now() < deadline;) await page.waitForTimeout(200);
+  const run = await newRun();
+  assert.ok(run, 'the upload started a run');
+  const row = page.locator(`tr[data-run="${run.id}"]`);
+  await row.getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // the report: what the file holds, no problems, the questions before the import
+  await row.getByRole('link', { name: 'space.ewikiimport' }).click();
+  await page.getByRole('heading', { name: /space\.ewikiimport/ }).waitFor();
+  await page.getByText(/^(the check found no problems\.|die prüfung hat keine probleme gefunden\.)$/i).waitFor();
+  assert.equal(await page.getByRole('row', { name: de ? /^Versionen 2$/ : /^Versions 2$/ }).count(), 1, 'two versions counted');
+  await a11y('import report');
+  await page.getByRole('link', { name: /^(all import files|alle import-dateien)$/i }).click();
+  await idle();
+  // checked again
+  await page.locator(`tr[data-run="${run.id}"]`).getByRole('button', { name: `${de ? 'Erneut prüfen' : 'Check again'}: space.ewikiimport` }).click();
+  await page.locator(`tr[data-run="${run.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // the same file in the import folder of the server (set up by the test run)
+  const server = page.locator('form[aria-labelledby="import-path-h"]');
+  await server.getByLabel(/^(path on the server|pfad auf dem server)/i).fill('space.ewikiimport');
+  await server.getByLabel(/^(sha-256 checksum|sha-256-prüfsumme)/i).fill(sum);
+  await server.getByRole('button', { name: /^(check file on the server|datei auf dem server prüfen)$/i }).click();
+  await idle();
+  const onServer = (await call('GET', '/api/v1/admin/imports')).find((r) => !before.includes(r.id) && r.server_path === 'space.ewikiimport');
+  assert.ok(onServer, 'the file on the server has a run');
+  await page.locator(`tr[data-run="${onServer.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // an upload that stopped after its first part goes on with the same file
+  const stopped = await call('POST', '/api/v1/admin/imports', { name: 'space.ewikiimport', bytes: data.length, sha256: sum });
+  await page.reload();
+  await idle();
+  const srow = page.locator(`tr[data-run="${stopped.id}"]`);
+  await srow.getByRole('button', { name: `${de ? 'Hochladen fortsetzen' : 'Go on with the upload'}: space.ewikiimport` }).click();
+  const resume = page.locator(`form[aria-label="${de ? 'Hochladen fortsetzen' : 'Go on with the upload'}: space.ewikiimport"]`);
+  await resume.locator('input[type=file]').setInputFiles(fixture);
+  await a11y('import resume');
+  await resume.getByRole('button', { name: /^(go on with the upload|hochladen fortsetzen)$/i }).click();
+  await page.locator(`tr[data-run="${stopped.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // deleted: the uploaded ones with their file, the one on the server only its report
+  for (const id of [stopped.id, onServer.id, run.id]) {
+    await page.locator(`tr[data-run="${id}"]`).getByRole('button', { name: `${de ? 'Löschen' : 'Delete'}: space.ewikiimport` }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
+    await page.locator('.ew-toast', { hasText: /deleted|gelöscht/i }).first().waitFor();
+    await idle();
+    await page.locator(`tr[data-run="${id}"]`).waitFor({ state: 'detached' });
+  }
+  assert.equal((await call('GET', '/api/v1/admin/imports')).some((r) => !before.includes(r.id)), false, 'all deleted');
+});
+
 test('share a page, notification bell, assigned watches', async () => {
   const cat = await m6Category();
   // the test user is a member of the group hr (also when the workflow test did not get that far)

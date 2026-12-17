@@ -53,6 +53,8 @@ func init() {
 		Def{Key: "core.mail.manage", Scope: Global, Label: "Manage e-mail", Description: "E-mail settings, outbox and test messages."},
 		Def{Key: "core.webhooks.manage", Scope: Global, Label: "Manage webhooks"},
 		Def{Key: "core.license.manage", Scope: Global, Label: "Manage the license"},
+		Def{Key: "core.import.run", Scope: Global, Label: "Import content from other systems",
+			Description: "Upload import files (.ewikiimport), check them and import their content. Every element is still checked with the own rights."},
 		Def{Key: "core.system.manage", Scope: Global, Label: "System status", Description: "Database, guest cache and system information."},
 		Def{Key: "core.audit.view", Scope: Global, Label: "View the audit log"},
 		Def{Key: "core.keys.view", Scope: Global, Label: "View keys and certificates",

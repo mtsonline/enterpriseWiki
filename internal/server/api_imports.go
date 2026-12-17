@@ -1,0 +1,94 @@
+package server
+
+// The full import (plan-import-technik.md): upload an import file in
+// parts or name one on the server, see the report of its dry run, check
+// it again, delete it. The work is in internal/app (imports.go) and
+// internal/importer.
+
+import (
+	"net/http"
+	"strconv"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
+)
+
+func init() {
+	// a part of an import file is streamed to its file
+	limits.RouteBody("PUT /api/v1/admin/imports/{id}/data", limits.ImportChunkMB)
+}
+
+func (s *Server) routesImports() {
+	// action: core.import.list (the import files with the state of their check)
+	s.handle("GET /api/v1/admin/imports", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.app.ImportRuns(r.Context())
+	})
+	// action: core.import.upload (begin the upload of an import file)
+	s.handle("POST /api/v1/admin/imports", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Name   string `json:"name"`
+			Bytes  int64  `json:"bytes"`
+			SHA256 string `json:"sha256"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		run, err := s.app.StartImportUpload(r.Context(), in.Name, in.Bytes, in.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		return h.Created{V: run}, nil
+	})
+	// action: core.import.upload.part (the next part of an import file)
+	s.handle("PUT /api/v1/admin/imports/{id}/data", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		offset, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
+		if err != nil || offset < 0 {
+			return nil, apperr.BadRequest("give the position of the part (offset)")
+		}
+		return s.app.PutImportPart(r.Context(), id, offset, r.Body)
+	})
+	// action: core.import.path (check an import file below import.dir of config.yaml)
+	s.handle("POST /api/v1/admin/imports/path", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Path   string `json:"path"`
+			SHA256 string `json:"sha256"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		run, err := s.app.ImportFromPath(r.Context(), in.Path, in.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		return h.Created{V: run}, nil
+	})
+	// action: core.import.get (an import file with the report of its check)
+	s.handle("GET /api/v1/admin/imports/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.ImportRun(r.Context(), id)
+	})
+	// action: core.import.check (check an import file again)
+	s.handle("POST /api/v1/admin/imports/{id}/check", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.RecheckImportRun(r.Context(), id)
+	})
+	// action: core.import.delete (delete an import file and its report)
+	s.handle("DELETE /api/v1/admin/imports/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		return h.NoContent{}, s.app.DeleteImportRun(r.Context(), id)
+	})
+}

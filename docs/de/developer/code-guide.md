@@ -66,6 +66,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`httpx`](../../../internal/httpx/) | kleine HTTP-Helfer: JSON-Antworten, Abfrageparameter |
 | [`i18n`](../../../internal/i18n/) | Texte von Kern und Plugins, Vollständigkeit, Import und Export von Übersetzungen; Sprachpakete des Datenordners, beim Start gelesen in [`packs.go`](../../../internal/i18n/packs.go) |
 | [`identity`](../../../internal/identity/) | die Person hinter einer Anfrage (`Principal`); `Capped` begrenzt eine Person auf das, was eine zweite ebenfalls darf (`Ceiling`: ein Workflow-Schritt als startende Person, begrenzt durch die Person, die den Workflow gespeichert hat), geprüft in `perm.HasP`, den Rechten von `acl` und von `media` |
+| [`importer`](../../../internal/importer/) | der volle Import: liest und prüft eine Import-Datei (`.ewikiimport`), ohne zu schreiben ([`format.go`](../../../internal/importer/format.go) das Format, [`open.go`](../../../internal/importer/open.go) Zip, Manifest und Prüfsummen, [`check.go`](../../../internal/importer/check.go) der Probelauf Zeile für Zeile); Läufe, Hochladen in Teilen und der Job `core.import.check` in [`internal/app/imports.go`](../../../internal/app/imports.go); die Prüfung, ob das Speichern einer Seite ihren Inhalt behält, in [`plugins/core_html/keep.go`](../../../plugins/core_html/keep.go); Import-Dateien für Tests in [`importtest`](../../../internal/importer/importtest/) |
 | [`kernel`](../../../internal/kernel/) | welche Plugins aktiv sind, ihre Reihenfolge und Abhängigkeiten |
 | [`license`](../../../internal/license/) | Offline-Prüfung von Lizenzschlüsseln |
 | [`limits`](../../../internal/limits/) | Register der technischen Grenzwerte (Experteneinstellungen) |
@@ -122,6 +123,7 @@ Jede Datei meldet die Routen eines Bereichs in einer Funktion `routes…` an, di
 |---|---|
 | [`api.go`](../../../internal/server/api.go) | Anmeldung aller Routen, der Wrapper `handle`, gemeinsame Prüfungen |
 | [`api_system.go`](../../../internal/server/api_system.go) | Zustand, Bereitschaft, TLS-Prüfung des Proxys, Website-Informationen (`GET /api/v1/site`) |
+| [`api_imports.go`](../../../internal/server/api_imports.go) | der volle Import: Hochladen in Teilen, Datei auf dem Server, Bericht, erneut prüfen, löschen (Seite [`web/src/views/adminImport.ts`](../../../web/src/views/adminImport.ts), Befehle `ewiki import upload` und `ewiki import resume` in [`internal/cli/importfile.go`](../../../internal/cli/importfile.go)) |
 | [`api_auth.go`](../../../internal/server/api_auth.go) | Anmeldung, Abmeldung, Anmeldeverfahren |
 | [`api_sso.go`](../../../internal/server/api_sso.go) | Single Sign-on: Start und Antwort des Identity Providers |
 | [`api_login.go`](../../../internal/server/api_login.go) | Einstellungen der Anmeldeseite |

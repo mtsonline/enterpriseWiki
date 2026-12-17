@@ -35,10 +35,12 @@ import (
 
 // Config is the complete configuration document.
 type Config struct {
-	Server    Server                    `yaml:"server" json:"server"`
-	Mode      string                    `yaml:"mode" json:"mode"` // single | cluster
-	Database  Database                  `yaml:"database" json:"database"`
-	Storage   Storage                   `yaml:"storage" json:"storage"`
+	Server   Server   `yaml:"server" json:"server"`
+	Mode     string   `yaml:"mode" json:"mode"` // single | cluster
+	Database Database `yaml:"database" json:"database"`
+	Storage  Storage  `yaml:"storage" json:"storage"`
+	// Import: where import files may be named by path (config.yaml only)
+	Import    Import                    `yaml:"import,omitempty" json:"import"`
 	Media     Media                     `yaml:"media" json:"media"`
 	I18n      I18n                      `yaml:"i18n" json:"i18n"`
 	UI        UI                        `yaml:"ui" json:"ui"`
@@ -655,6 +657,14 @@ type Database struct {
 type Storage struct {
 	Path        string `yaml:"path" json:"path"`
 	MaxUploadMB int    `yaml:"max_upload_mb" json:"max_upload_mb"`
+}
+
+// Import configures the full import (.ewikiimport files).
+type Import struct {
+	// Dir is the folder on the server below which administrators of the
+	// instance may name an import file by path instead of uploading it
+	// (empty: only uploads). Set in config.yaml only.
+	Dir string `yaml:"dir,omitempty" json:"dir,omitempty"`
 }
 
 // Media configures how files of the media library are opened.

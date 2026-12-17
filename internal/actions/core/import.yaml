@@ -1,0 +1,160 @@
+# Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
+# The full import of content from other systems (.ewikiimport files).
+actions:
+  - id: core.import.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/imports
+    success_status: 200
+    summary:
+      text:
+        en: List the import files with the state of their check
+        de: Import-Dateien mit dem Stand ihrer Prüfung auflisten
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    cli: {command: [import, list]}
+    ui: {entry: /app/admin/import}
+    examples:
+      - name: default
+        as: admin
+      - name: refused
+        as: outsider
+        status: 403
+  - id: core.import.upload
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/imports
+    success_status: 201
+    summary:
+      text:
+        en: Begin the upload of an import file; its parts follow one after the other
+        de: Hochladen einer Import-Datei beginnen; ihre Teile folgen nacheinander
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["name", "bytes", "sha256"], "properties": {"name": {"type": "string", "maxLength": 255}, "bytes": {"type": "integer", "minimum": 1}, "sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"}}}'
+    safety: {changes: true, audit_event: import.upload}
+    cli: {command: [import, upload], builtin: true}
+    ui: {entry: /app/admin/import, control: {text: {en: Upload, de: Hochladen}}}
+    examples:
+      - name: default
+        as: admin
+        body_json: '{"name": "hello.ewikiimport", "bytes": 5, "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}'
+        status: 201
+        expect_json: '{"state": "uploading", "received": 0}'
+      - name: refused
+        as: outsider
+        body_json: '{"name": "hello.ewikiimport", "bytes": 5, "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}'
+        status: 403
+  - id: core.import.upload.part
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/imports/{id}/data
+    success_status: 200
+    summary:
+      text:
+        en: Upload the next part of an import file (after an interruption from where the upload stands)
+        de: Den nächsten Teil einer Import-Datei hochladen (nach einer Unterbrechung ab dem erreichten Stand)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    query:
+      json: '{"type": "object", "required": ["offset"], "properties": {"offset": {"type": "integer", "minimum": 0}}}'
+    safety: {changes: true}
+    cli: {command: [import, resume], builtin: true}
+    ui: {entry: /app/admin/import}
+    examples:
+      - name: default
+        given: ['core.import.upload#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
+        query_json: '{"offset": 0}'
+        body_text: 'hello'
+        expect_json: '{"state": "queued", "received": 5}'
+      - name: wrong_offset
+        given: ['core.import.upload#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
+        query_json: '{"offset": 3}'
+        body_text: 'lo'
+        status: 409
+  - id: core.import.path
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/imports/path
+    success_status: 201
+    summary:
+      text:
+        en: Check an import file that lies on the server below the import folder of config.yaml
+        de: Eine Import-Datei prüfen, die auf dem Server im Import-Ordner aus config.yaml liegt
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL, instance: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["path", "sha256"], "properties": {"path": {"type": "string", "maxLength": 1024}, "sha256": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"}}}'
+    safety: {changes: true, audit_event: import.path}
+    cli: {command: [import, path]}
+    ui: {entry: /app/admin/import, control: {text: {en: Check file on the server, de: Datei auf dem Server prüfen}}}
+    examples:
+      - name: switched_off
+        as: admin
+        body_json: '{"path": "space.ewikiimport", "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}'
+        status: 403
+  - id: core.import.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/imports/{id}
+    success_status: 200
+    summary:
+      text:
+        en: An import file with the report of its check
+        de: Eine Import-Datei mit dem Bericht ihrer Prüfung
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    cli: {command: [import, get], args: [id]}
+    ui: {entry: /app/admin/import}
+    examples:
+      - name: default
+        given: ['core.import.upload#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
+        expect_json: '{"file_name": "hello.ewikiimport"}'
+  - id: core.import.check
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/imports/{id}/check
+    success_status: 200
+    summary:
+      text:
+        en: Check an import file again, e.g. after a plugin was switched on
+        de: Eine Import-Datei erneut prüfen, z. B. nachdem ein Plugin eingeschaltet wurde
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    safety: {changes: true, audit_event: import.recheck}
+    cli: {command: [import, check], args: [id]}
+    ui: {entry: /app/admin/import, control: {text: {en: Check again, de: Erneut prüfen}}}
+    examples:
+      - name: still_uploading
+        given: ['core.import.upload#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
+        status: 409
+  - id: core.import.delete
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/admin/imports/{id}
+    success_status: 204
+    summary:
+      text:
+        en: Delete an import file and the report of its check (a file on the server stays)
+        de: Eine Import-Datei und den Bericht ihrer Prüfung löschen (eine Datei auf dem Server bleibt)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    safety: {changes: true, audit_event: import.delete}
+    cli: {command: [import, delete], args: [id]}
+    ui: {entry: /app/admin/import, control: {text: {en: Delete, de: Löschen}}}
+    examples:
+      - name: default
+        given: ['core.import.upload#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
+        status: 204

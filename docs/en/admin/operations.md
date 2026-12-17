@@ -304,6 +304,17 @@ ewiki file upload --file file=@notes.txt    # upload (multipart): --form NAME=VA
 - Pass passwords and other secrets with `--json -` on standard input rather than as an option (they would end up in the shell history).
 - Hand-written commands (`ewiki smime list` etc.) take precedence and stay as they are.
 
+## Import from other systems
+
+The import helper turns the export of another system into an import file (`.ewikiimport`) and prints its SHA-256 checksum at the end. *Administration → Content → Import* (permission `core.import.run`, by default only administrators) takes the file:
+
+- **Upload:** choose the file and enter the checksum. The file is sent in parts (limit `core.import.chunk_mb`). If the upload stops, *Go on with the upload* sends the rest of the same file. The wiki compares the checksum of the whole file; a file that changed on the way is refused.
+- **File on the server:** for large files, administrators of the instance can put the file into the folder `import.dir` of `config.yaml` and enter its path there. The wiki only reads the file and never removes it.
+
+Then the wiki checks the whole file in the background (job `core.import.check`, one file at a time in the cluster) and **writes nothing**. It checks the zip and the manifest, everything the file needs (types, blocks, rights), every line, every reference and every file (checksum and the checks of uploads, also the virus scanners). It also checks every page content as the wiki would store it: pages are stored as Markdown, so the content is cleaned and converted. If either step would remove or change something, the report names the place and the page is not imported. The report lists what the file holds and every problem (at most 500 with the line). *Check again* repeats the check, for example after a plugin was switched on.
+
+Uploaded import files lie below `storage.path` in `imports/`, with the rights `0600`; they hold content and personal data. *Delete* removes the file with its report. The audit log notes upload, check and deletion. Writing the content into the wiki follows in the next steps.
+
 ## Demo content and reset
 
 Under *Administration → Demo* (administrators only) **Create demo** creates a space "Demo: Enterprise Wiki"

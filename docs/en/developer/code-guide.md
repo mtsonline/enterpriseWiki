@@ -66,6 +66,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`httpx`](../../../internal/httpx/) | small HTTP helpers: JSON answers, query parameters |
 | [`i18n`](../../../internal/i18n/) | texts of core and plugins, completeness, import and export of translations; language packs of the data folder read at the start in [`packs.go`](../../../internal/i18n/packs.go) |
 | [`identity`](../../../internal/identity/) | the person behind a request (`Principal`); `Capped` limits a person to what a second one may as well (`Ceiling`: a workflow step as its starter, capped by the workflow's author), checked in `perm.HasP`, the rights of `acl` and of `media` |
+| [`importer`](../../../internal/importer/) | the full import: reads and checks an import file (`.ewikiimport`) without writing ([`format.go`](../../../internal/importer/format.go) the format, [`open.go`](../../../internal/importer/open.go) zip, manifest and checksums, [`check.go`](../../../internal/importer/check.go) the dry run line by line); runs, uploads in parts and the job `core.import.check` in [`internal/app/imports.go`](../../../internal/app/imports.go); the check that storing a page keeps its content in [`plugins/core_html/keep.go`](../../../plugins/core_html/keep.go); import files for tests in [`importtest`](../../../internal/importer/importtest/) |
 | [`kernel`](../../../internal/kernel/) | which plugins are active, their order and dependencies |
 | [`license`](../../../internal/license/) | offline check of license keys |
 | [`limits`](../../../internal/limits/) | register of technical limits (expert settings) |
@@ -122,6 +123,7 @@ Each file registers the routes of one area in a function `routes…`, which `rou
 |---|---|
 | [`api.go`](../../../internal/server/api.go) | registration of all routes, the wrapper `handle`, common checks |
 | [`api_system.go`](../../../internal/server/api_system.go) | health, readiness, TLS check of the proxy, site information (`GET /api/v1/site`) |
+| [`api_imports.go`](../../../internal/server/api_imports.go) | the full import: upload in parts, a file on the server, report, check again, delete (page [`web/src/views/adminImport.ts`](../../../web/src/views/adminImport.ts), commands `ewiki import upload` and `ewiki import resume` in [`internal/cli/importfile.go`](../../../internal/cli/importfile.go)) |
 | [`api_auth.go`](../../../internal/server/api_auth.go) | sign-in, sign-out, sign-in methods |
 | [`api_sso.go`](../../../internal/server/api_sso.go) | single sign-on: start and answer of the identity provider |
 | [`api_login.go`](../../../internal/server/api_login.go) | settings of the sign-in page |
