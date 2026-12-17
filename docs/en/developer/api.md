@@ -512,10 +512,16 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `PUT` | `/api/v1/me/notify-channels/{plugin}/{channel}` |
 | `GET` | `/api/v1/me/mail-plugins` |
 | `PUT` | `/api/v1/me/mail-plugins/{plugin}` |
+| `GET` | `/api/v1/me/calendar` |
+| `PUT` | `/api/v1/me/calendar` |
+| `DELETE` | `/api/v1/me/calendar` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/inbound` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/mail` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/mail/{mail}/retry` |
 | `DELETE` | `/api/v1/admin/plugins/sdk/{id}/mail/{mail}` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/calendar` |
+| `POST` | `/api/v1/admin/plugins/sdk/{id}/calendar/{entry}/retry` |
+| `DELETE` | `/api/v1/admin/plugins/sdk/{id}/calendar/{entry}` |
 | `GET` | `/api/v1/exports/formats` |
 | `POST` | `/api/v1/exports` |
 | `GET` | `/api/v1/me/exports` |

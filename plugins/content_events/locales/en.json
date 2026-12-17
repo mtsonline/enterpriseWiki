@@ -179,6 +179,7 @@
  "content.events.originally": "Originally",
  "content.events.occurrence_changed_note": "This occurrence differs from the series.",
  "content.events.mail_invitation_hint": "The occurrence is attached as calendar invitation (Outlook, Apple, Google, Thunderbird).",
+ "content.events.mail_calendar_hint": "The occurrence is written into the calendar you chose in your profile.",
  "content.events.no_invitations": "No calendar invitations in e-mails (otherwise registered occurrences go straight into the calendar of Outlook & co.)",
  "perm.content.events.admin": "Calendar administrator",
  "perm.content.events.admin_help": "Everything for the calendar: settings, permissions, all events and their participants.",

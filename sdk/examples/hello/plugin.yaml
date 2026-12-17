@@ -326,7 +326,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -494,6 +494,12 @@ file_handlers:
   - name: lines
     label: {text: {en: Lines (example plugin), de: Zeilen (Beispiel-Plugin)}}
     patterns: [text/plain]
+# a calendar at the example service: a person who connected the account
+# (connection service-key, per person) chooses it in the profile, and the
+# wiki writes the events the person is registered for into it
+calendar_providers:
+  - name: service-key
+    label: {text: {en: Calendar of the example service, de: Kalender des Beispieldienstes}}
 # e-mail to wiki+example.hello+<page>@<domain of the mailbox>
 inbound_mail:
   - address: "example.hello+{page}"

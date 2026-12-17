@@ -800,8 +800,17 @@ func (a *App) SetConnectionKey(ctx context.Context, c sdkplugins.Connection, use
 // trigger of the table queues the revocation at the service in the same
 // transaction, and the job plugin.connections.revoke asks it.
 func (a *App) disconnectPerson(ctx context.Context, c sdkplugins.Connection, user int64) error {
-	tag, err := a.DB.Exec(ctx, `DELETE FROM plugin_connections WHERE plugin_id = $1 AND name = $2 AND user_id = $3`, c.Plugin, c.Def.GetName(), user)
-	if err != nil || tag.RowsAffected() == 0 {
+	var gone bool
+	err := pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM plugin_connections WHERE plugin_id = $1 AND name = $2 AND user_id = $3`, c.Plugin, c.Def.GetName(), user)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		gone = true
+		// a calendar written with this account has nothing to write with now
+		return forgetCalendar(ctx, tx, c.Plugin, c.Def.GetName(), user)
+	})
+	if err != nil || !gone {
 		return err
 	}
 	if err := audit.Log(ctx, a.DB, "plugin.connection.disconnect", "plugin", 0, nil,

@@ -252,6 +252,9 @@ type Host struct {
 	// Analytics passes the hits the statistics counted on to the analytics
 	// of SDK plugins (analytics.go).
 	Analytics *Analytics
+	// Calendars writes events of a person into the calendar the person
+	// chose at another service (calendar.go).
+	Calendars *Calendars
 	// Site is the name of the site this host belongs to ("main" for the
 	// first site). Each site gets its own plugin instance and host.
 	Site string

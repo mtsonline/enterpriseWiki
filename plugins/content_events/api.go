@@ -926,13 +926,19 @@ func (p *Plugin) notifyCancelled(ctx context.Context, tx pgx.Tx, e *Event, cal *
 
 // ---------------------------------------------------------------- e-mails
 
-// mailUser queues an e-mail about an occurrence to a user (in the user's language).
+// mailUser queues an e-mail about an occurrence to a user (in the user's
+// language). For a change of a registration (invitationKinds) it first
+// queues the occurrence for the calendar the user chose at another
+// service, in q, also when e-mail is off; then the e-mail comes without
+// an invitation, which would only make a second entry.
 func (p *Plugin) mailUser(ctx context.Context, q db.Querier, uid int64, e *Event, cal *calendar, start time.Time, kind string) error {
-	if !p.host.Mail.Enabled() {
+	method, invite := invitationKinds[kind]
+	mailOn := p.host.Mail.Enabled()
+	if !mailOn && !invite {
 		return nil
 	}
 	us, err := p.host.Mail.Users(ctx, q, []int64{uid})
-	if err != nil || len(us) == 0 || us[0].Email == "" {
+	if err != nil || len(us) == 0 {
 		return err
 	}
 	u := us[0]
@@ -946,6 +952,21 @@ func (p *Plugin) mailUser(ctx context.Context, q db.Querier, uid int64, e *Event
 		params["was"] = FormatWhen(in.Original, in.Original.Add(e.EndsAt.Sub(e.StartsAt)), e.AllDay, e.Loc(), u.Lang)
 	}
 	t := func(key string) string { return p.host.T(ctx, u.Lang, "content.events."+key, params) }
+	org := p.host.Config.Get().Mail.From
+	written := false
+	if invite {
+		ev := coreplugin.CalendarEvent{UID: fmt.Sprintf("%s-%s", e.UID, in.Date), Title: e.instTitle(in), Description: e.Description + "\n\n" + link,
+			Location: location, Start: in.Start, End: in.End, AllDay: e.AllDay, Cancel: method == "CANCEL"}
+		if org != "" && u.Email != "" {
+			ev.ICal = Invitation(e, in, method, cal.Title, org, u.Email, u.Name, link, time.Now())
+		}
+		if written, err = p.host.Calendars.Queue(ctx, q, uid, ev); err != nil {
+			return err
+		}
+	}
+	if !mailOn || u.Email == "" {
+		return nil
+	}
 	body := t(kind + "_body")
 	if params["was"] != "" {
 		body += "\n" + t("mail_was")
@@ -955,13 +976,14 @@ func (p *Plugin) mailUser(ctx context.Context, q db.Querier, uid int64, e *Event
 	}
 	body += "\n\n" + link + "\n"
 	m := mail.Message{To: []string{u.Email}, Subject: t(kind + "_subject"), Text: body, Source: "events", Ref: fmt.Sprintf("event:%d", e.ID), Owner: -1}
-	// calendar invitation (accept into Outlook & co.), unless switched off for the calendar
-	if method, ok := invitationKinds[kind]; ok && !cal.Config.NoInvitations {
-		if org := p.host.Config.Get().Mail.From; org != "" {
-			m.Calendar = Invitation(e, in, method, cal.Title, org, u.Email, u.Name, link, time.Now())
-			body += "\n" + t("mail_invitation_hint") + "\n"
-			m.Text = body
-		}
+	switch {
+	case written:
+		// the wiki writes the occurrence into the person's own calendar
+		m.Text = body + "\n" + t("mail_calendar_hint") + "\n"
+	case invite && !cal.Config.NoInvitations && org != "":
+		// calendar invitation (accept into Outlook & co.), unless switched off for the calendar
+		m.Calendar = Invitation(e, in, method, cal.Title, org, u.Email, u.Name, link, time.Now())
+		m.Text = body + "\n" + t("mail_invitation_hint") + "\n"
 	}
 	_, err = p.host.Mail.Enqueue(ctx, q, m)
 	return err

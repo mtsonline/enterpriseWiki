@@ -36,6 +36,8 @@ var (
 		"PUT /api/v1/me":                       true,
 		"PUT /api/v1/me/password":              true,
 		"PUT /api/v1/me/mail-plugins/{plugin}": true,
+		"PUT /api/v1/me/calendar":              true,
+		"DELETE /api/v1/me/calendar":           true,
 		"PUT /api/v1/me/profile":               true,
 		"PUT /api/v1/me/alias":                 true,
 		"POST /api/v1/me/emails":               true,
@@ -229,6 +231,7 @@ func (s *Server) routes() {
 	s.routesPublishOptions()
 	s.routesNotifyChannels()
 	s.routesMailPlugins()
+	s.routesCalendars()
 	s.routesFiles()
 	s.routesFilePreviews()
 	s.routesPluginViews()

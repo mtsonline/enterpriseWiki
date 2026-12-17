@@ -658,11 +658,19 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.getByRole('dialog').getByLabel(/^(key|schlüssel)$/i).fill(`my-key-${run}`);
   await page.getByRole('dialog').getByRole('button', { name: /^(save|speichern)$/i }).click();
   await mine.getByText(/^(connected since|verbunden seit)/i).first().waitFor();
+  // the service of the key has a calendar: the events one is registered
+  // for are written into it once chosen
+  const calBox = mine.getByRole('checkbox', { name: /^(write my events into this calendar|meine termine in diesen kalender schreiben): (calendar of the example service|kalender des beispieldienstes)$/i });
+  assert.equal(await calBox.isChecked(), false, 'no calendar until one is chosen');
+  await calBox.check();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.find((c) => c.provider === 'service-key').chosen, true);
   await a11y('connected services in the profile', page);
   assert.ok(!(await page.content()).includes(`my-key-${run}`), 'the key is never shown');
   await mine.getByRole('button', { name: /^(disconnect key of a service \(example\)|schlüssel eines dienstes \(beispiel\) trennen)$/i }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^(disconnect|trennen)$/i }).click();
   await page.locator('.ew-toasts', { hasText: /(is disconnected|ist getrennt)/i }).last().waitFor();
+  assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.some((c) => c.chosen), false, 'disconnecting ends the choice of the calendar');
   const leaving2 = page.waitForURL((u) => u.pathname.startsWith('/app/connect/'));
   await mine.getByRole('button', { name: /^((connect|verbinden)? ?(sign-in service|anmeldedienst) \((example|beispiel)\)( verbinden)?)$/i }).click();
   await leaving2;

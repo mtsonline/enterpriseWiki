@@ -409,6 +409,7 @@ Background jobs also run (list and "run now" under *Administration → E-mail*, 
 | `mail.bounces` | 5 min | read the bounce mailbox through IMAP and assign bounces (only when `mail.bounce` is set up) |
 | `plugin.mail.fetch` | 1 min | read the mailbox `mail.inbound` through IMAP and store each e-mail to plugins with its decision (only when set up) |
 | `plugin.mail.deliver` | 1 min | hand stored e-mails to the plugins, retried with a growing wait; remove old entries of the list |
+| `plugin.calendar.deliver` | 1 min | write events into the calendars people chose, retried with a growing wait |
 | `watch` | 30 s | send collected changes to watched categories and pages as one e-mail per person (after 2 minutes of quiet) |
 | `content.events.reminders` | 1 min | event reminders to registered and interested people |
 | `mail.cleanup` | 6 h | delete sent e-mails after `retention.mail_days` |
