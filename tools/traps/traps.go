@@ -9202,8 +9202,8 @@ var traps = []trap{
 	{
 		ID: "import.file-size", About: "a file of an import file larger than the limit is read",
 		File: "internal/importer/open.go",
-		Old:  "\t\t\tif e.UncompressedSize64 > uint64(lim.FileBytes) {",
-		New:  "\t\t\tif e.UncompressedSize64 > uint64(lim.FileBytes) && false {",
+		Old:  "\t\t\tif entrySize(e) > lim.FileBytes {",
+		New:  "\t\t\tif entrySize(e) > lim.FileBytes && false {",
 		Pkg:  "./internal/importer/", Tests: "^TestOpenRefuses$",
 	},
 	{
