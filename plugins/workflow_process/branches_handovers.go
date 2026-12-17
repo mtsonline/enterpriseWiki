@@ -138,7 +138,7 @@ func (pl *Plugin) runParallel(ctx context.Context, tx pgx.Tx, x *Instance, s *St
 	case done >= need: // enough: the others are not needed any more
 		for _, b := range list {
 			if b.status == "open" {
-				if err := cancelBranch(ctx, tx, b.id); err != nil {
+				if err := pl.cancelBranch(ctx, tx, b.id); err != nil {
 					return result{}, err
 				}
 			}
@@ -162,7 +162,7 @@ func (pl *Plugin) runParallel(ctx context.Context, tx pgx.Tx, x *Instance, s *St
 	case done+open < need: // cannot be reached any more
 		for _, b := range list {
 			if b.status == "open" {
-				if err := cancelBranch(ctx, tx, b.id); err != nil {
+				if err := pl.cancelBranch(ctx, tx, b.id); err != nil {
 					return result{}, err
 				}
 			}
@@ -176,10 +176,13 @@ func (pl *Plugin) runParallel(ctx context.Context, tx pgx.Tx, x *Instance, s *St
 	return result{wait: true}, nil
 }
 
-func cancelBranch(ctx context.Context, tx pgx.Tx, id int64) error {
+func (pl *Plugin) cancelBranch(ctx context.Context, tx pgx.Tx, id int64) error {
 	_, err := tx.Exec(ctx, `UPDATE plugin_workflow_instances SET status='cancelled', closed_at=now(), updated_at=now(), wake_at=NULL, check_at=NULL
 		WHERE id=$1 AND status='open'`, id)
 	if err != nil {
+		return err
+	}
+	if err := pl.dropDeadlines(ctx, tx, id); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO plugin_workflow_events(instance_id, from_step, to_step, action, actor) SELECT id, step, NULL, 'branch_cancelled', 'system'
@@ -368,6 +371,9 @@ func (pl *Plugin) handover(ctx context.Context, tx pgx.Tx, x *Instance, s *Step,
 	x.Override, x.Prev, x.Handover = next, prev, kind
 	if _, err := tx.Exec(ctx, `UPDATE plugin_workflow_instances SET override=$2, prev=$3, handover=$4, updated_at=now() WHERE id=$1`,
 		x.ID, next, prev, kind); err != nil {
+		return err
+	}
+	if err := pl.syncDeadlines(ctx, tx, x); err != nil {
 		return err
 	}
 	if err := event(ctx, tx, x.ID, sp(s.ID), sp(s.ID), action, label, a.note, a); err != nil {

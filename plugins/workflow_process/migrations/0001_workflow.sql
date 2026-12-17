@@ -168,3 +168,14 @@ CREATE TABLE plugin_workflow_grants (
     instance_id bigint REFERENCES plugin_workflow_instances(id) ON DELETE SET NULL
 );
 CREATE INDEX plugin_workflow_grants_expiry ON plugin_workflow_grants(expires_at);
+
+-- Deadlines of open steps in the calendars of the people directly assigned
+-- (calendar_providers of SDK plugins; decision of the project owner,
+-- 17.12.2026): who got which event, so that it goes when the step is done,
+-- the case ends or the person is no longer assigned (deadlines.go).
+CREATE TABLE plugin_workflow_deadlines (
+    instance_id bigint NOT NULL REFERENCES plugin_workflow_instances(id) ON DELETE CASCADE,
+    user_id     bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    uid         text NOT NULL,
+    PRIMARY KEY (instance_id, user_id)
+);
