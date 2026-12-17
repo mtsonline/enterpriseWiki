@@ -70,6 +70,7 @@ type hello struct {
 	pluginv1.UnimplementedExporterServer
 	pluginv1.UnimplementedFileHandlersServer
 	pluginv1.UnimplementedInboundMailServer
+	pluginv1.UnimplementedCalendarProviderServer
 	// the hits of the analytics (serves: Analytics): views per page, named
 	// hits, searches; the first batch is refused once (the wiki sends it
 	// again)
@@ -107,6 +108,10 @@ type hello struct {
 	// (the person, if the wiki checked one) and subject
 	mails    atomic.Int64
 	lastMail atomic.Value
+	// the calendar of the example service: events per person (only in
+	// the memory of this process)
+	calMu    sync.Mutex
+	calendar map[string]map[string]string
 	stop     context.CancelFunc
 }
 
@@ -255,6 +260,18 @@ func (h *hello) mux() http.Handler {
 		if n := h.mails.Load(); n > 0 {
 			out["mails"], out["last_mail"] = n, h.lastMail.Load()
 		}
+		h.calMu.Lock()
+		if len(h.calendar) > 0 {
+			events := map[string][]string{}
+			for who, evs := range h.calendar {
+				for uid, title := range evs {
+					events[who] = append(events[who], uid+" "+title)
+				}
+				sort.Strings(events[who])
+			}
+			out["calendar"] = events
+		}
+		h.calMu.Unlock()
 		if n := h.auditEntries.Load(); n > 0 {
 			out["audit_entries"], out["audit_last_id"], out["audit_last_action"] = n, h.auditLast.Load(), h.auditAction.Load()
 		}
@@ -723,6 +740,42 @@ func (h *hello) Receive(_ context.Context, req *pluginv1.ReceiveMailRequest) (*p
 	h.mails.Add(1)
 	h.lastMail.Store(fmt.Sprintf("%s|%s|%s|%d attachments", req.GetTo(), from, req.GetSubject(), len(req.GetAttachments())))
 	return &pluginv1.ReceiveMailResponse{Accepted: true, Reply: "Thank you, the example plugin received: " + req.GetSubject()}, nil
+}
+
+// PutEvent writes an event into the calendar of the example service
+// (manifest: calendar_providers) for the person of the call; a real plugin
+// would use the person's connection service-key. A title with "[fail]"
+// fails, so the wiki tries again later.
+func (h *hello) PutEvent(_ context.Context, req *pluginv1.PutEventRequest) (*pluginv1.PutEventResponse, error) {
+	who := req.GetContext().GetPrincipal().GetPerson().GetUsername()
+	switch {
+	case who == "" || req.GetContext().GetCallToken() == "":
+		return nil, status.Error(codes.PermissionDenied, "an event is written for a person")
+	case strings.Contains(req.GetTitle(), "[fail]"):
+		return nil, status.Error(codes.Unavailable, "the calendar is busy")
+	}
+	h.calMu.Lock()
+	defer h.calMu.Unlock()
+	if h.calendar == nil {
+		h.calendar = map[string]map[string]string{}
+	}
+	if h.calendar[who] == nil {
+		h.calendar[who] = map[string]string{}
+	}
+	h.calendar[who][req.GetUid()] = req.GetTitle()
+	return &pluginv1.PutEventResponse{ProviderId: "example-" + req.GetUid()}, nil
+}
+
+// DeleteEvent removes an event from the calendar of the person of the call.
+func (h *hello) DeleteEvent(_ context.Context, req *pluginv1.DeleteEventRequest) (*pluginv1.DeleteEventResponse, error) {
+	who := req.GetContext().GetPrincipal().GetPerson().GetUsername()
+	if who == "" || req.GetContext().GetCallToken() == "" {
+		return nil, status.Error(codes.PermissionDenied, "an event is removed for a person")
+	}
+	h.calMu.Lock()
+	defer h.calMu.Unlock()
+	delete(h.calendar[who], req.GetUid())
+	return &pluginv1.DeleteEventResponse{}, nil
 }
 
 // ibanRe finds an IBAN written as usual in groups of four ("DE89 3704

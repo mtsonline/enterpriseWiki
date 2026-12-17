@@ -11,7 +11,7 @@ import { t } from '../core/i18n';
 import { type RouteCtx } from '../core/router';
 import { state } from '../core/state';
 import { announce, toast } from '../core/announce';
-import { button, confirmDialog, errorText, formDialog, textInput } from '../components/ui';
+import { button, checkbox, confirmDialog, errorText, formDialog, textInput } from '../components/ui';
 import { setContext } from '../components/widgets';
 
 interface ConnectInfo { plugin: string; name: string; label: string; scopes: string[]; hosts: string[]; instance: boolean }
@@ -85,6 +85,8 @@ function keyDialog(c: Connection, save: (key: string) => Promise<void>): void {
     t('common.save'), async () => { await save(key.value); });
 }
 
+interface CalendarChoice { plugin: string; provider: string; labels: Record<string, string>; connected: boolean; chosen: boolean }
+
 /** Profile: the services one connected plugins to, with connect, key and disconnect. */
 export async function connectionsSection(): Promise<HTMLElement | null> {
   if (!state.user) return null;
@@ -96,6 +98,26 @@ export async function connectionsSection(): Promise<HTMLElement | null> {
       return;
     }
     if (!list.length) { sec.replaceChildren(); sec.hidden = true; return; }
+    // calendars of the connected services: the events one is registered for
+    // are written into the one chosen (at most one)
+    let calendars: CalendarChoice[] = [];
+    try { calendars = (await api.get<{ calendars: CalendarChoice[] }>('me/calendar')).calendars.filter((x) => x.connected); } catch { /* shown without */ }
+    const lang = document.documentElement.lang || 'en';
+    const calBoxes = calendars.map((x) => {
+      const box = checkbox(t('connections.calendar', { name: x.labels[lang] || x.labels.en || x.provider }), x.chosen, { help: t('connections.calendar_help') });
+      box.input.addEventListener('change', async () => {
+        try {
+          if (box.input.checked) await api.put('me/calendar', { plugin: x.plugin, provider: x.provider });
+          else await api.del('me/calendar');
+          toast(t('common.saved'));
+          await render();
+        } catch (e) {
+          box.input.checked = !box.input.checked;
+          toast(errorText(e), 'error');
+        }
+      });
+      return box.el;
+    });
     sec.hidden = false;
     // the routes written out (each route of the server is bound in the interface)
     const pl = (c: Connection) => encodeURIComponent(c.plugin);
@@ -117,7 +139,8 @@ export async function connectionsSection(): Promise<HTMLElement | null> {
           if (!(await confirmDialog(t('connections.disconnect_confirm', { name: c.label }), t('connections.disconnect_short'), true))) return;
           try { await api.del(`me/connections/${pl(c)}/${nm(c)}`); toast(t('connections.removed', { name: c.label })); await render(); } catch (e) { toast(errorText(e), 'error'); }
         },
-      }))));
+      }))),
+      calBoxes.length ? h('fieldset', null, h('legend', null, t('connections.calendar_legend')), ...calBoxes) : null);
   };
   await render();
   return sec;

@@ -72,6 +72,57 @@ actions:
         path_params_json: '{"plugin": "example.none"}'
         body_json: '{"act": true}'
         status: 404
+  - id: core.me.calendar.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/calendar
+    success_status: 200
+    summary:
+      text:
+        en: The calendars at other services you can choose for your events, and the chosen one
+        de: Die Kalender bei anderen Diensten, die Sie für Ihre Termine wählen können, und der gewählte
+    signed_in: true
+    cli: {command: [me, calendar, get]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: member
+  - id: core.me.calendar.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/me/calendar
+    success_status: 204
+    summary:
+      text:
+        en: Write the events you are registered for into this calendar (with your account at the service)
+        de: Die Termine, zu denen Sie angemeldet sind, in diesen Kalender schreiben (mit Ihrem Konto bei dem Dienst)
+    signed_in: true
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["plugin", "provider"], "properties": {"plugin": {"type": "string"}, "provider": {"type": "string"}}}'
+    safety: {changes: true, idempotent: true, audit_event: calendar.choice}
+    cli: {command: [me, calendar, set], args: [plugin, provider]}
+    ui: {entry: /app/profile, control: {text: {en: Write my events into this calendar, de: Meine Termine in diesen Kalender schreiben}}}
+    examples:
+      - name: unknown
+        as: member
+        body_json: '{"plugin": "example.none", "provider": "x"}'
+        status: 404
+  - id: core.me.calendar.remove
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/me/calendar
+    success_status: 204
+    summary:
+      text:
+        en: Write no more events into a calendar (the events already there stay)
+        de: Keine Termine mehr in einen Kalender schreiben (die schon eingetragenen bleiben)
+    signed_in: true
+    safety: {changes: true, idempotent: true, audit_event: calendar.choice}
+    cli: {command: [me, calendar, remove]}
+    ui: {entry: /app/profile, control: {text: {en: Write my events into this calendar, de: Meine Termine in diesen Kalender schreiben}}}
+    examples:
+      - name: default
+        as: member
   - id: core.auth.login
     category: CATEGORY_PROTOCOL
     method: POST

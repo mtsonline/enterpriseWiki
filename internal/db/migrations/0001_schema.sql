@@ -1640,6 +1640,35 @@ CREATE INDEX sdk_inbound_mail_due ON sdk_inbound_mail (next_at) WHERE status = '
 CREATE INDEX sdk_inbound_mail_plugin ON sdk_inbound_mail (plugin, created_at DESC);
 CREATE INDEX sdk_inbound_mail_replied ON sdk_inbound_mail (from_address, replied_at) WHERE replied_at IS NOT NULL;
 CREATE INDEX sdk_inbound_mail_created ON sdk_inbound_mail (created_at);
+-- The calendar a person chose at another service (calendar_providers of
+-- SDK plugins, one per person): the wiki writes the events the person is
+-- registered for into it (internal/app/sdkcalendar.go).
+CREATE TABLE calendar_choices (
+    user_id   bigint PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    plugin    text NOT NULL,
+    provider  text NOT NULL,
+    chosen_at timestamptz NOT NULL DEFAULT now()
+);
+-- Events waiting for the calendar of a person, written in the transaction
+-- of the change; a later entry for the same event replaces a waiting one.
+-- Delivered entries go; failed ones stay until an administrator acts.
+CREATE TABLE calendar_outbox (
+    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id    bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin     text NOT NULL,
+    provider   text NOT NULL,
+    event_uid  text NOT NULL CHECK (length(event_uid) BETWEEN 1 AND 255),
+    op         text NOT NULL CHECK (op IN ('put', 'delete')),
+    payload    bytea NOT NULL,
+    status     text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'failed')),
+    attempts   int NOT NULL DEFAULT 0,
+    next_at    timestamptz NOT NULL DEFAULT now(),
+    reason     text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX calendar_outbox_due ON calendar_outbox (next_at) WHERE status = 'queued';
+CREATE INDEX calendar_outbox_user ON calendar_outbox (user_id, event_uid);
+CREATE INDEX calendar_outbox_plugin ON calendar_outbox (plugin, status);
 -- Whether an SDK plugin may act for a person who e-mails it ("act for me
 -- by e-mail"), as the person chose; without a row the administration's
 -- trust of the plugin decides (internal/app/sdkinboundmail.go).

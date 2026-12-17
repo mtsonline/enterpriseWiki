@@ -414,6 +414,7 @@ Außerdem laufen Hintergrundjobs (Liste und „jetzt ausführen“ unter *Admini
 | `mail.bounces` | 5 min | Bounce-Postfach per IMAP lesen und Rückläufer zuordnen (nur wenn `mail.bounce` eingerichtet) |
 | `plugin.mail.fetch` | 1 min | Postfach `mail.inbound` per IMAP lesen und jede E-Mail an Plugins mit Entscheidung speichern (nur wenn eingerichtet) |
 | `plugin.mail.deliver` | 1 min | gespeicherte E-Mails den Plugins übergeben, mit wachsender Pause wiederholen; alte Einträge der Liste löschen |
+| `plugin.calendar.deliver` | 1 min | Termine in die Kalender schreiben, die Personen gewählt haben, mit wachsender Pause wiederholen |
 | `watch` | 30 s | gesammelte Änderungen an beobachteten Kategorien und Seiten als eine E-Mail pro Person versenden (nach 2 Minuten Ruhe) |
 | `content.events.reminders` | 1 min | Termin-Erinnerungen an angemeldete und interessierte Personen |
 | `mail.cleanup` | 6 h | gesendete E-Mails nach `retention.mail_days` löschen |

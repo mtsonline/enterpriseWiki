@@ -66,6 +66,7 @@ type Plugin struct {
 	export  pluginv1.ExporterClient            // the plugin's Exporter service (serves: Exporter)
 	files   pluginv1.FileHandlersClient        // the plugin's FileHandlers service (serves: FileHandlers)
 	inmail  pluginv1.InboundMailClient         // the plugin's InboundMail service (serves: InboundMail)
+	cal     pluginv1.CalendarProviderClient    // the plugin's CalendarProvider service (serves: CalendarProvider)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -474,6 +475,59 @@ func (p *Plugin) ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailReque
 			Language: c.Language, Deadline: timestamppb.New(deadline)}
 	}
 	return mc.Receive(ctx, req)
+}
+
+// PutEvent writes an event into the calendar of the person of c (serves:
+// CalendarProvider), with that person's call token: the plugin writes
+// with the person's own account at the service (a connection). The
+// deadline of ctx applies, at most the call timeout of the plugin.
+func (p *Plugin) PutEvent(ctx context.Context, req *pluginv1.PutEventRequest, c Call) (*pluginv1.PutEventResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	cl, cc, release, err := p.calendarCall(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	req.Context = cc
+	return cl.PutEvent(ctx, req)
+}
+
+// DeleteEvent removes an event from the calendar of the person of c
+// (serves: CalendarProvider), as PutEvent.
+func (p *Plugin) DeleteEvent(ctx context.Context, req *pluginv1.DeleteEventRequest, c Call) error {
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	cl, cc, release, err := p.calendarCall(ctx, c)
+	if err != nil {
+		return err
+	}
+	defer release()
+	req.Context = cc
+	_, err = cl.DeleteEvent(ctx, req)
+	return err
+}
+
+// calendarCall is the client and the call context of a person for the
+// calendar; release withdraws the token. A call to a calendar always acts
+// for a person.
+func (p *Plugin) calendarCall(ctx context.Context, c Call) (pluginv1.CalendarProviderClient, *pluginv1.CallContext, func(), error) {
+	p.mu.Lock()
+	cl := p.cal
+	p.mu.Unlock()
+	if cl == nil {
+		return nil, nil, nil, errors.New("the plugin is not running")
+	}
+	if c.Principal == nil {
+		return nil, nil, nil, errors.New("a calendar is written for a person")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	deadline, _ := ctx.Deadline()
+	return cl, &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}, withdraw, nil
 }
 
 // AnalyticsReport asks the plugin for a report (serves: Analytics), for
@@ -990,6 +1044,7 @@ func (p *Plugin) runOnce() error {
 	p.export = pluginv1.NewExporterClient(conn)
 	p.files = pluginv1.NewFileHandlersClient(conn)
 	p.inmail = pluginv1.NewInboundMailClient(conn)
+	p.cal = pluginv1.NewCalendarProviderClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
