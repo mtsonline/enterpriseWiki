@@ -50,6 +50,13 @@ For the best PDF text extraction install `pdftotext` (package `poppler-utils`, i
 
 **Upload quota:** Each account may upload at most a certain amount on a site. The default is 5 GB (*Administration → Limits → Accounts*, `core.accounts.upload_quota_mb`, 0 = no limit). A role can set its own value for its members (*Administration → Roles*, field *Upload quota of the members*); the largest value of a person's roles counts, and 0 means no limit. A single account can have its own value (*Administration → Users*, field *Upload quota*); it overrides the roles. Only administrators set these values. Counted are the files an account uploaded first on this site; a file stored already costs nothing. Files nothing uses any more no longer count once the wiki deletes them (after one day). An upload beyond the quota is refused with `413`. Guests who upload through forms have no quota; the forms limit their files. API: `upload_quota_mb` in `PUT /api/v1/admin/users/{id}` (`-1`: back to the roles and the default) and in the roles (`-1`: none; left out when changing: unchanged); `GET /api/v1/admin/users/{id}` returns the use in `upload`; command line `ewiki user update ID --json '{"upload_quota_mb": 10240}'`.
 
+### `import`
+| Key | Meaning | Default |
+|---|---|---|
+| `dir` | folder on the server from which administrators of the instance may check import files (`.ewikiimport`) by path instead of uploading them. Only in `config.yaml`. The wiki only reads there; a path cannot leave the folder, not even through a symbolic link. Empty: only uploads | empty |
+
+See [Import from other systems](operations.md#import-from-other-systems).
+
 ### `media`
 | Key | Meaning | Default |
 |---|---|---|
@@ -463,6 +470,10 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `core.request.content_kb` | saving pages, drafts, templates and previews | 4096 kB |
 | `core.request.sso_kb` | messages from identity providers (SAML, OIDC) | 1024 kB |
 | `core.request.import_mb` | import of categories and translations | 64 MB |
+| `core.import.file_mb` | largest import file (`.ewikiimport`) of the full import | 4096 MB |
+| `core.import.chunk_mb` | largest part when an import file is uploaded in parts | 16 MB |
+| `core.import.line_kb` | largest object (line) in an import file | 8192 kB |
+| `core.import.entries` | most entries in an import file | 1000000 |
 | `core.request.large_parallel` | requests above 1 MB processed at the same time (uploads are streamed through and do not count) | 4 |
 | `core.request.large_wait_s` | a large request waits this long for a free slot, then `503` (nothing stored, can be repeated) | 30 s |
 | `core.rate.user_per_second`, `core.rate.user_burst` | requests per account: sustained rate and reserve for short peaks | 50 / 500 |

@@ -4,7 +4,7 @@ import markdownit, { type MarkdownIt, type StateBlock, type StateCore, type Stat
 import { DOMParser as PMDOMParser, DOMSerializer, Fragment, type Node as PMNode } from 'prosemirror-model';
 import { MarkdownParser, MarkdownSerializer, MarkdownSerializerState, defaultMarkdownSerializer } from 'prosemirror-markdown';
 import { NAME, attrEnd, formatAttrs, parseAttrs } from './attrs';
-import { CELL_BG, cellColorOf, schema } from './schema';
+import { CELL_BG, cellColorOf, imageSize, schema } from './schema';
 
 // ---------------------------------------------------------------- markdown-it plugin
 
@@ -127,11 +127,46 @@ function taskLists(state: StateCore): void {
   }
 }
 
+/** An own anchor at the end of a heading ({#anchor}) and the size after
+ * an image ({width=N height=N}, one or both), as
+ * internal/markdown/attributes.go reads them: only these forms, never
+ * after a backslash. */
+const ANCHOR_AT_END = /[ \t]*\{#([A-Za-z][A-Za-z0-9_-]{0,99})\}[ \t]*$/;
+const SIZE_AT_START = /^\{((?:width|height)=[1-9][0-9]{0,3})(?: ((?:width|height)=[1-9][0-9]{0,3}))?\}/;
+
+function attributes(state: StateCore): void {
+  const toks = state.tokens;
+  for (let i = 1; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.type !== 'inline' || !t.children) continue;
+    const kids = t.children;
+    if (toks[i - 1].type === 'heading_open') {
+      const m = ANCHOR_AT_END.exec(t.content);
+      const last = kids[kids.length - 1];
+      const brace = m ? m.index + m[0].indexOf('{') : -1;
+      if (m && t.content[brace - 1] !== '\\' && last?.type === 'text' && ANCHOR_AT_END.test(last.content)) {
+        toks[i - 1].attrSet('data-anchor', m[1]);
+        last.content = last.content.replace(ANCHOR_AT_END, '');
+      }
+    }
+    for (let j = 0; j + 1 < kids.length; j++) {
+      if (kids[j].type !== 'image' || kids[j + 1].type !== 'text') continue;
+      const m = SIZE_AT_START.exec(kids[j + 1].content);
+      if (!m || !t.content.includes(`)${m[0]}`)) continue;
+      const size = new Map(m.slice(1).filter(Boolean).map((kv) => kv.split('=') as [string, string]));
+      if (size.size !== m.slice(1).filter(Boolean).length || [...size.values()].some((v) => imageSize(v) === null)) continue;
+      for (const [k, v] of size) kids[j].attrSet(k, v);
+      kids[j + 1].content = kids[j + 1].content.slice(m[0].length);
+    }
+  }
+}
+
 export const md = markdownit('default', { html: true, linkify: false, breaks: false })
   .use((m: MarkdownIt) => {
     m.block.ruler.before('fence', 'directive', directiveBlock, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
     m.inline.ruler.before('emphasis', 'directive_inline', directiveInline);
     m.core.ruler.after('inline', 'task_lists', taskLists);
+    m.core.ruler.after('task_lists', 'attributes', attributes);
   });
 
 // ---------------------------------------------------------------- parser
@@ -153,11 +188,11 @@ export const parser = new MarkdownParser(schema, md, {
   list_item: { block: 'list_item', getAttrs: (t) => ({ checked: t.attrGet('data-checked') === null ? null : t.attrGet('data-checked') === 'true' }) },
   bullet_list: { block: 'bullet_list', getAttrs: (_t, toks, i) => ({ tight: listIsTight(toks, i) }) },
   ordered_list: { block: 'ordered_list', getAttrs: (t, toks, i) => ({ order: Number(t.attrGet('start') ?? 1), tight: listIsTight(toks, i) }) },
-  heading: { block: 'heading', getAttrs: (t) => ({ level: Number(t.tag.slice(1)) }) },
+  heading: { block: 'heading', getAttrs: (t) => ({ level: Number(t.tag.slice(1)), anchor: t.attrGet('data-anchor') }) },
   code_block: { block: 'code_block', noCloseToken: true },
   fence: { block: 'code_block', getAttrs: (t) => ({ params: t.info || '' }), noCloseToken: true },
   hr: { node: 'horizontal_rule' },
-  image: { node: 'image', getAttrs: (t) => ({ src: t.attrGet('src'), title: t.attrGet('title') || null, alt: (t.children?.[0]?.content) || '' }) },
+  image: { node: 'image', getAttrs: (t) => ({ src: t.attrGet('src'), title: t.attrGet('title') || null, alt: (t.children?.[0]?.content) || '', width: imageSize(t.attrGet('width')), height: imageSize(t.attrGet('height')) }) },
   hardbreak: { node: 'hard_break' },
   em: { mark: 'em' },
   strong: { mark: 'strong' },
@@ -282,13 +317,19 @@ function tableHTML(node: PMNode): string {
 
 export const serializer = new MarkdownSerializer({
   ...defaultMarkdownSerializer.nodes,
-  text(state, node) {
-    // a ":name[" or ":name{" in text must not become a macro
+  text(state, node, parent, index) {
+    // a ":name[" or ":name{" in text must not become a macro; text that
+    // reads like an attribute stays text: {#…} at the end of a heading,
+    // {width=…} or {height=…} right after an image
     const s = state as unknown as { esc: (str: string, start?: boolean) => string };
     const orig = s.esc;
+    const headingEnd = parent.type === schema.nodes.heading && index === parent.childCount - 1;
+    const afterImage = index > 0 && parent.child(index - 1).type === schema.nodes.image;
     s.esc = (str: string, start?: boolean) => {
       let out = orig.call(state, str, start).replace(/(^|[^\p{L}\p{N}_:/\\]):(?=[a-z])/gu, '$1\\:');
       if (start) out = out.replace(/^(\s*):(?=:)/, '$1\\:');
+      if (headingEnd) out = out.replace(/\{(#[A-Za-z][A-Za-z0-9_-]{0,99}\}[ \t]*)$/, '\\{$1');
+      if (afterImage) out = out.replace(/^\{((?:width|height)=)/, '\\{$1');
       return out;
     };
     try {
@@ -296,6 +337,17 @@ export const serializer = new MarkdownSerializer({
     } finally {
       s.esc = orig;
     }
+  },
+  heading(state, node) {
+    state.write(state.repeat('#', node.attrs.level as number) + ' ');
+    state.renderInline(node, false);
+    if (node.attrs.anchor) state.write(` {#${node.attrs.anchor as string}}`);
+    state.closeBlock(node);
+  },
+  image(state, node, parent, index) {
+    defaultMarkdownSerializer.nodes.image(state, node, parent, index);
+    const size = [node.attrs.width ? `width=${node.attrs.width as number}` : '', node.attrs.height ? `height=${node.attrs.height as number}` : ''].filter(Boolean);
+    if (size.length) state.write(`{${size.join(' ')}}`);
   },
   paragraph(state, node) {
     // the blank line after the block before is written first: since

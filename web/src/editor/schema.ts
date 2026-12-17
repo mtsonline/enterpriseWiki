@@ -60,13 +60,31 @@ export function cellColorOf(d: HTMLElement): string | null {
   return CELL_COLOR.exec(d.getAttribute('class') ?? '')?.[1] ?? null;
 }
 
+/** The largest width or height of an image in pixels (internal/markdown MaxImageWidth). */
+export const MAX_IMAGE_SIZE = 4000;
+
+/** An own anchor of a heading as Markdown takes it ({#anchor}), else null. */
+export function headingAnchor(v: string | null | undefined): string | null {
+  return v && /^[A-Za-z][A-Za-z0-9_-]{0,99}$/.test(v) ? v : null;
+}
+
+/** A width or height of an image as Markdown takes it ({width=N height=N}), else null. */
+export function imageSize(v: string | number | null | undefined): number | null {
+  const s = String(v ?? '');
+  const n = Number(s);
+  return /^[1-9][0-9]{0,3}$/.test(s) && n <= MAX_IMAGE_SIZE ? n : null;
+}
+
 const nodes: Record<string, NodeSpec> = {
   doc: { content: 'block+' },
   paragraph: { group: 'block', content: 'inline*', parseDOM: [{ tag: 'p' }], toDOM: () => ['p', 0] },
   heading: {
-    group: 'block', content: 'inline*', attrs: { level: { default: 2 } }, defining: true,
-    parseDOM: [1, 2, 3, 4, 5, 6].map((l) => ({ tag: `h${l}`, attrs: { level: l } })),
-    toDOM: (n) => [`h${n.attrs.level}`, 0],
+    // anchor: an own anchor of the heading ({#anchor} in Markdown), kept
+    // as it is; in the editor only as data-anchor (an id would clash with
+    // the page around it)
+    group: 'block', content: 'inline*', attrs: { level: { default: 2 }, anchor: { default: null as string | null } }, defining: true,
+    parseDOM: [1, 2, 3, 4, 5, 6].map((l) => ({ tag: `h${l}`, getAttrs: (d: HTMLElement) => ({ level: l, anchor: headingAnchor(d.getAttribute('data-anchor')) }) })),
+    toDOM: (n) => [`h${n.attrs.level}`, n.attrs.anchor ? { 'data-anchor': n.attrs.anchor } : {}, 0],
   },
   blockquote: { group: 'block', content: 'block+', defining: true, parseDOM: [{ tag: 'blockquote' }], toDOM: () => ['blockquote', 0] },
   horizontal_rule: { group: 'block', parseDOM: [{ tag: 'hr' }], toDOM: () => ['hr'] },
@@ -107,10 +125,12 @@ const nodes: Record<string, NodeSpec> = {
   },
   text: { group: 'inline' },
   image: {
+    // width, height: the size shown ({width=N height=N} in Markdown), null: as large as it is
     inline: true, group: 'inline', draggable: true,
-    attrs: { src: {}, alt: { default: '' }, title: { default: null as string | null } },
-    parseDOM: [{ tag: 'img[src]', getAttrs: (d) => ({ src: (d as HTMLElement).getAttribute('src'), alt: (d as HTMLElement).getAttribute('alt') ?? '', title: (d as HTMLElement).getAttribute('title') }) }],
-    toDOM: (n) => ['img', { src: n.attrs.src, alt: n.attrs.alt, title: n.attrs.title }],
+    attrs: { src: {}, alt: { default: '' }, title: { default: null as string | null }, width: { default: null as number | null }, height: { default: null as number | null } },
+    parseDOM: [{ tag: 'img[src]', getAttrs: (d) => ({ src: (d as HTMLElement).getAttribute('src'), alt: (d as HTMLElement).getAttribute('alt') ?? '', title: (d as HTMLElement).getAttribute('title'),
+      width: imageSize((d as HTMLElement).getAttribute('width')), height: imageSize((d as HTMLElement).getAttribute('height')) }) }],
+    toDOM: (n) => ['img', { src: n.attrs.src, alt: n.attrs.alt, title: n.attrs.title, width: n.attrs.width ?? undefined, height: n.attrs.height ?? undefined }],
   },
   hard_break: { inline: true, group: 'inline', selectable: false, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'] },
   html_inline: {

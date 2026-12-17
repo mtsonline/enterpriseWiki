@@ -94,11 +94,17 @@ type Example struct {
 	// Form and Files make the request multipart/form-data (uploads).
 	Form  []FormField   `yaml:"form,omitempty"`
 	Files []ExampleFile `yaml:"files,omitempty"`
-	// BodyText is a body that is not JSON (e.g. JSON Lines).
+	// BodyText is a body that is not JSON (e.g. JSON Lines), sent with the
+	// type BodyType (BodyTypes; default application/x-ndjson).
 	BodyText string `yaml:"body_text,omitempty"`
+	BodyType string `yaml:"body_type,omitempty"`
 	// Requires names real test systems the example needs (TestSystems).
 	Requires []string `yaml:"requires,omitempty"`
 }
+
+// BodyTypes are the types of a body_text of an example, as the interface
+// sends such bodies (the first is the default).
+var BodyTypes = []string{"application/x-ndjson", "application/octet-stream"}
 
 // TestSystems are the real systems examples may require, with the fields
 // of ${system.<name>.<field>}. Start them with tests/search/start.sh
@@ -450,6 +456,9 @@ func Validate(all []Action) error {
 			}
 			if ex.BodyText != "" && (ex.BodyJSON != "" || len(ex.Form) > 0 || len(ex.Files) > 0) {
 				fail(a, "example %s: body_text excludes body_json and form/files", ex.Name)
+			}
+			if ex.BodyType != "" && (ex.BodyText == "" || !slices.Contains(BodyTypes, ex.BodyType)) {
+				fail(a, "example %s: body_type needs body_text and is one of %v", ex.Name, BodyTypes)
 			}
 			if (len(ex.Form) > 0 || len(ex.Files) > 0) && ex.BodyJSON != "" {
 				fail(a, "example %s: form/files (multipart) and body_json exclude each other", ex.Name)

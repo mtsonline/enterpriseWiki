@@ -134,6 +134,10 @@ startwiki() {
 	# the vault in its strongest mode, so the browser tests use it for real
 	# (sealing, storing again, the key backup)
 	./bin/ewiki config set secrets.mode pq
+	# an import file in the import folder of the server (browser test)
+	mkdir -p "$dir/imports"
+	cp web/tests/fixtures/space.ewikiimport "$dir/imports/"
+	./bin/ewiki config set import.dir "$dir/imports"
 	# the SDK's example plugin in the development mode (browser test)
 	[ "$1" = wiki ] && tests/plugins/sdk-dev.sh "$dir/sdk"
 	./bin/ewiki serve > "$dir/server.log" 2>&1 &

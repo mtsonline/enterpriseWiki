@@ -1,0 +1,352 @@
+{
+ "system": "confluence",
+ "version": "2026-12-13",
+ "permissions": [
+  {
+   "kind": "space",
+   "type": "VIEWSPACE",
+   "state": "mapped",
+   "rights": [
+    "view"
+   ]
+  },
+  {
+   "kind": "space",
+   "type": "EDITSPACE",
+   "state": "mapped",
+   "rights": [
+    "create",
+    "edit"
+   ],
+   "note": "Add and edit pages."
+  },
+  {
+   "kind": "space",
+   "type": "EDIT_NATIVE_CONTENT",
+   "state": "mapped",
+   "rights": [
+    "edit"
+   ]
+  },
+  {
+   "kind": "space",
+   "type": "REMOVEPAGE",
+   "state": "mapped",
+   "rights": [
+    "delete"
+   ]
+  },
+  {
+   "kind": "space",
+   "type": "REMOVEOWNCONTENT",
+   "state": "mapped",
+   "rights": [
+    "core.elements.delete_own"
+   ],
+   "note": "Delete only what one created oneself."
+  },
+  {
+   "kind": "space",
+   "type": "EDITBLOG",
+   "state": "mapped",
+   "rights": [
+    "content.blog.write",
+    "content.blog.edit_own"
+   ],
+   "note": "Add blog posts and edit one's own. The blog of a space becomes a blog element of the category."
+  },
+  {
+   "kind": "space",
+   "type": "CREATE_BLOG",
+   "state": "mapped",
+   "rights": [
+    "content.blog.write",
+    "content.blog.edit_own"
+   ],
+   "note": "See EDITBLOG."
+  },
+  {
+   "kind": "space",
+   "type": "REMOVEBLOG",
+   "state": "mapped",
+   "rights": [
+    "content.blog.delete"
+   ],
+   "note": "Delete blog posts."
+  },
+  {
+   "kind": "space",
+   "type": "COMMENT",
+   "state": "mapped",
+   "rights": [
+    "core.comments.write"
+   ],
+   "note": "Add comments."
+  },
+  {
+   "kind": "space",
+   "type": "REMOVECOMMENT",
+   "state": "mapped",
+   "rights": [
+    "core.comments.moderate"
+   ]
+  },
+  {
+   "kind": "space",
+   "type": "DELETE_OWN_COMMENT",
+   "state": "mapped",
+   "rights": [
+    "core.comments.delete_own"
+   ],
+   "note": "Delete one's own comments."
+  },
+  {
+   "kind": "space",
+   "type": "CREATEATTACHMENT",
+   "state": "mapped",
+   "rights": [
+    "core.files.add"
+   ],
+   "note": "Add attachments."
+  },
+  {
+   "kind": "space",
+   "type": "REMOVEATTACHMENT",
+   "state": "mapped",
+   "rights": [
+    "core.files.delete"
+   ],
+   "note": "Delete attachments."
+  },
+  {
+   "kind": "space",
+   "type": "SETPAGEPERMISSIONS",
+   "state": "mapped",
+   "rights": [
+    "core.elements.restrict"
+   ],
+   "note": "Restrict single pages."
+  },
+  {
+   "kind": "space",
+   "type": "SETSPACEPERMISSIONS",
+   "state": "mapped",
+   "rights": [
+    "manage",
+    "grant"
+   ],
+   "note": "Administer the space."
+  },
+  {
+   "kind": "space",
+   "type": "EXPORTSPACE",
+   "state": "partial",
+   "rights": [
+    "core.export.category"
+   ],
+   "note": "Export pages or the space. The wiki has one right for exporting the category; a right for exporting single pages only does not exist."
+  },
+  {
+   "kind": "space",
+   "type": "EXPORTPAGE",
+   "state": "partial",
+   "rights": [
+    "core.export.category"
+   ],
+   "note": "Export pages or the space. The wiki has one right for exporting the category; a right for exporting single pages only does not exist."
+  },
+  {
+   "kind": "space",
+   "type": "EXPORT_CONTENT",
+   "state": "partial",
+   "rights": [
+    "core.export.category"
+   ],
+   "note": "Export pages or the space. The wiki has one right for exporting the category; a right for exporting single pages only does not exist."
+  },
+  {
+   "kind": "space",
+   "type": "REMOVEMAIL",
+   "state": "design",
+   "rights": [],
+   "note": "Delete archived mail of the space. The wiki has no mail archive; proposal: leave out."
+  },
+  {
+   "kind": "space",
+   "type": "ARCHIVEPAGE",
+   "state": "partial",
+   "rights": [
+    "core.categories.archive"
+   ],
+   "note": "Archive pages. The wiki archives a category as a whole with this right; archiving single pages is part of editing."
+  },
+  {
+   "kind": "space",
+   "type": "ARCHIVE_SPACE",
+   "state": "mapped",
+   "rights": [
+    "core.categories.archive"
+   ],
+   "note": "Archive the space."
+  },
+  {
+   "kind": "space",
+   "type": "DELETE_SPACE",
+   "state": "mapped",
+   "rights": [
+    "core.categories.delete"
+   ],
+   "note": "Delete the space."
+  },
+  {
+   "kind": "space",
+   "type": "MANAGE_TEMPLATES",
+   "state": "mapped",
+   "rights": [
+    "core.templates.manage"
+   ],
+   "note": "Manage the page templates of the space."
+  },
+  {
+   "kind": "space",
+   "type": "MANAGE_CONTENT",
+   "state": "partial",
+   "rights": [
+    "core.categories.content"
+   ],
+   "note": "Manage the content of the space. Nearest in the wiki: arrange the category."
+  },
+  {
+   "kind": "space",
+   "type": "MANAGE_LOOK_AND_FEEL",
+   "state": "mapped",
+   "rights": [
+    "core.categories.look"
+   ],
+   "note": "Change the look of the space."
+  },
+  {
+   "kind": "space",
+   "type": "MANAGE_PUBLIC_LINKS",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "USER_MANAGEMENT",
+   "state": "mapped",
+   "rights": [
+    "core.categories.members"
+   ],
+   "note": "Manage who belongs to the space."
+  },
+  {
+   "kind": "space",
+   "type": "GUEST_USER_MANAGEMENT",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "NONLICENSED_USER_MANAGEMENT",
+   "state": "partial",
+   "rights": [
+    "manage"
+   ],
+   "note": "A separate right in the source (mostly the Cloud variant); in the wiki part of managing the category. Whoever has only this right in the source gets more with manage."
+  },
+  {
+   "kind": "space",
+   "type": "ACCESSANALYTICS",
+   "state": "mapped",
+   "rights": [
+    "core.insights.view"
+   ],
+   "note": "See the statistics of the space."
+  },
+  {
+   "kind": "space",
+   "type": "USECONFLUENCE",
+   "state": "design",
+   "rights": [],
+   "note": "May use the site at all (global). Becomes: the person may sign in; depends on the import of users."
+  },
+  {
+   "kind": "space",
+   "type": "ADMINISTRATECONFLUENCE",
+   "state": "design",
+   "rights": [],
+   "note": "Administrator of the site (global). Becomes a role with the administrative permissions of the wiki; needs a decision which."
+  },
+  {
+   "kind": "space",
+   "type": "SYSTEMADMINISTRATOR",
+   "state": "design",
+   "rights": [],
+   "note": "System administrator (global); see ADMINISTRATECONFLUENCE."
+  },
+  {
+   "kind": "space",
+   "type": "CREATESPACE",
+   "state": "mapped",
+   "rights": [
+    "core.categories.create_top"
+   ],
+   "note": "May create spaces (global): create top-level categories."
+  },
+  {
+   "kind": "space",
+   "type": "PERSONALSPACE",
+   "state": "mapped",
+   "rights": [
+    "core.spaces.personal"
+   ],
+   "note": "May have a personal space (global)."
+  },
+  {
+   "kind": "space",
+   "type": "PROFILEATTACHMENTS",
+   "state": "design",
+   "rights": [],
+   "note": "May attach files to the own profile (global); proposal: leave out."
+  },
+  {
+   "kind": "space",
+   "type": "UPDATEUSERSTATUS",
+   "state": "design",
+   "rights": [],
+   "note": "May post status updates (global), a function later versions removed; proposal: leave out."
+  },
+  {
+   "kind": "space",
+   "type": "USECONFLUENCEQUESTIONS",
+   "state": "design",
+   "rights": [],
+   "note": "May use an app for questions and answers (global); depends on that app."
+  },
+  {
+   "kind": "content",
+   "type": "View",
+   "state": "design",
+   "rights": [
+    "view"
+   ],
+   "note": "Restriction of a single page: only the listed people and groups may view it, and the restriction is inherited by the pages below. Becomes rights on the element (and on the category when the page becomes one); the narrowing and the inheritance have to be checked against the rights of the wiki."
+  },
+  {
+   "kind": "content",
+   "type": "Edit",
+   "state": "design",
+   "rights": [
+    "edit"
+   ],
+   "note": "Restriction of a single page: only the listed people and groups may edit it (not inherited). See View."
+  }
+ ]
+}

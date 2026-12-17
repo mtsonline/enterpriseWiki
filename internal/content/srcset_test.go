@@ -21,7 +21,14 @@ func TestResponsiveImages(t *testing.T) {
 		// smaller than every width, unknown, own size or srcset, other sources: unchanged
 		{`<img src="/api/v1/media/8/view">`, `<img src="/api/v1/media/8/view">`},
 		{`<img src="/api/v1/media/9/view">`, `<img src="/api/v1/media/9/view">`},
-		{`<img src="/api/v1/media/7/view" width="50">`, `<img src="/api/v1/media/7/view" width="50">`},
+		// a width of the page ({width=N}): shown that wide, the height
+		// follows (the room is kept before loading), sizes for that width
+		{`<img src="/api/v1/media/7/view" width="600">`,
+			`<img src="/api/v1/media/7/view" width="600" height="400" srcset="/api/v1/media/7/view?w=480 480w, /api/v1/media/7/view?w=960 960w, /api/v1/media/7/view 1200w" sizes="(max-width: 600px) 100vw, 600px">`},
+		{`<img src="/api/v1/media/8/view" width="150">`, `<img src="/api/v1/media/8/view" width="150" height="100">`},
+		{`<img src="/api/v1/media/8/view" height="50">`, `<img src="/api/v1/media/8/view" width="75" height="50">`},
+		{`<img src="/api/v1/media/8/view" width="50" height="9">`, `<img src="/api/v1/media/8/view" width="50" height="9">`},
+		{`<img src="/api/v1/media/7/view" width="x">`, `<img src="/api/v1/media/7/view" width="x">`},
 		{`<img src="/api/v1/media/7/view" srcset="x 1w">`, `<img src="/api/v1/media/7/view" srcset="x 1w">`},
 		{`<img src="/api/v1/files/abc">`, `<img src="/api/v1/files/abc">`},
 		{`<img src="/api/v1/media/7/view?w=99">`, `<img src="/api/v1/media/7/view?w=99">`},

@@ -150,66 +150,11 @@ func (s *Store) Put(ctx context.Context, r io.Reader, name string) (*File, error
 // itself and checks (a database of IP ranges is larger than the upload
 // limit); uploads always go through Put.
 func (s *Store) PutLimited(ctx context.Context, r io.Reader, name string, limit int64) (*File, error) {
-	if err := os.MkdirAll(s.root(), 0o750); err != nil {
-		return nil, err
-	}
-	tmp, err := os.CreateTemp(s.root(), ".upload-*")
+	f, tmp, err := s.stage(ctx, r, name, limit)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	h := sha256.New()
-	head := make([]byte, 0, headSize) // type detection and image dimensions
-	buf := make([]byte, 64<<10)
-	var size int64
-	for {
-		n, rerr := r.Read(buf)
-		if n > 0 {
-			size += int64(n)
-			if size > limit {
-				_ = tmp.Close()
-				return nil, apperr.BadRequest("file too large (max %d MB)", limit>>20)
-			}
-			if len(head) < headSize {
-				head = append(head, buf[:min(n, headSize-len(head))]...)
-			}
-			h.Write(buf[:n])
-			if _, err := tmp.Write(buf[:n]); err != nil {
-				_ = tmp.Close()
-				return nil, err
-			}
-		}
-		if errors.Is(rerr, io.EOF) {
-			break
-		}
-		if rerr != nil {
-			_ = tmp.Close()
-			return nil, rerr
-		}
-	}
-	if err := CheckPixels(head); err != nil {
-		_ = tmp.Close()
-		return nil, err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return nil, err
-	}
-	if err := tmp.Close(); err != nil {
-		return nil, err
-	}
-	if size == 0 {
-		return nil, apperr.BadRequest("the file is empty")
-	}
-	f := &File{Hash: hex.EncodeToString(h.Sum(nil)), Size: size, Name: CleanName(name)}
-	f.Mime = DetectMime(head, f.Name)
-	// scanners (viruses, rules of the organisation) see every file before
-	// it is stored; a refusal stores nothing
-	if scan := s.scan.Load(); scan != nil && *scan != nil {
-		if err := (*scan)(ctx, tmp.Name(), f); err != nil {
-			return nil, err
-		}
-	}
+	defer func() { _ = os.Remove(tmp) }()
 	var uid *int64
 	if id := identity.From(ctx).ID(); id != 0 {
 		uid = &id
@@ -225,7 +170,7 @@ func (s *Store) PutLimited(ctx context.Context, r io.Reader, name string, limit 
 			if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
 				return err
 			}
-			if err := os.Rename(tmp.Name(), dst); err != nil {
+			if err := os.Rename(tmp, dst); err != nil {
 				return err
 			}
 			_ = os.Chmod(dst, 0o400)
@@ -244,6 +189,91 @@ func (s *Store) PutLimited(ctx context.Context, r io.Reader, name string, limit 
 		return nil, err
 	}
 	return f, nil
+}
+
+// Check runs the checks of an upload on the content of r (size, pixels,
+// type, scanners) and stores nothing: the dry run of an import checks its
+// files as uploads before anything is written.
+func (s *Store) Check(ctx context.Context, r io.Reader, name string) (*File, error) {
+	f, tmp, err := s.stage(ctx, r, name, s.MaxBytes())
+	if err != nil {
+		return nil, err
+	}
+	_ = os.Remove(tmp)
+	return f, nil
+}
+
+// stage writes the content of r (at most limit bytes) to a temporary file
+// of the store and checks it as every upload is checked; the caller
+// removes the file at the returned path.
+func (s *Store) stage(ctx context.Context, r io.Reader, name string, limit int64) (*File, string, error) {
+	if err := os.MkdirAll(s.root(), 0o750); err != nil {
+		return nil, "", err
+	}
+	tmp, err := os.CreateTemp(s.root(), ".upload-*")
+	if err != nil {
+		return nil, "", err
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			_ = os.Remove(tmp.Name())
+		}
+	}()
+	h := sha256.New()
+	head := make([]byte, 0, headSize) // type detection and image dimensions
+	buf := make([]byte, 64<<10)
+	var size int64
+	for {
+		n, rerr := r.Read(buf)
+		if n > 0 {
+			size += int64(n)
+			if size > limit {
+				_ = tmp.Close()
+				return nil, "", apperr.BadRequest("file too large (max %d MB)", limit>>20)
+			}
+			if len(head) < headSize {
+				head = append(head, buf[:min(n, headSize-len(head))]...)
+			}
+			h.Write(buf[:n])
+			if _, err := tmp.Write(buf[:n]); err != nil {
+				_ = tmp.Close()
+				return nil, "", err
+			}
+		}
+		if errors.Is(rerr, io.EOF) {
+			break
+		}
+		if rerr != nil {
+			_ = tmp.Close()
+			return nil, "", rerr
+		}
+	}
+	if err := CheckPixels(head); err != nil {
+		_ = tmp.Close()
+		return nil, "", err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return nil, "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return nil, "", err
+	}
+	if size == 0 {
+		return nil, "", apperr.BadRequest("the file is empty")
+	}
+	f := &File{Hash: hex.EncodeToString(h.Sum(nil)), Size: size, Name: CleanName(name)}
+	f.Mime = DetectMime(head, f.Name)
+	// scanners (viruses, rules of the organisation) see every file before
+	// it is stored; a refusal stores nothing
+	if scan := s.scan.Load(); scan != nil && *scan != nil {
+		if err := (*scan)(ctx, tmp.Name(), f); err != nil {
+			return nil, "", err
+		}
+	}
+	keep = true
+	return f, tmp.Name(), nil
 }
 
 // checkQuota refuses a new file that would take the account uid beyond
