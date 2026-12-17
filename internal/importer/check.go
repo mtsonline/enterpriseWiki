@@ -129,7 +129,7 @@ func (c *checker) lines() error {
 	cr := &countReader{r: r}
 	sc := bufio.NewScanner(cr)
 	sc.Buffer(make([]byte, 64<<10), c.p.limits.LineBytes)
-	total := int64(c.p.content.UncompressedSize64)
+	total := entrySize(c.p.content)
 	for sc.Scan() {
 		c.line++
 		if err := c.ctx.Err(); err != nil {
