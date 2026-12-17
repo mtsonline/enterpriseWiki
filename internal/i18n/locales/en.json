@@ -4701,6 +4701,8 @@
  "limit.core.privacy.export_mb.help": "How large the file with the copy of a person's data may get. A larger copy fails and is shown to the person as failed.",
  "notify.privacy_export": "Copy of your data is ready",
  "notify.privacy_export_help": "The copy of your personal data that you asked for can be fetched.",
+ "notify.plugin_export": "Export is ready",
+ "notify.plugin_export_help": "A page or category you exported in a format of an extension can be downloaded.",
  "privacy.export_title": "Copy of your personal data",
  "privacy.export_ready_title": "The copy of your data is ready",
  "privacy.export_ready_body": "You can fetch it in your profile under \"What the wiki keeps about you\" for {days} days.",

@@ -4701,6 +4701,8 @@
  "limit.core.privacy.export_mb.help": "Wie groß die Datei mit der Kopie der Daten einer Person werden darf. Eine größere Kopie scheitert und wird der Person als gescheitert gezeigt.",
  "notify.privacy_export": "Kopie Ihrer Daten ist fertig",
  "notify.privacy_export_help": "Die Kopie Ihrer persönlichen Daten, die Sie angefordert haben, kann abgerufen werden.",
+ "notify.plugin_export": "Export ist fertig",
+ "notify.plugin_export_help": "Eine Seite oder Kategorie, die Sie in ein Format einer Erweiterung exportiert haben, kann heruntergeladen werden.",
  "privacy.export_title": "Kopie Ihrer persönlichen Daten",
  "privacy.export_ready_title": "Die Kopie Ihrer Daten ist fertig",
  "privacy.export_ready_body": "Sie können sie {days} Tage lang in Ihrem Profil unter „Was das Wiki über Sie speichert“ abrufen.",

@@ -76,6 +76,9 @@ func (s *Server) site(w http.ResponseWriter, r *http.Request) (any, error) {
 		"wait_notice_s": limits.Value(c, limits.WaitNoticeSeconds),
 		// live blocks of SDK plugins a page draws as views (web/src/core/islands.ts)
 		"islands_per_page": limits.Value(c, limits.SDKIslandsPerPage),
+		// whether SDK plugins offer formats to export into: the menu of a
+		// page shows "Export" at once, without moving later (web/src/views/exports.ts)
+		"export_formats": len(s.app.ExportFormats()) > 0,
 		// the settings of the template of the site come along (no request more)
 		"template_settings": s.siteTemplateSettings(r.Context(), c),
 		"readability":       siteReadability(c),
