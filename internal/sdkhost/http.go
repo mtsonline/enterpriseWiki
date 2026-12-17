@@ -63,6 +63,12 @@ type caller struct {
 // newCallToken registers a call token for c; the returned function
 // withdraws it.
 func (p *Plugin) newCallToken(c Call) (string, func(), error) {
+	return p.newCallTokenUntil(c, time.Now().Add(p.spec.Limits.CallTokenTTL))
+}
+
+// newCallTokenUntil is newCallToken with its own end (an export, which
+// can take longer than a call).
+func (p *Plugin) newCallTokenUntil(c Call, expires time.Time) (string, func(), error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return "", nil, err
@@ -72,7 +78,7 @@ func (p *Plugin) newCallToken(c Call) (string, func(), error) {
 	if p.tokens == nil {
 		p.tokens = map[string]caller{}
 	}
-	p.tokens[tok] = caller{Caller: Caller{Principal: c.Principal, Site: c.Site, Identity: c.Identity}, expires: time.Now().Add(p.spec.Limits.CallTokenTTL)}
+	p.tokens[tok] = caller{Caller: Caller{Principal: c.Principal, Site: c.Site, Identity: c.Identity}, expires: expires}
 	p.mu.Unlock()
 	return tok, func() {
 		p.mu.Lock()

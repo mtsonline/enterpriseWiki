@@ -66,6 +66,7 @@ type hello struct {
 	pluginv1.UnimplementedSourceResolversServer
 	pluginv1.UnimplementedAuditSinkServer
 	pluginv1.UnimplementedAnalyticsServer
+	pluginv1.UnimplementedExporterServer
 	// the hits of the analytics (serves: Analytics): views per page, named
 	// hits, searches; the first batch is refused once (the wiki sends it
 	// again)
@@ -1187,6 +1188,63 @@ func (h *hello) Resolve(_ context.Context, req *pluginv1.SourceResolveRequest) (
 	}
 	return res, nil
 }
+
+// Export makes a text file of pages (serves: Exporter, manifest:
+// exporters, with the grant content.read). It reads every page with the
+// call token of the person who asked, so it gets only what the person may
+// see; a category gives its pages (and those of its subcategories with
+// recursive). The option "titles_only" leaves out the text.
+func (h *hello) Export(req *pluginv1.ExportRequest, stream grpc.ServerStreamingServer[pluginv1.ExportPart]) error {
+	if req.GetFormat() != "text" {
+		return status.Error(codes.NotFound, "unknown format")
+	}
+	var opts struct {
+		TitlesOnly bool `json:"titles_only"`
+	}
+	if req.GetOptionsJson() != "" {
+		if err := json.Unmarshal([]byte(req.GetOptionsJson()), &opts); err != nil {
+			return status.Error(codes.InvalidArgument, "options")
+		}
+	}
+	ctx := plugin.ForCall(plugin.WithCall(stream.Context(), req.GetContext()))
+	var b strings.Builder
+	write := func(e *pluginv1.Element) {
+		title := e.GetTitle().GetText()[req.GetLanguage()]
+		if title == "" {
+			title = e.GetTitle().GetText()["en"]
+		}
+		b.WriteString("# " + title + "\n\n")
+		if !opts.TitlesOnly {
+			b.WriteString(strings.TrimSpace(tagsRe.ReplaceAllString(e.GetHtml(), " ")) + "\n\n")
+		}
+	}
+	for _, o := range req.GetObjects() {
+		switch o.GetKind() {
+		case "element":
+			e, err := h.host.Content.GetElement(ctx, &pluginv1.GetElementRequest{Ref: o})
+			if err != nil {
+				return err
+			}
+			write(e)
+		case "category":
+			res, err := h.host.Content.ListElements(ctx, &pluginv1.ListElementsRequest{Category: o, Recursive: req.GetRecursive()})
+			if err != nil {
+				return err
+			}
+			for _, e := range res.GetElements() {
+				write(e)
+			}
+		}
+	}
+	if err := stream.Send(&pluginv1.ExportPart{Part: &pluginv1.ExportPart_Head{Head: &pluginv1.ExportHead{Name: "pages.txt", ContentType: "text/plain"}}}); err != nil {
+		return err
+	}
+	return stream.Send(&pluginv1.ExportPart{Part: &pluginv1.ExportPart_Chunk{Chunk: &pluginv1.Chunk{Data: []byte(b.String())}}})
+}
+
+// tagsRe matches the tags of the HTML of a page (the text export keeps
+// only the words).
+var tagsRe = regexp.MustCompile(`<[^>]*>`)
 
 // Record receives the page views, searches and downloads of the wiki
 // (serves: Analytics, with the confirmed grant analytics.read). The first

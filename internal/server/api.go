@@ -230,6 +230,7 @@ func (s *Server) routes() {
 	s.routesFiles()
 	s.routesFilePreviews()
 	s.routesPluginViews()
+	s.routesExports()
 	s.routesLogin()
 	s.routesMedia()
 	s.routesOffice()

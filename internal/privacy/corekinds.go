@@ -49,6 +49,8 @@ var coreKinds = []Kind{
 	{Key: "core.plugin_data", TextKey: "privacy.core.plugin_data", Columns: []string{"plugin_person_data.user_id:own"}},
 	// page views passed to the analytics of SDK plugins (only of readers
 	// who consented), waiting to be delivered
+	// exports of pages in formats of SDK plugins, for the person who asked
+	{Key: "core.exports", TextKey: "privacy.core.exports", Columns: []string{"plugin_exports.user_id:own"}},
 	{Key: "core.analytics", TextKey: "privacy.core.analytics", Columns: []string{"analytics_outbox.user_id:own"}},
 	{Key: "core.plugin_connections", TextKey: "privacy.core.plugin_connections", Columns: []string{
 		"plugin_connections.user_id:own", "plugin_connections_instance.connected_by:handle",

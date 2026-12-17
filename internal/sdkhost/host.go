@@ -63,6 +63,7 @@ type Plugin struct {
 	sources pluginv1.SourceResolversClient     // the plugin's SourceResolvers service (serves: SourceResolvers)
 	audit   pluginv1.AuditSinkClient           // the plugin's AuditSink service (serves: AuditSink)
 	stats   pluginv1.AnalyticsClient           // the plugin's Analytics service (serves: Analytics)
+	export  pluginv1.ExporterClient            // the plugin's Exporter service (serves: Exporter)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -354,6 +355,49 @@ func (p *Plugin) DescribeView(ctx context.Context, req *pluginv1.DescribeViewReq
 	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
 		Language: c.Language, Deadline: timestamppb.New(deadline)}
 	return vc.DescribeView(ctx, req)
+}
+
+// Export asks the plugin to export for the person of c (serves:
+// Exporter) and hands every part of the answer to recv. The call token
+// of the person lasts until the deadline of ctx (an export can take
+// longer than a call), at most until the end of the export.
+func (p *Plugin) Export(ctx context.Context, req *pluginv1.ExportRequest, c Call, recv func(*pluginv1.ExportPart) error) error {
+	p.mu.Lock()
+	ex := p.export
+	p.mu.Unlock()
+	if ex == nil {
+		return errors.New("the plugin is not running")
+	}
+	if c.Principal == nil {
+		return errors.New("an export acts for a person")
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return errors.New("an export needs a deadline")
+	}
+	tok, withdraw, err := p.newCallTokenUntil(c, deadline)
+	if err != nil {
+		return err
+	}
+	defer withdraw()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	stream, err := ex.Export(ctx, req)
+	if err != nil {
+		return err
+	}
+	for {
+		part, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := recv(part); err != nil {
+			return err
+		}
+	}
 }
 
 // RecordAnalytics hands a batch of hits to the plugin (serves:
@@ -882,11 +926,12 @@ func (p *Plugin) runOnce() error {
 	p.sources = pluginv1.NewSourceResolversClient(conn)
 	p.audit = pluginv1.NewAuditSinkClient(conn)
 	p.stats = pluginv1.NewAnalyticsClient(conn)
+	p.export = pluginv1.NewExporterClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.thumbs, p.sources, p.audit, p.views, p.stats = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.thumbs, p.sources, p.audit, p.views, p.stats, p.export = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

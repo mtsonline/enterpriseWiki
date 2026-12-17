@@ -1304,3 +1304,74 @@ actions:
         as: admin
         body_json: '{"allow": false}'
         expect_json: '{"allow": false}'
+  - id: core.exports.formats
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/exports/formats
+    summary:
+      text:
+        en: List the formats SDK plugins export pages in, with their options
+        de: Die Formate auflisten, in die SDK-Plugins Seiten exportieren, mit ihren Optionen
+    signed_in: true
+    success_status: 200
+    cli: {command: [export, formats]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        as: self
+  - id: core.exports.create
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/exports
+    summary:
+      text:
+        en: Export pages or categories you may see in a format of an SDK plugin (made in the background, then in your profile)
+        de: Seiten oder Kategorien, die Sie sehen dürfen, in ein Format eines SDK-Plugins exportieren (im Hintergrund erstellt, dann in Ihrem Profil)
+    signed_in: true
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "required": ["plugin", "exporter", "objects"], "properties": {"plugin": {"type": "string"}, "exporter": {"type": "string"}, "objects": {"type": "array", "items": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["element", "category"]}, "id": {"type": "integer"}}}}, "recursive": {"type": "boolean"}, "options": {"type": "object"}, "lang": {"type": "string"}}}'
+    success_status: 202
+    cli: {command: [export, create], args: [plugin, exporter, objects]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        as: self
+        body_json: '{"plugin": "example.none", "exporter": "none", "objects": [{"kind": "element", "id": 1}]}'
+        status: 404
+  - id: core.me.exports.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/exports
+    summary:
+      text:
+        en: List your exports of pages, being made or ready to download
+        de: Ihre Exporte von Seiten auflisten, in Arbeit oder zum Herunterladen bereit
+    signed_in: true
+    success_status: 200
+    cli: {command: [me, exports]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+  - id: core.me.exports.download
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/exports/{id}/file
+    summary:
+      text:
+        en: Download a finished export of pages (only you, until it expires)
+        de: Einen fertigen Export von Seiten herunterladen (nur Sie, bis zum Ablauf)
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}'
+    success_status: 200
+    cli: {command: [me, export, download], args: [id]}
+    ui: {entry: /app/profile}
+    examples:
+      # the whole way (made, fetched, refused to others) is tested in TestSDKExports
+      - name: unknown
+        as: self
+        path_params_json: '{"id": "999999999"}'
+        status: 404
+
