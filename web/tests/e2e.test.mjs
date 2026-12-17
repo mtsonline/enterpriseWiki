@@ -1132,7 +1132,8 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.goto(`${BASE}/e/${card.id}`);
   await idle();
   const cardEdit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
-  if ((await cardEdit.getAttribute('aria-pressed')) !== 'true') { await cardEdit.click(); await idle(); }
+  const wasEditing = (await cardEdit.getAttribute('aria-pressed')) === 'true';
+  if (!wasEditing) { await cardEdit.click(); await idle(); }
   await page.getByRole('button', { name: /^(rights|rechte)$/i }).click();
   const cardRights = page.getByRole('dialog', { name: /^(rights of|rechte von)/i });
   await cardRights.getByRole('tab', { name: /^(additional permissions|zusätzliche rechte)$/i }).click();
@@ -1140,8 +1141,8 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await a11y('the permissions of an instance of an SDK type');
   await page.keyboard.press('Escape');
   await cardRights.waitFor({ state: 'detached' });
-  // leave the edit mode as it was for the next tests
-  if ((await cardEdit.getAttribute('aria-pressed')) === 'true') { await cardEdit.click(); await idle(); }
+  // leave the edit mode as it was for the next tests (it is kept per person)
+  if (!wasEditing) { await cardEdit.click(); await idle(); }
 });
 
 test('package of an SDK plugin: the wiki reads it as when installing, without installing it', async () => {
