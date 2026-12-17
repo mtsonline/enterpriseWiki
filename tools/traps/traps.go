@@ -4533,8 +4533,8 @@ var traps = []trap{
 	{
 		ID: "sdkhost.check-element", About: "the host tells an SDK plugin that a person has a permission on an element the person lacks",
 		File: "internal/app/sdkbackend.go",
-		Old:  "\t\treturn err == nil && a.ACL.CanElementKey(ctx, p, id, cat, key)",
-		New:  "\t\treturn err == nil && cat != -1",
+		Old:  "\t\treturn a.ACL.CanElementKey(ctx, p, id, cat, key)",
+		New:  "\t\treturn cat != -1",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
 	},
 	{
@@ -5808,7 +5808,7 @@ var traps = []trap{
 		ID: "sdkinst.backend-unchecked", About: "the host tells a plugin that a person has a permission of an instance without checking it",
 		File: "internal/app/sdkbackend.go",
 		Old:  "return err == nil && inst.Type == d.Instance && a.ACL.CanInstance(ctx, p, inst, key)",
-		New:  "return err == nil",
+		New:  "return err == nil && inst.ID == id",
 		Pkg:  "./internal/server/", Tests: "^TestSDKInstances$",
 	},
 	{
