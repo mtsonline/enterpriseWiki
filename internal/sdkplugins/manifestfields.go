@@ -42,7 +42,7 @@ var refusedManifestFields = map[protoreflect.Name]bool{
 	"calendar_providers": true, "mail_signer": true,
 	"file_handlers": true, "storage_drivers": true,
 	"office_programs": true, "importers": true, "exporters": true,
-	"analytics_reports": true, "ai_providers": true, "ai_purposes": true,
+	"ai_providers": true, "ai_purposes": true,
 	"signature_methods": true, "federation_provider": true, "themes": true,
 }
 
