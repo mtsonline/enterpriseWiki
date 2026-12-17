@@ -68,6 +68,7 @@ actions:
         path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
         query_json: '{"offset": 0}'
         body_text: 'hello'
+        body_type: application/octet-stream
         expect_json: '{"state": "queued", "received": 5}'
       - name: wrong_offset
         given: ['core.import.upload#default']
@@ -75,6 +76,7 @@ actions:
         path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
         query_json: '{"offset": 3}'
         body_text: 'lo'
+        body_type: application/octet-stream
         status: 409
   - id: core.import.path
     category: CATEGORY_ACTION

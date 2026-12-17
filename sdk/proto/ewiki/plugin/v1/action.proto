@@ -267,6 +267,9 @@ message Example {
   // (the CI jobs with real systems) and is skipped elsewhere; their
   // addresses and keys are "${system.<name>.<field>}".
   repeated string requires = 13;
+  // The type of body_text: application/x-ndjson (the default) or
+  // application/octet-stream (a file in parts), as the interface sends it.
+  string body_type = 14;
 }
 
 message FormField {
