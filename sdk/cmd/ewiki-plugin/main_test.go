@@ -185,12 +185,18 @@ func copyTexts(t *testing.T, dir string) {
 	if err := os.MkdirAll(filepath.Join(dir, "ui"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	script, err := os.ReadFile("../../examples/hello/ui/counter.js")
+	scripts, err := os.ReadDir("../../examples/hello/ui")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "ui", "counter.js"), script, 0o644); err != nil {
-		t.Fatal(err)
+	for _, f := range scripts {
+		script, err := os.ReadFile(filepath.Join("../../examples/hello/ui", f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "ui", f.Name()), script, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "locales"), 0o755); err != nil {
 		t.Fatal(err)

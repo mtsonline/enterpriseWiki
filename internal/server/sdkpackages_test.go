@@ -823,12 +823,18 @@ func copyHelloFiles(t *testing.T, dir string) {
 	if err := os.MkdirAll(filepath.Join(dir, "ui"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	script, err := os.ReadFile("../../sdk/examples/hello/ui/counter.js")
+	scripts, err := os.ReadDir("../../sdk/examples/hello/ui")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "ui", "counter.js"), script, 0o644); err != nil {
-		t.Fatal(err)
+	for _, f := range scripts {
+		script, err := os.ReadFile(filepath.Join("../../sdk/examples/hello/ui", f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "ui", f.Name()), script, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "locales"), 0o755); err != nil {
 		t.Fatal(err)

@@ -83,6 +83,7 @@ const (
 	SDKViewKB                  = "core.plugins.sdk_view_kb"
 	SDKRemoteKB                = "core.plugins.sdk_remote_kb"
 	SDKRemoteStartSeconds      = "core.plugins.sdk_remote_start_seconds"
+	SDKCanvasPx                = "core.plugins.sdk_canvas_px"
 	SDKPreviewSeconds          = "core.plugins.sdk_preview_seconds"
 	SDKPreviewMB               = "core.plugins.sdk_preview_mb"
 	SDKSourceSeconds           = "core.plugins.sdk_source_seconds"
@@ -242,6 +243,8 @@ func init() {
 			Label: "Size of a view of an SDK plugin", Help: "The largest description of one view of an SDK plugin. A larger view is not shown."},
 		Def{Key: SDKRemoteKB, Group: "plugins", Unit: "kb", Default: 512, Min: 16, Max: 4096,
 			Label: "Size of the script of a view of an SDK plugin", Help: "The largest script an SDK plugin may bring for a view that it draws in the browser. A larger script is not run."},
+		Def{Key: SDKCanvasPx, Group: "plugins", Unit: "count", Default: 4096, Min: 256, Max: 8192,
+			Label: "Size of the canvas of a view of an SDK plugin", Help: "The largest width or height in pixels of the canvas an SDK plugin draws a view on. The wiki makes no larger canvas."},
 		Def{Key: SDKRemoteStartSeconds, Group: "plugins", Unit: "seconds", Default: 2, Min: 1, Max: 30,
 			Label: "Start of a view of an SDK plugin", Help: "How long the browser waits for the first drawing of a view that an SDK plugin draws itself. After that it shows a note."},
 		Def{Key: SDKSourceSeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,

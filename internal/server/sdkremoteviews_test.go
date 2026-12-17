@@ -105,6 +105,25 @@ func TestSDKRemoteViews(t *testing.T) {
 		t.Fatalf("an expired address: %d", code)
 	}
 
+	// way 3: the same frame, shown, with a canvas of at most
+	// core.plugins.sdk_canvas_px a side; way 2 has none
+	if !strings.Contains(page, `"canvas":0`) {
+		t.Fatalf("way 2 with a canvas:\n%s", page)
+	}
+	var d struct {
+		Way   string `json:"way"`
+		Frame string `json:"frame"`
+	}
+	rita.must("GET", "/api/v1/plugins/views/example.hello/drawing", nil, &d, 200)
+	if d.Way != "canvas" || !strings.HasPrefix(d.Frame, "/api/v1/plugins/frames/") {
+		t.Fatalf("the view with a canvas: %+v", d)
+	}
+	code, body, hdr = guest.fetch(t, d.Frame)
+	if code != 200 || !strings.Contains(string(body), `"canvas":4096`) || !strings.Contains(string(body), "Add a bar") || !strings.HasPrefix(hdr.Get("Content-Security-Policy"), "default-src 'none'; script-src 'nonce-") {
+		t.Fatalf("the frame with a canvas: %d %s", code, hdr.Get("Content-Security-Policy"))
+	}
+	rita.must("POST", "/api/v1/plugins/views/example.hello/drawing/check", map[string]any{"tree": map[string]any{"kind": "button", "label": "Add", "action": "ewiki.event:add"}}, nil, 200)
+
 	// the trees of the script: checked like way 1
 	check := "/api/v1/plugins/views/example.hello/counter/check"
 	var r struct {

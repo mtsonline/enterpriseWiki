@@ -53,10 +53,10 @@ func TestSDKViews(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names(admin); got != "example.hello/greetings@global.page,example.hello/status@admin.page,example.hello/counter@global.page" {
+	if got := names(admin); got != "example.hello/greetings@global.page,example.hello/status@admin.page,example.hello/counter@global.page,example.hello/drawing@global.page" {
 		t.Fatalf("the administration's views: %s", got)
 	}
-	if got := names(vera); got != "example.hello/greetings@global.page,example.hello/counter@global.page" {
+	if got := names(vera); got != "example.hello/greetings@global.page,example.hello/counter@global.page,example.hello/drawing@global.page" {
 		t.Fatalf("a person's views: %s", got)
 	}
 	guest.must("GET", "/api/v1/plugins/views", nil, nil, 401)
@@ -87,6 +87,8 @@ func TestSDKViews(t *testing.T) {
 	vera.must("GET", "/api/v1/plugins/views/example.hello/status", nil, nil, 404)
 	admin.must("GET", "/api/v1/plugins/views/example.hello/status", nil, nil, 200)
 	vera.must("GET", "/api/v1/plugins/views/example.hello/nothing", nil, nil, 404)
+	// a tile without its confirmed grant ui.slot:<place> is not shown
+	admin.must("GET", "/api/v1/plugins/views/example.hello/tile", nil, nil, 404)
 	vera.must("GET", "/api/v1/plugins/views/example.hello/greetings?params=%5B1%5D", nil, nil, 400)
 	guest.must("GET", "/api/v1/plugins/views/example.hello/greetings", nil, nil, 401)
 	// the form's action works through the wiki like any other

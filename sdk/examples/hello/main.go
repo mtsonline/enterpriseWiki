@@ -1028,6 +1028,30 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 			}},
 			{"kind": "link", "text": t("Documentation of SDK plugins", "Dokumentation der SDK-Plugins"), "href": "/app/help"},
 		}}
+	case "tile":
+		h.mu.Lock()
+		n := len(h.greeted)
+		h.mu.Unlock()
+		tree = node{"kind": "stack", "children": []node{
+			{"kind": "text", "text": t("Greetings so far: "+strconv.Itoa(n), "Grüße bisher: "+strconv.Itoa(n))},
+			{"kind": "link", "text": t("All greetings", "Alle Grüße"), "href": "/app/p/example.hello/greetings"},
+		}}
+	case "page-panel", "page-action", "space-panel":
+		// the wiki checked the page or space: the person may see it
+		var params struct {
+			Element int64 `json:"element"`
+			Space   int64 `json:"space"`
+		}
+		if err := json.Unmarshal([]byte(req.GetParamsJson()), &params); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "parameters")
+		}
+		if req.GetView() == "space-panel" {
+			tree = node{"kind": "text", "text": t("Hello, space "+strconv.FormatInt(params.Space, 10)+"!", "Hallo, Bereich "+strconv.FormatInt(params.Space, 10)+"!")}
+			break
+		}
+		tree = node{"kind": "text", "text": t("Hello, page "+strconv.FormatInt(params.Element, 10)+"!", "Hallo, Seite "+strconv.FormatInt(params.Element, 10)+"!")}
+	case "admin-tile":
+		tree = node{"kind": "text", "text": t("Notifications delivered: "+strconv.FormatInt(h.delivered.Load(), 10), "Zugestellte Benachrichtigungen: "+strconv.FormatInt(h.delivered.Load(), 10))}
 	default:
 		return nil, status.Error(codes.NotFound, "unknown view")
 	}

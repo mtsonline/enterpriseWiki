@@ -3,7 +3,10 @@
 // Web Worker started from a blob: the worker has no DOM, cannot navigate
 // and, under the frame's CSP, no network. The go-between only passes
 // messages: from the worker to the page of the wiki, and from the page to
-// the worker. It never runs code of the plugin itself.
+// the worker. It never runs code of the plugin itself. For way 3
+// (cfg.canvas > 0) the frame is shown: the go-between makes a canvas,
+// hands it to the worker (OffscreenCanvas; the worker sizes it, at most
+// cfg.canvas pixels a side) and passes on its size and the pointer.
 (function () {
   'use strict';
   var cfg = JSON.parse(document.getElementById('ewiki-config').textContent);
@@ -13,11 +16,43 @@
   var worker = new Worker(url);
   URL.revokeObjectURL(url);
   var CH = 'ewiki-ui';
+  if (cfg.canvas > 0) {
+    document.documentElement.style.height = '100%';
+    document.body.style.margin = '0';
+    document.body.style.height = '100%';
+    document.body.style.overflow = 'hidden';
+    var canvas = document.createElement('canvas');
+    canvas.style.display = 'block';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.touchAction = 'none';
+    document.body.appendChild(canvas);
+    var off = canvas.transferControlToOffscreen();
+    worker.postMessage({ type: 'canvas', canvas: off, max: cfg.canvas }, [off]);
+    var size = function () {
+      var r = canvas.getBoundingClientRect();
+      worker.postMessage({ type: 'resize', width: r.width, height: r.height, dpr: window.devicePixelRatio || 1 });
+    };
+    new ResizeObserver(size).observe(canvas);
+    // the pointer, in CSS pixels of the canvas; moves at most once a frame
+    var moved = null;
+    var point = function (kind, ev) {
+      var r = canvas.getBoundingClientRect();
+      return { type: 'pointer', kind: kind, x: ev.clientX - r.left, y: ev.clientY - r.top, buttons: ev.buttons };
+    };
+    canvas.addEventListener('pointerdown', function (ev) { worker.postMessage(point('down', ev)); });
+    canvas.addEventListener('pointerup', function (ev) { worker.postMessage(point('up', ev)); });
+    canvas.addEventListener('pointerleave', function (ev) { worker.postMessage(point('leave', ev)); });
+    canvas.addEventListener('pointermove', function (ev) {
+      if (moved === null) requestAnimationFrame(function () { worker.postMessage(moved); moved = null; });
+      moved = point('move', ev);
+    });
+  }
   // to the page: only to the wiki's own origin
   worker.onmessage = function (ev) {
     var m = ev.data;
     if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
-    window.parent.postMessage({ ch: CH, type: m.type, id: m.id, tree: m.tree, action: m.action, body: m.body }, cfg.origin);
+    window.parent.postMessage({ ch: CH, type: m.type, id: m.id, tree: m.tree, action: m.action, body: m.body, height: m.height }, cfg.origin);
   };
   worker.onerror = function () {
     window.parent.postMessage({ ch: CH, type: 'error' }, cfg.origin);

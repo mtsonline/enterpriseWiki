@@ -979,6 +979,45 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   // the greeting of the plugin: the name set for greetings above
   await rv.getByRole('note').getByText(new RegExp(`^Admin ${run}$`)).waitFor();
   assert.equal(await rv.getByText('Injected').count(), 0, 'a tree from another window is not drawn');
+  // a view with a canvas (way 3): the frame is shown and hidden from
+  // assistive technology; the tree below it does the same as the canvas
+  await page.goto(`${BASE}/app/dashboard`);
+  await page.getByRole('link', { name: /^(drawing \(example plugin\)|zeichnung \(beispiel-plugin\))$/i }).click();
+  await page.waitForURL(/\/app\/p\/example\.hello\/drawing$/);
+  const cv = page.locator('main .ew-plugin-view');
+  await cv.getByText(/^(bars|balken): 3$/i).waitFor();
+  const cframe = cv.locator('iframe.ew-pv-canvas');
+  assert.equal(await cframe.getAttribute('sandbox'), 'allow-scripts', 'the frame of the canvas is sandboxed, only scripts');
+  assert.equal(await cframe.getAttribute('aria-hidden'), 'true', 'the canvas is not read out; its tree is');
+  assert.ok(await cframe.isVisible(), 'the frame of the canvas is shown');
+  await a11y('a page of an SDK plugin with a canvas', page);
+  await cv.getByRole('button', { name: /^(add a bar|einen balken hinzufügen)$/i }).click();
+  await cv.getByText(/^(bars|balken): 4$/i).waitFor();
+  await cframe.click();
+  await cv.getByText(/^(bars|balken): 5$/i).waitFor();
+  // tiles of the plugin (grants ui.slot:dashboard.tile and
+  // ui.slot:admin.dashboard.tile confirmed): on the dashboard, placed like
+  // every tile, and on the overview of the administration
+  await page.goto(`${BASE}/app/dashboard`);
+  const ptile = page.locator('.ew-dashboard .ew-tile', { has: page.getByRole('heading', { level: 2, name: /^(greetings \(example plugin\)|grüße \(beispiel-plugin\))$/i }) });
+  await ptile.getByText(/^(greetings so far|grüße bisher): \d+$/i).waitFor();
+  await a11y('a tile of an SDK plugin on the dashboard', page);
+  await page.goto(`${BASE}/app/admin/overview`);
+  await page.locator('.ew-overview').getByText(/^(notifications delivered|zugestellte benachrichtigungen): \d+$/i).waitFor();
+  // beside content (grants ui.slot:element.panel, element.action and
+  // space.sidebar): a panel of the page and of its space, and a menu entry
+  // that opens the view in a dialog
+  await page.goto(`${BASE}/e/${listed.id}`);
+  const ppanel = page.locator('main .ew-plugin-panel', { has: page.getByRole('heading', { name: /^(greeting of the example plugin|gruß des beispiel-plugins)$/i }) });
+  await ppanel.getByText(new RegExp(`^(hello, page|hallo, seite) ${listed.id}!$`, 'i')).waitFor();
+  await page.locator('main .ew-plugin-panel').getByText(/^(hello, space|hallo, bereich) \d+!$/i).waitFor();
+  await a11y('panels of an SDK plugin beside a page', page);
+  await page.getByRole('button', { name: /^(greet this page|diese seite grüßen)$/i }).click();
+  const pdlg = page.locator('dialog[open]');
+  await pdlg.getByText(new RegExp(`^(hello, page|hallo, seite) ${listed.id}!$`, 'i')).waitFor();
+  await a11y('a menu entry of an SDK plugin in a dialog', page);
+  await page.keyboard.press('Escape');
+  await pdlg.waitFor({ state: 'detached' });
   // kept for the reader (chosen by the administration per plugin): the
   // kept list is shown at once with its date, then read again
   await page.goto(BASE + '/app/admin/plugins');

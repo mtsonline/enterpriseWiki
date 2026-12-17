@@ -15,6 +15,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/remoteui"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/uitree"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
@@ -90,11 +91,17 @@ func (a *App) RemoteFrame(ctx context.Context, token, origin, nonce string) ([]b
 	if !ok {
 		return nil, apperr.NotFound("frame")
 	}
+	canvas := 0 // way 3: the largest side of its canvas, in pixels
+	for _, v := range a.Instance.SDK.Views(plugin) {
+		if v.Def.GetId() == view && v.Def.GetWay() == pluginv1.UiContribution_WAY_FRAME {
+			canvas = int(limits.Value(a.Config.Get(), limits.SDKCanvasPx))
+		}
+	}
 	if int64(len(script)) > limits.Bytes(a.Config.Get(), limits.SDKRemoteKB) {
 		a.Log.Warn("SDK plugin: script of a view too large", "plugin", plugin, "view", view, "bytes", len(script))
 		return nil, apperr.Busy("the view of the plugin cannot be shown: its script is larger than core.plugins.sdk_remote_kb")
 	}
-	return remoteui.Page(nonce, script, origin, lang)
+	return remoteui.Page(nonce, script, origin, lang, canvas)
 }
 
 // eventRe is the name of an event of a tree of way 2.
@@ -109,7 +116,7 @@ func (a *App) CheckRemoteTree(ctx context.Context, plugin, view string, raw []by
 	if err != nil {
 		return nil, err
 	}
-	if v.Def.GetWay() != pluginv1.UiContribution_WAY_REMOTE {
+	if !sdkplugins.HasScript(v.Def) {
 		return nil, apperr.NotFound("view")
 	}
 	actions := a.viewActions(plugin)
