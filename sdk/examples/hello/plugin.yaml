@@ -57,6 +57,11 @@ grants:
   - key: "ui.slot:element.action"
     optional: true
     reason: {text: {en: "Adds a greeting to the menu of each page (example).", de: "Fügt dem Menü jeder Seite einen Gruß hinzu (Beispiel)."}}
+  # a provider grant: the page views, searches and downloads of the whole
+  # wiki, as far as the statistics may count them
+  - key: analytics.read
+    optional: true
+    reason: {text: {en: "Makes reports from the page views of the wiki (example).", de: "Erstellt Berichte aus den Seitenaufrufen des Wikis (Beispiel)."}}
   - key: "ui.slot:macro.island"
     optional: true
     reason: {text: {en: "Makes the live greeting in pages answerable (example).", de: "Macht den lebendigen Gruß in Seiten beantwortbar (Beispiel)."}}
@@ -244,7 +249,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -402,6 +407,14 @@ ui:
     way: WAY_BLOCKS
 # a copy of the audit log, as a system for security events would keep it
 audit_sink: true
+# reports from the page views of the wiki (serves Analytics, the provider
+# grant analytics.read): only what the statistics may count
+analytics_reports:
+  - name: most-seen
+    label: {text: {en: Pages seen most (example plugin), de: Meistgesehene Seiten (Beispiel-Plugin)}}
+    description: {text: {en: The ten pages seen most since the plugin started., de: Die zehn meistgesehenen Seiten seit dem Start des Plugins.}}
+  - name: summary
+    label: {text: {en: Summary (example plugin), de: Übersicht (Beispiel-Plugin)}}
 # a template: a project with a category for its minutes, an overview page
 # (with the plugin's greeting block) and, if wanted, a first minutes page
 templates:

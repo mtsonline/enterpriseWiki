@@ -1529,6 +1529,28 @@ CREATE INDEX sdk_source_kept_expires ON sdk_source_kept (expires_at);
 -- Tokens of the frames of views of way 2 (internal/app/sdkremoteui.go):
 -- only the SHA-256 of the random token, what it opens, until when; taken
 -- (removed) once when the frame is opened, else removed when expired.
+-- Hits of the statistics waiting for the analytics of SDK plugins
+-- (internal/app/sdkanalytics.go): one row per plugin and hit, kept with
+-- the counts in one transaction, removed when delivered or too old; a
+-- person only where the reader consented (site.stats), removed with them.
+CREATE TABLE analytics_outbox (
+    id          bigserial PRIMARY KEY,
+    plugin      text NOT NULL,
+    at          timestamptz NOT NULL,
+    kind        text NOT NULL CHECK (kind IN ('view', 'search', 'download')),
+    object_kind text NOT NULL DEFAULT '',
+    object_id   bigint NOT NULL DEFAULT 0,
+    user_id     bigint REFERENCES users(id) ON DELETE CASCADE,
+    -- the consent naming the reader rests on, checked again on delivery
+    consent_kind    text NOT NULL DEFAULT '',
+    consent_version int NOT NULL DEFAULT 0,
+    query       text NOT NULL DEFAULT '',
+    attempts    int NOT NULL DEFAULT 0,
+    next_at     timestamptz NOT NULL DEFAULT now(),
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX analytics_outbox_due ON analytics_outbox (plugin, next_at, id);
+CREATE INDEX analytics_outbox_user ON analytics_outbox (user_id) WHERE user_id IS NOT NULL;
 CREATE TABLE ui_frame_tokens (
     token_hash bytea PRIMARY KEY CHECK (length(token_hash) = 32),
     plugin     text NOT NULL,

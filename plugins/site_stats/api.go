@@ -60,6 +60,30 @@ func (s *site) routes() {
 	// narrowed to other properties (JSON or CSV)
 	// action: site.stats.props
 	s.host.Handle("GET", "/props", s.props)
+	// the reports of SDK plugins made from the hits of the statistics
+	// (Host.Analytics; plan-sdk-analytics-technik.md)
+	// action: site.stats.reports.list
+	s.host.Handle("GET", "/reports", s.reports)
+	// one report over the last days, as a checked table
+	// action: site.stats.reports.get
+	s.host.Handle("GET", "/reports/{plugin}/{report}", s.report)
+}
+
+// reports lists the reports of SDK plugins for the statistics page.
+func (s *site) reports(w http.ResponseWriter, r *http.Request) (any, error) {
+	if err := s.host.RequirePerm(r, id+".view"); err != nil {
+		return nil, err
+	}
+	return map[string]any{"reports": s.host.Analytics.Reports()}, nil
+}
+
+// report shows one report of an SDK plugin over the last days.
+func (s *site) report(w http.ResponseWriter, r *http.Request) (any, error) {
+	if err := s.host.RequirePerm(r, id+".view"); err != nil {
+		return nil, err
+	}
+	_, from := days(r)
+	return s.host.Analytics.Report(r.Context(), r.PathValue("plugin"), r.PathValue("report"), from, time.Now().UTC())
 }
 
 // InstanceRow is an instance in the list of the administration.

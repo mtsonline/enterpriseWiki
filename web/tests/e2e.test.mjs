@@ -9560,6 +9560,22 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     // the other counts: the device of the two readers (a browser on a desktop)
     await page.getByRole('table', { name: /^(device|gerät)$/i }).getByRole('rowheader', { name: /^desktop$/i }).waitFor();
     await a11y('statistics');
+    // reports of an SDK plugin made from the hits (grant analytics.read):
+    // the plugin refuses its first batch, so the wiki sends it again a
+    // minute later; then its summary is a table on this page
+    const reportSection = page.getByRole('region', { name: /^(reports of extensions|berichte von erweiterungen)$/i });
+    const summaryTable = reportSection.getByRole('table', { name: /^(summary|übersicht) \((example plugin|beispiel-plugin)\)$/i });
+    for (const deadline = Date.now() + 150_000; ; await page.waitForTimeout(5000)) {
+      await call('POST', '/api/v1/admin/jobs/plugin.analytics/run', {});
+      await page.goto(`${BASE}/app/admin/stats`);
+      // the reports in the order of the manifest: the pages seen most, the summary
+      await reportSection.getByLabel(/^(report|bericht)$/i).selectOption('1');
+      await summaryTable.or(reportSection.getByText(/^(nothing counted yet|noch nichts gezählt)/i)).first().waitFor();
+      // the columns in order: named, searches, views
+      if (await summaryTable.count() && Number(await summaryTable.locator('tbody td').last().textContent()) > 0) break;
+      assert.ok(Date.now() < deadline, 'the plugin receives the hits and reports them');
+    }
+    await a11y('reports of an SDK plugin on the statistics page');
     // the properties of the visits: the browser of the two readers, then
     // combined with the system (from the single visits)
     const props = page.locator('section.ews-props');

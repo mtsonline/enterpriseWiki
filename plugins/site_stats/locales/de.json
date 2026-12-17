@@ -149,5 +149,9 @@
  "site.stats.privacy.releases.purpose": "Um zu zeigen, wer die Zahlen einer Seite freigegeben hat.",
  "site.stats.privacy.releases.basis": "Berechtigtes Interesse der Organisation (Art. 6 Abs. 1 lit. f DSGVO).",
  "site.stats.privacy.releases.retention": "Solange die Zahlen der Seite freigegeben sind.",
- "site.stats.privacy.releases.recipients": "Niemand außerhalb des Wikis."
+ "site.stats.privacy.releases.recipients": "Niemand außerhalb des Wikis.",
+ "site.stats.reports": "Berichte von Erweiterungen",
+ "site.stats.reports_help": "Erweiterungen erstellen diese Berichte aus den Seitenaufrufen. Sie bekommen nur, was die Statistik zählen darf.",
+ "site.stats.report": "Bericht",
+ "site.stats.report_loading": "Der Bericht wird geladen."
 }

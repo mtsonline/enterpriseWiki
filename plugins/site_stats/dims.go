@@ -110,7 +110,9 @@ func (s *site) countSearch(w http.ResponseWriter, r *http.Request) (any, error) 
 	if in.Results == 0 {
 		dims = append(dims, dimKey{day, dimSearchNone, t})
 	}
-	if s.add(key{}, nil, dims...) {
+	full := s.add(key{}, nil, dims...)
+	full = s.addHit("search", "", 0, nil, t) || full
+	if full {
 		s.flushSoon(r)
 	}
 	return httpx.NoContent{}, nil
