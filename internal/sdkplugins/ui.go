@@ -30,7 +30,8 @@ import (
 // administration and a page of its own for everyone) and tiles of the
 // dashboard (for everyone, or only for the administration), and places
 // beside content: a panel and a menu entry of a page (element.panel,
-// element.action) and a panel on the pages of a space (space.sidebar);
+// element.action), a panel on the pages of a space (space.sidebar) and the
+// view of a live block in a page (macro.island; macros.go);
 // those get the page or the space as their parameter, checked by the
 // wiki (internal/app/sdkviews.go). A place
 // outside the plugin's own pages needs the grant ui.slot:<place>, asked
@@ -46,7 +47,8 @@ const ServesViews = "Views"
 // which needs the grant ui.slot:<place>), and the limit of contributions.
 var uiSlots = map[string]bool{"settings": false, "admin.page": false, "global.page": false,
 	"dashboard.tile": true, "admin.dashboard.tile": true,
-	"element.panel": true, "element.action": true, "space.sidebar": true}
+	"element.panel": true, "element.action": true, "space.sidebar": true,
+	SlotIsland: true}
 
 // GrantUISlot is the prefix of the grant of a place outside the plugin's
 // own pages.
@@ -98,7 +100,9 @@ func checkUI(mf *pluginv1.Manifest) error {
 		case d.GetWay() == pluginv1.UiContribution_WAY_BLOCKS && d.GetAsset() != "":
 			return fmt.Errorf("ui %s: an asset only for ways 2 and 3", id)
 		case !slotOffered(d.GetSlot()):
-			return fmt.Errorf("ui %s: the place %q is not offered yet (settings, admin.page, global.page, dashboard.tile, admin.dashboard.tile, element.panel, element.action, space.sidebar)", id, d.GetSlot())
+			return fmt.Errorf("ui %s: the place %q is not offered yet (settings, admin.page, global.page, dashboard.tile, admin.dashboard.tile, element.panel, element.action, space.sidebar, macro.island)", id, d.GetSlot())
+		case d.GetSlot() == SlotIsland && !islandUsed(mf, id):
+			return fmt.Errorf("ui %s: a view at %s belongs to a live block that names it (macros: island)", id, SlotIsland)
 		case uiSlots[d.GetSlot()] && !asksGrant(mf, GrantUISlot+d.GetSlot()):
 			return fmt.Errorf("ui %s: the place %s needs the grant %s%s", id, d.GetSlot(), GrantUISlot, d.GetSlot())
 		case d.GetTitle().GetText()["en"] == "":
@@ -130,6 +134,13 @@ func HasScript(d *pluginv1.UiContribution) bool {
 func slotOffered(slot string) bool {
 	_, ok := uiSlots[slot]
 	return ok
+}
+
+// islandUsed reports whether a live block of the manifest names the view.
+func islandUsed(mf *pluginv1.Manifest, id string) bool {
+	return slices.ContainsFunc(mf.GetMacros(), func(m *pluginv1.MacroDef) bool {
+		return m.GetRendering() == pluginv1.MacroDef_RENDERING_LIVE && m.GetIsland() == id
+	})
 }
 
 // asksGrant reports whether the manifest asks for the grant key.

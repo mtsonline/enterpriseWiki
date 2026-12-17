@@ -5653,8 +5653,8 @@ var traps = []trap{
 	{
 		ID: "views.place-extra-params", About: "a view beside content takes parameters of the page besides its page or space",
 		File: "internal/app/sdkviews.go",
-		Old:  "\tif len(params) != 1 || !isNum",
-		New:  "\tif len(params) < 1 || !isNum",
+		Old:  "\tif len(params) != 1 || !ok {",
+		New:  "\tif len(params) < 1 || !ok {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKViewPlaces$",
 	},
 	{
@@ -5677,6 +5677,27 @@ var traps = []trap{
 		Old:  "\t\tif v.Def.GetId() == view && v.Def.GetWay() == pluginv1.UiContribution_WAY_FRAME {\n",
 		New:  "\t\tif v.Def.GetId() == view && sdkplugins.HasScript(v.Def) {\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKRemoteViews$",
+	},
+	{
+		ID: "islands.settings-from-browser", About: "the view of a live block takes settings from the browser instead of the page",
+		File: "internal/app/sdkviews.go",
+		Old:  "\tif len(params) != 2 || !okID || !okIndex || index > 200 {",
+		New:  "\tif len(params) < 2 || !okID || !okIndex || index > 200 {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKIslands$",
+	},
+	{
+		ID: "islands.other-block", About: "the view of a live block is drawn for another block of the page",
+		File: "internal/app/sdkviews.go",
+		Old:  "\t\tif m.Plugin != plugin || m.Def.GetIsland() != view || sdkplugins.MacroName(plugin, m.Def.GetName()) != found.Name {",
+		New:  "\t\tif m.Plugin != plugin || m.Def.GetIsland() != view {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKIslands$",
+	},
+	{
+		ID: "islands.without-grant", About: "a live block is drawn as a view without the grant ui.slot:macro.island",
+		File: "internal/app/sdkmacros.go",
+		Old:  "\tif x.m.Def.GetRendering() != pluginv1.MacroDef_RENDERING_LIVE {\n\t\treturn false\n\t}\n\tfor _, v := range x.a.Instance.SDK.Views(x.m.Plugin) {",
+		New:  "\tif x.m.Def.GetRendering() != pluginv1.MacroDef_RENDERING_LIVE {\n\t\treturn false\n\t}\n\treturn true\n\tfor _, v := range x.a.Instance.SDK.Views(x.m.Plugin) {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKIslands$",
 	},
 	{
 		ID: "scanner.unconfirmed", About: "an upload scanner sees files without the confirmed grant files.inspect",

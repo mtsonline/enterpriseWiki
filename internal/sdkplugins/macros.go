@@ -61,8 +61,12 @@ func checkMacros(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, error) {
 			return nil, fmt.Errorf("macro %s is listed twice", name)
 		case d.GetHasBody():
 			return nil, fmt.Errorf("macro %s: macros with a body are not supported for SDK plugins yet", name)
-		case d.GetRendering() == pluginv1.MacroDef_RENDERING_LIVE:
-			return nil, fmt.Errorf("macro %s: live islands are not supported for SDK plugins yet", name)
+		case d.GetRendering() == pluginv1.MacroDef_RENDERING_LIVE && islandDef(mf, d.GetIsland()) == nil:
+			return nil, fmt.Errorf("macro %s: a live block names its view under ui (island), at the place %s", name, SlotIsland)
+		case d.GetRendering() == pluginv1.MacroDef_RENDERING_LIVE && d.GetInline():
+			return nil, fmt.Errorf("macro %s: a live block is not inline", name)
+		case d.GetRendering() != pluginv1.MacroDef_RENDERING_LIVE && d.GetIsland() != "":
+			return nil, fmt.Errorf("macro %s: an island only for a live block (rendering: RENDERING_LIVE)", name)
 		case d.GetLabel().GetText()["en"] == "":
 			return nil, fmt.Errorf("macro %s: a label in English is required", name)
 		}
@@ -73,6 +77,19 @@ func checkMacros(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, error) {
 		out[name] = s
 	}
 	return out, nil
+}
+
+// SlotIsland is the place of the view of a live block (macro.island).
+const SlotIsland = "macro.island"
+
+// islandDef is the view at the place macro.island with the id, or nil.
+func islandDef(mf *pluginv1.Manifest, id string) *pluginv1.UiContribution {
+	for _, d := range mf.GetUi() {
+		if id != "" && d.GetId() == id && d.GetSlot() == SlotIsland {
+			return d
+		}
+	}
+	return nil
 }
 
 // Macros are the macros of the usable plugins.

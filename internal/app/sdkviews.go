@@ -96,9 +96,8 @@ func (a *App) checkPlace(ctx context.Context, slot string, params map[string]any
 	if !ok {
 		return nil
 	}
-	n, isNum := params[key].(float64)
-	id := int64(n)
-	if len(params) != 1 || !isNum || float64(id) != n || id <= 0 {
+	id, ok := wholeNumber(params[key])
+	if len(params) != 1 || !ok {
 		return apperr.BadRequest("a view at %s takes exactly the parameter %q (a number)", slot, key)
 	}
 	if key == "element" {
@@ -122,6 +121,53 @@ func (a *App) checkPlace(ctx context.Context, slot string, params map[string]any
 		return apperr.NotFound("space")
 	}
 	return nil
+}
+
+// islandParams are the parameters of the view of a live block (place
+// macro.island): the browser names only the page and the number of the
+// block in it ({"element": id, "index": n}); the wiki reads that block
+// from the page as the person may see it (content.MacroAt: a page the
+// person may not see is not found), checks that it is the live block of
+// this view and its settings against the schema, and hands the plugin
+// {"element": id, "macro": {settings}}. So no reader can give a plugin
+// settings that are not in the page.
+func (a *App) islandParams(ctx context.Context, plugin, view, lang string, params map[string]any) (string, error) {
+	id, okID := wholeNumber(params["element"])
+	index, okIndex := wholeNumber(params["index"])
+	if len(params) != 2 || !okID || !okIndex || index > 200 {
+		return "", apperr.BadRequest("a view at %s takes exactly the parameters %q and %q (numbers)", sdkplugins.SlotIsland, "element", "index")
+	}
+	found, err := a.Content.MacroAt(ctx, id, int(index), lang)
+	if err != nil {
+		return "", err
+	}
+	for _, m := range a.Instance.SDK.Macros() {
+		if m.Plugin != plugin || m.Def.GetIsland() != view || sdkplugins.MacroName(plugin, m.Def.GetName()) != found.Name {
+			continue
+		}
+		raw, err := paramsJSON(m.Def.GetParams().GetJson(), found.Params)
+		if err != nil {
+			return "", apperr.BadRequest("the settings of this block are not valid: %s", err.Error())
+		}
+		if m.Params != nil {
+			var v any
+			if json.Unmarshal(raw, &v) != nil || m.Params.Validate(v) != nil {
+				return "", apperr.BadRequest("the settings of this block are not valid")
+			}
+		}
+		out, err := json.Marshal(map[string]any{"element": id, "macro": json.RawMessage(raw)})
+		return string(out), err
+	}
+	return "", apperr.NotFound("block")
+}
+
+// wholeNumber is a JSON number that is a positive whole number.
+func wholeNumber(v any) (int64, bool) {
+	n, ok := v.(float64)
+	if !ok || n <= 0 || n != float64(int64(n)) {
+		return 0, false
+	}
+	return int64(n), true
 }
 
 // PluginViews lists the views the person of ctx may open.
@@ -154,7 +200,12 @@ func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON str
 	if len(paramsJSON) > 4<<10 || json.Unmarshal([]byte(paramsJSON), &obj) != nil || obj == nil {
 		return nil, apperr.BadRequest("the parameters of a view are a JSON object of at most 4 KB")
 	}
-	if err := a.checkPlace(ctx, v.Def.GetSlot(), obj); err != nil {
+	if v.Def.GetSlot() == sdkplugins.SlotIsland {
+		// a live block: the wiki takes its parameters from the page itself
+		if paramsJSON, err = a.islandParams(ctx, plugin, view, lang, obj); err != nil {
+			return nil, err
+		}
+	} else if err := a.checkPlace(ctx, v.Def.GetSlot(), obj); err != nil {
 		return nil, err
 	}
 	out := &PluginView{Plugin: plugin, View: view, Slot: v.Def.GetSlot(), Title: v.Def.GetTitle().GetText(), Format: uitree.Format, Way: "blocks"}

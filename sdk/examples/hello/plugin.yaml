@@ -57,6 +57,9 @@ grants:
   - key: "ui.slot:element.action"
     optional: true
     reason: {text: {en: "Adds a greeting to the menu of each page (example).", de: "Fügt dem Menü jeder Seite einen Gruß hinzu (Beispiel)."}}
+  - key: "ui.slot:macro.island"
+    optional: true
+    reason: {text: {en: "Makes the live greeting in pages answerable (example).", de: "Macht den lebendigen Gruß in Seiten beantwortbar (Beispiel)."}}
   - key: "ui.slot:space.sidebar"
     optional: true
     reason: {text: {en: "Shows a greeting in each space (example).", de: "Zeigt in jedem Bereich einen Gruß (Beispiel)."}}
@@ -392,6 +395,11 @@ ui:
     slot: space.sidebar
     title: {text: {en: Greeting of the space, de: Gruß des Bereichs}}
     way: WAY_BLOCKS
+  # the view of the live block live-greeting (macros), in the page
+  - id: greeting-island
+    slot: macro.island
+    title: {text: {en: Live greeting, de: Lebendiger Gruß}}
+    way: WAY_BLOCKS
 # a copy of the audit log, as a system for security events would keep it
 audit_sink: true
 # a template: a project with a category for its minutes, an overview page
@@ -463,3 +471,13 @@ macros:
     params:
       json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
     rendering: RENDERING_STATIC
+  # a live block: the greeting as HTML for everyone (print, search), then
+  # its view (ui: greeting-island) for the reader, with a button
+  - name: live-greeting
+    label: {text: {en: Live greeting (example plugin), de: Lebendiger Gruß (Beispiel-Plugin)}}
+    description: {text: {en: A greeting the reader can answer., de: "Ein Gruß, den die lesende Person erwidern kann."}}
+    group: text
+    params:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+    rendering: RENDERING_LIVE
+    island: greeting-island

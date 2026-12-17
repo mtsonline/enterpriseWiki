@@ -437,6 +437,11 @@ func (s *Service) RenderMacros(ctx context.Context, rc RenderContext, src string
 				params["text"] = textOf(n) // :status[DONE]: the label is the text
 			}
 			single := mp != nil && mp.only && mp.index == count
+			if single && mp.found != nil {
+				// only the name and parameters are asked for (MacroAt)
+				mp.found.Name, mp.found.Params = name, params
+				return
+			}
 			res, err := m.Render(ctx, MacroContext{RenderContext: rc, Params: params, Body: body, Headings: headings, Index: count, Page: page, Single: single})
 			if err != nil {
 				// in the language of the page: "Makro Akkordeon: …"
