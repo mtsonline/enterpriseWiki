@@ -49,11 +49,11 @@ async function profileSection(): Promise<Node | null> {
     const me = await api.get<Link>(`${BASE}/me`);
     if (!me.configured && !me.linked) return null;
   } catch { return null; }
-  const box = h('section', { class: 'ew-subsection', id: 'teams', 'aria-labelledby': 'teams-title' });
+  const box = h('section', { class: 'ew-subsection', id: 'ew-teams', 'aria-labelledby': 'ew-teams-title' });
   const draw = async (): Promise<void> => {
     let me: Link;
     try { me = await api.get<Link>(`${BASE}/me`); } catch (e) { box.replaceChildren(h('p', { role: 'alert' }, errorText(e))); return; }
-    const parts: Node[] = [h('h2', { id: 'teams-title' }, t('chat.teams.title')), h('p', null, t('chat.teams.me_help'))];
+    const parts: Node[] = [h('h2', { id: 'ew-teams-title' }, t('chat.teams.title')), h('p', null, t('chat.teams.me_help'))];
     if (!me.linked) {
       const out = h('div', { 'aria-live': 'polite' });
       parts.push(h('p', null, button(t('chat.teams.link'), async () => {

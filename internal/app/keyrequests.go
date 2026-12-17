@@ -127,7 +127,7 @@ func (a *App) notifyKeyRequest(ctx context.Context, tx pgx.Tx, r *keys.Request, 
 		key = "keys.request.vote_" + r.Votes[len(r.Votes)-1].Vote
 	}
 	params := map[string]string{"id": strconv.FormatInt(r.ID, 10), "approvals": strconv.Itoa(r.Approvals()), "needed": strconv.Itoa(r.Policy.Approvals)}
-	_, err = a.Notify.SendQ(ctx, tx, to, notify.Message{Kind: keyRequestKind, EntityType: "key_request", EntityID: r.ID, Link: "/app/admin/keys#requests",
+	_, err = a.Notify.SendQ(ctx, tx, to, notify.Message{Kind: keyRequestKind, EntityType: "key_request", EntityID: r.ID, Link: "/app/admin/keys#ew-requests",
 		Text: func(lang string) (string, string) {
 			params["action"] = a.I18n.T(ctx, lang, "keys.action."+r.Action, nil)
 			return a.I18n.T(ctx, lang, key+"_title", params), a.I18n.T(ctx, lang, key+"_body", params)

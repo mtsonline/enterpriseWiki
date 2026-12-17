@@ -2,6 +2,8 @@
  "core.comments.title": "Comments",
  "core.comments.none": "No comments yet.",
  "core.comments.new": "Your comment",
+ "core.comments.format_help": "Format with the toolbar or in Markdown, as on pages. Blocks work as far as your permissions allow.",
+ "core.comments.too_long": "A comment has at most {max} characters.",
  "core.comments.add": "Add comment",
  "core.comments.added": "Comment added",
  "core.comments.saved": "Comment saved",

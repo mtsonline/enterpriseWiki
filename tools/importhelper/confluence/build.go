@@ -778,7 +778,14 @@ func (b *builder) body(id string) (*importfile.Body, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &importfile.Body{Format: "html", Source: bodies[0].html}, nil
+	body, err := importfile.CommentBody(bodies[0].html)
+	if body == nil {
+		return nil, err
+	}
+	if err != nil {
+		b.conv.losses[importfile.LossCommentChanged]++
+	}
+	return body, nil
 }
 
 var tableTime = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)?(\+00(?::?00)?|Z)?$`)

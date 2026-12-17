@@ -82,10 +82,17 @@ var generatedID = regexp.MustCompile(`-[0-9]+$|^f[0-9]+-`)
 // starts with "ew".
 var pluginID = regexp.MustCompile(`^[qs]-[0-9]+$|^f[0-9]+-`)
 
-// interfaceID reports whether an id in content (a heading) would take an id
-// of the interface: then it gets the prefix "h-".
+// commentID are the ids in comments: each carries the id of its comment
+// (CommentIDPrefix), so a page never takes one.
+var commentID = regexp.MustCompile(`^c[0-9]+-`)
+
+// CommentIDPrefix is the prefix of the ids in the text of comment id.
+func CommentIDPrefix(id int64) string { return "c" + strconv.FormatInt(id, 10) + "-" }
+
+// interfaceID reports whether an id in content would take an id of the
+// interface or of a comment: then it gets the prefix "h-".
 func interfaceID(id string) bool {
-	return slices.Contains(reservedAnchors, id) || strings.HasPrefix(id, "ew") || pluginID.MatchString(id)
+	return slices.Contains(reservedAnchors, id) || strings.HasPrefix(id, "ew") || pluginID.MatchString(id) || commentID.MatchString(id)
 }
 
 // CheckAnchor checks the name of an anchor (block option and the anchor
@@ -97,8 +104,8 @@ func CheckAnchor(s string) error {
 		return fmt.Errorf("lowercase letters, digits and hyphens, starting with a letter (at most 40)")
 	}
 	// names the interface uses itself (the skip link jumps to #main …)
-	if slices.Contains(reservedAnchors, s) || strings.HasPrefix(s, "ew") || generatedID.MatchString(s) {
-		return fmt.Errorf("%q is used by the wiki itself or looks like it (no \"ew\" at the start, no -number at the end); choose another name", s)
+	if slices.Contains(reservedAnchors, s) || strings.HasPrefix(s, "ew") || generatedID.MatchString(s) || commentID.MatchString(s) {
+		return fmt.Errorf("%q is used by the wiki itself or looks like it (no \"ew\" or c<number>- at the start, no -number at the end); choose another name", s)
 	}
 	return nil
 }

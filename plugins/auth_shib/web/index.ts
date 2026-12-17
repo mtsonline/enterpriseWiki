@@ -8,7 +8,7 @@ interface SPKeys { current: Pair | null; next: Pair | null; previous: Pair | nul
  * spkeys.go): the current one, a prepared successor and the previous one,
  * with buttons to prepare a successor and to switch to it. */
 function spKeys(): HTMLElement {
-  const box = h('section', { class: 'ew-section', 'aria-labelledby': 'shib-keys-h' });
+  const box = h('section', { class: 'ew-section', 'aria-labelledby': 'ew-shib-keys-h' });
   const draw = async (): Promise<void> => {
     let ks: SPKeys;
     try { ks = await api.get<SPKeys>('x/auth.shib/sp-keys'); } catch (e) { mount(box, h('p', { role: 'alert' }, errorText(e))); return; }
@@ -16,7 +16,7 @@ function spKeys(): HTMLElement {
     const run = async (path: string, done: string) => {
       try { await api.post(`x/auth.shib/${path}`, {}); toast(t(done)); await draw(); } catch (e) { toast(errorText(e), 'error'); }
     };
-    mount(box, h('h2', { id: 'shib-keys-h' }, t('auth.shib.keys_title')),
+    mount(box, h('h2', { id: 'ew-shib-keys-h' }, t('auth.shib.keys_title')),
       h('p', { class: 'ew-help' }, t('auth.shib.keys_help')),
       ks.current ? h('dl', { class: 'ew-facts' }, ...row(t('auth.shib.keys_current'), ks.current), ...row(t('auth.shib.keys_next'), ks.next), ...row(t('auth.shib.keys_previous'), ks.previous)) : h('p', null, t('auth.shib.keys_none')),
       h('div', { class: 'ew-actions' },

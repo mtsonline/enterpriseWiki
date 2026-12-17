@@ -208,7 +208,7 @@ export async function pluginSettingsForm(pluginId: string, fields: SettingField[
     // a value config.yaml fixes is shown read-only (the server refuses changes)
     const fixed = isLocked(loaded.locked, `plugin_settings.${pluginId}.${f.key}`) || (!!instance && isLocked(loaded.locked, `plugin_settings.${pluginId}.instances`));
     if (fixed) {
-      const lid = `locked-${pluginId.replace(/[^a-z0-9]/gi, '-')}-${f.key}`;
+      const lid = `ew-locked-${pluginId.replace(/[^a-z0-9]/gi, '-')}-${f.key}`;
       for (const ctl of el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement>('input, textarea, select, button')) {
         ctl.disabled = true;
         ctl.setAttribute('aria-describedby', [ctl.getAttribute('aria-describedby'), lid].filter(Boolean).join(' '));
@@ -217,7 +217,7 @@ export async function pluginSettingsForm(pluginId: string, fields: SettingField[
     }
     if (f.warning) {
       // a permanent, clearly styled warning, announced with the control
-      const wid = `warn-${pluginId.replace(/[^a-z0-9]/gi, '-')}-${f.key}`;
+      const wid = `ew-warn-${pluginId.replace(/[^a-z0-9]/gi, '-')}-${f.key}`;
       const ctl = el.querySelector('input, textarea, select');
       if (ctl) ctl.setAttribute('aria-describedby', [ctl.getAttribute('aria-describedby'), wid].filter(Boolean).join(' '));
       el = h('div', null, el, h('p', { class: 'ew-notice ew-notice--warning', id: wid }, f.warning));

@@ -167,7 +167,7 @@ interface OutboxView { open: number; failed: number; done: number; entries: Outb
 async function outboxSection(p: SdkPlugin): Promise<HTMLElement | null> {
   if (!p.database || p.error) return null;
   const base = `admin/plugins/sdk/${encodeURIComponent(p.id)}/outbox`;
-  const section = h('section', { 'aria-labelledby': `outbox-${p.id}` });
+  const section = h('section', { 'aria-labelledby': `ew-outbox-${p.id}` });
   const render = async (): Promise<void> => {
     let v: OutboxView;
     try { v = await api.get<OutboxView>(`${base}?state=failed`); } catch (e) {
@@ -186,7 +186,7 @@ async function outboxSection(p: SdkPlugin): Promise<HTMLElement | null> {
         await render();
       } catch (err) { toast(errorText(err), 'error'); }
     };
-    const heading = h('h3', { id: `outbox-${p.id}` }, t('plugins.sdk.outbox.title', { name: p.id }));
+    const heading = h('h3', { id: `ew-outbox-${p.id}` }, t('plugins.sdk.outbox.title', { name: p.id }));
     const counts = h('p', null, t('plugins.sdk.outbox.counts', { open: String(v.open), failed: String(v.failed), done: String(v.done) }));
     if (!v.entries.length) {
       section.replaceChildren(heading, counts);
@@ -221,7 +221,7 @@ interface EventsView { open: number; failed: number; oldest?: string; resync: st
 async function eventsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   if (!p.events?.length || p.error) return null;
   const id = encodeURIComponent(p.id);
-  const section = h('section', { 'aria-labelledby': `events-${p.id}` });
+  const section = h('section', { 'aria-labelledby': `ew-events-${p.id}` });
   const lang = document.documentElement.lang || undefined;
   const render = async (): Promise<void> => {
     let v: EventsView;
@@ -238,7 +238,7 @@ async function eventsSection(p: SdkPlugin): Promise<HTMLElement | null> {
         await render();
       } catch (err) { toast(errorText(err), 'error'); }
     };
-    const heading = h('h3', { id: `events-${p.id}` }, t('plugins.sdk.events.title', { name: p.id }));
+    const heading = h('h3', { id: `ew-events-${p.id}` }, t('plugins.sdk.events.title', { name: p.id }));
     const counts = h('p', null, t('plugins.sdk.events.counts', { open: String(v.open), failed: String(v.failed) }),
       v.oldest ? ` ${t('plugins.sdk.events.oldest', { time: new Date(v.oldest).toLocaleString(lang) })}` : '');
     const resync = v.resync.length ? h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.sdk.events.resync', { types: v.resync.join(', ') })) : null;
@@ -280,7 +280,7 @@ function runState(r: SdkJobRun): string {
 async function jobsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | null> {
   if (!p.jobs?.length || p.error) return null;
   const id = encodeURIComponent(p.id);
-  const section = h('section', { 'aria-labelledby': `jobs-${p.id}` });
+  const section = h('section', { 'aria-labelledby': `ew-jobs-${p.id}` });
   const render = async () => {
     let jobs: SdkJob[];
     try { jobs = await api.get<SdkJob[]>(`admin/plugins/sdk/${id}/jobs`); } catch (e) {
@@ -295,7 +295,7 @@ async function jobsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | nu
       } catch (e) { toast(errorText(e), 'error'); }
     };
     section.replaceChildren(
-      h('h3', { id: `jobs-${p.id}` }, t('plugins.sdk.jobs.title', { name: p.id })),
+      h('h3', { id: `ew-jobs-${p.id}` }, t('plugins.sdk.jobs.title', { name: p.id })),
       ...jobs.map((j) => h('div', { class: 'ew-sdk-job' },
         h('h4', null, j.name),
         h('p', null, t('plugins.sdk.jobs.schedule', { interval: String(j.interval_seconds), timeout: String(j.timeout_seconds) }),
@@ -400,8 +400,8 @@ interface PreviewCounts { types: string[]; pending: number; done: number; failed
 async function previewsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   if (p.error || !p.thumbnails?.length) return null;
   const c = await api.get<PreviewCounts>(`admin/plugins/sdk/${encodeURIComponent(p.id)}/previews`);
-  return h('section', { class: 'ew-section', 'aria-labelledby': `previews-${p.id}` },
-    h('h2', { id: `previews-${p.id}` }, t('plugins.sdk.previews.title', { name: p.id })),
+  return h('section', { class: 'ew-section', 'aria-labelledby': `ew-previews-${p.id}` },
+    h('h2', { id: `ew-previews-${p.id}` }, t('plugins.sdk.previews.title', { name: p.id })),
     h('p', { class: 'ew-help' }, t('plugins.sdk.previews.help')),
     h('p', null, t('plugins.sdk.previews.types'), ' ', ...c.types.map((ty, i) => [i ? ', ' : '', h('code', null, ty)]).flat()),
     h('dl', { class: 'ew-facts' },
@@ -424,8 +424,8 @@ async function inboundSection(p: SdkPlugin): Promise<HTMLElement | null> {
   const { endpoints } = await api.get<{ endpoints: InboundEndpoint[] }>(`admin/plugins/sdk/${encodeURIComponent(p.id)}/inbound`);
   const lang = document.documentElement.lang || 'en';
   const when = (at?: string) => (at ? fmtDate(at, lang) : t('plugins.sdk.inbound.never'));
-  return h('section', { class: 'ew-section', 'aria-labelledby': `inbound-${p.id}` },
-    h('h2', { id: `inbound-${p.id}` }, t('plugins.sdk.inbound.title', { name: p.id })),
+  return h('section', { class: 'ew-section', 'aria-labelledby': `ew-inbound-${p.id}` },
+    h('h2', { id: `ew-inbound-${p.id}` }, t('plugins.sdk.inbound.title', { name: p.id })),
     h('p', { class: 'ew-help' }, t('plugins.sdk.inbound.help')),
     h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' },
       h('thead', null, h('tr', null, ...[t('plugins.sdk.inbound.address'), t('plugins.sdk.inbound.check'), t('plugins.sdk.inbound.last_ok'), t('plugins.sdk.inbound.refused')]
@@ -451,7 +451,7 @@ interface InboundMailEntry {
 async function mailSection(p: SdkPlugin): Promise<HTMLElement | null> {
   if (p.error || !p.mail_addresses?.length) return null;
   const id = encodeURIComponent(p.id);
-  const section = h('section', { class: 'ew-section', 'aria-labelledby': `mail-${p.id}` });
+  const section = h('section', { class: 'ew-section', 'aria-labelledby': `ew-mail-${p.id}` });
   const lang = document.documentElement.lang || 'en';
   const render = async (): Promise<void> => {
     let mails: InboundMailEntry[];
@@ -471,7 +471,7 @@ async function mailSection(p: SdkPlugin): Promise<HTMLElement | null> {
     const sender = (m: InboundMailEntry) => [m.from_address || '–', h('div', { class: 'ew-muted' },
       t(m.person ? 'plugins.sdk.mail.person' : m.checked ? 'plugins.sdk.mail.checked' : 'plugins.sdk.mail.unchecked'), m.auto ? ` ${t('plugins.sdk.mail.auto')}` : '')];
     const headers = [t('plugins.sdk.mail.received'), t('plugins.sdk.mail.address'), t('plugins.sdk.mail.sender'), t('common.status'), t('common.actions')];
-    section.replaceChildren(h('h2', { id: `mail-${p.id}` }, t('plugins.sdk.mail.title', { name: p.id })),
+    section.replaceChildren(h('h2', { id: `ew-mail-${p.id}` }, t('plugins.sdk.mail.title', { name: p.id })),
       h('p', { class: 'ew-help' }, t('plugins.sdk.mail.help')),
       mails.length ? h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.sdk.mail.title', { name: p.id })),
         h('thead', null, h('tr', null, ...headers.map((x) => h('th', { scope: 'col' }, x)))),
@@ -501,7 +501,7 @@ interface CalendarEntry { id: number; user_id: number; provider: string; op: 'pu
 async function calendarSection(p: SdkPlugin): Promise<HTMLElement | null> {
   if (p.error || !p.calendar_providers?.length) return null;
   const id = encodeURIComponent(p.id);
-  const section = h('section', { class: 'ew-section', 'aria-labelledby': `cal-${p.id}` });
+  const section = h('section', { class: 'ew-section', 'aria-labelledby': `ew-cal-${p.id}` });
   const lang = document.documentElement.lang || 'en';
   const render = async (): Promise<void> => {
     let entries: CalendarEntry[];
@@ -519,7 +519,7 @@ async function calendarSection(p: SdkPlugin): Promise<HTMLElement | null> {
       } catch (err) { toast(errorText(err), 'error'); }
     };
     const headers = [t('plugins.sdk.calendar.created'), t('plugins.sdk.calendar.person'), t('plugins.sdk.calendar.kind'), t('common.status'), t('common.actions')];
-    section.replaceChildren(h('h2', { id: `cal-${p.id}` }, t('plugins.sdk.calendar.title', { name: p.id })),
+    section.replaceChildren(h('h2', { id: `ew-cal-${p.id}` }, t('plugins.sdk.calendar.title', { name: p.id })),
       h('p', { class: 'ew-help' }, t('plugins.sdk.calendar.help')),
       entries.length ? h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.sdk.calendar.title', { name: p.id })),
         h('thead', null, h('tr', null, ...headers.map((x) => h('th', { scope: 'col' }, x)))),
@@ -631,8 +631,8 @@ async function policiesSection(p: SdkPlugin): Promise<HTMLElement | null> {
     return { x, el, value: () => ({ off: !on.input.checked, allow_on_failure: failure.value === 'allow', with_person: !!person?.input.checked,
       properties: Object.fromEntries(props.map((p) => [p.key, p.sel.value])) }) };
   });
-  const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': `sdk-pol-${p.id}` },
-    h('h3', { id: `sdk-pol-${p.id}` }, t('plugins.sdk.policies.title', { name: p.id })),
+  const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': `ew-sdk-pol-${p.id}` },
+    h('h3', { id: `ew-sdk-pol-${p.id}` }, t('plugins.sdk.policies.title', { name: p.id })),
     h('p', { class: 'ew-help' }, t('plugins.sdk.policies.help')),
     ...rows.map((r) => r.el),
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
@@ -654,8 +654,8 @@ async function settingsSection(p: SdkPlugin, lang: string): Promise<HTMLElement 
   const other = state.site.site !== 'main';
   if (other && !p.settings_per_site) {
     // the main site's settings apply here too: a form would save nothing that counts
-    return h('section', { class: 'ew-section', 'aria-labelledby': `sdk-set-${p.id}` },
-      h('h3', { id: `sdk-set-${p.id}` }, t('plugins.sdk.settings_title', { name: p.id })), h('p', { class: 'ew-help' }, t('plugins.sdk.settings_main_only')));
+    return h('section', { class: 'ew-section', 'aria-labelledby': `ew-sdk-set-${p.id}` },
+      h('h3', { id: `ew-sdk-set-${p.id}` }, t('plugins.sdk.settings_title', { name: p.id })), h('p', { class: 'ew-help' }, t('plugins.sdk.settings_main_only')));
   }
   const form = await pluginSettingsForm(p.id, fields, t(other ? 'plugins.sdk.settings_site_title' : 'plugins.sdk.settings_title', { name: p.id, site: state.site.name }));
   return form.el;
@@ -670,8 +670,8 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
   // ordered like the core plugins: by the first kind, then by id
   const rank = (p: SdkPlugin) => KIND_ORDER.indexOf(p.kinds?.[0] ?? 'general');
   data.plugins.sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
-  return h('section', { class: 'ew-panel', 'aria-labelledby': 'sdk-h' },
-    h('h2', { id: 'sdk-h' }, t('plugins.sdk.title')),
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-sdk-h' },
+    h('h2', { id: 'ew-sdk-h' }, t('plugins.sdk.title')),
     h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.sdk.dev_notice')),
     h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.sdk.title')),
       h('thead', null, h('tr', null, ...headers.map((x) => h('th', { scope: 'col' }, x)))),

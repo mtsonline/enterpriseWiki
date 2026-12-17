@@ -40,7 +40,7 @@ export async function dataAdmin(panel: HTMLElement): Promise<void> {
     try {
       const res = await api.get<DataResult>(`data/${encodeURIComponent(k.kind)}${qs({ limit: 50 })}`);
       const fields = k.fields.filter((f) => f.type !== 'long');
-      const id = `data-${k.kind.replace(/[^a-z0-9]/g, '-')}`;
+      const id = `ew-data-${k.kind.replace(/[^a-z0-9]/g, '-')}`;
       const rows = res.items.map((it) => h('tr', null,
         h('td', null, h('a', { href: it.path }, it.title || `#${it.element_id}`)),
         h('td', null, it.lang),

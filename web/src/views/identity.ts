@@ -152,11 +152,11 @@ function providerName(id: string): string {
 /** Profile: own addresses and sign-ins. */
 export async function profileIdentitySections(): Promise<HTMLElement[]> {
   return [
-    h('section', { class: 'ew-section', 'aria-labelledby': 'em-h' }, h('h2', { id: 'em-h' }, t('email.title')),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-em-h' }, h('h2', { id: 'ew-em-h' }, t('email.title')),
       h('p', { class: 'ew-help' }, t('email.help')), await emailsBlock(myPaths, false)),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'id-h' }, h('h2', { id: 'id-h' }, t('identity.title')),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-id-h' }, h('h2', { id: 'ew-id-h' }, t('identity.title')),
       h('p', { class: 'ew-help' }, t('identity.help')), await identitiesBlock(myPaths)),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'ses-h' }, h('h2', { id: 'ses-h' }, t('session.title')),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-ses-h' }, h('h2', { id: 'ew-ses-h' }, t('session.title')),
       h('p', { class: 'ew-help' }, t('session.help')), await sessionsBlock(myPaths, false)),
   ];
 }

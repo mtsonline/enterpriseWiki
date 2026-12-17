@@ -54,7 +54,7 @@ export async function pluginViews(): Promise<PluginViewInfo[]> {
 export async function pluginPagesList(slot: string, heading: string): Promise<HTMLElement | null> {
   const views = (await pluginViews()).filter((v) => v.slot === slot);
   if (!views.length) return null;
-  const id = `pp-${slot.replace(/\W/g, '-')}`;
+  const id = `ew-pp-${slot.replace(/\W/g, '-')}`;
   return h('section', { class: 'ew-section', 'aria-labelledby': id }, h('h2', { id }, heading),
     h('ul', { class: 'ew-plain-list' }, ...views.map((v) => h('li', null,
       h('a', { href: `/app/p/${encodeURIComponent(v.plugin)}/${encodeURIComponent(v.view)}` }, inLang(v.title))))));

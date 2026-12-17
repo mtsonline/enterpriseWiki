@@ -77,8 +77,8 @@ export function settingsTransfer(): HTMLElement {
       if (await preview(file, ans)) setTimeout(() => location.reload(), 800);
     } catch (e) { toast(errorText(e), 'error'); }
   });
-  return h('section', { class: 'ew-panel', 'aria-labelledby': 'settings-transfer' },
-    h('h2', { id: 'settings-transfer' }, t('settings.transfer')),
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-settings-transfer' },
+    h('h2', { id: 'ew-settings-transfer' }, t('settings.transfer')),
     h('p', { class: 'ew-help' }, t('settings.transfer_help')),
     h('div', { class: 'ew-form-actions' }, exportBtn),
     field(t('settings.import_file'), fileInput),

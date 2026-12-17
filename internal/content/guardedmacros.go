@@ -64,6 +64,13 @@ func (s *Service) guardMacros(ctx context.Context, typ string, oldBody, newBody 
 	return nil
 }
 
+// GuardBlocks checks the blocks of a text that is no element (a comment)
+// as saving a page checks them: every guarded block with settings that the
+// old text did not have needs its permission, of the caller.
+func (s *Service) GuardBlocks(ctx context.Context, typ string, oldBody, newBody json.RawMessage) error {
+	return s.guardMacros(ctx, typ, oldBody, newBody)
+}
+
 // guardedUse counts the uses of one guarded block with the same settings.
 type guardedUse struct {
 	name, perm string

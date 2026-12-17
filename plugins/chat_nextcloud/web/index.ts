@@ -44,11 +44,11 @@ async function profileSection(): Promise<Node | null> {
     const me = await api.get<Link>(`${BASE}/me`);
     if (!me.configured && !me.linked) return null;
   } catch { return null; }
-  const box = h('section', { class: 'ew-subsection', id: 'talk', 'aria-labelledby': 'talk-title' });
+  const box = h('section', { class: 'ew-subsection', id: 'ew-talk', 'aria-labelledby': 'ew-talk-title' });
   const draw = async (): Promise<void> => {
     let me: Link;
     try { me = await api.get<Link>(`${BASE}/me`); } catch (e) { box.replaceChildren(h('p', { role: 'alert' }, errorText(e))); return; }
-    const parts: Node[] = [h('h2', { id: 'talk-title' }, t('chat.nextcloud.title')), h('p', null, t('chat.nextcloud.me_help'))];
+    const parts: Node[] = [h('h2', { id: 'ew-talk-title' }, t('chat.nextcloud.title')), h('p', null, t('chat.nextcloud.me_help'))];
     if (!me.linked) {
       const out = h('div', { 'aria-live': 'polite' });
       parts.push(h('p', null, button(t('chat.nextcloud.link'), async () => {

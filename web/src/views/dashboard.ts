@@ -150,7 +150,7 @@ export function registerDashboardTiles(): void {
   reg('core.dash.watches', 'dashboard-3', 20, async () => {
     const data = await api.get<{ items: Watch[] }>('me/watches');
     return tile(t('block.core.dash.watches'), list(data.items.slice(0, 8).map((w) => item(w.target_type === 'category' ? `/c/${w.target_id}` : `/e/${w.target_id}`,
-      pick(w.titles, L(), D()) || t('watch.deleted'), t(`watch.type.${w.target_type}`))), t('dashboard.none_watches')), { href: '/app/profile#wt-h', label: t('dashboard.all_watches') });
+      pick(w.titles, L(), D()) || t('watch.deleted'), t(`watch.type.${w.target_type}`))), t('dashboard.none_watches')), { href: '/app/profile#ew-wt-h', label: t('dashboard.all_watches') });
   });
 }
 

@@ -5078,6 +5078,8 @@
  "import.problem.lang": "Sprache in diesem Wiki nicht eingerichtet",
  "import.problem.body": "Der Inhalt ist für diesen Typ ungültig",
  "import.problem.body_changed": "Die Bereinigung des Wikis würde den Inhalt verändern",
+ "import.problem.comment": "Das Wiki lehnt den Kommentar ab",
+ "import.problem.comment_changed": "Die Bereinigung von Kommentaren würde den Kommentar verändern",
  "import.problem.file_read": "Die Datei kann nicht gelesen werden",
  "import.problem.file_rejected": "Die Prüfung für Uploads lehnt die Datei ab",
  "import.problem.file_checksum": "Die Prüfsumme der Datei stimmt nicht",

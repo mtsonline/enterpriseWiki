@@ -730,15 +730,22 @@ func (b *builder) write(w *importfile.Writer) error {
 	})
 	done := map[string]bool{}
 	for _, k := range comments {
-		l := importfile.Line{Kind: "comment", Ref: "k-" + k.id, Element: "e-" + k.item, Author: k.author, AuthorName: k.name, At: k.at,
-			Body: &importfile.Body{Format: "html", Source: k.body}}
-		if done[k.parent] {
-			l.Parent = "k-" + k.parent
-		}
 		if done[k.id] {
 			continue
 		}
 		done[k.id] = true
+		body, err := importfile.CommentBody(k.body)
+		if body == nil {
+			return err
+		}
+		if err != nil {
+			b.conv.losses[importfile.LossCommentChanged]++
+		}
+		l := importfile.Line{Kind: "comment", Ref: "k-" + k.id, Element: "e-" + k.item, Author: k.author, AuthorName: k.name, At: k.at, Body: body}
+		// a comment that names itself as the one it answers stands alone
+		if k.parent != k.id && done[k.parent] {
+			l.Parent = "k-" + k.parent
+		}
 		if err := add(l); err != nil {
 			return err
 		}

@@ -1217,7 +1217,7 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await exDlg.waitFor({ state: 'detached' });
   await call('POST', '/api/v1/admin/jobs/plugin.exports/run', {});
   await page.goto(`${BASE}/app/profile`);
-  const exLink = page.locator('#exports').getByRole('link', { name: /^(download|pages\.txt herunterladen)/i }).first();
+  const exLink = page.locator('#ew-exports').getByRole('link', { name: /^(download|pages\.txt herunterladen)/i }).first();
   await exLink.waitFor();
   await a11y('exports in the profile', page);
   const exDl = page.waitForEvent('download');
@@ -2450,8 +2450,8 @@ test('e-mail addresses, sign-ins and invitations', async () => {
   // profile: addresses and sign-ins
   await page.goto(`${BASE}/app/profile`);
   await idle();
-  await page.locator('#em-h').waitFor();
-  assert.ok(await page.locator('#id-h').isVisible(), 'sign-ins section');
+  await page.locator('#ew-em-h').waitFor();
+  assert.ok(await page.locator('#ew-id-h').isVisible(), 'sign-ins section');
   // without configured e-mail, adding an address explains why it does not work
   await page.getByLabel(/^(add an address|adresse hinzufügen)/i).fill(`me${run}@example.org`);
   await page.getByRole('button', { name: /^(add|hinzufügen)$/i }).click();
@@ -2522,7 +2522,7 @@ test('sessions: see where one is signed in and sign out elsewhere', async () => 
     await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
     await page.goto(`${BASE}/app/profile`);
     await idle();
-    const sec = page.locator('section', { has: page.locator('#ses-h') });
+    const sec = page.locator('section', { has: page.locator('#ew-ses-h') });
     await sec.locator('.ew-badge', { hasText: /this session|diese sitzung/i }).waitFor();
     assert.ok(await sec.getByRole('button', { name: /^(sign out|abmelden):/i }).count() >= 1, 'the other session can be ended');
     await a11y('profile with sessions');
@@ -2639,7 +2639,7 @@ test('second factor at sign-in and passkeys', async () => {
     // in the user name field: switch that off where a person would not pick it
     const presence = (enabled) => cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled });
     await p2.goto(BASE + '/app/profile');
-    await p2.locator('#mfa-h').waitFor();
+    await p2.locator('#ew-mfa-h').waitFor();
     await a11y('sign-in factors in the profile', p2);
     await p2.getByRole('button', { name: /^(add security key|sicherheitsschlüssel hinzufügen)$/i }).click();
     const dlg = p2.locator('dialog[open]');
@@ -2759,7 +2759,7 @@ test('settings: exported as a file, imported with a preview of the changes', asy
     await call('PUT', '/api/v1/admin/settings', { ui: { ...prev.config.ui, site_name: `Exported ${run}` } });
     await page.goto(`${BASE}/app/admin/settings`);
     await idle();
-    const part = page.locator('section[aria-labelledby="settings-transfer"]');
+    const part = page.locator('section[aria-labelledby="ew-settings-transfer"]');
     await part.waitFor();
     const [dl] = await Promise.all([page.waitForEvent('download'), part.getByRole('button', { name: /^(export settings|einstellungen exportieren)$/i }).click()]);
     const text = readFileSync(await dl.path(), 'utf8');
@@ -4283,7 +4283,7 @@ test('share a page, notification bell, assigned watches', async () => {
   await page.locator('dialog[open]').waitFor({ state: 'detached' });
   await page.goto(`${BASE}/app/profile`);
   await idle();
-  const sec = page.locator('section[aria-labelledby=wa-h]');
+  const sec = page.locator('section[aria-labelledby=ew-wa-h]');
   await sec.getByText(`note ${run} changed`).waitFor();
   const box = sec.getByRole('checkbox').first();
   await box.uncheck();
@@ -4375,23 +4375,42 @@ test('comments on a page', async () => {
   // when idle() looked, so wait again until the page is drawn for good (it
   // may be drawn a second time, for example after a change of the template)
   await idle();
-  await page.getByLabel(/your comment|ihr kommentar/i).fill(`Nice page ${run}`);
+  // comments are small pages: the editor of pages loads when the person
+  // goes into the field
+  assert.equal(await page.locator('.ewcm .ewe-prose').count(), 0, 'no editor before it is needed');
+  await page.locator('form.ewcm-form').last().locator('textarea.ewcm-plain').click();
+  const newComment = page.locator('form.ewcm-form').last().locator('.ewe-prose');
+  await newComment.waitFor();
+  await newComment.fill(`Nice page ${run}`);
   // the frame of the page is built again while the person types (as when
   // the settings of another template arrive): what was typed stays
   await page.evaluate(() => window.dispatchEvent(new Event('ewiki:relayout')));
   await idle();
-  assert.equal(await page.getByLabel(/your comment|ihr kommentar/i).inputValue(), `Nice page ${run}`, 'typed text kept when the page is drawn anew');
+  assert.equal((await page.locator('form.ewcm-form').last().locator('textarea.ewcm-plain').inputValue()).trim(), `Nice page ${run}`, 'typed text kept when the page is drawn anew');
   await page.getByRole('button', { name: /add comment|kommentar hinzufügen/i }).click();
   await page.waitForFunction((t) => document.querySelector('.ewcm-list')?.textContent?.includes(t), `Nice page ${run}`);
   await page.locator('.ewcm-item').first().getByRole('button', { name: /^(reply|antworten)$/i }).click();
-  await page.locator('.ewcm-item form textarea').fill('A reply');
-  await page.locator('.ewcm-item form button[type=submit]').click();
+  // in Markdown, with a block: a heading fits below the heading of the
+  // comments, its id carries the id of the comment
+  const replyForm = page.locator('.ewcm-item form');
+  await replyForm.getByRole('button', { name: /^(markdown mode|markdown-modus)$/i }).click();
+  await replyForm.locator('textarea.ewe-markdown').fill('A **reply**\n\n# Details\n\n- one\n- two\n\n:::panel{type="info"}\nA note in a block\n:::\n');
+  await replyForm.locator('button[type=submit]').click();
   await page.waitForSelector('.ewcm-replies .ewcm-item');
+  const shown = page.locator('.ewcm-replies .ewcm-text').first();
+  assert.equal(await shown.locator('strong').textContent(), 'reply', 'bold text in a comment');
+  assert.equal(await shown.locator('h3').textContent(), 'Details', 'a heading of a comment is one level below the comments');
+  assert.match(await shown.locator('h3').getAttribute('id'), /^c[0-9]+-details$/, 'the id of a heading carries the id of the comment');
+  assert.equal(await shown.locator('li').count(), 2, 'a list in a comment');
+  assert.match(await shown.locator('.ew-macro--panel').textContent(), /A note in a block/, 'a block in a comment');
   await a11y('comments');
-  // the reply is changed, then deleted
+  // the reply is changed (the editor opens in the mode chosen last: back to
+  // the visual mode for the tests after this one), then deleted
   const reply = page.locator('.ewcm-replies .ewcm-item').first();
   await reply.getByRole('button', { name: /^(edit|bearbeiten)$/i }).click();
-  await reply.getByLabel(/^(edit comment|kommentar bearbeiten)/i).fill('A changed reply');
+  await reply.locator('form textarea.ewe-markdown').fill('A changed reply');
+  await reply.locator('form').getByRole('button', { name: /^(visual mode|visueller modus)$/i }).click();
+  await reply.locator('form .ewe-prose').waitFor();
   await reply.locator('form button[type=submit]').click();
   await page.locator('.ew-toast', { hasText: /comment saved|kommentar gespeichert/i }).first().waitFor();
   await page.locator('.ewcm-replies .ewcm-item', { hasText: 'A changed reply' }).waitFor();
@@ -4425,7 +4444,7 @@ test('approval of comments', async () => {
   await page.reload();
   await idle();
   await page.locator('.ewcm .ew-help', { hasText: /wait for approval|warten hier auf eine freigabe/i }).waitFor();
-  await page.getByLabel(/your comment|ihr kommentar/i).fill(`Waiting ${run}`);
+  await page.locator('form.ewcm-form').last().locator('textarea.ewcm-plain').fill(`Waiting ${run}`);
   await page.getByRole('button', { name: /add comment|kommentar hinzufügen/i }).click();
   await page.locator('.ew-toast', { hasText: /waits for approval|wartet auf eine freigabe/i }).first().waitFor();
   const waiting = page.locator('.ewcm-item', { hasText: `Waiting ${run}` });
@@ -9154,7 +9173,7 @@ test('team page and business card', async () => {
   await page.goto(BASE + '/app/profile');
   await idle();
   await page.getByLabel(/^(job title|funktion)/i).fill('Wiki gardener');
-  await page.locator('#card button[type=submit]').click();
+  await page.locator('#ew-card button[type=submit]').click();
   await page.waitForTimeout(300);
   await a11y('profile with business card');
   const cat = await m6Category();
@@ -11165,7 +11184,7 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
     await kp.getByRole('status').filter({ hasText: /no emergency code|keinen notfall-code/i }).waitFor();
     // the key backup (K4b): a request (single person by default), made once
     // by the person who asked, then checked by a test run
-    const backupPart = kp.locator('section[aria-labelledby="keys-backup-h"]');
+    const backupPart = kp.locator('section[aria-labelledby="ew-keys-backup-h"]');
     await backupPart.getByRole('note').filter({ hasText: /no backup|keine sicherung/i }).waitFor();
     const askBackup = async (shares) => {
       await backupPart.getByRole('button', { name: /^(ask for a backup|sicherung beantragen)$/i }).click();
@@ -11285,7 +11304,7 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   // time stamps of the checkpoints (anchor outside the wiki): set an
   // authority, see the pending checkpoints, try to stamp now (nothing
   // listens at that port: the error is shown at once), then switch it off
-  const anchor = page.locator('section[aria-labelledby="keys-anchor-h"]');
+  const anchor = page.locator('section[aria-labelledby="ew-keys-anchor-h"]');
   await anchor.getByRole('status').filter({ hasText: /no time-stamping authority|kein zeitstempeldienst/i }).waitFor();
   await anchor.getByLabel(/^(address of the time-stamping authority|adresse des zeitstempeldienstes)/i).fill('http://127.0.0.1:9/');
   await anchor.getByRole('button', { name: /^(save|speichern)$/i }).click();
@@ -11301,7 +11320,7 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   // OpenTimestamps: calendars without a node are refused; with a node set,
   // the checkpoints wait to be submitted, anchoring now shows that the node
   // does not answer (nothing listens at that port); then switched off
-  const ots = page.locator('section[aria-labelledby="keys-ots-h"]');
+  const ots = page.locator('section[aria-labelledby="ew-keys-ots-h"]');
   await ots.getByRole('status').filter({ hasText: /opentimestamps is off|opentimestamps ist ausgeschaltet/i }).waitFor();
   // the public suggestions fill calendars and explorers (not saved yet)
   await ots.getByRole('button', { name: /^(use the public suggestions|öffentliche vorschläge einsetzen)$/i }).click();
@@ -11330,7 +11349,7 @@ test('keys and certificates: the inventory with the quantum traffic light, in th
   await ots.getByRole('status').filter({ hasText: /opentimestamps is off|opentimestamps ist ausgeschaltet/i }).waitFor();
   // storage with object lock: http elsewhere is refused; with a storage
   // set, anchoring now shows that it does not answer; then switched off
-  const s3 = page.locator('section[aria-labelledby="keys-s3-h"]');
+  const s3 = page.locator('section[aria-labelledby="ew-keys-s3-h"]');
   await s3.getByRole('status').filter({ hasText: /no storage with object lock|kein speicher mit objektsperre/i }).waitFor();
   await s3.getByLabel(/^(address of the storage|adresse des speichers)/i).fill('http://s3.example.com');
   await s3.getByLabel(/^bucket$/i).fill('key-log');
@@ -12617,11 +12636,11 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
     await p2.evaluate(async (id) => (await __e2eFetch('/api/v1/me/watches', { method: 'PUT', headers: { 'X-Requested-With': 'ewiki', 'Content-Type': 'application/json' },
       body: JSON.stringify({ target_type: 'category', target_id: id, mode: 'link', frequency: 'weekly' }) })).status, cat.id);
     await p2.goto(BASE + '/app/profile');
-    await p2.locator('#ak-h').waitFor();
+    await p2.locator('#ew-ak-h').waitFor();
     await idle();
 
     // data and user name
-    const data = p2.locator('section[aria-labelledby="pr-h"]');
+    const data = p2.locator('section[aria-labelledby="ew-pr-h"]');
     await data.getByLabel(/^(display name|anzeigename)/i).fill(`Profile renamed ${run}`);
     await data.getByLabel(/^(user name|benutzername)/i).fill(`alias${run}`);
     await clearToasts(p2);
@@ -12657,12 +12676,12 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
     await p2.locator('.ew-notice--ok', { hasText: addr }).waitFor();
     await a11y('e-mail address confirmed', p2);
     await p2.goto(BASE + '/app/profile');
-    await p2.locator('#ak-h').waitFor();
+    await p2.locator('#ew-ak-h').waitFor();
     await addMail(addr2);
     await p2.goto(BASE + await linkFor(addr2));
     await p2.locator('.ew-notice--ok', { hasText: addr2 }).waitFor();
     await p2.goto(BASE + '/app/profile');
-    await p2.locator('#ak-h').waitFor();
+    await p2.locator('#ew-ak-h').waitFor();
     const row = (a) => emails.getByRole('row').filter({ hasText: a });
     await row(addr2).getByRole('button', { name: /^(make primary|als primär festlegen)/i }).click();
     await toastOn(p2, /primary address changed|primäre adresse geändert/i);
@@ -12672,7 +12691,7 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
     await row(addr).waitFor({ state: 'detached' });
 
     // e-mail notifications
-    const notify = p2.locator('section[aria-labelledby="nt-h"]');
+    const notify = p2.locator('section[aria-labelledby="ew-nt-h"]');
     const box = notify.getByRole('checkbox').first();
     const was = await box.isChecked();
     await box.setChecked(!was);
@@ -12681,7 +12700,7 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
     await toastOn(p2, /^(saved\.|gespeichert\.)/i);
 
     // stop watching
-    const watches = p2.locator('section[aria-labelledby="wt-h"]');
+    const watches = p2.locator('section[aria-labelledby="ew-wt-h"]');
     await watches.getByRole('button', { name: /^(stop watching|nicht mehr beobachten):/i }).first().click();
     await toastOn(p2, /watch removed|beobachtung beendet/i);
 
@@ -12693,7 +12712,7 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
     }
     await p2.reload();
     await idle();
-    const feeds = p2.locator('#feeds');
+    const feeds = p2.locator('#ew-feeds');
     await feeds.getByText(`Reader ${run}`).waitFor();
     await p2.route('**/api/v1/me/feed-keys/*', (route) => route.fulfill({ status: 422, contentType: 'application/json',
       body: JSON.stringify({ error: { code: 'e2e', message: `E2E refused ${run}` } }) }), { times: 1 });
@@ -12756,7 +12775,7 @@ test('own profile: data, e-mail addresses, notifications, watches, feed keys, AP
     assert.equal(await p3.evaluate(async () => (await __e2eFetch('/api/v1/me/sessions')).status), 401, 'the ended session gets no data');
 
     // password: wrong repetition refused in the form, then changed
-    const pwf = p2.locator('section[aria-labelledby="pw-h"]');
+    const pwf = p2.locator('section[aria-labelledby="ew-pw-h"]');
     await pwf.getByLabel(/^(current password|aktuelles passwort)/i).fill(pw);
     await pwf.getByLabel(/^(new password|neues passwort)$/i).fill(pw2);
     await pwf.getByLabel(/^(repeat new password|neues passwort wiederholen)/i).fill(pw2);
@@ -12782,22 +12801,22 @@ test('administration overview: tiles with links, update commands, narrow and wid
   assert.match((await page.locator('.ew-admin-panel h1').textContent()) ?? '', /^(overview|übersicht)$/i);
   assert.equal(await page.locator('.ew-admin nav.ew-adminnav a[aria-current="page"]').getAttribute('href'), '/app/admin/overview');
   for (const id of ['health', 'updates', 'security', 'plugins', 'users', 'license']) {
-    assert.equal(await page.locator(`.ew-overview section[aria-labelledby="ov-${id}"]`).count(), 1, `tile ${id}`);
+    assert.equal(await page.locator(`.ew-overview section[aria-labelledby="ew-ov-${id}"]`).count(), 1, `tile ${id}`);
   }
   // the update tile: filled after the check (or its failure), with the
   // commands to install an update; the wiki offers no button for the core
-  const updates = page.locator('section[aria-labelledby="ov-updates"]');
-  await page.waitForFunction(() => document.querySelector('section[aria-labelledby="ov-updates"] [aria-busy="false"]'));
+  const updates = page.locator('section[aria-labelledby="ew-ov-updates"]');
+  await page.waitForFunction(() => document.querySelector('section[aria-labelledby="ew-ov-updates"] [aria-busy="false"]'));
   assert.ok(/docker compose|scripts\/update\.sh/.test((await updates.textContent()) ?? ''), 'update commands');
   assert.equal(await updates.locator('button').count(), 0, 'no update button for the core');
   // users: a deactivated account is counted
-  const users = page.locator('section[aria-labelledby="ov-users"] dd');
+  const users = page.locator('section[aria-labelledby="ew-ov-users"] dd');
   const disabledBefore = Number(await users.nth(1).textContent());
   const u = await call('POST', '/api/v1/admin/users', { username: `ov${run}`, password: 'Ov-Passw0rd-123!' });
   await call('PUT', `/api/v1/admin/users/${u.id}`, { disabled: true });
   await page.reload();
   await idle();
-  assert.equal(Number(await page.locator('section[aria-labelledby="ov-users"] dd').nth(1).textContent()), disabledBefore + 1, 'deactivated accounts');
+  assert.equal(Number(await page.locator('section[aria-labelledby="ew-ov-users"] dd').nth(1).textContent()), disabledBefore + 1, 'deactivated accounts');
   await a11y('administration overview');
   // narrow: one column, nothing wider than the screen; wide: several columns
   const size = page.viewportSize();
@@ -12827,7 +12846,7 @@ test('administration overview: tiles with links, update commands, narrow and wid
   try {
     await page.goto(`${BASE}/app/admin/overview`);
     await idle();
-    await page.waitForFunction(() => document.querySelector('section[aria-labelledby="ov-updates"] [aria-busy="false"]'));
+    await page.waitForFunction(() => document.querySelector('section[aria-labelledby="ew-ov-updates"] [aria-busy="false"]'));
     await a11y('administration overview (dark)');
   } finally {
     await call('PUT', '/api/v1/scheme', { scheme: '' });
@@ -12836,7 +12855,7 @@ test('administration overview: tiles with links, update commands, narrow and wid
   // the heading of a tile leads to its page
   await page.goto(`${BASE}/app/admin`);
   await idle();
-  await page.locator('#ov-users a').click();
+  await page.locator('#ew-ov-users a').click();
   await page.waitForURL(/\/admin\/users$/);
 });
 
@@ -13226,7 +13245,7 @@ test('Nextcloud Talk: the administration page with the test, link the Talk accou
     await a11y('Nextcloud Talk administration');
     // the profile: a code to send to the bot
     await page.goto(`${BASE}/app/profile`);
-    const sec = page.locator('section#talk');
+    const sec = page.locator('section#ew-talk');
     await sec.getByRole('button', { name: /^(link talk account|talk-konto verbinden)$/i }).click();
     const code = sec.locator('pre.ew-code code');
     await code.waitFor();
@@ -13308,7 +13327,7 @@ test('Microsoft Teams: the administration page with the messaging endpoint and t
     await page.getByText(/(the bot got a token|der bot hat ein token)/i).first().waitFor();
     await a11y('Microsoft Teams administration');
     await page.goto(`${BASE}/app/profile`);
-    const sec = page.locator('section#teams');
+    const sec = page.locator('section#ew-teams');
     await sec.getByRole('button', { name: /^(link teams account|teams-konto verbinden)$/i }).click();
     const code = sec.locator('pre.ew-code code');
     await code.waitFor();
@@ -13377,7 +13396,7 @@ test('BigBlueButton: a video call from the person page, the caller joins as mode
     await page.getByText(new RegExp(`(the call has started in a new tab|der anruf hat in einem neuen tab begonnen).*Callee ${run}`, 'i')).first().waitFor();
     // the profile lists the call with the link of the invitation (opens in a new tab)
     await page.goto(`${BASE}/app/profile`);
-    const calls = page.locator('section#bbb-calls');
+    const calls = page.locator('section#ew-bbb-calls');
     const joinLink = calls.locator("a").first();
     await joinLink.waitFor();
     assert.match(await joinLink.getAttribute("href"), /^\/api\/v1\/x\/call\.bigbluebutton\/calls\/\d+\/join\?redirect=1$/);
@@ -13456,7 +13475,7 @@ test('Nextcloud Files: connect in the profile, take a file into the media librar
 
     // connect: the sign-in opens in a new tab without a link back to the wiki
     await page.goto(`${BASE}/app/profile`);
-    const sec = page.locator('section#nextcloud-files');
+    const sec = page.locator('section#ew-nextcloud-files');
     const [tab] = await Promise.all([page.waitForEvent('popup'), sec.getByRole('button', { name: /^(connect nextcloud|nextcloud verbinden)$/i }).click()]);
     await tab.waitForURL(/\/login\/v2\/flow\/e2e$/);
     assert.equal(await tab.evaluate(() => window.opener), null, 'the sign-in tab has no link to the wiki');
@@ -13585,7 +13604,7 @@ test('OneDrive and SharePoint: connect at Microsoft and back, take a file from O
 
     // connect: to Microsoft and back to the profile
     await page.goto(`${BASE}/app/profile`);
-    const sec = page.locator('section#m365-files');
+    const sec = page.locator('section#ew-m365-files');
     await sec.getByRole('button', { name: /^(connect onedrive and sharepoint|onedrive und sharepoint verbinden)$/i }).click();
     await page.waitForURL(/\/app\/profile/);
     await sec.getByText(/(onedrive and sharepoint are connected|onedrive und sharepoint sind verbunden)/i).waitFor();
@@ -13666,16 +13685,16 @@ test('CrowdSec: state, lift a block, allow an address (real Local API)', async (
     await p2.getByRole('button', { name: /^(lift block|sperre aufheben): 203\.0\.113\.70$/i }).click();
     await p2.getByRole('dialog').getByRole('button', { name: /^(lift block|sperre aufheben)$/i }).click();
     await p2.getByText(/^(the block of 203\.0\.113\.70 is lifted|die sperre von 203\.0\.113\.70 ist aufgehoben)\.$/i).first().waitFor();
-    await p2.waitForFunction(() => !document.querySelector('section[aria-labelledby="cs-blocked"] code') || ![...document.querySelectorAll('section[aria-labelledby="cs-blocked"] code')].some((c) => c.textContent === '203.0.113.70'));
+    await p2.waitForFunction(() => !document.querySelector('section[aria-labelledby="ew-cs-blocked"] code') || ![...document.querySelectorAll('section[aria-labelledby="ew-cs-blocked"] code')].some((c) => c.textContent === '203.0.113.70'));
     // allow an address: CrowdSec applies it within seconds
     await p2.getByLabel(/^(ip address or network|ip-adresse oder netz)/i).fill('192.0.2.0/24');
     await p2.getByLabel(/^(note|notiz)/i).fill('office e2e');
     await p2.getByRole('button', { name: /^(allow an address|adresse erlauben)$/i }).click();
-    await p2.locator('section[aria-labelledby="cs-allowed"] code', { hasText: '192.0.2.0/24' }).waitFor();
+    await p2.locator('section[aria-labelledby="ew-cs-allowed"] code', { hasText: '192.0.2.0/24' }).waitFor();
     const applied = async () => {
       for (let i = 0; i < 60; i++) {
         await p2.getByRole('button', { name: /^(refresh|aktualisieren)$/i }).click();
-        await p2.locator('section[aria-labelledby="cs-allowed"]').waitFor();
+        await p2.locator('section[aria-labelledby="ew-cs-allowed"]').waitFor();
         if (await p2.getByText(/^(crowdsec applies this list|crowdsec wendet diese liste an)\.$/i).count()) return;
         await p2.waitForTimeout(500);
       }

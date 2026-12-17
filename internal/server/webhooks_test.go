@@ -65,7 +65,7 @@ func TestWebhooksCommentsWorkflows(t *testing.T) {
 	}
 	obj := ev["object"].(map[string]any)
 	data := ev["data"].(map[string]any)
-	if obj["title"] != "Handbook" || !strings.HasSuffix(obj["url"].(string), fmt.Sprintf("/e/%d#comment-%d", page.ID, c.ID)) || data["excerpt"] != "Please check chapter 2" || data["reply"] != false {
+	if obj["title"] != "Handbook" || !strings.HasSuffix(obj["url"].(string), fmt.Sprintf("/e/%d#ew-comment-%d", page.ID, c.ID)) || data["excerpt"] != "Please check chapter 2" || data["reply"] != false {
 		t.Fatalf("comment webhook: %+v", ev)
 	}
 

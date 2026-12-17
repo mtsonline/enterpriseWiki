@@ -149,7 +149,7 @@ export function sourcesEditor(label: string, value: string, opts: { categoryId?:
   const add = async (kindName: string, v0: string, zone: Zone, focus = false) => {
     const k = kinds.find((x) => x.kind === kindName);
     if (!k) return;
-    const id = `src-${++rowSeq}`;
+    const id = `ew-src-${++rowSeq}`;
     const li: HTMLElement = h('li', { class: 'ew-source', 'data-row': id });
     const row: Row = { zone, kind: k.kind, get: () => '', li };
     rows.push(row);

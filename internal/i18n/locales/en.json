@@ -5078,6 +5078,8 @@
  "import.problem.lang": "Language not set up in this wiki",
  "import.problem.body": "The content is not valid for this type",
  "import.problem.body_changed": "The cleaning of the wiki would change the content",
+ "import.problem.comment": "The wiki refuses the comment",
+ "import.problem.comment_changed": "The cleaning of comments would change the comment",
  "import.problem.file_read": "The file cannot be read",
  "import.problem.file_rejected": "The check of uploads refuses the file",
  "import.problem.file_checksum": "The checksum of the file does not match",

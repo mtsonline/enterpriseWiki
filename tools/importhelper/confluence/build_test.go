@@ -149,8 +149,13 @@ func TestBuildImportFile(t *testing.T) {
 		t.Error("the content of the file is not stored under its sum")
 	}
 	comments := ofKind(lines, "comment")
-	if len(comments) != 1 || comments[0].Element != els[0].Ref || !strings.Contains(importfile.Shown(comments[0].Body), `<h1>SECRET wiki <`) || !strings.Contains(importfile.Shown(comments[0].Body), `data-macro="toc"`) {
+	// comments are small pages: Markdown with blocks, nothing lost
+	if len(comments) != 1 || comments[0].Element != els[0].Ref || comments[0].Body.Format != importfile.FormatMarkdown ||
+		!strings.Contains(importfile.Shown(comments[0].Body), `<h1>SECRET wiki <`) || !strings.Contains(importfile.Shown(comments[0].Body), `data-macro="toc"`) {
 		t.Errorf("comments: %+v", comments)
+	}
+	if lossCount(m, importfile.LossCommentChanged) != 0 {
+		t.Errorf("losses: %+v", m.Losses)
 	}
 	perms := ofKind(lines, "permission")
 	groups := ofKind(lines, "group")
@@ -982,4 +987,14 @@ func TestAnonymizedPluginTables(t *testing.T) {
 	if c, ev := ofKind(lines, "calendar"), ofKind(lines, "event"); len(c) != 3 || len(ev) != 2 || ev[0].Start != "2000-01-01T00:00:00Z" || ev[0].Recurrence != "FREQ=WEEKLY;BYDAY=MO" {
 		t.Errorf("calendars %d, events %+v", len(c), ev)
 	}
+}
+
+// lossCount is the count of a kind of loss in the manifest.
+func lossCount(m *importfile.Manifest, kind string) int {
+	for _, l := range m.Losses {
+		if l.What == kind {
+			return l.Count
+		}
+	}
+	return 0
 }

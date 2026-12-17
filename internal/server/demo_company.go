@@ -352,7 +352,7 @@ func companyNews(d *demoRun, r *demoRefs) {
 	// comments with a mention, a reaction and a favourite of the administrator
 	if first != 0 {
 		d.optional("comments", func() {
-			d.create("comment", fmt.Sprintf("/api/v1/x/core.comments/elements/%d/comments", first), map[string]any{"body": d.tr("Great! @"+r.handles["ben"]+" can we have music?", "Super! @"+r.handles["ben"]+" gibt es Musik?")[d.lang()]})
+			d.create("comment", fmt.Sprintf("/api/v1/x/core.comments/elements/%d/comments", first), map[string]any{"body": d.tr("Great! @"+r.handles["ben"]+" can we have **music**?", "Super! @"+r.handles["ben"]+" gibt es **Musik**?")[d.lang()]})
 		})
 		d.optional("reactions", func() {
 			d.call(http.MethodPost, fmt.Sprintf("/api/v1/x/core.reactions/element/%d", first), map[string]any{"emoji": "👍"}, nil)

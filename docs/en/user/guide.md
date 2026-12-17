@@ -535,6 +535,8 @@ Below every page, signed-in users can comment and answer comments. Reading, writ
 
 **Approval of comments:** New comments can wait for approval before others see them. Moderators (*Moderate comments*) decide this for a category (*Category settings → Approval of comments*, for it and below) and for one page (*Approval of comments* below its comments): *As above*, *Wait for approval* or *Visible at once*; the nearest choice counts, otherwise the setting of the whole site (*Administration → Content → Comments*). A waiting comment is marked *Waiting for approval* and seen only by its author and the moderators, who approve it with *Approve* or delete it. Notifications and mentions follow when it is approved. **Guests** may comment where their rules allow it (single permission *Comment* for guests): they give their name, their comments always wait for approval, and one network may write only a few per hour (expert setting `core.comments.guest_per_hour`, default 5; 0 switches commenting off for guests). Links are linked automatically.
 
+**Formatting:** comments are small pages. You write them with the editor of pages, in the visual mode or in Markdown, with blocks as far as your permissions allow (a block whose settings need a permission needs it in a comment too). A heading in a comment is shown below the heading *Comments*. Lists from sources of extensions show on pages only, and a list in a comment shows its first page. Tasks with a person and a date become tasks on pages only.
+
 ## History and restoring
 
 Every save creates a new version. Nothing is ever overwritten. Under **History** you can view every version and **restore** it. This creates a new version with the old content.

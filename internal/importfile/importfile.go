@@ -639,6 +639,9 @@ func checkLine(l *Line, refs map[string]string, entries map[string]*zip.File) er
 		if (l.Element == "") == (l.File == "") {
 			return errors.New("needs an element or a file")
 		}
+		if l.Body == nil || l.Body.Format != FormatMarkdown {
+			return errors.New("needs a body in Markdown")
+		}
 		checks = append(checks, need("element", l.Element, "element"), need("file", l.File, "file"), need("parent", l.Parent, "comment"))
 	case "watch", "favorite", "like":
 		targets := 0

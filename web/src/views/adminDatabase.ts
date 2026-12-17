@@ -23,7 +23,7 @@ export function databaseNotice(st: DatabaseStatus, withInfo = false): HTMLElemen
 
 /** Facts for the settings page. */
 export function databaseFacts(st: DatabaseStatus): HTMLElement {
-  return h('section', { class: 'ew-section', 'aria-labelledby': 'db-h' }, h('h2', { id: 'db-h' }, t('pgversion.title')),
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'ew-db-h' }, h('h2', { id: 'ew-db-h' }, t('pgversion.title')),
     databaseNotice(st, true),
     h('dl', { class: 'ew-dl' },
       h('dt', null, t('pgversion.running')), h('dd', null, `PostgreSQL ${st.version}`),

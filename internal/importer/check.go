@@ -23,6 +23,9 @@ type Env interface {
 	// error wrapping ErrChanged names what storing would change or lose,
 	// any other error says that the body is not valid.
 	CheckBody(ctx context.Context, typ string, body json.RawMessage) error
+	// CheckComment checks the Markdown of a comment as saving it would, in
+	// the same way (ErrChanged or another error).
+	CheckComment(ctx context.Context, src string) error
 	// ValidLang reports whether lang is a language of this wiki.
 	ValidLang(lang string) bool
 	// CheckFile runs the checks of uploads (size, type, virus scan) on a
@@ -159,6 +162,13 @@ func (c *checker) check(l *importfile.Line) {
 		c.body(l.Element, c.types[l.Element], l.Body)
 	case "template":
 		c.body(l.Name, "core.html", l.Body)
+	case "comment":
+		switch err := c.env.CheckComment(c.ctx, l.Body.Source); {
+		case errors.Is(err, ErrChanged):
+			c.fail(l.Ref, "comment_changed", err.Error())
+		case err != nil:
+			c.fail(l.Ref, "comment", err.Error())
+		}
 	case "file":
 		for _, v := range l.Versions {
 			c.file(l, v)

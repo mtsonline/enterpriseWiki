@@ -127,6 +127,12 @@ func Policy() *bluemonday.Policy {
 
 var policy = Policy()
 
+// Prepared is the Markdown of a page or a comment as sanitized HTML with
+// labelled checkboxes, before its blocks are rendered (RenderMacros).
+func Prepared(src, lang string) string {
+	return labelTasks(ToHTML(&Body{Format: "markdown", Source: src}), lang)
+}
+
 // Type implements content.ElementType for rich text.
 type Type struct{}
 

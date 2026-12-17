@@ -113,7 +113,7 @@ export async function exportsSection(): Promise<HTMLElement | null> {
   const r = await api.get<{ exports: Export[] }>('me/exports').catch(() => null);
   if (!r || (!r.exports.length && !state.site?.export_formats)) return null;
   const list = h('ul', { class: 'ew-exports' });
-  const sec = h('section', { class: 'ew-section', id: 'exports', 'aria-labelledby': 'ex-h' }, h('h2', { id: 'ex-h' }, t('export.mine')),
+  const sec = h('section', { class: 'ew-section', id: 'ew-exports', 'aria-labelledby': 'ew-ex-h' }, h('h2', { id: 'ew-ex-h' }, t('export.mine')),
     h('p', { class: 'ew-help' }, t('export.mine_help')), list);
   let timer: number | undefined;
   const show = (exports: Export[]) => {
