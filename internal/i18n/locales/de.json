@@ -3512,6 +3512,7 @@
  "block.core.dash.mine": "Zuletzt von mir bearbeitet",
  "block.core.dash.recent": "Zuletzt geändert",
  "block.core.dash.watches": "Beobachtete Seiten",
+ "block.core.dash.plugin": "Kachel einer Erweiterung",
  "position.dashboard-wide": "Dashboard: ganze Breite",
  "settings.dashboard_home": "Eigenes Dashboard als Startseite",
  "settings.dashboard_home_help": "Angemeldete Personen sehen nach der Anmeldung und unter „/“ ihr eigenes Dashboard. Die Startseite des Wikis bleibt unter „/start“ erreichbar. Gäste sehen weiter die Startseite.",

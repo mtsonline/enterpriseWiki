@@ -75,10 +75,10 @@ func mayView(ctx context.Context, v sdkplugins.View) bool {
 		return perm.Has(ctx, key)
 	}
 	switch v.Def.GetSlot() {
-	case "settings", "admin.page":
+	case "settings", "admin.page", "admin.dashboard.tile":
 		return perm.Has(ctx, "core.plugins.manage")
 	}
-	return true // global.page: every signed-in person
+	return true // global.page, dashboard.tile: every signed-in person
 }
 
 // PluginViews lists the views the person of ctx may open.

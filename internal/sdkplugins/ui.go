@@ -22,15 +22,25 @@ import (
 //     page (internal/app/sdkremoteui.go); every tree is checked by the
 //     server like those of way 1.
 // Offered are the plugin's own places (its settings page, a page of the
-// administration and a page of its own for everyone); way 3 and the other
-// places follow in later steps and are refused until then, so a manifest
-// never promises what the wiki does not show.
+// administration and a page of its own for everyone) and tiles of the
+// dashboard (for everyone, or only for the administration). A place
+// outside the plugin's own pages needs the grant ui.slot:<place>, asked
+// for in the manifest and confirmed at the installation; without it the
+// view is not shown. Way 3 and the other places follow in later steps and
+// are refused until then, so a manifest never promises what the wiki does
+// not show.
 
 // ServesViews is the extension service of described views.
 const ServesViews = "Views"
 
-// UI slots offered so far, and the limit of contributions.
-var uiSlots = map[string]bool{"settings": true, "admin.page": true, "global.page": true}
+// UI slots offered so far (true: a place outside the plugin's own pages,
+// which needs the grant ui.slot:<place>), and the limit of contributions.
+var uiSlots = map[string]bool{"settings": false, "admin.page": false, "global.page": false,
+	"dashboard.tile": true, "admin.dashboard.tile": true}
+
+// GrantUISlot is the prefix of the grant of a place outside the plugin's
+// own pages.
+const GrantUISlot = "ui.slot:"
 
 const maxUIContributions = 20
 
@@ -77,8 +87,10 @@ func checkUI(mf *pluginv1.Manifest) error {
 			return fmt.Errorf("ui %s: way 2 needs an asset ui/<name>.js", id)
 		case d.GetWay() == pluginv1.UiContribution_WAY_BLOCKS && d.GetAsset() != "":
 			return fmt.Errorf("ui %s: an asset only for way 2", id)
-		case !uiSlots[d.GetSlot()]:
-			return fmt.Errorf("ui %s: the place %q is not offered yet (settings, admin.page, global.page)", id, d.GetSlot())
+		case !slotOffered(d.GetSlot()):
+			return fmt.Errorf("ui %s: the place %q is not offered yet (settings, admin.page, global.page, dashboard.tile, admin.dashboard.tile)", id, d.GetSlot())
+		case uiSlots[d.GetSlot()] && !asksGrant(mf, GrantUISlot+d.GetSlot()):
+			return fmt.Errorf("ui %s: the place %s needs the grant %s%s", id, d.GetSlot(), GrantUISlot, d.GetSlot())
 		case d.GetTitle().GetText()["en"] == "":
 			return fmt.Errorf("ui %s: a title in English is required", id)
 		case len(d.GetFrameOrigins()) > 0 || d.GetAction() != "" || d.GetShortcut() != "" || d.GetIcon() != "":
@@ -97,13 +109,25 @@ func checkUI(mf *pluginv1.Manifest) error {
 	return nil
 }
 
+// slotOffered reports whether the wiki shows contributions at the place.
+func slotOffered(slot string) bool {
+	_, ok := uiSlots[slot]
+	return ok
+}
+
+// asksGrant reports whether the manifest asks for the grant key.
+func asksGrant(mf *pluginv1.Manifest, key string) bool {
+	return slices.ContainsFunc(mf.GetGrants(), func(g *pluginv1.Grant) bool { return g.GetKey() == key })
+}
+
 // permOfPlugin reports whether key is a permission the plugin declares.
 func permOfPlugin(mf *pluginv1.Manifest, key string) bool {
 	return slices.ContainsFunc(mf.GetPermissions(), func(p *pluginv1.PermissionDef) bool { return p.GetKey() == key })
 }
 
 // Views lists the contributions of the usable plugins (all plugins for an
-// empty pluginID), in the order of their manifests.
+// empty pluginID), in the order of their manifests; those at a place
+// outside the plugin's own pages only with the grant confirmed.
 func (m *Manager) Views(pluginID string) []View {
 	if m == nil {
 		return nil
@@ -116,6 +140,9 @@ func (m *Manager) Views(pluginID string) []View {
 			continue
 		}
 		for _, d := range e.manifest.GetUi() {
+			if uiSlots[d.GetSlot()] && !slices.Contains(e.info.Grants, GrantUISlot+d.GetSlot()) {
+				continue
+			}
 			out = append(out, View{Plugin: e.info.ID, Def: d})
 		}
 	}

@@ -13,6 +13,7 @@ import { errorText, pageHeader } from '../components/ui';
 import { adminSections } from './admin';
 import { statusList, type AdminStatus } from './dashboard';
 import { licenseNotice, type LicenseStatus } from './adminLicense';
+import { adminPluginTiles } from './pluginPages';
 
 interface UpdateInfo { id: string; name: string; current: string; latest?: string; url?: string; notes?: string; available: boolean; error?: string; security?: boolean; security_notes?: string }
 interface UpdateCommand { kind: 'docker-published' | 'docker-self-built' | 'systemd'; lines: string[] }
@@ -176,6 +177,7 @@ export async function overviewAdmin(panel: HTMLElement): Promise<void> {
     st.plugins ? pluginsTile(st.plugins, st) : null,
     st.users ? usersTile(st.users) : null,
     st.license ? licenseTile(st.license) : null,
+    ...await adminPluginTiles(),
   ].filter((x): x is HTMLElement => x !== null);
   mount(panel, pageHeader(t('admin.overview')), h('p', { class: 'ew-help' }, t('overview.help')),
     h('div', { class: 'ew-overview' }, ...tiles));

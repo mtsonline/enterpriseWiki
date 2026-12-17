@@ -42,6 +42,13 @@ grants:
   - key: files.inspect
     optional: true
     reason: {text: {en: "Checks uploaded files for a test marker and makes previews of gzip files (example).", de: "Prüft hochgeladene Dateien auf eine Testmarke und macht Vorschauen von gzip-Dateien (Beispiel)."}}
+  # places outside the plugin's own pages (ui): tiles of the dashboard
+  - key: "ui.slot:dashboard.tile"
+    optional: true
+    reason: {text: {en: "Shows a tile with the number of greetings on the dashboard (example).", de: "Zeigt im Dashboard eine Kachel mit der Zahl der Grüße (Beispiel)."}}
+  - key: "ui.slot:admin.dashboard.tile"
+    optional: true
+    reason: {text: {en: "Shows the administration a tile with the delivered notifications (example).", de: "Zeigt der Administration eine Kachel mit den zugestellten Benachrichtigungen (Beispiel)."}}
   # a provider grant: the plugin receives every entry of the audit log
   # (audit_sink); without the confirmation it receives none
   - key: audit.export
@@ -344,6 +351,15 @@ ui:
     title: {text: {en: Counter (example plugin), de: Zähler (Beispiel-Plugin)}}
     way: WAY_REMOTE
     asset: ui/counter.js
+  # tiles of the dashboard (each needs its grant ui.slot:<place>)
+  - id: tile
+    slot: dashboard.tile
+    title: {text: {en: Greetings (example plugin), de: Grüße (Beispiel-Plugin)}}
+    way: WAY_BLOCKS
+  - id: admin-tile
+    slot: admin.dashboard.tile
+    title: {text: {en: Example plugin, de: Beispiel-Plugin}}
+    way: WAY_BLOCKS
 # a copy of the audit log, as a system for security events would keep it
 audit_sink: true
 # a template: a project with a category for its minutes, an overview page
