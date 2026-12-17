@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"bytes"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -212,10 +213,7 @@ func (c *conv) block(n *html.Node, colons int) string {
 }
 
 func (c *conv) directive(n *html.Node, name string, colons int) string {
-	params := map[string]string{}
-	if p := attr(n, "data-params"); p != "" {
-		_ = json.Unmarshal([]byte(p), &params)
-	}
+	params := macroParams(attr(n, "data-params"))
 	if !nameRe.MatchString(name) || len(nameRe.FindString(name)) != len(name) {
 		return ""
 	}
@@ -454,8 +452,7 @@ func (c *conv) inline(n *html.Node) string {
 			FormatImageSize(ImageSize(attr(n, "width")), ImageSize(attr(n, "height")))
 	case atom.Span:
 		if name := attr(n, "data-macro"); name != "" && nameRe.FindString(name) == name {
-			params := map[string]string{}
-			_ = json.Unmarshal([]byte(attr(n, "data-params")), &params)
+			params := macroParams(attr(n, "data-params"))
 			label := textContent(n)
 			if t, ok := params["text"]; ok && strings.TrimSpace(label) == "" {
 				label = t
@@ -596,4 +593,28 @@ func imageTitle(n *html.Node) string {
 		return ""
 	}
 	return ` "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(t) + `"`
+}
+
+// macroParams are the parameters of a block from data-params. Parameters
+// of blocks are texts; a value that is no text (an object, a number, true)
+// becomes its JSON text, so nothing of it is lost (for example _import of
+// the import file).
+func macroParams(s string) map[string]string {
+	params := map[string]string{}
+	var raw map[string]json.RawMessage
+	if s == "" || json.Unmarshal([]byte(s), &raw) != nil {
+		return params
+	}
+	for k, v := range raw {
+		var text string
+		if json.Unmarshal(v, &text) == nil {
+			params[k] = text
+			continue
+		}
+		var compact bytes.Buffer
+		if json.Compact(&compact, v) == nil {
+			params[k] = compact.String()
+		}
+	}
+	return params
 }

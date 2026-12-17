@@ -36,6 +36,7 @@ func TestCheckKept(t *testing.T) {
 		`<p><img src="/a.png" alt="A" width="50%"></p>`,
 		`<ul data-type="taskList"><li data-checked="true">done</li><li data-checked="false">open</li></ul>`,
 		`<pre data-lang="go lines"><code>a</code></pre>`,
+		`<div data-macro="import-missing" data-params='{"_import":{"source":"x","params":{"a":"b"}},"complete":true}'><p>in</p></div>`,
 	}
 	for _, s := range kept {
 		if err := (&Type{}).CheckKept(htmlRaw(s)); err != nil {
