@@ -129,6 +129,9 @@ type site struct {
 	dims     map[dimKey]int64
 	pageDims map[pageDimKey]int64
 	visits   []visit
+	// hits for the analytics of SDK plugins (Host.Analytics), kept only
+	// while a plugin receives them
+	hits     []coreplugin.AnalyticsHit
 	flushing sync.Mutex // one write at a time
 
 	geoCountry, geoASN, geoCity geoDB
@@ -223,7 +226,7 @@ func (s *site) countHit(w http.ResponseWriter, r *http.Request) (any, error) {
 	if st.Visits {
 		v = &visit{roundTime(now, st.VisitHours), st.instance, in.Kind, in.ID, audience, p}
 	}
-	if s.add(key{day, in.Kind, in.ID, audience}, who, dims...) || s.addDetail(pageDims, v) {
+	if s.keepView(key{day, in.Kind, in.ID, audience}, who, dims, pageDims, v) {
 		s.flushSoon(r)
 	}
 	return httpx.NoContent{}, nil
@@ -287,7 +290,9 @@ func (s *site) countDownload(r *http.Request, kind string, objectID int64) {
 	if err != nil || !ok {
 		return
 	}
-	if s.add(key{time.Now().UTC().Format(time.DateOnly), kind, objectID, audience}, nil) {
+	full := s.add(key{time.Now().UTC().Format(time.DateOnly), kind, objectID, audience}, nil)
+	full = s.addHit("download", kind, objectID, nil, "") || full
+	if full {
 		s.flushSoon(r)
 	}
 }
@@ -310,10 +315,39 @@ type batch struct {
 	dims     map[dimKey]int64
 	pageDims map[pageDimKey]int64
 	visits   []visit
+	hits     []coreplugin.AnalyticsHit
 }
 
 func (b batch) empty() bool {
-	return len(b.counts) == 0 && len(b.reads) == 0 && len(b.dims) == 0 && len(b.pageDims) == 0 && len(b.visits) == 0
+	return len(b.counts) == 0 && len(b.reads) == 0 && len(b.dims) == 0 && len(b.pageDims) == 0 && len(b.visits) == 0 && len(b.hits) == 0
+}
+
+// keepView keeps everything of a page shown and reports whether so many
+// wait that they should be written now. Each part is kept first: an "or"
+// of the calls would leave out the later parts once an earlier one is full.
+func (s *site) keepView(k key, who *read, dims []dimKey, pageDims []pageDimKey, v *visit) bool {
+	full := s.add(k, who, dims...)
+	full = s.addDetail(pageDims, v) || full
+	full = s.addHit("view", k.kind, k.objectID, who, "") || full
+	return full
+}
+
+// addHit keeps a hit for the analytics of SDK plugins, if a plugin receives
+// them, and reports whether so many wait that they should be written now.
+// The person only where the statistics may name the reader (who), never a
+// guest; the time to the minute.
+func (s *site) addHit(kind, objectKind string, objectID int64, who *read, query string) bool {
+	if !s.host.Analytics.Wanted() {
+		return false
+	}
+	h := coreplugin.AnalyticsHit{At: time.Now().UTC().Truncate(time.Minute), Kind: kind, ObjectKind: objectKind, ObjectID: objectID, Query: query}
+	if who != nil {
+		h.UserID = who.userID
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hits = append(s.hits, h)
+	return s.full()
 }
 
 // add keeps a count (and who read) and reports whether so many wait that
@@ -349,15 +383,15 @@ func (s *site) addDetail(pageDims []pageDimKey, v *visit) bool {
 
 // full reports whether the limit of waiting counts is reached (s.mu held).
 func (s *site) full() bool {
-	return int64(len(s.counts)+len(s.reads)+len(s.dims)+len(s.pageDims)+len(s.visits)) >= s.host.Limit(id+".pending")
+	return int64(len(s.counts)+len(s.reads)+len(s.dims)+len(s.pageDims)+len(s.visits)+len(s.hits)) >= s.host.Limit(id+".pending")
 }
 
 // take hands over what waits.
 func (s *site) take() batch {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	b := batch{s.counts, s.reads, s.dims, s.pageDims, s.visits}
-	s.counts, s.reads, s.dims, s.pageDims, s.visits = map[key]int64{}, map[read]bool{}, map[dimKey]int64{}, map[pageDimKey]int64{}, nil
+	b := batch{s.counts, s.reads, s.dims, s.pageDims, s.visits, s.hits}
+	s.counts, s.reads, s.dims, s.pageDims, s.visits, s.hits = map[key]int64{}, map[read]bool{}, map[dimKey]int64{}, map[pageDimKey]int64{}, nil, nil
 	return b
 }
 
@@ -386,6 +420,7 @@ func (s *site) flush(ctx context.Context) error {
 			s.pageDims[d] += n
 		}
 		s.visits = append(b.visits, s.visits...)
+		s.hits = append(b.hits, s.hits...)
 		s.mu.Unlock()
 	}
 	return err
@@ -398,6 +433,10 @@ func (s *site) write(ctx context.Context, b batch) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if err := writeTx(ctx, tx, b); err != nil {
+		return err
+	}
+	// the hits for the analytics of SDK plugins: kept with the counts
+	if err := s.host.Analytics.RecordTx(ctx, tx, b.hits); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

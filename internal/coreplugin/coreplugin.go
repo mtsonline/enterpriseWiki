@@ -249,6 +249,9 @@ type Host struct {
 	// Downloads tells plugins about files downloaded (OnDownload,
 	// Downloaded).
 	Downloads *Downloads
+	// Analytics passes the hits the statistics counted on to the analytics
+	// of SDK plugins (analytics.go).
+	Analytics *Analytics
 	// Site is the name of the site this host belongs to ("main" for the
 	// first site). Each site gets its own plugin instance and host.
 	Site string
