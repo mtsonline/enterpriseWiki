@@ -71,6 +71,9 @@ func TestAnchorsAndWidths(t *testing.T) {
 		{`<p>a <span class="x">b</span></p>`, "a <span class=\"x\">b</span>\n", `<span class="x">b</span>`},
 		{`<table><tbody><tr><td class="ew-cell--blue">1</td></tr></tbody></table>`, "<table><tbody><tr><td class=\"ew-cell--blue\">1</td></tr></tbody></table>\n", `<td class="ew-cell--blue">1</td>`},
 		{`<ol start="3"><li>x</li></ol>`, "3. x\n", `<ol start="3">`},
+		// parameters of blocks that are no texts keep their JSON text
+		{`<div data-macro="import-missing" data-params='{"_import":{"source":"x","params":{"a":"b"}},"complete":true,"n":3}'><p>in</p></div>`,
+			":::import-missing{_import=\"{\\\"source\\\":\\\"x\\\",\\\"params\\\":{\\\"a\\\":\\\"b\\\"}}\" complete=true n=3}\nin\n:::\n", `data-macro="import-missing"`},
 	}
 	for _, c := range cases {
 		md := FromHTML(c.in)

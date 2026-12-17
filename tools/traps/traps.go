@@ -9115,4 +9115,11 @@ var traps = []trap{
 		New:  "\tif a == b || true {\n\t\treturn nil\n\t}",
 		Pkg:  "./plugins/core_html/", Tests: "^TestCheckKept$",
 	},
+	{
+		ID: "md.params-json", About: "a parameter of a block that is no text is dropped when HTML becomes Markdown",
+		File: "internal/markdown/fromhtml.go",
+		Old:  "\t\tif json.Compact(&compact, v) == nil {",
+		New:  "\t\tif json.Compact(&compact, v) == nil && false {",
+		Pkg:  "./internal/markdown/", Tests: "^TestAnchorsAndWidths$",
+	},
 }

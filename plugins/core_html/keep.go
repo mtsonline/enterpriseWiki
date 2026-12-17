@@ -6,6 +6,7 @@ package core_html
 // both steps; a difference is a loss and is named, never made quietly.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -72,9 +73,10 @@ func differs(what, before, after string) error {
 
 // canonical writes a fragment so that only content counts: whitespace
 // between blocks, the order of attributes, the attributes the cleaning
-// adds to links (rel, target), the spelling b/strong, i/em and the two
+// adds to links (rel, target), the spelling b/strong, i/em, the two
 // forms of task lists and code blocks (as the editor writes them and as
-// Markdown renders them) are equal.
+// Markdown renders them) and the parameters of a block as texts (a
+// value that is no text is kept as its JSON text) are equal.
 func canonical(s string) (string, error) {
 	nodes, err := html.ParseFragment(strings.NewReader(s), &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body})
 	if err != nil {
@@ -117,7 +119,11 @@ func writeCanonical(w *strings.Builder, n *html.Node, pre bool) {
 				tag == "code" && a.Key == "class" && pre && strings.HasPrefix(a.Val, "language-"):
 				continue
 			}
-			attrs = append(attrs, a.Key+"="+html.EscapeString(a.Val))
+			val := a.Val
+			if a.Key == "data-params" {
+				val = canonicalParams(val)
+			}
+			attrs = append(attrs, a.Key+"="+html.EscapeString(val))
 		}
 		if tag == "pre" {
 			attrs = append(attrs, "code="+html.EscapeString(codeInfo(n)))
@@ -173,4 +179,31 @@ func codeInfo(pre *html.Node) string {
 		info += " lines"
 	}
 	return info
+}
+
+// canonicalParams writes the parameters of a block as texts, sorted: a
+// value that is no text becomes its JSON text, as Markdown keeps it.
+func canonicalParams(s string) string {
+	var raw map[string]json.RawMessage
+	if json.Unmarshal([]byte(s), &raw) != nil {
+		return s
+	}
+	out := map[string]string{}
+	for k, v := range raw {
+		var text string
+		if json.Unmarshal(v, &text) == nil {
+			out[k] = text
+			continue
+		}
+		var c bytes.Buffer
+		if json.Compact(&c, v) != nil {
+			return s
+		}
+		out[k] = c.String()
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return s
+	}
+	return string(b)
 }
