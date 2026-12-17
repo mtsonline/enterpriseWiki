@@ -361,14 +361,14 @@ func (c *conv) table(n *html.Node) (string, bool) {
 		}
 		return "| " + strings.Join(r, " | ") + " |\n"
 	}
-	var b strings.Builder
-	start := 0
-	if header {
-		b.WriteString(line(rows[0]))
-		start = 1
-	} else {
-		b.WriteString(line(make([]string, cols)))
+	if !header {
+		// Markdown has no table without a heading row: it stays HTML
+		// instead of getting an empty one
+		return "", false
 	}
+	var b strings.Builder
+	start := 1
+	b.WriteString(line(rows[0]))
 	b.WriteString("|" + strings.Repeat(" --- |", cols) + "\n")
 	for _, r := range rows[start:] {
 		b.WriteString(line(r))
