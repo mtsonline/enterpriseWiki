@@ -574,6 +574,36 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const mailBox = page.locator('section', { has: page.getByRole('heading', { name: /^(e-mails to|e-mails an) example\.hello$/i }) });
   await mailBox.getByText(/^(no e-mails yet\.|noch keine e-mails\.)$/i).waitFor();
   await a11y('e-mails to an SDK plugin');
+  // a real mail through IMAP: the example plugin fails on "[retry]", so
+  // with one attempt the mail is failed and kept; tried again, discarded
+  const mailbox = await imapFake([['From: Ada <ada@example.invalid>', 'To: wiki+example.hello+7@example.invalid', 'Subject: [retry] hello',
+    `Message-ID: <e2e-${run}@example.invalid>`, '', 'Hello plugin'].join('\r\n')]);
+  const prevMailbox = await call('GET', '/api/v1/admin/settings');
+  await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_mail_in_attempts': 1 } });
+  await call('PUT', '/api/v1/admin/settings', { mail: { ...prevMailbox.config.mail,
+    inbound: { address: 'wiki@example.invalid', authserv_id: '', imap_host: '127.0.0.1', imap_port: mailbox.port, imap_security: 'none',
+      imap_username: 'wiki', imap_password: 'secret', imap_folder: '', delete_processed: false, skip_verify: false } } });
+  try {
+    for (const name of ['plugin.mail.fetch', 'plugin.mail.deliver']) await call('POST', `/api/v1/admin/jobs/${name}/run`, {});
+    assert.equal(mailbox.unread(), 0, 'the mail is read once its decision is stored');
+    await page.reload();
+    await idle();
+    await mailBox.getByText(/^(failed|fehlgeschlagen)$/i).waitFor();
+    await a11y('a failed e-mail to an SDK plugin');
+    await mailBox.getByRole('button', { name: /^(try again: e-mail \d+|erneut versuchen: e-mail \d+)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /(handed over again|erneut übergeben)/i }).last().waitFor();
+    await call('POST', '/api/v1/admin/jobs/plugin.mail.deliver/run', {});
+    await page.reload();
+    await idle();
+    await mailBox.getByRole('button', { name: /^(discard e-mail \d+|e-mail \d+ verwerfen)$/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(discard|verwerfen)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /(e-mail discarded|e-mail verworfen)/i }).last().waitFor();
+    await mailBox.getByText(/^(no e-mails yet\.|noch keine e-mails\.)$/i).waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { mail: prevMailbox.config.mail });
+    await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_mail_in_attempts': null } });
+    mailbox.close();
+  }
 
   // the jobs of the plugin: schedule, a run by hand and its summary in the history
   const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
@@ -3363,6 +3393,49 @@ test('S/MIME: certificate of the organisation in the administration, signed e-ma
     rmSync(files.dir, { recursive: true, force: true });
   }
 });
+
+/**
+ * A minimal IMAP server for the tests (without TLS, user wiki, password
+ * secret), with just what the wiki uses: LOGIN, SELECT, UID SEARCH UNSEEN,
+ * UID FETCH BODY.PEEK[], UID STORE, EXPUNGE, LOGOUT.
+ */
+function imapFake(messages) {
+  const mail = new Map(messages.map((m, i) => [i + 1, Buffer.from(m, 'utf8')]));
+  const seen = new Set();
+  const server = net.createServer((sock) => {
+    let buf = '';
+    sock.write('* OK e2e IMAP\r\n');
+    sock.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      let i;
+      while ((i = buf.indexOf('\r\n')) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        const [tag, ...rest] = line.split(' ');
+        const cmd = rest.join(' ');
+        const up = cmd.toUpperCase();
+        const ok = () => sock.write(`${tag} OK done\r\n`);
+        if (up.startsWith('LOGIN ')) {
+          if (cmd === 'LOGIN "wiki" "secret"') ok(); else sock.write(`${tag} NO wrong password\r\n`);
+        } else if (up.startsWith('SELECT ')) { sock.write('* FLAGS (\\Seen \\Deleted)\r\n'); ok(); }
+        else if (up === 'UID SEARCH UNSEEN') {
+          sock.write(`* SEARCH ${[...mail.keys()].filter((u) => !seen.has(u)).join(' ')}\r\n`); ok();
+        } else if (up.startsWith('UID FETCH ')) {
+          const uid = Number(cmd.split(' ')[2]);
+          const m = mail.get(uid);
+          if (m) { sock.write(`* 1 FETCH (UID ${uid} BODY[] {${m.length}}\r\n`); sock.write(m); sock.write(')\r\n'); }
+          ok();
+        } else if (up.startsWith('UID STORE ')) { seen.add(Number(cmd.split(' ')[2])); ok(); }
+        else if (up === 'LOGOUT') { sock.write(`* BYE\r\n${tag} OK bye\r\n`); sock.end(); }
+        else if (up === 'EXPUNGE') ok();
+        else sock.write(`${tag} BAD unknown\r\n`);
+      }
+    });
+    sock.on('error', () => undefined);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
+    port: server.address().port, unread: () => [...mail.keys()].filter((u) => !seen.has(u)).length, close: () => server.close() })));
+}
 
 /** A minimal SMTP server for the tests: keeps the decoded text of every message. */
 function smtpFake() {
