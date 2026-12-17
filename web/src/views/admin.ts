@@ -120,7 +120,7 @@ function adminMenu(pages: { id: string; label: string; area: AdminArea }[], curr
         return h('li', null, link);
       });
     }
-    const id = `admin-area-${a}`;
+    const id = `ew-admin-area-${a}`;
     const isCurrent = here.some((p) => p.id === current);
     const button = h('button', { type: 'button', id: `${id}-button`, class: ['ew-adminnav-top', isCurrent && 'ew-adminnav-top--current'], 'aria-expanded': 'false', 'aria-controls': id },
       t(`admin.area.${a}`), isCurrent ? h('span', { class: 'sr-only' }, ` (${t('admin.current_area')})`) : null,

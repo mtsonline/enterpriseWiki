@@ -28,7 +28,7 @@ export async function trustSection(reload: () => Promise<void>): Promise<HTMLEle
   const { lists } = await api.get<{ lists: TrustList[] }>('admin/keys/trust');
   const manage = hasPerm('core.keys.manage');
   const one = (l: TrustList) => {
-    const hid = `keys-trust-${l.id.replaceAll('.', '-')}`;
+    const hid = `ew-keys-trust-${l.id.replaceAll('.', '-')}`;
     return h('section', { 'aria-labelledby': hid, 'data-trust': l.id },
       h('h3', { id: hid }, t(l.label)),
       l.anchors.length ? h('div', { class: 'ew-table-wrap', role: 'region', 'aria-labelledby': hid, tabindex: '0' },
