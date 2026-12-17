@@ -52,8 +52,8 @@ function uploadForm(): HTMLElement {
   const file = h('input', { type: 'file', accept: '.ewikiimport,application/zip', required: true }) as HTMLInputElement;
   const sum = shaInput();
   const status = h('div', { role: 'status', 'aria-live': 'polite' });
-  const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'import-upload-h' },
-    h('h2', { id: 'import-upload-h' }, t('import.upload')),
+  const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'ew-import-upload-h' },
+    h('h2', { id: 'ew-import-upload-h' }, t('import.upload')),
     field(t('import.file'), file, { help: t('import.file_help'), required: true }),
     field(t('import.sha256'), sum, { help: t('import.sha256_help'), required: true }),
     h('div', { class: 'ew-form-actions' }, button(t('import.upload_button'), () => undefined, { type: 'submit', variant: 'primary' })), status);
@@ -104,8 +104,8 @@ function serverForm(): HTMLElement {
   const path = textInput({ maxlength: 1024, autocomplete: 'off' });
   const sum = shaInput();
   const status = h('div', { role: 'status', 'aria-live': 'polite' });
-  const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'import-path-h' },
-    h('h2', { id: 'import-path-h' }, t('import.server')),
+  const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'ew-import-path-h' },
+    h('h2', { id: 'ew-import-path-h' }, t('import.server')),
     field(t('import.server_path'), path, { help: t('import.server_path_help'), required: true }),
     field(t('import.sha256'), sum, { help: t('import.sha256_help'), required: true }),
     h('div', { class: 'ew-form-actions' }, button(t('import.server_button'), () => undefined, { type: 'submit' })), status);
@@ -224,7 +224,7 @@ async function importReport(panel: HTMLElement, id: number): Promise<void> {
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('import.kind')), h('th', { scope: 'col' }, t('import.count')))),
       h('tbody', null, ...Object.entries(counts).sort().map(([k, n]) => h('tr', null, h('th', { scope: 'row' }, t(`import.kind.${k}`)), h('td', null, String(n)))))) : null,
     rep ? problems(rep) : null,
-    rep?.losses.length ? h('section', { 'aria-labelledby': 'import-losses-h' }, h('h2', { id: 'import-losses-h' }, t('import.losses')), h('p', null, t('import.losses_help')),
+    rep?.losses.length ? h('section', { 'aria-labelledby': 'ew-import-losses-h' }, h('h2', { id: 'ew-import-losses-h' }, t('import.losses')), h('p', null, t('import.losses_help')),
       h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('import.losses')),
         h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('import.loss')), h('th', { scope: 'col' }, t('import.count')))),
         h('tbody', null, ...rep.losses.map((l) => h('tr', null, h('th', { scope: 'row', lang: 'en' }, l.what), h('td', null, String(l.count))))))) : null,
@@ -252,8 +252,8 @@ function follow(panel: HTMLElement, id: number): void {
 
 function problems(rep: NonNullable<ImportRun['report']>): HTMLElement {
   if (!rep.problems.length) return h('p', { class: 'ew-notice ew-notice--info' }, t('import.no_problems'));
-  return h('section', { 'aria-labelledby': 'import-problems-h' },
-    h('h2', { id: 'import-problems-h' }, t('import.problems', { n: rep.problems.length + rep.more })),
+  return h('section', { 'aria-labelledby': 'ew-import-problems-h' },
+    h('h2', { id: 'ew-import-problems-h' }, t('import.problems', { n: rep.problems.length + rep.more })),
     h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('import.problems', { n: rep.problems.length + rep.more })),
       h('thead', null, h('tr', null, ...[t('import.line'), t('import.ref'), t('import.problem'), t('import.detail')].map((x) => h('th', { scope: 'col' }, x)))),
       h('tbody', null, ...rep.problems.map((p) => h('tr', null,
