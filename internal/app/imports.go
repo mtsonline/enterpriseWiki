@@ -617,6 +617,14 @@ func (e *importEnv) CheckBody(_ context.Context, typ string, body json.RawMessag
 	return nil
 }
 
+func (e *importEnv) CheckComment(_ context.Context, src string) error {
+	err := e.a.Content.CheckComment(src)
+	if errors.Is(err, content.ErrCommentChanged) {
+		return fmt.Errorf("%w: %v", importer.ErrChanged, err)
+	}
+	return err
+}
+
 func (e *importEnv) ValidLang(lang string) bool { return e.a.Content.ValidLang(lang) }
 
 func (e *importEnv) CheckFile(ctx context.Context, name, _ string, _ int64, r io.Reader) error {

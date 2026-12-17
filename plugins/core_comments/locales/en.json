@@ -2,6 +2,7 @@
  "core.comments.title": "Comments",
  "core.comments.none": "No comments yet.",
  "core.comments.new": "Your comment",
+ "core.comments.format_help": "You can use Markdown, for example **bold**, *italic*, `code` and lists. A new line stays a new line.",
  "core.comments.add": "Add comment",
  "core.comments.added": "Comment added",
  "core.comments.saved": "Comment saved",

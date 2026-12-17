@@ -4339,9 +4339,14 @@ test('comments on a page', async () => {
   await page.getByRole('button', { name: /add comment|kommentar hinzufügen/i }).click();
   await page.waitForFunction((t) => document.querySelector('.ewcm-list')?.textContent?.includes(t), `Nice page ${run}`);
   await page.locator('.ewcm-item').first().getByRole('button', { name: /^(reply|antworten)$/i }).click();
-  await page.locator('.ewcm-item form textarea').fill('A reply');
+  // comments are Markdown: a heading fits below the heading of the comments
+  await page.locator('.ewcm-item form textarea').fill('A **reply**\n\n# Details\n\n- one\n- two');
   await page.locator('.ewcm-item form button[type=submit]').click();
   await page.waitForSelector('.ewcm-replies .ewcm-item');
+  const shown = page.locator('.ewcm-replies .ewcm-text').first();
+  assert.equal(await shown.locator('strong').textContent(), 'reply', 'bold text in a comment');
+  assert.equal(await shown.locator('h3').textContent(), 'Details', 'a heading of a comment is one level below the comments');
+  assert.equal(await shown.locator('li').count(), 2, 'a list in a comment');
   await a11y('comments');
   // the reply is changed, then deleted
   const reply = page.locator('.ewcm-replies .ewcm-item').first();

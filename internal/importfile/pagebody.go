@@ -46,3 +46,20 @@ func PageBody(html string) (*Body, error) {
 	}
 	return body, nil
 }
+
+// LossCommentChanged is the loss of a comment whose content the wiki would
+// change (a kind of the manifest's losses), for example a block in it:
+// comments hold no blocks.
+const LossCommentChanged = "content of a comment the wiki would change"
+
+// CommentBody is a comment given as HTML, cleaned and converted to
+// Markdown as the wiki stores comments. err names what would be removed
+// or changed (the body is still returned; the caller counts the loss).
+func CommentBody(html string) (*Body, error) {
+	md, err := core_html.CommentMarkdown(html)
+	body := &Body{Format: FormatMarkdown, Source: md}
+	if err != nil {
+		return body, fmt.Errorf("the comment would change: %w", err)
+	}
+	return body, nil
+}

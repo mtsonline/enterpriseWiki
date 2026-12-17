@@ -14,11 +14,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"io/fs"
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +33,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/webhook"
+	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 
 	_ "embed"
 )
@@ -99,22 +98,20 @@ func (c *Comment) scanInto() []any {
 	return []any{&c.ID, &c.ElementID, &c.ParentID, &c.AuthorID, &c.Author, &c.Body, &c.CreatedAt, &c.UpdatedAt, &c.Edited, &c.DeletedAt, &c.status, &c.guestNet}
 }
 
-var linkRe = regexp.MustCompile(`https?://[^\s<>"']+[^\s<>"'.,;:!?)\]]`)
+// Format renders the Markdown of a comment as sanitized HTML (see
+// core_html.CommentHTML: no blocks, a new line is a line break).
+func Format(s string) string { return core_html.CommentHTML(s) }
 
-// Format renders plain text: escaped, paragraphs, line breaks and links.
-func Format(s string) string {
-	var b strings.Builder
-	for _, para := range regexp.MustCompile(`\n\s*\n`).Split(strings.TrimSpace(s), -1) {
-		if para = strings.TrimSpace(para); para == "" {
-			continue
-		}
-		esc := html.EscapeString(para)
-		esc = linkRe.ReplaceAllStringFunc(esc, func(u string) string {
-			return `<a href="` + u + `" rel="nofollow noopener external">` + u + `</a>`
-		})
-		b.WriteString("<p>" + strings.ReplaceAll(esc, "\n", "<br>") + "</p>")
+// CheckImported checks a comment of an import file as saving it would:
+// its length and that the cleaning of comments keeps all of it.
+func CheckImported(src string) error {
+	if _, err := validBody(src); err != nil {
+		return err
 	}
-	return b.String()
+	if err := core_html.CheckCommentKept(src); err != nil {
+		return fmt.Errorf("%w: %v", content.ErrCommentChanged, err)
+	}
+	return nil
 }
 
 // The single permissions of comments (all of them in the template Reader,
@@ -226,6 +223,10 @@ func validBody(s string) (string, error) {
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	host.RegisterPersonalData("comments", "plugin_comments.author_id:own", "plugin_comments.author:name", "plugin_comments.body:text", "plugin_comments.deleted_by:handle", "plugin_comments.approved_by:handle", "plugin_comments_moderation.updated_by")
 	p.host = host
+	if host.Content != nil {
+		// the import checks its comments as saving them would
+		host.Content.SetCommentCheck(host.Manifest.ID, CheckImported)
+	}
 
 	// GET /elements/{id}/comments lists the comments of a page (oldest first).
 	// action: core.comments.list
@@ -566,6 +567,15 @@ func displayName(p *identity.Principal) string {
 // the handle), with the id only for who may open the person
 // (content.PeopleRefs); mentions as content.MentionsHTML shows them. Three
 // queries for all comments together.
+// readerLang is the language of the person reading, or the default
+// language of the wiki (guests).
+func (p *Plugin) readerLang(ctx context.Context) string {
+	if me := identity.From(ctx); me != nil && me.Language != "" {
+		return me.Language
+	}
+	return p.host.Config.Get().I18n.DefaultLanguage
+}
+
 func (p *Plugin) names(ctx context.Context, list ...*Comment) error {
 	// mentions in the texts, as the reader may see them (one lookup for all)
 	pieces := make([]string, len(list))
@@ -577,6 +587,9 @@ func (p *Plugin) names(ctx context.Context, list ...*Comment) error {
 		// never fall back to the text with the raw handles
 		return fmt.Errorf("mentions: %d texts for %d comments", len(shown), len(list))
 	}
+	// images as on pages: from servers that are not allowed a note, from
+	// the media library with their sizes (one query for all)
+	shown = p.host.Content.ShownHTML(ctx, shown, p.readerLang(ctx))
 	for i, c := range list {
 		c.HTML = shown[i]
 	}

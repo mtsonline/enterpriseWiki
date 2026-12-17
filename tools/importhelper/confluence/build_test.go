@@ -15,6 +15,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
+	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 )
 
 // readImport returns the manifest and the lines of an import file.
@@ -149,8 +150,14 @@ func TestBuildImportFile(t *testing.T) {
 		t.Error("the content of the file is not stored under its sum")
 	}
 	comments := ofKind(lines, "comment")
-	if len(comments) != 1 || comments[0].Element != els[0].Ref || !strings.Contains(importfile.Shown(comments[0].Body), `<h1>SECRET wiki <`) || !strings.Contains(importfile.Shown(comments[0].Body), `data-macro="toc"`) {
-		t.Errorf("comments: %+v", comments)
+	// comments are Markdown without blocks: the table of contents in the
+	// comment is counted as a loss
+	if len(comments) != 1 || comments[0].Element != els[0].Ref || comments[0].Body.Format != importfile.FormatMarkdown ||
+		!strings.Contains(core_html.CommentSanitized(comments[0].Body.Source), `<h1>SECRET wiki <`) || strings.Contains(comments[0].Body.Source, "toc") {
+		t.Errorf("comments: %+v %q", comments, comments[0].Body.Source)
+	}
+	if lossCount(m, importfile.LossCommentChanged) != 1 {
+		t.Errorf("losses: %+v", m.Losses)
 	}
 	perms := ofKind(lines, "permission")
 	groups := ofKind(lines, "group")
@@ -982,4 +989,14 @@ func TestAnonymizedPluginTables(t *testing.T) {
 	if c, ev := ofKind(lines, "calendar"), ofKind(lines, "event"); len(c) != 3 || len(ev) != 2 || ev[0].Start != "2000-01-01T00:00:00Z" || ev[0].Recurrence != "FREQ=WEEKLY;BYDAY=MO" {
 		t.Errorf("calendars %d, events %+v", len(c), ev)
 	}
+}
+
+// lossCount is the count of a kind of loss in the manifest.
+func lossCount(m *importfile.Manifest, kind string) int {
+	for _, l := range m.Losses {
+		if l.What == kind {
+			return l.Count
+		}
+	}
+	return 0
 }

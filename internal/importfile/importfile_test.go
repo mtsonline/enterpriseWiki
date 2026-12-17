@@ -101,6 +101,8 @@ func TestVerifyFindsBrokenReferences(t *testing.T) {
 		"double ref":       func(l []Line) []Line { l[3].Ref = "c1"; l[4].Category = "c1"; return l },
 		"later parent":     func(l []Line) []Line { l[7].Parent = "k2"; return l },
 		"no body":          func(l []Line) []Line { l[5].Body = nil; return l },
+		"html comment":     func(l []Line) []Line { l[7].Body = &Body{Format: "html", Source: "<p>x</p>"}; return l },
+		"comment no body":  func(l []Line) []Line { l[7].Body = nil; return l },
 		"unknown subject":  func(l []Line) []Line { l[12].Subject = "nobody"; return l },
 		"like of nothing":  func(l []Line) []Line { l[11].OnComment = ""; return l },
 		"watch by nobody":  func(l []Line) []Line { l[9].Author = ""; return l },
@@ -286,6 +288,18 @@ func TestPageBody(t *testing.T) {
 		t.Fatalf("%+v %v", b, err)
 	}
 	if b, err := PageBody(`<p style="color:red">red</p>`); err == nil || b == nil {
+		t.Fatalf("a loss not named: %+v %v", b, err)
+	}
+}
+
+// TestCommentBody: comments are Markdown with a line break for each new
+// line; a block in a comment is named as a loss.
+func TestCommentBody(t *testing.T) {
+	b, err := CommentBody(`<p>Hi <b>you</b><br>next</p><ul><li>a</li></ul>`)
+	if err != nil || b.Format != FormatMarkdown || b.Source != "Hi **you**\\\nnext\n\n- a\n" {
+		t.Fatalf("%+v %v", b, err)
+	}
+	if b, err := CommentBody(`<div data-macro="info" data-params="{}"><p>note</p></div>`); err == nil || b == nil || b.Source != "note\n" {
 		t.Fatalf("a loss not named: %+v %v", b, err)
 	}
 }

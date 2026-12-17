@@ -30,17 +30,19 @@ type Hook func(ctx context.Context, event string, entityType string, id int64)
 // Service is the content service.
 type Service struct {
 	// status is the provider of status properties (RegisterStatusProvider)
-	status  statusProviders
-	pool    *pgxpool.Pool
-	acl     *acl.Service
-	bus     *events.Bus
-	cfg     *config.Store
-	log     *slog.Logger
-	types   typeRegistry
-	macros  macroRegistry
-	data    dataRegistry
-	backend backendRegistry
-	enabled func(pluginID string) bool
+	status statusProviders
+	pool   *pgxpool.Pool
+	acl    *acl.Service
+	bus    *events.Bus
+	cfg    *config.Store
+	log    *slog.Logger
+	types  typeRegistry
+	// commentCheck is the check of comments (SetCommentCheck)
+	commentCheck commentChecker
+	macros       macroRegistry
+	data         dataRegistry
+	backend      backendRegistry
+	enabled      func(pluginID string) bool
 	// labelKeys: texts a plugin's instances may change
 	labelKeys func(plugin string) []string
 	// templateOK reports whether id is an active template plugin

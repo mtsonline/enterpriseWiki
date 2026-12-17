@@ -38,6 +38,7 @@ func writeImport(t *testing.T, path, second string, file []byte) string {
 		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Home", Body: page("first\n"), Author: "u-1", At: "2025-01-02T03:04:05Z"},
 		{Kind: "revision", Element: "e-1", Number: 2, Lang: "en", Title: "Home", Body: page(second), Author: "u-1", At: "2025-01-03T03:04:05Z"},
 		{Kind: "file", Ref: "f-1", Element: "e-1", Name: "notes.txt", MediaType: "text/plain", Versions: []importfile.FileVersion{{Number: 1, SHA256: sum, Bytes: size, Author: "u-1"}}},
+		{Kind: "comment", Ref: "k-1", Element: "e-1", Author: "u-1", At: "2025-01-04T03:04:05Z", Body: page("**nice**\n" + second)},
 	} {
 		if err := w.Add(&l); err != nil {
 			t.Fatal(err)
@@ -133,7 +134,7 @@ func TestImportDryRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/admin/imports/%d", run.ID), nil, &run, 200)
-	if run.State != "refused" || !strings.Contains(string(run.Report), `"body_changed"`) {
+	if run.State != "refused" || !strings.Contains(string(run.Report), `"body_changed"`) || !strings.Contains(string(run.Report), `"comment_changed"`) {
 		t.Fatalf("changed body: %s %s", run.State, run.Report)
 	}
 

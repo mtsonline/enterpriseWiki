@@ -364,3 +364,26 @@ func unwrapBare(n *html.Node) {
 		ch = next
 	}
 }
+
+// CommentMarkdown converts the HTML of a comment (the import) to the
+// Markdown comments are stored in. err names what the cleaning of
+// comments or the conversion would remove or change; the Markdown is still
+// returned (the caller counts the loss).
+func CommentMarkdown(src string) (string, error) {
+	clean := commentPolicy.Sanitize(src)
+	md := markdown.FromHTML(clean)
+	if err := differs("the cleaning of comments removes", src, clean); err != nil {
+		return md, err
+	}
+	return md, differs("the conversion to Markdown changes", clean, CommentSanitized(md))
+}
+
+// CheckCommentKept checks that the cleaning of comments keeps everything
+// the Markdown of a comment says (the import checks a comment with it).
+func CheckCommentKept(src string) error {
+	out, err := markdown.CommentToHTML(src)
+	if err != nil {
+		return err
+	}
+	return differs("the cleaning of comments removes", out, commentPolicy.Sanitize(out))
+}

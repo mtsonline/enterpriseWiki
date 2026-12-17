@@ -20,8 +20,8 @@ import (
 )
 
 // fakeEnv is a wiki with the types core.html and content.blog, the
-// languages de and en and the macro toc. A page with "unsafe" in it would
-// change when stored.
+// languages de and en and the macro toc. A page or a comment with "unsafe"
+// in it would change when stored, a comment with "long" is refused.
 type fakeEnv struct{ rejected string }
 
 func (fakeEnv) Need(_ context.Context, need string) error {
@@ -38,6 +38,16 @@ func (fakeEnv) CheckBody(_ context.Context, typ string, body json.RawMessage) er
 	}
 	if strings.Contains(string(body), "unsafe") {
 		return fmt.Errorf("%w: unsafe", importer.ErrChanged)
+	}
+	return nil
+}
+
+func (fakeEnv) CheckComment(_ context.Context, src string) error {
+	switch {
+	case strings.Contains(src, "unsafe"):
+		return fmt.Errorf("%w: unsafe", importer.ErrChanged)
+	case strings.Contains(src, "long"):
+		return errors.New("too long")
 	}
 	return nil
 }
@@ -278,6 +288,14 @@ func TestCheckFindsProblems(t *testing.T) {
 			l[7].Body = &importfile.Body{Format: importfile.FormatConfig, Source: "[1]"}
 			return l
 		}, fakeEnv{}, "config"},
+		{"a comment storing would change", func(l []importfile.Line, _ *importfile.Manifest) []importfile.Line {
+			l[9].Body = page("<span onclick=\"unsafe()\">x</span>\n")
+			return l
+		}, fakeEnv{}, "comment_changed"},
+		{"a comment the wiki refuses", func(l []importfile.Line, _ *importfile.Manifest) []importfile.Line {
+			l[9].Body = page("long\n")
+			return l
+		}, fakeEnv{}, "comment"},
 		{"a file the upload checks refuse", nil, fakeEnv{rejected: "a.txt"}, "file_rejected"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

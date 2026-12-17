@@ -62,12 +62,51 @@ const maxSizedImages = 500
 // permission check).
 func (s *Service) sizedImages(ctx context.Context, src string) string {
 	widths := s.cfg.Get().ImageWidths()
-	if len(widths) == 0 || !strings.Contains(src, "/api/v1/media/") {
+	if len(widths) == 0 {
 		return src
+	}
+	dims := s.imageDims(ctx, src)
+	if dims == nil {
+		return src
+	}
+	return responsiveImages(widths, dims, src)
+}
+
+// ShownHTML prepares sanitized HTML that is not the body of an element
+// (the texts of comments) for the reader as the body of a page: an image
+// from a server that is not allowed becomes a note, the images of the media
+// library get their sizes. One query for all pieces.
+func (s *Service) ShownHTML(ctx context.Context, pieces []string, lang string) []string {
+	cfg := s.cfg.Get()
+	out := make([]string, len(pieces))
+	var all strings.Builder
+	for i, p := range pieces {
+		out[i] = externalImages(cfg, p, lang)
+		all.WriteString(out[i])
+	}
+	widths := cfg.ImageWidths()
+	if len(widths) == 0 {
+		return out
+	}
+	dims := s.imageDims(ctx, all.String())
+	if dims == nil {
+		return out
+	}
+	for i := range out {
+		out[i] = responsiveImages(widths, dims, out[i])
+	}
+	return out
+}
+
+// imageDims reads width and height of the images of the media library in
+// html (at most maxSizedImages, one query); nil when there are none.
+func (s *Service) imageDims(ctx context.Context, src string) imageDims {
+	if !strings.Contains(src, "/api/v1/media/") {
+		return nil
 	}
 	keys, ids, vers := mediaImageRefs(src, maxSizedImages)
 	if len(keys) == 0 {
-		return src
+		return nil
 	}
 	// acl: only width and height of images; their content is delivered by
 	// the media library with its own permission check
@@ -78,7 +117,7 @@ func (s *Service) sizedImages(ctx context.Context, src string) string {
 		WHERE v.mime IN ('image/png', 'image/jpeg', 'image/webp') AND v.width > 0 AND v.height > 0`, ids, vers)
 	if err != nil {
 		s.log.Warn("sizes of images", "err", err)
-		return src
+		return nil
 	}
 	dims := imageDims{}
 	for rows.Next() {
@@ -89,7 +128,7 @@ func (s *Service) sizedImages(ctx context.Context, src string) string {
 		}
 	}
 	rows.Close()
-	return responsiveImages(widths, dims, src)
+	return dims
 }
 
 // responsiveImages gives the images of the media library in html (with

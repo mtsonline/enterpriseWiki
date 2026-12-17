@@ -49,8 +49,9 @@ func TestComments(t *testing.T) {
 		DeletedAt any    `json:"deleted_at"`
 	}
 	var c1, c2, c3 comment
-	bobc.must("POST", base, map[string]any{"body": "Looks good <script>x</script>\nsee https://example.com/a?b=1&c=2."}, &c1, 201)
-	if !strings.Contains(c1.HTML, "&lt;script&gt;") || !strings.Contains(c1.HTML, `<a href="https://example.com/a?b=1&amp;c=2"`) || !strings.Contains(c1.HTML, "<br>") {
+	// comments are Markdown (sanitized, a new line is a line break)
+	bobc.must("POST", base, map[string]any{"body": "Looks **good** <script>x</script>\nsee https://example.com/a?b=1&c=2."}, &c1, 201)
+	if strings.Contains(c1.HTML, "script") || !strings.Contains(c1.HTML, "<strong>good</strong>") || !strings.Contains(c1.HTML, `<a href="https://example.com/a?b=1&amp;c=2" rel="nofollow`) || !strings.Contains(c1.HTML, "<br>") {
 		t.Fatalf("comment html: %s", c1.HTML)
 	}
 	admin.must("POST", base, map[string]any{"body": "Thanks", "parent_id": c1.ID}, &c2, 201)

@@ -20,7 +20,7 @@ function editor(label: string, value: string, submitLabel: string, onSubmit: (bo
   const err = h('p', { class: 'ew-field-error', role: 'alert' });
   const submit = button(submitLabel, () => undefined, { type: 'submit', variant: 'primary' });
   const form = h('form', { class: 'ewcm-form', novalidate: true }, name ? field(t('core.comments.guest_name'), name, { required: true }) : null,
-    field(label, ta, { required: true }), err,
+    field(label, ta, { required: true, help: t('core.comments.format_help') }), err,
     h('div', { class: 'ew-actions' }, submit, onCancel ? button(t('common.cancel'), onCancel) : null));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
