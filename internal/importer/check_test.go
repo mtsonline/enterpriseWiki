@@ -1,7 +1,10 @@
 package importer_test
 
 import (
+	"archive/zip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,31 +16,28 @@ import (
 	"testing"
 
 	"github.com/mtsonline/enterprisewiki/internal/importer"
-	"github.com/mtsonline/enterprisewiki/internal/importer/importtest"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
 
-// fakeEnv is a wiki with the type core.html (bodies are kept as they
-// are, except a field "unsafe" that storing would drop), the languages de
-// and en and the need "macro:toc".
+// fakeEnv is a wiki with the types core.html and content.blog, the
+// languages de and en and the macro toc. A page with "unsafe" in it would
+// change when stored.
 type fakeEnv struct{ rejected string }
 
 func (fakeEnv) Need(_ context.Context, need string) error {
-	if need == "macro:toc" || need == "type:core.html" {
+	switch need {
+	case "macro:toc", "type:core.html", "type:content.blog", "right:view":
 		return nil
 	}
-	return errors.New("missing")
+	return errors.New("not available")
 }
 
 func (fakeEnv) CheckBody(_ context.Context, typ string, body json.RawMessage) error {
 	if typ != "core.html" {
 		return errors.New("unknown type")
 	}
-	var m map[string]any
-	if err := json.Unmarshal(body, &m); err != nil {
-		return err
-	}
-	if _, ok := m["unsafe"]; ok {
-		return fmt.Errorf("%w: the field unsafe", importer.ErrChanged)
+	if strings.Contains(string(body), "unsafe") {
+		return fmt.Errorf("%w: unsafe", importer.ErrChanged)
 	}
 	return nil
 }
@@ -52,47 +52,89 @@ func (e fakeEnv) CheckFile(_ context.Context, name, _ string, _ int64, r io.Read
 	return err
 }
 
-// file is the content of a good import file.
 var fileBody = []byte("hello")
 
-func goodLines() []string {
-	f := importtest.Sum(fileBody)
-	return []string{
-		`{"kind":"user","ref":"u:1","username":"anna","display_name":"Anna","source_key":"k1","active":true}`,
-		`{"kind":"group","ref":"g:1","name":"team","members":["u:1"]}`,
-		`{"kind":"category","ref":"s:1","titles":{"en":"Space"},"position":0,"source":{"type":"space","id":"1"},"archived":false}`,
-		`{"kind":"property_definition","ref":"pd:1","category":"s:1","key":"owner","label":{"en":"Owner"},"type":"text"}`,
-		`{"kind":"element","ref":"p:1","category":"s:1","type":"core.html","start_page":true,"position":0,"created_by":"u:1","created_at":"2025-01-02T03:04:05Z","source":{"type":"page","id":"9"},"state":"current","properties":{"owner":"Anna"}}`,
-		`{"kind":"revision","element":"p:1","number":1,"lang":"en","title":"Home","body":{"format":"html","source":"<p>a</p>"},"author":"u:1","at":"2025-01-02T03:04:05Z","minor":false}`,
-		`{"kind":"revision","element":"p:1","number":2,"lang":"en","title":"Home","body":{"format":"html","source":"<p>b</p>"},"author":"u:1","at":"2025-01-03T03:04:05Z","minor":true}`,
-		`{"kind":"file","ref":"f:1","element":"p:1","name":"a.txt","media_type":"text/plain","versions":[{"number":1,"sha256":"` + f + `","bytes":5,"author":"u:1","at":"2025-01-02T03:04:05Z"}]}`,
-		`{"kind":"comment","ref":"c:1","element":"p:1","author":"u:1","at":"2025-01-02T03:04:05Z","body":"nice","state":"open"}`,
-		`{"kind":"permission","category":"s:1","subject":"g:1","rights":["view","edit"],"inherit":true}`,
-		`{"kind":"watch","user":"u:1","element":"p:1"}`,
-		`{"kind":"reaction","user":"u:1","element":"p:1","reaction":"👍"}`,
-		`{"kind":"template","category":"s:1","name":"Meeting","lang":"en","title":"Meeting","type":"core.html","body":{"format":"html","source":""}}`,
-		`{"kind":"redirect","from":"/display/X/Home","to":"p:1"}`,
-		`{"kind":"skipped","source":{"type":"macro","id":"jira"},"reason":"no such macro"}`,
+func page(s string) *importfile.Body {
+	return &importfile.Body{Format: importfile.FormatMarkdown, Source: s}
+}
+
+// goodLines is a small import file: a person, a space with a page in two
+// versions and two languages, a blog, a file, a comment, a right.
+func goodLines(sum string) []importfile.Line {
+	return []importfile.Line{
+		{Kind: "user", Ref: "u-1", Username: "anna", DisplayName: "Anna"},
+		{Kind: "category", Ref: "c-1", Title: "Space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", StartPage: true, CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "element", Ref: "e-2", Category: "c-1", Type: "content.blog"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "de", Title: "Start", Body: page("Erste\n"), Author: "u-1", At: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Home", Body: page("First\n"), Author: "u-1"},
+		{Kind: "revision", Element: "e-1", Number: 2, Lang: "en", Title: "Home", Body: page("## Second {#second}\n"), Author: "u-1"},
+		{Kind: "revision", Element: "e-2", Number: 1, Title: "Blog", Body: &importfile.Body{Format: importfile.FormatConfig, Source: `{"category":"/.ewiki-import/ref/c-1"}`}},
+		{Kind: "file", Ref: "f-1", Element: "e-1", Name: "a.txt", MediaType: "text/plain", Versions: []importfile.FileVersion{{Number: 1, SHA256: sum, Bytes: int64(len(fileBody))}}},
+		{Kind: "comment", Ref: "k-1", Element: "e-1", Author: "u-1", Body: page("nice\n")},
+		{Kind: "permission", Category: "c-1", Subject: "u-1", Rights: []string{"view"}},
+		{Kind: "template", Category: "c-1", Name: "Meeting", Title: "Meeting", Body: page("## Agenda\n")},
+		{Kind: "skipped", Reason: "no such macro", Source: &importfile.Source{Kind: "macro", ID: "jira"}},
 	}
 }
 
-// build writes an import file with the one file of the test.
-func build(t *testing.T, lines []string, change func(m map[string]any, entries map[string][]byte)) (string, string) {
+// build writes an import file with the one file of the test; change may
+// alter the lines and the manifest before they are written.
+func build(t *testing.T, change func(lines []importfile.Line, m *importfile.Manifest) []importfile.Line) (string, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "a.ewikiimport")
-	want, err := importtest.Write(path, lines, [][]byte{fileBody}, change)
+	w, err := importfile.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return path, want
+	sum, _, err := w.AddFile(strings.NewReader(string(fileBody)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"macro:toc", "type:core.html"},
+		Questions: []string{"users", "drafts"}, Losses: []importfile.Loss{{What: "a test loss", Count: 2}}}
+	lines := goodLines(sum)
+	if change != nil {
+		lines = change(lines, m)
+	}
+	for i := range lines {
+		if err := w.Add(&lines[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(m, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	return path, sumOf(t, path)
+}
+
+func sumOf(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
 }
 
 var testLimits = importer.Limits{FileBytes: 1 << 20, LineBytes: 1 << 16, Entries: 100}
 
-// dryRun opens and checks a file and returns the codes of its problems.
-func dryRun(t *testing.T, env importer.Env, path, want string) []string {
+// open opens the import file at path for the test.
+func open(t *testing.T, path, want string, lim importer.Limits) (*importer.Package, error) {
 	t.Helper()
-	p, err := openPath(t, path, want)
+	f, err := os.Open(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	return importer.Open(f, want, lim)
+}
+
+// dryRun opens and checks a file and returns its report.
+func dryRun(t *testing.T, env importer.Env, path, want string) *importer.Report {
+	t.Helper()
+	p, err := open(t, path, want, testLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,111 +142,160 @@ func dryRun(t *testing.T, env importer.Env, path, want string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var codes []string
-	for _, pr := range rep.Problems {
-		codes = append(codes, pr.Code)
+	return rep
+}
+
+func codes(rep *importer.Report) []string {
+	var out []string
+	for _, p := range rep.Problems {
+		out = append(out, p.Code)
 	}
-	return codes
+	return out
 }
 
 func TestCheckGoodFile(t *testing.T) {
-	path, want := build(t, goodLines(), nil)
-	if codes := dryRun(t, fakeEnv{}, path, want); len(codes) != 0 {
-		t.Fatalf("problems in a good file: %v", codes)
+	path, want := build(t, nil)
+	rep := dryRun(t, fakeEnv{}, path, want)
+	if !rep.OK() || rep.Counts["revision"] != 4 || len(rep.Losses) != 1 || !slices.Equal(rep.Questions, []string{"drafts", "users"}) {
+		t.Fatalf("report of a good file: %+v", rep)
 	}
 }
 
+// TestOpenRefuses: what is not built as the format says is refused before
+// the wiki looks at the content.
 func TestOpenRefuses(t *testing.T) {
-	for name, change := range map[string]func(m map[string]any, e map[string][]byte){
-		"foreign entry":   func(_ map[string]any, e map[string][]byte) { e["../evil"] = []byte("x") },
-		"file name":       func(_ map[string]any, e map[string][]byte) { e["files/abc"] = []byte("x") },
-		"no report":       func(_ map[string]any, e map[string][]byte) { delete(e, "report.json") },
-		"content changed": func(_ map[string]any, e map[string][]byte) { e["content.jsonl"] = append(e["content.jsonl"], ' ') },
-		"version":         func(m map[string]any, _ map[string][]byte) { m["version"] = 2 },
-		"unknown field":   func(m map[string]any, _ map[string][]byte) { m["signature"] = "x" },
-		"question":        func(m map[string]any, _ map[string][]byte) { m["questions"] = []string{"everything"} },
-		"file count":      func(m map[string]any, _ map[string][]byte) { m["files"] = map[string]any{"count": 2} },
-	} {
-		t.Run(name, func(t *testing.T) {
-			path, want := build(t, goodLines(), change)
-			if _, err := openPath(t, path, want); err == nil {
-				t.Fatal("opened")
-			}
-		})
-	}
+	path, want := build(t, nil)
 	t.Run("checksum of the file", func(t *testing.T) {
-		path, _ := build(t, goodLines(), nil)
-		if _, err := openPath(t, path, importtest.Sum([]byte("other"))); err == nil {
+		if _, err := open(t, path, strings.Repeat("0", 64), testLimits); !errors.Is(err, importer.ErrStructure) {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("not a checksum", func(t *testing.T) {
+		if _, err := open(t, path, "x", testLimits); err == nil {
 			t.Fatal("opened")
 		}
 	})
-}
-
-func TestCheckFindsProblems(t *testing.T) {
-	good := goodLines()
-	with := func(i int, l string) []string {
-		out := append([]string{}, good...)
-		out[i] = l
-		return out
-	}
-	for _, tc := range []struct {
-		name  string
-		lines []string
-		env   importer.Env
-		code  string
-	}{
-		{"unknown field", with(0, `{"kind":"user","ref":"u:1","username":"anna","source_key":"k","active":true,"admin":true}`), fakeEnv{}, "schema"},
-		{"unknown kind", append(append([]string{}, good...), `{"kind":"macro"}`), fakeEnv{}, "kind"},
-		{"order of kinds", append(append([]string{}, good...), `{"kind":"user","ref":"u:2","username":"b","source_key":"k2","active":true}`), fakeEnv{}, "order"},
-		{"ref unknown", with(1, `{"kind":"group","ref":"g:1","name":"team","members":["u:9"]}`), fakeEnv{}, "ref"},
-		{"body changed", with(5, `{"kind":"revision","element":"p:1","number":1,"lang":"en","title":"Home","body":{"format":"html","source":"<p>a</p>","unsafe":1},"author":"u:1","at":"2025-01-02T03:04:05Z","minor":false}`), fakeEnv{}, "body_changed"},
-		{"revision number", with(6, strings.Replace(good[6], `"number":2`, `"number":1`, 1)), fakeEnv{}, "revision_number"},
-		{"language", with(5, strings.Replace(good[5], `"lang":"en"`, `"lang":"xx"`, 1)), fakeEnv{}, "lang"},
-		{"property", with(4, strings.Replace(good[4], `"owner"`, `"other"`, 1)), fakeEnv{}, "property"},
-		{"rights", with(9, strings.Replace(good[9], `"edit"`, `"admin"`, 1)), fakeEnv{}, "right"},
-		{"file rejected", good, fakeEnv{rejected: "a.txt"}, "file_rejected"},
-		{"need", good, needless{}, "need"},
+	t.Run("too many entries", func(t *testing.T) {
+		if _, err := open(t, path, want, importer.Limits{FileBytes: 1 << 20, LineBytes: 1 << 16, Entries: 2}); !errors.Is(err, importer.ErrStructure) {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("a file larger than the limit", func(t *testing.T) {
+		if _, err := open(t, path, want, importer.Limits{FileBytes: 2, LineBytes: 1 << 16, Entries: 100}); !errors.Is(err, importer.ErrStructure) {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("a foreign entry", func(t *testing.T) {
+		foreign := filepath.Join(t.TempDir(), "b.ewikiimport")
+		if err := addEntry(path, foreign, "../evil", []byte("x")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := open(t, foreign, sumOf(t, foreign), testLimits); !errors.Is(err, importer.ErrStructure) {
+			t.Fatalf("got %v", err)
+		}
+	})
+	for name, change := range map[string]func([]importfile.Line, *importfile.Manifest) []importfile.Line{
+		"a page as HTML": func(l []importfile.Line, _ *importfile.Manifest) []importfile.Line {
+			l[4].Body = &importfile.Body{Format: "html", Source: "<p>x</p>"}
+			return l
+		},
+		"a reference to nothing": func(l []importfile.Line, _ *importfile.Manifest) []importfile.Line {
+			l[2].CreatedBy = "u-9"
+			return l
+		},
+		"a gap in the versions": func(l []importfile.Line, _ *importfile.Manifest) []importfile.Line {
+			l[6].Number = 3
+			return l
+		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			path, want := build(t, tc.lines, nil)
-			codes := dryRun(t, tc.env, path, want)
-			if !slices.Contains(codes, tc.code) {
-				t.Fatalf("want %s, got %v", tc.code, codes)
+		t.Run(name, func(t *testing.T) {
+			path, want := build(t, change)
+			if _, err := open(t, path, want, testLimits); !errors.Is(err, importer.ErrStructure) {
+				t.Fatalf("got %v", err)
 			}
 		})
 	}
-	t.Run("count", func(t *testing.T) {
-		path, want := build(t, good, func(m map[string]any, _ map[string][]byte) { m["counts"].(map[string]int64)["element"] = 2 })
-		if codes := dryRun(t, fakeEnv{}, path, want); !slices.Contains(codes, "count") {
-			t.Fatalf("got %v", codes)
-		}
-	})
-	t.Run("unused file", func(t *testing.T) {
-		path, want := build(t, good[:7], nil)
-		if codes := dryRun(t, fakeEnv{}, path, want); !slices.Contains(codes, "file_unused") {
-			t.Fatalf("got %v", codes)
-		}
-	})
-	t.Run("element without revision", func(t *testing.T) {
-		lines := append(append([]string{}, good[:5]...), good[7:]...)
-		path, want := build(t, lines, nil)
-		if codes := dryRun(t, fakeEnv{}, path, want); !slices.Contains(codes, "no_revision") {
-			t.Fatalf("got %v", codes)
-		}
-	})
 }
 
-// needless is a wiki that lacks every need.
-type needless struct{ fakeEnv }
-
-func (needless) Need(context.Context, string) error { return errors.New("missing") }
-
-// openPath opens the import file at path for the test.
-func openPath(t *testing.T, path, want string) (*importer.Package, error) {
-	f, err := os.Open(path) // #nosec G304 -- a file of the test
+// addEntry copies the zip at from to to with one more entry.
+func addEntry(from, to, name string, data []byte) error {
+	zr, err := zip.OpenReader(from)
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
-	t.Cleanup(func() { _ = f.Close() })
-	return importer.Open(f, want, testLimits)
+	defer zr.Close()
+	out, err := os.Create(to) // #nosec G304 -- a file of the test
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	zw := zip.NewWriter(out)
+	for _, f := range zr.File {
+		if err := zw.Copy(f); err != nil {
+			return err
+		}
+	}
+	w, err := zw.Create(name)
+	if err != nil {
+		return err
+	}
+	if _, err := w.Write(data); err != nil {
+		return err
+	}
+	return zw.Close()
+}
+
+// TestCheckFindsProblems: what only the wiki can tell is named, with its
+// line.
+func TestCheckFindsProblems(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func([]importfile.Line, *importfile.Manifest) []importfile.Line
+		env    importer.Env
+		code   string
+	}{
+		{"need", func(l []importfile.Line, m *importfile.Manifest) []importfile.Line {
+			m.Needs = append(m.Needs, "block:import-missing")
+			return l
+		}, fakeEnv{}, "need"},
+		{"element type", func(l []importfile.Line, _ *importfile.Manifest) []importfile.Line {
+			l[3].Type = "content.unknown"
+			return l
+		}, fakeEnv{}, "type"},
+		{"language", func(l []importfile.Line, _ *importfile.Manifest) []importfile.Line {
+			l[4].Lang = "xx"
+			return l
+		}, fakeEnv{}, "lang"},
+		{"a page storing would change", func(l []importfile.Line, _ *importfile.Manifest) []importfile.Line {
+			l[6].Body = page("<p onclick=\"unsafe()\">x</p>\n")
+			return l
+		}, fakeEnv{}, "body_changed"},
+		{"a template storing would change", func(l []importfile.Line, _ *importfile.Manifest) []importfile.Line {
+			l[11].Body = page("unsafe\n")
+			return l
+		}, fakeEnv{}, "body_changed"},
+		{"settings that are no object", func(l []importfile.Line, _ *importfile.Manifest) []importfile.Line {
+			l[7].Body = &importfile.Body{Format: importfile.FormatConfig, Source: "[1]"}
+			return l
+		}, fakeEnv{}, "config"},
+		{"a file the upload checks refuse", nil, fakeEnv{rejected: "a.txt"}, "file_rejected"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path, want := build(t, tc.change)
+			rep := dryRun(t, tc.env, path, want)
+			if !slices.Contains(codes(rep), tc.code) {
+				t.Fatalf("want %s, got %+v", tc.code, rep.Problems)
+			}
+			if rep.Problems[0].Line == 0 && tc.code != "need" {
+				t.Errorf("no line for %s", tc.code)
+			}
+		})
+	}
+}
+
+func TestStructureReport(t *testing.T) {
+	rep := importer.StructureReport(fmt.Errorf("%w: line 3: bad", importer.ErrStructure))
+	if rep.OK() || rep.Problems[0].Code != "structure" || rep.Problems[0].Detail != "line 3: bad" {
+		t.Fatalf("%+v", rep)
+	}
 }

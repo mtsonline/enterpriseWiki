@@ -37,6 +37,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/importer"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
@@ -483,9 +484,12 @@ func (a *App) checkImport(ctx context.Context, id int64) error {
 	cfg := a.Config.Get()
 	p, err := importer.Open(f, run.SHA256, importer.Limits{FileBytes: a.Files.MaxBytes(),
 		LineBytes: int(limits.Bytes(cfg, limits.ImportLineKB)), Entries: int(limits.Value(cfg, limits.ImportEntries))})
-	if err != nil {
+	switch {
+	case errors.Is(err, importer.ErrStructure):
 		// a broken or changed file: a problem of the file, not of the run
-		return a.endImportCheck(ctx, id, "refused", nil, nil, err.Error())
+		return a.endImportCheck(ctx, id, "refused", nil, importer.StructureReport(err), "")
+	case err != nil:
+		return a.endImportCheck(ctx, id, "failed", nil, nil, err.Error())
 	}
 	last := time.Now()
 	progress := func(done, total int64) {
@@ -500,17 +504,17 @@ func (a *App) checkImport(ctx context.Context, id int64) error {
 		if ctx.Err() != nil {
 			return ctx.Err() // stopped: the next run of the job starts it again
 		}
-		return a.endImportCheck(ctx, id, "failed", &p.Manifest, nil, err.Error())
+		return a.endImportCheck(ctx, id, "failed", p.Manifest, nil, err.Error())
 	}
 	state := "checked"
 	if !rep.OK() {
 		state = "refused"
 	}
-	return a.endImportCheck(ctx, id, state, &p.Manifest, rep, "")
+	return a.endImportCheck(ctx, id, state, p.Manifest, rep, "")
 }
 
 // endImportCheck keeps the result of a dry run.
-func (a *App) endImportCheck(ctx context.Context, id int64, state string, m *importer.Manifest, rep *importer.Report, msg string) error {
+func (a *App) endImportCheck(ctx context.Context, id int64, state string, m *importfile.Manifest, rep *importer.Report, msg string) error {
 	return db.Tx(ctx, a.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE import_runs SET state = $2, progress = 1000, manifest = $3, report = $4, error = $5, updated_at = now()
 			WHERE id = $1`, id, state, m, rep, msg); err != nil {
@@ -578,12 +582,15 @@ func (e *importEnv) Need(_ context.Context, need string) error {
 	case name == "":
 	case kind == "type" && e.a.Content.Type(name) != nil:
 		return nil
-	case kind == "macro" && e.a.Content.HasMacro(name):
+	case (kind == "macro" || kind == "block") && e.a.Content.HasMacro(name):
 		return nil
 	case kind == "right" && slices.Contains(slices.Collect(maps.Values(acl.Names)), name):
 		return nil
-	case kind == "type" || kind == "macro" || kind == "right":
+	case kind == "type" || kind == "macro" || kind == "block" || kind == "right":
 		return errors.New("not available in this wiki")
+	case kind == "kind":
+		// lines of this kind (calendar, shortcut) are not imported yet
+		return errors.New("this wiki does not import these lines yet")
 	}
 	return errors.New("unknown need")
 }

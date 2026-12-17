@@ -2,6 +2,8 @@ package server_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,20 +14,44 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/config"
-	"github.com/mtsonline/enterprisewiki/internal/importer/importtest"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
 
-// importLines is a small import file: a person, a space with a page in two
-// versions and a file on it.
-func importLines(body string, file []byte) []string {
-	return []string{
-		`{"kind":"user","ref":"u:1","username":"anna","display_name":"Anna","source_key":"k1","active":true}`,
-		`{"kind":"category","ref":"s:1","titles":{"en":"Space"},"position":0,"source":{"type":"space","id":"1"},"archived":false}`,
-		`{"kind":"element","ref":"p:1","category":"s:1","type":"core.html","start_page":true,"position":0,"created_by":"u:1","created_at":"2025-01-02T03:04:05Z","source":{"type":"page","id":"9"},"state":"current"}`,
-		`{"kind":"revision","element":"p:1","number":1,"lang":"en","title":"Home","body":{"format":"html","source":"<p>first</p>"},"author":"u:1","at":"2025-01-02T03:04:05Z","minor":false}`,
-		`{"kind":"revision","element":"p:1","number":2,"lang":"en","title":"Home","body":` + body + `,"author":"u:1","at":"2025-01-03T03:04:05Z","minor":true}`,
-		`{"kind":"file","ref":"f:1","element":"p:1","name":"notes.txt","media_type":"text/plain","versions":[{"number":1,"sha256":"` + importtest.Sum(file) + `","bytes":` + fmt.Sprint(len(file)) + `,"author":"u:1","at":"2025-01-02T03:04:05Z"}]}`,
+// writeImport writes a small import file to path: a person, a space with
+// a page in two versions and a file on it; second is the body of the
+// second version. It returns the SHA-256 of the file.
+func writeImport(t *testing.T, path, second string, file []byte) string {
+	t.Helper()
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
 	}
+	sum, size, err := w.AddFile(strings.NewReader(string(file)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := func(s string) *importfile.Body { return &importfile.Body{Format: importfile.FormatMarkdown, Source: s} }
+	for _, l := range []importfile.Line{
+		{Kind: "user", Ref: "u-1", Username: "anna", DisplayName: "Anna"},
+		{Kind: "category", Ref: "c-1", Title: "Space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", StartPage: true, CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Home", Body: page("first\n"), Author: "u-1", At: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 2, Lang: "en", Title: "Home", Body: page(second), Author: "u-1", At: "2025-01-03T03:04:05Z"},
+		{Kind: "file", Ref: "f-1", Element: "e-1", Name: "notes.txt", MediaType: "text/plain", Versions: []importfile.FileVersion{{Number: 1, SHA256: sum, Bytes: size, Author: "u-1"}}},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html"}, Questions: []string{"users"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
 }
 
 // putPart sends a part of an import file as the raw body.
@@ -58,10 +84,7 @@ func TestImportDryRun(t *testing.T) {
 	file := []byte("plain text notes\n")
 	dir := t.TempDir()
 	good := filepath.Join(dir, "good.ewikiimport")
-	sum, err := importtest.Write(good, importLines(`{"format":"html","source":"<p>second</p>"}`, file), [][]byte{file}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sum := writeImport(t, good, "## Second {#second}\n\n![Plan](/a.png){width=300}\n", file)
 	data, err := os.ReadFile(good) // #nosec G304 -- a file of the test
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +112,7 @@ func TestImportDryRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/admin/imports/%d", run.ID), nil, &run, 200)
-	if run.State != "checked" || !strings.Contains(string(run.Report), `"revision":2`) || !strings.Contains(string(run.Report), `"problems":[]`) {
+	if run.State != "checked" || !strings.Contains(string(run.Report), `"revision":2`) || !strings.Contains(string(run.Report), `"problems":[]`) || !strings.Contains(string(run.Report), `"questions":["users"]`) {
 		t.Fatalf("dry run of a good file: %s %s %s", run.State, run.Error, run.Report)
 	}
 	// the dry run wrote nothing
@@ -100,10 +123,7 @@ func TestImportDryRun(t *testing.T) {
 
 	// a body the cleaning of the wiki changes is an error of the file
 	bad := filepath.Join(dir, "bad.ewikiimport")
-	badSum, err := importtest.Write(bad, importLines(`{"format":"html","source":"<p onclick=\"x()\">second</p><script>x()</script>"}`, file), [][]byte{file}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	badSum := writeImport(t, bad, "second <span onclick=\"x()\">here</span>\n\n<script>x()</script>\n", file)
 	badData, _ := os.ReadFile(bad) // #nosec G304 -- a file of the test
 	admin.must("POST", "/api/v1/admin/imports", map[string]any{"name": "bad.ewikiimport", "bytes": len(badData), "sha256": badSum}, &run, 201)
 	if code, _ := admin.putPart(run.ID, 0, badData); code != 200 {
@@ -122,6 +142,21 @@ func TestImportDryRun(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/imports", map[string]any{"name": "good.ewikiimport", "bytes": len(data), "sha256": badSum}, &run, 201)
 	if code, body := admin.putPart(run.ID, 0, data); code != 200 || !strings.Contains(body, `"refused"`) {
 		t.Fatalf("changed on the way: %d %s", code, body)
+	}
+
+	// not built as the format says: refused with the fault, in the report
+	junk := []byte("not an import file")
+	jh := sha256.Sum256(junk)
+	admin.must("POST", "/api/v1/admin/imports", map[string]any{"name": "junk.ewikiimport", "bytes": len(junk), "sha256": hex.EncodeToString(jh[:])}, &run, 201)
+	if code, _ := admin.putPart(run.ID, 0, junk); code != 200 {
+		t.Fatalf("upload: %d", code)
+	}
+	if err := e.app.Workers.RunOnce(ctx, app.JobImportCheck); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/admin/imports/%d", run.ID), nil, &run, 200)
+	if run.State != "refused" || !strings.Contains(string(run.Report), `"code":"structure"`) {
+		t.Fatalf("a file that is no import file: %s %s", run.State, run.Report)
 	}
 
 	// a file on the server: only below import.dir, never removed

@@ -15,8 +15,8 @@ import { button, confirmDialog, errorText, field, pageHeader, textInput } from '
 export interface ImportRun {
   id: number; created_by: number | null; created_by_name: string; file_name: string; sha256: string; bytes: number; received: number;
   server_path?: string; state: 'uploading' | 'queued' | 'checking' | 'checked' | 'refused' | 'failed'; progress: number;
-  manifest?: { source?: { system?: string; export_type?: string }; counts?: Record<string, number> };
-  report?: { counts: Record<string, number>; problems: { line?: number; ref?: string; code: string; detail?: string }[]; more: number; questions: string[] };
+  manifest?: { source?: Record<string, string>; counts?: Record<string, number> };
+  report?: { counts: Record<string, number>; losses: { what: string; count: number }[]; problems: { line?: number; ref?: string; code: string; detail?: string }[]; more: number; questions: string[] };
   error?: string; created_at: string; updated_at: string; chunk_bytes: number;
 }
 
@@ -216,7 +216,7 @@ async function importReport(panel: HTMLElement, id: number): Promise<void> {
       h('dt', null, t('common.status')), h('dd', { role: 'status' }, stateBadge(r)),
       h('dt', null, t('import.size')), h('dd', null, humanSize(r.bytes)),
       h('dt', null, t('import.sha256')), h('dd', null, h('code', { class: 'ew-break' }, r.sha256)),
-      r.manifest?.source?.system ? [h('dt', null, t('import.source')), h('dd', null, `${r.manifest.source.system} (${r.manifest.source.export_type ?? ''})`)] : null,
+      r.manifest?.source?.system ? [h('dt', null, t('import.source')), h('dd', null, [r.manifest.source.system, r.manifest.source.format, r.manifest.source.export_type].filter(Boolean).join(' · '))] : null,
       r.server_path ? [h('dt', null, t('import.server_path')), h('dd', null, h('code', null, r.server_path))] : null,
       h('dt', null, t('import.started')), h('dd', null, personName(r.created_by_name || t('import.someone'), r.created_by), ', ', fmtDate(r.created_at, state.lang))),
     r.error ? h('p', { class: 'ew-notice ew-notice--warning' }, r.error) : null,
@@ -224,6 +224,10 @@ async function importReport(panel: HTMLElement, id: number): Promise<void> {
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('import.kind')), h('th', { scope: 'col' }, t('import.count')))),
       h('tbody', null, ...Object.entries(counts).sort().map(([k, n]) => h('tr', null, h('th', { scope: 'row' }, t(`import.kind.${k}`)), h('td', null, String(n)))))) : null,
     rep ? problems(rep) : null,
+    rep?.losses.length ? h('section', { 'aria-labelledby': 'import-losses-h' }, h('h2', { id: 'import-losses-h' }, t('import.losses')), h('p', null, t('import.losses_help')),
+      h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('import.losses')),
+        h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('import.loss')), h('th', { scope: 'col' }, t('import.count')))),
+        h('tbody', null, ...rep.losses.map((l) => h('tr', null, h('th', { scope: 'row', lang: 'en' }, l.what), h('td', null, String(l.count))))))) : null,
     rep?.questions.length ? [h('h2', null, t('import.questions')), h('p', null, t('import.questions_help')),
       h('ul', null, ...rep.questions.map((q) => h('li', null, t(`import.question.${q}`))))] : null);
   if (busy(r)) follow(panel, id);
