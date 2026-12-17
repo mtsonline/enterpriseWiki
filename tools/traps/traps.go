@@ -9239,7 +9239,7 @@ var traps = []trap{
 		File: "internal/server/api.go",
 		Old:  "\t{\"/api/v1/admin/imports\", \"core.import.run\"},",
 		New:  "\t{\"/api/v1/admin/imports\", \"core.system.manage\"},",
-		Pkg:  "./internal/server/", Tests: "^TestImportDryRun$",
+		Pkg:  "./internal/server/", Tests: "^TestActionRegister$",
 	},
 	{
 		ID: "import.stale-check", About: "a check left by a node that stopped is never done",
