@@ -91,7 +91,7 @@ async function reportsPanel(days: () => number): Promise<HTMLElement | null> {
   };
   choose.addEventListener('change', () => { void show(); });
   void show();
-  return h('section', { class: 'ew-section', 'aria-labelledby': 'stats-reports' }, h('h2', { id: 'stats-reports' }, t('site.stats.reports')),
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'ew-stats-reports' }, h('h2', { id: 'ew-stats-reports' }, t('site.stats.reports')),
     h('p', { class: 'ew-help' }, t('site.stats.reports_help')), field(t('site.stats.report'), choose), out);
 }
 

@@ -49,8 +49,8 @@ export async function limitsAdmin(panel: HTMLElement): Promise<void> {
   };
 
   const form = h('form', { class: 'ew-form', novalidate: true }, alert,
-    ...[...groups].map(([g, list]) => h('section', { class: 'ew-section', 'aria-labelledby': `lim-${g}` },
-      h('h2', { id: `lim-${g}` }, tr(`limits.group.${g}`, g)), ...list.map(row))),
+    ...[...groups].map(([g, list]) => h('section', { class: 'ew-section', 'aria-labelledby': `ew-lim-${g}` },
+      h('h2', { id: `ew-lim-${g}` }, tr(`limits.group.${g}`, g)), ...list.map(row))),
     res.editable ? h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })) : null);
 
   form.addEventListener('submit', async (ev) => {
@@ -79,7 +79,7 @@ export async function limitsAdmin(panel: HTMLElement): Promise<void> {
 
   // where the address of visitors comes from, and proxies that are not configured
   const px = res.proxy;
-  const proxy = h('section', { class: 'ew-section', 'aria-labelledby': 'lim-proxy' }, h('h2', { id: 'lim-proxy' }, t('limits.proxy.title')),
+  const proxy = h('section', { class: 'ew-section', 'aria-labelledby': 'ew-lim-proxy' }, h('h2', { id: 'ew-lim-proxy' }, t('limits.proxy.title')),
     h('p', null, px.trusted ? t('limits.proxy.info', { header: px.header, n: px.trusted }) : t('limits.proxy.none')),
     px.untrusted.length ? h('div', { class: 'ew-notice ew-notice--warning', role: 'status' }, h('p', null, t('limits.proxy.warning', { header: px.header })),
       h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('limits.proxy.title')),
@@ -103,7 +103,7 @@ export async function limitsAdmin(panel: HTMLElement): Promise<void> {
     }, { variant: 'subtle', ariaLabel: `${t('common.save')}: ${label}` });
     return h('tr', null, h('th', { scope: 'row' }, k.owner), h('td', null, k.name, ' ', h('code', null, `${k.prefix}…`)), h('td', null, input), h('td', null, save));
   };
-  const keySection = keys ? h('section', { class: 'ew-section', 'aria-labelledby': 'lim-keys' }, h('h2', { id: 'lim-keys' }, t('limits.keys.title')),
+  const keySection = keys ? h('section', { class: 'ew-section', 'aria-labelledby': 'ew-lim-keys' }, h('h2', { id: 'ew-lim-keys' }, t('limits.keys.title')),
     h('p', null, t('limits.keys.help')),
     keys.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('limits.keys.title')),
       h('thead', null, h('tr', null, ...[t('limits.keys.owner'), t('limits.keys.name'), t('limits.keys.rate'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
@@ -116,7 +116,7 @@ export async function limitsAdmin(panel: HTMLElement): Promise<void> {
       const st = await api.get<SecretsStatus>('admin/secrets');
       const counts = t('secrets.values', { plain: st.values.plain, aes: st.values.aes, pq: st.values.pq });
       const status = h('p', { role: 'status' });
-      secretsSection = h('section', { class: 'ew-section', 'aria-labelledby': 'lim-secrets' }, h('h2', { id: 'lim-secrets' }, t('secrets.title')),
+      secretsSection = h('section', { class: 'ew-section', 'aria-labelledby': 'ew-lim-secrets' }, h('h2', { id: 'ew-lim-secrets' }, t('secrets.title')),
         h('p', null, t(`secrets.mode.${st.mode}`)),
         h('p', null, st.key_loaded ? t(st.password ? 'secrets.key_password' : 'secrets.key_loaded') : t('secrets.no_key')),
         h('p', null, counts),

@@ -9318,4 +9318,18 @@ var traps = []trap{
 		New:  "\tif err := error(nil); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestImportDryRun$",
 	},
+	{
+		ID: "ids.content", About: "an id of content other than a heading can take an id of the interface",
+		File: "internal/content/macros.go",
+		Old:  "\t\t\tcase own != \"\":\n",
+		New:  "\t\t\tcase false && own != \"\":\n",
+		Pkg:  "./internal/server/", Tests: "^TestContentIDs$",
+	},
+	{
+		ID: "ids.links", About: "a link of content keeps pointing to an id that was changed",
+		File: "internal/content/macros.go",
+		Old:  "\t\t\tfollowRenamedIDs(root, renamed)\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestContentIDs$",
+	},
 }

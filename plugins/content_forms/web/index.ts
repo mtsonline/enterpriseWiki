@@ -44,7 +44,7 @@ async function submissions(el: ElementView): Promise<Node | null> {
       h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('forms.submissions_count', { n: data.total })),
         h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('forms.submitted_at')), h('th', { scope: 'col' }, t('forms.submitted_by')),
           ...cols.map((c) => h('th', { scope: 'col' }, c.label || c.id)), h('th', { scope: 'col' }, h('span', { class: 'sr-only' }, t('common.actions'))))),
-        h('tbody', null, ...data.items.map((s) => h('tr', { id: `submission-${s.id}`, class: s.seen ? '' : 'is-new' },
+        h('tbody', null, ...data.items.map((s) => h('tr', { id: `ew-submission-${s.id}`, class: s.seen ? '' : 'is-new' },
           h('th', { scope: 'row' }, fmtDate(s.created_at, state.lang), s.seen ? '' : h('span', { class: 'ew-badge' }, t('forms.new')),
             s.pending.length ? h('p', { class: 'ew-help' }, t('forms.pending', { targets: s.pending.join(', ') })) : null,
             s.last_error ? h('p', { class: 'ewfm-error' }, t('forms.failed', { error: s.last_error })) : null),
@@ -60,7 +60,7 @@ async function submissions(el: ElementView): Promise<Node | null> {
     // a link to one submission (e-mail): scroll there and mark it seen
     const want = new URLSearchParams(location.search).get('submission');
     if (want) {
-      document.getElementById(`submission-${want}`)?.scrollIntoView({ block: 'center' });
+      document.getElementById(`ew-submission-${want}`)?.scrollIntoView({ block: 'center' });
       void api.get(`${BASE}/submissions/${encodeURIComponent(want)}`).catch(() => undefined);
     }
     return true;

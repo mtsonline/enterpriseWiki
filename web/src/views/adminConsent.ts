@@ -96,8 +96,8 @@ export async function consentAdmin(panel: HTMLElement): Promise<void> {
   if (hasPerm('core.audit.view')) {
     const res = await api.get<{ items: ConsentRow[]; total: number }>(`admin/consents${qs({ limit: 100 })}`);
     const rows = res.items.map((r) => h('tr', null, h('td', null, personName(r.display_name || r.username, r.open ? r.user_id : null)), h('td', null, r.username), h('td', null, String(r.version)), h('td', null, fmtDate(r.accepted_at, state.lang))));
-    parts.push(h('section', { class: 'ew-section', 'aria-labelledby': 'cp-h' },
-      h('h2', { id: 'cp-h' }, t('consent.proof')),
+    parts.push(h('section', { class: 'ew-section', 'aria-labelledby': 'ew-cp-h' },
+      h('h2', { id: 'ew-cp-h' }, t('consent.proof')),
       h('p', null, t('consent.proof_count', { n: res.items.length, total: res.total }), ' ', h('a', { href: `/api/v1/admin/consents${qs({ format: 'csv' })}`, download: 'privacy-consents.csv' }, t('consent.proof_csv'))),
       h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('consent.proof')),
         h('thead', null, h('tr', null, ...[t('consent.person'), t('consent.username'), t('consent.version'), t('consent.accepted_at')].map((x) => h('th', { scope: 'col' }, x)))),

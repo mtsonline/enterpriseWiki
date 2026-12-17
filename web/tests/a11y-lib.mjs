@@ -365,7 +365,29 @@ export async function noToasts(pg) {
 }
 
 /**
- * The full check of a page state: axe, the overlap check and the overflow check, from the top of
+ * The ids of the interface begin with "ew" (decision of the project owner of
+ * 17.12.2026), so content can never take one: the server keeps the ids of
+ * content away from them (interfaceID in internal/content/blockoptions.go).
+ * Allowed besides: the targets of the skip link and of the page (main, app,
+ * top), the ids element types write into their content (FAQ q-1, s-1, forms
+ * f1-…) and everything inside content or the editor.
+ */
+export async function interfaceIDFindings(pg) {
+  return pg.evaluate(() => {
+    const allowed = new Set(['main', 'app', 'top']);
+    const content = '.ew-content, .ewcm-text, .ProseMirror, [contenteditable="true"]';
+    const bad = new Set();
+    for (const el of document.querySelectorAll('[id]')) {
+      const id = el.id;
+      if (id.startsWith('ew') || allowed.has(id) || /^[qs]-[0-9]+$|^f[0-9]+-/.test(id) || el.closest(content)) continue;
+      bad.add(`${el.tagName.toLowerCase()}#${id}`);
+    }
+    return [...bad];
+  });
+}
+
+/**
+ * The full check of a page state: axe, the overlap check, the overflow check and the ids, from the top of
  * the page (Playwright scrolls controls into view without scroll-padding,
  * which can leave content half below the sticky header in the snapshot).
  * Throws an assertion error with all findings.
@@ -376,10 +398,12 @@ export async function checkPage(name, pg) {
   const axe = await axeViolations(pg);
   const cov = await coveredControls(pg);
   const ovf = await overflowFindings(pg);
+  const ids = await interfaceIDFindings(pg);
   const msg = [];
   if (axe.length) msg.push(`accessibility violations on ${name}:`, ...axe);
   if (cov.length) msg.push(`covered controls on ${name} (another element lies on top; see web/tests/a11y-lib.mjs):`, ...cov.map((c) => `  ${c}`));
   if (ovf.length) msg.push(`content that does not fit on ${name} (see findOverflow in web/tests/a11y-lib.mjs):`, ...ovf.map((c) => `  ${c}`));
+  if (ids.length) msg.push(`ids of the interface without "ew" on ${name} (see interfaceIDFindings in web/tests/a11y-lib.mjs):`, ...ids.map((c) => `  ${c}`));
   assert.deepEqual(msg, [], msg.join('\n'));
 }
 

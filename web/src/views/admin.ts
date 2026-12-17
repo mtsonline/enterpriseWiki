@@ -489,7 +489,7 @@ async function roles(panel: HTMLElement): Promise<void> {
             if (!(await confirmDialog(t('admin.role_delete_confirm', { name: r.name }), t('common.delete'), true))) return;
             try { await api.del(`admin/roles/${r.id}`); reload(); } catch (e) { toast(errorText(e), 'error'); }
           }, { variant: 'link', ariaLabel: t('admin.delete_named', { name: r.name }) })))), t('admin.no_roles')),
-    h('section', { class: 'ew-panel', 'aria-labelledby': 'defperm-h' }, h('h2', { id: 'defperm-h' }, t('admin.default_permissions')),
+    h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-defperm-h' }, h('h2', { id: 'ew-defperm-h' }, t('admin.default_permissions')),
       h('p', null, t('admin.default_permissions_help')),
       h('p', null, defs.authenticated.map(label).join(', ') || '–'),
       button(t('common.edit'), () => void defaultsDialog(), { variant: 'secondary', ariaLabel: `${t('common.edit')}: ${t('admin.default_permissions')}` })));
@@ -595,8 +595,8 @@ async function plugins(panel: HTMLElement): Promise<void> {
   const src = textInput({ placeholder: 'github.com/owner/repo' });
   const ref = textInput({ placeholder: 'v1.0.0' });
   const inf = h('form', { class: 'ew-form ew-panel', novalidate: true }, h('h2', null, t('plugins.install_title')),
-    lite ? h('p', { class: 'ew-notice ew-notice--info', id: 'lite-hint' }, t('plugins.lite_hint')) : h('p', null, t('plugins.install_help')),
-    h('fieldset', { class: 'ew-fieldset-plain', disabled: lite, 'aria-describedby': lite ? 'lite-hint' : undefined },
+    lite ? h('p', { class: 'ew-notice ew-notice--info', id: 'ew-lite-hint' }, t('plugins.lite_hint')) : h('p', null, t('plugins.install_help')),
+    h('fieldset', { class: 'ew-fieldset-plain', disabled: lite, 'aria-describedby': lite ? 'ew-lite-hint' : undefined },
       h('legend', { class: 'sr-only' }, t('plugins.install_title')),
       field(t('plugins.source'), src, { required: true, help: t('plugins.source_help') }), field(t('plugins.ref'), ref),
       h('div', { class: 'ew-form-actions' }, button(t('plugins.install'), () => undefined, { type: 'submit', variant: 'primary' }))));
@@ -610,7 +610,7 @@ async function plugins(panel: HTMLElement): Promise<void> {
     if (!(await confirmDialog(t(data.cluster ? 'plugins.restart_confirm_cluster' : 'plugins.restart_confirm'), t('plugins.restart')))) return;
     try { await api.post('admin/restart'); toast(t('plugins.restarting')); waitForRestart(); } catch (e) { toast(errorText(e), 'error'); }
   }, { variant: data.restart_pending ? 'primary' : 'secondary' });
-  const buildBox = h('section', { class: 'ew-panel', 'aria-labelledby': 'build-h' }, h('h2', { id: 'build-h' }, t('plugins.build_title')),
+  const buildBox = h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-build-h' }, h('h2', { id: 'ew-build-h' }, t('plugins.build_title')),
     data.can_build ? h('p', { class: 'ew-help' }, t(`plugins.mode.${data.mode}`), data.cluster && data.mode === 'full' ? ' ' + t('plugins.mode_cluster') : '') : null,
     data.restart_pending && !b.running ? h('p', { class: 'ew-notice ew-notice--warning', role: 'status' }, t('plugins.restart_pending')) : null,
     data.pending.length ? h('div', null, h('p', null, t('plugins.pending')), h('ul', null, ...data.pending.map((c) => h('li', null, `${t('plugins.action.' + c.action)}: ${c.id} ${c.version}`)))) : h('p', null, t('plugins.no_pending')),
@@ -624,8 +624,8 @@ async function plugins(panel: HTMLElement): Promise<void> {
     b.log ? h('details', null, h('summary', null, t('plugins.build_log')), h('pre', { class: 'ew-code', tabindex: '0' }, b.log)) : null);
   mount(panel, pageHeader(t('admin.plugins')), h('p', null, t('plugins.help')),
     // grouped by the type of the plugin (first kind)
-    ...KIND_ORDER.filter((k) => data.installed.some((p) => (p.kinds[0] ?? 'general') === k)).map((k) => h('section', { class: 'ew-section', 'aria-labelledby': `pk-${k}` },
-      h('h2', { id: `pk-${k}` }, t(`plugins.group.${k}`)),
+    ...KIND_ORDER.filter((k) => data.installed.some((p) => (p.kinds[0] ?? 'general') === k)).map((k) => h('section', { class: 'ew-section', 'aria-labelledby': `ew-pk-${k}` },
+      h('h2', { id: `ew-pk-${k}` }, t(`plugins.group.${k}`)),
       table(t(`plugins.group.${k}`), [t('common.name'), t('plugins.version'), t('plugins.origin.column'), t('plugins.kinds'), t('plugins.extends'), t('common.status'), t('common.actions')],
       data.installed.filter((p) => (p.kinds[0] ?? 'general') === k).map((p) => h('tr', null,
         h('th', { scope: 'row' }, h('span', null, pluginName(p.id, p.name)), h('br'), h('code', null, p.id), h('p', { class: 'ew-help' }, p.description)),
@@ -658,7 +658,7 @@ async function plugins(panel: HTMLElement): Promise<void> {
     buildBox,
     sources,
     credentials,
-    data.catalog.length ? h('section', { class: 'ew-section', 'aria-labelledby': 'cat-h' }, h('h2', { id: 'cat-h' }, t('plugins.catalog')),
+    data.catalog.length ? h('section', { class: 'ew-section', 'aria-labelledby': 'ew-cat-h' }, h('h2', { id: 'ew-cat-h' }, t('plugins.catalog')),
       table(t('plugins.catalog'), [t('common.name'), t('common.description'), t('plugins.source'), t('common.actions')],
         data.catalog.map((c) => h('tr', null, h('th', { scope: 'row' }, c.name, h('br'), h('code', null, c.id)), h('td', null, c.description ?? ''), h('td', null, c.repo),
           h('td', null, button(installedIds.has(c.id) ? t('plugins.upgrade') : t('plugins.install'), () => void install(c.id), { variant: 'link', ariaLabel: `${t('plugins.install')} ${c.name}`, disabled: lite })))), '–')) : null,
@@ -1059,7 +1059,7 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
       h('dt', null, t('mail.held_messages')), h('dd', null, String(st.counts.held ?? 0)),
       h('dt', null, t('mail.bounce')), h('dd', null, st.bounces ? t('mail.bounce_on') : t('mail.bounce_off'))),
     testForm, form,
-    h('section', { class: 'ew-section', 'aria-labelledby': 'ob-h' }, h('h2', { id: 'ob-h' }, t('mail.outbox')),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-ob-h' }, h('h2', { id: 'ew-ob-h' }, t('mail.outbox')),
       filterForm, h('div', { class: 'ew-actions' }, button(t('mail.send_now'), () => void runJob('mail')), st.bounces ? button(t('mail.bounces_now'), () => void runJob('mail.bounces')) : null,
         m.inbound?.imap_host ? button(t('mail.inbound_now'), () => void runJob('plugin.mail.fetch')) : null),
       table(t('mail.outbox'), [t('mail.subject'), t('mail.to'), t('common.status'), t('mail.created'), t('common.actions')],
@@ -1077,7 +1077,7 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
               if (!(await confirmDialog(t('mail.delete_confirm'), t('common.delete'), true))) return;
               try { await api.del(`admin/mail/outbox/${o.id}`); reload(); } catch (e) { toast(errorText(e), 'error'); }
             }, { variant: 'link', ariaLabel: `${t('common.delete')}: ${o.subject}` })))), t('mail.empty'))),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'jobs-h' }, h('h2', { id: 'jobs-h' }, t('jobs.title')), h('p', { class: 'ew-help' }, t('jobs.help')),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-jobs-h' }, h('h2', { id: 'ew-jobs-h' }, t('jobs.title')), h('p', { class: 'ew-help' }, t('jobs.help')),
       h('ul', { class: 'ew-list' }, ...jobs.map((j) => h('li', null, h('code', null, j), ' ',
         button(t('jobs.run'), () => void runJob(j), { variant: 'link', ariaLabel: `${t('jobs.run')}: ${j}` }))))));
 }
@@ -1118,13 +1118,13 @@ async function cacheAdmin(panel: HTMLElement): Promise<void> {
   ];
   mount(panel, pageHeader(t('admin.cache')),
     h('p', null, t('cache.help')),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'cs-h' }, h('h2', { id: 'cs-h' }, t('cache.status')),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-cs-h' }, h('h2', { id: 'ew-cs-h' }, t('cache.status')),
       h('dl', { class: 'ew-facts' }, ...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)])),
       h('p', { class: 'ew-help' }, t('cache.per_process')),
       h('div', { class: 'ew-actions' }, button(t('cache.clear'), async () => {
         try { await api.del('admin/cache'); toast(t('cache.cleared')); reload(); } catch (e) { toast(errorText(e), 'error'); }
       }, { variant: 'secondary' }), button(t('cache.refresh'), () => reload(), { variant: 'subtle' }))),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'cc-h' }, h('h2', { id: 'cc-h' }, t('cache.settings')), form));
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-cc-h' }, h('h2', { id: 'ew-cc-h' }, t('cache.settings')), form));
 }
 
 interface RetentionPreviewCategory { id: number; titles: Record<string, string>; revisions: number; media_versions: number; trash: number }
@@ -1256,12 +1256,12 @@ async function demoAdmin(panel: HTMLElement): Promise<void> {
     }
   });
   mount(panel, pageHeader(t('admin.demo')),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'demo-h' }, h('h2', { id: 'demo-h' }, t('demo.title')),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-demo-h' }, h('h2', { id: 'ew-demo-h' }, t('demo.title')),
       h('p', null, t('demo.help')), status,
       st.installed ? (st.visitor ? h('p', { class: 'ew-notice ew-notice--info', role: 'note' }, t('demo.visitor_on')) : null) : visitor.el,
       h('div', { class: 'ew-actions' }, ...(st.installed ? [rebuildNow, remove] : [create]))),
-    st.installed ? h('section', { class: 'ew-section', 'aria-labelledby': 'demo-daily-h' }, h('h2', { id: 'demo-daily-h' }, t('demo.daily_title')), dailyForm) : null,
-    h('section', { class: 'ew-section', 'aria-labelledby': 'reset-h' }, h('h2', { id: 'reset-h' }, t('demo.reset_title')),
+    st.installed ? h('section', { class: 'ew-section', 'aria-labelledby': 'ew-demo-daily-h' }, h('h2', { id: 'ew-demo-daily-h' }, t('demo.daily_title')), dailyForm) : null,
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-reset-h' }, h('h2', { id: 'ew-reset-h' }, t('demo.reset_title')),
       h('p', null, t('demo.reset_help')), resetForm));
   // the demo is being built right now (the daily rebuild, another
   // administrator): the page says so, waits and shows the result

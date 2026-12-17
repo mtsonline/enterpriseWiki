@@ -348,7 +348,7 @@ func (a *App) buildExport(ctx context.Context, id, uid int64) error {
 			file = $2, name = $3, content_type = $4, size = $6, error = '' WHERE id = $1`, id, f.Hash, name, ctype, ExportDays, size); err != nil {
 			return err
 		}
-		_, err := a.Notify.SendQ(ctx, tx, []int64{uid}, notify.Message{Kind: exportKind, EntityType: "plugin_export", EntityID: id, Link: "/app/profile#exports",
+		_, err := a.Notify.SendQ(ctx, tx, []int64{uid}, notify.Message{Kind: exportKind, EntityType: "plugin_export", EntityID: id, Link: "/app/profile#ew-exports",
 			Text: func(l string) (string, string) {
 				p := map[string]string{"name": name, "days": fmt.Sprint(ExportDays)}
 				return a.I18n.T(ctx, l, "export.ready_title", p), a.I18n.T(ctx, l, "export.ready_body", p)

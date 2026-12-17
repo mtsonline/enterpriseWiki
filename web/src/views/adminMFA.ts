@@ -81,8 +81,8 @@ export async function mfaAdmin(panel: HTMLElement): Promise<void> {
 
   const alert = h('div', { class: 'ew-form-alert', role: 'alert' });
   const form = h('form', { class: 'ew-form', novalidate: true }, alert,
-    h('section', { class: 'ew-section', 'aria-labelledby': 'mfaf-h' }, h('h2', { id: 'mfaf-h' }, t('mfa.admin.factors')), h('p', { class: 'ew-help' }, t('mfa.admin.factors_help')), factorTable),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'mfap-h' }, h('h2', { id: 'mfap-h' }, t('mfa.admin.providers')), h('p', { class: 'ew-help' }, t('mfa.admin.providers_help')), ...provs.map((x) => x.el)),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-mfaf-h' }, h('h2', { id: 'ew-mfaf-h' }, t('mfa.admin.factors')), h('p', { class: 'ew-help' }, t('mfa.admin.factors_help')), factorTable),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-mfap-h' }, h('h2', { id: 'ew-mfap-h' }, t('mfa.admin.providers')), h('p', { class: 'ew-help' }, t('mfa.admin.providers_help')), ...provs.map((x) => x.el)),
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();

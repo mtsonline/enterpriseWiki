@@ -104,8 +104,8 @@ export async function backupSection(reload: () => Promise<void>): Promise<HTMLEl
   const status = last
     ? t('keys.backup.last', { date: fmtDate(last.created_at, state.lang), form: t(`keys.backup.form_${last.form}`), fingerprint: last.fingerprint })
     : t('keys.backup.none');
-  return h('section', { 'aria-labelledby': 'keys-backup-h' },
-    h('h2', { id: 'keys-backup-h' }, t('keys.backup.title')),
+  return h('section', { 'aria-labelledby': 'ew-keys-backup-h' },
+    h('h2', { id: 'ew-keys-backup-h' }, t('keys.backup.title')),
     h('p', { class: 'ew-help' }, t('keys.backup.help')),
     h('p', { role: 'status' }, status, last?.tested_at ? ` ${t('keys.backup.tested', { date: fmtDate(last.tested_at, state.lang) })}` : ''),
     st.current ? null : h('p', { class: 'ew-notice ew-notice--warning', role: 'note' }, last ? t('keys.backup.other_keys') : t('keys.advice.vault_backup')),

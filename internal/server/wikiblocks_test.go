@@ -281,4 +281,15 @@ func TestContentIDs(t *testing.T) {
 	if strings.Count(h, `id="intro"`) != 1 || !strings.Contains(h, `id="intro-2"`) || !strings.Contains(h, `href="#intro-2"`) {
 		t.Errorf("ids of an included page: %s", h)
 	}
+	// every id of the content follows the rule, not only headings; a link of
+	// the content follows its id (decision of the project owner of 17.12.2026)
+	_, h = page("Spans", "<span id=\"main\">a</span> <span id=\"ew-comments-title\">b</span> <span id=\"note\">c</span> <span id=\"note\">d</span>\n\n[to a](#main) [to note](#note) [to the top](#top)\n")
+	for _, want := range []string{`<span id="h-main">a</span>`, `<span id="h-ew-comments-title">b</span>`, `<span id="note">c</span>`, `<span id="note-2">d</span>`, `href="#h-main"`, `href="#note"`, `href="#top"`} {
+		if !strings.Contains(h, want) {
+			t.Errorf("%s missing: %s", want, h)
+		}
+	}
+	if strings.Contains(h, `id="main"`) || strings.Contains(h, `id="ew-comments-title"`) {
+		t.Errorf("an id of the interface in content: %s", h)
+	}
 }

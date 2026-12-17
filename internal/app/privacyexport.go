@@ -274,7 +274,7 @@ func (a *App) buildPrivacyExport(ctx context.Context, id, uid int64) error {
 			file = $2, size = $4 WHERE id = $1`, id, f.Hash, PrivacyExportDays, f.Size); err != nil {
 			return err
 		}
-		_, err := a.Notify.SendQ(ctx, tx, []int64{uid}, notify.Message{Kind: privacyExportKind, EntityType: "privacy_export", EntityID: id, Link: "/app/profile#privacy",
+		_, err := a.Notify.SendQ(ctx, tx, []int64{uid}, notify.Message{Kind: privacyExportKind, EntityType: "privacy_export", EntityID: id, Link: "/app/profile#ew-privacy",
 			Text: func(l string) (string, string) {
 				p := map[string]string{"days": fmt.Sprint(PrivacyExportDays)}
 				return a.I18n.T(ctx, l, "privacy.export_ready_title", p), a.I18n.T(ctx, l, "privacy.export_ready_body", p)

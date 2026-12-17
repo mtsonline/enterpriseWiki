@@ -47,8 +47,8 @@ export async function trustSection(reload: () => Promise<void>): Promise<HTMLEle
             }, { variant: 'secondary', ariaLabel: t('keys.trust.remove_label', { subject: a.subject }) })) : null))))) : h('p', null, t('keys.trust.empty')),
       manage ? h('div', { class: 'ew-actions' }, button(t('keys.trust.add'), () => addDialog(l, reload), { variant: 'secondary', ariaLabel: t('keys.trust.add_to', { list: t(l.label) }) })) : null);
   };
-  return h('section', { 'aria-labelledby': 'keys-trust-h' },
-    h('h2', { id: 'keys-trust-h' }, t('keys.trust.title')),
+  return h('section', { 'aria-labelledby': 'ew-keys-trust-h' },
+    h('h2', { id: 'ew-keys-trust-h' }, t('keys.trust.title')),
     h('p', { class: 'ew-help' }, t('keys.trust.help')),
     ...lists.map(one));
 }

@@ -80,7 +80,7 @@ async function widget(position: string): Promise<HTMLElement | null> {
 async function profile(): Promise<HTMLElement | null> {
   const l = await load(true);
   if (!l) return null;
-  const sec = h('section', { class: 'ew-section', 'aria-labelledby': 'fav-h' });
+  const sec = h('section', { class: 'ew-section', 'aria-labelledby': 'ew-fav-h' });
   const move = async (i: number, d: number) => {
     const items = [...(data?.items ?? [])];
     [items[i], items[i + d]] = [items[i + d], items[i]];
@@ -91,7 +91,7 @@ async function profile(): Promise<HTMLElement | null> {
   };
   const draw = () => {
     const items = data?.items ?? [];
-    sec.replaceChildren(h('h2', { id: 'fav-h' }, t('core.favorites.title')), h('p', null, t('core.favorites.help')),
+    sec.replaceChildren(h('h2', { id: 'ew-fav-h' }, t('core.favorites.title')), h('p', null, t('core.favorites.help')),
       items.length ? h('ol', { class: 'ewfav-manage' }, ...items.map((f, i) => h('li', { class: 'ewfav-row' },
         h('a', { href: href(f) }, title(f)), ' ', h('span', { class: 'ew-badge' }, t(`core.favorites.type.${f.type}`)),
         h('span', { class: 'ew-actions' },

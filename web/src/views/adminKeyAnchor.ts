@@ -58,8 +58,8 @@ export async function anchorSection(reload: () => Promise<void>): Promise<HTMLEl
       }, { variant: 'secondary' }) : null)) : null;
   form?.addEventListener('submit', (ev) => ev.preventDefault());
   return h('div', null,
-    h('section', { 'aria-labelledby': 'keys-anchor-h' },
-      h('h3', { id: 'keys-anchor-h' }, t('keys.anchor.title')),
+    h('section', { 'aria-labelledby': 'ew-keys-anchor-h' },
+      h('h3', { id: 'ew-keys-anchor-h' }, t('keys.anchor.title')),
       h('p', { class: 'ew-help' }, t('keys.anchor.help')),
       status, problem, form),
     otsSection(st.ots, manage, reload),
@@ -107,8 +107,8 @@ function s3Section(o: S3Status, manage: boolean, reload: () => Promise<void>): H
         } catch (e) { toast(errorText(e), 'error'); }
       }, { variant: 'secondary' }) : null)) : null;
   form?.addEventListener('submit', (ev) => ev.preventDefault());
-  return h('section', { 'aria-labelledby': 'keys-s3-h' },
-    h('h3', { id: 'keys-s3-h' }, t('keys.s3.title')),
+  return h('section', { 'aria-labelledby': 'ew-keys-s3-h' },
+    h('h3', { id: 'ew-keys-s3-h' }, t('keys.s3.title')),
     h('p', { class: 'ew-help' }, t('keys.s3.help')),
     status, problem, form);
 }
@@ -161,8 +161,8 @@ function otsSection(o: OTSStatus, manage: boolean, reload: () => Promise<void>):
         } catch (e) { toast(errorText(e), 'error'); }
       }, { variant: 'secondary' }) : null)) : null;
   form?.addEventListener('submit', (ev) => ev.preventDefault());
-  return h('section', { 'aria-labelledby': 'keys-ots-h' },
-    h('h3', { id: 'keys-ots-h' }, t('keys.ots.title')),
+  return h('section', { 'aria-labelledby': 'ew-keys-ots-h' },
+    h('h3', { id: 'ew-keys-ots-h' }, t('keys.ots.title')),
     h('p', { class: 'ew-help' }, t('keys.ots.help')),
     status, problem, form);
 }

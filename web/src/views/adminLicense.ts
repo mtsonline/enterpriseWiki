@@ -54,11 +54,11 @@ export async function licenseAdmin(panel: HTMLElement): Promise<void> {
   ] : [];
   mount(panel, pageHeader(t('admin.license')),
     licenseNotice(st),
-    l ? h('section', { class: 'ew-section', 'aria-labelledby': 'lic-h' }, h('h2', { id: 'lic-h' }, st.valid ? t('license.licensed') : t('license.not_valid')),
+    l ? h('section', { class: 'ew-section', 'aria-labelledby': 'ew-lic-h' }, h('h2', { id: 'ew-lic-h' }, st.valid ? t('license.licensed') : t('license.not_valid')),
       st.valid ? h('img', { class: 'ew-license-seal', src: BRAND.seal, alt: t('brand.seal'), width: 128, height: 128 }) : null,
       h('dl', { class: 'ew-facts' }, ...facts.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]))) : null,
     h('p', null, t('license.terms')),
     form,
-    h('section', { class: 'ew-section', 'aria-labelledby': 'lic-3p' }, h('h2', { id: 'lic-3p' }, t('license.third_party')),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-lic-3p' }, h('h2', { id: 'ew-lic-3p' }, t('license.third_party')),
       h('p', null, t('license.third_party_help'), ' ', h('a', { href: '/licenses.txt', target: '_blank', rel: 'noopener' }, t('license.third_party_link')))));
 }

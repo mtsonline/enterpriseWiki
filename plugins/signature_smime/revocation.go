@@ -106,7 +106,7 @@ func (p *Plugin) checkRevocationOf(ctx context.Context, id int64) error {
 		var to []int64
 		link := "/app/admin/smime"
 		if userID != nil {
-			to, link = []int64{*userID}, "/app/profile#smime"
+			to, link = []int64{*userID}, "/app/profile#ew-smime"
 		} else if to, err = adminIDs(ctx, tx); err != nil {
 			return err
 		}

@@ -166,11 +166,11 @@ async function profileSection(): Promise<Node | null> {
   let me: Me;
   try { me = await api.get<Me>(`${BASE}/me`); } catch { return null; }
   if (!me.personal && !me.certs.length) return null;
-  const box = h('section', { class: 'ew-subsection', id: 'smime', 'aria-labelledby': 'smime-title' });
+  const box = h('section', { class: 'ew-subsection', id: 'ew-smime', 'aria-labelledby': 'ew-smime-title' });
   const draw = async (): Promise<void> => {
     try { me = await api.get<Me>(`${BASE}/me`); } catch (e) { box.replaceChildren(h('p', { role: 'alert' }, errorText(e))); return; }
     const parts: Node[] = [
-      h('h2', { id: 'smime-title' }, t('signature.smime.mine_title')),
+      h('h2', { id: 'ew-smime-title' }, t('signature.smime.mine_title')),
       h('p', null, t('signature.smime.mine_help')),
       h('p', { class: 'ew-help' }, t('signature.smime.mine_legal'))];
     if (me.emails.length) parts.push(h('p', { class: 'ew-help' }, t('signature.smime.mine_addresses', { emails: me.emails.join(', ') })));

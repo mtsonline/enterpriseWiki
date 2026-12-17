@@ -90,11 +90,11 @@ interface CalendarChoice { plugin: string; provider: string; labels: Record<stri
 /** Profile: the services one connected plugins to, with connect, key and disconnect. */
 export async function connectionsSection(): Promise<HTMLElement | null> {
   if (!state.user) return null;
-  const sec = h('section', { class: 'ew-section', 'aria-labelledby': 'conn-h' });
+  const sec = h('section', { class: 'ew-section', 'aria-labelledby': 'ew-conn-h' });
   const render = async () => {
     let list: Connection[];
     try { list = (await api.get<{ connections: Connection[] }>('me/connections')).connections; } catch (e) {
-      mount(sec, h('h2', { id: 'conn-h' }, t('connections.title')), h('p', { class: 'ew-form-alert' }, errorText(e)));
+      mount(sec, h('h2', { id: 'ew-conn-h' }, t('connections.title')), h('p', { class: 'ew-form-alert' }, errorText(e)));
       return;
     }
     if (!list.length) { sec.replaceChildren(); sec.hidden = true; return; }
@@ -122,7 +122,7 @@ export async function connectionsSection(): Promise<HTMLElement | null> {
     // the routes written out (each route of the server is bound in the interface)
     const pl = (c: Connection) => encodeURIComponent(c.plugin);
     const nm = (c: Connection) => encodeURIComponent(c.name);
-    mount(sec, h('h2', { id: 'conn-h' }, t('connections.title')), h('p', { class: 'ew-help' }, t('connections.help')),
+    mount(sec, h('h2', { id: 'ew-conn-h' }, t('connections.title')), h('p', { class: 'ew-help' }, t('connections.help')),
       h('ul', { class: 'ew-list' }, ...list.map((c) => connectionRow(c, {
         start: async () => {
           try {
@@ -154,7 +154,7 @@ export async function connectionsSection(): Promise<HTMLElement | null> {
  */
 export async function adminConnectionsSection(pluginID: string, wikiOnly = false): Promise<HTMLElement | null> {
   const id = encodeURIComponent(pluginID);
-  const sec = h('section', { 'aria-labelledby': `conn-${pluginID}` });
+  const sec = h('section', { 'aria-labelledby': `ew-conn-${pluginID}` });
   const render = async (): Promise<boolean> => {
     let list: AdminConnection[];
     try { list = (await api.get<{ connections: AdminConnection[] }>(`admin/plugins/sdk/${id}/connections`)).connections; } catch (e) {
@@ -178,7 +178,7 @@ export async function adminConnectionsSection(pluginID: string, wikiOnly = false
         await render();
       });
     };
-    mount(sec, h('h3', { id: `conn-${pluginID}` }, t('connections.admin_title', { name: pluginID })),
+    mount(sec, h('h3', { id: `ew-conn-${pluginID}` }, t('connections.admin_title', { name: pluginID })),
       h('ul', { class: 'ew-list' }, ...list.filter((c) => !wikiOnly || !c.per_person).map((c) => {
         const row = c.per_person
           ? h('li', null, h('strong', null, c.label), ' ', h('span', { class: 'ew-help' }, t('connections.per_person')))

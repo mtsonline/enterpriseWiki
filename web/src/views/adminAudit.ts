@@ -160,7 +160,7 @@ async function settings(panel: HTMLElement): Promise<void> {
   // SDK plugins that receive the whole audit log (confirmed at their
   // installation with the grant audit.export); shown, not set up here
   const sinks = data.plugin_sinks ?? [];
-  const sinkSection = sinks.length ? h('section', { class: 'ew-panel', 'aria-labelledby': 'sink-h' }, h('h2', { id: 'sink-h' }, t('audit.sinks')),
+  const sinkSection = sinks.length ? h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-sink-h' }, h('h2', { id: 'ew-sink-h' }, t('audit.sinks')),
     h('p', null, t('audit.sinks_help')),
     h('table', { class: 'ew-table' }, h('caption', null, t('audit.sinks')),
       h('thead', null, h('tr', null, ...[t('common.name'), t('common.status')].map((x) => h('th', { scope: 'col' }, x)))),
@@ -168,7 +168,7 @@ async function settings(panel: HTMLElement): Promise<void> {
         h('td', null, st.last_at ? t('audit.fw_last', { date: fmtDate(st.last_at, state.lang) }) : t('audit.fw_never'), h('br'), t('audit.fw_pending', { n: st.pending }),
           st.last_error ? h('p', { class: 'ew-field-error' }, t('audit.fw_error', { n: st.errors, error: st.last_error })) : null)))))) : null;
   mount(panel, form,
-    h('section', { class: 'ew-panel', 'aria-labelledby': 'fw-h' }, h('h2', { id: 'fw-h' }, t('audit.forward')), h('p', null, t('audit.forward_help')), fwTable,
+    h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-fw-h' }, h('h2', { id: 'ew-fw-h' }, t('audit.forward')), h('p', null, t('audit.forward_help')), fwTable,
       button(t('audit.fw_add'), () => void forwardDialog(data, null, async (nf) => { forward = [...forward, nf]; await save(); }), { variant: 'primary' })),
     sinkSection);
 }

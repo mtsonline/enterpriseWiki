@@ -115,7 +115,7 @@ func (p *Plugin) warn(ctx context.Context, e expiring) error {
 			return err
 		}
 		var to []int64
-		link := "/app/profile#smime"
+		link := "/app/profile#ew-smime"
 		if e.userID != nil {
 			to = []int64{*e.userID}
 		} else {

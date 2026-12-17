@@ -47,7 +47,7 @@ interface Redirect { id: number; from: string; to: string; target_type: string; 
 /** The own redirects: a table to search, a form to add one, an import of
  * CSV (from,to[,status] per line). */
 async function redirectsSection(): Promise<HTMLElement> {
-  const box = h('section', { 'aria-labelledby': 'seo-redirects-h' });
+  const box = h('section', { 'aria-labelledby': 'ew-seo-redirects-h' });
   const list = h('div', { 'aria-live': 'polite' });
   const search = textInput({ placeholder: '/old', maxlength: 200 });
   let page = 1;
@@ -112,7 +112,7 @@ async function redirectsSection(): Promise<HTMLElement> {
     } catch (e) { toast(errorText(e), 'error'); }
   });
   await load();
-  mount(box, h('h2', { id: 'seo-redirects-h' }, t('site.seo.redirects')), h('p', null, t('site.seo.redirects_help')),
+  mount(box, h('h2', { id: 'ew-seo-redirects-h' }, t('site.seo.redirects')), h('p', null, t('site.seo.redirects_help')),
     field(t('site.seo.search_redirects'), search), list,
     h('h3', null, t('site.seo.add_redirect')), add,
     h('h3', null, t('site.seo.import')), imp);
