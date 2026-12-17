@@ -135,6 +135,19 @@ func TestSDKSourceShared(t *testing.T) {
 	if code := editor.do("POST", fmt.Sprintf("/api/v1/elements/%d/duplicate", hub.ID), map[string]any{"category_id": other.ID}, nil); code != 403 {
 		t.Fatalf("an editor copies such a block: %d", code)
 	}
+	// comments are small pages: the same rule for a block in a comment
+	// (decision of the project owner of 17.12.2026)
+	comments := fmt.Sprintf("/api/v1/x/core.comments/elements/%d/comments", hub.ID)
+	if code := editor.do("POST", comments, map[string]any{"body": "see\n\n" + shared}, nil); code != 403 {
+		t.Fatalf("an editor puts such a block into a comment: %d", code)
+	}
+	var note struct {
+		ID int64 `json:"id"`
+	}
+	editor.must("POST", comments, map[string]any{"body": "see\n\n" + own}, &note, 201)
+	if code := editor.do("PUT", fmt.Sprintf("/api/v1/x/core.comments/comments/%d", note.ID), map[string]any{"body": "see\n\n" + shared}, nil); code != 403 {
+		t.Fatalf("an editor switches a block of a comment to the connection of the wiki: %d", code)
+	}
 	// with the permission, the editor may
 	var role struct {
 		ID int64 `json:"id"`

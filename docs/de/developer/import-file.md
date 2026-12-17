@@ -59,7 +59,7 @@ Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, 
 | `redirect` | `to` (Element oder Kategorie), `source` (alte Kennung, alter Titel, alter Bereichsschlüssel, oder `path`: der Pfad der alten Adresse). |
 | `skipped` | `reason`, `source`. Was nicht übernommen wurde, mit Grund. Nichts fällt still weg. |
 
-Zeitpunkte sind UTC nach RFC 3339. `body` einer Seite ist `{"format":"markdown","source":"…"}` (siehe Inhalte); bei Elementtypen, deren Inhalt Einstellungen sind, `{"format":"config","source":"{…}"}` (siehe Blog). `body` eines Kommentars ist ebenfalls `{"format":"markdown","source":"…"}`, im Markdown der Kommentare: wie Seiten, aber ohne Bausteine, und jede neue Zeile ist ein Zeilenumbruch. Was ein Kommentar der Quelle darüber hinaus enthält (zum Beispiel einen Baustein), steht in `losses`.
+Zeitpunkte sind UTC nach RFC 3339. `body` einer Seite ist `{"format":"markdown","source":"…"}` (siehe Inhalte); bei Elementtypen, deren Inhalt Einstellungen sind, `{"format":"config","source":"{…}"}` (siehe Blog). `body` eines Kommentars ist ebenfalls `{"format":"markdown","source":"…"}`: Kommentare sind kleine Seiten, mit demselben Markdown und denselben Bausteinen. Was das Wiki an einem Kommentar ändern würde, steht in `losses`.
 
 ### Sprachen
 

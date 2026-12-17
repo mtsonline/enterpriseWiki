@@ -735,6 +735,9 @@ func (b *builder) write(w *importfile.Writer) error {
 		}
 		done[k.id] = true
 		body, err := importfile.CommentBody(k.body)
+		if body == nil {
+			return err
+		}
 		if err != nil {
 			b.conv.losses[importfile.LossCommentChanged]++
 		}

@@ -59,7 +59,7 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 | `redirect` | `to` (element or category), `source` (old identifier, old title, old space key, or `path`: the path of the old address). |
 | `skipped` | `reason`, `source`. What was not carried over, with the reason. Nothing is dropped silently. |
 
-Times are UTC as in RFC 3339. `body` of a page is `{"format":"markdown","source":"…"}` (see Content); for element types whose content is settings, `{"format":"config","source":"{…}"}` (see Blog). `body` of a comment is `{"format":"markdown","source":"…"}` too, in the Markdown of comments: as pages, but without blocks, and every new line is a line break. What a comment of the source holds beyond that (a block, for example) is counted in `losses`.
+Times are UTC as in RFC 3339. `body` of a page is `{"format":"markdown","source":"…"}` (see Content); for element types whose content is settings, `{"format":"config","source":"{…}"}` (see Blog). `body` of a comment is `{"format":"markdown","source":"…"}` too: comments are small pages, with the same Markdown and blocks. What the wiki would change in a comment is counted in `losses`.
 
 ### Languages
 

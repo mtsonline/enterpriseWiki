@@ -4368,28 +4368,39 @@ test('comments on a page', async () => {
   // when idle() looked, so wait again until the page is drawn for good (it
   // may be drawn a second time, for example after a change of the template)
   await idle();
-  await page.getByLabel(/your comment|ihr kommentar/i).fill(`Nice page ${run}`);
+  // comments are small pages: written with the editor of pages
+  const newComment = page.locator('form.ewcm-form').last().locator('.ewe-prose');
+  await newComment.waitFor();
+  await newComment.fill(`Nice page ${run}`);
   // the frame of the page is built again while the person types (as when
   // the settings of another template arrive): what was typed stays
   await page.evaluate(() => window.dispatchEvent(new Event('ewiki:relayout')));
   await idle();
-  assert.equal(await page.getByLabel(/your comment|ihr kommentar/i).inputValue(), `Nice page ${run}`, 'typed text kept when the page is drawn anew');
+  assert.equal((await page.locator('form.ewcm-form').last().locator('.ewe-prose').textContent()).trim(), `Nice page ${run}`, 'typed text kept when the page is drawn anew');
   await page.getByRole('button', { name: /add comment|kommentar hinzufügen/i }).click();
   await page.waitForFunction((t) => document.querySelector('.ewcm-list')?.textContent?.includes(t), `Nice page ${run}`);
   await page.locator('.ewcm-item').first().getByRole('button', { name: /^(reply|antworten)$/i }).click();
-  // comments are Markdown: a heading fits below the heading of the comments
-  await page.locator('.ewcm-item form textarea').fill('A **reply**\n\n# Details\n\n- one\n- two');
-  await page.locator('.ewcm-item form button[type=submit]').click();
+  // in Markdown, with a block: a heading fits below the heading of the
+  // comments, its id carries the id of the comment
+  const replyForm = page.locator('.ewcm-item form');
+  await replyForm.getByRole('button', { name: /^(markdown mode|markdown-modus)$/i }).click();
+  await replyForm.locator('textarea.ewe-markdown').fill('A **reply**\n\n# Details\n\n- one\n- two\n\n:::panel{type="info"}\nA note in a block\n:::\n');
+  await replyForm.locator('button[type=submit]').click();
   await page.waitForSelector('.ewcm-replies .ewcm-item');
   const shown = page.locator('.ewcm-replies .ewcm-text').first();
   assert.equal(await shown.locator('strong').textContent(), 'reply', 'bold text in a comment');
   assert.equal(await shown.locator('h3').textContent(), 'Details', 'a heading of a comment is one level below the comments');
+  assert.match(await shown.locator('h3').getAttribute('id'), /^c[0-9]+-details$/, 'the id of a heading carries the id of the comment');
   assert.equal(await shown.locator('li').count(), 2, 'a list in a comment');
+  assert.match(await shown.locator('.ew-macro--panel').textContent(), /A note in a block/, 'a block in a comment');
   await a11y('comments');
-  // the reply is changed, then deleted
+  // the reply is changed (the editor opens in the mode chosen last: back to
+  // the visual mode for the tests after this one), then deleted
   const reply = page.locator('.ewcm-replies .ewcm-item').first();
   await reply.getByRole('button', { name: /^(edit|bearbeiten)$/i }).click();
-  await reply.getByLabel(/^(edit comment|kommentar bearbeiten)/i).fill('A changed reply');
+  await reply.locator('form textarea.ewe-markdown').fill('A changed reply');
+  await reply.locator('form').getByRole('button', { name: /^(visual mode|visueller modus)$/i }).click();
+  await reply.locator('form .ewe-prose').waitFor();
   await reply.locator('form button[type=submit]').click();
   await page.locator('.ew-toast', { hasText: /comment saved|kommentar gespeichert/i }).first().waitFor();
   await page.locator('.ewcm-replies .ewcm-item', { hasText: 'A changed reply' }).waitFor();
@@ -4423,7 +4434,7 @@ test('approval of comments', async () => {
   await page.reload();
   await idle();
   await page.locator('.ewcm .ew-help', { hasText: /wait for approval|warten hier auf eine freigabe/i }).waitFor();
-  await page.getByLabel(/your comment|ihr kommentar/i).fill(`Waiting ${run}`);
+  await page.locator('form.ewcm-form').last().locator('.ewe-prose').fill(`Waiting ${run}`);
   await page.getByRole('button', { name: /add comment|kommentar hinzufügen/i }).click();
   await page.locator('.ew-toast', { hasText: /waits for approval|wartet auf eine freigabe/i }).first().waitFor();
   const waiting = page.locator('.ewcm-item', { hasText: `Waiting ${run}` });

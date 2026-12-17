@@ -49,9 +49,16 @@ func TestComments(t *testing.T) {
 		DeletedAt any    `json:"deleted_at"`
 	}
 	var c1, c2, c3 comment
-	// comments are Markdown (sanitized, a new line is a line break)
-	bobc.must("POST", base, map[string]any{"body": "Looks **good** <script>x</script>\nsee https://example.com/a?b=1&c=2."}, &c1, 201)
-	if strings.Contains(c1.HTML, "script") || !strings.Contains(c1.HTML, "<strong>good</strong>") || !strings.Contains(c1.HTML, `<a href="https://example.com/a?b=1&amp;c=2" rel="nofollow`) || !strings.Contains(c1.HTML, "<br>") {
+	// comments are small pages (decision of the project owner of
+	// 17.12.2026): Markdown and blocks, sanitized; their ids carry the id of
+	// the comment, their headings sit below the heading of the comments
+	bobc.must("POST", base, map[string]any{"body": "Looks **good** <script>x</script>\\\nsee https://example.com/a?b=1&c=2.\n\n# Main {#main}\n\n[up](#main)\n\n::toc\n"}, &c1, 201)
+	for _, want := range []string{"<strong>good</strong>", `<a href="https://example.com/a?b=1&amp;c=2"`, "<br", fmt.Sprintf(`<h3 id="c%d-h-main">Main</h3>`, c1.ID), fmt.Sprintf(`href="#c%d-h-main"`, c1.ID)} {
+		if !strings.Contains(c1.HTML, want) {
+			t.Errorf("comment html without %s: %s", want, c1.HTML)
+		}
+	}
+	if strings.Contains(c1.HTML, "script") || strings.Contains(c1.HTML, `id="main"`) {
 		t.Fatalf("comment html: %s", c1.HTML)
 	}
 	admin.must("POST", base, map[string]any{"body": "Thanks", "parent_id": c1.ID}, &c2, 201)

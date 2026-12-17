@@ -292,14 +292,14 @@ func TestPageBody(t *testing.T) {
 	}
 }
 
-// TestCommentBody: comments are Markdown with a line break for each new
-// line; a block in a comment is named as a loss.
+// TestCommentBody: comments are small pages, converted as pages are; what
+// the wiki would change is named as a loss.
 func TestCommentBody(t *testing.T) {
-	b, err := CommentBody(`<p>Hi <b>you</b><br>next</p><ul><li>a</li></ul>`)
-	if err != nil || b.Format != FormatMarkdown || b.Source != "Hi **you**\\\nnext\n\n- a\n" {
+	b, err := CommentBody(`<p>Hi <b>you</b><br>next</p><div data-macro="info" data-params="{}"><p>note</p></div>`)
+	if err != nil || b.Format != FormatMarkdown || !strings.HasPrefix(b.Source, "Hi **you**\\\nnext\n\n:::info") {
 		t.Fatalf("%+v %v", b, err)
 	}
-	if b, err := CommentBody(`<div data-macro="info" data-params="{}"><p>note</p></div>`); err == nil || b == nil || b.Source != "note\n" {
+	if b, err := CommentBody(`<p style="color:red">red</p>`); err == nil || b == nil {
 		t.Fatalf("a loss not named: %+v %v", b, err)
 	}
 }

@@ -15,7 +15,6 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
-	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 )
 
 // readImport returns the manifest and the lines of an import file.
@@ -150,13 +149,12 @@ func TestBuildImportFile(t *testing.T) {
 		t.Error("the content of the file is not stored under its sum")
 	}
 	comments := ofKind(lines, "comment")
-	// comments are Markdown without blocks: the table of contents in the
-	// comment is counted as a loss
+	// comments are small pages: Markdown with blocks, nothing lost
 	if len(comments) != 1 || comments[0].Element != els[0].Ref || comments[0].Body.Format != importfile.FormatMarkdown ||
-		!strings.Contains(core_html.CommentSanitized(comments[0].Body.Source), `<h1>SECRET wiki <`) || strings.Contains(comments[0].Body.Source, "toc") {
-		t.Errorf("comments: %+v %q", comments, comments[0].Body.Source)
+		!strings.Contains(importfile.Shown(comments[0].Body), `<h1>SECRET wiki <`) || !strings.Contains(importfile.Shown(comments[0].Body), `data-macro="toc"`) {
+		t.Errorf("comments: %+v", comments)
 	}
-	if lossCount(m, importfile.LossCommentChanged) != 1 {
+	if lossCount(m, importfile.LossCommentChanged) != 0 {
 		t.Errorf("losses: %+v", m.Losses)
 	}
 	perms := ofKind(lines, "permission")

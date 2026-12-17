@@ -88,6 +88,10 @@ type Comment struct {
 	Guest    bool `json:"guest,omitempty"`
 	status   string
 	guestNet *string
+	// src is the Markdown the reader sees rendered, cat the category of the
+	// page (decorate; names renders them)
+	src string
+	cat int64
 }
 
 // commentCols are the columns of a comment, in the order of scanInto.
@@ -98,17 +102,18 @@ func (c *Comment) scanInto() []any {
 	return []any{&c.ID, &c.ElementID, &c.ParentID, &c.AuthorID, &c.Author, &c.Body, &c.CreatedAt, &c.UpdatedAt, &c.Edited, &c.DeletedAt, &c.status, &c.guestNet}
 }
 
-// Format renders the Markdown of a comment as sanitized HTML (see
-// core_html.CommentHTML: no blocks, a new line is a line break).
-func Format(s string) string { return core_html.CommentHTML(s) }
-
-// CheckImported checks a comment of an import file as saving it would:
-// its length and that the cleaning of comments keeps all of it.
+// CheckImported checks a comment of an import file as saving it would: its
+// length, and that storing it as a page keeps all of it (comments are small
+// pages, decision of the project owner of 17.12.2026).
 func CheckImported(src string) error {
 	if _, err := validBody(src); err != nil {
 		return err
 	}
-	if err := core_html.CheckCommentKept(src); err != nil {
+	raw, err := json.Marshal(core_html.Body{Format: "markdown", Source: src})
+	if err != nil {
+		return err
+	}
+	if err := (&core_html.Type{}).CheckKept(raw); err != nil {
 		return fmt.Errorf("%w: %v", content.ErrCommentChanged, err)
 	}
 	return nil
@@ -195,7 +200,8 @@ func (p *Plugin) decorate(ctx context.Context, c *Comment, cat int64) {
 		return
 	}
 	c.Pending, c.Guest = c.status == statusPending, c.guestNet != nil
-	c.HTML = Format(c.Body)
+	// names() renders the Markdown for the reader
+	c.src, c.cat = c.Body, cat
 	if !own {
 		// the source holds "@name" as written; others see the mentions only
 		// as names() renders them for the reader
@@ -206,6 +212,25 @@ func (p *Plugin) decorate(ctx context.Context, c *Comment, cat int64) {
 	// reader), those of others only when moderating
 	c.CanDelete = (own && p.host.CanElement(ctx, c.ElementID, cat, permDelOwn)) ||
 		p.host.CanElement(ctx, c.ElementID, cat, permModerate)
+}
+
+// guardBlocks checks the blocks of a comment as saving a page checks them
+// (comments are small pages): a block whose settings need a permission
+// needs it of the person writing, unless the old text had it already.
+func (p *Plugin) guardBlocks(ctx context.Context, old, body string) error {
+	var oldBody json.RawMessage
+	if old != "" {
+		b, err := json.Marshal(core_html.Body{Format: "markdown", Source: old})
+		if err != nil {
+			return err
+		}
+		oldBody = b
+	}
+	newBody, err := json.Marshal(core_html.Body{Format: "markdown", Source: body})
+	if err != nil {
+		return err
+	}
+	return p.host.Content.GuardBlocks(ctx, core_html.TypeID, oldBody, newBody)
 }
 
 func validBody(s string) (string, error) {
@@ -313,6 +338,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
+		if err := p.guardBlocks(ctx, "", body); err != nil {
+			return nil, err
+		}
 		policy, err := p.checkPolicies(ctx, host, id, cat, body, in.PolicyDecision)
 		if err != nil {
 			return nil, err
@@ -415,6 +443,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		}
 		body, err := validBody(in.Body)
 		if err != nil {
+			return nil, err
+		}
+		if err := p.guardBlocks(ctx, c.src, body); err != nil {
 			return nil, err
 		}
 		policy, err := p.checkPolicies(ctx, host, c.ElementID, cat, body, in.PolicyDecision)
@@ -562,11 +593,6 @@ func displayName(p *identity.Principal) string {
 	return p.DisplayName
 }
 
-// names sets the authors of comments and the people mentioned in their
-// texts as the caller may see them: authors by their display name (never
-// the handle), with the id only for who may open the person
-// (content.PeopleRefs); mentions as content.MentionsHTML shows them. Three
-// queries for all comments together.
 // readerLang is the language of the person reading, or the default
 // language of the wiki (guests).
 func (p *Plugin) readerLang(ctx context.Context) string {
@@ -576,22 +602,13 @@ func (p *Plugin) readerLang(ctx context.Context) string {
 	return p.host.Config.Get().I18n.DefaultLanguage
 }
 
+// names sets the authors of comments and the people mentioned in their
+// texts as the caller may see them: authors by their display name (never
+// the handle), with the id only for who may open the person
+// (content.PeopleRefs); the texts rendered for the reader (render).
 func (p *Plugin) names(ctx context.Context, list ...*Comment) error {
-	// mentions in the texts, as the reader may see them (one lookup for all)
-	pieces := make([]string, len(list))
-	for i, c := range list {
-		pieces[i] = c.HTML
-	}
-	shown := p.host.Content.MentionsHTML(ctx, pieces)
-	if len(shown) != len(list) {
-		// never fall back to the text with the raw handles
-		return fmt.Errorf("mentions: %d texts for %d comments", len(shown), len(list))
-	}
-	// images as on pages: from servers that are not allowed a note, from
-	// the media library with their sizes (one query for all)
-	shown = p.host.Content.ShownHTML(ctx, shown, p.readerLang(ctx))
-	for i, c := range list {
-		c.HTML = shown[i]
+	if err := p.render(ctx, list); err != nil {
+		return err
 	}
 	var ids []int64
 	for _, c := range list {

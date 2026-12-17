@@ -7,3 +7,5 @@
 .ewcm-text p { margin: .3rem 0; }
 .ewcm-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .ewcm-form { margin: .75rem 0; max-width: 46rem; }
+.ewcm-label { font-weight: 600; margin: 0 0 .25rem; }
+.ewcm-editor { min-height: 6rem; }

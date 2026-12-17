@@ -155,11 +155,11 @@ func TestWikiBlocks(t *testing.T) {
 	}
 
 	// --- anchors: valid names, unique on a page, not like ids of the interface
-	h = view(admin, page(cat.ID, "Anchors", "Text :anchor{name=\"budget\"} and :anchor{name=\"budget\"} and :anchor{name=\"main\"} and :anchor{name=\"cb-3\"} and :anchor{name=\"step-2-a\"}"))
+	h = view(admin, page(cat.ID, "Anchors", "Text :anchor{name=\"budget\"} and :anchor{name=\"budget\"} and :anchor{name=\"main\"} and :anchor{name=\"cb-3\"} and :anchor{name=\"step-2-a\"} and :anchor{name=\"c5-note\"}"))
 	if strings.Count(h, `id="budget"`) != 1 || !strings.Contains(h, "twice") {
 		t.Errorf("anchor twice: %s", h)
 	}
-	if strings.Contains(h, `id="main"`) || strings.Contains(h, `id="cb-3"`) || !strings.Contains(h, `id="step-2-a"`) {
+	if strings.Contains(h, `id="main"`) || strings.Contains(h, `id="cb-3"`) || strings.Contains(h, `id="c5-note"`) || !strings.Contains(h, `id="step-2-a"`) {
 		t.Errorf("anchor names: %s", h)
 	}
 
@@ -283,8 +283,8 @@ func TestContentIDs(t *testing.T) {
 	}
 	// every id of the content follows the rule, not only headings; a link of
 	// the content follows its id (decision of the project owner of 17.12.2026)
-	_, h = page("Spans", "<span id=\"main\">a</span> <span id=\"ew-comments-title\">b</span> <span id=\"note\">c</span> <span id=\"note\">d</span>\n\n[to a](#main) [to note](#note) [to the top](#top)\n")
-	for _, want := range []string{`<span id="h-main">a</span>`, `<span id="h-ew-comments-title">b</span>`, `<span id="note">c</span>`, `<span id="note-2">d</span>`, `href="#h-main"`, `href="#note"`, `href="#top"`} {
+	_, h = page("Spans", "<span id=\"main\">a</span> <span id=\"ew-comments-title\">b</span> <span id=\"note\">c</span> <span id=\"note\">d</span> <span id=\"c5-x\">e</span>\n\n[to a](#main) [to note](#note) [to the top](#top)\n")
+	for _, want := range []string{`<span id="h-main">a</span>`, `<span id="h-ew-comments-title">b</span>`, `<span id="note">c</span>`, `<span id="note-2">d</span>`, `<span id="h-c5-x">e</span>`, `href="#h-main"`, `href="#note"`, `href="#top"`} {
 		if !strings.Contains(h, want) {
 			t.Errorf("%s missing: %s", want, h)
 		}

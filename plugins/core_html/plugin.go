@@ -18,7 +18,6 @@ import (
 	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
-	xhtml "golang.org/x/net/html"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
@@ -103,28 +102,10 @@ type Body struct {
 const MaxSize = 2 << 20
 
 // Policy returns the sanitizer used for all rich text.
-func Policy() *bluemonday.Policy { return richText(true) }
-
-// CommentPolicy returns the sanitizer of comments. Anyone who may comment
-// writes them, guests too, so they get less than pages: no macro markup
-// (comments hold no blocks), no ids (a comment never takes an anchor of
-// the page), classes only for the language of code (a comment cannot look
-// like a part of the wiki), and links with rel="nofollow ugc".
-func CommentPolicy() *bluemonday.Policy {
-	p := richText(false)
-	p.RequireNoFollowOnLinks(true) // as the UGC policy already does: a rule here
-	return p
-}
-
-// richText is the sanitizer of pages (page) or of comments.
-func richText(page bool) *bluemonday.Policy {
+func Policy() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
-	if page {
-		p.AllowAttrs("class").Matching(bluemonday.SpaceSeparatedTokens).Globally()
-		p.AllowAttrs("id").Matching(bluemonday.Paragraph).OnElements("h1", "h2", "h3", "h4", "h5", "h6")
-	} else {
-		p.AllowAttrs("class").Matching(regexp.MustCompile(`^language-[A-Za-z0-9+#._-]{1,40}$`)).OnElements("code")
-	}
+	p.AllowAttrs("class").Matching(bluemonday.SpaceSeparatedTokens).Globally()
+	p.AllowAttrs("id").Matching(bluemonday.Paragraph).OnElements("h1", "h2", "h3", "h4", "h5", "h6")
 	p.AllowAttrs("data-type", "data-checked").OnElements("ul", "li")
 	// code blocks: the info of the editor ("go lines") and line numbers
 	p.AllowAttrs("data-lang").Matching(regexp.MustCompile(`^[A-Za-z0-9+#._ -]{0,40}$`)).OnElements("pre")
@@ -133,11 +114,9 @@ func richText(page bool) *bluemonday.Policy {
 	p.AllowElements("input", "mark", "figure", "figcaption", "u", "s", "kbd")
 	// a numbered list that does not begin at 1 (Markdown "3. item")
 	p.AllowAttrs("start").Matching(regexp.MustCompile(`^[1-9][0-9]{0,8}$`)).OnElements("ol")
-	if page {
-		// macros: <div data-macro="name" data-params='{"k":"v"}'>body</div>
-		p.AllowAttrs("data-macro").Matching(regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)).OnElements("div", "span")
-		p.AllowAttrs("data-params").Matching(regexp.MustCompile(`^[\s\S]*$`)).OnElements("div", "span")
-	}
+	// macros: <div data-macro="name" data-params='{"k":"v"}'>body</div>
+	p.AllowAttrs("data-macro").Matching(regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)).OnElements("div", "span")
+	p.AllowAttrs("data-params").Matching(regexp.MustCompile(`^[\s\S]*$`)).OnElements("div", "span")
 	p.AllowAttrs("colspan", "rowspan", "scope").OnElements("td", "th")
 	// a free background of a table cell (see cellColors)
 	p.AllowAttrs("data-ew-bg").Matching(regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)).OnElements("td", "th")
@@ -146,72 +125,13 @@ func richText(page bool) *bluemonday.Policy {
 	return p
 }
 
-var (
-	policy        = Policy()
-	commentPolicy = CommentPolicy()
-)
+var policy = Policy()
 
-// CommentHTML renders the Markdown of a comment to sanitized HTML as it is
-// shown under a page: see CommentSanitized and commentShown.
-func CommentHTML(src string) string { return commentShown(CommentSanitized(src)) }
-
-// CommentSanitized renders the Markdown of a comment to sanitized HTML
-// (CommentPolicy), before it is fitted into the page. The import compares
-// the HTML of a comment with this.
-func CommentSanitized(src string) string {
-	out, err := markdown.CommentToHTML(src)
-	if err != nil {
-		return "<pre>" + html.EscapeString(src) + "</pre>"
-	}
-	return cellColors(commentPolicy.Sanitize(out))
+// Prepared is the Markdown of a page or a comment as sanitized HTML with
+// labelled checkboxes, before its blocks are rendered (RenderMacros).
+func Prepared(src, lang string) string {
+	return labelTasks(ToHTML(&Body{Format: "markdown", Source: src}), lang)
 }
-
-// commentShown fits sanitized HTML of a comment into the page:
-//   - it removes the attributes that name an element (id, name, usemap).
-//     The rich text policy allows them on every element; a comment must
-//     never clobber a name of the page or of its scripts.
-//   - headings go two levels down (h1 becomes h3, at most h6): the
-//     comments are a section with a heading of level 2 (WCAG 1.3.1).
-func commentShown(src string) string {
-	if !strings.Contains(src, "id=") && !strings.Contains(src, "name=") && !strings.Contains(src, "usemap=") && !strings.Contains(src, "<h") {
-		return src
-	}
-	z := xhtml.NewTokenizer(strings.NewReader(src))
-	var b strings.Builder
-	for {
-		tt := z.Next()
-		if tt == xhtml.ErrorToken {
-			return b.String()
-		}
-		if tt != xhtml.StartTagToken && tt != xhtml.SelfClosingTagToken && tt != xhtml.EndTagToken {
-			b.Write(z.Raw())
-			continue
-		}
-		tok := z.Token()
-		changed := false
-		if lower, ok := commentHeading[tok.Data]; ok {
-			tok.Data, changed = lower, true
-		}
-		attrs := tok.Attr[:0]
-		for _, a := range tok.Attr {
-			if a.Key != "id" && a.Key != "name" && a.Key != "usemap" {
-				attrs = append(attrs, a)
-			}
-		}
-		if len(attrs) != len(tok.Attr) {
-			tok.Attr, changed = attrs, true
-		}
-		if !changed {
-			b.Write(z.Raw())
-			continue
-		}
-		tok.DataAtom = 0
-		b.WriteString(tok.String())
-	}
-}
-
-// commentHeading is the level of a heading in a comment as shown.
-var commentHeading = map[string]string{"h1": "h3", "h2": "h4", "h3": "h5", "h4": "h6", "h5": "h6"}
 
 // Type implements content.ElementType for rich text.
 type Type struct{}

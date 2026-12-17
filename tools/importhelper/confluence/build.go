@@ -779,6 +779,9 @@ func (b *builder) body(id string) (*importfile.Body, error) {
 		return nil, err
 	}
 	body, err := importfile.CommentBody(bodies[0].html)
+	if body == nil {
+		return nil, err
+	}
 	if err != nil {
 		b.conv.losses[importfile.LossCommentChanged]++
 	}
