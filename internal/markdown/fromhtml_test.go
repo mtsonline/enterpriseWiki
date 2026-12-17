@@ -49,3 +49,53 @@ func TestRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// TestAnchorsAndWidths: own anchors of headings and widths of images go
+// through Markdown and back; anchors the title would make anyway are not
+// written, and text that looks like an attribute stays text.
+func TestAnchorsAndWidths(t *testing.T) {
+	cases := []struct{ in, md, html string }{
+		{`<h2 id="intro">Introduction</h2>`, "## Introduction {#intro}\n", `<h2 id="intro">Introduction</h2>`},
+		{`<h2 id="introduction">Introduction</h2>`, "## Introduction\n", `<h2 id="introduction">Introduction</h2>`},
+		{`<h2>Introduction</h2>`, "## Introduction\n", `<h2 id="introduction">Introduction</h2>`},
+		// a second "title" would become title-1: its own anchor is written
+		{`<h2 id="a">A</h2><h2 id="a-1">A</h2>`, "## A\n\n## A\n", `<h2 id="a-1">A</h2>`},
+		{`<h2 id="title">X</h2><h2 id="x">Title</h2>`, "## X {#title}\n\n## Title {#x}\n", `<h2 id="x">Title</h2>`},
+		{`<h3>Formula {#x}</h3>`, "### Formula \\{#x}\n", `<h3 id="formula-x">Formula {#x}</h3>`},
+		{`<p><img src="/a.png" alt="A" width="200"> after</p>`, "![A](/a.png){width=200} after\n", `<img src="/a.png" alt="A" width="200"> after`},
+		{`<p><img src="/a.png" alt="A" width="200" height="100" title="T"></p>`, "![A](/a.png \"T\"){width=200 height=100}\n", `<img src="/a.png" alt="A" title="T" width="200" height="100">`},
+		{`<p><img src="/a.png" alt="A" height="80"></p>`, "![A](/a.png){height=80}\n", `<img src="/a.png" alt="A" height="80">`},
+		// what Markdown has no form for stays HTML: nothing is lost
+		{`<p><img src="/a.png" alt="A" width="50%"></p>`, "<p><img src=\"/a.png\" alt=\"A\" width=\"50%\"/></p>\n", `<p><img src="/a.png" alt="A" width="50%"/></p>`},
+		{`<p class="lead">Text</p>`, "<p class=\"lead\">Text</p>\n", `<p class="lead">Text</p>`},
+		{`<p>a <span class="x">b</span></p>`, "a <span class=\"x\">b</span>\n", `<span class="x">b</span>`},
+		{`<table><tbody><tr><td class="ew-cell--blue">1</td></tr></tbody></table>`, "<table><tbody><tr><td class=\"ew-cell--blue\">1</td></tr></tbody></table>\n", `<td class="ew-cell--blue">1</td>`},
+		{`<ol start="3"><li>x</li></ol>`, "3. x\n", `<ol start="3">`},
+	}
+	for _, c := range cases {
+		md := FromHTML(c.in)
+		if md != c.md {
+			t.Errorf("%s\n md %q\nwant %q", c.in, md, c.md)
+		}
+		out, err := ToHTML(md)
+		if err != nil || !strings.Contains(out, c.html) {
+			t.Errorf("%s\n html %q\nwant %q (%v)", c.in, out, c.html, err)
+		}
+	}
+	// only these forms count, never an escaped brace
+	for in, want := range map[string]string{
+		"## Formula {x=1}\n":           `<h2 id="formula-x1">Formula {x=1}</h2>`,
+		"## Title \\{#a}\n":            `<h2 id="title-a">Title {#a}</h2>`,
+		"![A](/a.png)\\{width=200}\n":  `<img src="/a.png" alt="A">{width=200}`,
+		"![A](/a.png){width=99999}\n":  `<img src="/a.png" alt="A">{width=99999}`,
+		"![A](/a.png) {width=200}\n":   `<img src="/a.png" alt="A"> {width=200}`,
+		"## `a` *b* {#c}\n":            `<h2 id="c"><code>a</code> <em>b</em></h2>`,
+		"Setext {#s}\n===\n":           `<h1 id="s">Setext</h1>`,
+		"![A](/a.png){width=1} text\n": `<img src="/a.png" alt="A" width="1"> text`,
+	} {
+		out, err := ToHTML(in)
+		if err != nil || !strings.Contains(out, want) {
+			t.Errorf("%q\n html %q\nwant %q (%v)", in, out, want, err)
+		}
+	}
+}

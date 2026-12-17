@@ -3,9 +3,11 @@ package markdown
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
+	gast "github.com/yuin/goldmark/v2/ast"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -24,13 +26,74 @@ func FromHTML(src string) string {
 	for _, n := range nodes {
 		root.AppendChild(n)
 	}
-	out := c.blocks(root, 3)
-	return strings.TrimSpace(collapseBlank.ReplaceAllString(out, "\n\n")) + "\n"
+	out := strings.TrimSpace(collapseBlank.ReplaceAllString(c.blocks(root, 3), "\n\n")) + "\n"
+	return c.anchors(out)
 }
 
 var collapseBlank = regexp.MustCompile(`\n{3,}`)
 
-type conv struct{}
+// conv converts one fragment. ids are the anchors of the headings written
+// as Markdown, in their order, each behind a mark in the text until
+// anchors decides which ones need {#anchor}.
+type conv struct{ ids []string }
+
+// headingMark stands at the end of the n-th heading until anchors.
+func headingMark(n int) string { return "\x00h" + strconv.Itoa(n) + "\x00" }
+
+var headingMarkRe = regexp.MustCompile("\x00h([0-9]+)\x00")
+
+// anchors writes {#anchor} to the headings whose own anchor differs from
+// the one Markdown would make from the title, so links to it keep
+// working; headings without an own anchor get none. An anchor written can
+// change the ones made later (a second "title" becomes "title-1"), so this
+// repeats until every heading has its anchor.
+func (c *conv) anchors(md string) string {
+	own := make([]bool, len(c.ids))
+	write := func() string {
+		return headingMarkRe.ReplaceAllStringFunc(md, func(m string) string {
+			i, _ := strconv.Atoi(m[2 : len(m)-1])
+			if i < len(own) && own[i] {
+				return " {#" + c.ids[i] + "}"
+			}
+			return ""
+		})
+	}
+	for range len(c.ids) + 1 {
+		out := write()
+		got := headingIDs(out)
+		if len(got) != len(c.ids) {
+			// headings the conversion did not keep apart: write every own one
+			for i, id := range c.ids {
+				own[i] = id != ""
+			}
+			return write()
+		}
+		changed := false
+		for i, id := range c.ids {
+			if id != "" && got[i] != id && !own[i] {
+				own[i], changed = true, true
+			}
+		}
+		if !changed {
+			return out
+		}
+	}
+	return write()
+}
+
+// headingIDs are the anchors of the headings of md, in their order.
+func headingIDs(md string) []string {
+	b := []byte(md)
+	var ids []string
+	_ = gast.Walk(mdParser.Parse(b), func(n gast.Node, entering bool) (gast.WalkStatus, error) {
+		if h, ok := n.(*gast.Heading); ok && entering {
+			id, _ := h.Attribute("id")
+			ids = append(ids, string(id.Bytes(b)))
+		}
+		return gast.WalkContinue, nil
+	})
+	return ids
+}
 
 func attr(n *html.Node, k string) string {
 	for _, a := range n.Attr {
@@ -81,16 +144,32 @@ func (c *conv) blocks(n *html.Node, colons int) string {
 }
 
 func (c *conv) block(n *html.Node, colons int) string {
+	if !expressible(n) {
+		// an attribute Markdown has no form for: kept as HTML, never lost
+		return rawHTML(n) + "\n\n"
+	}
 	switch n.DataAtom {
 	case atom.P:
 		t := strings.TrimSpace(c.inlines(children(n)))
 		if t == "" {
 			return ""
 		}
+		if strings.HasPrefix(t, "<") {
+			// a line that begins with HTML is an HTML block in Markdown,
+			// not a paragraph: the paragraph stays HTML as a whole
+			return rawHTML(n) + "\n\n"
+		}
 		return t + "\n\n"
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 		lvl := int(n.Data[1] - '0')
-		return strings.Repeat("#", lvl) + " " + strings.TrimSpace(strings.ReplaceAll(c.inlines(children(n)), "\n", " ")) + "\n\n"
+		title := strings.TrimSpace(strings.ReplaceAll(c.inlines(children(n)), "\n", " "))
+		// a title that ends like an anchor stays text
+		if m := headingAnchor.FindStringIndex(title); m != nil {
+			i := strings.Index(title[m[0]:], "{") + m[0]
+			title = title[:i] + `\` + title[i:]
+		}
+		c.ids = append(c.ids, attr(n, "id"))
+		return strings.Repeat("#", lvl) + " " + title + headingMark(len(c.ids)-1) + "\n\n"
 	case atom.Hr:
 		return "---\n\n"
 	case atom.Blockquote:
@@ -228,6 +307,9 @@ func (c *conv) table(n *html.Node) (string, bool) {
 			if ch.Type != html.ElementNode {
 				continue
 			}
+			if !expressible(ch) {
+				return false // attributes of rows and groups: the table stays HTML
+			}
 			switch ch.DataAtom {
 			case atom.Thead, atom.Tbody, atom.Tfoot:
 				if !walk(ch) {
@@ -242,7 +324,8 @@ func (c *conv) table(n *html.Node) (string, bool) {
 					if td.DataAtom != atom.Td && td.DataAtom != atom.Th {
 						return false
 					}
-					if attr(td, "colspan") != "" || attr(td, "rowspan") != "" {
+					// merged, coloured or otherwise marked cells: the table stays HTML
+					if !expressible(td) {
 						return false
 					}
 					for k := td.FirstChild; k != nil; k = k.NextSibling {
@@ -323,6 +406,9 @@ func (c *conv) inline(n *html.Node) string {
 	default:
 		return ""
 	}
+	if !expressible(n) {
+		return rawHTML(n)
+	}
 	in := func() string { return c.inlines(children(n)) }
 	wrap := func(m string) string {
 		t := in()
@@ -364,7 +450,8 @@ func (c *conv) inline(n *html.Node) string {
 		}
 		return "[" + label + "](" + linkDest(href) + ")"
 	case atom.Img:
-		return "![" + escapeText(attr(n, "alt")) + "](" + linkDest(attr(n, "src")) + ")"
+		return "![" + escapeText(attr(n, "alt")) + "](" + linkDest(attr(n, "src")) + imageTitle(n) + ")" +
+			FormatImageSize(ImageSize(attr(n, "width")), ImageSize(attr(n, "height")))
 	case atom.Span:
 		if name := attr(n, "data-macro"); name != "" && nameRe.FindString(name) == name {
 			params := map[string]string{}
@@ -457,4 +544,56 @@ func indentRest(s, pad string) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// markdownAttrs are the attributes Markdown keeps of an element (the
+// others make it stay HTML). Elements not named here have none, or are
+// kept as HTML anyway.
+var markdownAttrs = map[atom.Atom][]string{
+	atom.H1: {"id"}, atom.H2: {"id"}, atom.H3: {"id"}, atom.H4: {"id"}, atom.H5: {"id"}, atom.H6: {"id"},
+	atom.Pre: {"data-lang", "data-lines"},
+	atom.Ul:  {"data-type"}, atom.Ol: {"start", "data-type"}, atom.Li: {"data-checked", "data-type"},
+	atom.Div: {"data-macro", "data-params"}, atom.Span: {"data-macro", "data-params"},
+	// rel and target come from the cleaning again
+	atom.A:     {"href", "title", "rel", "target"},
+	atom.Img:   {"src", "alt", "title", "width", "height"},
+	atom.Input: {"type", "checked", "disabled"},
+}
+
+// expressible reports whether Markdown keeps every attribute of n: those
+// of markdownAttrs (a heading's anchor, an image's size within the
+// bounds, a list's start as a number), the language of a code block.
+func expressible(n *html.Node) bool {
+	if n.Type != html.ElementNode {
+		return true
+	}
+	for _, a := range n.Attr {
+		if !slices.Contains(markdownAttrs[n.DataAtom], a.Key) {
+			if n.DataAtom == atom.Code && a.Key == "class" && n.Parent != nil && n.Parent.DataAtom == atom.Pre && codeLang.MatchString(a.Val) {
+				continue
+			}
+			return false
+		}
+		switch {
+		case n.DataAtom == atom.Img && (a.Key == "width" || a.Key == "height") && ImageSize(a.Val) == 0,
+			n.DataAtom == atom.Ol && a.Key == "start" && !positive.MatchString(a.Val),
+			(n.DataAtom == atom.Div || n.DataAtom == atom.Span) && attr(n, "data-macro") == "":
+			return false
+		}
+	}
+	return true
+}
+
+var (
+	codeLang = regexp.MustCompile(`^language-[^\s` + "`" + `]+$`)
+	positive = regexp.MustCompile(`^[1-9][0-9]{0,8}$`)
+)
+
+// imageTitle is the title of an image in Markdown (` "title"`), or "".
+func imageTitle(n *html.Node) string {
+	t := attr(n, "title")
+	if t == "" {
+		return ""
+	}
+	return ` "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(t) + `"`
 }
