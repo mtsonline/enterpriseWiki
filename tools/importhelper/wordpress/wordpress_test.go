@@ -371,7 +371,7 @@ func TestBuildImportFile(t *testing.T) {
 		rev[r.Element] = r
 	}
 	if len(rev) != 8 || rev["e-20"].At != "2024-03-02T11:30:00Z" || rev["e-20"].Author != users[0].Ref || rev["e-blog"].Body.Format != "config" ||
-		!strings.Contains(shown(rev["e-blog"].Body), `"category":"/.ewiki-import/ref/c-blog"`) || !strings.Contains(shown(rev["e-media"].Body), `href="/.ewiki-import/file/f-31"`) {
+		!strings.Contains(importfile.Shown(rev["e-blog"].Body), `"category":"/.ewiki-import/ref/c-blog"`) || !strings.Contains(importfile.Shown(rev["e-media"].Body), `href="/.ewiki-import/file/f-31"`) {
 		t.Errorf("revisions: %+v", rev)
 	}
 	files := map[string]importfile.Line{}
@@ -384,8 +384,8 @@ func TestBuildImportFile(t *testing.T) {
 	}
 	com := ofKind(lines, "comment")
 	if len(com) != 2 || com[0].AuthorName != "SECRET Visitor" || com[0].Author != "" || com[1].Parent != com[0].Ref || com[1].Author != users[0].Ref || com[1].AuthorName != "" ||
-		com[0].At != "2024-03-03T08:00:00Z" || shown(com[0].Body) != "<p>SECRET comment</p>" {
-		t.Errorf("comments: %+v\nbody %q", com, shown(com[0].Body))
+		com[0].At != "2024-03-03T08:00:00Z" || importfile.Shown(com[0].Body) != "<p>SECRET comment</p>" {
+		t.Errorf("comments: %+v\nbody %q", com, importfile.Shown(com[0].Body))
 	}
 	sc := ofKind(lines, "shortcut")
 	if len(sc) != 2 || sc[0].To != "e-10" || sc[0].Title != "SECRET About" || sc[1].URL != "https://partner.example.org/" {
@@ -422,7 +422,7 @@ func TestConvertContent(t *testing.T) {
 	_, lines, _, _ := build(t, true)
 	body := map[string]string{}
 	for _, r := range ofKind(lines, "revision") {
-		body[r.Element] = shown(r.Body)
+		body[r.Element] = importfile.Shown(r.Body)
 	}
 	q := func(s string) string { return strings.ReplaceAll(s, `"`, "&#34;") }
 	for name, c := range map[string]struct {
@@ -483,8 +483,8 @@ func TestBuildWithoutFiles(t *testing.T) {
 		t.Errorf("skipped attachments: %d", n)
 	}
 	for _, r := range ofKind(lines, "revision") {
-		if r.Element == "e-20" && !strings.Contains(shown(r.Body), `src="https://old.example.org/wp-content/uploads/2024/03/secret-photo-300x200.jpg"`) {
-			t.Errorf("the picture lost its address: %s", shown(r.Body))
+		if r.Element == "e-20" && !strings.Contains(importfile.Shown(r.Body), `src="https://old.example.org/wp-content/uploads/2024/03/secret-photo-300x200.jpg"`) {
+			t.Errorf("the picture lost its address: %s", importfile.Shown(r.Body))
 		}
 	}
 }
@@ -506,7 +506,7 @@ func TestSanitizerKeepsConvertedBodies(t *testing.T) {
 	_, lines, _, _ := build(t, true)
 	for _, l := range lines {
 		if l.Body != nil && l.Body.Format == "html" {
-			check(l.Kind+" "+l.Element, shown(l.Body))
+			check(l.Kind+" "+l.Element, importfile.Shown(l.Body))
 		}
 	}
 	// hostile and odd markup
@@ -549,7 +549,7 @@ func TestSanitizerKeepsConvertedBodies(t *testing.T) {
 		for _, l := range lines {
 			if l.Body != nil && l.Body.Format == "html" {
 				bodies++
-				check(filepath.Base(file), shown(l.Body))
+				check(filepath.Base(file), importfile.Shown(l.Body))
 			}
 		}
 	}
@@ -680,8 +680,8 @@ func TestAnonymizedCopy(t *testing.T) {
 		}
 		// links between posts and to files still match
 		for _, r := range ofKind(lines, "revision") {
-			if r.Element == "e-20" && (!strings.Contains(shown(r.Body), `href="/.ewiki-import/ref/e-10"`) || files && !strings.Contains(shown(r.Body), `src="/.ewiki-import/file/f-30"`)) {
-				t.Errorf("links of the copy do not match any more: %s", shown(r.Body))
+			if r.Element == "e-20" && (!strings.Contains(importfile.Shown(r.Body), `href="/.ewiki-import/ref/e-10"`) || files && !strings.Contains(importfile.Shown(r.Body), `src="/.ewiki-import/file/f-30"`)) {
+				t.Errorf("links of the copy do not match any more: %s", importfile.Shown(r.Body))
 			}
 		}
 	}
