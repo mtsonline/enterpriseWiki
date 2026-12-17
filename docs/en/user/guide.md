@@ -104,6 +104,8 @@ becomes a new version; without download permission you see the file read-only, w
 copying. If "always open directly" is set, a click on the file starts the program immediately.
 *Close* leads back into the wiki.
 
+**Views of extensions:** when an extension shows files of a type the wiki cannot show itself, the details have a button with its name under *Views of extensions*. The extension reads the file only with your rights. Protected files (view only, with a watermark) only when the administration allowed it.
+
 ### Images in pages
 In the editor, the button **Insert image** opens the media library: choose an image or upload a new one (default: category of the page) and enter an alternative text that describes the image for people who cannot see it. Other files are inserted as a link. The block **Image gallery** shows selected images (`media="12,13,14"`) or all images of a category as a grid; a click opens the image large, with the arrow keys you browse on. A picture shown smaller than it is opens large with a click (as in the gallery); the link carries the alternative text.
 
@@ -503,6 +505,9 @@ In the *Category settings* an **Atom/RSS feed** can be switched on (only this ca
 
 ## E-mail notifications
 Under *My profile → E-mail notifications* you set what you are informed about by e-mail: new tasks and reminders, completion of your cases, comments on your pages and answers in discussions as well as changes to watched content. This requires an e-mail address in the profile. If sending e-mail is switched off by operations, the profile points this out.
+
+## E-mail to extensions
+Some extensions accept e-mail, for example a reply that becomes a comment. The extension names the address itself, such as `wiki+…@` of your organisation. The wiki takes your e-mail as yours only when it comes from a confirmed address of your profile and your mail server checked it. Otherwise it counts as e-mail from outside. An extension answers you only when the wiki recognised you that way. *What the wiki keeps about you* in your profile shows what is stored about your e-mails.
 
 ## Courses from CAMPUSonline
 If the administration connected CAMPUSonline, the element type **Courses (CAMPUSonline)** shows the courses of a university. In the editor you enter the UIDs of the organisations (one per line), the semester key (for example `2026W`) and, if you like, part of the title and the types of course. Readers see a table with number, title, type, semester hours, ECTS and language. A click on a title opens the details: description, objectives, expected previous knowledge, assessment and the lecturers. The data comes from CAMPUSonline and is kept for a short time; changes there show up after a few minutes.

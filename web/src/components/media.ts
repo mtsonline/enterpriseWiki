@@ -1,6 +1,7 @@
 // Media library: upload with rights and watermark, details with versions
 // and usage, image editor, view-only viewer and a picker for editors.
 // Server: /api/v1/media (docs/en/developer/media.md).
+import { inLang, showFileView, type FileViewInfo } from '../core/pluginviews';
 import { api, ApiError, humanSize, qs } from '../core/api';
 import { newest } from '../core/newest';
 import { append, fmtDate, h, type Child } from '../core/dom';
@@ -536,6 +537,14 @@ export async function mediaDetails(id: number, changed: () => void): Promise<voi
       }, { variant: 'danger' }));
     }
     parts.push(actions);
+    // views of extensions for this type of file (place file.view): each
+    // opens below its button, read by the plugin with the person's rights
+    const fileViews = await api.get<{ views: FileViewInfo[] }>(`/api/v1/media/${m.id}/views`).then((r) => r.views, () => []);
+    if (fileViews.length) {
+      const box = h('div', { class: 'ew-plugin-view', 'aria-live': 'polite' });
+      parts.push(h('h3', null, t('media.plugin_views')), h('div', { class: 'ew-form-actions' },
+        ...fileViews.map((fv) => button(inLang(fv.label), () => void showFileView(box, m.id, fv), { variant: 'secondary' }))), box);
+    }
     const usage = await api.get<number[]>(`media/${m.id}/usage`).catch(() => []);
     parts.push(h('h3', null, t('media.usage')), usage.length ? h('ul', null, ...usage.map((e) => h('li', null, h('a', { href: `/e/${e}` }, `#${e}`)))) : h('p', null, t('media.unused')));
     if (has(m, 'edit')) {

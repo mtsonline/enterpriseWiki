@@ -97,6 +97,9 @@ type Host struct {
 	// account finds nothing. It answers the reading calls; the others
 	// say "unimplemented" until the wiki offers them.
 	Content pluginv1.ContentClient
+	// Media reads files of the media library for the person of a call
+	// (capability media@1, grant media.read).
+	Media pluginv1.MediaClient
 	// Connections is the Connections service of the host (capability
 	// connections@1): the state of the plugin's connections to other
 	// services, connecting and disconnecting; ConnectionClient sends
@@ -207,7 +210,7 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	impl := newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
 		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken(), databaseURL: hello.GetDatabaseUrl(),
 		events: pluginv1.NewEventsClient(conn), People: pluginv1.NewPeopleClient(conn),
-		Content: pluginv1.NewContentClient(conn), Connections: pluginv1.NewConnectionsClient(conn)})
+		Content: pluginv1.NewContentClient(conn), Media: pluginv1.NewMediaClient(conn), Connections: pluginv1.NewConnectionsClient(conn)})
 	pluginv1.RegisterPluginServer(srv, impl)
 	// extension services the plugin implements (manifest: serves)
 	if m, ok := impl.(pluginv1.MacrosServer); ok {
@@ -263,6 +266,12 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	}
 	if c, ok := impl.(pluginv1.AnalyticsServer); ok {
 		pluginv1.RegisterAnalyticsServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.FileHandlersServer); ok {
+		pluginv1.RegisterFileHandlersServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.InboundMailServer); ok {
+		pluginv1.RegisterInboundMailServer(srv, c)
 	}
 	if c, ok := impl.(pluginv1.ExporterServer); ok {
 		pluginv1.RegisterExporterServer(srv, c)

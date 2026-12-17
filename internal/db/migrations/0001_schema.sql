@@ -1002,7 +1002,9 @@ CREATE TABLE mail_outbox (
     lease_until     timestamptz,                    -- claimed by a worker until
     priority        int NOT NULL DEFAULT 0,
     list_unsubscribe text NOT NULL DEFAULT ''       -- https address to leave the list (List-Unsubscribe, RFC 8058); one recipient only
-        CHECK (list_unsubscribe = '' OR (list_unsubscribe LIKE 'https://%' AND cardinality(to_addrs) = 1 AND cardinality(cc_addrs) = 0))
+        CHECK (list_unsubscribe = '' OR (list_unsubscribe LIKE 'https://%' AND cardinality(to_addrs) = 1 AND cardinality(cc_addrs) = 0)),
+    in_reply_to     text NOT NULL DEFAULT '' CHECK (in_reply_to = '' OR in_reply_to ~ '^<[!-;=?-~]{1,248}>$'), -- the message answered (In-Reply-To, References)
+    auto_reply      boolean NOT NULL DEFAULT false  -- an automatic answer (Auto-Submitted: auto-replied, RFC 3834)
 );
 CREATE INDEX mail_outbox_due ON mail_outbox(next_attempt_at) WHERE status = 'queued';
 CREATE INDEX mail_outbox_created ON mail_outbox(created_at DESC);
@@ -1608,6 +1610,36 @@ CREATE TABLE sdk_inbound_stats (
     reason     text NOT NULL DEFAULT '',
     PRIMARY KEY (plugin, action)
 );
+-- E-mail to SDK plugins (inbound_mail): one row per mail and address of a
+-- plugin, written in the same transaction as the decision about it and
+-- before the mail is marked read in the mailbox, so nothing is lost. The
+-- content (payload, the request to the plugin) is kept only until the
+-- plugin took it; the rows go after sdk_mail_in_keep_days
+-- (internal/app/sdkinboundmail.go).
+CREATE TABLE sdk_inbound_mail (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    plugin       text NOT NULL,
+    address      text NOT NULL,                  -- the address of the manifest
+    recipient    text NOT NULL,                  -- the sub-address the mail was sent to
+    message_id   text NOT NULL,
+    from_address text NOT NULL DEFAULT '',
+    checked      boolean NOT NULL DEFAULT false, -- DMARC of the sender passed (own Authentication-Results)
+    user_id      bigint,                         -- the person of a checked sender, if exactly one has the address
+    auto         boolean NOT NULL DEFAULT false, -- an automatic mail: never answered
+    status       text NOT NULL CHECK (status IN ('queued', 'delivered', 'refused', 'failed')),
+    reason       text NOT NULL DEFAULT '',
+    attempts     int NOT NULL DEFAULT 0,
+    next_at      timestamptz NOT NULL DEFAULT now(),
+    payload      bytea CHECK (payload IS NULL OR status = 'queued' OR status = 'failed'),
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    done_at      timestamptz,
+    replied_at   timestamptz,
+    UNIQUE (plugin, recipient, message_id)
+);
+CREATE INDEX sdk_inbound_mail_due ON sdk_inbound_mail (next_at) WHERE status = 'queued';
+CREATE INDEX sdk_inbound_mail_plugin ON sdk_inbound_mail (plugin, created_at DESC);
+CREATE INDEX sdk_inbound_mail_replied ON sdk_inbound_mail (from_address, replied_at) WHERE replied_at IS NOT NULL;
+CREATE INDEX sdk_inbound_mail_created ON sdk_inbound_mail (created_at);
 -- Lists from sources read through the connection of the wiki for guests,
 -- counted per day: per session of a guest (hash of the cookie) and for all
 -- guests ("*"); internal/app/sdksourceguests.go.

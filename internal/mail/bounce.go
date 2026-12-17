@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -214,53 +213,21 @@ func (s *Service) ApplyBounce(ctx context.Context, b Bounce) (bool, error) {
 // failures and marks the mails read (or deletes them). Returns the number of
 // failed recipients found.
 func (s *Service) ProcessBounces(ctx context.Context) (int, error) {
-	b := s.cfg.Get().Mail.Bounce
-	if b.IMAPHost == "" || !s.Enabled() {
+	if !s.Enabled() {
 		return 0, nil
 	}
-	c, err := dialIMAP(ctx, s.Trust, b.IMAPHost, b.IMAPPort, b.Security, b.CA, b.SkipVerify, 20*time.Second)
-	if err != nil {
-		return 0, err
-	}
-	defer c.logout()
-	if err := c.login(b.Username, b.Password); err != nil {
-		return 0, err
-	}
-	folder := b.Folder
-	if folder == "" {
-		folder = "INBOX"
-	}
-	if err := c.selectFolder(folder); err != nil {
-		return 0, err
-	}
-	uids, err := c.unseen()
-	if err != nil {
-		return 0, err
-	}
 	n := 0
-	for i, uid := range uids {
-		if i >= 500 || ctx.Err() != nil {
-			break
-		}
-		raw, err := c.fetch(uid)
-		if err != nil {
-			return n, err
-		}
+	_, err := s.ReadMailbox(ctx, s.cfg.Get().Mail.Bounce.Mailbox, func(raw []byte) error {
 		for _, x := range ParseBounce(raw) {
 			ok, err := s.ApplyBounce(ctx, x)
 			if err != nil {
-				return n, err
+				return err
 			}
 			if ok {
 				n++
 			}
 		}
-		if err := c.markSeen(uid, b.Delete); err != nil {
-			return n, err
-		}
-	}
-	if b.Delete && len(uids) > 0 {
-		_ = c.expunge()
-	}
-	return n, nil
+		return nil
+	})
+	return n, err
 }

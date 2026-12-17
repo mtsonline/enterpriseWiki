@@ -603,7 +603,7 @@ func (in *Instance) SetPluginOptions(ctx context.Context, pluginID string, o con
 		if c.Plugins.SDKOptions == nil {
 			c.Plugins.SDKOptions = map[string]config.SDKPluginOptions{}
 		}
-		if o == (config.SDKPluginOptions{}) {
+		if o.IsZero() {
 			delete(c.Plugins.SDKOptions, pluginID)
 		} else {
 			c.Plugins.SDKOptions[pluginID] = o

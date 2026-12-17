@@ -1,5 +1,15 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
+ "a view at %s takes exactly the parameters %q (the block) and %q (an object)": "Eine Ansicht an %s nimmt genau die Parameter %q (der Baustein) und %q (ein Objekt)",
+ "at most 50 settings": "Höchstens 50 Einstellungen",
+ "the setting %q is not text, a number or yes/no": "Die Einstellung %q ist kein Text, keine Zahl und kein Ja/Nein",
+ "the setting %q is too long": "Die Einstellung %q ist zu lang",
+ "the settings do not fit the block: %s": "Die Einstellungen passen nicht zum Baustein: %s",
+ "the settings of a block are text, as in the page": "Die Einstellungen eines Bausteins sind Text, wie in der Seite",
+ "values is required (an object)": "values ist erforderlich (ein Objekt)",
+ "the view of the plugin cannot be shown: it names no view at %s": "Die Ansicht des Plugins kann nicht gezeigt werden: Sie nennt keine Ansicht an %s",
+ "the file is larger than a plugin may read": "Die Datei ist größer, als ein Plugin lesen darf",
+ "this file is protected; the plugin may not read it": "Diese Datei ist geschützt; das Plugin darf sie nicht lesen",
  "the request is not signed as this endpoint requires": "Die Anfrage ist nicht so unterschrieben, wie dieser Endpunkt es verlangt",
  "too many requests to this endpoint": "Zu viele Anfragen an diesen Endpunkt",
  "an export holds 1 to 50 pages or categories": "Ein Export enthält 1 bis 50 Seiten oder Kategorien",
@@ -1862,5 +1872,8 @@
  "previews of the plugin not found": "Vorschauen des Plugins nicht gefunden",
  "the parameters of a view are a JSON object of at most 4 KB": "Die Parameter einer Ansicht sind ein JSON-Objekt mit höchstens 4 KB",
  "the view of the plugin cannot be shown: %s": "Die Ansicht des Plugins kann nicht gezeigt werden: %s",
- "the view of the plugin is not available right now": "Die Ansicht des Plugins ist gerade nicht verfügbar"
+ "the view of the plugin is not available right now": "Die Ansicht des Plugins ist gerade nicht verfügbar",
+ "failed e-mail not found": "Fehlgeschlagene E-Mail nicht gefunden",
+ "the answered message id must look like <id@example.com>": "Die Kennung der beantworteten Nachricht muss so aussehen: <id@example.com>",
+ "the plugin declares no address %q for e-mail (or it is named twice)": "Das Plugin meldet keine Adresse %q für E-Mails an (oder sie ist doppelt genannt)"
 }

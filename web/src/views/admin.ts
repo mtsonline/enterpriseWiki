@@ -911,6 +911,7 @@ interface MailConfig {
   concurrency: number; rate_per_minute: number; digest_hour: number; digest_weekday: number; digest_timezone: string;
   smtp: { host: string; port: number; security: string; username: string; password: string; skip_verify: boolean; helo_name: string; ca_cert?: string };
   bounce: { address: string; verp: boolean; imap_host: string; imap_port: number; imap_security: string; imap_username: string; imap_password: string; imap_folder: string; delete_processed: boolean; skip_verify: boolean; ca_cert?: string };
+  inbound?: { address: string; authserv_id: string; imap_host: string; imap_port: number; imap_security: string; imap_username: string; imap_password: string; imap_folder: string; delete_processed: boolean; skip_verify: boolean; ca_cert?: string };
 }
 interface MailStatus { enabled: boolean; transport: string; from: string; counts: Record<string, number>; recipients: Record<string, number>; oldest_pending: string | null; bounces: boolean; problem?: string }
 interface MailRecipient { id: number; addr: string; kind: string; status: string; attempts: number; last_code: number; last_error: string; next_attempt_at: string; sent_at: string | null; failed_at: string | null; bounced: boolean }
@@ -975,6 +976,17 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
   const bPw = textInput({ value: b.imap_password, type: 'password', autocomplete: 'new-password' });
   const bFolder = textInput({ value: b.imap_folder, placeholder: 'INBOX' });
   const bDel = checkbox(t('mail.bounce_delete'), b.delete_processed);
+  // the mailbox of e-mail to extensions (inbound_mail of SDK plugins)
+  const i = m.inbound ?? { address: '', authserv_id: '', imap_host: '', imap_port: 0, imap_security: 'tls', imap_username: '', imap_password: '', imap_folder: '', delete_processed: false, skip_verify: false };
+  const iAddr = textInput({ value: i.address, type: 'email', placeholder: 'wiki@example.com' });
+  const iAuth = textInput({ value: i.authserv_id, placeholder: 'mx.example.com' });
+  const iHost = textInput({ value: i.imap_host, placeholder: 'imap.example.com' });
+  const iPort = textInput({ value: i.imap_port ? String(i.imap_port) : '', type: 'number', placeholder: '993' });
+  const iSec = select(['tls', 'starttls', 'none'].map((x) => ({ value: x, label: t(`mail.security.${x}`) })), i.imap_security || 'tls');
+  const iUser = textInput({ value: i.imap_username, autocomplete: 'off' });
+  const iPw = textInput({ value: i.imap_password, type: 'password', autocomplete: 'new-password' });
+  const iFolder = textInput({ value: i.imap_folder, placeholder: 'INBOX' });
+  const iDel = checkbox(t('mail.bounce_delete'), i.delete_processed);
   const dHour = select(Array.from({ length: 24 }, (_, i) => ({ value: String(i), label: `${String(i).padStart(2, '0')}:00` })), String(m.digest_hour ?? 7));
   const dDay = select([1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: String(d), label: new Date(2024, 0, 7 + d).toLocaleDateString(state.lang, { weekday: 'long' }) })), String(m.digest_weekday ?? 1));
   const dTZ = textInput({ value: m.digest_timezone ?? '', placeholder: Intl.DateTimeFormat().resolvedOptions().timeZone });
@@ -991,6 +1003,10 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
     fs(t('mail.bounce'), h('p', { class: 'ew-help' }, t('mail.bounce_help')), field(t('mail.bounce_address'), bAddr), bVerp.el,
       field(t('mail.imap_host'), bHost), field(t('mail.port'), bPort), field(t('mail.security'), bSec), field(t('mail.username'), bUser),
       field(t('mail.password'), bPw), field(t('mail.imap_folder'), bFolder), bDel.el),
+    fs(t('mail.inbound'), h('p', { class: 'ew-help' }, t('mail.inbound_help')), field(t('mail.inbound_address'), iAddr, { help: t('mail.inbound_address_help') }),
+      field(t('mail.inbound_authserv'), iAuth, { help: t('mail.inbound_authserv_help') }),
+      field(t('mail.imap_host'), iHost), field(t('mail.port'), iPort), field(t('mail.security'), iSec), field(t('mail.username'), iUser),
+      field(t('mail.password'), iPw), field(t('mail.imap_folder'), iFolder), iDel.el),
     fs(t('mail.digest'), h('p', { class: 'ew-help' }, t('mail.digest_help')), field(t('mail.digest_hour'), dHour), field(t('mail.digest_weekday'), dDay),
       field(t('mail.digest_timezone'), dTZ, { help: t('mail.digest_timezone_help') })),
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
@@ -1007,6 +1023,8 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
         smtp: { host: host.value.trim(), port: Number(port.value) || 0, security: security.value, username: user.value.trim(), password: pw.value, skip_verify: skip.input.checked, helo_name: helo.value.trim(), ca_cert: ca.value.trim() },
         bounce: { address: bAddr.value.trim(), verp: bVerp.input.checked, imap_host: bHost.value.trim(), imap_port: Number(bPort.value) || 0, imap_security: bSec.value,
           imap_username: bUser.value.trim(), imap_password: bPw.value, imap_folder: bFolder.value.trim(), delete_processed: bDel.input.checked, skip_verify: b.skip_verify, ca_cert: b.ca_cert },
+        inbound: { address: iAddr.value.trim(), authserv_id: iAuth.value.trim(), imap_host: iHost.value.trim(), imap_port: Number(iPort.value) || 0, imap_security: iSec.value,
+          imap_username: iUser.value.trim(), imap_password: iPw.value, imap_folder: iFolder.value.trim(), delete_processed: iDel.input.checked, skip_verify: i.skip_verify, ca_cert: i.ca_cert },
       } });
       toast(t('settings.saved'));
       reload();
@@ -1040,7 +1058,8 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
       h('dt', null, t('mail.bounce')), h('dd', null, st.bounces ? t('mail.bounce_on') : t('mail.bounce_off'))),
     testForm, form,
     h('section', { class: 'ew-section', 'aria-labelledby': 'ob-h' }, h('h2', { id: 'ob-h' }, t('mail.outbox')),
-      filterForm, h('div', { class: 'ew-actions' }, button(t('mail.send_now'), () => void runJob('mail')), st.bounces ? button(t('mail.bounces_now'), () => void runJob('mail.bounces')) : null),
+      filterForm, h('div', { class: 'ew-actions' }, button(t('mail.send_now'), () => void runJob('mail')), st.bounces ? button(t('mail.bounces_now'), () => void runJob('mail.bounces')) : null,
+        m.inbound?.imap_host ? button(t('mail.inbound_now'), () => void runJob('plugin.mail.fetch')) : null),
       table(t('mail.outbox'), [t('mail.subject'), t('mail.to'), t('common.status'), t('mail.created'), t('common.actions')],
         outbox.map((o) => h('tr', null,
           h('th', { scope: 'row' }, button(o.subject, () => void mailMessageDialog(o.id, reload).catch((e) => toast(errorText(e), 'error')), { variant: 'link' })),

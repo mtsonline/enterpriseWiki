@@ -51,6 +51,8 @@ var coreKinds = []Kind{
 	// who consented), waiting to be delivered
 	// exports of pages in formats of SDK plugins, for the person who asked
 	{Key: "core.exports", TextKey: "privacy.core.exports", Columns: []string{"plugin_exports.user_id:own"}},
+	// e-mails to SDK plugins: who sent them, until the list is cleaned
+	{Key: "core.plugin_mail", TextKey: "privacy.core.plugin_mail", Columns: []string{"sdk_inbound_mail.user_id:own", "sdk_inbound_mail.from_address:email"}},
 	{Key: "core.analytics", TextKey: "privacy.core.analytics", Columns: []string{"analytics_outbox.user_id:own"}},
 	{Key: "core.plugin_connections", TextKey: "privacy.core.plugin_connections", Columns: []string{
 		"plugin_connections.user_id:own", "plugin_connections_instance.connected_by:handle",

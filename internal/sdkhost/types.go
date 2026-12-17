@@ -156,6 +156,20 @@ type PolicyCheck struct {
 	OverrideReason string
 }
 
+// MediaBackend reads files of the media library with exactly the rights
+// of the person of the call (capability media@1, grant media.read): only
+// what the person may download, a protected file (view only, watermark, a
+// category whose files are marked) only when the administration allowed
+// it for the plugin. What the person may not see answers like what does
+// not exist.
+type MediaBackend interface {
+	GetMedium(ctx context.Context, q ContentQuery, id int64) (*pluginv1.Medium, error)
+	// ReadMedium returns the content of the current version (at most the
+	// expert setting core.plugins.sdk_media_read_mb) and records the read
+	// in the audit log.
+	ReadMedium(ctx context.Context, q ContentQuery, id int64) ([]byte, error)
+}
+
 // ContentQuery is whom a Content call acts for.
 type ContentQuery struct {
 	PluginID string
@@ -296,6 +310,8 @@ type Spec struct {
 	// Content answers the plugin's calls to the Content service (nil: not
 	// offered).
 	Content ContentBackend
+	// Media reads the wiki's media for the person of a call (media@1).
+	Media MediaBackend
 	// Events serves Events.Subscribe (nil: the plugin gets no events).
 	Events EventStore
 	// Sandbox confines the plugin's process (see sandbox.go).

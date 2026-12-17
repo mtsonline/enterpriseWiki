@@ -200,6 +200,8 @@ message NamedDef {
 //   emails.read                        e-mail addresses of people
 //   directory.sync                     keep accounts in step with a directory
 //   files.read, files.write            the plugin's own file area
+//   media.read                         files of the media library the
+//                                      person of a call may download
 //   mail.send, notify.send             e-mail and notifications
 //   audit.write                        own audit events
 //   net:<host>[:<port>]                outgoing connections via the host
@@ -451,6 +453,13 @@ message MacroDef {
   // Own button in the editor's toolbar.
   bool toolbar = 11;
   string icon = 12;
+  // A dialog of the plugin's own for the settings of the block: a view
+  // under ui at the place macro.editor (needs the grant
+  // ui.slot:macro.editor). It gets {"macro", "settings"} and ends
+  // with the reserved action ewiki.settings; the wiki checks the values
+  // against params and writes them into the block itself. Without it, or
+  // when the view is not available, the dialog built from params is shown.
+  string editor = 13;
 }
 
 message ContentPolicyDef {

@@ -511,6 +511,9 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/me/notify-channels` |
 | `PUT` | `/api/v1/me/notify-channels/{plugin}/{channel}` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/inbound` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/mail` |
+| `POST` | `/api/v1/admin/plugins/sdk/{id}/mail/{mail}/retry` |
+| `DELETE` | `/api/v1/admin/plugins/sdk/{id}/mail/{mail}` |
 | `GET` | `/api/v1/exports/formats` |
 | `POST` | `/api/v1/exports` |
 | `GET` | `/api/v1/me/exports` |
@@ -524,6 +527,9 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/plugins/views` |
 | `GET` | `/api/v1/plugins/views/{id}/{view}` |
 | `POST` | `/api/v1/plugins/views/{id}/{view}/check` |
+| `POST` | `/api/v1/plugins/macros/{id}/{macro}/settings` |
+| `GET` | `/api/v1/media/{id}/views` |
+| `GET` | `/api/v1/media/{id}/views/{plugin}/{handler}` |
 | `GET` | `/api/v1/plugins/frames/{token}` |
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/source-keep` |
 | `POST` | `/api/v1/editor/commands/{plugin}/{name}` |

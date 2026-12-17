@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -38,6 +39,13 @@ const (
 
 // headerName is a header name as RFC 9110 allows it (a token).
 var headerName = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")
+
+// signaturePrefix is the text before a signature ("sha256=", "v0=",
+// "HMAC ").
+var signaturePrefix = regexp.MustCompile(`^[A-Za-z0-9=:_ -]{1,20}$`)
+
+// headerPlaceholder is {header:Name} in what is signed.
+var headerPlaceholder = regexp.MustCompile(`\{header:([^{}]*)\}`)
 
 // refusedHeader reports headers no endpoint may read or pass on: the
 // caller's credentials and what the proxy in front says about the caller.
@@ -87,14 +95,23 @@ func checkEndpoint(a *pluginv1.Action, in *pluginv1.Inbound, settings map[string
 		if h == "" && what == "timestamp_header" {
 			continue
 		}
-		if !headerName.MatchString(h) || refusedHeader(h) {
+		// the signature may stand in Authorization (an outgoing webhook of
+		// Teams): no session counts at an inbound endpoint, and the plugin
+		// never gets the header
+		if !headerName.MatchString(h) || (refusedHeader(h) && !(what == "signature_header" && strings.EqualFold(h, "Authorization"))) {
 			return fmt.Errorf("%s %q is not a header the host reads", what, h)
 		}
 	}
+	if p := in.GetSignaturePrefix(); p != "" && !signaturePrefix.MatchString(p) {
+		return fmt.Errorf("signature_prefix %q: up to 20 letters, digits, spaces and = : _ -", p)
+	}
 	payload := in.GetSignedPayload()
 	if in.GetVerification() == pluginv1.Inbound_VERIFICATION_TOKEN {
-		if payload != "" {
+		switch {
+		case payload != "":
 			return errors.New("a token signs nothing: signed_payload is empty")
+		case in.GetSignatureEncoding() != pluginv1.Inbound_ENCODING_UNSPECIFIED || in.GetKeyEncoding() != pluginv1.Inbound_KEY_ENCODING_UNSPECIFIED:
+			return errors.New("a token is compared as text: no signature_encoding or key_encoding")
 		}
 	} else if err := checkPayload(payload, in.GetTimestampHeader() != ""); err != nil {
 		return err
@@ -120,16 +137,22 @@ func checkEndpoint(a *pluginv1.Action, in *pluginv1.Inbound, settings map[string
 	return nil
 }
 
-// checkPayload: what is signed is made of {timestamp}, {body} and fixed
-// text; {timestamp} only with a timestamp header.
+// checkPayload: what is signed is made of {timestamp}, {body},
+// {header:Name} and fixed text; {timestamp} only with a timestamp header,
+// never a header that carries a session or what a proxy says.
 func checkPayload(p string, timestamp bool) error {
 	if p == "" {
 		return nil // {body}
 	}
-	rest := strings.NewReplacer("{body}", "", "{timestamp}", "").Replace(p)
+	for _, m := range headerPlaceholder.FindAllStringSubmatch(p, -1) {
+		if !headerName.MatchString(m[1]) || refusedHeader(m[1]) {
+			return fmt.Errorf("signed_payload: %q is not a header the host reads", m[1])
+		}
+	}
+	rest := strings.NewReplacer("{body}", "", "{timestamp}", "").Replace(headerPlaceholder.ReplaceAllString(p, ""))
 	switch {
 	case strings.ContainsAny(rest, "{}"):
-		return errors.New("signed_payload knows {timestamp} and {body}")
+		return errors.New("signed_payload knows {timestamp}, {body} and {header:Name}")
 	case !strings.Contains(p, "{body}"):
 		return errors.New("signed_payload signs the {body}")
 	case strings.Contains(p, "{timestamp}") && !timestamp:
@@ -169,6 +192,17 @@ func VerifyInbound(in *pluginv1.Inbound, secret string, h http.Header, body []by
 	if sig == "" || len(sig) > maxSignature {
 		return Verified{}, refused("no_signature")
 	}
+	if p := in.GetSignaturePrefix(); p != "" {
+		rest, ok := strings.CutPrefix(sig, p)
+		if !ok {
+			return Verified{}, refused("no_signature")
+		}
+		sig = rest
+	}
+	key, err := decodeKey(in.GetKeyEncoding(), secret)
+	if err != nil {
+		return Verified{}, refused("bad_key")
+	}
 	tol := time.Duration(cmpOr(in.GetToleranceSeconds(), defaultTolerance)) * time.Second
 	ts, keep := "", replayKeep
 	if th := in.GetTimestampHeader(); th != "" {
@@ -185,25 +219,29 @@ func VerifyInbound(in *pluginv1.Inbound, secret string, h http.Header, body []by
 	switch in.GetVerification() {
 	case pluginv1.Inbound_VERIFICATION_TOKEN:
 		// compared as hashes: constant time, also for the length
-		a, b := sha256.Sum256([]byte(sig)), sha256.Sum256([]byte(secret))
+		a, b := sha256.Sum256([]byte(sig)), sha256.Sum256(key)
 		if !hmac.Equal(a[:], b[:]) {
 			return Verified{}, refused("wrong_token")
 		}
 		return Verified{}, nil
 	case pluginv1.Inbound_VERIFICATION_HMAC_SHA256:
-		got, err := hex.DecodeString(sig)
-		m := hmac.New(sha256.New, []byte(secret))
-		m.Write(signedPayload(in.GetSignedPayload(), ts, body))
+		got, err := decodeSignature(in.GetSignatureEncoding(), sig)
+		m := hmac.New(sha256.New, key)
+		m.Write(signedPayload(in.GetSignedPayload(), ts, h, body))
 		if err != nil || !hmac.Equal(got, m.Sum(nil)) {
 			return Verified{}, refused("wrong_signature")
 		}
 	case pluginv1.Inbound_VERIFICATION_ED25519:
-		key, kerr := hex.DecodeString(strings.TrimSpace(secret))
-		got, err := hex.DecodeString(sig)
-		if kerr != nil || len(key) != ed25519.PublicKeySize {
+		// the public key: hex as text, or Base64
+		pub := key
+		if in.GetKeyEncoding() != pluginv1.Inbound_KEY_ENCODING_BASE64 {
+			pub, err = hex.DecodeString(strings.TrimSpace(secret))
+		}
+		got, serr := decodeSignature(in.GetSignatureEncoding(), sig)
+		if err != nil || len(pub) != ed25519.PublicKeySize {
 			return Verified{}, refused("bad_key")
 		}
-		if err != nil || len(got) != ed25519.SignatureSize || !ed25519.Verify(ed25519.PublicKey(key), signedPayload(in.GetSignedPayload(), ts, body), got) {
+		if serr != nil || len(got) != ed25519.SignatureSize || !ed25519.Verify(ed25519.PublicKey(pub), signedPayload(in.GetSignedPayload(), ts, h, body), got) {
 			return Verified{}, refused("wrong_signature")
 		}
 	default:
@@ -213,8 +251,25 @@ func VerifyInbound(in *pluginv1.Inbound, secret string, h http.Header, body []by
 	return Verified{Seen: seen[:], Keep: keep}, nil
 }
 
+// decodeSignature reads a signature as its endpoint writes it.
+func decodeSignature(e pluginv1.Inbound_Encoding, sig string) ([]byte, error) {
+	if e == pluginv1.Inbound_ENCODING_BASE64 {
+		return base64.StdEncoding.DecodeString(sig)
+	}
+	return hex.DecodeString(sig)
+}
+
+// decodeKey reads the secret of the settings: its bytes, or decoded from
+// Base64.
+func decodeKey(e pluginv1.Inbound_KeyEncoding, secret string) ([]byte, error) {
+	if e == pluginv1.Inbound_KEY_ENCODING_BASE64 {
+		return base64.StdEncoding.DecodeString(strings.TrimSpace(secret))
+	}
+	return []byte(secret), nil
+}
+
 // signedPayload builds what the other system signed.
-func signedPayload(p, ts string, body []byte) []byte {
+func signedPayload(p, ts string, h http.Header, body []byte) []byte {
 	if p == "" {
 		return body
 	}
@@ -225,6 +280,9 @@ func signedPayload(p, ts string, body []byte) []byte {
 			out, p = append(out, body...), p[len("{body}"):]
 		case strings.HasPrefix(p, "{timestamp}"):
 			out, p = append(out, ts...), p[len("{timestamp}"):]
+		case strings.HasPrefix(p, "{header:"):
+			end := strings.IndexByte(p, '}')
+			out, p = append(out, h.Get(p[len("{header:"):end])...), p[end+1:]
 		default:
 			out, p = append(out, p[0]), p[1:]
 		}

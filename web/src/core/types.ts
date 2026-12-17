@@ -428,6 +428,8 @@ export interface MacroInfo {
   group?: string;
   /** icon of an own toolbar button */
   toolbar?: string;
+  /** the plugin's own dialog for the settings ("plugin/view", place macro.editor) */
+  editor?: string;
   /** the body is split into parts at horizontal rules */
   parts?: MacroParts;
   /** the visual editor shows the result (cheap, no side effects) */

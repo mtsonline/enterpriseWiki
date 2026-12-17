@@ -30,6 +30,8 @@ interface SdkPlugin {
   /** checks every file before it is stored (grant files.inspect confirmed) */
   upload_scanner?: boolean;
   thumbnails?: string[];
+  /** its addresses for e-mail (grant mail.inbound confirmed) */
+  mail_addresses?: { address: string; labels: Record<string, string>; max_kb: number }[];
   error?: string;
   status?: SdkStatus;
   actions: SdkAction[];
@@ -310,29 +312,43 @@ async function jobsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | nu
   return section;
 }
 
-interface SdkOptions { mail_external: boolean; mail_html: boolean; mail_attachments: boolean; mail_bulk: boolean }
+interface SdkOptions { mail_external: boolean; mail_html: boolean; mail_attachments: boolean; mail_bulk: boolean; media_protected: boolean; mail_addresses?: string[] | null }
 
 /**
  * optionsSection holds what an administrator allows a plugin beyond its
- * grants, for its e-mails (only a plugin with mail.send confirmed): other
- * addresses, HTML, attachments, list mail to subscribers. All off by default; saving needs a recent
- * sign-in and goes into the audit log.
+ * grants: for its e-mails (only a plugin with mail.send confirmed) other
+ * addresses, HTML, attachments, list mail to subscribers; for reading the
+ * media library (media.read) also protected files; for e-mail to the
+ * plugin (mail.inbound) each of its addresses. All off by default; saving
+ * needs a recent sign-in and goes into the audit log.
  */
 async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
-  if (p.error || !p.grants?.includes('mail.send')) return null;
+  const mail = !!p.grants?.includes('mail.send');
+  const media = !!p.grants?.includes('media.read');
+  const inbound = p.mail_addresses ?? [];
+  if (p.error || (!mail && !media && !inbound.length)) return null;
   const path = `admin/plugins/sdk/${encodeURIComponent(p.id)}/options`;
-  const cur = await api.get<SdkOptions>(path);
+  const cur = await api.get<SdkOptions | null>(path) ?? { mail_external: false, mail_html: false, mail_attachments: false, mail_bulk: false, media_protected: false };
   const external = checkbox(t('plugins.sdk.options.mail_external'), cur.mail_external, { help: t('plugins.sdk.options.mail_external_help') });
   const html = checkbox(t('plugins.sdk.options.mail_html'), cur.mail_html, { help: t('plugins.sdk.options.mail_html_help') });
   const attachments = checkbox(t('plugins.sdk.options.mail_attachments'), cur.mail_attachments, { help: t('plugins.sdk.options.mail_attachments_help') });
   const bulk = checkbox(t('plugins.sdk.options.mail_bulk'), cur.mail_bulk, { help: t('plugins.sdk.options.mail_bulk_help') });
+  const prot = checkbox(t('plugins.sdk.options.media_protected'), cur.media_protected, { help: t('plugins.sdk.options.media_protected_help') });
+  const lang = document.documentElement.lang || 'en';
+  const addresses = inbound.map((a) => ({ address: a.address, box: checkbox(t('plugins.sdk.options.mail_address', { label: a.labels[lang] || a.labels.en || a.address }),
+    !!cur.mail_addresses?.includes(a.address), { help: t('plugins.sdk.options.mail_address_help', { address: a.address }) }) }));
   const form = h('form', { class: 'ew-form', novalidate: true },
-    h('fieldset', null, h('legend', null, t('plugins.sdk.options.title', { name: p.id })), external.el, html.el, attachments.el, bulk.el),
+    h('fieldset', null, h('legend', null, t('plugins.sdk.options.title', { name: p.id })),
+      ...(mail ? [external.el, html.el, attachments.el, bulk.el] : []), media ? prot.el : null, ...addresses.map((a) => a.box.el)),
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     try {
-      await api.put(path, { mail_external: external.input.checked, mail_html: html.input.checked, mail_attachments: attachments.input.checked, mail_bulk: bulk.input.checked });
+      // what is not shown keeps its value
+      await api.put(path, { mail_external: external.input.checked, mail_html: html.input.checked, mail_attachments: attachments.input.checked, mail_bulk: bulk.input.checked,
+        media_protected: prot.input.checked,
+        // approved addresses the plugin no longer declares are dropped (the server refuses them)
+        mail_addresses: addresses.filter((a) => a.box.input.checked).map((a) => a.address) });
       toast(t('common.saved'));
     } catch (e) { toast(errorText(e), 'error'); }
   });
@@ -411,6 +427,60 @@ async function inboundSection(p: SdkPlugin): Promise<HTMLElement | null> {
         h('td', null, t(`plugins.sdk.inbound.check_${e.verification}`)),
         h('td', null, when(e.ok_at)),
         h('td', null, e.refused ? t('plugins.sdk.inbound.refused_count', { count: String(e.refused), date: when(e.refused_at), reason: t(`plugins.sdk.inbound.reason_${e.reason}`) }) : '0')))))));
+}
+
+interface InboundMailEntry {
+  id: number; address: string; recipient: string; from_address: string; checked: boolean; person: boolean; auto: boolean;
+  status: 'queued' | 'delivered' | 'refused' | 'failed'; reason: string; attempts: number; created_at: string; done_at: string | null; replied: boolean;
+}
+
+/**
+ * mailSection lists the latest e-mails to a plugin: when, to which of its
+ * addresses, from whom (checked sender or not), the state and why. Failed
+ * ones can be handed over again or discarded (both in the audit log). The
+ * content is never shown.
+ */
+async function mailSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (p.error || !p.mail_addresses?.length) return null;
+  const id = encodeURIComponent(p.id);
+  const section = h('section', { class: 'ew-section', 'aria-labelledby': `mail-${p.id}` });
+  const lang = document.documentElement.lang || 'en';
+  const render = async (): Promise<void> => {
+    let mails: InboundMailEntry[];
+    try { ({ mails } = await api.get<{ mails: InboundMailEntry[] }>(`admin/plugins/sdk/${id}/mail`)); } catch (e) {
+      section.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e)));
+      return;
+    }
+    const act = async (m: InboundMailEntry, discard: boolean): Promise<void> => {
+      if (discard && !(await confirmDialog(t('plugins.sdk.mail.discard_confirm'), t('plugins.sdk.outbox.discard'), true))) return;
+      try {
+        if (discard) await api.del(`admin/plugins/sdk/${id}/mail/${m.id}`);
+        else await api.post(`admin/plugins/sdk/${id}/mail/${m.id}/retry`, {});
+        toast(t(discard ? 'plugins.sdk.mail.discarded' : 'plugins.sdk.mail.retried'));
+        await render();
+      } catch (err) { toast(errorText(err), 'error'); }
+    };
+    const sender = (m: InboundMailEntry) => [m.from_address || '–', h('div', { class: 'ew-muted' },
+      t(m.person ? 'plugins.sdk.mail.person' : m.checked ? 'plugins.sdk.mail.checked' : 'plugins.sdk.mail.unchecked'), m.auto ? ` ${t('plugins.sdk.mail.auto')}` : '')];
+    const headers = [t('plugins.sdk.mail.received'), t('plugins.sdk.mail.address'), t('plugins.sdk.mail.sender'), t('common.status'), t('common.actions')];
+    section.replaceChildren(h('h2', { id: `mail-${p.id}` }, t('plugins.sdk.mail.title', { name: p.id })),
+      h('p', { class: 'ew-help' }, t('plugins.sdk.mail.help')),
+      mails.length ? h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.sdk.mail.title', { name: p.id })),
+        h('thead', null, h('tr', null, ...headers.map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, ...mails.map((m) => h('tr', null,
+          h('td', null, fmtDate(m.created_at, lang)),
+          h('td', null, h('code', null, m.recipient)),
+          h('td', null, ...sender(m)),
+          h('td', null, h('span', null, t(`plugins.sdk.mail.status_${m.status}`)), m.replied ? h('div', { class: 'ew-muted' }, t('plugins.sdk.mail.replied')) : null,
+            m.reason ? h('div', { class: 'ew-muted' }, m.reason) : null,
+            m.status === 'failed' ? h('div', { class: 'ew-muted' }, t('plugins.sdk.outbox.attempts', { n: String(m.attempts) })) : null),
+          h('td', null, m.status === 'failed' ? [
+            button(t('plugins.sdk.outbox.retry'), () => act(m, false), { ariaLabel: t('plugins.sdk.mail.retry_label', { id: String(m.id) }) }), ' ',
+            button(t('plugins.sdk.outbox.discard'), () => act(m, true), { variant: 'danger', ariaLabel: t('plugins.sdk.mail.discard_label', { id: String(m.id) }) })] : '–'))))))
+        : h('p', null, t('plugins.sdk.mail.none')));
+  };
+  await render();
+  return section;
 }
 
 interface SourceKeep {
@@ -566,6 +636,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => scannerSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => previewsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => inboundSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => mailSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => sourceKeepSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),

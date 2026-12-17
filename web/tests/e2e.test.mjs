@@ -556,6 +556,54 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await inboundBox.getByText(/\/api\/v1\/x\/example\.hello\/hook$/).waitFor();
   await inboundBox.getByText(/the same request came before|dieselbe anfrage kam schon einmal/i).waitFor();
   await a11y('inbound endpoints of an SDK plugin');
+  // reading the media library (media.read): protected files only when the
+  // administration allows it here
+  const allow = page.locator('form', { has: page.getByRole('group', { name: /^(allowances for|erlaubnisse für) example\.hello$/i }) });
+  await allow.getByRole('checkbox', { name: /^(also protected files|auch geschützte dateien)$/i }).waitFor();
+  assert.equal(await allow.getByRole('checkbox', { name: /^(html in e-mails|html in e-mails)$/i }).count(), 0, 'no choices for sending e-mail without mail.send');
+  // e-mail to the plugin (mail.inbound): each address approved here
+  const mailIn = allow.getByRole('checkbox', { name: /^(receive e-mail|e-mails empfangen): (mail to a page|e-mail an eine seite) \((example plugin|beispiel-plugin)\)$/i });
+  assert.equal(await mailIn.isChecked(), false, 'an address is not approved by default');
+  await a11y('allowances of an SDK plugin');
+  await mailIn.check();
+  await allow.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  assert.deepEqual((await call('GET', '/api/v1/admin/plugins/sdk/example.hello/options')).mail_addresses, ['example.hello+{page}']);
+  await page.reload();
+  await idle();
+  const mailBox = page.locator('section', { has: page.getByRole('heading', { name: /^(e-mails to|e-mails an) example\.hello$/i }) });
+  await mailBox.getByText(/^(no e-mails yet\.|noch keine e-mails\.)$/i).waitFor();
+  await a11y('e-mails to an SDK plugin');
+  // a real mail through IMAP: the example plugin fails on "[retry]", so
+  // with one attempt the mail is failed and kept; tried again, discarded
+  const mailbox = await imapFake([['From: Ada <ada@example.invalid>', 'To: wiki+example.hello+7@example.invalid', 'Subject: [retry] hello',
+    `Message-ID: <e2e-${run}@example.invalid>`, '', 'Hello plugin'].join('\r\n')]);
+  const prevMailbox = await call('GET', '/api/v1/admin/settings');
+  await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_mail_in_attempts': 1 } });
+  await call('PUT', '/api/v1/admin/settings', { mail: { ...prevMailbox.config.mail,
+    inbound: { address: 'wiki@example.invalid', authserv_id: '', imap_host: '127.0.0.1', imap_port: mailbox.port, imap_security: 'none',
+      imap_username: 'wiki', imap_password: 'secret', imap_folder: '', delete_processed: false, skip_verify: false } } });
+  try {
+    for (const name of ['plugin.mail.fetch', 'plugin.mail.deliver']) await call('POST', `/api/v1/admin/jobs/${name}/run`, {});
+    assert.equal(mailbox.unread(), 0, 'the mail is read once its decision is stored');
+    await page.reload();
+    await idle();
+    await mailBox.getByText(/^(failed|fehlgeschlagen)$/i).waitFor();
+    await a11y('a failed e-mail to an SDK plugin');
+    await mailBox.getByRole('button', { name: /^(try again: e-mail \d+|erneut versuchen: e-mail \d+)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /(handed over again|erneut übergeben)/i }).last().waitFor();
+    await call('POST', '/api/v1/admin/jobs/plugin.mail.deliver/run', {});
+    await page.reload();
+    await idle();
+    await mailBox.getByRole('button', { name: /^(discard e-mail \d+|e-mail \d+ verwerfen)$/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(discard|verwerfen)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /(e-mail discarded|e-mail verworfen)/i }).last().waitFor();
+    await mailBox.getByText(/^(no e-mails yet\.|noch keine e-mails\.)$/i).waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { mail: prevMailbox.config.mail });
+    await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_mail_in_attempts': null } });
+    mailbox.close();
+  }
 
   // the jobs of the plugin: schedule, a run by hand and its summary in the history
   const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
@@ -928,6 +976,23 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await shown.waitFor();
   assert.match(await shown.innerText(), /^(Hello|Hallo), Walrus <b>!$/);
   await a11y('a block of an SDK plugin');
+  // its own dialog (place macro.editor): the plugin's form with the
+  // settings of the block; the wiki checks the values and writes the block
+  assert.ok(blocks.some((b) => b.name === 'example.hello.greeting' && b.editor === 'example.hello/greeting-editor'), 'the block has its own dialog');
+  await page.goto(`${BASE}/e/${greet.id}/edit`);
+  await idle();
+  await page.locator('.ewe-macro[data-macro="example.hello.greeting"]').getByRole('button', { name: /^(edit block|baustein bearbeiten)/i }).click();
+  const ownDialog = page.getByRole('dialog', { name: /^(greeting \(example plugin\)|gruß \(beispiel-plugin\))$/i });
+  const toWhom = ownDialog.getByLabel(/^(to whom|an wen)/i);
+  await toWhom.waitFor();
+  assert.equal(await toWhom.inputValue(), 'Walrus <b>', 'the dialog gets the settings of the block');
+  await a11y('the own dialog of a block of an SDK plugin');
+  await toWhom.fill('the team');
+  await ownDialog.getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  await ownDialog.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+  await page.locator('main .example-hello', { hasText: /the team!$/ }).waitFor();
 
   // a list from a source of the plugin (the pages greeted when they were
   // published): the page keeps a placeholder; the browser asks for the
@@ -1508,7 +1573,7 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
     /: 403 /, 'other addresses before they are allowed');
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
-  const mailForm = page.locator('form', { has: page.getByRole('group', { name: /^(e-mails of|e-mails von) example\.notes$/i }) });
+  const mailForm = page.locator('form', { has: page.getByRole('group', { name: /^(allowances for|erlaubnisse für) example\.notes$/i }) });
   const external = mailForm.getByRole('checkbox', { name: /^(also to addresses of no person of the wiki|auch an adressen, die zu keiner person im wiki gehören)$/i });
   await external.check();
   await mailForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
@@ -3361,6 +3426,49 @@ test('S/MIME: certificate of the organisation in the administration, signed e-ma
     rmSync(files.dir, { recursive: true, force: true });
   }
 });
+
+/**
+ * A minimal IMAP server for the tests (without TLS, user wiki, password
+ * secret), with just what the wiki uses: LOGIN, SELECT, UID SEARCH UNSEEN,
+ * UID FETCH BODY.PEEK[], UID STORE, EXPUNGE, LOGOUT.
+ */
+function imapFake(messages) {
+  const mail = new Map(messages.map((m, i) => [i + 1, Buffer.from(m, 'utf8')]));
+  const seen = new Set();
+  const server = net.createServer((sock) => {
+    let buf = '';
+    sock.write('* OK e2e IMAP\r\n');
+    sock.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      let i;
+      while ((i = buf.indexOf('\r\n')) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        const [tag, ...rest] = line.split(' ');
+        const cmd = rest.join(' ');
+        const up = cmd.toUpperCase();
+        const ok = () => sock.write(`${tag} OK done\r\n`);
+        if (up.startsWith('LOGIN ')) {
+          if (cmd === 'LOGIN "wiki" "secret"') ok(); else sock.write(`${tag} NO wrong password\r\n`);
+        } else if (up.startsWith('SELECT ')) { sock.write('* FLAGS (\\Seen \\Deleted)\r\n'); ok(); }
+        else if (up === 'UID SEARCH UNSEEN') {
+          sock.write(`* SEARCH ${[...mail.keys()].filter((u) => !seen.has(u)).join(' ')}\r\n`); ok();
+        } else if (up.startsWith('UID FETCH ')) {
+          const uid = Number(cmd.split(' ')[2]);
+          const m = mail.get(uid);
+          if (m) { sock.write(`* 1 FETCH (UID ${uid} BODY[] {${m.length}}\r\n`); sock.write(m); sock.write(')\r\n'); }
+          ok();
+        } else if (up.startsWith('UID STORE ')) { seen.add(Number(cmd.split(' ')[2])); ok(); }
+        else if (up === 'LOGOUT') { sock.write(`* BYE\r\n${tag} OK bye\r\n`); sock.end(); }
+        else if (up === 'EXPUNGE') ok();
+        else sock.write(`${tag} BAD unknown\r\n`);
+      }
+    });
+    sock.on('error', () => undefined);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
+    port: server.address().port, unread: () => [...mail.keys()].filter((u) => !seen.has(u)).length, close: () => server.close() })));
+}
 
 /** A minimal SMTP server for the tests: keeps the decoded text of every message. */
 function smtpFake() {
@@ -10302,6 +10410,29 @@ test('e-mail addresses in pages: hidden in the HTML, shown as written in the bro
     await call('DELETE', `/api/v1/elements/${el.id}`);
     await call('DELETE', `/api/v1/categories/${cat}`);
   }
+});
+
+test('a view of an SDK plugin on the page of a file: read with the rights of the person', async () => {
+  await page.goto(`${BASE}/app/media`);
+  await idle();
+  await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.locator('input[type=file]').setInputFiles({ name: `lines-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('one\ntwo\nthree\n') });
+  const cat = dlg.locator('select').first();
+  const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
+  await cat.selectOption(values[0]);
+  await dlg.getByLabel(/^(Title|Titel)/).fill(`Lines ${run}`);
+  await dlg.locator('form').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+  const tile = page.getByRole('button', { name: new RegExp(`^Lines ${run}`) });
+  await tile.waitFor();
+  await tile.click();
+  const details = page.getByRole('dialog', { name: `Lines ${run}` });
+  await details.getByRole('heading', { name: /^(views of extensions|ansichten von erweiterungen)$/i }).waitFor();
+  await details.getByRole('button', { name: /^(lines \(example plugin\)|zeilen \(beispiel-plugin\))$/i }).click();
+  await details.getByText(/^(the file has 3 lines\. the first ones:|die datei hat 3 zeilen\. die ersten:)$/i).waitFor();
+  await a11y('a view of an SDK plugin for a file');
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'detached' });
 });
 
 test('media library: upload with rights options, details, image editor', async () => {
