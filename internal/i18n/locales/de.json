@@ -4998,5 +4998,9 @@
  "connections.per_person": "Jede Person verbindet das für sich selbst.",
  "connections.client_set": "Client: {id}",
  "connections.client_missing": "Noch kein Client eingerichtet.",
- "connections.client_edit": "Client von {name} einrichten"
+ "connections.client_edit": "Client von {name} einrichten",
+ "editor.image_width": "Breite in Pixeln",
+ "editor.image_height": "Höhe in Pixeln",
+ "editor.image_size_help": "Optional, höchstens {max}. Leer: so groß wie das Bild. Mit nur einem Wert passt sich der andere dem Bild an.",
+ "editor.image_size_invalid": "Breite und Höhe sind ganze Zahlen von 1 bis {max} oder leer."
 }
