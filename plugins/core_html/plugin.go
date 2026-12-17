@@ -112,7 +112,7 @@ func Policy() *bluemonday.Policy { return richText(true) }
 // like a part of the wiki), and links with rel="nofollow ugc".
 func CommentPolicy() *bluemonday.Policy {
 	p := richText(false)
-	p.RequireNoFollowOnLinks(true)
+	p.RequireNoFollowOnLinks(true) // as the UGC policy already does: a rule here
 	return p
 }
 

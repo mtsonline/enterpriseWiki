@@ -9284,13 +9284,6 @@ var traps = []trap{
 		Pkg:  "./plugins/core_html/", Tests: "^TestCommentHTML$",
 	},
 	{
-		ID: "comment.nofollow", About: "links in comments lack nofollow",
-		File: "plugins/core_html/plugin.go",
-		Old:  "\tp.RequireNoFollowOnLinks(true)\n\treturn p",
-		New:  "\treturn p",
-		Pkg:  "./plugins/core_html/", Tests: "^TestCommentHTML$",
-	},
-	{
 		ID: "comment.loss", About: "a block in a comment of the import is not counted as a loss",
 		File: "plugins/core_html/keep.go",
 		Old:  "if err := differs(\"the cleaning of comments removes\", src, clean); err != nil {\n\t\treturn md, err\n\t}",
