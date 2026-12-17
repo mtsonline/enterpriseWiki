@@ -704,6 +704,44 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await calBox.check();
   await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
   assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.find((c) => c.provider === 'service-key').chosen, true);
+  // unticked: no calendar any more; ticked again for what follows
+  const savedCount = await page.locator('.ew-toasts .ew-toast').count();
+  await calBox.uncheck();
+  await page.waitForFunction((n) => document.querySelectorAll('.ew-toasts .ew-toast').length > n, savedCount);
+  assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.some((c) => c.chosen), false, 'unticked, no calendar is chosen');
+  await calBox.check();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.find((c) => c.provider === 'service-key').chosen, true);
+  // an event the example service refuses ("[fail]"): with one attempt it is
+  // kept as failed for the administration, tried again, then discarded
+  const evCal = await call('POST', '/api/v1/elements', { category_id: await m6Category(), type: 'content.events', title: `Calendar sync ${run}`, body: { view: 'list' } });
+  const evStart = new Date(Date.now() + 3 * 86400000);
+  evStart.setUTCHours(9, 0, 0, 0);
+  const badEv = await call('POST', `/api/v1/x/content.events/calendars/${evCal.id}/events`, { title: `Run [fail] ${run}`, starts_at: evStart.toISOString(),
+    ends_at: new Date(evStart.getTime() + 3600000).toISOString(), tz: 'UTC', registration: true });
+  await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_calendar_attempts': 1 } });
+  try {
+    await call('POST', `/api/v1/x/content.events/events/${badEv.id}/registrations`, { occurrence: evStart.toISOString().slice(0, 10) });
+    await call('POST', '/api/v1/admin/jobs/plugin.calendar.deliver/run', {});
+    await page.goto(`${BASE}/app/admin/plugins`);
+    await idle();
+    const calSection = page.locator('section', { has: page.getByRole('heading', { name: /^(events for the calendars of|termine für die kalender von) example\.hello$/i }) });
+    await calSection.getByText(/^(failed|fehlgeschlagen)$/i).first().waitFor();
+    await a11y('a failed calendar entry of an SDK plugin');
+    await calSection.getByRole('button', { name: /^(try again: entry \d+|erneut versuchen: eintrag \d+)$/i }).first().click();
+    await page.locator('.ew-toasts', { hasText: /(will be written again|wird erneut eingetragen)/i }).last().waitFor();
+    await call('POST', '/api/v1/admin/jobs/plugin.calendar.deliver/run', {});
+    await page.reload();
+    await idle();
+    await calSection.getByRole('button', { name: /^(discard entry \d+|eintrag \d+ verwerfen)$/i }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(discard|verwerfen)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /(discarded|verworfen)/i }).last().waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_calendar_attempts': null } });
+    await call('DELETE', `/api/v1/x/content.events/events/${badEv.id}/registrations?occurrence=${evStart.toISOString().slice(0, 10)}`);
+  }
+  await page.goto(BASE + '/app/profile');
+  await idle();
   await a11y('connected services in the profile', page);
   assert.ok(!(await page.content()).includes(`my-key-${run}`), 'the key is never shown');
   await mine.getByRole('button', { name: /^(disconnect key of a service \(example\)|schlüssel eines dienstes \(beispiel\) trennen)$/i }).click();
