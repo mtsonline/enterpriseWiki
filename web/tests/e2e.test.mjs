@@ -4160,7 +4160,7 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await page.goto(`${BASE}/app/admin/import`);
   await idle();
   await a11y('import page');
-  const upload = page.locator('form[aria-labelledby="import-upload-h"]');
+  const upload = page.locator('form[aria-labelledby="ew-import-upload-h"]');
   await upload.getByLabel(/^(import file|import-datei)/i).setInputFiles(fixture);
   await upload.getByLabel(/^(sha-256 checksum|sha-256-prüfsumme)/i).fill(sum);
   await upload.getByRole('button', { name: /^(upload|hochladen)$/i }).click();
@@ -4183,13 +4183,16 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await page.locator(`tr[data-run="${run.id}"]`).getByRole('button', { name: `${de ? 'Erneut prüfen' : 'Check again'}: space.ewikiimport` }).click();
   await page.locator(`tr[data-run="${run.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
   // the same file in the import folder of the server (set up by the test run)
-  const server = page.locator('form[aria-labelledby="import-path-h"]');
+  const server = page.locator('form[aria-labelledby="ew-import-path-h"]');
   await server.getByLabel(/^(path on the server|pfad auf dem server)/i).fill('space.ewikiimport');
   await server.getByLabel(/^(sha-256 checksum|sha-256-prüfsumme)/i).fill(sum);
+  // wait for the answer itself: the page may have been idle before the click
+  const created = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/admin/imports/path' && r.request().method() === 'POST');
   await server.getByRole('button', { name: /^(check file on the server|datei auf dem server prüfen)$/i }).click();
-  await idle();
-  const onServer = (await call('GET', '/api/v1/admin/imports')).find((r) => !before.includes(r.id) && r.server_path === 'space.ewikiimport');
-  assert.ok(onServer, 'the file on the server has a run');
+  const answer = await created;
+  assert.equal(answer.status(), 201, `the file on the server: ${await answer.text()}`);
+  const onServer = await answer.json();
+  assert.ok(!before.includes(onServer.id) && onServer.server_path === 'space.ewikiimport', 'the file on the server has a run');
   await page.locator(`tr[data-run="${onServer.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
   // an upload that stopped after its first part goes on with the same file
   const stopped = await call('POST', '/api/v1/admin/imports', { name: 'space.ewikiimport', bytes: data.length, sha256: sum });
