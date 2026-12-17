@@ -2322,10 +2322,12 @@ test('own anchors of headings and sizes of images: kept through the visual edito
     body: { format: 'markdown', source: '## Costs {#budget}\n\n![Touch icon](/apple-touch-icon.png){width=40}\n\n[To the costs](#budget)\n' } });
   await page.goto(`${BASE}/e/${el.id}/edit`);
   const ed = page.locator('.ewe-prose');
-  await ed.locator('img').waitFor();
+  // ProseMirror puts separator images of its own next to an image
+  const image = ed.getByRole('img', { name: 'Touch icon' });
+  await image.waitFor();
   assert.equal(await ed.locator('h2').getAttribute('data-anchor'), 'budget', 'the anchor is kept in the editor');
   // Enter on the selected image opens its settings with the size
-  await ed.locator('img').click();
+  await image.click();
   await page.keyboard.press('Enter');
   const dlg = page.locator('dialog[open]');
   assert.equal(await dlg.getByLabel(/^(width in pixels|breite in pixeln)/i).inputValue(), '40');
