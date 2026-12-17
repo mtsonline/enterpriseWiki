@@ -141,13 +141,23 @@ function runActions(r: ImportRun): HTMLElement[] {
   if (r.state === 'uploading') out.push(button(t('import.resume'), () => resumeDialog(r), { variant: 'link', ariaLabel: `${t('import.resume')}: ${r.file_name}` }));
   if (r.state === 'checked' || r.state === 'refused' || r.state === 'failed') {
     out.push(button(t('import.recheck'), async () => {
-      try { await api.post(`admin/imports/${r.id}/check`); reload(); } catch (e) { toast(errorText(e), 'error'); }
+      // the row changes in place: the forms above keep what is typed there
+      try { showRun(await api.post<ImportRun>(`admin/imports/${r.id}/check`)); } catch (e) { toast(errorText(e), 'error'); }
     }, { variant: 'link', ariaLabel: `${t('import.recheck')}: ${r.file_name}` }));
   }
   if (!busy(r)) {
     out.push(button(t('common.delete'), async () => {
       if (!(await confirmDialog(t(r.server_path ? 'import.delete_confirm_server' : 'import.delete_confirm', { name: r.file_name }), t('common.delete'), true))) return;
-      try { await api.del(`admin/imports/${r.id}`); toast(t('admin.deleted')); reload(); } catch (e) { toast(errorText(e), 'error'); }
+      try {
+        await api.del(`admin/imports/${r.id}`);
+        toast(t('admin.deleted'));
+        // the row goes, the forms above keep what is typed there
+        const row = document.querySelector(`tr[data-run="${r.id}"]`);
+        const next = row?.nextElementSibling?.querySelector<HTMLElement>('button, a') ?? row?.previousElementSibling?.querySelector<HTMLElement>('button, a');
+        row?.remove();
+        if (!document.querySelector('tr[data-run]')) reload();
+        else next?.focus();
+      } catch (e) { toast(errorText(e), 'error'); }
     }, { variant: 'link', ariaLabel: `${t('common.delete')}: ${r.file_name}` }));
   }
   return out;
@@ -182,8 +192,9 @@ function resumeDialog(r: ImportRun): void {
  * says so and shows its buttons. */
 function poll(panel: HTMLElement, runs: ImportRun[]): void {
   let open = runs.filter(busy).map((r) => r.id);
+  let running = false;
   const step = async (): Promise<void> => {
-    if (!open.length || !panel.isConnected) return;
+    if (!open.length || !panel.isConnected) { running = false; return; }
     const now = await api.get<ImportRun[]>('admin/imports').catch(() => null);
     if (!panel.isConnected) return;
     for (const r of now ?? []) {
@@ -201,7 +212,26 @@ function poll(panel: HTMLElement, runs: ImportRun[]): void {
     open = (now ?? []).filter((r) => open.includes(r.id) && busy(r)).map((r) => r.id);
     window.setTimeout(() => void step(), 3000);
   };
-  window.setTimeout(() => void step(), 3000);
+  followRun = (r: ImportRun) => {
+    if (!open.includes(r.id)) open.push(r.id);
+    if (!running) { running = true; window.setTimeout(() => void step(), 3000); }
+  };
+  if (open.length) { running = true; window.setTimeout(() => void step(), 3000); }
+}
+
+/** followRun adds a run to those poll follows (set by poll for the page shown). */
+let followRun: (r: ImportRun) => void = () => undefined;
+
+/** showRun shows the new state of a run in its row and follows its check. */
+function showRun(r: ImportRun): void {
+  const row = document.querySelector(`tr[data-run="${r.id}"]`);
+  if (!row) { reload(); return; }
+  row.querySelector('.ew-import-state')?.replaceChildren(stateBadge(r));
+  const cell = row.querySelector('.ew-actions');
+  const had = cell?.contains(document.activeElement);
+  cell?.replaceChildren(...runActions(r));
+  if (had) (cell?.querySelector('button, a') as HTMLElement | null)?.focus();
+  if (busy(r)) followRun(r);
 }
 
 // ---------------------------------------------------------------- report
