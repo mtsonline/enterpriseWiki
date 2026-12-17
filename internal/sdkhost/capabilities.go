@@ -15,6 +15,7 @@ var capabilities = []string{
 	"content@1",     // Content: reading elements and categories as the person of the call may see them
 	"events@1",      // Events.Subscribe; consequences go through the outbox of the own database
 	"host@1",        // Host: handshake, settings, permission checks
+	"media@1",       // Media: reading files of the media library as the person of the call may download them
 	"people@1",      // People: people and groups as the person of the call may see them
 }
 

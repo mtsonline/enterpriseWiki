@@ -44,7 +44,7 @@ func TestCheckUI(t *testing.T) {
 	}{
 		"a tile without its grant":     {mf(nil, view("t", "dashboard.tile", blocks, "")), "needs the grant ui.slot:dashboard.tile"},
 		"the grant of another place":   {mf([]string{"ui.slot:dashboard.tile"}, view("t", "admin.dashboard.tile", blocks, "")), "needs the grant ui.slot:admin.dashboard.tile"},
-		"a place not offered":          {mf([]string{"ui.slot:file.view"}, view("t", "file.view", blocks, "")), "not offered yet"},
+		"a place not offered":          {mf([]string{"ui.slot:editor.panel"}, view("t", "editor.panel", blocks, "")), "not offered yet"},
 		"way 3 without a script":       {mf(nil, view("f", "global.page", pluginv1.UiContribution_WAY_FRAME, "")), "need an asset"},
 		"no way":                       {mf(nil, view("n", "global.page", pluginv1.UiContribution_WAY_UNSPECIFIED, "")), "only ways 1, 2 and 3"},
 		"way 2 without a script":       {mf(nil, view("r", "global.page", remote, "")), "need an asset"},

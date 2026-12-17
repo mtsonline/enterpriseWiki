@@ -426,6 +426,30 @@ func (s *Service) Content(ctx context.Context, m *Medium) ([]byte, error) {
 	return s.read(m.hash)
 }
 
+// ForPlugin returns a medium the caller may download, for an SDK plugin
+// that reads it for the caller (grant media.read), with the size of its
+// current file checked against max before it is read. A protected medium
+// (view only, a watermark, a category whose files are marked: the rule of
+// the text of PDF pages) only with protected, which the administration
+// allows per plugin. The content is read only with withContent.
+func (s *Service) ForPlugin(ctx context.Context, id int64, protected, withContent bool, max int64) (*Medium, []byte, error) {
+	m, perms, err := s.require(ctx, id, View)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !protected && (perms&Download == 0 || (m.Watermark.Mode != "" && m.Watermark.Mode != WMNone) || s.marked(ctx, m.CategoryID)) {
+		return nil, nil, apperr.New(403, "protected", "this file is protected; the plugin may not read it")
+	}
+	if !withContent {
+		return m, nil, nil
+	}
+	if m.Size > max {
+		return nil, nil, apperr.New(413, "too_large", "the file is larger than a plugin may read")
+	}
+	data, err := s.read(m.hash)
+	return m, data, err
+}
+
 // SaveFromOffice stores data as a new version (token mode "edit"; ctx from
 // TokenContext). The version note names the program.
 func (s *Service) SaveFromOffice(ctx context.Context, m *Medium, t *Token, r io.Reader) (*Medium, error) {

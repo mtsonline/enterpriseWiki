@@ -74,6 +74,17 @@ grants:
   - key: "ui.slot:macro.editor"
     optional: true
     reason: {text: {en: "Offers its own dialog for the settings of the greeting (example).", de: "Bietet einen eigenen Dialog für die Einstellungen des Grußes (Beispiel)."}}
+  - key: media.read
+    optional: true
+    reason: {text: {en: "Counts the lines of text files you may download (example).", de: "Zählt die Zeilen von Textdateien, die Sie herunterladen dürfen (Beispiel)."}}
+  - key: "ui.slot:file.view"
+    optional: true
+    reason: {text: {en: "Shows the lines of text files on their page (example).", de: "Zeigt die Zeilen von Textdateien auf ihrer Seite (Beispiel)."}}
+  # e-mail to the address example.hello+{page} of the wiki's mailbox
+  # (inbound_mail); the administration approves the address as well
+  - key: mail.inbound
+    optional: true
+    reason: {text: {en: "Receives e-mail to its address and answers with a thank-you (example).", de: "Empfängt E-Mails an seine Adresse und antwortet mit einem Dank (Beispiel)."}}
   - key: "ui.slot:space.sidebar"
     optional: true
     reason: {text: {en: "Shows a greeting in each space (example).", de: "Zeigt in jedem Bereich einen Gruß (Beispiel)."}}
@@ -265,6 +276,18 @@ actions:
     response:
       json: '{"type": "object", "properties": {"card": {"type": "string"}, "by": {"type": "string"}, "manages": {"type": "boolean"}}}'
     success_status: 200
+  # reads a file of the media library for the person (grant media.read)
+  - id: example.hello.medium.lines
+    category: CATEGORY_ACTION
+    method: GET
+    path: media/{medium}/lines
+    summary: {text: {en: Count the lines of a text file, de: Die Zeilen einer Textdatei zählen}}
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["medium"], "properties": {"medium": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"name": {"type": "string"}, "lines": {"type": "integer"}, "first": {"type": "string"}}}'
+    success_status: 200
   - id: example.hello.note.set
     category: CATEGORY_ACTION
     method: PUT
@@ -303,7 +326,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -465,6 +488,16 @@ ui:
     slot: macro.editor
     title: {text: {en: Settings of the greeting, de: Einstellungen des Grußes}}
     way: WAY_BLOCKS
+# a view of text files on their page (needs media.read and
+# ui.slot:file.view): read for the person who looks
+file_handlers:
+  - name: lines
+    label: {text: {en: Lines (example plugin), de: Zeilen (Beispiel-Plugin)}}
+    patterns: [text/plain]
+# e-mail to wiki+example.hello+<page>@<domain of the mailbox>
+inbound_mail:
+  - address: "example.hello+{page}"
+    label: {text: {en: Mail to a page (example plugin), de: E-Mail an eine Seite (Beispiel-Plugin)}}
 # a copy of the audit log, as a system for security events would keep it
 audit_sink: true
 # reports from the page views of the wiki (serves Analytics, the provider

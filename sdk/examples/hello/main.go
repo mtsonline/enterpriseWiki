@@ -14,6 +14,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	htmlpkg "html"
 	"image"
@@ -67,6 +68,8 @@ type hello struct {
 	pluginv1.UnimplementedAuditSinkServer
 	pluginv1.UnimplementedAnalyticsServer
 	pluginv1.UnimplementedExporterServer
+	pluginv1.UnimplementedFileHandlersServer
+	pluginv1.UnimplementedInboundMailServer
 	// the hits of the analytics (serves: Analytics): views per page, named
 	// hits, searches; the first batch is refused once (the wiki sends it
 	// again)
@@ -100,7 +103,11 @@ type hello struct {
 	// notifications delivered through the channel "log" and the last title
 	delivered     atomic.Int64
 	lastDelivered atomic.Value
-	stop          context.CancelFunc
+	// e-mails received (inbound_mail) and the last one: address, sender
+	// (the person, if the wiki checked one) and subject
+	mails    atomic.Int64
+	lastMail atomic.Value
+	stop     context.CancelFunc
 }
 
 // Start starts the plugin and its stream of events (manifest: events).
@@ -245,6 +252,9 @@ func (h *hello) mux() http.Handler {
 		if n := h.delivered.Load(); n > 0 {
 			out["delivered"], out["last_delivered"] = n, h.lastDelivered.Load()
 		}
+		if n := h.mails.Load(); n > 0 {
+			out["mails"], out["last_mail"] = n, h.lastMail.Load()
+		}
 		if n := h.auditEntries.Load(); n > 0 {
 			out["audit_entries"], out["audit_last_id"], out["audit_last_action"] = n, h.auditLast.Load(), h.auditAction.Load()
 		}
@@ -339,6 +349,18 @@ func (h *hello) mux() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"card": card, "by": plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername(), "manages": res.GetAllowed()})
+	})
+	// a file of the media library, read for the person of the request: the
+	// wiki hands over only what that person may download
+	mux.HandleFunc("GET /media/{medium}/lines", func(w http.ResponseWriter, r *http.Request) {
+		name, data, err := h.readMedium(plugin.ForCall(r.Context()), r.PathValue("medium"))
+		if err != nil {
+			http.Error(w, "not available", http.StatusNotFound)
+			return
+		}
+		lines := textLines(data)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": name, "lines": len(lines), "first": lines[0]})
 	})
 	// the note: PUT sets it, PATCH adds to it, DELETE clears it. It lives
 	// in the memory of this process only (an example of the methods, not
@@ -678,6 +700,23 @@ func (h *hello) Deliver(_ context.Context, req *pluginv1.DeliverRequest) (*plugi
 	h.delivered.Add(1)
 	h.lastDelivered.Store(req.GetTitle())
 	return &pluginv1.DeliverResponse{Result: pluginv1.DeliverResponse_RESULT_DELIVERED}, nil
+}
+
+// Receive takes an e-mail to the address example.hello+{page} (manifest:
+// inbound_mail). It notes address, sender and subject and answers with a
+// thank-you; the wiki sends the answer only to a checked sender. A subject
+// with "[retry]" fails, so the wiki tries again later.
+func (h *hello) Receive(_ context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error) {
+	if strings.Contains(req.GetSubject(), "[retry]") {
+		return nil, status.Error(codes.Unavailable, "busy, try again later")
+	}
+	from := req.GetFromAddress()
+	if p := req.GetFrom(); p.GetId() != 0 {
+		from = fmt.Sprintf("person %d", p.GetId())
+	}
+	h.mails.Add(1)
+	h.lastMail.Store(fmt.Sprintf("%s|%s|%s|%d attachments", req.GetTo(), from, req.GetSubject(), len(req.GetAttachments())))
+	return &pluginv1.ReceiveMailResponse{Accepted: true, Reply: "Thank you, the example plugin received: " + req.GetSubject()}, nil
 }
 
 // ibanRe finds an IBAN written as usual in groups of four ("DE89 3704
@@ -1043,6 +1082,59 @@ func (h *hello) Thumbnail(stream grpc.ClientStreamingServer[pluginv1.FileStreamP
 // greetings so far as a table and a form to choose the name one is
 // greeted with (the action example.hello.greeting.name). "status" is a
 // page of the administration with the counts of the plugin.
+// readMedium reads a file of the media library with the call token in ctx
+// (the person of the request): the wiki hands over only what that person
+// may download.
+func (h *hello) readMedium(ctx context.Context, id string) (string, []byte, error) {
+	ref := &pluginv1.ObjectRef{Kind: "medium", Id: id}
+	m, err := h.host.Media.GetMedium(ctx, &pluginv1.GetMediumRequest{Ref: ref})
+	if err != nil {
+		return "", nil, err
+	}
+	stream, err := h.host.Media.ReadMedium(ctx, &pluginv1.ReadMediumRequest{Ref: ref})
+	if err != nil {
+		return "", nil, err
+	}
+	var data []byte
+	for {
+		c, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return m.GetName(), data, nil
+		}
+		if err != nil {
+			return "", nil, err
+		}
+		data = append(data, c.GetData()...)
+	}
+}
+
+// textLines are the lines of a text file (at least one).
+func textLines(data []byte) []string {
+	return strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+}
+
+// View is the view of a text file on its page (file_handlers: lines),
+// read for the person who looks.
+func (h *hello) View(ctx context.Context, req *pluginv1.ViewFileRequest) (*pluginv1.ViewFileResponse, error) {
+	_, data, err := h.readMedium(plugin.ForCall(plugin.WithCall(ctx, req.GetContext())), req.GetFile().GetId())
+	if err != nil {
+		return nil, status.Error(codes.NotFound, "the file cannot be read")
+	}
+	lines := textLines(data)
+	t := func(en, de string) map[string]string { return map[string]string{"en": en, "de": de} }
+	n := strconv.Itoa(len(lines))
+	first := lines[:min(3, len(lines))]
+	items := make([]map[string]string, len(first))
+	for i, l := range first {
+		items[i] = map[string]string{"en": l, "de": l}
+	}
+	tree, _ := json.Marshal(map[string]any{"kind": "section", "title": t("Lines of the text", "Zeilen des Texts"), "children": []map[string]any{
+		{"kind": "text", "text": t("The file has "+n+" lines. The first ones:", "Die Datei hat "+n+" Zeilen. Die ersten:")},
+		{"kind": "list", "items": items},
+	}})
+	return &pluginv1.ViewFileResponse{TreeJson: string(tree)}, nil
+}
+
 func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewRequest) (*pluginv1.DescribeViewResponse, error) {
 	type node = map[string]any
 	t := func(en, de string) map[string]string { return map[string]string{"en": en, "de": de} }

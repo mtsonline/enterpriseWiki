@@ -48,7 +48,7 @@ const ServesViews = "Views"
 var uiSlots = map[string]bool{"settings": false, "admin.page": false, "global.page": false,
 	"dashboard.tile": true, "admin.dashboard.tile": true,
 	"element.panel": true, "element.action": true, "space.sidebar": true,
-	SlotIsland: true, SlotEditor: true}
+	SlotIsland: true, SlotEditor: true, SlotFileView: true}
 
 // GrantUISlot is the prefix of the grant of a place outside the plugin's
 // own pages.
@@ -100,7 +100,7 @@ func checkUI(mf *pluginv1.Manifest) error {
 		case d.GetWay() == pluginv1.UiContribution_WAY_BLOCKS && d.GetAsset() != "":
 			return fmt.Errorf("ui %s: an asset only for ways 2 and 3", id)
 		case !slotOffered(d.GetSlot()):
-			return fmt.Errorf("ui %s: the place %q is not offered yet (settings, admin.page, global.page, dashboard.tile, admin.dashboard.tile, element.panel, element.action, space.sidebar, macro.island, macro.editor)", id, d.GetSlot())
+			return fmt.Errorf("ui %s: the place %q is not offered yet (settings, admin.page, global.page, dashboard.tile, admin.dashboard.tile, element.panel, element.action, space.sidebar, macro.island, macro.editor, file.view)", id, d.GetSlot())
 		case d.GetSlot() == SlotIsland && !islandUsed(mf, id):
 			return fmt.Errorf("ui %s: a view at %s belongs to a live block that names it (macros: island)", id, SlotIsland)
 		case d.GetSlot() == SlotEditor && !editorUsed(mf, id):

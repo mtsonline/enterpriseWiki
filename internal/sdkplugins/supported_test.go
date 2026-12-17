@@ -38,7 +38,7 @@ func TestCheckCapabilities(t *testing.T) {
 		t.Fatalf("offered capabilities: %v", err)
 	}
 	for name, m := range map[string]*pluginv1.Manifest{
-		"missing service": {Id: "acme.x", Requires: []string{"host@1", "media@1"}},
+		"missing service": {Id: "acme.x", Requires: []string{"host@1", "kv@1"}},
 		"newer version":   {Id: "acme.x", Requires: []string{"host@2"}},
 		"serves":          {Id: "acme.x", Serves: []string{"ElementTypes"}},
 	} {

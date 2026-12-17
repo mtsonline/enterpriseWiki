@@ -23,6 +23,9 @@ func maskConfig(c *config.Config) {
 	if p := c.Mail.Bounce.Password; p != "" && !config.HasEnvRef(p) {
 		c.Mail.Bounce.Password = secretMask
 	}
+	if p := c.Mail.Inbound.Password; p != "" && !config.HasEnvRef(p) {
+		c.Mail.Inbound.Password = secretMask
+	}
 }
 
 // secretKey reports whether a settings key holds a secret.

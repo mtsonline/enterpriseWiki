@@ -192,11 +192,17 @@ mail:
     verp: true               # bounces+m12r34@example.com: assigns bounces unambiguously
     imap_host: imap.example.com
     imap_port: 993
-    security: tls            # tls | starttls | none
-    username: bounces@example.com
-    password: ${EWIKI_BOUNCE_PASSWORD}
-    folder: INBOX
+    imap_security: tls       # tls | starttls | none
+    imap_username: bounces@example.com
+    imap_password: ${EWIKI_BOUNCE_PASSWORD}
+    imap_folder: INBOX
     delete_processed: false  # delete processed bounces instead of only marking them as read
+  inbound:                   # optional: mailbox of e-mail to plugins (see below)
+    address: wiki@example.com
+    authserv_id: mx.example.com   # the name of your mail server in Authentication-Results
+    imap_host: imap.example.com
+    imap_username: wiki@example.com
+    imap_password: ${EWIKI_INBOUND_PASSWORD}
 ```
 
 **Reliable delivery (queue).** Every message first goes to the outbox, in the same transaction as the change that triggers it. So nothing gets lost, not even in a crash. Every recipient has its own row (`mail_recipients`) with status, attempts and the last answer of the mail server:
@@ -214,6 +220,8 @@ With `transport: auto`:
 3. Otherwise **nothing is sent**: the messages stay in the outbox as "held". As soon as a delivery route is set up, held messages of the last 3 days are sent automatically, older ones only after confirmation under *Administration → E-mail*. Direct delivery to the mail servers of the recipients (without a relay) is deliberately not built in: it almost always ends up as spam or is blocked (port 25, missing SPF/DKIM).
 
 `log` only writes messages to the server log (test), `none` keeps everything in the outbox. With `enabled: false` **no** messages are created (not even in the outbox). Notifications, watches and workflow e-mails are then left out, and the interface points this out.
+
+**E-mail to plugins (`inbound`).** SDK plugins can receive e-mail, for example a reply that becomes a comment. The wiki opens no SMTP port of its own for that. It reads the mailbox `inbound` through IMAP every minute (job `plugin.mail.fetch`). The mailbox must accept plus addresses: an e-mail to `wiki+example.hello+42@example.com` goes to the plugin `example.hello` when it declares that address and the administration approved it in the plugin's allowances. Otherwise it is refused. The wiki marks an e-mail read only after it stored its decision, so none is lost. It names the sender to the plugin as a person only when the topmost header `Authentication-Results` of your mail server (`authserv_id`) says `dmarc=pass` and exactly one active person confirmed the address. Your mail server must add this header and remove foreign ones with its name (RFC 8601). Answers of the plugin go only to such a checked sender, never to automatic e-mail, and at most `core.plugins.sdk_mail_in_replies_per_hour` per hour. The limits `core.plugins.sdk_mail_in_*` set size, attempts and how long the list is kept. An upload scanner checks attachments like any other file.
 
 **Bounces.** Many mail servers first accept a message and only report later by e-mail that it could not be delivered. With `bounce` the bounce address is used as the envelope sender (Return-Path), with `verp: true` unambiguously per recipient (`bounces+m<message>r<recipient>t<mark>@…`). The wiki reads the mailbox every 5 minutes through IMAP, recognises delivery reports (DSN, RFC 3464) and marks the recipient as failed. It matches only by a mark the wiki signs with a key of its own (in the VERP address and the header `X-Ewiki-Message`); a bounce without a valid mark or with only an address changes nothing, so forged bounces cannot mark a delivery as failed; the sender is informed as with 5xx. The bounce address must be allowed as a sender at the mail server (with VERP: plus addresses or a catch-all for `bounces+*`).
 

@@ -104,6 +104,8 @@ Browser. Mit Bearbeitungsrecht wird jedes Speichern eine neue Version; ohne Down
 schreibgeschützt, ohne Herunterladen, Drucken und Kopieren. Ist „immer direkt öffnen“ eingestellt, startet ein Klick
 auf die Datei das Programm sofort. *Schließen* führt zurück ins Wiki.
 
+**Ansichten von Erweiterungen:** Zeigt eine Erweiterung Dateien eines Typs, den das Wiki nicht selbst darstellt, steht in der Detailansicht ein Knopf mit ihrem Namen unter *Ansichten von Erweiterungen*. Die Erweiterung liest die Datei nur mit Ihren Rechten. Geschützte Dateien (nur ansehen, mit Wasserzeichen) zeigt sie nur, wenn die Administration es erlaubt hat.
+
 ### Bilder in Seiten
 Im Editor öffnet der Knopf **Bild einfügen** die Medienbibliothek: Bild auswählen oder neu hochladen (Standard: Kategorie der Seite) und einen Alternativtext angeben, der das Bild für Menschen beschreibt, die es nicht sehen können. Andere Dateien werden als Link eingefügt. Der Baustein **Bildergalerie** zeigt ausgewählte Bilder (`media="12,13,14"`) oder alle Bilder einer Kategorie als Raster; ein Klick öffnet das Bild groß, mit den Pfeiltasten blättern Sie weiter. Ein Bild, das kleiner gezeigt wird, als es ist, öffnet sich mit einem Klick groß (wie in der Galerie); der Link trägt den Alternativtext.
 
@@ -501,6 +503,9 @@ In den *Kategorie-Einstellungen* lässt sich ein **Atom/RSS-Feed** einschalten (
 
 ## E-Mail-Benachrichtigungen
 Unter *Mein Profil → E-Mail-Benachrichtigungen* legen Sie fest, worüber Sie per E-Mail informiert werden: neue Aufgaben und Erinnerungen, Abschluss Ihrer Vorgänge, Kommentare zu Ihren Seiten und Antworten in Diskussionen sowie Änderungen an beobachteten Inhalten. Voraussetzung ist eine E-Mail-Adresse im Profil. Ist der E-Mail-Versand vom Betrieb abgeschaltet, weist das Profil darauf hin.
+
+## E-Mails an Erweiterungen
+Manche Erweiterungen nehmen E-Mails an, zum Beispiel eine Antwort, die ein Kommentar wird. Die Adresse nennt die Erweiterung selbst, etwa `wiki+…@` Ihrer Organisation. Als Sie selbst erkennt das Wiki Ihre E-Mail nur, wenn sie von einer bestätigten Adresse Ihres Profils kommt und Ihr Mailserver sie geprüft hat. Sonst gilt sie als E-Mail von außen. Eine Erweiterung antwortet Ihnen nur, wenn das Wiki Sie so erkannt hat. Was über Ihre E-Mails gespeichert ist, zeigt *Was das Wiki über Sie speichert* in Ihrem Profil.
 
 ## Lehrveranstaltungen aus CAMPUSonline
 Hat die Administration CAMPUSonline angebunden, zeigt der Elementtyp **Lehrveranstaltungen (CAMPUSonline)** die Lehrveranstaltungen einer Hochschule. Im Editor tragen Sie die UIDs der Organisationen (eine je Zeile) und den Semester-Schlüssel ein (zum Beispiel `2026W`). Auf Wunsch kommen ein Teil des Titels und die Typen von Lehrveranstaltungen dazu. Lesende sehen eine Tabelle mit Nummer, Titel, Typ, Semesterstunden, ECTS und Sprache. Ein Klick auf einen Titel öffnet die Details: Beschreibung, Ziele, erwartete Vorkenntnisse, Prüfung und die Lehrenden. Die Daten kommen aus CAMPUSonline und werden kurz zwischengespeichert; Änderungen dort erscheinen nach einigen Minuten.

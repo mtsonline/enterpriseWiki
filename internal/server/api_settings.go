@@ -215,6 +215,14 @@ func (s *Server) applySettings(r *http.Request, in SettingsUpdate) error {
 				}
 				in.Mail.Bounce.Password = c.Mail.Bounce.Password
 			}
+			if in.Mail.Inbound.Password == secretMask {
+				// the stored password goes only to the same server (like above)
+				n, o := in.Mail.Inbound, c.Mail.Inbound
+				if n.IMAPHost != o.IMAPHost || n.IMAPPort != o.IMAPPort || n.Security != o.Security || (n.SkipVerify && !o.SkipVerify) {
+					return errSecretAgain("mail.inbound.password")
+				}
+				in.Mail.Inbound.Password = c.Mail.Inbound.Password
+			}
 			c.Mail = *in.Mail
 		}
 		for id, m := range in.PluginSettings {

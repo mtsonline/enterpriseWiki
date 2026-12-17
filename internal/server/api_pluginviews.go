@@ -55,6 +55,32 @@ func (s *Server) routesPluginViews() {
 		}
 		return map[string]any{"params": params}, nil
 	})
+	// action: core.plugins.sdk.fileviews.list (the views of SDK plugins for one file of the media library)
+	s.handle("GET /api/v1/media/{id}/views", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if _, err := requireUser(r); err != nil {
+			return nil, err
+		}
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		list, err := s.app.FileViews(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"views": list}, nil
+	})
+	// action: core.plugins.sdk.fileviews.get (one view of an SDK plugin for a file, checked)
+	s.handle("GET /api/v1/media/{id}/views/{plugin}/{handler}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if _, err := requireUser(r); err != nil {
+			return nil, err
+		}
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		return s.app.FileView(r.Context(), id, r.PathValue("plugin"), r.PathValue("handler"), r.URL.Query().Get("lang"))
+	})
 	// action: core.plugins.sdk.views.check (check a tree the script of a view of way 2 drew)
 	s.handle("POST /api/v1/plugins/views/{id}/{view}/check", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if _, err := requireUser(r); err != nil {

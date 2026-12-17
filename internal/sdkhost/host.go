@@ -64,6 +64,8 @@ type Plugin struct {
 	audit   pluginv1.AuditSinkClient           // the plugin's AuditSink service (serves: AuditSink)
 	stats   pluginv1.AnalyticsClient           // the plugin's Analytics service (serves: Analytics)
 	export  pluginv1.ExporterClient            // the plugin's Exporter service (serves: Exporter)
+	files   pluginv1.FileHandlersClient        // the plugin's FileHandlers service (serves: FileHandlers)
+	inmail  pluginv1.InboundMailClient         // the plugin's InboundMail service (serves: InboundMail)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -357,6 +359,32 @@ func (p *Plugin) DescribeView(ctx context.Context, req *pluginv1.DescribeViewReq
 	return vc.DescribeView(ctx, req)
 }
 
+// ViewFile asks the plugin for its view of a file (serves: FileHandlers)
+// for the person of c, who must be one: the plugin reads the file with
+// that person's call token (Media), never with its own rights.
+func (p *Plugin) ViewFile(ctx context.Context, req *pluginv1.ViewFileRequest, c Call) (*pluginv1.ViewFileResponse, error) {
+	p.mu.Lock()
+	fc := p.files
+	p.mu.Unlock()
+	if fc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	if c.Principal == nil {
+		return nil, errors.New("a view of a file acts for a person")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return fc.View(ctx, req)
+}
+
 // Export asks the plugin to export for the person of c (serves:
 // Exporter) and hands every part of the answer to recv. The call token
 // of the person lasts until the deadline of ctx (an export can take
@@ -414,6 +442,23 @@ func (p *Plugin) RecordAnalytics(ctx context.Context, batch *pluginv1.AnalyticsB
 	defer cancel()
 	_, err := a.Record(ctx, batch)
 	return err
+}
+
+// ReceiveMail hands an e-mail to one of the plugin's addresses to it
+// (serves: InboundMail). It acts for no one: the sender is only named in
+// the request (when the wiki checked it), the plugin acts with its own
+// rights. The deadline of ctx applies, at most the call timeout of the
+// plugin.
+func (p *Plugin) ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error) {
+	p.mu.Lock()
+	mc := p.inmail
+	p.mu.Unlock()
+	if mc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	return mc.Receive(ctx, req)
 }
 
 // AnalyticsReport asks the plugin for a report (serves: Analytics), for
@@ -857,6 +902,7 @@ func (p *Plugin) runOnce() error {
 	pluginv1.RegisterEventsServer(srv, &eventService{pluginID: p.spec.ID, store: p.spec.Events})
 	pluginv1.RegisterPeopleServer(srv, &peopleService{p: p})
 	pluginv1.RegisterContentServer(srv, &contentService{p: p})
+	pluginv1.RegisterMediaServer(srv, &mediaService{p: p})
 	pluginv1.RegisterConnectionsServer(srv, &connectionsService{p: p})
 	// gRPC runs each call in a goroutine of its own and does not recover
 	// panics: recoverUnary and recoverStream do
@@ -927,6 +973,8 @@ func (p *Plugin) runOnce() error {
 	p.audit = pluginv1.NewAuditSinkClient(conn)
 	p.stats = pluginv1.NewAnalyticsClient(conn)
 	p.export = pluginv1.NewExporterClient(conn)
+	p.files = pluginv1.NewFileHandlersClient(conn)
+	p.inmail = pluginv1.NewInboundMailClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {

@@ -556,6 +556,24 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await inboundBox.getByText(/\/api\/v1\/x\/example\.hello\/hook$/).waitFor();
   await inboundBox.getByText(/the same request came before|dieselbe anfrage kam schon einmal/i).waitFor();
   await a11y('inbound endpoints of an SDK plugin');
+  // reading the media library (media.read): protected files only when the
+  // administration allows it here
+  const allow = page.locator('form', { has: page.getByRole('group', { name: /^(allowances for|erlaubnisse für) example\.hello$/i }) });
+  await allow.getByRole('checkbox', { name: /^(also protected files|auch geschützte dateien)$/i }).waitFor();
+  assert.equal(await allow.getByRole('checkbox', { name: /^(html in e-mails|html in e-mails)$/i }).count(), 0, 'no choices for sending e-mail without mail.send');
+  // e-mail to the plugin (mail.inbound): each address approved here
+  const mailIn = allow.getByRole('checkbox', { name: /^(receive e-mail|e-mails empfangen): (mail to a page|e-mail an eine seite) \((example plugin|beispiel-plugin)\)$/i });
+  assert.equal(await mailIn.isChecked(), false, 'an address is not approved by default');
+  await a11y('allowances of an SDK plugin');
+  await mailIn.check();
+  await allow.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  assert.deepEqual((await call('GET', '/api/v1/admin/plugins/sdk/example.hello/options')).mail_addresses, ['example.hello+{page}']);
+  await page.reload();
+  await idle();
+  const mailBox = page.locator('section', { has: page.getByRole('heading', { name: /^(e-mails to|e-mails an) example\.hello$/i }) });
+  await mailBox.getByText(/^(no e-mails yet\.|noch keine e-mails\.)$/i).waitFor();
+  await a11y('e-mails to an SDK plugin');
 
   // the jobs of the plugin: schedule, a run by hand and its summary in the history
   const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
@@ -1525,7 +1543,7 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
     /: 403 /, 'other addresses before they are allowed');
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
-  const mailForm = page.locator('form', { has: page.getByRole('group', { name: /^(e-mails of|e-mails von) example\.notes$/i }) });
+  const mailForm = page.locator('form', { has: page.getByRole('group', { name: /^(allowances for|erlaubnisse für) example\.notes$/i }) });
   const external = mailForm.getByRole('checkbox', { name: /^(also to addresses of no person of the wiki|auch an adressen, die zu keiner person im wiki gehören)$/i });
   await external.check();
   await mailForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
@@ -10319,6 +10337,29 @@ test('e-mail addresses in pages: hidden in the HTML, shown as written in the bro
     await call('DELETE', `/api/v1/elements/${el.id}`);
     await call('DELETE', `/api/v1/categories/${cat}`);
   }
+});
+
+test('a view of an SDK plugin on the page of a file: read with the rights of the person', async () => {
+  await page.goto(`${BASE}/app/media`);
+  await idle();
+  await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.locator('input[type=file]').setInputFiles({ name: `lines-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('one\ntwo\nthree\n') });
+  const cat = dlg.locator('select').first();
+  const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
+  await cat.selectOption(values[0]);
+  await dlg.getByLabel(/^(Title|Titel)/).fill(`Lines ${run}`);
+  await dlg.locator('form').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+  const tile = page.getByRole('button', { name: new RegExp(`^Lines ${run}`) });
+  await tile.waitFor();
+  await tile.click();
+  const details = page.getByRole('dialog', { name: `Lines ${run}` });
+  await details.getByRole('heading', { name: /^(views of extensions|ansichten von erweiterungen)$/i }).waitFor();
+  await details.getByRole('button', { name: /^(lines \(example plugin\)|zeilen \(beispiel-plugin\))$/i }).click();
+  await details.getByText(/^(the file has 3 lines\. the first ones:|die datei hat 3 zeilen\. die ersten:)$/i).waitFor();
+  await a11y('a view of an SDK plugin for a file');
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'detached' });
 });
 
 test('media library: upload with rights options, details, image editor', async () => {

@@ -894,6 +894,46 @@ actions:
         path_params_json: '{"id": "example.none", "macro": "example.none.block"}'
         body_json: '{"values": {}}'
         status: 404
+  - id: core.plugins.sdk.fileviews.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/media/{id}/views
+    summary:
+      text:
+        en: List the views of SDK plugins for a file of the media library
+        de: Die Ansichten von SDK-Plugins für eine Datei der Medienbibliothek auflisten
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}'
+    signed_in: true
+    success_status: 200
+    cli: {command: [media, plugin-views], args: [id]}
+    ui: {entry: /app/media}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"id": 999999}'
+        status: 404
+  - id: core.plugins.sdk.fileviews.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/media/{id}/views/{plugin}/{handler}
+    summary:
+      text:
+        en: Show the view of an SDK plugin for a file, checked, for the person who looks
+        de: Die Ansicht eines SDK-Plugins für eine Datei zeigen, geprüft, für die Person, die sie ansieht
+    path_params:
+      json: '{"type": "object", "required": ["id", "plugin", "handler"], "properties": {"id": {"type": "integer"}, "plugin": {"type": "string"}, "handler": {"type": "string"}}}'
+    query:
+      json: '{"type": "object", "properties": {"lang": {"type": "string"}}}'
+    signed_in: true
+    success_status: 200
+    cli: {command: [media, plugin-view], args: [id, plugin, handler]}
+    ui: {entry: /app/media}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"id": 999999, "plugin": "example.none", "handler": "none"}'
+        status: 404
   - id: core.plugins.sdk.views.frame
     category: CATEGORY_ACTION
     method: GET
@@ -986,6 +1026,77 @@ actions:
       - name: refused
         as: outsider
         path_params_json: '{"id": "example.none"}'
+        status: 403
+  - id: core.plugins.sdk.mail.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/{id}/mail
+    summary:
+      text:
+        en: Show the latest e-mails to an SDK plugin with sender and state (never the content)
+        de: Die letzten E-Mails an ein SDK-Plugin mit Absender und Zustand zeigen (nie den Inhalt)
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, mail, list], args: [id]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
+        status: 403
+  - id: core.plugins.sdk.mail.retry
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/{id}/mail/{mail}/retry
+    summary:
+      text:
+        en: Hand a failed e-mail to an SDK plugin again
+        de: Eine fehlgeschlagene E-Mail einem SDK-Plugin erneut übergeben
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id", "mail"], "properties": {"id": {"type": "string"}, "mail": {"type": "string"}}}'
+    safety: {changes: true, audit_event: plugin.mail.retry}
+    success_status: 204
+    cli: {command: [plugin, sdk, mail, retry], args: [id, mail]}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Try again, de: Erneut versuchen}}}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none", "mail": "1"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none", "mail": "1"}'
+        status: 403
+  - id: core.plugins.sdk.mail.discard
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/admin/plugins/sdk/{id}/mail/{mail}
+    summary:
+      text:
+        en: Discard a failed e-mail to an SDK plugin with its content (it stays in the audit log)
+        de: Eine fehlgeschlagene E-Mail an ein SDK-Plugin mit Inhalt verwerfen (sie bleibt im Audit-Protokoll)
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id", "mail"], "properties": {"id": {"type": "string"}, "mail": {"type": "string"}}}'
+    safety: {changes: true, recent_sign_in: true, audit_event: plugin.mail.discard}
+    success_status: 204
+    cli: {command: [plugin, sdk, mail, discard], args: [id, mail]}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Discard, de: Verwerfen}}}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none", "mail": "1"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none", "mail": "1"}'
         status: 403
   - id: core.plugins.sdk.policies.get
     category: CATEGORY_ACTION

@@ -51,6 +51,12 @@ type Message struct {
 	// message gets List-Unsubscribe and List-Unsubscribe-Post. Only for a
 	// message to exactly one recipient (each has an address of their own).
 	Unsubscribe string
+	// InReplyTo is the Message-ID (<…>) of the message this one answers
+	// (In-Reply-To and References).
+	InReplyTo string
+	// AutoReply marks an automatic answer (Auto-Submitted: auto-replied,
+	// RFC 3834), so that the other side does not answer it in turn.
+	AutoReply bool
 }
 
 // MaxRecipients limits To + Cc of one message.
@@ -288,3 +294,10 @@ func checkUnsubscribe(raw string) error {
 	}
 	return nil
 }
+
+// msgIDRe is a Message-ID as it may stand in In-Reply-To: <…> of visible
+// characters without <, > and spaces (so it cannot end the header).
+var msgIDRe = regexp.MustCompile(`^<[!-;=?-~]{1,248}>$`)
+
+// ValidMessageID reports whether id can stand in In-Reply-To.
+func ValidMessageID(id string) bool { return msgIDRe.MatchString(id) }

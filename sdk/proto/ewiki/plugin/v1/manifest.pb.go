@@ -1080,6 +1080,8 @@ func (x *NamedDef) GetPreview() bool {
 //	emails.read                        e-mail addresses of people
 //	directory.sync                     keep accounts in step with a directory
 //	files.read, files.write            the plugin's own file area
+//	media.read                         files of the media library the
+//	                                   person of a call may download
 //	mail.send, notify.send             e-mail and notifications
 //	audit.write                        own audit events
 //	net:<host>[:<port>]                outgoing connections via the host
