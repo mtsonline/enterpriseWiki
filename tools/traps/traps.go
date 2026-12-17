@@ -9122,4 +9122,11 @@ var traps = []trap{
 		New:  "\t\tif json.Compact(&compact, v) == nil && false {",
 		Pkg:  "./internal/markdown/", Tests: "^TestAnchorsAndWidths$",
 	},
+	{
+		ID: "keep.anchor-lost", About: "a lost own anchor of a heading counts as an anchor made from the title",
+		File: "plugins/core_html/keep.go",
+		Old:  "c.keepIDs != nil && len(c.ids) <= len(c.keepIDs) && c.keepIDs[len(c.ids)-1] == \"\",",
+		New:  "c.keepIDs != nil,",
+		Pkg:  "./plugins/core_html/", Tests: "^TestCheckKeptStillNames$",
+	},
 }
