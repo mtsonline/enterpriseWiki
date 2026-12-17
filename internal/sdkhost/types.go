@@ -240,6 +240,11 @@ type ConnectionsBackend interface {
 	// of the instance), renewed if it expired; ErrNotConnected,
 	// ErrConnectionExpired and ErrNotAllowedHere say why there is none.
 	Credential(ctx context.Context, q ConnectionQuery, name string, instance bool, host, port string) (*Credential, error)
+	// ResolveAccount returns the person of an account at the service and
+	// the call to act for them (only reading), for a call of an inbound
+	// endpoint of a plugin with chat services; ErrNotConnected when there
+	// is none it may act for, whatever the reason.
+	ResolveAccount(ctx context.Context, q ConnectionQuery, name, account string) (*pluginv1.PersonRef, *Call, error)
 }
 
 // ConnectionQuery: the plugin and whom its call acts for (nil: the

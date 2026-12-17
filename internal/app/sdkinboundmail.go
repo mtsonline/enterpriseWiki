@@ -17,8 +17,10 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
+	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
@@ -293,12 +295,13 @@ func (a *App) deliverOneMail(ctx context.Context, cfg *config.Config) (bool, err
 		checked, auto           bool
 		attempts                int
 		payload                 []byte
+		userID                  *int64
 	)
 	// the lease covers the call to the plugin; a crash during it lets
 	// another run take the mail again after the lease (at least once)
 	err := a.DB.QueryRow(ctx, `UPDATE sdk_inbound_mail SET attempts = attempts + 1, next_at = now() + interval '10 minutes'
 		WHERE id = (SELECT id FROM sdk_inbound_mail WHERE status = 'queued' AND next_at <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING id, plugin, from_address, checked, auto, attempts, payload, message_id`).Scan(&id, &pluginID, &from, &checked, &auto, &attempts, &payload, &message)
+		RETURNING id, plugin, from_address, checked, auto, attempts, payload, message_id, user_id`).Scan(&id, &pluginID, &from, &checked, &auto, &attempts, &payload, &message, &userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil
 	}
@@ -309,7 +312,12 @@ func (a *App) deliverOneMail(ctx context.Context, cfg *config.Config) (bool, err
 	if err := proto.Unmarshal(payload, req); err != nil {
 		return false, err
 	}
-	res, callErr := a.Instance.SDK.ReceiveMail(ctx, pluginID, req)
+	// the person as of now: the choice may have changed since the mail came
+	call, err := a.mailActCall(ctx, cfg, pluginID, userID)
+	if err != nil {
+		return false, a.inboundMailFailed(ctx, cfg, id, pluginID, attempts, err)
+	}
+	res, callErr := a.Instance.SDK.ReceiveMail(ctx, pluginID, req, call)
 	if callErr != nil {
 		return false, a.inboundMailFailed(ctx, cfg, id, pluginID, attempts, callErr)
 	}
@@ -331,8 +339,41 @@ func (a *App) deliverOneMail(ctx context.Context, cfg *config.Config) (bool, err
 			created = ref.GetKind() + ":" + ref.GetId()
 		}
 		return audit.Log(ctx, tx, "plugin.mail.delivered", "plugin", 0, nil, map[string]any{"plugin": pluginID, "mail": id,
-			"accepted": res.GetAccepted(), "created": created, "replied": replied})
+			"accepted": res.GetAccepted(), "created": created, "replied": replied, "acted_for": actedFor(call)})
 	})
+}
+
+// mailActCall is the call for the checked sender of a mail when the plugin
+// may act for that person: the person switched "act for me by e-mail" on
+// for the plugin, or did not choose and the administration trusts the
+// plugin (decision of the project owner, 17.12.2026). Otherwise nil: the
+// plugin acts with its own rights. A disabled account never gets one.
+func (a *App) mailActCall(ctx context.Context, cfg *config.Config, pluginID string, userID *int64) (*sdkhost.Call, error) {
+	if userID == nil {
+		return nil, nil
+	}
+	act, err := a.actsFor(ctx, cfg, *userID, pluginID, ActByMail)
+	if err != nil || !act {
+		return nil, err
+	}
+	p, err := a.Auth.LoadPrincipal(ctx, *userID)
+	if err != nil {
+		// the account is gone or disabled since: no acting for it
+		a.Log.Info("e-mail to a plugin: the sender's account cannot act", "plugin", pluginID, "user", *userID, "err", err)
+		return nil, nil
+	}
+	return &sdkhost.Call{RequestID: newCallID(), Principal: PluginPrincipal(p), Site: a.Site, Language: p.Language, Identity: p}, nil
+}
+
+// actedFor is the person a call acts for, for the audit log.
+func actedFor(c *sdkhost.Call) any {
+	if c == nil {
+		return nil
+	}
+	if p, ok := c.Identity.(*identity.Principal); ok {
+		return p.UserID
+	}
+	return nil
 }
 
 // inboundMailFailed waits longer after each failed attempt; after the

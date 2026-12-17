@@ -36,6 +36,95 @@ actions:
         path_params_json: '{"plugin": "example.none", "channel": "x"}'
         body_json: '{"enabled": true}'
         status: 404
+  - id: core.me.acting.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/acting
+    success_status: 200
+    summary:
+      text:
+        en: The extensions you can write to by e-mail or in a chat, and whether they act for you
+        de: Die Erweiterungen, denen Sie per E-Mail oder im Chat schreiben können, und ob sie für Sie handeln
+    signed_in: true
+    cli: {command: [me, acting, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: member
+  - id: core.me.acting.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/me/acting/{plugin}/{way}
+    success_status: 204
+    summary:
+      text:
+        en: Let an extension act for you by e-mail or in a chat, or not (with the rights you and the extension both have)
+        de: Eine Erweiterung per E-Mail oder im Chat für Sie handeln lassen, oder nicht (mit den Rechten, die Sie und die Erweiterung beide haben)
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "way"], "properties": {"plugin": {"type": "string"}, "way": {"type": "string", "enum": ["mail", "chat"]}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["act"], "properties": {"act": {"type": "boolean"}}}'
+    safety: {changes: true, idempotent: true, audit_event: plugin.act}
+    cli: {command: [me, acting, set], args: [plugin, way]}
+    ui: {entry: /app/profile, control: {text: {en: Act for me, de: Für mich handeln}}}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"plugin": "example.none", "way": "mail"}'
+        body_json: '{"act": true}'
+        status: 404
+  - id: core.me.calendar.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/calendar
+    success_status: 200
+    summary:
+      text:
+        en: The calendars at other services you can choose for your events, and the chosen one
+        de: Die Kalender bei anderen Diensten, die Sie für Ihre Termine wählen können, und der gewählte
+    signed_in: true
+    cli: {command: [me, calendar, get]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: member
+  - id: core.me.calendar.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/me/calendar
+    success_status: 204
+    summary:
+      text:
+        en: Write the events you are registered for into this calendar (with your account at the service)
+        de: Die Termine, zu denen Sie angemeldet sind, in diesen Kalender schreiben (mit Ihrem Konto bei dem Dienst)
+    signed_in: true
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["plugin", "provider"], "properties": {"plugin": {"type": "string"}, "provider": {"type": "string"}}}'
+    safety: {changes: true, idempotent: true, audit_event: calendar.choice}
+    cli: {command: [me, calendar, set], args: [plugin, provider]}
+    ui: {entry: /app/profile, control: {text: {en: Write my events into this calendar, de: Meine Termine in diesen Kalender schreiben}}}
+    examples:
+      - name: unknown
+        as: member
+        body_json: '{"plugin": "example.none", "provider": "x"}'
+        status: 404
+  - id: core.me.calendar.remove
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/me/calendar
+    success_status: 204
+    summary:
+      text:
+        en: Write no more events into a calendar (the events already there stay)
+        de: Keine Termine mehr in einen Kalender schreiben (die schon eingetragenen bleiben)
+    signed_in: true
+    safety: {changes: true, idempotent: true, audit_event: calendar.choice}
+    cli: {command: [me, calendar, remove]}
+    ui: {entry: /app/profile, control: {text: {en: Write my events into this calendar, de: Meine Termine in diesen Kalender schreiben}}}
+    examples:
+      - name: default
+        as: member
   - id: core.auth.login
     category: CATEGORY_PROTOCOL
     method: POST

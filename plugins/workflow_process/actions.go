@@ -636,9 +636,12 @@ func (pl *Plugin) runSubflow(ctx context.Context, tx pgx.Tx, x *Instance, s *Ste
 
 // cancelTx closes a case as cancelled (the waiting parent continues).
 func (pl *Plugin) cancelTx(ctx context.Context, tx pgx.Tx, x *Instance) error {
-	x.Status = "cancelled"
+	x.Status, x.DueAt = "cancelled", nil
 	if _, err := tx.Exec(ctx, `UPDATE plugin_workflow_instances SET status='cancelled', updated_at=now(), closed_at=now(), wake_at=NULL, due_at=NULL, check_at=NULL
 		WHERE id=$1`, x.ID); err != nil {
+		return err
+	}
+	if err := pl.syncDeadlines(ctx, tx, x); err != nil {
 		return err
 	}
 	// its open branches end too
@@ -651,7 +654,7 @@ func (pl *Plugin) cancelTx(ctx context.Context, tx pgx.Tx, x *Instance) error {
 		return err
 	}
 	for _, id := range ids {
-		if err := cancelBranch(ctx, tx, id); err != nil {
+		if err := pl.cancelBranch(ctx, tx, id); err != nil {
 			return err
 		}
 	}
@@ -793,6 +796,9 @@ func (pl *Plugin) deadlineOne(ctx context.Context, tx pgx.Tx, id int64) error {
 	case "reassign":
 		x.Override = e.Assignee
 		if _, err := tx.Exec(ctx, `UPDATE plugin_workflow_instances SET override=$2, updated_at=now() WHERE id=$1`, id, e.Assignee); err != nil {
+			return err
+		}
+		if err := pl.syncDeadlines(ctx, tx, x); err != nil {
 			return err
 		}
 		if err := event(ctx, tx, x.ID, sp(s.ID), sp(s.ID), "escalate", "reassign", assigneeText(*e.Assignee), sys); err != nil {

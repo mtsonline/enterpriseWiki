@@ -396,6 +396,43 @@ async function notifyChannelsSection(): Promise<HTMLElement | null> {
     h('p', null, t('notify_channels.help')), h('fieldset', null, h('legend', null, t('notify_channels.legend')), ...items));
 }
 
+interface Acting { plugin: string; way: 'mail' | 'chat'; name: Record<string, string> | null; addresses?: string[]; services?: Record<string, string>[]; act: boolean; chosen: boolean; trusted: boolean }
+
+// Extensions one writes to from outside: by e-mail (inbound mail of SDK
+// plugins, with their addresses) or in a chat (chat services), and whether
+// each may act for oneself. Off until switched on, unless the
+// administration trusts the extension (then on until switched off). Only
+// a checked sender or one's own connected chat account counts as oneself.
+async function actingSection(): Promise<HTMLElement | null> {
+  let list: Acting[];
+  try {
+    list = (await api.get<{ plugins: Acting[] }>('me/acting')).plugins;
+  } catch {
+    return null;
+  }
+  if (!list.length) return null;
+  const lang = document.documentElement.lang || 'en';
+  const items = list.map((m) => {
+    const name = m.name?.[lang] || m.name?.en || m.plugin;
+    const box = checkbox(t(m.way === 'chat' ? 'acting.act_chat' : 'acting.act_mail', { name }), m.act, { help: m.trusted && !m.chosen ? t('acting.trusted') : undefined });
+    box.input.addEventListener('change', async () => {
+      try {
+        await api.put(`me/acting/${encodeURIComponent(m.plugin)}/${m.way}`, { act: box.input.checked });
+        toast(t('common.saved'));
+      } catch (e) {
+        box.input.checked = !box.input.checked;
+        toast(errorText(e), 'error');
+      }
+    });
+    const detail = m.way === 'chat'
+      ? t('acting.services', { services: (m.services ?? []).map((x) => x[lang] || x.en || '').join(', ') })
+      : t('acting.addresses', { addresses: (m.addresses ?? []).join(', ') });
+    return h('div', null, box.el, h('p', { class: 'ew-help' }, detail));
+  });
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'ac-h' }, h('h2', { id: 'ac-h' }, t('acting.title')),
+    h('p', null, t('acting.help')), h('fieldset', null, h('legend', null, t('acting.legend')), ...items));
+}
+
 // Business card (shown on team pages).
 async function cardSection(name: string): Promise<HTMLElement | null> {
   try {
@@ -578,6 +615,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
     ...(await profileIdentitySections()),
     await notificationSection(),
     await notifyChannelsSection(),
+    await actingSection(),
     await cardSection(u.display_name || u.username),
     await watchesSection(),
     ...(await renderProfileSections()),

@@ -54,6 +54,8 @@ type App struct {
 	Downloads *coreplugin.Downloads
 	// Analytics passes the hits of the statistics on to SDK plugins (sdkanalytics.go).
 	Analytics *coreplugin.Analytics
+	// Calendars passes events of a person to their calendar (sdkcalendar.go).
+	Calendars *coreplugin.Calendars
 	Config    *config.Store
 	DB        *pgxpool.Pool
 	Bus       *events.Bus
@@ -186,7 +188,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Config: cfg, DB: pool, Log: log, Mux: http.NewServeMux(), Filters: &coreplugin.RequestFilters{}, Downloads: &coreplugin.Downloads{}, Analytics: &coreplugin.Analytics{}, Root: in.Root, Site: site, Instance: in, Scope: identity.NewScope()}
+	a := &App{Config: cfg, DB: pool, Log: log, Mux: http.NewServeMux(), Filters: &coreplugin.RequestFilters{}, Downloads: &coreplugin.Downloads{}, Analytics: &coreplugin.Analytics{}, Calendars: &coreplugin.Calendars{}, Root: in.Root, Site: site, Instance: in, Scope: identity.NewScope()}
 	if site != "main" {
 		if err := in.Shared.QueryRow(ctx, `SELECT accounts = 'separate' FROM sites WHERE name=$1`, site).Scan(&a.SeparateAccounts); err != nil {
 			pool.Close()
@@ -308,6 +310,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// of plugins that are gone or whose lists are not kept any more
 	// the analytics of SDK plugins: hits of the statistics (sdkanalytics.go)
 	a.wireAnalytics()
+	a.wireCalendars()
 	a.Workers.Register(worker.Job{Name: "plugin.analytics", Interval: 30 * time.Second, Active: func() bool {
 		return a.Instance != nil && a.Instance.SDK != nil && len(a.Instance.SDK.AnalyticsPlugins()) > 0
 	}, Run: a.deliverAnalytics})
@@ -320,6 +323,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// e-mail to SDK plugins: read the mailbox, then hand the mails over
 	a.Workers.Register(worker.Job{Name: "plugin.mail.fetch", Interval: time.Minute, Run: a.FetchInboundMail})
 	a.Workers.Register(worker.Job{Name: "plugin.mail.deliver", Interval: time.Minute, Run: a.DeliverInboundMail})
+	// events into the calendars people chose at other services
+	a.Workers.Register(worker.Job{Name: "plugin.calendar.deliver", Interval: time.Minute, Run: a.DeliverCalendars})
 	a.Workers.Register(worker.Job{Name: "plugin.sources.cleanup", Interval: time.Hour, Run: func(ctx context.Context) error {
 		return errors.Join(a.cleanKeptSources(ctx), a.cleanGuestCounts(ctx))
 	}})
@@ -562,7 +567,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.registerKeyActions()
 	a.Privacy = privacy.NewRegistry()
 	base := coreplugin.Host{Privacy: a.Privacy, Keys: a.Keys, KeyStore: a.KeyStore, Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
-		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Downloads: a.Downloads, Analytics: a.Analytics, Scope: a.Scope, OnClose: a.OnClose}
+		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Downloads: a.Downloads, Analytics: a.Analytics, Calendars: a.Calendars, Scope: a.Scope, OnClose: a.OnClose}
 	if err := a.Kernel.Setup(base, a.I18n); err != nil {
 		a.close()
 		return nil, err

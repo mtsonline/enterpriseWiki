@@ -130,6 +130,10 @@ message Manifest {
   // ---------------------------------------------------------- communication
 
   repeated NamedDef notification_channels = 47;
+  // Chat services the plugin connects (name, label, description). The
+  // messages of the service come to an inbound endpoint of the plugin; the
+  // person of a chat account is found through a connection per person
+  // with account_url (Connections.ResolveAccount).
   repeated NamedDef chat_integrations = 48;
   repeated InboundMailDef inbound_mail = 49;
   repeated NamedDef calendar_providers = 50;
@@ -401,6 +405,13 @@ message ConnectionDef {
   // an administrator in the wiki and kept sealed there; neither the
   // manifest nor the plugin ever holds it.
   string revoke_url = 10;
+  // Where the wiki asks the service, right after a person connected, for
+  // the fixed id of the account (e.g. the user info of OpenID Connect), on
+  // a host of hosts, with the new access; and the field of the JSON answer
+  // that holds it (a JSON pointer, e.g. "/sub"). The wiki keeps the id; the
+  // plugin never sets it. Needed to find the person of a chat account.
+  string account_url = 11;
+  string account_field = 12;
 }
 
 message ElementTypeDef {

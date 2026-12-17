@@ -70,6 +70,7 @@ type hello struct {
 	pluginv1.UnimplementedExporterServer
 	pluginv1.UnimplementedFileHandlersServer
 	pluginv1.UnimplementedInboundMailServer
+	pluginv1.UnimplementedCalendarProviderServer
 	// the hits of the analytics (serves: Analytics): views per page, named
 	// hits, searches; the first batch is refused once (the wiki sends it
 	// again)
@@ -107,6 +108,10 @@ type hello struct {
 	// (the person, if the wiki checked one) and subject
 	mails    atomic.Int64
 	lastMail atomic.Value
+	// the calendar of the example service: events per person (only in
+	// the memory of this process)
+	calMu    sync.Mutex
+	calendar map[string]map[string]string
 	stop     context.CancelFunc
 }
 
@@ -255,6 +260,18 @@ func (h *hello) mux() http.Handler {
 		if n := h.mails.Load(); n > 0 {
 			out["mails"], out["last_mail"] = n, h.lastMail.Load()
 		}
+		h.calMu.Lock()
+		if len(h.calendar) > 0 {
+			events := map[string][]string{}
+			for who, evs := range h.calendar {
+				for uid, title := range evs {
+					events[who] = append(events[who], uid+" "+title)
+				}
+				sort.Strings(events[who])
+			}
+			out["calendar"] = events
+		}
+		h.calMu.Unlock()
 		if n := h.auditEntries.Load(); n > 0 {
 			out["audit_entries"], out["audit_last_id"], out["audit_last_action"] = n, h.auditLast.Load(), h.auditAction.Load()
 		}
@@ -319,7 +336,9 @@ func (h *hello) mux() http.Handler {
 	// system, and only the headers the endpoint passes on come along)
 	mux.HandleFunc("POST /hook", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Text string `json:"text"`
+			Text        string `json:"text"`
+			ChatAccount string `json:"chat_account"`
+			Page        string `json:"page"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "bad body", http.StatusBadRequest)
@@ -331,9 +350,20 @@ func (h *hello) mux() http.Handler {
 		}
 		slices.Sort(headers)
 		who := plugin.Call(r.Context()).GetPrincipal()
+		out := map[string]any{"text": in.Text, "event": r.Header.Get("X-Hello-Event"),
+			"caller": who.GetKind().String(), "system": who.GetSystem(), "headers": headers}
+		if in.ChatAccount != "" {
+			h.chatMessage(r.Context(), in.ChatAccount, in.Page, out)
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"text": in.Text, "event": r.Header.Get("X-Hello-Event"),
-			"caller": who.GetKind().String(), "system": who.GetSystem(), "headers": headers})
+		_ = json.NewEncoder(w).Encode(out)
+	})
+	// the person of a chat account, asked in a call of a person: the wiki
+	// answers only in a call of an inbound endpoint, so this is refused
+	mux.HandleFunc("GET /chat-accounts/{account}", func(w http.ResponseWriter, r *http.Request) {
+		_, err := h.host.Connections.ResolveAccount(plugin.ForCall(r.Context()), &pluginv1.ResolveAccountRequest{Name: "account", Account: r.PathValue("account")})
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"chat": status.Code(err).String()})
 	})
 	// a greeting card is signed: the wiki checked the permission of exactly
 	// this card (an instance of example.hello.card) before
@@ -703,8 +733,9 @@ func (h *hello) Deliver(_ context.Context, req *pluginv1.DeliverRequest) (*plugi
 }
 
 // Receive takes an e-mail to the address example.hello+{page} (manifest:
-// inbound_mail). It notes address, sender and subject and answers with a
-// thank-you; the wiki sends the answer only to a checked sender. A subject
+// inbound_mail). It notes address, sender (and whether it may act for
+// them) and subject and answers with a thank-you; the wiki sends the
+// answer only to a checked sender. A subject
 // with "[retry]" fails, so the wiki tries again later.
 func (h *hello) Receive(_ context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error) {
 	if strings.Contains(req.GetSubject(), "[retry]") {
@@ -714,9 +745,75 @@ func (h *hello) Receive(_ context.Context, req *pluginv1.ReceiveMailRequest) (*p
 	if p := req.GetFrom(); p.GetId() != 0 {
 		from = fmt.Sprintf("person %d", p.GetId())
 	}
+	// the wiki lets the plugin act for the sender only when the person
+	// allows it; then the call carries their token (here only noted)
+	if c := req.GetContext(); c.GetCallToken() != "" {
+		from += ", acting for " + c.GetPrincipal().GetPerson().GetUsername()
+	}
 	h.mails.Add(1)
 	h.lastMail.Store(fmt.Sprintf("%s|%s|%s|%d attachments", req.GetTo(), from, req.GetSubject(), len(req.GetAttachments())))
 	return &pluginv1.ReceiveMailResponse{Accepted: true, Reply: "Thank you, the example plugin received: " + req.GetSubject()}, nil
+}
+
+// PutEvent writes an event into the calendar of the example service
+// (manifest: calendar_providers) for the person of the call; a real plugin
+// would use the person's connection service-key. A title with "[fail]"
+// fails, so the wiki tries again later.
+func (h *hello) PutEvent(_ context.Context, req *pluginv1.PutEventRequest) (*pluginv1.PutEventResponse, error) {
+	who := req.GetContext().GetPrincipal().GetPerson().GetUsername()
+	switch {
+	case who == "" || req.GetContext().GetCallToken() == "":
+		return nil, status.Error(codes.PermissionDenied, "an event is written for a person")
+	case strings.Contains(req.GetTitle(), "[fail]"):
+		return nil, status.Error(codes.Unavailable, "the calendar is busy")
+	}
+	h.calMu.Lock()
+	defer h.calMu.Unlock()
+	if h.calendar == nil {
+		h.calendar = map[string]map[string]string{}
+	}
+	if h.calendar[who] == nil {
+		h.calendar[who] = map[string]string{}
+	}
+	h.calendar[who][req.GetUid()] = req.GetTitle()
+	return &pluginv1.PutEventResponse{ProviderId: "example-" + req.GetUid()}, nil
+}
+
+// DeleteEvent removes an event from the calendar of the person of the call.
+func (h *hello) DeleteEvent(_ context.Context, req *pluginv1.DeleteEventRequest) (*pluginv1.DeleteEventResponse, error) {
+	who := req.GetContext().GetPrincipal().GetPerson().GetUsername()
+	if who == "" || req.GetContext().GetCallToken() == "" {
+		return nil, status.Error(codes.PermissionDenied, "an event is removed for a person")
+	}
+	h.calMu.Lock()
+	defer h.calMu.Unlock()
+	delete(h.calendar[who], req.GetUid())
+	return &pluginv1.DeleteEventResponse{}, nil
+}
+
+// chatMessage acts on a message of the example chat (chat_integrations)
+// for the person of the chat account, if the wiki names one: it reads the
+// page and tries to move it to the trash, which the wiki refuses (in chat
+// the plugin may only read for the person). It notes what happened in out.
+func (h *hello) chatMessage(ctx context.Context, account, page string, out map[string]any) {
+	res, err := h.host.Connections.ResolveAccount(plugin.ForCall(ctx), &pluginv1.ResolveAccountRequest{Name: "account", Account: account})
+	if err != nil {
+		out["chat"] = status.Code(err).String()
+		return
+	}
+	out["chat"], out["chat_person"] = "OK", res.GetPerson().GetUsername()
+	if page == "" {
+		return
+	}
+	pctx := plugin.ForCall(plugin.WithCall(ctx, res.GetContext()))
+	ref := &pluginv1.ObjectRef{Kind: "element", Id: page}
+	if el, err := h.host.Content.GetElement(pctx, &pluginv1.GetElementRequest{Ref: ref}); err == nil {
+		out["read"] = el.GetTitle().GetText()["en"]
+	} else {
+		out["read"] = status.Code(err).String()
+	}
+	_, err = h.host.Content.TrashElement(pctx, &pluginv1.TrashElementRequest{Ref: ref})
+	out["write"] = status.Code(err).String()
 }
 
 // ibanRe finds an IBAN written as usual in groups of four ("DE89 3704

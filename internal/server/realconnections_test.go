@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -151,6 +152,12 @@ func TestRealPluginConnection(t *testing.T) {
 	}
 	if st, out := account(bert); st != 409 || out["connection"] != "not_connected" {
 		t.Fatalf("bert has no connection of pia: %d %v", st, out)
+	}
+	// the wiki asked the service itself for the fixed id of pia's account
+	// (account_url: the user info, field /sub), never the plugin
+	var accountID string
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT account FROM plugin_connections WHERE plugin_id = 'example.hello' AND name = 'account'`).Scan(&accountID); err != nil || accountID != kcUser {
+		t.Fatalf("the id of pia's account: %q %v, want %q", accountID, err, kcUser)
 	}
 	if _, raw := pia.raw("/api/v1/me/connections", nil); !strings.Contains(raw, `"status":"connected"`) || strings.Contains(raw, "access") {
 		t.Fatalf("the profile: %s", raw)

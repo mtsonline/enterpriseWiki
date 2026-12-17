@@ -5,10 +5,11 @@
 //   channel (chat services, push, SMS). The host decides who gets what
 //   (people's settings, rights, digests) and retries; the plugin only
 //   delivers.
-// - ChatIntegration: commands and button presses coming from chat services
-//   (e.g. "/wiki search ..."), answered with messages. The host verifies
-//   the service's signature (inbound endpoint) and maps the chat account
-//   to a person through a connection.
+// - Chat (manifest chat_integrations, no service of its own): commands and
+//   button presses of chat services ("/wiki search ...") come to an inbound
+//   endpoint of the plugin, which the host verifies. The plugin reads the
+//   service's format and asks the host for the person of the chat account
+//   (Connections.ResolveAccount); it answers the service itself.
 // - InboundMail: e-mail to addresses the plugin declares (e.g. mail to a
 //   page or a comment); the host receives, checks (size, sender
 //   authentication results) and hands it over.
@@ -145,7 +146,7 @@ func (x SignMailResponse_Result) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SignMailResponse_Result.Descriptor instead.
 func (SignMailResponse_Result) EnumDescriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{8, 0}
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{5, 0}
 }
 
 type DeliverRequest struct {
@@ -308,239 +309,6 @@ func (x *DeliverResponse) GetMessage() string {
 	return ""
 }
 
-type ChatCommandRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Context *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
-	// Service and its ids (workspace, channel, user), for the answer.
-	Service       string `protobuf:"bytes,2,opt,name=service,proto3" json:"service,omitempty"`
-	ChannelId     string `protobuf:"bytes,3,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	Command       string `protobuf:"bytes,4,opt,name=command,proto3" json:"command,omitempty"`
-	Text          string `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ChatCommandRequest) Reset() {
-	*x = ChatCommandRequest{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ChatCommandRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ChatCommandRequest) ProtoMessage() {}
-
-func (x *ChatCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ChatCommandRequest.ProtoReflect.Descriptor instead.
-func (*ChatCommandRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *ChatCommandRequest) GetContext() *CallContext {
-	if x != nil {
-		return x.Context
-	}
-	return nil
-}
-
-func (x *ChatCommandRequest) GetService() string {
-	if x != nil {
-		return x.Service
-	}
-	return ""
-}
-
-func (x *ChatCommandRequest) GetChannelId() string {
-	if x != nil {
-		return x.ChannelId
-	}
-	return ""
-}
-
-func (x *ChatCommandRequest) GetCommand() string {
-	if x != nil {
-		return x.Command
-	}
-	return ""
-}
-
-func (x *ChatCommandRequest) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
-}
-
-type ChatInteractionRequest struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	Context   *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
-	Service   string                 `protobuf:"bytes,2,opt,name=service,proto3" json:"service,omitempty"`
-	ChannelId string                 `protobuf:"bytes,3,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
-	// Id of the button or menu and its value.
-	Action        string `protobuf:"bytes,4,opt,name=action,proto3" json:"action,omitempty"`
-	Value         string `protobuf:"bytes,5,opt,name=value,proto3" json:"value,omitempty"`
-	MessageId     string `protobuf:"bytes,6,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ChatInteractionRequest) Reset() {
-	*x = ChatInteractionRequest{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ChatInteractionRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ChatInteractionRequest) ProtoMessage() {}
-
-func (x *ChatInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ChatInteractionRequest.ProtoReflect.Descriptor instead.
-func (*ChatInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *ChatInteractionRequest) GetContext() *CallContext {
-	if x != nil {
-		return x.Context
-	}
-	return nil
-}
-
-func (x *ChatInteractionRequest) GetService() string {
-	if x != nil {
-		return x.Service
-	}
-	return ""
-}
-
-func (x *ChatInteractionRequest) GetChannelId() string {
-	if x != nil {
-		return x.ChannelId
-	}
-	return ""
-}
-
-func (x *ChatInteractionRequest) GetAction() string {
-	if x != nil {
-		return x.Action
-	}
-	return ""
-}
-
-func (x *ChatInteractionRequest) GetValue() string {
-	if x != nil {
-		return x.Value
-	}
-	return ""
-}
-
-func (x *ChatInteractionRequest) GetMessageId() string {
-	if x != nil {
-		return x.MessageId
-	}
-	return ""
-}
-
-type ChatReply struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Only for the person, or visible in the channel.
-	Public bool `protobuf:"varint,1,opt,name=public,proto3" json:"public,omitempty"`
-	// Markdown; the plugin converts to the service's format.
-	Text    string              `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
-	Buttons []*ChatReply_Button `protobuf:"bytes,3,rep,name=buttons,proto3" json:"buttons,omitempty"`
-	// Replace the message the interaction came from.
-	Replace       bool `protobuf:"varint,4,opt,name=replace,proto3" json:"replace,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ChatReply) Reset() {
-	*x = ChatReply{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ChatReply) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ChatReply) ProtoMessage() {}
-
-func (x *ChatReply) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ChatReply.ProtoReflect.Descriptor instead.
-func (*ChatReply) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *ChatReply) GetPublic() bool {
-	if x != nil {
-		return x.Public
-	}
-	return false
-}
-
-func (x *ChatReply) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
-}
-
-func (x *ChatReply) GetButtons() []*ChatReply_Button {
-	if x != nil {
-		return x.Buttons
-	}
-	return nil
-}
-
-func (x *ChatReply) GetReplace() bool {
-	if x != nil {
-		return x.Replace
-	}
-	return false
-}
-
 type ReceiveMailRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Address it was sent to (one the plugin declared).
@@ -554,17 +322,22 @@ type ReceiveMailRequest struct {
 	Subject               string `protobuf:"bytes,5,opt,name=subject,proto3" json:"subject,omitempty"`
 	Text                  string `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
 	// HTML, cleaned by the host.
-	Html          string      `protobuf:"bytes,7,opt,name=html,proto3" json:"html,omitempty"`
-	Attachments   []*FileData `protobuf:"bytes,8,rep,name=attachments,proto3" json:"attachments,omitempty"`
-	MessageId     string      `protobuf:"bytes,9,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	InReplyTo     string      `protobuf:"bytes,10,opt,name=in_reply_to,json=inReplyTo,proto3" json:"in_reply_to,omitempty"`
+	Html        string      `protobuf:"bytes,7,opt,name=html,proto3" json:"html,omitempty"`
+	Attachments []*FileData `protobuf:"bytes,8,rep,name=attachments,proto3" json:"attachments,omitempty"`
+	MessageId   string      `protobuf:"bytes,9,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	InReplyTo   string      `protobuf:"bytes,10,opt,name=in_reply_to,json=inReplyTo,proto3" json:"in_reply_to,omitempty"`
+	// Set only when the plugin may act for the checked sender: the person
+	// switched "act for me by e-mail" on, or the administration trusts the
+	// plugin and the person did not switch it off. Its call token acts with
+	// the rights the person and the plugin both have, for this call only.
+	Context       *CallContext `protobuf:"bytes,11,opt,name=context,proto3" json:"context,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReceiveMailRequest) Reset() {
 	*x = ReceiveMailRequest{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[5]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -576,7 +349,7 @@ func (x *ReceiveMailRequest) String() string {
 func (*ReceiveMailRequest) ProtoMessage() {}
 
 func (x *ReceiveMailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[5]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -589,7 +362,7 @@ func (x *ReceiveMailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiveMailRequest.ProtoReflect.Descriptor instead.
 func (*ReceiveMailRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{5}
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ReceiveMailRequest) GetTo() string {
@@ -662,6 +435,13 @@ func (x *ReceiveMailRequest) GetInReplyTo() string {
 	return ""
 }
 
+func (x *ReceiveMailRequest) GetContext() *CallContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
 type ReceiveMailResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What happened, for the sender's reply (optional) and the audit log.
@@ -674,7 +454,7 @@ type ReceiveMailResponse struct {
 
 func (x *ReceiveMailResponse) Reset() {
 	*x = ReceiveMailResponse{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[6]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -686,7 +466,7 @@ func (x *ReceiveMailResponse) String() string {
 func (*ReceiveMailResponse) ProtoMessage() {}
 
 func (x *ReceiveMailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[6]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -699,7 +479,7 @@ func (x *ReceiveMailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiveMailResponse.ProtoReflect.Descriptor instead.
 func (*ReceiveMailResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{6}
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ReceiveMailResponse) GetAccepted() bool {
@@ -735,7 +515,7 @@ type SignMailRequest struct {
 
 func (x *SignMailRequest) Reset() {
 	*x = SignMailRequest{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[7]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -747,7 +527,7 @@ func (x *SignMailRequest) String() string {
 func (*SignMailRequest) ProtoMessage() {}
 
 func (x *SignMailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[7]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -760,7 +540,7 @@ func (x *SignMailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignMailRequest.ProtoReflect.Descriptor instead.
 func (*SignMailRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{7}
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SignMailRequest) GetMime() []byte {
@@ -795,7 +575,7 @@ type SignMailResponse struct {
 
 func (x *SignMailResponse) Reset() {
 	*x = SignMailResponse{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[8]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -807,7 +587,7 @@ func (x *SignMailResponse) String() string {
 func (*SignMailResponse) ProtoMessage() {}
 
 func (x *SignMailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[8]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -820,7 +600,7 @@ func (x *SignMailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignMailResponse.ProtoReflect.Descriptor instead.
 func (*SignMailResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{8}
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SignMailResponse) GetResult() SignMailResponse_Result {
@@ -856,7 +636,7 @@ type FreeBusyRequest struct {
 
 func (x *FreeBusyRequest) Reset() {
 	*x = FreeBusyRequest{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[9]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -868,7 +648,7 @@ func (x *FreeBusyRequest) String() string {
 func (*FreeBusyRequest) ProtoMessage() {}
 
 func (x *FreeBusyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[9]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -881,7 +661,7 @@ func (x *FreeBusyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FreeBusyRequest.ProtoReflect.Descriptor instead.
 func (*FreeBusyRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{9}
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *FreeBusyRequest) GetContext() *CallContext {
@@ -923,7 +703,7 @@ type FreeBusyResponse struct {
 
 func (x *FreeBusyResponse) Reset() {
 	*x = FreeBusyResponse{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -935,7 +715,7 @@ func (x *FreeBusyResponse) String() string {
 func (*FreeBusyResponse) ProtoMessage() {}
 
 func (x *FreeBusyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -948,7 +728,7 @@ func (x *FreeBusyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FreeBusyResponse.ProtoReflect.Descriptor instead.
 func (*FreeBusyResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{10}
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *FreeBusyResponse) GetBusy() []*FreeBusyResponse_Busy {
@@ -986,7 +766,7 @@ type PutEventRequest struct {
 
 func (x *PutEventRequest) Reset() {
 	*x = PutEventRequest{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -998,7 +778,7 @@ func (x *PutEventRequest) String() string {
 func (*PutEventRequest) ProtoMessage() {}
 
 func (x *PutEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1011,7 +791,7 @@ func (x *PutEventRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutEventRequest.ProtoReflect.Descriptor instead.
 func (*PutEventRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{11}
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PutEventRequest) GetContext() *CallContext {
@@ -1093,7 +873,7 @@ type PutEventResponse struct {
 
 func (x *PutEventResponse) Reset() {
 	*x = PutEventResponse{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1105,7 +885,7 @@ func (x *PutEventResponse) String() string {
 func (*PutEventResponse) ProtoMessage() {}
 
 func (x *PutEventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1118,7 +898,7 @@ func (x *PutEventResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutEventResponse.ProtoReflect.Descriptor instead.
 func (*PutEventResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{12}
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PutEventResponse) GetProviderId() string {
@@ -1138,7 +918,7 @@ type DeleteEventRequest struct {
 
 func (x *DeleteEventRequest) Reset() {
 	*x = DeleteEventRequest{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[13]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1150,7 +930,7 @@ func (x *DeleteEventRequest) String() string {
 func (*DeleteEventRequest) ProtoMessage() {}
 
 func (x *DeleteEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[13]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1163,7 +943,7 @@ func (x *DeleteEventRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteEventRequest.ProtoReflect.Descriptor instead.
 func (*DeleteEventRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{13}
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DeleteEventRequest) GetContext() *CallContext {
@@ -1188,7 +968,7 @@ type DeleteEventResponse struct {
 
 func (x *DeleteEventResponse) Reset() {
 	*x = DeleteEventResponse{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[14]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1200,7 +980,7 @@ func (x *DeleteEventResponse) String() string {
 func (*DeleteEventResponse) ProtoMessage() {}
 
 func (x *DeleteEventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[14]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1213,67 +993,7 @@ func (x *DeleteEventResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteEventResponse.ProtoReflect.Descriptor instead.
 func (*DeleteEventResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{14}
-}
-
-type ChatReply_Button struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Action        string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
-	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
-	Label         string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ChatReply_Button) Reset() {
-	*x = ChatReply_Button{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ChatReply_Button) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ChatReply_Button) ProtoMessage() {}
-
-func (x *ChatReply_Button) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ChatReply_Button.ProtoReflect.Descriptor instead.
-func (*ChatReply_Button) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{4, 0}
-}
-
-func (x *ChatReply_Button) GetAction() string {
-	if x != nil {
-		return x.Action
-	}
-	return ""
-}
-
-func (x *ChatReply_Button) GetValue() string {
-	if x != nil {
-		return x.Value
-	}
-	return ""
-}
-
-func (x *ChatReply_Button) GetLabel() string {
-	if x != nil {
-		return x.Label
-	}
-	return ""
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{11}
 }
 
 type FreeBusyResponse_Busy struct {
@@ -1288,7 +1008,7 @@ type FreeBusyResponse_Busy struct {
 
 func (x *FreeBusyResponse_Busy) Reset() {
 	*x = FreeBusyResponse_Busy{}
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[16]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1300,7 +1020,7 @@ func (x *FreeBusyResponse_Busy) String() string {
 func (*FreeBusyResponse_Busy) ProtoMessage() {}
 
 func (x *FreeBusyResponse_Busy) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[16]
+	mi := &file_ewiki_plugin_v1_ext_notify_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1313,7 +1033,7 @@ func (x *FreeBusyResponse_Busy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FreeBusyResponse_Busy.ProtoReflect.Descriptor instead.
 func (*FreeBusyResponse_Busy) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{10, 0}
+	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{7, 0}
 }
 
 func (x *FreeBusyResponse_Busy) GetPerson() *PersonRef {
@@ -1366,32 +1086,7 @@ const file_ewiki_plugin_v1_ext_notify_proto_rawDesc = "" +
 	"\x12RESULT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10RESULT_DELIVERED\x10\x01\x12\x18\n" +
 	"\x14RESULT_NOT_REACHABLE\x10\x02\x12\x10\n" +
-	"\fRESULT_RETRY\x10\x03\"\xb3\x01\n" +
-	"\x12ChatCommandRequest\x126\n" +
-	"\acontext\x18\x01 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\x12\x18\n" +
-	"\aservice\x18\x02 \x01(\tR\aservice\x12\x1d\n" +
-	"\n" +
-	"channel_id\x18\x03 \x01(\tR\tchannelId\x12\x18\n" +
-	"\acommand\x18\x04 \x01(\tR\acommand\x12\x12\n" +
-	"\x04text\x18\x05 \x01(\tR\x04text\"\xd6\x01\n" +
-	"\x16ChatInteractionRequest\x126\n" +
-	"\acontext\x18\x01 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\x12\x18\n" +
-	"\aservice\x18\x02 \x01(\tR\aservice\x12\x1d\n" +
-	"\n" +
-	"channel_id\x18\x03 \x01(\tR\tchannelId\x12\x16\n" +
-	"\x06action\x18\x04 \x01(\tR\x06action\x12\x14\n" +
-	"\x05value\x18\x05 \x01(\tR\x05value\x12\x1d\n" +
-	"\n" +
-	"message_id\x18\x06 \x01(\tR\tmessageId\"\xdc\x01\n" +
-	"\tChatReply\x12\x16\n" +
-	"\x06public\x18\x01 \x01(\bR\x06public\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\x12;\n" +
-	"\abuttons\x18\x03 \x03(\v2!.ewiki.plugin.v1.ChatReply.ButtonR\abuttons\x12\x18\n" +
-	"\areplace\x18\x04 \x01(\bR\areplace\x1aL\n" +
-	"\x06Button\x12\x16\n" +
-	"\x06action\x18\x01 \x01(\tR\x06action\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\x12\x14\n" +
-	"\x05label\x18\x03 \x01(\tR\x05label\"\xec\x02\n" +
+	"\fRESULT_RETRY\x10\x03\"\xa4\x03\n" +
 	"\x12ReceiveMailRequest\x12\x0e\n" +
 	"\x02to\x18\x01 \x01(\tR\x02to\x12.\n" +
 	"\x04from\x18\x02 \x01(\v2\x1a.ewiki.plugin.v1.PersonRefR\x04from\x12!\n" +
@@ -1404,7 +1099,8 @@ const file_ewiki_plugin_v1_ext_notify_proto_rawDesc = "" +
 	"\n" +
 	"message_id\x18\t \x01(\tR\tmessageId\x12\x1e\n" +
 	"\vin_reply_to\x18\n" +
-	" \x01(\tR\tinReplyTo\"}\n" +
+	" \x01(\tR\tinReplyTo\x126\n" +
+	"\acontext\x18\v \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\"}\n" +
 	"\x13ReceiveMailResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x14\n" +
 	"\x05reply\x18\x02 \x01(\tR\x05reply\x124\n" +
@@ -1457,10 +1153,7 @@ const file_ewiki_plugin_v1_ext_notify_proto_rawDesc = "" +
 	"\x03uid\x18\x02 \x01(\tR\x03uid\"\x15\n" +
 	"\x13DeleteEventResponse2c\n" +
 	"\x13NotificationChannel\x12L\n" +
-	"\aDeliver\x12\x1f.ewiki.plugin.v1.DeliverRequest\x1a .ewiki.plugin.v1.DeliverResponse2\xb1\x01\n" +
-	"\x0fChatIntegration\x12J\n" +
-	"\aCommand\x12#.ewiki.plugin.v1.ChatCommandRequest\x1a\x1a.ewiki.plugin.v1.ChatReply\x12R\n" +
-	"\vInteraction\x12'.ewiki.plugin.v1.ChatInteractionRequest\x1a\x1a.ewiki.plugin.v1.ChatReply2c\n" +
+	"\aDeliver\x12\x1f.ewiki.plugin.v1.DeliverRequest\x1a .ewiki.plugin.v1.DeliverResponse2c\n" +
 	"\vInboundMail\x12T\n" +
 	"\aReceive\x12#.ewiki.plugin.v1.ReceiveMailRequest\x1a$.ewiki.plugin.v1.ReceiveMailResponse2]\n" +
 	"\n" +
@@ -1484,79 +1177,69 @@ func file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP() []byte {
 }
 
 var file_ewiki_plugin_v1_ext_notify_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_ewiki_plugin_v1_ext_notify_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_ewiki_plugin_v1_ext_notify_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_ewiki_plugin_v1_ext_notify_proto_goTypes = []any{
-	(DeliverResponse_Result)(0),    // 0: ewiki.plugin.v1.DeliverResponse.Result
-	(SignMailResponse_Result)(0),   // 1: ewiki.plugin.v1.SignMailResponse.Result
-	(*DeliverRequest)(nil),         // 2: ewiki.plugin.v1.DeliverRequest
-	(*DeliverResponse)(nil),        // 3: ewiki.plugin.v1.DeliverResponse
-	(*ChatCommandRequest)(nil),     // 4: ewiki.plugin.v1.ChatCommandRequest
-	(*ChatInteractionRequest)(nil), // 5: ewiki.plugin.v1.ChatInteractionRequest
-	(*ChatReply)(nil),              // 6: ewiki.plugin.v1.ChatReply
-	(*ReceiveMailRequest)(nil),     // 7: ewiki.plugin.v1.ReceiveMailRequest
-	(*ReceiveMailResponse)(nil),    // 8: ewiki.plugin.v1.ReceiveMailResponse
-	(*SignMailRequest)(nil),        // 9: ewiki.plugin.v1.SignMailRequest
-	(*SignMailResponse)(nil),       // 10: ewiki.plugin.v1.SignMailResponse
-	(*FreeBusyRequest)(nil),        // 11: ewiki.plugin.v1.FreeBusyRequest
-	(*FreeBusyResponse)(nil),       // 12: ewiki.plugin.v1.FreeBusyResponse
-	(*PutEventRequest)(nil),        // 13: ewiki.plugin.v1.PutEventRequest
-	(*PutEventResponse)(nil),       // 14: ewiki.plugin.v1.PutEventResponse
-	(*DeleteEventRequest)(nil),     // 15: ewiki.plugin.v1.DeleteEventRequest
-	(*DeleteEventResponse)(nil),    // 16: ewiki.plugin.v1.DeleteEventResponse
-	(*ChatReply_Button)(nil),       // 17: ewiki.plugin.v1.ChatReply.Button
-	(*FreeBusyResponse_Busy)(nil),  // 18: ewiki.plugin.v1.FreeBusyResponse.Busy
-	(*PersonRef)(nil),              // 19: ewiki.plugin.v1.PersonRef
-	(*CallContext)(nil),            // 20: ewiki.plugin.v1.CallContext
-	(*FileData)(nil),               // 21: ewiki.plugin.v1.FileData
-	(*ObjectRef)(nil),              // 22: ewiki.plugin.v1.ObjectRef
-	(*timestamppb.Timestamp)(nil),  // 23: google.protobuf.Timestamp
+	(DeliverResponse_Result)(0),   // 0: ewiki.plugin.v1.DeliverResponse.Result
+	(SignMailResponse_Result)(0),  // 1: ewiki.plugin.v1.SignMailResponse.Result
+	(*DeliverRequest)(nil),        // 2: ewiki.plugin.v1.DeliverRequest
+	(*DeliverResponse)(nil),       // 3: ewiki.plugin.v1.DeliverResponse
+	(*ReceiveMailRequest)(nil),    // 4: ewiki.plugin.v1.ReceiveMailRequest
+	(*ReceiveMailResponse)(nil),   // 5: ewiki.plugin.v1.ReceiveMailResponse
+	(*SignMailRequest)(nil),       // 6: ewiki.plugin.v1.SignMailRequest
+	(*SignMailResponse)(nil),      // 7: ewiki.plugin.v1.SignMailResponse
+	(*FreeBusyRequest)(nil),       // 8: ewiki.plugin.v1.FreeBusyRequest
+	(*FreeBusyResponse)(nil),      // 9: ewiki.plugin.v1.FreeBusyResponse
+	(*PutEventRequest)(nil),       // 10: ewiki.plugin.v1.PutEventRequest
+	(*PutEventResponse)(nil),      // 11: ewiki.plugin.v1.PutEventResponse
+	(*DeleteEventRequest)(nil),    // 12: ewiki.plugin.v1.DeleteEventRequest
+	(*DeleteEventResponse)(nil),   // 13: ewiki.plugin.v1.DeleteEventResponse
+	(*FreeBusyResponse_Busy)(nil), // 14: ewiki.plugin.v1.FreeBusyResponse.Busy
+	(*PersonRef)(nil),             // 15: ewiki.plugin.v1.PersonRef
+	(*CallContext)(nil),           // 16: ewiki.plugin.v1.CallContext
+	(*FileData)(nil),              // 17: ewiki.plugin.v1.FileData
+	(*ObjectRef)(nil),             // 18: ewiki.plugin.v1.ObjectRef
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
 }
 var file_ewiki_plugin_v1_ext_notify_proto_depIdxs = []int32{
-	19, // 0: ewiki.plugin.v1.DeliverRequest.person:type_name -> ewiki.plugin.v1.PersonRef
-	20, // 1: ewiki.plugin.v1.DeliverRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	15, // 0: ewiki.plugin.v1.DeliverRequest.person:type_name -> ewiki.plugin.v1.PersonRef
+	16, // 1: ewiki.plugin.v1.DeliverRequest.context:type_name -> ewiki.plugin.v1.CallContext
 	0,  // 2: ewiki.plugin.v1.DeliverResponse.result:type_name -> ewiki.plugin.v1.DeliverResponse.Result
-	20, // 3: ewiki.plugin.v1.ChatCommandRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	20, // 4: ewiki.plugin.v1.ChatInteractionRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	17, // 5: ewiki.plugin.v1.ChatReply.buttons:type_name -> ewiki.plugin.v1.ChatReply.Button
-	19, // 6: ewiki.plugin.v1.ReceiveMailRequest.from:type_name -> ewiki.plugin.v1.PersonRef
-	21, // 7: ewiki.plugin.v1.ReceiveMailRequest.attachments:type_name -> ewiki.plugin.v1.FileData
-	22, // 8: ewiki.plugin.v1.ReceiveMailResponse.created:type_name -> ewiki.plugin.v1.ObjectRef
-	1,  // 9: ewiki.plugin.v1.SignMailResponse.result:type_name -> ewiki.plugin.v1.SignMailResponse.Result
-	20, // 10: ewiki.plugin.v1.FreeBusyRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	19, // 11: ewiki.plugin.v1.FreeBusyRequest.people:type_name -> ewiki.plugin.v1.PersonRef
-	23, // 12: ewiki.plugin.v1.FreeBusyRequest.from:type_name -> google.protobuf.Timestamp
-	23, // 13: ewiki.plugin.v1.FreeBusyRequest.to:type_name -> google.protobuf.Timestamp
-	18, // 14: ewiki.plugin.v1.FreeBusyResponse.busy:type_name -> ewiki.plugin.v1.FreeBusyResponse.Busy
-	19, // 15: ewiki.plugin.v1.FreeBusyResponse.unknown:type_name -> ewiki.plugin.v1.PersonRef
-	20, // 16: ewiki.plugin.v1.PutEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	23, // 17: ewiki.plugin.v1.PutEventRequest.start:type_name -> google.protobuf.Timestamp
-	23, // 18: ewiki.plugin.v1.PutEventRequest.end:type_name -> google.protobuf.Timestamp
-	19, // 19: ewiki.plugin.v1.PutEventRequest.attendees:type_name -> ewiki.plugin.v1.PersonRef
-	20, // 20: ewiki.plugin.v1.DeleteEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	19, // 21: ewiki.plugin.v1.FreeBusyResponse.Busy.person:type_name -> ewiki.plugin.v1.PersonRef
-	23, // 22: ewiki.plugin.v1.FreeBusyResponse.Busy.start:type_name -> google.protobuf.Timestamp
-	23, // 23: ewiki.plugin.v1.FreeBusyResponse.Busy.end:type_name -> google.protobuf.Timestamp
-	2,  // 24: ewiki.plugin.v1.NotificationChannel.Deliver:input_type -> ewiki.plugin.v1.DeliverRequest
-	4,  // 25: ewiki.plugin.v1.ChatIntegration.Command:input_type -> ewiki.plugin.v1.ChatCommandRequest
-	5,  // 26: ewiki.plugin.v1.ChatIntegration.Interaction:input_type -> ewiki.plugin.v1.ChatInteractionRequest
-	7,  // 27: ewiki.plugin.v1.InboundMail.Receive:input_type -> ewiki.plugin.v1.ReceiveMailRequest
-	9,  // 28: ewiki.plugin.v1.MailSigner.SignMail:input_type -> ewiki.plugin.v1.SignMailRequest
-	11, // 29: ewiki.plugin.v1.CalendarProvider.FreeBusy:input_type -> ewiki.plugin.v1.FreeBusyRequest
-	13, // 30: ewiki.plugin.v1.CalendarProvider.PutEvent:input_type -> ewiki.plugin.v1.PutEventRequest
-	15, // 31: ewiki.plugin.v1.CalendarProvider.DeleteEvent:input_type -> ewiki.plugin.v1.DeleteEventRequest
-	3,  // 32: ewiki.plugin.v1.NotificationChannel.Deliver:output_type -> ewiki.plugin.v1.DeliverResponse
-	6,  // 33: ewiki.plugin.v1.ChatIntegration.Command:output_type -> ewiki.plugin.v1.ChatReply
-	6,  // 34: ewiki.plugin.v1.ChatIntegration.Interaction:output_type -> ewiki.plugin.v1.ChatReply
-	8,  // 35: ewiki.plugin.v1.InboundMail.Receive:output_type -> ewiki.plugin.v1.ReceiveMailResponse
-	10, // 36: ewiki.plugin.v1.MailSigner.SignMail:output_type -> ewiki.plugin.v1.SignMailResponse
-	12, // 37: ewiki.plugin.v1.CalendarProvider.FreeBusy:output_type -> ewiki.plugin.v1.FreeBusyResponse
-	14, // 38: ewiki.plugin.v1.CalendarProvider.PutEvent:output_type -> ewiki.plugin.v1.PutEventResponse
-	16, // 39: ewiki.plugin.v1.CalendarProvider.DeleteEvent:output_type -> ewiki.plugin.v1.DeleteEventResponse
-	32, // [32:40] is the sub-list for method output_type
-	24, // [24:32] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	15, // 3: ewiki.plugin.v1.ReceiveMailRequest.from:type_name -> ewiki.plugin.v1.PersonRef
+	17, // 4: ewiki.plugin.v1.ReceiveMailRequest.attachments:type_name -> ewiki.plugin.v1.FileData
+	16, // 5: ewiki.plugin.v1.ReceiveMailRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	18, // 6: ewiki.plugin.v1.ReceiveMailResponse.created:type_name -> ewiki.plugin.v1.ObjectRef
+	1,  // 7: ewiki.plugin.v1.SignMailResponse.result:type_name -> ewiki.plugin.v1.SignMailResponse.Result
+	16, // 8: ewiki.plugin.v1.FreeBusyRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	15, // 9: ewiki.plugin.v1.FreeBusyRequest.people:type_name -> ewiki.plugin.v1.PersonRef
+	19, // 10: ewiki.plugin.v1.FreeBusyRequest.from:type_name -> google.protobuf.Timestamp
+	19, // 11: ewiki.plugin.v1.FreeBusyRequest.to:type_name -> google.protobuf.Timestamp
+	14, // 12: ewiki.plugin.v1.FreeBusyResponse.busy:type_name -> ewiki.plugin.v1.FreeBusyResponse.Busy
+	15, // 13: ewiki.plugin.v1.FreeBusyResponse.unknown:type_name -> ewiki.plugin.v1.PersonRef
+	16, // 14: ewiki.plugin.v1.PutEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	19, // 15: ewiki.plugin.v1.PutEventRequest.start:type_name -> google.protobuf.Timestamp
+	19, // 16: ewiki.plugin.v1.PutEventRequest.end:type_name -> google.protobuf.Timestamp
+	15, // 17: ewiki.plugin.v1.PutEventRequest.attendees:type_name -> ewiki.plugin.v1.PersonRef
+	16, // 18: ewiki.plugin.v1.DeleteEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	15, // 19: ewiki.plugin.v1.FreeBusyResponse.Busy.person:type_name -> ewiki.plugin.v1.PersonRef
+	19, // 20: ewiki.plugin.v1.FreeBusyResponse.Busy.start:type_name -> google.protobuf.Timestamp
+	19, // 21: ewiki.plugin.v1.FreeBusyResponse.Busy.end:type_name -> google.protobuf.Timestamp
+	2,  // 22: ewiki.plugin.v1.NotificationChannel.Deliver:input_type -> ewiki.plugin.v1.DeliverRequest
+	4,  // 23: ewiki.plugin.v1.InboundMail.Receive:input_type -> ewiki.plugin.v1.ReceiveMailRequest
+	6,  // 24: ewiki.plugin.v1.MailSigner.SignMail:input_type -> ewiki.plugin.v1.SignMailRequest
+	8,  // 25: ewiki.plugin.v1.CalendarProvider.FreeBusy:input_type -> ewiki.plugin.v1.FreeBusyRequest
+	10, // 26: ewiki.plugin.v1.CalendarProvider.PutEvent:input_type -> ewiki.plugin.v1.PutEventRequest
+	12, // 27: ewiki.plugin.v1.CalendarProvider.DeleteEvent:input_type -> ewiki.plugin.v1.DeleteEventRequest
+	3,  // 28: ewiki.plugin.v1.NotificationChannel.Deliver:output_type -> ewiki.plugin.v1.DeliverResponse
+	5,  // 29: ewiki.plugin.v1.InboundMail.Receive:output_type -> ewiki.plugin.v1.ReceiveMailResponse
+	7,  // 30: ewiki.plugin.v1.MailSigner.SignMail:output_type -> ewiki.plugin.v1.SignMailResponse
+	9,  // 31: ewiki.plugin.v1.CalendarProvider.FreeBusy:output_type -> ewiki.plugin.v1.FreeBusyResponse
+	11, // 32: ewiki.plugin.v1.CalendarProvider.PutEvent:output_type -> ewiki.plugin.v1.PutEventResponse
+	13, // 33: ewiki.plugin.v1.CalendarProvider.DeleteEvent:output_type -> ewiki.plugin.v1.DeleteEventResponse
+	28, // [28:34] is the sub-list for method output_type
+	22, // [22:28] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_ext_notify_proto_init() }
@@ -1571,9 +1254,9 @@ func file_ewiki_plugin_v1_ext_notify_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ewiki_plugin_v1_ext_notify_proto_rawDesc), len(file_ewiki_plugin_v1_ext_notify_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   17,
+			NumMessages:   13,
 			NumExtensions: 0,
-			NumServices:   5,
+			NumServices:   4,
 		},
 		GoTypes:           file_ewiki_plugin_v1_ext_notify_proto_goTypes,
 		DependencyIndexes: file_ewiki_plugin_v1_ext_notify_proto_depIdxs,

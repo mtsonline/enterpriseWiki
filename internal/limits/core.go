@@ -91,6 +91,7 @@ const (
 	SDKMailInAttempts          = "core.plugins.sdk_mail_in_attempts"
 	SDKMailInRepliesPerHour    = "core.plugins.sdk_mail_in_replies_per_hour"
 	SDKMailInKeepDays          = "core.plugins.sdk_mail_in_keep_days"
+	SDKCalendarAttempts        = "core.plugins.sdk_calendar_attempts"
 	SDKExportMinutes           = "core.plugins.sdk_export_minutes"
 	SDKAnalyticsBatch          = "core.plugins.sdk_analytics_batch"
 	SDKAnalyticsKeepDays       = "core.plugins.sdk_analytics_keep_days"
@@ -281,6 +282,10 @@ func init() {
 			Label: "Attempts for an e-mail to an SDK plugin", Help: "How often the wiki tries to hand an e-mail to an SDK plugin, with a growing wait in between. After that the e-mail is failed: it is kept, an administrator can try again."},
 		Def{Key: SDKMailInRepliesPerHour, Group: "plugins", Unit: "count", Default: 5, Min: 0, Max: 100,
 			Label: "Answers of SDK plugins per sender and hour", Help: "How many answers by e-mail the SDK plugins may send to one sender per hour. 0 means no answers."},
+		// events written into the calendars of people (calendar_providers,
+		// internal/app/sdkcalendar.go)
+		Def{Key: SDKCalendarAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 100,
+			Label: "Attempts for an event in a person's calendar", Help: "How often the wiki tries to write an event into the calendar of a person, with a growing wait. After that the entry is failed: it is kept, an administrator can try again."},
 		Def{Key: SDKMailInKeepDays, Group: "plugins", Unit: "days", Default: 14, Min: 1, Max: 365,
 			Label: "Keeping the list of e-mails to SDK plugins", Help: "How many days the wiki keeps the list of e-mails to SDK plugins, with sender and state. The content goes as soon as the plugin took it."},
 		Def{Key: SDKExportMinutes, Group: "plugins", Unit: "count", Default: 30, Min: 1, Max: 720,

@@ -65,6 +65,11 @@ grants:
   - key: content.read
     optional: true
     reason: {text: {en: "Exports pages you may see as a text file (example).", de: "Exportiert Seiten, die Sie sehen dürfen, als Textdatei (Beispiel)."}}
+  # in a chat it tries to move a page to the trash for the person: the
+  # wiki refuses, in chat a plugin only reads (the example shows that)
+  - key: content.write
+    optional: true
+    reason: {text: {en: "Tries to change a page from the chat, which the wiki refuses (example).", de: "Versucht aus dem Chat eine Seite zu ändern, was das Wiki verweigert (Beispiel)."}}
   - key: analytics.read
     optional: true
     reason: {text: {en: "Makes reports from the page views of the wiki (example).", de: "Erstellt Berichte aus den Seitenaufrufen des Wikis (Beispiel)."}}
@@ -111,6 +116,10 @@ connections:
     scopes: [openid, profile]
     hosts: ["localhost:8180"]
     apply_as: bearer
+    # the wiki asks the service for the fixed id of the person's account
+    # (OpenID Connect user info): how a chat account finds its person
+    account_url: http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/userinfo
+    account_field: /sub
   - name: service-key
     label: {text: {en: "Key of a service (example)", de: "Schlüssel eines Dienstes (Beispiel)"}}
     kind: KIND_API_KEY
@@ -259,9 +268,22 @@ actions:
       key_setting: hook_secret
       pass_headers: [X-Hello-Event]
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 100}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 100}, "chat_account": {"type": "string", "minLength": 1, "maxLength": 255}, "page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     response:
       json: '{"type": "object"}'
+    success_status: 200
+  # asks for the person of a chat account outside a message of the chat:
+  # the wiki refuses (only an inbound endpoint may ask)
+  - id: example.hello.chat.lookup
+    category: CATEGORY_ACTION
+    method: GET
+    path: chat-accounts/{account}
+    summary: {text: {en: Look up the person of a chat account (refused here), de: Die Person eines Chat-Kontos suchen (hier verweigert)}}
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["account"], "properties": {"account": {"type": "string", "pattern": "^[a-z0-9-]{1,64}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"chat": {"type": "string"}}}'
     success_status: 200
   # checked on one greeting card: the permission of that instance
   - id: example.hello.card.sign
@@ -326,7 +348,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -494,6 +516,17 @@ file_handlers:
   - name: lines
     label: {text: {en: Lines (example plugin), de: Zeilen (Beispiel-Plugin)}}
     patterns: [text/plain]
+# a calendar at the example service: a person who connected the account
+# (connection service-key, per person) chooses it in the profile, and the
+# wiki writes the events the person is registered for into it
+calendar_providers:
+  - name: service-key
+    label: {text: {en: Calendar of the example service, de: Kalender des Beispieldienstes}}
+# a chat service: its messages come to the inbound endpoint hook, the
+# person of a chat account is found through the connection account
+chat_integrations:
+  - name: chat
+    label: {text: {en: Chat of the example service, de: Chat des Beispieldienstes}}
 # e-mail to wiki+example.hello+<page>@<domain of the mailbox>
 inbound_mail:
   - address: "example.hello+{page}"

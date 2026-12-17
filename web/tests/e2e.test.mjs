@@ -604,6 +604,39 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
     await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_mail_in_attempts': null } });
     mailbox.close();
   }
+  // trusting the plugin is a choice of its own, off by default
+  assert.equal(await allow.getByRole('checkbox', { name: /^(trust this plugin:|diesem plugin vertrauen:)/i }).isChecked(), false);
+  assert.equal(await allow.getByRole('checkbox', { name: /^(trust this plugin in chat|diesem plugin im chat vertrauen)/i }).isChecked(), false);
+  // with a mailbox, a person lets the plugin act for them in the profile
+  const prevInbound = await call('GET', '/api/v1/admin/settings');
+  await call('PUT', '/api/v1/admin/settings', { mail: { ...prevInbound.config.mail,
+    inbound: { address: 'wiki@example.invalid', authserv_id: 'mx.example.invalid', imap_host: 'imap.example.invalid', imap_port: 0, imap_security: 'tls',
+      imap_username: 'wiki', imap_password: '', imap_folder: '', delete_processed: false, skip_verify: false } } });
+  try {
+    await page.goto(`${BASE}/app/profile`);
+    await idle();
+    const actFor = page.getByRole('checkbox', { name: /(may act for me by e-mail|darf per e-mail für mich handeln)$/i });
+    assert.equal(await actFor.isChecked(), false, 'off until the person switches it on');
+    await page.getByText(/wiki\+example\.hello\+\{page\}@example\.invalid/).waitFor();
+    await a11y('e-mail to extensions in the profile');
+    await actFor.check();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    assert.equal((await call('GET', '/api/v1/me/acting')).plugins.find((x) => x.way === 'mail').act, true);
+    await actFor.uncheck();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    // the chat of the plugin: reading and searching for oneself, off until switched on
+    const actInChat = page.getByRole('checkbox', { name: /(may act for me in a chat|darf im chat für mich handeln)/i });
+    assert.equal(await actInChat.isChecked(), false);
+    await actInChat.check();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    assert.equal((await call('GET', '/api/v1/me/acting')).plugins.find((x) => x.way === 'chat').act, true);
+    await actInChat.uncheck();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { mail: prevInbound.config.mail });
+  }
+  await page.goto(`${BASE}/app/admin/plugins`);
+  await idle();
 
   // the jobs of the plugin: schedule, a run by hand and its summary in the history
   const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
@@ -664,11 +697,57 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.getByRole('dialog').getByLabel(/^(key|schlüssel)$/i).fill(`my-key-${run}`);
   await page.getByRole('dialog').getByRole('button', { name: /^(save|speichern)$/i }).click();
   await mine.getByText(/^(connected since|verbunden seit)/i).first().waitFor();
+  // the service of the key has a calendar: the events one is registered
+  // for are written into it once chosen
+  const calBox = mine.getByRole('checkbox', { name: /^(write my events into this calendar|meine termine in diesen kalender schreiben): (calendar of the example service|kalender des beispieldienstes)$/i });
+  assert.equal(await calBox.isChecked(), false, 'no calendar until one is chosen');
+  await calBox.check();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.find((c) => c.provider === 'service-key').chosen, true);
+  // unticked: no calendar any more; ticked again for what follows
+  const savedCount = await page.locator('.ew-toasts .ew-toast').count();
+  await calBox.uncheck();
+  await page.waitForFunction((n) => document.querySelectorAll('.ew-toasts .ew-toast').length > n, savedCount);
+  assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.some((c) => c.chosen), false, 'unticked, no calendar is chosen');
+  await calBox.check();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.find((c) => c.provider === 'service-key').chosen, true);
+  // an event the example service refuses ("[fail]"): with one attempt it is
+  // kept as failed for the administration, tried again, then discarded
+  const evCal = await call('POST', '/api/v1/elements', { category_id: await m6Category(), type: 'content.events', title: `Calendar sync ${run}`, body: { view: 'list' } });
+  const evStart = new Date(Date.now() + 3 * 86400000);
+  evStart.setUTCHours(9, 0, 0, 0);
+  const badEv = await call('POST', `/api/v1/x/content.events/calendars/${evCal.id}/events`, { title: `Run [fail] ${run}`, starts_at: evStart.toISOString(),
+    ends_at: new Date(evStart.getTime() + 3600000).toISOString(), tz: 'UTC', registration: true });
+  await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_calendar_attempts': 1 } });
+  try {
+    await call('POST', `/api/v1/x/content.events/events/${badEv.id}/registrations`, { occurrence: evStart.toISOString().slice(0, 10) });
+    await call('POST', '/api/v1/admin/jobs/plugin.calendar.deliver/run', {});
+    await page.goto(`${BASE}/app/admin/plugins`);
+    await idle();
+    const calSection = page.locator('section', { has: page.getByRole('heading', { name: /^(events for the calendars of|termine für die kalender von) example\.hello$/i }) });
+    await calSection.getByText(/^(failed|fehlgeschlagen)$/i).first().waitFor();
+    await a11y('a failed calendar entry of an SDK plugin');
+    await calSection.getByRole('button', { name: /^(try again: entry \d+|erneut versuchen: eintrag \d+)$/i }).first().click();
+    await page.locator('.ew-toasts', { hasText: /(will be written again|wird erneut eingetragen)/i }).last().waitFor();
+    await call('POST', '/api/v1/admin/jobs/plugin.calendar.deliver/run', {});
+    await page.reload();
+    await idle();
+    await calSection.getByRole('button', { name: /^(discard entry \d+|eintrag \d+ verwerfen)$/i }).first().click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(discard|verwerfen)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /(discarded|verworfen)/i }).last().waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_calendar_attempts': null } });
+    await call('DELETE', `/api/v1/x/content.events/events/${badEv.id}/registrations?occurrence=${evStart.toISOString().slice(0, 10)}`);
+  }
+  await page.goto(BASE + '/app/profile');
+  await idle();
   await a11y('connected services in the profile', page);
   assert.ok(!(await page.content()).includes(`my-key-${run}`), 'the key is never shown');
   await mine.getByRole('button', { name: /^(disconnect key of a service \(example\)|schlüssel eines dienstes \(beispiel\) trennen)$/i }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^(disconnect|trennen)$/i }).click();
   await page.locator('.ew-toasts', { hasText: /(is disconnected|ist getrennt)/i }).last().waitFor();
+  assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.some((c) => c.chosen), false, 'disconnecting ends the choice of the calendar');
   const leaving2 = page.waitForURL((u) => u.pathname.startsWith('/app/connect/'));
   await mine.getByRole('button', { name: /^((connect|verbinden)? ?(sign-in service|anmeldedienst) \((example|beispiel)\)( verbinden)?)$/i }).click();
   await leaving2;

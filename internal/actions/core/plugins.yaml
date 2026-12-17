@@ -1098,6 +1098,77 @@ actions:
         as: outsider
         path_params_json: '{"id": "example.none", "mail": "1"}'
         status: 403
+  - id: core.plugins.sdk.calendar.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/{id}/calendar
+    summary:
+      text:
+        en: Show the events waiting for or failed at the calendars of an SDK plugin (without their content)
+        de: Die Termine zeigen, die auf die Kalender eines SDK-Plugins warten oder dort fehlschlugen (ohne Inhalt)
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, calendar, list], args: [id]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
+        status: 403
+  - id: core.plugins.sdk.calendar.retry
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/{id}/calendar/{entry}/retry
+    summary:
+      text:
+        en: Write a failed event into the calendar of a person again
+        de: Einen fehlgeschlagenen Termin erneut in den Kalender einer Person schreiben
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id", "entry"], "properties": {"id": {"type": "string"}, "entry": {"type": "string"}}}'
+    safety: {changes: true, audit_event: plugin.calendar.retry}
+    success_status: 204
+    cli: {command: [plugin, sdk, calendar, retry], args: [id, entry]}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Try again, de: Erneut versuchen}}}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none", "entry": "1"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none", "entry": "1"}'
+        status: 403
+  - id: core.plugins.sdk.calendar.discard
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/admin/plugins/sdk/{id}/calendar/{entry}
+    summary:
+      text:
+        en: Discard a failed event for the calendar of a person (it stays in the audit log)
+        de: Einen fehlgeschlagenen Termin für den Kalender einer Person verwerfen (er bleibt im Audit-Protokoll)
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id", "entry"], "properties": {"id": {"type": "string"}, "entry": {"type": "string"}}}'
+    safety: {changes: true, recent_sign_in: true, audit_event: plugin.calendar.discard}
+    success_status: 204
+    cli: {command: [plugin, sdk, calendar, discard], args: [id, entry]}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Discard, de: Verwerfen}}}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none", "entry": "1"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none", "entry": "1"}'
+        status: 403
   - id: core.plugins.sdk.policies.get
     category: CATEGORY_ACTION
     method: GET

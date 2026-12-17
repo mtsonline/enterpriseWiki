@@ -32,6 +32,10 @@ interface SdkPlugin {
   thumbnails?: string[];
   /** its addresses for e-mail (grant mail.inbound confirmed) */
   mail_addresses?: { address: string; labels: Record<string, string>; max_kb: number }[];
+  /** names of its calendars (calendar_providers) */
+  calendar_providers?: string[];
+  /** names of its chat services (chat_integrations) */
+  chat_integrations?: string[];
   error?: string;
   status?: SdkStatus;
   actions: SdkAction[];
@@ -312,7 +316,7 @@ async function jobsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | nu
   return section;
 }
 
-interface SdkOptions { mail_external: boolean; mail_html: boolean; mail_attachments: boolean; mail_bulk: boolean; media_protected: boolean; mail_addresses?: string[] | null }
+interface SdkOptions { mail_external: boolean; mail_html: boolean; mail_attachments: boolean; mail_bulk: boolean; media_protected: boolean; mail_addresses?: string[] | null; mail_trust?: boolean; chat_trust?: boolean }
 
 /**
  * optionsSection holds what an administrator allows a plugin beyond its
@@ -326,7 +330,8 @@ async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   const mail = !!p.grants?.includes('mail.send');
   const media = !!p.grants?.includes('media.read');
   const inbound = p.mail_addresses ?? [];
-  if (p.error || (!mail && !media && !inbound.length)) return null;
+  const chat = !!p.chat_integrations?.length;
+  if (p.error || (!mail && !media && !inbound.length && !chat)) return null;
   const path = `admin/plugins/sdk/${encodeURIComponent(p.id)}/options`;
   const cur = await api.get<SdkOptions | null>(path) ?? { mail_external: false, mail_html: false, mail_attachments: false, mail_bulk: false, media_protected: false };
   const external = checkbox(t('plugins.sdk.options.mail_external'), cur.mail_external, { help: t('plugins.sdk.options.mail_external_help') });
@@ -337,9 +342,11 @@ async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   const lang = document.documentElement.lang || 'en';
   const addresses = inbound.map((a) => ({ address: a.address, box: checkbox(t('plugins.sdk.options.mail_address', { label: a.labels[lang] || a.labels.en || a.address }),
     !!cur.mail_addresses?.includes(a.address), { help: t('plugins.sdk.options.mail_address_help', { address: a.address }) }) }));
+  const trust = checkbox(t('plugins.sdk.options.mail_trust'), !!cur.mail_trust, { help: t('plugins.sdk.options.mail_trust_help') });
+  const chatTrust = checkbox(t('plugins.sdk.options.chat_trust'), !!cur.chat_trust, { help: t('plugins.sdk.options.chat_trust_help') });
   const form = h('form', { class: 'ew-form', novalidate: true },
     h('fieldset', null, h('legend', null, t('plugins.sdk.options.title', { name: p.id })),
-      ...(mail ? [external.el, html.el, attachments.el, bulk.el] : []), media ? prot.el : null, ...addresses.map((a) => a.box.el)),
+      ...(mail ? [external.el, html.el, attachments.el, bulk.el] : []), media ? prot.el : null, ...addresses.map((a) => a.box.el), addresses.length ? trust.el : null, chat ? chatTrust.el : null),
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -348,7 +355,8 @@ async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
       await api.put(path, { mail_external: external.input.checked, mail_html: html.input.checked, mail_attachments: attachments.input.checked, mail_bulk: bulk.input.checked,
         media_protected: prot.input.checked,
         // approved addresses the plugin no longer declares are dropped (the server refuses them)
-        mail_addresses: addresses.filter((a) => a.box.input.checked).map((a) => a.address) });
+        mail_addresses: addresses.filter((a) => a.box.input.checked).map((a) => a.address), mail_trust: addresses.length ? trust.input.checked : false,
+        chat_trust: chat ? chatTrust.input.checked : false });
       toast(t('common.saved'));
     } catch (e) { toast(errorText(e), 'error'); }
   });
@@ -478,6 +486,53 @@ async function mailSection(p: SdkPlugin): Promise<HTMLElement | null> {
             button(t('plugins.sdk.outbox.retry'), () => act(m, false), { ariaLabel: t('plugins.sdk.mail.retry_label', { id: String(m.id) }) }), ' ',
             button(t('plugins.sdk.outbox.discard'), () => act(m, true), { variant: 'danger', ariaLabel: t('plugins.sdk.mail.discard_label', { id: String(m.id) }) })] : '–'))))))
         : h('p', null, t('plugins.sdk.mail.none')));
+  };
+  await render();
+  return section;
+}
+
+interface CalendarEntry { id: number; user_id: number; provider: string; op: 'put' | 'delete'; status: 'queued' | 'failed'; attempts: number; reason: string; created_at: string }
+
+/**
+ * calendarSection lists the events waiting for the calendars of a plugin
+ * or failed there (who, which calendar, why; never the content). Failed
+ * ones can be written again or discarded (both in the audit log).
+ */
+async function calendarSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (p.error || !p.calendar_providers?.length) return null;
+  const id = encodeURIComponent(p.id);
+  const section = h('section', { class: 'ew-section', 'aria-labelledby': `cal-${p.id}` });
+  const lang = document.documentElement.lang || 'en';
+  const render = async (): Promise<void> => {
+    let entries: CalendarEntry[];
+    try { ({ entries } = await api.get<{ entries: CalendarEntry[] }>(`admin/plugins/sdk/${id}/calendar`)); } catch (e) {
+      section.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e)));
+      return;
+    }
+    const act = async (x: CalendarEntry, discard: boolean): Promise<void> => {
+      if (discard && !(await confirmDialog(t('plugins.sdk.calendar.discard_confirm'), t('plugins.sdk.outbox.discard'), true))) return;
+      try {
+        if (discard) await api.del(`admin/plugins/sdk/${id}/calendar/${x.id}`);
+        else await api.post(`admin/plugins/sdk/${id}/calendar/${x.id}/retry`, {});
+        toast(t(discard ? 'plugins.sdk.calendar.discarded' : 'plugins.sdk.calendar.retried'));
+        await render();
+      } catch (err) { toast(errorText(err), 'error'); }
+    };
+    const headers = [t('plugins.sdk.calendar.created'), t('plugins.sdk.calendar.person'), t('plugins.sdk.calendar.kind'), t('common.status'), t('common.actions')];
+    section.replaceChildren(h('h2', { id: `cal-${p.id}` }, t('plugins.sdk.calendar.title', { name: p.id })),
+      h('p', { class: 'ew-help' }, t('plugins.sdk.calendar.help')),
+      entries.length ? h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.sdk.calendar.title', { name: p.id })),
+        h('thead', null, h('tr', null, ...headers.map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, ...entries.map((x) => h('tr', null,
+          h('td', null, fmtDate(x.created_at, lang)),
+          h('td', null, String(x.user_id), h('div', { class: 'ew-muted' }, x.provider)),
+          h('td', null, t(`plugins.sdk.calendar.op_${x.op}`)),
+          h('td', null, h('span', null, t(`plugins.sdk.calendar.status_${x.status}`)), x.reason ? h('div', { class: 'ew-muted' }, x.reason) : null,
+            h('div', { class: 'ew-muted' }, t('plugins.sdk.outbox.attempts', { n: String(x.attempts) }))),
+          h('td', null, x.status === 'failed' ? [
+            button(t('plugins.sdk.outbox.retry'), () => act(x, false), { ariaLabel: t('plugins.sdk.calendar.retry_label', { id: String(x.id) }) }), ' ',
+            button(t('plugins.sdk.outbox.discard'), () => act(x, true), { variant: 'danger', ariaLabel: t('plugins.sdk.calendar.discard_label', { id: String(x.id) }) })] : '–'))))))
+        : h('p', null, t('plugins.sdk.calendar.none')));
   };
   await render();
   return section;
@@ -637,6 +692,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => previewsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => inboundSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => mailSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => calendarSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => sourceKeepSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),

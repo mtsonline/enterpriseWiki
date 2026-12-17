@@ -64,6 +64,10 @@ type Info struct {
 	// MailAddresses are its addresses for e-mail (with the grant
 	// mail.inbound confirmed; else empty).
 	MailAddresses []MailAddressInfo `json:"mail_addresses"`
+	// CalendarProviders are the names of its calendars.
+	CalendarProviders []string `json:"calendar_providers"`
+	// ChatIntegrations are the names of its chat services.
+	ChatIntegrations []string `json:"chat_integrations"`
 	// Grants are the confirmed grants other than net:.
 	Grants []string `json:"grants"`
 	// Error is why the plugin was not started (an invalid manifest, a
@@ -197,11 +201,13 @@ type runner interface {
 	AnalyticsReport(ctx context.Context, req *pluginv1.AnalyticsReportRequest) (*pluginv1.AnalyticsReportResponse, error)
 	DescribeView(ctx context.Context, req *pluginv1.DescribeViewRequest, c sdkhost.Call) (*pluginv1.DescribeViewResponse, error)
 	ViewFile(ctx context.Context, req *pluginv1.ViewFileRequest, c sdkhost.Call) (*pluginv1.ViewFileResponse, error)
-	ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error)
+	ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest, c *sdkhost.Call) (*pluginv1.ReceiveMailResponse, error)
+	PutEvent(ctx context.Context, req *pluginv1.PutEventRequest, c sdkhost.Call) (*pluginv1.PutEventResponse, error)
+	DeleteEvent(ctx context.Context, req *pluginv1.DeleteEventRequest, c sdkhost.Call) error
 }
 
 // servedServices are the extension services the host calls.
-var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner, ServesThumbnails, ServesSources, ServesAuditSink, ServesViews, ServesAnalytics, ServesExporter, ServesFileHandlers, ServesInboundMail}
+var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner, ServesThumbnails, ServesSources, ServesAuditSink, ServesViews, ServesAnalytics, ServesExporter, ServesFileHandlers, ServesInboundMail, ServesCalendarProvider}
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
@@ -404,6 +410,12 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := checkInboundMail(mf); err != nil {
+		return err
+	}
+	if err := checkCalendarProviders(mf); err != nil {
+		return err
+	}
+	if err := checkChatIntegrations(mf); err != nil {
 		return err
 	}
 	if err := checkAuditSink(mf); err != nil {
@@ -812,6 +824,12 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	if err := checkInboundMail(mf); err != nil {
 		return err
 	}
+	if err := checkCalendarProviders(mf); err != nil {
+		return err
+	}
+	if err := checkChatIntegrations(mf); err != nil {
+		return err
+	}
 	if err := checkAuditSink(mf); err != nil {
 		return err
 	}
@@ -942,6 +960,14 @@ func (m *Manager) List() []Info {
 		info.SourceKinds = []string{}
 		for _, sk := range e.manifest.GetSourceKinds() {
 			info.SourceKinds = append(info.SourceKinds, MacroName(info.ID, sk.GetKind().GetName()))
+		}
+		info.ChatIntegrations = []string{}
+		for _, d := range e.manifest.GetChatIntegrations() {
+			info.ChatIntegrations = append(info.ChatIntegrations, d.GetName())
+		}
+		info.CalendarProviders = []string{}
+		for _, d := range e.manifest.GetCalendarProviders() {
+			info.CalendarProviders = append(info.CalendarProviders, d.GetName())
 		}
 		info.MailAddresses = []MailAddressInfo{}
 		if slices.Contains(info.Grants, GrantMailInbound) {
