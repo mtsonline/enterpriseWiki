@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"html"
 	"io/fs"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,6 +84,7 @@ func hostOf(ctx context.Context) *coreplugin.Host { return hosts.Get(ctx) }
 
 // Setup implements coreplugin.SetupPlugin.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("submissions", "plugin_form_submissions.user_id:own", "plugin_form_submissions.author:name")
 	p.host = host
 	p.limiter = newLimiter()
 	hosts.Set(host, host)
@@ -111,11 +113,15 @@ func (Type) EmptyBody() json.RawMessage {
 	return json.RawMessage(`{"intro":"","layout":"grid","fields":[{"id":"name","type":"text","label":"Name","required":true,"autocomplete":"name","width":6},{"id":"email","type":"email","label":"E-mail","required":true,"autocomplete":"email","width":6},{"id":"message","type":"textarea","label":"Message","rows":5}],"targets":{"store":true}}`)
 }
 
-// Prepare implements content.Preparer: the secret of the webhook is moved
+// Prepare implements content.Preparer: fields of extension types must be
+// offered by a usable extension, and the secret of the webhook is moved
 // out of the body into the secret store before the body is saved.
-func (Type) Prepare(ctx context.Context, _ *content.Service, _ int64, _, _ string, body json.RawMessage) (json.RawMessage, error) {
+func (Type) Prepare(ctx context.Context, svc *content.Service, _ int64, _, _ string, body json.RawMessage) (json.RawMessage, error) {
 	f, err := Decode(body)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkExtTypes(svc, f); err != nil {
 		return nil, err
 	}
 	w := f.Targets.Webhook
@@ -257,3 +263,26 @@ func checkTargets(ctx context.Context, gh *coreplugin.Host, el, cat int64, f *Fo
 }
 
 var esc = html.EscapeString
+
+// checkExtTypes: every field of an extension type is a type a usable
+// extension offers, and there are at most MaxExtFields of them.
+func checkExtTypes(svc *content.Service, f *Form) error {
+	n := 0
+	for _, x := range f.Fields {
+		if !x.Ext() {
+			continue
+		}
+		n++
+		if n > MaxExtFields {
+			return apperr.BadRequest("at most %d fields of extension types", MaxExtFields)
+		}
+		var src content.FormFieldTypeSource
+		if svc != nil {
+			src = svc.FormFieldTypeSource()
+		}
+		if src == nil || !slices.ContainsFunc(src.FormFieldTypes(), func(t content.FormFieldType) bool { return t.ID == x.Type }) {
+			return apperr.BadRequest("field %q: no usable extension offers the type %q", x.ID, x.Type)
+		}
+	}
+	return nil
+}

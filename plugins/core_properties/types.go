@@ -40,6 +40,22 @@ type TypeDef struct {
 	Options []string `json:"options,omitempty"`
 	// Computed: not entered by people (numbering, formula).
 	Computed bool `json:"computed,omitempty"`
+	// Labels: the name of a type of an SDK plugin by language (the own
+	// types are named by the translations of the interface)
+	Labels map[string]string `json:"labels,omitempty"`
+}
+
+// GroupPlugin is the group of the property types of SDK plugins: the
+// plugin checks a value and gives its text and sort key when it is saved
+// (pluginValue); it is kept as {"value", "text": {lang: …}, "sort"} with
+// the sort key in txt.
+const GroupPlugin = "plugin"
+
+// pluginType is the type of an SDK plugin with the id "<plugin>.<name>"
+// (the own types have no dot). Whether it exists is asked where a type is
+// chosen (Plugin.typeExists); everywhere else its storage is enough.
+func pluginType(id string) TypeDef {
+	return TypeDef{ID: id, Group: GroupPlugin, Storage: StoreText}
 }
 
 // Types are all types of properties (tags are the built-in property "tags").
@@ -80,8 +96,11 @@ var Types = []TypeDef{
 	{ID: "formula", Group: "auto", Storage: StoreNum, Options: []string{"formula", "decimals", "unit"}, Computed: true},
 }
 
-// TypeByID returns a type.
+// TypeByID returns a type; an id with a dot is a type of an SDK plugin.
 func TypeByID(id string) (TypeDef, bool) {
+	if strings.Contains(id, ".") {
+		return pluginType(id), true
+	}
 	i := slices.IndexFunc(Types, func(t TypeDef) bool { return t.ID == id })
 	if i < 0 {
 		return TypeDef{}, false
@@ -93,7 +112,8 @@ func TypeByID(id string) (TypeDef, bool) {
 type Choice struct {
 	Value  string            `json:"value"`
 	Labels map[string]string `json:"labels,omitempty"`
-	// Color of a status: one of the palette names (accessible contrast)
+	// Color of a status: one of the palette names (accessible contrast) or
+	// a free colour #rrggbb (text black or white, contrast at least 4.5:1)
 	Color string `json:"color,omitempty"`
 }
 
@@ -149,8 +169,13 @@ func CheckOptions(t TypeDef, o *Options) error {
 			return apperr.BadRequest("choices: empty, too long or duplicate value %q", c.Value)
 		}
 		seen[strings.ToLower(c.Value)] = true
-		if c.Color != "" && !slices.Contains(Palette, c.Color) {
-			return apperr.BadRequest("choices: unknown colour %q", c.Color)
+		// a colour of the palette (the template maps it to accessible
+		// colours) or a free one (#rrggbb; the interface sets black or
+		// white text, whichever has the higher contrast, at least 4.5:1)
+		if colorRe.MatchString(c.Color) {
+			c.Color = strings.ToLower(c.Color)
+		} else if c.Color != "" && !slices.Contains(Palette, c.Color) {
+			return apperr.BadRequest("choices: unknown colour %q (a colour of the palette or #rrggbb)", c.Color)
 		}
 		for l, v := range c.Labels {
 			if !langRe.MatchString(l) || utf8.RuneCountInString(v) > 100 {
@@ -306,6 +331,11 @@ func CheckValue(key string, t TypeDef, o Options, raw json.RawMessage) (*Typed, 
 	}
 	if len(raw) > MaxValueLen*4 {
 		return nil, bad(key, "value too long")
+	}
+	if t.Group == GroupPlugin {
+		// only through its plugin (Plugin.checkValue): a value that did not
+		// pass it is never kept
+		return nil, bad(key, "checked by its extension; not possible here")
 	}
 	text := func(maxLen int) (string, error) {
 		s, ok := asString(raw)

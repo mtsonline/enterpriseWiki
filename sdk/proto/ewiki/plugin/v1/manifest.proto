@@ -105,8 +105,16 @@ message Manifest {
   // Options in the publish dialog (e.g. "as news"); the chosen values
   // come with the event core.element.published.
   repeated NamedDef publish_options = 70;
-  // Own kinds of sources for reading plugins and macros.
-  repeated NamedDef source_kinds = 71;
+  // Own kinds of sources: each is a block "list from a source" on pages,
+  // read for each reader (serves SourceResolvers).
+  repeated SourceKindDef source_kinds = 71;
+  // Content people write that the plugin keeps itself (its own comments,
+  // answers, messages): the plugin asks Content.CheckPolicies before it
+  // stores it, so the content policies of the wiki check it as they check
+  // pages and comments. "<plugin-id>.<name>" is what policies name in
+  // their types. The host cannot see the plugin's database, so the
+  // installation shows which kinds a plugin declares.
+  repeated NamedDef content_kinds = 74;
 
   // ---------------------------------------------------------- sign-in
 
@@ -192,6 +200,8 @@ message NamedDef {
 //   emails.read                        e-mail addresses of people
 //   directory.sync                     keep accounts in step with a directory
 //   files.read, files.write            the plugin's own file area
+//   media.read                         files of the media library the
+//                                      person of a call may download
 //   mail.send, notify.send             e-mail and notifications
 //   audit.write                        own audit events
 //   net:<host>[:<port>]                outgoing connections via the host
@@ -334,6 +344,13 @@ message PersonalDataDef {
   LocalizedText retention = 3;
   // Leaves the wiki (to a connected service)? Where to.
   repeated string recipients = 4;
+  // The key of this kind of data within the plugin ([a-z][a-z0-9_-]{0,39});
+  // in the register it is <plugin-id>.<name>.
+  string name = 5;
+  // Its name in plain words ("Your bookings").
+  LocalizedText label = 6;
+  // The legal basis ("Art. 6 (1) b GDPR: the contract of employment").
+  LocalizedText basis = 7;
 }
 
 // KeyDef: a signing key of the plugin's own, key:<plugin-id>/<name>. The
@@ -378,6 +395,12 @@ message ConnectionDef {
   // How the credential is added: "bearer" (Authorization header) or a
   // header name for API keys.
   string apply_as = 9;
+  // OAuth 2.0 token revocation (RFC 7009), asked when the connection is
+  // removed; empty: the service offers none, the wiki only forgets it.
+  // The OAuth 2.0 client (its id and secret at the service) is entered by
+  // an administrator in the wiki and kept sealed there; neither the
+  // manifest nor the plugin ever holds it.
+  string revoke_url = 10;
 }
 
 message ElementTypeDef {
@@ -430,6 +453,13 @@ message MacroDef {
   // Own button in the editor's toolbar.
   bool toolbar = 11;
   string icon = 12;
+  // A dialog of the plugin's own for the settings of the block: a view
+  // under ui at the place macro.editor (needs the grant
+  // ui.slot:macro.editor). It gets {"macro", "settings"} and ends
+  // with the reserved action ewiki.settings; the wiki checks the values
+  // against params and writes them into the block itself. Without it, or
+  // when the view is not available, the dialog built from params is shown.
+  string editor = 13;
 }
 
 message ContentPolicyDef {
@@ -438,7 +468,7 @@ message ContentPolicyDef {
   // Element types it checks; empty: all.
   repeated string types = 3;
   // Time limit per check; at most the limit
-  // "core.plugins.policy_timeout_ms".
+  // "core.plugins.sdk_policy_seconds".
   int64 timeout_ms = 4;
   // Suggested behaviour on timeout; the administrator decides.
   bool refuse_on_timeout = 5;
@@ -446,6 +476,9 @@ message ContentPolicyDef {
   bool reads_files = 6;
   // Properties it may set (e.g. a classification).
   repeated string sets_properties = 7;
+  // The check needs the person who writes (call token and principal).
+  // Only if the administration confirms it; otherwise asked without one.
+  bool needs_person = 8;
 }
 
 message LinkPreviewDef {
@@ -515,6 +548,18 @@ message InboundMailDef {
   LocalizedText label = 2;
   // Largest message in KiB (at most the core's limit).
   int64 max_kb = 3;
+}
+
+message SourceKindDef {
+  // name (like a block), label, description and config (the settings of
+  // the block, a JSON schema of an object).
+  NamedDef kind = 1;
+  // How long a list may be kept for a reader, as the plugin suggests it
+  // (the administration decides; at most 30 days).
+  int64 cache_suggest_seconds = 2;
+  // The kind may run with a connection of the wiki, not only with the
+  // reader's own. Not offered by the host yet.
+  bool shared_connection_ok = 3;
 }
 
 message WorkflowTriggerDef {

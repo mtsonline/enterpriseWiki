@@ -16,13 +16,23 @@ CREATE TABLE plugin_prop_defs (
     show_on_page  boolean NOT NULL DEFAULT true,
     view_subjects jsonb NOT NULL DEFAULT '[]',     -- empty: everyone who sees the element
     edit_subjects jsonb NOT NULL DEFAULT '[]',     -- empty: everyone who may edit the element
+    -- personal definitions (a status of one person, managed in the
+    -- profile): no category, type status, and the key starts with
+    -- u<owner>_; only they start like that, so keys never collide
+    owner_id      bigint REFERENCES users(id) ON DELETE CASCADE,
     created_at    timestamptz NOT NULL DEFAULT now(),
-    updated_at    timestamptz NOT NULL DEFAULT now()
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    CHECK (CASE WHEN owner_id IS NULL THEN key !~ '^u[0-9]+_'
+        ELSE category_id IS NULL AND type = 'status' AND starts_with(key, 'u' || owner_id::text || '_') END)
 );
+CREATE INDEX plugin_prop_defs_owner ON plugin_prop_defs(owner_id) WHERE owner_id IS NOT NULL;
 CREATE UNIQUE INDEX plugin_prop_defs_key ON plugin_prop_defs(COALESCE(category_id, 0), key);
 
--- Values: one row per element and key with the typed columns of its
--- storage, each indexed per key (filters, sorting and sums in SQL).
+-- Values: one row per element, key and block with the typed columns of its
+-- storage, each indexed per key (filters, sorting and sums in SQL). block
+-- is empty for a property of the page, else the id of a block in the
+-- content (a status in a table row, for example) that has a value of its
+-- own of the same definition (plan "Umschaltbarer Status", part 3).
 CREATE TABLE plugin_prop_values (
     element_id bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
     key        text NOT NULL CHECK (key ~ '^[a-z][a-z0-9_]{0,62}$'),
@@ -39,7 +49,8 @@ CREATE TABLE plugin_prop_values (
     refs       bigint[],
     updated_at timestamptz NOT NULL DEFAULT now(),
     updated_by bigint,
-    PRIMARY KEY (element_id, key)
+    block      text NOT NULL DEFAULT '' CHECK (block ~ '^([a-z0-9][a-z0-9_-]{0,63})?$'),
+    PRIMARY KEY (element_id, key, block)
 );
 CREATE INDEX plugin_prop_values_txt ON plugin_prop_values(key, lower(txt)) WHERE txt IS NOT NULL;
 CREATE INDEX plugin_prop_values_num ON plugin_prop_values(key, num) WHERE num IS NOT NULL;
@@ -55,7 +66,11 @@ CREATE TABLE plugin_prop_history (
     key        text NOT NULL,
     raw        jsonb,                              -- NULL: removed
     changed_at timestamptz NOT NULL DEFAULT now(),
-    changed_by bigint
+    changed_by bigint,
+    block      text NOT NULL DEFAULT '',            -- as in plugin_prop_values
+    -- why a value went: '' (removed or changed), block_removed (its block
+    -- left the content of the page)
+    reason     text NOT NULL DEFAULT '' CHECK (reason IN ('', 'block_removed'))
 );
 CREATE INDEX plugin_prop_history_element ON plugin_prop_history(element_id, changed_at);
 CREATE INDEX plugin_prop_history_key ON plugin_prop_history(key, changed_at);

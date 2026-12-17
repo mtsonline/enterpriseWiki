@@ -24,6 +24,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -49,7 +50,29 @@ type File struct {
 type Store struct {
 	pool *pgxpool.Pool
 	cfg  *config.Store
+	// scan checks a file before it is stored (scanners of SDK plugins);
+	// nil: none
+	scan atomic.Pointer[ScanFunc]
+	// stored runs in the transaction that stores a file (SetOnStored).
+	stored atomic.Pointer[StoredFunc]
+	// textOf finds text of formats the wiki cannot read itself (SetTextOf).
+	textOf atomic.Pointer[TextOfFunc]
 }
+
+// ScanFunc checks the content of a file (at path, not yet stored) before
+// the store keeps it; an error refuses the file and nothing is stored.
+type ScanFunc func(ctx context.Context, path string, f *File) error
+
+// SetScanner sets the check every file passes before it is stored.
+func (s *Store) SetScanner(f ScanFunc) { s.scan.Store(&f) }
+
+// StoredFunc runs in the transaction that stores a file (also when the
+// same content is stored again), so work that follows from the file is
+// kept with it or not at all.
+type StoredFunc func(ctx context.Context, tx pgx.Tx, f *File) error
+
+// SetOnStored sets the function that runs when a file is stored.
+func (s *Store) SetOnStored(f StoredFunc) { s.stored.Store(&f) }
 
 // New creates the store.
 func New(pool *pgxpool.Pool, cfg *config.Store) *Store { return &Store{pool: pool, cfg: cfg} }
@@ -120,6 +143,13 @@ func DetectMime(head []byte, name string) string {
 
 // Put stores the content of r (at most MaxBytes) and records it.
 func (s *Store) Put(ctx context.Context, r io.Reader, name string) (*File, error) {
+	return s.PutLimited(ctx, r, name, s.MaxBytes())
+}
+
+// PutLimited is Put with a limit of its own, for files the wiki fetches
+// itself and checks (a database of IP ranges is larger than the upload
+// limit); uploads always go through Put.
+func (s *Store) PutLimited(ctx context.Context, r io.Reader, name string, limit int64) (*File, error) {
 	if err := os.MkdirAll(s.root(), 0o750); err != nil {
 		return nil, err
 	}
@@ -130,7 +160,6 @@ func (s *Store) Put(ctx context.Context, r io.Reader, name string) (*File, error
 	defer func() { _ = os.Remove(tmp.Name()) }()
 	h := sha256.New()
 	head := make([]byte, 0, headSize) // type detection and image dimensions
-	limit := s.MaxBytes()
 	buf := make([]byte, 64<<10)
 	var size int64
 	for {
@@ -174,6 +203,13 @@ func (s *Store) Put(ctx context.Context, r io.Reader, name string) (*File, error
 	}
 	f := &File{Hash: hex.EncodeToString(h.Sum(nil)), Size: size, Name: CleanName(name)}
 	f.Mime = DetectMime(head, f.Name)
+	// scanners (viruses, rules of the organisation) see every file before
+	// it is stored; a refusal stores nothing
+	if scan := s.scan.Load(); scan != nil && *scan != nil {
+		if err := (*scan)(ctx, tmp.Name(), f); err != nil {
+			return nil, err
+		}
+	}
 	var uid *int64
 	if id := identity.From(ctx).ID(); id != 0 {
 		uid = &id
@@ -194,8 +230,15 @@ func (s *Store) Put(ctx context.Context, r io.Reader, name string) (*File, error
 			}
 			_ = os.Chmod(dst, 0o400)
 		}
-		return tx.QueryRow(ctx, `INSERT INTO files(hash, size, mime, name, created_by) VALUES ($1,$2,$3,$4,$5)
-			ON CONFLICT (hash) DO UPDATE SET hash=EXCLUDED.hash RETURNING created_at, name`, f.Hash, f.Size, f.Mime, f.Name, uid).Scan(&f.CreatedAt, new(string))
+		if err := tx.QueryRow(ctx, `INSERT INTO files(hash, size, mime, name, created_by) VALUES ($1,$2,$3,$4,$5)
+			ON CONFLICT (hash) DO UPDATE SET hash=EXCLUDED.hash RETURNING created_at, name`, f.Hash, f.Size, f.Mime, f.Name, uid).Scan(&f.CreatedAt, new(string)); err != nil {
+			return err
+		}
+		// what follows from the file (a preview to make) is stored with it
+		if after := s.stored.Load(); after != nil && *after != nil {
+			return (*after)(ctx, tx, f)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

@@ -45,5 +45,11 @@
  "chat.nextcloud.unlink": "End the link",
  "chat.nextcloud.unlink_ask": "End the link to Nextcloud Talk? You get no more notifications there.",
  "chat.nextcloud.saved": "Saved.",
- "chat.nextcloud.check": "Check the link"
+ "chat.nextcloud.check": "Check the link",
+ "chat.nextcloud.privacy.accounts.what": "The link of your account to Nextcloud Talk, and codes while you connect it.",
+ "chat.nextcloud.privacy.accounts.purpose": "To send you notifications to Nextcloud Talk.",
+ "chat.nextcloud.privacy.accounts.basis": "Your choice to connect the account (Art. 6 (1) a GDPR).",
+ "chat.nextcloud.privacy.accounts.retention": "Until you remove the link; codes for minutes.",
+ "chat.nextcloud.privacy.accounts.recipients": "The Nextcloud server of the organisation.",
+ "chat.nextcloud.privacy.accounts.name": "Nextcloud Talk account"
 }

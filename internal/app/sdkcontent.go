@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -270,4 +272,108 @@ func (b sdkContent) TrashElement(ctx context.Context, q sdkhost.ContentQuery, id
 		return contentError(err)
 	}
 	return nil
+}
+
+// elementData converts a plugin's value on an element.
+func elementData(id int64, key string, v *content.PluginValue) *pluginv1.ElementData {
+	return &pluginv1.ElementData{Element: elementRef(id), Key: key, ValueJson: string(v.Value), Version: v.Version}
+}
+
+// GetElementData reads the plugin's value of key on an element the caller
+// may view (content.GetPluginValue).
+func (b sdkContent) GetElementData(ctx context.Context, q sdkhost.ContentQuery, id int64, key string) (*pluginv1.ElementData, error) {
+	a, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return nil, errNothing
+	}
+	v, err := a.Content.GetPluginValue(ctx, q.PluginID, id, key)
+	if err != nil {
+		return nil, contentError(err)
+	}
+	return elementData(id, key, v), nil
+}
+
+// PutElementData writes the plugin's value of key on an element the
+// caller may edit, checked against the key's schema, with an audit entry
+// naming the plugin (content.PutPluginValue). The demo visitor, whose
+// account all visitors share, changes nothing.
+func (b sdkContent) PutElementData(ctx context.Context, q sdkhost.ContentQuery, id int64, key, valueJSON string, base int64) (*pluginv1.ElementData, error) {
+	a, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return nil, errNothing
+	}
+	if p, _ := q.Caller.Identity.(*identity.Principal); p.DemoVisitor {
+		return nil, status.Error(codes.PermissionDenied, "the demo account cannot change this")
+	}
+	v, err := a.Content.PutPluginValue(ctx, q.PluginID, id, key, []byte(valueJSON), base)
+	if err != nil {
+		return nil, contentError(err)
+	}
+	return elementData(id, key, v), nil
+}
+
+// DeleteElementData removes the plugin's value of key from an element the
+// caller may edit (content.DeletePluginValue).
+func (b sdkContent) DeleteElementData(ctx context.Context, q sdkhost.ContentQuery, id int64, key string) error {
+	a, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return errNothing
+	}
+	if p, _ := q.Caller.Identity.(*identity.Principal); p.DemoVisitor {
+		return status.Error(codes.PermissionDenied, "the demo account cannot change this")
+	}
+	if err := a.Content.DeletePluginValue(ctx, q.PluginID, id, key); err != nil {
+		return contentError(err)
+	}
+	return nil
+}
+
+// CheckPolicies asks the content policies about content of a declared
+// content kind of the plugin (manifest: content_kinds), with the rights
+// and the decision of the person who wrote it, as for a page or a comment.
+// The answer says whether the plugin may store it; an accepted warning or
+// an override goes into the audit log now, named after the kind and the
+// plugin's object.
+func (b sdkContent) CheckPolicies(ctx context.Context, q sdkhost.ContentQuery, in sdkhost.PolicyCheck) (*pluginv1.CheckPoliciesResponse, error) {
+	a, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return nil, errNothing
+	}
+	kind := q.PluginID + "." + in.Kind
+	declared := false
+	if a.Instance != nil && a.Instance.SDK != nil {
+		for _, k := range a.Instance.SDK.ContentKinds() {
+			declared = declared || k.ID() == kind
+		}
+	}
+	if !declared {
+		return nil, apperr.BadRequest("the plugin declares no content kind %q (manifest: content_kinds)", in.Kind)
+	}
+	body, _ := json.Marshal(map[string]string{"text": in.Text})
+	check := content.PolicyCheck{Kind: content.PolicyKindPlugin, Type: kind, Lang: in.Lang, Title: in.Title, Body: body}
+	dctx := content.WithPolicyDecision(ctx, content.PolicyDecision{AcceptWarnings: in.AcceptWarnings, OverrideReason: in.OverrideReason})
+	note, err := a.Content.CheckPolicies(dctx, check)
+	if err == nil {
+		if err := note.LogPluginContent(ctx, a.DB, kind, in.Object); err != nil {
+			return nil, err
+		}
+		return &pluginv1.CheckPoliciesResponse{Result: pluginv1.CheckPoliciesResponse_RESULT_ALLOW}, nil
+	}
+	var ae *apperr.Error
+	if !content.IsPolicyStop(err) || !errors.As(err, &ae) {
+		return nil, contentError(err)
+	}
+	var detail struct {
+		Findings []content.PolicyFinding `json:"findings"`
+	}
+	_ = json.Unmarshal([]byte(ae.Detail), &detail)
+	res := &pluginv1.CheckPoliciesResponse{Result: pluginv1.CheckPoliciesResponse_RESULT_WARN}
+	if ae.Code == "policy_refused" {
+		res.Result = pluginv1.CheckPoliciesResponse_RESULT_REFUSE
+	}
+	for _, f := range detail.Findings {
+		res.Findings = append(res.Findings, &pluginv1.CheckPoliciesResponse_Finding{Plugin: f.Plugin, Policy: f.Policy,
+			Label: &pluginv1.LocalizedText{Text: f.Labels}, Refuse: f.Refuse, Failed: f.Failed, Messages: f.Messages})
+	}
+	return res, nil
 }

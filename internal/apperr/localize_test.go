@@ -83,6 +83,12 @@ func messagesOfCode(t *testing.T) map[string]string {
 							add(s, where())
 						}
 					}
+				case "Within", "Refused":
+					if len(x.Args) > 1 {
+						if s, ok := str(x.Args[1]); ok {
+							add(s, where())
+						}
+					}
 				case "NotFound":
 					if len(x.Args) > 0 {
 						if s, ok := str(x.Args[0]); ok {
@@ -266,4 +272,26 @@ func httpRequest(acceptLanguage string) (*http.Request, error) {
 		r.Header.Set("Accept-Language", acceptLanguage)
 	}
 	return r, err
+}
+
+// TestWithin: the place and the message within it are each said in the
+// language of the person; status, code and detail stay.
+func TestWithin(t *testing.T) {
+	inner := &Error{Status: 422, Code: "policy_refused", Msg: "x", Detail: `{"findings": []}`}
+	err := Within(BadRequest("invalid language %q", "xx"), "element %d", 3)
+	if got := Localized(err, "de"); got != `Element 3: Ungültige Sprache "xx"` {
+		t.Fatalf("German: %q", got)
+	}
+	if got := Localized(err, "en"); got != `element 3: invalid language "xx"` {
+		t.Fatalf("English: %q", got)
+	}
+	var e *Error
+	w := Within(inner, "category %d", 1)
+	if !errors.As(w, &e) || e.Status != 422 || e.Code != "policy_refused" || e.Detail != inner.Detail {
+		t.Fatalf("kept: %+v", e)
+	}
+	plain := errors.New("plain")
+	if Within(plain, "element %d", 1) != plain {
+		t.Fatal("an error that is no *Error stays")
+	}
 }

@@ -25,6 +25,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
@@ -43,7 +44,28 @@ type Plugin struct {
 	mu      sync.Mutex
 	status  Status
 	client  pluginv1.PluginClient
-	macros  pluginv1.MacrosClient // the plugin's Macros service (serves: Macros)
+	macros  pluginv1.MacrosClient              // the plugin's Macros service (serves: Macros)
+	types   pluginv1.ElementTypesClient        // the plugin's ElementTypes service (serves: ElementTypes)
+	privacy pluginv1.PrivacyClient             // the plugin's Privacy service (serves: Privacy)
+	links   pluginv1.LinkPreviewsClient        // the plugin's LinkPreviews service (serves: LinkPreviews)
+	props   pluginv1.PropertyTypesClient       // the plugin's PropertyTypes service (serves: PropertyTypes)
+	editor  pluginv1.EditorCommandsClient      // the plugin's EditorCommands service (serves: EditorCommands)
+	policy  pluginv1.ContentPolicyClient       // the plugin's ContentPolicy service (serves: ContentPolicy)
+	channel pluginv1.NotificationChannelClient // the plugin's NotificationChannel service (serves: NotificationChannel)
+	fields  pluginv1.FormFieldsClient          // the plugin's FormFields service (serves: FormFields)
+	steps   pluginv1.WorkflowStepsClient       // the plugin's WorkflowSteps service (serves: WorkflowSteps)
+	conds   pluginv1.WorkflowConditionsClient  // the plugin's WorkflowConditions service (serves: WorkflowConditions)
+	trigs   pluginv1.WorkflowTriggersClient    // the plugin's WorkflowTriggers service (serves: WorkflowTriggers)
+	tmpls   pluginv1.TemplatesClient           // the plugin's Templates service (serves: Templates)
+	scanner pluginv1.UploadScannerClient       // the plugin's UploadScanner service (serves: UploadScanner)
+	views   pluginv1.ViewsClient               // the plugin's Views service (serves: Views)
+	thumbs  pluginv1.ThumbnailsClient          // the plugin's Thumbnails service (serves: Thumbnails)
+	sources pluginv1.SourceResolversClient     // the plugin's SourceResolvers service (serves: SourceResolvers)
+	audit   pluginv1.AuditSinkClient           // the plugin's AuditSink service (serves: AuditSink)
+	stats   pluginv1.AnalyticsClient           // the plugin's Analytics service (serves: Analytics)
+	export  pluginv1.ExporterClient            // the plugin's Exporter service (serves: Exporter)
+	files   pluginv1.FileHandlersClient        // the plugin's FileHandlers service (serves: FileHandlers)
+	inmail  pluginv1.InboundMailClient         // the plugin's InboundMail service (serves: InboundMail)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -105,6 +127,586 @@ func (p *Plugin) RenderMacro(ctx context.Context, req *pluginv1.RenderMacroReque
 		return nil, errors.New("the plugin is not running")
 	}
 	return m.RenderMacro(ctx, req)
+}
+
+// ValidateElement asks the plugin to check an element of one of its types
+// before it is saved (manifest: element_types with validate).
+func (p *Plugin) ValidateElement(ctx context.Context, req *pluginv1.ValidateElementRequest) (*pluginv1.ValidateElementResponse, error) {
+	p.mu.Lock()
+	c := p.types
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.ValidateElement(ctx, req)
+}
+
+// RenderElement asks the plugin to render an element of one of its types
+// when it is saved (manifest: element_types with render).
+func (p *Plugin) RenderElement(ctx context.Context, req *pluginv1.RenderElementRequest) (*pluginv1.RenderElementResponse, error) {
+	p.mu.Lock()
+	c := p.types
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.RenderElement(ctx, req)
+}
+
+// Preview asks the plugin for the preview of an address (serves:
+// LinkPreviews) for the person of c: the call carries a call token of that
+// person, withdrawn when the answer is there, so the plugin's connection
+// acts for that person only, and only during this call.
+func (p *Plugin) Preview(ctx context.Context, req *pluginv1.PreviewRequest, c Call) (*pluginv1.PreviewResponse, error) {
+	p.mu.Lock()
+	l := p.links
+	p.mu.Unlock()
+	if l == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return l.Preview(ctx, req)
+}
+
+// RunCommand asks the plugin what an editor command inserts (serves:
+// EditorCommands), for the person of c: with a call token of that person,
+// withdrawn when the answer is there.
+func (p *Plugin) RunCommand(ctx context.Context, req *pluginv1.RunCommandRequest, c Call) (*pluginv1.EditorInsert, error) {
+	p.mu.Lock()
+	e := p.editor
+	p.mu.Unlock()
+	if e == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return e.RunCommand(ctx, req)
+}
+
+// TemplateQuestions asks the plugin for the questions of one of its
+// templates (serves: Templates), with a call token of the person of c.
+func (p *Plugin) TemplateQuestions(ctx context.Context, req *pluginv1.TemplateQuestionsRequest, c Call) (*pluginv1.TemplateQuestionsResponse, error) {
+	cc, withdraw, cancel, err := p.templateCall(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	defer cancel()
+	req.Context = cc.context
+	return cc.client.Questions(cc.ctx, req)
+}
+
+// Instantiate asks the plugin what one of its templates makes from the
+// answers (serves: Templates), with a call token of the person of c; the
+// wiki checks and creates it.
+func (p *Plugin) Instantiate(ctx context.Context, req *pluginv1.InstantiateRequest, c Call) (*pluginv1.InstantiateResponse, error) {
+	cc, withdraw, cancel, err := p.templateCall(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	defer cancel()
+	req.Context = cc.context
+	return cc.client.Instantiate(cc.ctx, req)
+}
+
+// scanChunk is the size of the parts a file is streamed in.
+const scanChunk = 64 << 10
+
+// ScanFile streams a file to the plugin (serves: UploadScanner): first
+// its head (name, type, size, who uploads), then its content in parts;
+// the answer is the verdict. The deadline of ctx applies.
+func (p *Plugin) ScanFile(ctx context.Context, head *pluginv1.FileHead, r io.Reader) (*pluginv1.ScanResponse, error) {
+	p.mu.Lock()
+	sc := p.scanner
+	p.mu.Unlock()
+	if sc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stream, err := sc.Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := sendFile(stream, head, r); err != nil {
+		return nil, err
+	}
+	return stream.CloseAndRecv()
+}
+
+// Thumbnail streams a file to the plugin (serves: Thumbnails) like
+// ScanFile; the answer is a preview picture and text for the search.
+// The deadline of ctx applies.
+func (p *Plugin) Thumbnail(ctx context.Context, head *pluginv1.FileHead, r io.Reader) (*pluginv1.ThumbnailResponse, error) {
+	p.mu.Lock()
+	tc := p.thumbs
+	p.mu.Unlock()
+	if tc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stream, err := tc.Thumbnail(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := sendFile(stream, head, r); err != nil {
+		return nil, err
+	}
+	return stream.CloseAndRecv()
+}
+
+// sendFile sends the head of a file and then its content in parts of
+// scanChunk bytes.
+func sendFile(stream interface {
+	Send(*pluginv1.FileStreamPart) error
+}, head *pluginv1.FileHead, r io.Reader) error {
+	if err := stream.Send(&pluginv1.FileStreamPart{Part: &pluginv1.FileStreamPart_Head{Head: head}}); err != nil {
+		return err
+	}
+	buf := make([]byte, scanChunk)
+	for {
+		n, rerr := r.Read(buf)
+		if n > 0 {
+			chunk := append([]byte(nil), buf[:n]...)
+			if err := stream.Send(&pluginv1.FileStreamPart{Part: &pluginv1.FileStreamPart_Chunk{Chunk: &pluginv1.Chunk{Data: chunk}}}); err != nil {
+				return err
+			}
+		}
+		if errors.Is(rerr, io.EOF) {
+			return nil
+		}
+		if rerr != nil {
+			return rerr
+		}
+	}
+}
+
+// ResolveSource asks the plugin for one page of a source of one of its
+// source kinds (serves: SourceResolvers), for the reader of c: with a call
+// token of that person, withdrawn when the answer is there; without a
+// person in c (the connection of the wiki) with none. The deadline
+// of ctx applies, at most the call timeout of the plugin.
+func (p *Plugin) ResolveSource(ctx context.Context, req *pluginv1.SourceResolveRequest, c Call) (*pluginv1.SourceResolveResponse, error) {
+	p.mu.Lock()
+	sc := p.sources
+	p.mu.Unlock()
+	if sc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	// with no person (a list read through the connection of the wiki) no
+	// call token: the plugin acts with its own account
+	tok := ""
+	if c.Principal != nil {
+		t, withdraw, err := p.newCallToken(c)
+		if err != nil {
+			return nil, err
+		}
+		defer withdraw()
+		tok = t
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return sc.Resolve(ctx, req)
+}
+
+// DescribeView asks the plugin for the tree of building blocks of one of
+// its views (serves: Views), for the person of c with a call token of
+// that person, or with no token for its own account (c without a person).
+// The deadline of ctx applies, at most the call timeout of the plugin.
+func (p *Plugin) DescribeView(ctx context.Context, req *pluginv1.DescribeViewRequest, c Call) (*pluginv1.DescribeViewResponse, error) {
+	p.mu.Lock()
+	vc := p.views
+	p.mu.Unlock()
+	if vc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	tok := ""
+	if c.Principal != nil {
+		t, withdraw, err := p.newCallToken(c)
+		if err != nil {
+			return nil, err
+		}
+		defer withdraw()
+		tok = t
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return vc.DescribeView(ctx, req)
+}
+
+// ViewFile asks the plugin for its view of a file (serves: FileHandlers)
+// for the person of c, who must be one: the plugin reads the file with
+// that person's call token (Media), never with its own rights.
+func (p *Plugin) ViewFile(ctx context.Context, req *pluginv1.ViewFileRequest, c Call) (*pluginv1.ViewFileResponse, error) {
+	p.mu.Lock()
+	fc := p.files
+	p.mu.Unlock()
+	if fc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	if c.Principal == nil {
+		return nil, errors.New("a view of a file acts for a person")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return fc.View(ctx, req)
+}
+
+// Export asks the plugin to export for the person of c (serves:
+// Exporter) and hands every part of the answer to recv. The call token
+// of the person lasts until the deadline of ctx (an export can take
+// longer than a call), at most until the end of the export.
+func (p *Plugin) Export(ctx context.Context, req *pluginv1.ExportRequest, c Call, recv func(*pluginv1.ExportPart) error) error {
+	p.mu.Lock()
+	ex := p.export
+	p.mu.Unlock()
+	if ex == nil {
+		return errors.New("the plugin is not running")
+	}
+	if c.Principal == nil {
+		return errors.New("an export acts for a person")
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return errors.New("an export needs a deadline")
+	}
+	tok, withdraw, err := p.newCallTokenUntil(c, deadline)
+	if err != nil {
+		return err
+	}
+	defer withdraw()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	stream, err := ex.Export(ctx, req)
+	if err != nil {
+		return err
+	}
+	for {
+		part, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := recv(part); err != nil {
+			return err
+		}
+	}
+}
+
+// RecordAnalytics hands a batch of hits to the plugin (serves:
+// Analytics). It acts for no one: no principal, no call token. The
+// deadline of ctx applies, at most the call timeout of the plugin.
+func (p *Plugin) RecordAnalytics(ctx context.Context, batch *pluginv1.AnalyticsBatch) error {
+	p.mu.Lock()
+	a := p.stats
+	p.mu.Unlock()
+	if a == nil {
+		return errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	_, err := a.Record(ctx, batch)
+	return err
+}
+
+// ReceiveMail hands an e-mail to one of the plugin's addresses to it
+// (serves: InboundMail). It acts for no one: the sender is only named in
+// the request (when the wiki checked it), the plugin acts with its own
+// rights. The deadline of ctx applies, at most the call timeout of the
+// plugin.
+func (p *Plugin) ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error) {
+	p.mu.Lock()
+	mc := p.inmail
+	p.mu.Unlock()
+	if mc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	return mc.Receive(ctx, req)
+}
+
+// AnalyticsReport asks the plugin for a report (serves: Analytics), for
+// the administration; no person's call token (the report is about the
+// wiki, not what one person may see). The deadline of ctx applies, at
+// most the call timeout of the plugin.
+func (p *Plugin) AnalyticsReport(ctx context.Context, req *pluginv1.AnalyticsReportRequest) (*pluginv1.AnalyticsReportResponse, error) {
+	p.mu.Lock()
+	a := p.stats
+	p.mu.Unlock()
+	if a == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	return a.Report(ctx, req)
+}
+
+// WriteAudit hands a batch of the audit log to the plugin (serves:
+// AuditSink). It acts for no one: no principal, no call token. The
+// deadline of ctx applies, at most the call timeout of the plugin.
+func (p *Plugin) WriteAudit(ctx context.Context, batch *pluginv1.AuditBatch) (*pluginv1.AuditBatchResponse, error) {
+	p.mu.Lock()
+	a := p.audit
+	p.mu.Unlock()
+	if a == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	return a.Write(ctx, batch)
+}
+
+// templateCallParts are what a call of the Templates service needs: the
+// client, the context with the deadline and the call context with the
+// call token of the person.
+type templateCallParts struct {
+	client  pluginv1.TemplatesClient
+	ctx     context.Context
+	context *pluginv1.CallContext
+}
+
+// templateCall prepares a call of the Templates service; withdraw takes
+// the call token back and cancel ends the deadline (both after the call).
+func (p *Plugin) templateCall(ctx context.Context, c Call) (templateCallParts, func(), context.CancelFunc, error) {
+	p.mu.Lock()
+	t := p.tmpls
+	p.mu.Unlock()
+	if t == nil {
+		return templateCallParts{}, nil, nil, errors.New("the plugin is not running")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return templateCallParts{}, nil, nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	deadline, _ := ctx.Deadline()
+	cc := &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return templateCallParts{client: t, ctx: ctx, context: cc}, withdraw, cancel, nil
+}
+
+// CheckContent asks one of the plugin's content policies about a change
+// (serves: ContentPolicy). Without person the plugin sees only the site,
+// the language and the request of c, never who writes (the rule); with
+// person (a policy that needs the person, confirmed by the
+// administration) it gets the principal and a call token of that person,
+// withdrawn when the answer is there.
+func (p *Plugin) CheckContent(ctx context.Context, req *pluginv1.CheckContentRequest, c Call, person bool) (*pluginv1.CheckContentResponse, error) {
+	p.mu.Lock()
+	pc := p.policy
+	p.mu.Unlock()
+	if pc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Site: c.Site, Language: c.Language, Deadline: timestamppb.New(deadline)}
+	if !person {
+		return pc.CheckContent(ctx, req)
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	req.Context.Principal, req.Context.CallToken = c.Principal, tok
+	return pc.CheckContent(ctx, req)
+}
+
+// Deliver asks the plugin to deliver a notification through one of its
+// channels (serves: NotificationChannel), with a call token of the person
+// who gets it (so it can use their connection), withdrawn when the answer
+// is there.
+func (p *Plugin) Deliver(ctx context.Context, req *pluginv1.DeliverRequest, c Call) (*pluginv1.DeliverResponse, error) {
+	p.mu.Lock()
+	ch := p.channel
+	p.mu.Unlock()
+	if ch == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return ch.Deliver(ctx, req)
+}
+
+// ValidateField asks the plugin to check and normalise a value of one of
+// its form field types (serves: FormFields), without a person.
+func (p *Plugin) ValidateField(ctx context.Context, req *pluginv1.ValidateFieldRequest) (*pluginv1.ValidateFieldResponse, error) {
+	p.mu.Lock()
+	c := p.fields
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.ValidateField(ctx, req)
+}
+
+// workflowContext is the context of a call for the person a workflow step
+// acts for, with a call token withdrawn when the answer is there.
+func (p *Plugin) workflowContext(ctx context.Context, c Call) (*pluginv1.CallContext, func(), error) {
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, nil, err
+	}
+	deadline, _ := ctx.Deadline()
+	return &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}, withdraw, nil
+}
+
+// RunStep asks the plugin to carry out a workflow step (serves:
+// WorkflowSteps) for the person of c.
+func (p *Plugin) RunStep(ctx context.Context, req *pluginv1.RunStepRequest, c Call) (*pluginv1.RunStepResponse, error) {
+	p.mu.Lock()
+	ws := p.steps
+	p.mu.Unlock()
+	if ws == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	cc, withdraw, err := p.workflowContext(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	if req.Workflow == nil {
+		req.Workflow = &pluginv1.WorkflowContext{}
+	}
+	req.Workflow.Context = cc
+	return ws.RunStep(ctx, req)
+}
+
+// Evaluate asks the plugin about a workflow condition (serves:
+// WorkflowConditions) for the person of c.
+func (p *Plugin) Evaluate(ctx context.Context, req *pluginv1.EvaluateRequest, c Call) (*pluginv1.EvaluateResponse, error) {
+	p.mu.Lock()
+	wc := p.conds
+	p.mu.Unlock()
+	if wc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	cc, withdraw, err := p.workflowContext(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	if req.Workflow == nil {
+		req.Workflow = &pluginv1.WorkflowContext{}
+	}
+	req.Workflow.Context = cc
+	return wc.Evaluate(ctx, req)
+}
+
+// Poll asks the plugin for new matches of one of its workflow triggers
+// (serves: WorkflowTriggers). There is no person: the case a match starts
+// has the rights of the workflow's definer, checked by the wiki.
+func (p *Plugin) Poll(ctx context.Context, req *pluginv1.PollRequest) (*pluginv1.PollResponse, error) {
+	p.mu.Lock()
+	wt := p.trigs
+	p.mu.Unlock()
+	if wt == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return wt.Poll(ctx, req)
+}
+
+// ValidateValue asks the plugin to check and normalise a value of one of
+// its property types (serves: PropertyTypes), without a person.
+func (p *Plugin) ValidateValue(ctx context.Context, req *pluginv1.ValidateValueRequest) (*pluginv1.ValidateValueResponse, error) {
+	p.mu.Lock()
+	c := p.props
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.ValidateValue(ctx, req)
+}
+
+// FormatValue asks the plugin for the text and the sort key of a value of
+// one of its property types, without a person.
+func (p *Plugin) FormatValue(ctx context.Context, req *pluginv1.FormatValueRequest) (*pluginv1.FormatValueResponse, error) {
+	p.mu.Lock()
+	c := p.props
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.FormatValue(ctx, req)
+}
+
+// ExportPersonalData asks the plugin for its part of a copy of a person's
+// data (serves: Privacy), as a stream of files. The caller sets the
+// deadline and checks every file.
+func (p *Plugin) ExportPersonalData(ctx context.Context, req *pluginv1.PersonalDataRequest) (pluginv1.Privacy_ExportPersonalDataClient, error) {
+	p.mu.Lock()
+	c := p.privacy
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.ExportPersonalData(ctx, req)
+}
+
+// ErasePersonalData asks the plugin to erase what it keeps about a person
+// (serves: Privacy). The caller sets the deadline and asks again until the
+// plugin confirms (the call must bear repeating).
+func (p *Plugin) ErasePersonalData(ctx context.Context, req *pluginv1.ErasePersonalDataRequest) (*pluginv1.ErasePersonalDataResponse, error) {
+	p.mu.Lock()
+	c := p.privacy
+	p.mu.Unlock()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.ErasePersonalData(ctx, req)
+}
+
+// RunJob asks the plugin to run one of its jobs (manifest: jobs). The
+// caller sets the deadline.
+func (p *Plugin) RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error) {
+	c := p.Client()
+	if c == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return c.RunJob(ctx, req)
 }
 
 // Stop ends the plugin (Stop with a deadline, then the end of the process)
@@ -235,7 +837,7 @@ func (p *Plugin) runOnce() error {
 		return err
 	}
 	netToken := hex.EncodeToString(secretRaw)
-	proxy, err := startNetProxy(netSock, sockMode, p.spec.ID, netToken, p.spec.Net, p.log)
+	proxy, err := startNetProxy(netSock, sockMode, p.spec.ID, netToken, p.spec.Net, p.log, p.credential)
 	if err != nil {
 		return fmt.Errorf("%w: proxy socket: %v", errRefused, err)
 	}
@@ -300,6 +902,8 @@ func (p *Plugin) runOnce() error {
 	pluginv1.RegisterEventsServer(srv, &eventService{pluginID: p.spec.ID, store: p.spec.Events})
 	pluginv1.RegisterPeopleServer(srv, &peopleService{p: p})
 	pluginv1.RegisterContentServer(srv, &contentService{p: p})
+	pluginv1.RegisterMediaServer(srv, &mediaService{p: p})
+	pluginv1.RegisterConnectionsServer(srv, &connectionsService{p: p})
 	// gRPC runs each call in a goroutine of its own and does not recover
 	// panics: recoverUnary and recoverStream do
 	safe.Go(p.log, "plugin calls", func() { _ = srv.Serve(lis) })
@@ -350,11 +954,32 @@ func (p *Plugin) runOnce() error {
 	p.mu.Lock()
 	p.client = client
 	p.macros = pluginv1.NewMacrosClient(conn)
+	p.types = pluginv1.NewElementTypesClient(conn)
+	p.privacy = pluginv1.NewPrivacyClient(conn)
+	p.links = pluginv1.NewLinkPreviewsClient(conn)
+	p.props = pluginv1.NewPropertyTypesClient(conn)
+	p.editor = pluginv1.NewEditorCommandsClient(conn)
+	p.policy = pluginv1.NewContentPolicyClient(conn)
+	p.channel = pluginv1.NewNotificationChannelClient(conn)
+	p.fields = pluginv1.NewFormFieldsClient(conn)
+	p.steps = pluginv1.NewWorkflowStepsClient(conn)
+	p.conds = pluginv1.NewWorkflowConditionsClient(conn)
+	p.trigs = pluginv1.NewWorkflowTriggersClient(conn)
+	p.tmpls = pluginv1.NewTemplatesClient(conn)
+	p.scanner = pluginv1.NewUploadScannerClient(conn)
+	p.views = pluginv1.NewViewsClient(conn)
+	p.thumbs = pluginv1.NewThumbnailsClient(conn)
+	p.sources = pluginv1.NewSourceResolversClient(conn)
+	p.audit = pluginv1.NewAuditSinkClient(conn)
+	p.stats = pluginv1.NewAnalyticsClient(conn)
+	p.export = pluginv1.NewExporterClient(conn)
+	p.files = pluginv1.NewFileHandlersClient(conn)
+	p.inmail = pluginv1.NewInboundMailClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros = nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.thumbs, p.sources, p.audit, p.views, p.stats, p.export = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

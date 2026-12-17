@@ -2,7 +2,7 @@
   "id": "site.stats",
   "name": "Statistics",
   "version": "1.0.0",
-  "description": "Counts how often pages and categories are read, on the server and without cookies: by default only anonymous sums per day. What is counted, for whom and how long it is kept is set by the administration; counting with names, or counting only after consent, uses the voluntary consents of the wiki.",
+  "description": "Counts how often pages and categories are read, on the server and without cookies: by default only anonymous sums per day. Statistics are elements placed in a category (or the whole site): each sets what is counted there and for whom; counting with names, or counting only after consent, uses the voluntary consents of the wiki.",
   "author": "Enterprise Wiki",
   "kinds": [
     "general"
@@ -21,6 +21,12 @@
       "scope": "global",
       "label": "See who read a page",
       "description": "See which people read a page, of those who agreed to it."
+    },
+    {
+      "key": "site.stats.manage",
+      "scope": "global",
+      "label": "Manage statistics",
+      "description": "Create statistics for a category or the whole site, and set what they count. Managers of a category do not have it by default: it is a matter of data protection."
     }
   ],
   "limits": [
@@ -43,6 +49,16 @@
       "max": 730,
       "label": "Keep who read a page",
       "help": "How many days the wiki keeps who read which page (only of people who agreed)."
+    },
+    {
+      "key": "site.stats.visits_days",
+      "group": "requests",
+      "unit": "days",
+      "default": 365,
+      "min": 1,
+      "max": 3650,
+      "label": "Keep single visits at most",
+      "help": "The longest any statistics keep single visits; each statistics may keep them shorter."
     },
     {
       "key": "site.stats.pending",

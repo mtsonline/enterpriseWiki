@@ -1930,6 +1930,61 @@ actions:
         given: ['core.categories.template.set#default']
         body_json: '{"template_id": ${given.core.categories.create#default.id}, "parent_id": 0, "titles": {"en": "Project ${unique}"}}'
         status: 201
+  - id: core.templates.extensions.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/categories/{id}/extension-templates
+    success_status: 200
+    summary:
+      text:
+        en: The templates of extensions for a category (only where you may create)
+        de: "Die Vorlagen von Erweiterungen für eine Kategorie (nur, wo Sie anlegen dürfen)"
+    signed_in: true
+    cli: {command: [category, extension-templates], args: [id]}
+    ui: {entry: /c/:id}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+  - id: core.templates.extensions.questions
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/categories/{id}/extension-templates/{template}/questions
+    success_status: 200
+    summary:
+      text:
+        en: The questions of a template of an extension, as a form
+        de: Die Fragen einer Vorlage einer Erweiterung, als Formular
+    signed_in: true
+    cli: {command: [category, extension-template, questions], args: [id, template]}
+    ui: {entry: /c/:id}
+    examples:
+      - name: unknown
+        given: ['core.categories.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.categories.create#default.id}", "template": "example.none.x"}'
+        status: 404
+  - id: core.templates.extensions.use
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/categories/{id}/extension-templates/{template}
+    success_status: 201
+    summary:
+      text:
+        en: Create what a template of an extension makes from your answers (categories and elements, all or nothing)
+        de: Anlegen, was eine Vorlage einer Erweiterung aus Ihren Antworten macht (Kategorien und Elemente, ganz oder gar nicht)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [category, extension-template, use], args: [id, template]}
+    ui: {entry: /c/:id}
+    examples:
+      - name: unknown
+        given: ['core.categories.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.categories.create#default.id}", "template": "example.none.x"}'
+        body_json: '{"answers": {}}'
+        status: 404
   - id: core.spaces.personal
     category: CATEGORY_ACTION
     method: POST
@@ -2103,6 +2158,46 @@ actions:
         given: ['core.elements.create#with_image', 'core.categories.acl.add#self_view']
         as: self
         path_params_json: '{"hash": "${given.core.files.upload#png.hash}"}'
+  - id: core.files.preview_info
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/files/{hash}/preview-info
+    success_status: 200
+    summary:
+      text:
+        en: Show whether an SDK plugin made a preview picture of a file, with its size (only what you may see)
+        de: "Zeigen, ob ein SDK-Plugin ein Vorschaubild einer Datei gemacht hat, mit seiner Größe (nur, was Sie sehen dürfen)"
+    public: true
+    path_params:
+      json: '{"type": "object", "required": ["hash"], "properties": {"hash": {"type": "string"}}}'
+    cli: {command: [file, preview, show], args: [hash]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#with_image', 'core.categories.acl.add#self_view']
+        as: self
+        path_params_json: '{"hash": "${given.core.files.upload#png.hash}"}'
+        status: 404
+  - id: core.files.preview
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/files/{hash}/preview
+    success_status: 200
+    summary:
+      text:
+        en: Show the preview picture an SDK plugin made of a file (only what you may see; confidential with your name)
+        de: "Vorschaubild anzeigen, das ein SDK-Plugin von einer Datei gemacht hat (nur, was Sie sehen dürfen; vertraulich mit Ihrem Namen)"
+    public: true
+    path_params:
+      json: '{"type": "object", "required": ["hash"], "properties": {"hash": {"type": "string"}}}'
+    cli: {command: [file, preview, get], args: [hash]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#with_image', 'core.categories.acl.add#self_view']
+        as: self
+        path_params_json: '{"hash": "${given.core.files.upload#png.hash}"}'
+        status: 404
   - id: core.files.upload
     category: CATEGORY_ACTION
     method: POST
@@ -2594,6 +2689,80 @@ actions:
     examples:
       - name: default
         as: guest
+  - id: core.publish_options.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/publish-options
+    success_status: 200
+    summary:
+      text:
+        en: The choices of extensions in the publish dialog
+        de: Die Auswahlen von Erweiterungen im Dialog Veröffentlichen
+    signed_in: true
+    cli: {command: [publish-options, list]}
+    ui: {entry: /app/new}
+    examples:
+      - name: default
+        as: admin
+  - id: core.editor.commands.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/editor/commands
+    success_status: 200
+    summary:
+      text:
+        en: "The commands of extensions in the \"/\" menu of the editor"
+        de: "Die Befehle von Erweiterungen im Menü \"/\" des Editors"
+    signed_in: true
+    cli: {command: [editor, commands, list]}
+    ui: {entry: /app/new}
+    examples:
+      - name: default
+        as: admin
+  - id: core.editor.commands.run
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/editor/commands/{plugin}/{name}
+    success_status: 200
+    summary:
+      text:
+        en: "What a command of an extension inserts in the editor (nothing is saved)"
+        de: "Was ein Befehl einer Erweiterung im Editor einfügt (gespeichert wird nichts)"
+    signed_in: true
+    cli: {command: [editor, commands, run], args: [plugin, name]}
+    ui: {entry: /app/new}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"plugin": "example.none", "name": "x"}'
+        body_json: '{}'
+        status: 404
+  - id: core.link_previews.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/link-previews
+    success_status: 200
+    summary:
+      text:
+        en: "The preview of an address in a link preview block, read with your own connection (only pages you may see)"
+        de: "Die Vorschau einer Adresse in einem Link-Vorschau-Baustein, gelesen mit Ihrer eigenen Verbindung (nur Seiten, die Sie sehen dürfen)"
+    signed_in: true
+    cli: {command: [link-previews, get]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: admin
+        query_json: '{"element": "${given.core.elements.create#default.id}", "url": "https://tracker.example.com/browse/X-1"}'
+        expect_json: '{"preview": null}'
+      - name: unknown_page
+        as: admin
+        query_json: '{"element": "999999999", "url": "https://tracker.example.com/browse/X-1"}'
+        status: 404
+      - name: no_page
+        as: admin
+        query_json: '{"url": "https://tracker.example.com/browse/X-1"}'
+        status: 400
   - id: core.data.query
     category: CATEGORY_ACTION
     method: GET

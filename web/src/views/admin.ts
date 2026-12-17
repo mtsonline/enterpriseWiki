@@ -1,4 +1,6 @@
 // Administration: users, groups, roles, plugins, settings, languages, audit.
+import { adminConnectionsSection } from './connections';
+import { KIND_ORDER } from './pluginKinds';
 import { editorToolsField } from '../components/editorTools';
 import { profileCardForm } from '../components/profilecard';
 import { personName } from '../components/person';
@@ -13,6 +15,7 @@ import { limitsAdmin } from './adminLimits';
 import { overviewAdmin } from './adminOverview';
 import { dataAdmin } from './adminData';
 import { consentAdmin } from './adminConsent';
+import { eraseDialog, privacyAdmin, privacyErasure } from './privacy';
 import { maintenanceAdmin } from './adminMaintenance';
 import { loginPageAdmin } from './adminLogin';
 import { databaseFacts, databaseNotice, type DatabaseStatus } from './adminDatabase';
@@ -48,12 +51,12 @@ import { packageInspect, packageKeys, packageLeftovers, packageRevocations, pack
 
 interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean; upload_quota_mb?: number | null; upload?: Quota }
 
-const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'updates', 'settings', 'limits', 'data', 'consent', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'license', 'sites', 'maintenance', 'demo'];
+const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'connections', 'updates', 'settings', 'limits', 'data', 'consent', 'privacy', 'erasure', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'license', 'sites', 'maintenance', 'demo'];
 
 /** global permission of each administration page ('' = category managers too) */
 const SECTION_PERMS: Record<string, string> = {
   users: 'core.users.manage', scim: 'core.users.manage', mfa: 'core.settings.manage', groups: 'core.groups.manage', roles: 'core.roles.manage', permissions: '',
-  elements: 'core.elements.admin', plugins: 'core.plugins.manage', updates: 'core.plugins.manage', settings: 'core.settings.manage', dashboard: 'core.settings.manage', website: 'core.settings.manage', limits: 'core.settings.manage', data: 'core.settings.manage', consent: 'core.settings.manage',
+  elements: 'core.elements.admin', plugins: 'core.plugins.manage', connections: 'core.plugins.connections.shared.manage', updates: 'core.plugins.manage', settings: 'core.settings.manage', dashboard: 'core.settings.manage', website: 'core.settings.manage', limits: 'core.settings.manage', data: 'core.settings.manage', consent: 'core.settings.manage', privacy: 'core.settings.manage', erasure: 'core.users.manage',
   mail: 'core.mail.manage', webhooks: 'core.webhooks.manage', cache: 'core.system.manage', languages: 'core.i18n.manage',
   audit: 'core.audit.view', keys: 'core.keys.view', watches: 'core.watches.assign', license: 'core.license.manage',
 };
@@ -65,8 +68,8 @@ const CORE_AREAS: Record<string, AdminArea> = {
   users: 'people', groups: 'people', roles: 'people', permissions: 'people', watches: 'people',
   templates: 'appearance', dashboard: 'appearance', languages: 'appearance',
   elements: 'content', website: 'content', data: 'content', demo: 'content',
-  webhooks: 'integrations', mail: 'integrations',
-  audit: 'security', keys: 'security', consent: 'security',
+  webhooks: 'integrations', mail: 'integrations', connections: 'integrations',
+  audit: 'security', keys: 'security', consent: 'security', privacy: 'security', erasure: 'security',
   settings: 'operations', limits: 'operations', cache: 'operations', plugins: 'operations', updates: 'operations',
   license: 'operations', sites: 'operations', maintenance: 'operations',
 };
@@ -226,6 +229,7 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
       case 'roles': await roles(panel); break;
       case 'permissions': await permissionsAdmin(panel, query); break;
       case 'plugins': await plugins(panel); break;
+      case 'connections': await wikiConnectionsAdmin(panel); break;
       case 'updates': await updates(panel, false); break;
       case 'settings': await settings(panel); break;
       case 'mail': await mailAdmin(panel, query); break;
@@ -241,6 +245,8 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
       case 'limits': await limitsAdmin(panel); break;
       case 'data': await dataAdmin(panel); break;
       case 'consent': await consentAdmin(panel); break;
+      case 'privacy': await privacyAdmin(panel); break;
+      case 'erasure': await privacyErasure(panel); break;
       case 'sites': await sitesAdmin(panel); break;
       case 'maintenance': await maintenanceAdmin(panel); break;
       case 'demo': await demoAdmin(panel); break;
@@ -302,7 +308,10 @@ async function users(panel: HTMLElement, query: URLSearchParams): Promise<void> 
             } catch (e) { toast(errorText(e), 'error'); }
           }, { variant: 'link', ariaLabel: `${t('profile.card_title')}: ${u.handle}` }),
           u.id !== state.user?.id ? button(t('common.delete'), () => void deleteUserDialog(u, reload),
-            { variant: 'link', ariaLabel: t('admin.delete_named', { name: u.handle }) }) : null))), t('admin.no_users')));
+            { variant: 'link', ariaLabel: t('admin.delete_named', { name: u.handle }) }) : null,
+          // the guided erasure: the person's data on every site, then the account (with a reason)
+          u.id !== state.user?.id ? button(t('privacy.erase_person'), () => void eraseDialog({ id: u.id, name: u.handle }, null, reload).catch((e) => toast(errorText(e), 'error')),
+            { variant: 'link', ariaLabel: t('privacy.erase_person_named', { name: u.handle }) }) : null))), t('admin.no_users')));
 }
 
 /** Asks before deleting a person. The rules they gave stay as they are
@@ -541,7 +550,6 @@ async function useTemplate(id: string): Promise<void> {
   } catch (e) { toast(errorText(e), 'error'); }
 }
 
-const KIND_ORDER = ['auth', 'mfa', 'element', 'macro', 'workflow', 'menu', 'template', 'office', 'storage', 'search', 'notification', 'integration', 'general'];
 
 async function plugins(panel: HTMLElement): Promise<void> {
   const data = await api.get<PluginsResponse>('admin/plugins');
@@ -903,6 +911,7 @@ interface MailConfig {
   concurrency: number; rate_per_minute: number; digest_hour: number; digest_weekday: number; digest_timezone: string;
   smtp: { host: string; port: number; security: string; username: string; password: string; skip_verify: boolean; helo_name: string; ca_cert?: string };
   bounce: { address: string; verp: boolean; imap_host: string; imap_port: number; imap_security: string; imap_username: string; imap_password: string; imap_folder: string; delete_processed: boolean; skip_verify: boolean; ca_cert?: string };
+  inbound?: { address: string; authserv_id: string; imap_host: string; imap_port: number; imap_security: string; imap_username: string; imap_password: string; imap_folder: string; delete_processed: boolean; skip_verify: boolean; ca_cert?: string };
 }
 interface MailStatus { enabled: boolean; transport: string; from: string; counts: Record<string, number>; recipients: Record<string, number>; oldest_pending: string | null; bounces: boolean; problem?: string }
 interface MailRecipient { id: number; addr: string; kind: string; status: string; attempts: number; last_code: number; last_error: string; next_attempt_at: string; sent_at: string | null; failed_at: string | null; bounced: boolean }
@@ -967,6 +976,17 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
   const bPw = textInput({ value: b.imap_password, type: 'password', autocomplete: 'new-password' });
   const bFolder = textInput({ value: b.imap_folder, placeholder: 'INBOX' });
   const bDel = checkbox(t('mail.bounce_delete'), b.delete_processed);
+  // the mailbox of e-mail to extensions (inbound_mail of SDK plugins)
+  const i = m.inbound ?? { address: '', authserv_id: '', imap_host: '', imap_port: 0, imap_security: 'tls', imap_username: '', imap_password: '', imap_folder: '', delete_processed: false, skip_verify: false };
+  const iAddr = textInput({ value: i.address, type: 'email', placeholder: 'wiki@example.com' });
+  const iAuth = textInput({ value: i.authserv_id, placeholder: 'mx.example.com' });
+  const iHost = textInput({ value: i.imap_host, placeholder: 'imap.example.com' });
+  const iPort = textInput({ value: i.imap_port ? String(i.imap_port) : '', type: 'number', placeholder: '993' });
+  const iSec = select(['tls', 'starttls', 'none'].map((x) => ({ value: x, label: t(`mail.security.${x}`) })), i.imap_security || 'tls');
+  const iUser = textInput({ value: i.imap_username, autocomplete: 'off' });
+  const iPw = textInput({ value: i.imap_password, type: 'password', autocomplete: 'new-password' });
+  const iFolder = textInput({ value: i.imap_folder, placeholder: 'INBOX' });
+  const iDel = checkbox(t('mail.bounce_delete'), i.delete_processed);
   const dHour = select(Array.from({ length: 24 }, (_, i) => ({ value: String(i), label: `${String(i).padStart(2, '0')}:00` })), String(m.digest_hour ?? 7));
   const dDay = select([1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: String(d), label: new Date(2024, 0, 7 + d).toLocaleDateString(state.lang, { weekday: 'long' }) })), String(m.digest_weekday ?? 1));
   const dTZ = textInput({ value: m.digest_timezone ?? '', placeholder: Intl.DateTimeFormat().resolvedOptions().timeZone });
@@ -983,6 +1003,10 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
     fs(t('mail.bounce'), h('p', { class: 'ew-help' }, t('mail.bounce_help')), field(t('mail.bounce_address'), bAddr), bVerp.el,
       field(t('mail.imap_host'), bHost), field(t('mail.port'), bPort), field(t('mail.security'), bSec), field(t('mail.username'), bUser),
       field(t('mail.password'), bPw), field(t('mail.imap_folder'), bFolder), bDel.el),
+    fs(t('mail.inbound'), h('p', { class: 'ew-help' }, t('mail.inbound_help')), field(t('mail.inbound_address'), iAddr, { help: t('mail.inbound_address_help') }),
+      field(t('mail.inbound_authserv'), iAuth, { help: t('mail.inbound_authserv_help') }),
+      field(t('mail.imap_host'), iHost), field(t('mail.port'), iPort), field(t('mail.security'), iSec), field(t('mail.username'), iUser),
+      field(t('mail.password'), iPw), field(t('mail.imap_folder'), iFolder), iDel.el),
     fs(t('mail.digest'), h('p', { class: 'ew-help' }, t('mail.digest_help')), field(t('mail.digest_hour'), dHour), field(t('mail.digest_weekday'), dDay),
       field(t('mail.digest_timezone'), dTZ, { help: t('mail.digest_timezone_help') })),
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
@@ -999,6 +1023,8 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
         smtp: { host: host.value.trim(), port: Number(port.value) || 0, security: security.value, username: user.value.trim(), password: pw.value, skip_verify: skip.input.checked, helo_name: helo.value.trim(), ca_cert: ca.value.trim() },
         bounce: { address: bAddr.value.trim(), verp: bVerp.input.checked, imap_host: bHost.value.trim(), imap_port: Number(bPort.value) || 0, imap_security: bSec.value,
           imap_username: bUser.value.trim(), imap_password: bPw.value, imap_folder: bFolder.value.trim(), delete_processed: bDel.input.checked, skip_verify: b.skip_verify, ca_cert: b.ca_cert },
+        inbound: { address: iAddr.value.trim(), authserv_id: iAuth.value.trim(), imap_host: iHost.value.trim(), imap_port: Number(iPort.value) || 0, imap_security: iSec.value,
+          imap_username: iUser.value.trim(), imap_password: iPw.value, imap_folder: iFolder.value.trim(), delete_processed: iDel.input.checked, skip_verify: i.skip_verify, ca_cert: i.ca_cert },
       } });
       toast(t('settings.saved'));
       reload();
@@ -1032,7 +1058,8 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
       h('dt', null, t('mail.bounce')), h('dd', null, st.bounces ? t('mail.bounce_on') : t('mail.bounce_off'))),
     testForm, form,
     h('section', { class: 'ew-section', 'aria-labelledby': 'ob-h' }, h('h2', { id: 'ob-h' }, t('mail.outbox')),
-      filterForm, h('div', { class: 'ew-actions' }, button(t('mail.send_now'), () => void runJob('mail')), st.bounces ? button(t('mail.bounces_now'), () => void runJob('mail.bounces')) : null),
+      filterForm, h('div', { class: 'ew-actions' }, button(t('mail.send_now'), () => void runJob('mail')), st.bounces ? button(t('mail.bounces_now'), () => void runJob('mail.bounces')) : null,
+        m.inbound?.imap_host ? button(t('mail.inbound_now'), () => void runJob('plugin.mail.fetch')) : null),
       table(t('mail.outbox'), [t('mail.subject'), t('mail.to'), t('common.status'), t('mail.created'), t('common.actions')],
         outbox.map((o) => h('tr', null,
           h('th', { scope: 'row' }, button(o.subject, () => void mailMessageDialog(o.id, reload).catch((e) => toast(errorText(e), 'error')), { variant: 'link' })),
@@ -1262,4 +1289,18 @@ function quotaInput(mb: number | null | undefined): HTMLInputElement {
 function quotaValue(input: HTMLInputElement): number | null {
   const v = input.value.trim();
   return v === '' ? null : Math.max(0, Math.floor(Number(v)));
+}
+
+/**
+ * The connections of the wiki (connections of the instance of SDK
+ * plugins): every reader of a page with a block that uses one sees what it
+ * shows, guests too. For administrators and for who has
+ * core.plugins.connections.shared.manage.
+ */
+async function wikiConnectionsAdmin(panel: HTMLElement): Promise<void> {
+  const data = await api.get<{ plugins: string[] }>('admin/connections');
+  const sections = (await Promise.all(data.plugins.map((id) => adminConnectionsSection(id, true)))).filter((x): x is HTMLElement => x !== null);
+  mount(panel, h('h1', null, t('admin.connections')),
+    h('p', { class: 'ew-notice ew-notice--warning', role: 'note' }, t('connections.wiki_warning')),
+    ...(sections.length ? sections : [h('p', { class: 'ew-muted' }, t('connections.wiki_none'))]));
 }

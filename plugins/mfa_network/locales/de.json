@@ -7,5 +7,11 @@
  "mnet.saved": "Netze gespeichert.",
  "mnet.label": "Netze",
  "mnet.admin_help": "IP-Adressen oder Netze (CIDR), eine pro Zeile; leer: überall.",
- "plugin.name.mfa.network": "Erlaubte Netze"
+ "plugin.name.mfa.network": "Erlaubte Netze",
+ "mfa.network.privacy.factor.what": "Die Netze, aus denen Sie sich anmelden dürfen.",
+ "mfa.network.privacy.factor.purpose": "Um Anmeldungen nur aus vertrauenswürdigen Netzen zu erlauben.",
+ "mfa.network.privacy.factor.basis": "Berechtigtes Interesse an der Sicherheit des Wikis (Art. 6 Abs. 1 lit. f DSGVO).",
+ "mfa.network.privacy.factor.retention": "Solange die Regel besteht.",
+ "mfa.network.privacy.factor.recipients": "Niemand außerhalb des Wikis.",
+ "mfa.network.privacy.factor.name": "Vertrauenswürdige Netze"
 }

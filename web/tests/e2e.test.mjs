@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import net from 'node:net';
 import http from 'node:http';
 import { axeSource, checkPage, checkSkipLink, variantFindings, layoutShift, CLS_LIMIT } from './a11y-lib.mjs';
@@ -26,6 +27,9 @@ if (!axeSource && REQUIRE_AXE) throw new Error('axe-core is required (npm instal
 
 let browser, page;
 const errors = [];
+// answers a step expects (a content policy refuses or warns, a form field
+// is refused): the browser logs them as failed requests, they are no error
+const expectedStatus = new Set();
 
 // Interface coverage: every API request the pages send is recorded and
 // mapped to the actions of the register (tools/uicoverage). Requests the test
@@ -69,7 +73,11 @@ before(async () => {
   // bypassCSP: the strict CSP of the wiki (script-src 'self') would block injecting axe-core
   page = await browser.newPage({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/status of 40[134]/.test(m.text())) errors.push(m.text()); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error' || /status of 40[134]/.test(m.text())) return;
+    if ([...expectedStatus].some((st) => m.text().includes(`status of ${st} `))) return;
+    errors.push(m.text());
+  });
 });
 after(async () => {
   await browser?.close();
@@ -501,6 +509,9 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const row = panel.locator('tr', { hasText: 'example.hello' });
   await row.locator('.ew-badge', { hasText: /^(running|läuft)$/i }).waitFor();
   await row.getByText(/landlock/i).waitFor();
+  // every kind of plugin has its group, the signature plugins too (they were missing)
+  await page.getByRole('heading', { level: 2, name: /^(signatures|signaturen)$/i }).waitFor();
+  await page.getByRole('table', { name: /^(signatures|signaturen)$/i }).getByText('signature.smime').waitFor();
   await a11y('SDK plugins of the development mode');
 
   // settings from the schema of the manifest: checked by the host and by
@@ -516,6 +527,400 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await settings.getByRole('button', { name: /^(save|speichern)$/i }).click();
   await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).waitFor();
   await a11y('SDK plugin settings');
+
+  // an inbound endpoint: the secret in the settings, then another system
+  // posts a signed request (no session); the same request again is a
+  // replay; the administration sees the address and both requests
+  const hookSecret = `hook-${Date.now()}`;
+  await settings.getByLabel(/^(secret of the inbound endpoint hook|geheimnis des eingehenden endpunkts hook)/i).fill(hookSecret);
+  await settings.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  const hookBody = JSON.stringify({ text: 'from outside' });
+  const hookTs = String(Math.floor(Date.now() / 1000));
+  const hookSig = createHmac('sha256', hookSecret).update(`${hookTs}.${hookBody}`).digest('hex');
+  // sent from the page: the session cookie goes along and must not count
+  const hook = () => page.evaluate(async ([body, ts, sig]) => {
+    const res = await __e2eFetch('/api/v1/x/example.hello/hook', { method: 'POST', body,
+      headers: { 'Content-Type': 'application/json', 'X-Hello-Timestamp': ts, 'X-Hello-Signature': sig, 'X-Hello-Event': 'test' } });
+    return { status: res.status, text: await res.text() };
+  }, [hookBody, hookTs, hookSig]);
+  const hookOk = await hook();
+  assert.equal(hookOk.status, 200, 'a signed request reaches the plugin');
+  assert.equal(JSON.parse(hookOk.text).caller, 'KIND_SYSTEM');
+  expectedStatus.add(401);
+  assert.equal((await hook()).status, 401, 'the same request again is refused');
+  expectedStatus.clear();
+  await page.reload();
+  await idle();
+  const inboundBox = page.locator('section', { has: page.getByRole('heading', { name: /^(inbound endpoints of|eingehende endpunkte von) example\.hello$/i }) });
+  await inboundBox.getByText(/\/api\/v1\/x\/example\.hello\/hook$/).waitFor();
+  await inboundBox.getByText(/the same request came before|dieselbe anfrage kam schon einmal/i).waitFor();
+  await a11y('inbound endpoints of an SDK plugin');
+  // reading the media library (media.read): protected files only when the
+  // administration allows it here
+  const allow = page.locator('form', { has: page.getByRole('group', { name: /^(allowances for|erlaubnisse für) example\.hello$/i }) });
+  await allow.getByRole('checkbox', { name: /^(also protected files|auch geschützte dateien)$/i }).waitFor();
+  assert.equal(await allow.getByRole('checkbox', { name: /^(html in e-mails|html in e-mails)$/i }).count(), 0, 'no choices for sending e-mail without mail.send');
+  // e-mail to the plugin (mail.inbound): each address approved here
+  const mailIn = allow.getByRole('checkbox', { name: /^(receive e-mail|e-mails empfangen): (mail to a page|e-mail an eine seite) \((example plugin|beispiel-plugin)\)$/i });
+  assert.equal(await mailIn.isChecked(), false, 'an address is not approved by default');
+  await a11y('allowances of an SDK plugin');
+  await mailIn.check();
+  await allow.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  assert.deepEqual((await call('GET', '/api/v1/admin/plugins/sdk/example.hello/options')).mail_addresses, ['example.hello+{page}']);
+  await page.reload();
+  await idle();
+  const mailBox = page.locator('section', { has: page.getByRole('heading', { name: /^(e-mails to|e-mails an) example\.hello$/i }) });
+  await mailBox.getByText(/^(no e-mails yet\.|noch keine e-mails\.)$/i).waitFor();
+  await a11y('e-mails to an SDK plugin');
+  // a real mail through IMAP: the example plugin fails on "[retry]", so
+  // with one attempt the mail is failed and kept; tried again, discarded
+  const mailbox = await imapFake([['From: Ada <ada@example.invalid>', 'To: wiki+example.hello+7@example.invalid', 'Subject: [retry] hello',
+    `Message-ID: <e2e-${run}@example.invalid>`, '', 'Hello plugin'].join('\r\n')]);
+  const prevMailbox = await call('GET', '/api/v1/admin/settings');
+  await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_mail_in_attempts': 1 } });
+  await call('PUT', '/api/v1/admin/settings', { mail: { ...prevMailbox.config.mail,
+    inbound: { address: 'wiki@example.invalid', authserv_id: '', imap_host: '127.0.0.1', imap_port: mailbox.port, imap_security: 'none',
+      imap_username: 'wiki', imap_password: 'secret', imap_folder: '', delete_processed: false, skip_verify: false } } });
+  try {
+    for (const name of ['plugin.mail.fetch', 'plugin.mail.deliver']) await call('POST', `/api/v1/admin/jobs/${name}/run`, {});
+    assert.equal(mailbox.unread(), 0, 'the mail is read once its decision is stored');
+    await page.reload();
+    await idle();
+    await mailBox.getByText(/^(failed|fehlgeschlagen)$/i).waitFor();
+    await a11y('a failed e-mail to an SDK plugin');
+    await mailBox.getByRole('button', { name: /^(try again: e-mail \d+|erneut versuchen: e-mail \d+)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /(handed over again|erneut übergeben)/i }).last().waitFor();
+    await call('POST', '/api/v1/admin/jobs/plugin.mail.deliver/run', {});
+    await page.reload();
+    await idle();
+    await mailBox.getByRole('button', { name: /^(discard e-mail \d+|e-mail \d+ verwerfen)$/i }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(discard|verwerfen)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /(e-mail discarded|e-mail verworfen)/i }).last().waitFor();
+    await mailBox.getByText(/^(no e-mails yet\.|noch keine e-mails\.)$/i).waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { mail: prevMailbox.config.mail });
+    await call('PUT', '/api/v1/admin/limits', { values: { 'core.plugins.sdk_mail_in_attempts': null } });
+    mailbox.close();
+  }
+
+  // the jobs of the plugin: schedule, a run by hand and its summary in the history
+  const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
+  await jobsBox.getByText(/only by its schedule|nur nach ihrem zeitplan/i).waitFor();
+  await jobsBox.getByRole('button', { name: /^(run now: the job greet|jetzt ausführen: die aufgabe greet)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /greet/ }).waitFor();
+  for (let i = 0; i < 50; i++) {
+    const jobs = await call('GET', '/api/v1/admin/plugins/sdk/example.hello/jobs');
+    if (jobs.find((j) => j.name === 'greet')?.runs.some((r) => r.manual && r.ok)) break;
+    await page.waitForTimeout(200);
+  }
+  await page.reload();
+  await idle();
+  const greetRuns = page.getByRole('table', { name: /^(latest runs of|letzte läufe von) greet$/i });
+  await greetRuns.getByRole('cell', { name: /^greeted, started by admin$/ }).waitFor();
+  await a11y('jobs of an SDK plugin');
+
+  // connections to other services: the administration sets up the client of
+  // each OAuth 2.0 connection (the secret is never shown again) and the
+  // wiki's own connections; a person connects in the profile. The example
+  // plugin's service is not running here: the sign-in stops at its address.
+  const conns = page.locator('section', { has: page.getByRole('heading', { name: /^(connections of|verbindungen von) example\.hello$/i }) });
+  for (const [en, de] of [['Sign-in service (example)', 'Anmeldedienst (Beispiel)'], ['Sign-in service of the wiki (example)', 'Anmeldedienst des Wikis (Beispiel)']]) {
+    await conns.getByRole('button', { name: new RegExp(`^(set up the client of ${en.replace(/[()]/g, '\\$&')}|client von ${de.replace(/[()]/g, '\\$&')} einrichten)$`, 'i') }).click();
+    const dlg = page.getByRole('dialog');
+    await dlg.getByLabel(/^(client id|client-id)$/i).fill('wiki');
+    await dlg.getByLabel(/^(client secret|client-secret)$/i).fill(`secret-${run}`);
+    if (en === 'Sign-in service (example)') await a11y('client of a connection', page);
+    await dlg.getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await page.locator('.ew-toasts', { hasText: /(client of|client von)/i }).last().waitFor();
+  }
+  await conns.getByText(/^(client|client): wiki$/i).first().waitFor();
+  assert.ok(!(await page.content()).includes(`secret-${run}`), 'the client secret is never shown');
+  // the wiki's key: entered, connected, removed
+  await conns.getByRole('button', { name: /^(enter the key for key of a service of the wiki \(example\)|schlüssel für schlüssel eines dienstes des wikis \(beispiel\) eingeben)$/i }).click();
+  await page.getByRole('dialog').getByLabel(/^(key|schlüssel)$/i).fill(`wiki-key-${run}`);
+  await page.getByRole('dialog').getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await conns.getByRole('button', { name: /^(disconnect key of a service of the wiki \(example\)|schlüssel eines dienstes des wikis \(beispiel\) trennen)$/i }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(disconnect|trennen)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /(is disconnected|ist getrennt)/i }).last().waitFor();
+  await a11y('connections of an SDK plugin', page);
+  // the wiki's sign-in: the page to agree on (the service is not there; stop at its address)
+  await page.route('http://localhost:8180/**', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: 'service' }));
+  await conns.getByRole('button', { name: /^(connect|verbinden)? ?(sign-in service of the wiki|anmeldedienst des wikis) \((example|beispiel)\)( verbinden)?$/i }).click();
+  await page.getByRole('heading', { level: 1, name: /^(connect a service|einen dienst verbinden)$/i }).waitFor();
+  await page.getByText(/for the whole wiki|für das ganze wiki/i).waitFor();
+  await a11y('agreeing to connect a service', page);
+  const leaving = page.waitForURL((u) => u.host === 'localhost:8180');
+  await page.getByRole('button', { name: /^((connect|verbinden)? ?(sign-in service of the wiki|anmeldedienst des wikis) \((example|beispiel)\)( verbinden)?)$/i }).click();
+  await leaving;
+  const sent = new URL(page.url());
+  assert.equal(sent.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(sent.searchParams.get('client_id'), 'wiki');
+  // a person: a key in the profile, and the start of a sign-in
+  await page.goto(BASE + '/app/profile');
+  const mine = page.getByRole('region', { name: /^(connected services|verbundene dienste)$/i });
+  await mine.getByRole('button', { name: /^(enter the key for key of a service \(example\)|schlüssel für schlüssel eines dienstes \(beispiel\) eingeben)$/i }).click();
+  await page.getByRole('dialog').getByLabel(/^(key|schlüssel)$/i).fill(`my-key-${run}`);
+  await page.getByRole('dialog').getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await mine.getByText(/^(connected since|verbunden seit)/i).first().waitFor();
+  await a11y('connected services in the profile', page);
+  assert.ok(!(await page.content()).includes(`my-key-${run}`), 'the key is never shown');
+  await mine.getByRole('button', { name: /^(disconnect key of a service \(example\)|schlüssel eines dienstes \(beispiel\) trennen)$/i }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(disconnect|trennen)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /(is disconnected|ist getrennt)/i }).last().waitFor();
+  const leaving2 = page.waitForURL((u) => u.pathname.startsWith('/app/connect/'));
+  await mine.getByRole('button', { name: /^((connect|verbinden)? ?(sign-in service|anmeldedienst) \((example|beispiel)\)( verbinden)?)$/i }).click();
+  await leaving2;
+  await page.getByText(/wants to work with .* for you|möchte für sie mit/i).waitFor();
+  const leaving3 = page.waitForURL((u) => u.host === 'localhost:8180');
+  await page.getByRole('button', { name: /^((connect|verbinden)? ?(sign-in service|anmeldedienst) \((example|beispiel)\)( verbinden)?)$/i }).click();
+  await leaving3;
+  await page.unroute('http://localhost:8180/**');
+  // back in the wiki (the sign-in left it for the service)
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  // a link preview shown only to those allowed: the reader's browser asks
+  // the wiki, which asks the plugin with the reader's own connection; the
+  // administrator has none, so the block stays a link
+  const lpCat = await call('POST', '/api/v1/categories', { titles: { en: `Previews ${run}` } });
+  const lpURL = 'http://localhost:8180/realms/ewiki-conn/account/profile';
+  const lpPage = await call('POST', '/api/v1/elements', { category_id: lpCat.id, type: 'core.html', title: `Preview ${run}`,
+    body: { format: 'html', source: `<div data-macro="link-preview" data-params='{"href":"${lpURL}"}'></div>` } });
+  const asked = page.waitForResponse((r) => r.url().includes('/api/v1/link-previews?') && r.status() === 200);
+  await page.goto(`${BASE}/e/${lpPage.id}`);
+  const lpAnswer = await (await asked).json();
+  assert.equal(lpAnswer.preview, null, 'no preview without a connection');
+  await page.getByRole('link', { name: lpURL }).waitFor();
+  await a11y('a link preview without a connection', page);
+  // a property type of the plugin (ISBN): offered with the own types,
+  // checked by the plugin when saved, shown with the text it gave
+  await call('POST', '/api/v1/x/core.properties/defs', { category_id: lpCat.id, key: 'isbn', type: 'example.hello.isbn', show_on_page: true, labels: { en: 'ISBN', de: 'ISBN' } });
+  const book = await call('POST', '/api/v1/elements', { category_id: lpCat.id, type: 'core.html', title: `Book ${run}`,
+    body: { format: 'markdown', source: '::pageproperties{show=selected keys="isbn"}\n' }, fields: { 'core.properties': { values: { isbn: '978-3-16-148410-0' } } } });
+  await page.goto(`${BASE}/e/${book.id}`);
+  await page.locator('.ew-content .ewprop-block').getByText('ISBN 9783161484100').waitFor();
+  await a11y('a property of a type of an SDK plugin', page);
+  // a command of the plugin in the "/" menu: its form, then the Markdown
+  // the wiki checked, inserted in the editor; saved with the page
+  await newPage('core.html', `Command ${run}`);
+  const cmdEd = page.locator('.ewe-prose');
+  await cmdEd.click();
+  await page.keyboard.type('/gree');
+  const cmdList = page.getByRole('listbox', { name: /^(blocks|bausteine)$/i });
+  const cmdOption = cmdList.getByRole('option', { name: /^(greeting as text \(example plugin\)|gruß als text \(beispiel-plugin\))$/i });
+  await cmdOption.waitFor();
+  await a11y('a command of an extension in the suggestions', page);
+  for (let i = 0; i < 10 && (await cmdOption.getAttribute('aria-selected')) !== 'true'; i++) await page.keyboard.press('ArrowDown');
+  assert.equal(await cmdOption.getAttribute('aria-selected'), 'true', 'the command is chosen with the keyboard');
+  await page.keyboard.press('Enter');
+  const cmdDlg = page.locator('dialog[open]').last();
+  await cmdDlg.getByLabel(/^(to whom|an wen)$/i).fill(`Ada ${run}`);
+  await a11y('the form of a command', page);
+  const ran = page.waitForResponse((r) => r.url().endsWith('/api/v1/editor/commands/example.hello/greeting') && r.status() === 200);
+  await cmdDlg.getByRole('button', { name: /^(insert|einfügen)$/i }).click();
+  await ran;
+  await cmdEd.locator('strong', { hasText: `Hello, Ada ${run}!` }).waitFor();
+  assert.equal(await cmdEd.getByText('/gree').count(), 0, 'the typed text is replaced');
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  await page.locator('.ew-content strong', { hasText: `Hello, Ada ${run}!` }).waitFor();
+  // a content policy of the plugin: a warning is saved only when the
+  // person confirms it, a refusal keeps the text in the editor and only an
+  // administrator overrides it, with a reason
+  await newPage('core.html', `Invoice ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('Pay to DE89 3704 0044 0532 0130 00.');
+  expectedStatus.add(409).add(422); // the answers of the policy
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  const warnDlg = page.getByRole('dialog', { name: /^(please check before saving|bitte vor dem speichern prüfen)$/i });
+  await warnDlg.getByText(/bank account number \(IBAN\)/).waitFor();
+  await a11y('a warning of a content policy', page);
+  await opens('e', () => warnDlg.getByRole('button', { name: /^(save anyway|trotzdem speichern)$/i }).click(), page);
+  await idle();
+  await page.locator('.ew-content', { hasText: 'DE89 3704' }).waitFor();
+  await newPage('core.html', `Plan ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type(`This plan is top secret ${run}.`);
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  const refDlg = page.getByRole('dialog', { name: /^(not saved|nicht gespeichert)$/i });
+  await refDlg.getByText(/marked top secret/).waitFor();
+  await a11y('a refusal of a content policy', page);
+  await refDlg.getByRole('button', { name: /^(back to the text|zurück zum text)$/i }).click();
+  await refDlg.waitFor({ state: 'detached' });
+  await page.locator('.ewe-prose', { hasText: `This plan is top secret ${run}.` }).waitFor();
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await refDlg.getByRole('button', { name: /^(override and save|überstimmen und speichern)$/i }).click();
+  await refDlg.getByRole('alert').getByText(/(at least 10|mindestens 10)/i).waitFor();
+  await refDlg.getByLabel(/^(reason for overriding|begründung für das überstimmen)/i).fill('Approved by the board for the e2e test.');
+  await opens('e', () => refDlg.getByRole('button', { name: /^(override and save|überstimmen und speichern)$/i }).click(), page);
+  await idle();
+  await page.locator('.ew-content', { hasText: `top secret ${run}` }).waitFor();
+  expectedStatus.clear();
+  // a publish option of the plugin: ticked in the publish dialog, its
+  // field filled in; the plugin gets the value with core.element.published
+  await newPage('core.html', `Greeting ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('A page with a greeting.');
+  await page.getByRole('button', { name: /publish with options|veröffentlichen mit optionen/i }).click();
+  const pubDlg = page.locator('dialog[open]');
+  const greetBox = pubDlg.getByRole('checkbox', { name: /^(greet the readers \(example plugin\)|die lesenden grüßen \(beispiel-plugin\))/i });
+  await greetBox.check();
+  await pubDlg.getByLabel(/^(greeting|gruß)/i).fill(`Hello readers ${run}`);
+  await a11y('a publish option of an extension', page);
+  await opens('e', () => pubDlg.locator('button[type=submit]').click(), page);
+  await idle();
+  for (let i = 0; i < 100; i++) {
+    const g = await call('GET', '/api/v1/x/example.hello/greeting');
+    if (g.last_greeting === `Hello readers ${run}`) break;
+    assert.ok(i < 99, 'the plugin got the greeting');
+    await page.waitForTimeout(100);
+  }
+  // a notification channel of the plugin: switched on by the person in
+  // the profile (off by default), then off again
+  await page.goto(BASE + '/app/profile');
+  await idle();
+  const chans = page.getByRole('region', { name: /^(other channels|weitere kanäle)$/i });
+  const logBox = chans.getByRole('checkbox', { name: /^(log of the example plugin|protokoll des beispiel-plugins)/i });
+  assert.equal(await logBox.isChecked(), false, 'off by default');
+  const switched = page.waitForResponse((r) => r.url().endsWith('/api/v1/me/notify-channels/example.hello/log') && r.status() === 204);
+  await logBox.check();
+  await switched;
+  await a11y('channels of extensions for notifications', page);
+  const off = page.waitForResponse((r) => r.url().endsWith('/api/v1/me/notify-channels/example.hello/log') && r.status() === 204);
+  await logBox.uncheck();
+  await off;
+  // a form field of the plugin (ISBN): a line of text, checked by the
+  // plugin when the form is sent; its reason is shown at the field
+  const isbnForm = await call('POST', '/api/v1/elements', { category_id: lpCat.id, type: 'content.forms', title: `Book order ${run}`, body: {
+    submit_label: 'Order', success_message: `Ordered ${run}!`,
+    fields: [{ id: 'book', type: 'example.hello.isbn', label: 'ISBN of the book', required: true }], targets: { store: true } } });
+  await page.goto(`${BASE}/e/${isbnForm.id}`);
+  const isbnField = page.getByLabel(/^isbn of the book/i);
+  await isbnField.waitFor();
+  const shownAt = Date.now();
+  await isbnField.fill('978-3-16-148410-1');
+  expectedStatus.add(422); // the refused field
+  await page.waitForTimeout(Math.max(0, 2500 - (Date.now() - shownAt))); // the form refuses what is sent faster than a person can
+  await page.getByRole('button', { name: /^order$/i }).click();
+  await page.getByText(/not a valid isbn|keine gültige isbn/i).first().waitFor();
+  await a11y('a form field of an extension with its reason', page);
+  await isbnField.fill('978-3-16-148410-0');
+  await page.getByRole('button', { name: /^order$/i }).click();
+  await page.getByRole('status').filter({ hasText: `Ordered ${run}!` }).waitFor();
+  expectedStatus.clear();
+  // a template of the plugin: its questions, then a project with its
+  // minutes below the category, created at once
+  await page.goto(`${BASE}/c/${lpCat.id}`);
+  await idle();
+  const tplEdit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await tplEdit.getAttribute('aria-pressed')) !== 'true') { await tplEdit.click(); await idle(); }
+  await page.getByRole('button', { name: /^(from a template of an extension|aus einer vorlage einer erweiterung)$/i }).click();
+  const tplDlg = page.getByRole('dialog', { name: /^(new from a template|neu aus einer vorlage)$/i });
+  await tplDlg.getByLabel(/^(name of the project|name des projekts)/i).fill(`Apollo ${run}`);
+  await tplDlg.getByLabel(/^(with a first minutes page|mit einer ersten protokollseite)/i).check();
+  await a11y('the questions of a template of an extension', page);
+  const tplMade = page.waitForResponse((r) => /\/extension-templates\/example\.hello\.project$/.test(r.url()) && r.request().method() === 'POST');
+  await tplDlg.getByRole('button', { name: /^(create|anlegen)$/i }).click();
+  assert.equal((await tplMade).status(), 201, 'the template made the project');
+  await page.getByRole('heading', { level: 1, name: `Apollo ${run}` }).waitFor();
+  await idle();
+  // a step of the plugin in the workflow editor: chosen as a step of an
+  // extension, its settings from its form
+  await newPage('workflow.process', `Stamped ${run}`);
+  await page.locator('.ewf-template:not(.ewf-add-step) select').selectOption('hr');
+  await page.getByRole('button', { name: /use template|vorlage verwenden/i }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.ewf-step-row').length >= 4);
+  await page.locator('.ewf-add-step select').selectOption('extension');
+  await page.getByRole('button', { name: /^(add step|schritt hinzufügen)$/i }).click();
+  const extRow = page.locator('.ewf-step-row--extension').last();
+  await extRow.getByLabel(/^(step or condition|schritt oder bedingung)/i).selectOption('example.hello.stamp');
+  await extRow.getByLabel(/^(stamp|stempel)$/i).fill(`Seen ${run}`);
+  await a11y('a step of an extension in the workflow editor', page);
+  await extRow.getByRole('button', { name: /^(delete|löschen)/i }).last().click();
+  // a trigger of the plugin: chosen under Start, its settings from its
+  // form; switched off here, so it starts no cases in later steps
+  await page.locator('.ewf-add-trigger select').selectOption('extension');
+  await page.getByRole('button', { name: /^(add trigger|auslöser hinzufügen)$/i }).click();
+  const trigRow = page.locator('.ewf-trigger-row').last();
+  await trigRow.getByRole('combobox', { name: /^(trigger|auslöser)(?!\s+(of|einer))/i }).selectOption('example.hello.greetings');
+  await trigRow.getByLabel(/^(tag for the case data|kennzeichen für die vorgangsdaten)/i).fill(`run ${run}`);
+  await trigRow.getByText(/(asks about every 1 min\.|fragt etwa alle 1 min\.)/i).waitFor();
+  await a11y('a trigger of an extension in the workflow editor', page);
+  await trigRow.getByLabel(/^(switched off|ausgeschaltet)$/i).check();
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  // the administration's choices for the policy
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const polForm = page.locator('form', { has: page.getByRole('heading', { name: /^(content policies of|inhaltsrichtlinien von) example\.hello$/i }) });
+  await polForm.getByRole('combobox', { name: /^(when the plugin does not answer|wenn das plugin nicht antwortet)/i }).waitFor();
+  await a11y('the choices for content policies', page);
+  // the policy may set the property classification where it is defined
+  await polForm.getByRole('group', { name: /^(properties it may set|eigenschaften, die sie setzen darf)$/i })
+    .getByRole('combobox', { name: /^classification/ }).selectOption('change');
+  // saved: the policy stays on and refuses when the plugin is silent
+  const polSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/policies') && r.request().method() === 'PUT');
+  await polForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await polSaved).status(), 200, 'the choices for the policy are saved');
+  // a policy that does not answer: refused, and marked for the
+  // administration until it answers again
+  const silent = await page.request.post(`${BASE}/api/v1/elements`, { headers: { 'X-Requested-With': 'ewiki' },
+    data: { category_id: lpCat.id, type: 'core.html', title: `Silent ${run}`, body: { format: 'markdown', source: 'example-policy-silent' } } });
+  assert.equal(silent.status(), 422, 'refused while the policy does not answer');
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  await polForm.locator('.ew-notice', { hasText: /^(does not answer|antwortet nicht)/i }).waitFor();
+  await a11y('a content policy that does not answer', page);
+  await call('POST', '/api/v1/elements', { category_id: lpCat.id, type: 'core.html', title: `Answered ${run}`, body: { format: 'markdown', source: 'all fine' } });
+  // the policy sets the property on a page with an IBAN; the person is told
+  // (the property is defined for all pages only for this step)
+  const clsDef = await call('POST', '/api/v1/x/core.properties/defs', { key: 'classification', type: 'text', labels: { en: 'Classification', de: 'Vertraulichkeit' } });
+  await newPage('core.html', `Payslip ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('Salary to DE89 3704 0044 0532 0130 00.');
+  expectedStatus.add(409);
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await opens('e', () => page.getByRole('dialog', { name: /^(please check before saving|bitte vor dem speichern prüfen)$/i })
+    .getByRole('button', { name: /^(save anyway|trotzdem speichern)$/i }).click(), page);
+  const propDlg = page.getByRole('dialog', { name: /^(properties set by a policy|eigenschaften von einer richtlinie gesetzt)$/i });
+  await propDlg.getByText(/(classification|vertraulichkeit).*confidential.*(no secrets|keine geheimnisse)/i).waitFor();
+  await a11y('properties set by a content policy', page);
+  await propDlg.getByRole('button', { name: /^ok$/i }).click();
+  expectedStatus.clear();
+  await call('DELETE', `/api/v1/x/core.properties/defs/${clsDef.id}?values=delete`);
+  // back to the plugins of the administration (the console below)
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  // the upload scanner of the plugin (grant files.inspect, confirmed in the
+  // development mode): a file with its test marker is refused; the
+  // administration's choices for when it cannot tell
+  const scanForm = page.locator('form', { has: page.locator('legend', { hasText: /^(upload scanner of|upload-scanner von) example\.hello$/i }) });
+  await scanForm.getByRole('checkbox', { name: /^(store files when the scanner does not answer|dateien speichern, wenn der scanner nicht antwortet)/i }).waitFor();
+  await a11y('the choices for an upload scanner', page);
+  const scanSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/scanner') && r.request().method() === 'PUT');
+  await scanForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await scanSaved).status(), 200, 'the choices for the scanner are saved');
+  const refusedUpload = await page.request.post(`${BASE}/api/v1/files`, { headers: { 'X-Requested-With': 'ewiki' },
+    multipart: { file: { name: `marked-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('EXAMPLE-MALWARE-MARKER') } } });
+  assert.equal(refusedUpload.status(), 422, 'the scanner refuses the marked file');
+  // a preview of the plugin (thumbnails, grant files.inspect): a gzip file
+  // on a page gets the picture the plugin made, after the job ran
+  const gzUpload = await page.request.post(`${BASE}/api/v1/files`, { headers: { 'X-Requested-With': 'ewiki' },
+    multipart: { file: { name: `archive-${run}.gz`, mimeType: 'application/gzip', buffer: gzipSync(Buffer.from(`numbat preview ${run}`)) } } });
+  assert.equal(gzUpload.status(), 201, 'the gzip file is stored');
+  const gzFile = await gzUpload.json();
+  const gzCat = await call('POST', '/api/v1/categories', { titles: { en: `Archives ${run}` } });
+  const gzPage = await call('POST', '/api/v1/elements', { category_id: gzCat.id, type: 'core.attachment', title: `Archive ${run}`,
+    body: { file: { hash: gzFile.hash, name: gzFile.name } } });
+  await call('POST', '/api/v1/admin/jobs/files.previews/run', {});
+  await page.goto(`${BASE}/e/${gzPage.id}`);
+  await page.locator('main img.ew-file-preview-img[width="256"][height="128"]').waitFor();
+  await page.locator('main .ew-file-preview-by').getByText(/^(preview made by|vorschau erstellt von) /i).waitFor();
+  await a11y('a preview picture of an SDK plugin', page);
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  await page.getByRole('heading', { name: /^(previews of|vorschauen von) example\.hello$/i }).waitFor();
 
   // the developer's console: the host checks each call like any other
   const form = page.locator('form', { has: page.getByRole('heading', { name: /example\.hello/ }) });
@@ -571,6 +976,238 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await shown.waitFor();
   assert.match(await shown.innerText(), /^(Hello|Hallo), Walrus <b>!$/);
   await a11y('a block of an SDK plugin');
+  // its own dialog (place macro.editor): the plugin's form with the
+  // settings of the block; the wiki checks the values and writes the block
+  assert.ok(blocks.some((b) => b.name === 'example.hello.greeting' && b.editor === 'example.hello/greeting-editor'), 'the block has its own dialog');
+  await page.goto(`${BASE}/e/${greet.id}/edit`);
+  await idle();
+  await page.locator('.ewe-macro[data-macro="example.hello.greeting"]').getByRole('button', { name: /^(edit block|baustein bearbeiten)/i }).click();
+  const ownDialog = page.getByRole('dialog', { name: /^(greeting \(example plugin\)|gruß \(beispiel-plugin\))$/i });
+  const toWhom = ownDialog.getByLabel(/^(to whom|an wen)/i);
+  await toWhom.waitFor();
+  assert.equal(await toWhom.inputValue(), 'Walrus <b>', 'the dialog gets the settings of the block');
+  await a11y('the own dialog of a block of an SDK plugin');
+  await toWhom.fill('the team');
+  await ownDialog.getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  await ownDialog.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+  await page.locator('main .example-hello', { hasText: /the team!$/ }).waitFor();
+
+  // a list from a source of the plugin (the pages greeted when they were
+  // published): the page keeps a placeholder; the browser asks for the
+  // list, which the plugin answers with the reader's call token
+  assert.ok(blocks.some((b) => b.name === 'example.hello.greetings' && b.group === 'lists'), 'the source kind of the plugin is a block');
+  const listed = await call('POST', '/api/v1/elements', { category_id: sumCat.id, type: 'core.html', title: `Greeted ${run}`,
+    body: { format: 'markdown', source: 'Greeted pages:\n\n::example.hello.greetings{texts=true}\n' } });
+  await page.goto(`${BASE}/e/${listed.id}`);
+  const fromSource = page.locator('main .ew-source-list[data-source-state="loaded"]');
+  await fromSource.waitFor();
+  await fromSource.getByText(`Hello readers ${run}`).first().waitFor();
+  await fromSource.getByText(/^Asked for admin\.$/).first().waitFor();
+  await page.locator('main [role="status"]', { hasText: /^(the list is there|die liste ist da)/i }).waitFor({ state: 'attached' });
+  await a11y('a list from a source of an SDK plugin');
+  // the same list through the connection of the wiki: set up on the page
+  // of the connections of the wiki, then a guest sees it; the plugin
+  // learns no reader
+  await call('PUT', '/api/v1/admin/plugins/sdk/example.hello/connections/wiki-key/key', { key: `example-key-${run}` });
+  await page.goto(`${BASE}/app/admin/connections`);
+  await page.getByRole('heading', { name: /^(connections of the wiki|verbindungen für das wiki)$/i, level: 1 }).waitFor();
+  await page.locator('main [role="note"]').getByText(/(guests too|auch für gäste)/i).waitFor();
+  await a11y('the connections of the wiki');
+  const guestCat = await call('POST', '/api/v1/categories', { titles: { en: `Public lists ${run}` } });
+  await call('POST', `/api/v1/categories/${guestCat.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const sharedList = await call('POST', '/api/v1/elements', { category_id: guestCat.id, type: 'core.html', title: `Greeted for all ${run}`,
+    body: { format: 'markdown', source: 'Greeted pages:\n\n::example.hello.greetings{texts=true connection=wiki}\n' } });
+  const guestCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  const guestPage = await guestCtx.newPage();
+  guestPage.on('pageerror', (e) => errors.push(`guest list: ${e.message}`));
+  await guestPage.goto(`${BASE}/e/${sharedList.id}`);
+  const forGuest = guestPage.locator('main .ew-source-list[data-source-state="loaded"]');
+  await forGuest.getByText(/^Asked for the wiki\.$/).first().waitFor();
+  await a11y('a list through the connection of the wiki, as a guest', guestPage);
+  assert.ok((await guestCtx.cookies()).some((c) => c.name === 'ewiki_guest' && c.httpOnly), 'the guest gets a session for the list');
+  await guestCtx.close();
+  await call('DELETE', '/api/v1/admin/plugins/sdk/example.hello/connections/wiki-key');
+  // views of the plugin (way 1): described as building blocks, drawn by
+  // the wiki; a page for everyone on the dashboard, a page for the
+  // administration on the plugins page; a form calls the plugin's action
+  await page.goto(`${BASE}/app/dashboard`);
+  await page.getByRole('heading', { name: /^(pages of extensions|seiten von erweiterungen)$/i }).waitFor();
+  await page.getByRole('link', { name: /^(greetings \(example plugin\)|grüße \(beispiel-plugin\))$/i }).click();
+  await page.waitForURL(/\/app\/p\/example\.hello\/greetings$/);
+  const pv = page.locator('main .ew-plugin-view');
+  await pv.getByRole('table', { name: /^(greetings|grüße)$/i }).waitFor();
+  await a11y('a page of an SDK plugin, drawn from building blocks', page);
+  const pvForm = pv.getByRole('form', { name: /^(your name for greetings|ihr name für grüße)$/i });
+  await pvForm.getByLabel(/^name/i).fill(`Admin ${run}`);
+  const pvSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting/name') && r.request().method() === 'PUT');
+  await pvForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await pvSaved).status(), 200, 'the form of the view calls the action of the plugin');
+  await page.locator('[role="status"], .ew-toast').getByText(/^(done|erledigt)\.$/i).first().waitFor();
+  await page.goto(`${BASE}/app/admin/plugins`);
+  await page.getByRole('heading', { name: /^(pages of extensions for the administration|seiten von erweiterungen für die verwaltung)$/i }).waitFor();
+  await page.getByRole('link', { name: /^(example plugin|beispiel-plugin)$/i }).click();
+  await page.locator('main .ew-plugin-view').getByText(/^(notifications delivered|zugestellte benachrichtigungen): \d+$/i).waitFor();
+  await page.goto(`${BASE}/app/admin/plugins`);
+  await idle();
+  // a view that draws itself (way 2): the plugin's script runs in a worker
+  // inside a hidden frame (sandboxed, no network); the wiki checks each
+  // tree on the server and draws it with its own components
+  await page.goto(`${BASE}/app/dashboard`);
+  await page.getByRole('link', { name: /^(counter \(example plugin\)|zähler \(beispiel-plugin\))$/i }).click();
+  await page.waitForURL(/\/app\/p\/example\.hello\/counter$/);
+  const rv = page.locator('main .ew-plugin-view');
+  await rv.getByText(/^(network: blocked|netzwerk: gesperrt)$/i).waitFor();
+  const rframe = rv.locator('iframe');
+  assert.equal(await rframe.getAttribute('sandbox'), 'allow-scripts', 'the frame of the script is sandboxed, only scripts');
+  assert.ok(await rframe.isHidden(), 'the frame of the script is not shown');
+  await a11y('a page of an SDK plugin that draws itself', page);
+  await rv.getByRole('button', { name: /^(count up|hochzählen)$/i }).click();
+  await rv.getByText(/^(count|stand): 1$/i).waitFor();
+  // a message of the page itself is no message of the frame: never drawn
+  await page.evaluate(() => window.postMessage({ ch: 'ewiki-ui', type: 'render', tree: { kind: 'text', text: 'Injected' } }, '*'));
+  const greeted = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting') && r.request().method() === 'GET');
+  await rv.getByRole('button', { name: /^(ask for a greeting|um einen gruß bitten)$/i }).click();
+  assert.equal((await greeted).status(), 200, 'the script calls the action of its plugin through the wiki');
+  // the greeting of the plugin: the name set for greetings above
+  await rv.getByRole('note').getByText(new RegExp(`^Admin ${run}$`)).waitFor();
+  assert.equal(await rv.getByText('Injected').count(), 0, 'a tree from another window is not drawn');
+  // a view with a canvas (way 3): the frame is shown and hidden from
+  // assistive technology; the tree below it does the same as the canvas
+  await page.goto(`${BASE}/app/dashboard`);
+  await page.getByRole('link', { name: /^(drawing \(example plugin\)|zeichnung \(beispiel-plugin\))$/i }).click();
+  await page.waitForURL(/\/app\/p\/example\.hello\/drawing$/);
+  const cv = page.locator('main .ew-plugin-view');
+  await cv.getByText(/^(bars|balken): 3$/i).waitFor();
+  const cframe = cv.locator('iframe.ew-pv-canvas');
+  assert.equal(await cframe.getAttribute('sandbox'), 'allow-scripts', 'the frame of the canvas is sandboxed, only scripts');
+  assert.equal(await cframe.getAttribute('aria-hidden'), 'true', 'the canvas is not read out; its tree is');
+  assert.ok(await cframe.isVisible(), 'the frame of the canvas is shown');
+  await a11y('a page of an SDK plugin with a canvas', page);
+  await cv.getByRole('button', { name: /^(add a bar|einen balken hinzufügen)$/i }).click();
+  await cv.getByText(/^(bars|balken): 4$/i).waitFor();
+  await cframe.click();
+  await cv.getByText(/^(bars|balken): 5$/i).waitFor();
+  // tiles of the plugin (grants ui.slot:dashboard.tile and
+  // ui.slot:admin.dashboard.tile confirmed): on the dashboard, placed like
+  // every tile, and on the overview of the administration
+  await page.goto(`${BASE}/app/dashboard`);
+  const ptile = page.locator('.ew-dashboard .ew-tile', { has: page.getByRole('heading', { level: 2, name: /^(greetings \(example plugin\)|grüße \(beispiel-plugin\))$/i }) });
+  await ptile.getByText(/^(greetings so far|grüße bisher): \d+$/i).waitFor();
+  await a11y('a tile of an SDK plugin on the dashboard', page);
+  await page.goto(`${BASE}/app/admin/overview`);
+  await page.locator('.ew-overview').getByText(/^(notifications delivered|zugestellte benachrichtigungen): \d+$/i).waitFor();
+  // beside content (grants ui.slot:element.panel, element.action and
+  // space.sidebar): a panel of the page and of its space, and a menu entry
+  // that opens the view in a dialog
+  await page.goto(`${BASE}/e/${listed.id}`);
+  const ppanel = page.locator('main .ew-plugin-panel', { has: page.getByRole('heading', { name: /^(greeting of the example plugin|gruß des beispiel-plugins)$/i }) });
+  await ppanel.getByText(new RegExp(`^(hello, page|hallo, seite) ${listed.id}!$`, 'i')).waitFor();
+  await page.locator('main .ew-plugin-panel').getByText(/^(hello, space|hallo, bereich) \d+!$/i).waitFor();
+  await a11y('panels of an SDK plugin beside a page', page);
+  await page.getByRole('button', { name: /^(greet this page|diese seite grüßen)$/i }).click();
+  const pdlg = page.locator('dialog[open]');
+  await pdlg.getByText(new RegExp(`^(hello, page|hallo, seite) ${listed.id}!$`, 'i')).waitFor();
+  await a11y('a menu entry of an SDK plugin in a dialog', page);
+  await page.keyboard.press('Escape');
+  await pdlg.waitFor({ state: 'detached' });
+  // a live block (grant ui.slot:macro.island): its HTML for everyone, then
+  // its view, with the settings the wiki reads from the page
+  const live = await call('POST', '/api/v1/elements', { category_id: sumCat.id, type: 'core.html', title: `Live ${run}`,
+    body: { format: 'markdown', source: `Live:\n\n::example.hello.live-greeting{to="Team ${run}"}\n` } });
+  await page.goto(`${BASE}/e/${live.id}`);
+  const island = page.locator('main .ew-island');
+  await island.getByText(`Hello, Team ${run}! (live)`).waitFor();
+  assert.ok(await island.getByText(`Hello, Team ${run}!`, { exact: true }).isHidden(), 'the HTML of the block gives way to its view');
+  await a11y('a live block of an SDK plugin', page);
+  const greetedBack = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting') && r.request().method() === 'GET');
+  await island.getByRole('button', { name: /^(greet back|zurückgrüßen)$/i }).click();
+  assert.equal((await greetedBack).status(), 200, 'the button of the live block calls the action of its plugin');
+  // an export of the page in a format of the plugin (grant content.read):
+  // asked for in the menu of the page, made in the background, then in
+  // the profile for the person to download
+  await page.goto(`${BASE}/e/${live.id}`);
+  await page.getByRole('button', { name: /^(export|exportieren)$/i }).click();
+  const exDlg = page.locator('dialog[open]');
+  await exDlg.getByLabel(/^format/i).waitFor();
+  await a11y('exporting a page in a format of an SDK plugin', page);
+  const exAsked = page.waitForResponse((r) => r.url().endsWith('/api/v1/exports') && r.request().method() === 'POST');
+  await exDlg.getByRole('button', { name: /^(export|exportieren)$/i }).click();
+  assert.equal((await exAsked).status(), 202, 'the export is asked for');
+  await exDlg.waitFor({ state: 'detached' });
+  await call('POST', '/api/v1/admin/jobs/plugin.exports/run', {});
+  await page.goto(`${BASE}/app/profile`);
+  const exLink = page.locator('#exports').getByRole('link', { name: /^(download|pages\.txt herunterladen)/i }).first();
+  await exLink.waitFor();
+  await a11y('exports in the profile', page);
+  const exDl = page.waitForEvent('download');
+  await exLink.click();
+  const exText = readFileSync(await (await exDl).path(), 'utf8');
+  assert.ok(exText.includes(`# Live ${run}`), 'the export holds the page');
+  // kept for the reader (chosen by the administration per plugin): the
+  // kept list is shown at once with its date, then read again
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const keepForm = page.locator('form', { has: page.locator('legend', { hasText: /^(lists from the sources of|listen aus den quellen von) example\.hello$/i }) });
+  await keepForm.getByRole('checkbox', { name: /^(keep the lists for their readers|listen für ihre lesenden aufbewahren)/i }).check();
+  await keepForm.getByLabel(/^(keep for minutes|aufbewahren für minuten)/i).fill('0');
+  await a11y('keeping lists from sources', page);
+  const keepSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/plugins/sdk/example.hello/source-keep') && r.request().method() === 'PUT');
+  await keepForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await keepSaved).status(), 200, 'keeping lists is saved');
+  await page.goto(`${BASE}/e/${listed.id}`);
+  await page.locator('main .ew-source-list[data-source-state="loaded"]').waitFor();
+  const reread = page.waitForResponse((r) => r.url().includes(`/api/v1/elements/${listed.id}/macro/`) && r.url().includes('fresh=1'));
+  await page.goto(`${BASE}/e/${listed.id}`);
+  assert.equal((await reread).status(), 200, 'the kept list is read again');
+  await page.locator('main [role="status"]', { hasText: /^(the list is updated|die liste ist aktualisiert)/i }).waitFor({ state: 'attached' });
+  await page.locator('main .ew-source-list[data-source-state="loaded"]').getByText(`Hello readers ${run}`).first().waitFor();
+
+  // an element type of the plugin: the editor of core.html with a form of
+  // the fields from the schema below it; the plugin checks the card and
+  // renders it when it is saved, the page shows what was stored
+  const types = (await call('GET', '/api/v1/site')).element_types ?? [];
+  assert.ok(types.some((x) => x.id === 'example.hello.card' && x.extends === 'core.html'), 'the element type of the plugin is offered');
+  const card = await call('POST', '/api/v1/elements', { category_id: sumCat.id, type: 'example.hello.card', title: `Card ${run}`,
+    body: { format: 'markdown', source: 'Dear friends,', fields: { to: 'Ann' } } });
+  await page.goto(`${BASE}/e/${card.id}/edit`);
+  await idle();
+  const fields = page.getByRole('group', { name: /grußkarte|greeting card/i });
+  await fields.waitFor();
+  await a11y('the fields of an element type of an SDK plugin');
+  // refused by the plugin's own rule (the 400 is expected here)
+  const loggedCard = errors.length;
+  await fields.getByLabel(/^(to whom|an wen)/i).fill('nobody');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.locator('.ew-form-alert', { hasText: /somebody to greet/ }).waitFor();
+  errors.splice(loggedCard, errors.length - loggedCard, ...errors.slice(loggedCard).filter((e) => !/status of 400/.test(e)));
+  await fields.getByLabel(/^(to whom|an wen)/i).fill('Quokka');
+  await fields.getByLabel(/^(mood|stimmung)/i).selectOption('happy');
+  await fields.getByLabel(/^(stars|sterne)/i).fill('4');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+  const shownCard = page.locator('main .example-hello-card');
+  await shownCard.waitFor();
+  assert.match(await shownCard.innerText(), /Quokka/);
+  assert.match(await shownCard.innerText(), /★★★★/);
+  await a11y('an element of an SDK type');
+  // the card is an instance: its permissions of the plugin are given on it
+  // (the rights of a page are in the edit mode of its view)
+  await page.goto(`${BASE}/e/${card.id}`);
+  await idle();
+  const cardEdit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  const wasEditing = (await cardEdit.getAttribute('aria-pressed')) === 'true';
+  if (!wasEditing) { await cardEdit.click(); await idle(); }
+  await page.getByRole('button', { name: /^(rights|rechte)$/i }).click();
+  const cardRights = page.getByRole('dialog', { name: /^(rights of|rechte von)/i });
+  await cardRights.getByRole('tab', { name: /^(additional permissions|zusätzliche rechte)$/i }).click();
+  await cardRights.getByText(/^(sign a greeting card|eine grußkarte unterschreiben)$/i).first().waitFor();
+  await a11y('the permissions of an instance of an SDK type');
+  await page.keyboard.press('Escape');
+  await cardRights.waitFor({ state: 'detached' });
+  // leave the edit mode as it was for the next tests (it is kept per person)
+  if (!wasEditing) { await cardEdit.click(); await idle(); }
 });
 
 test('package of an SDK plugin: the wiki reads it as when installing, without installing it', async () => {
@@ -936,7 +1573,7 @@ test('SDK plugin with a database: a note and its audit entry in one transaction,
     /: 403 /, 'other addresses before they are allowed');
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
-  const mailForm = page.locator('form', { has: page.getByRole('group', { name: /^(e-mails of|e-mails von) example\.notes$/i }) });
+  const mailForm = page.locator('form', { has: page.getByRole('group', { name: /^(allowances for|erlaubnisse für) example\.notes$/i }) });
   const external = mailForm.getByRole('checkbox', { name: /^(also to addresses of no person of the wiki|auch an adressen, die zu keiner person im wiki gehören)$/i });
   await external.check();
   await mailForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
@@ -2790,6 +3427,49 @@ test('S/MIME: certificate of the organisation in the administration, signed e-ma
   }
 });
 
+/**
+ * A minimal IMAP server for the tests (without TLS, user wiki, password
+ * secret), with just what the wiki uses: LOGIN, SELECT, UID SEARCH UNSEEN,
+ * UID FETCH BODY.PEEK[], UID STORE, EXPUNGE, LOGOUT.
+ */
+function imapFake(messages) {
+  const mail = new Map(messages.map((m, i) => [i + 1, Buffer.from(m, 'utf8')]));
+  const seen = new Set();
+  const server = net.createServer((sock) => {
+    let buf = '';
+    sock.write('* OK e2e IMAP\r\n');
+    sock.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      let i;
+      while ((i = buf.indexOf('\r\n')) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        const [tag, ...rest] = line.split(' ');
+        const cmd = rest.join(' ');
+        const up = cmd.toUpperCase();
+        const ok = () => sock.write(`${tag} OK done\r\n`);
+        if (up.startsWith('LOGIN ')) {
+          if (cmd === 'LOGIN "wiki" "secret"') ok(); else sock.write(`${tag} NO wrong password\r\n`);
+        } else if (up.startsWith('SELECT ')) { sock.write('* FLAGS (\\Seen \\Deleted)\r\n'); ok(); }
+        else if (up === 'UID SEARCH UNSEEN') {
+          sock.write(`* SEARCH ${[...mail.keys()].filter((u) => !seen.has(u)).join(' ')}\r\n`); ok();
+        } else if (up.startsWith('UID FETCH ')) {
+          const uid = Number(cmd.split(' ')[2]);
+          const m = mail.get(uid);
+          if (m) { sock.write(`* 1 FETCH (UID ${uid} BODY[] {${m.length}}\r\n`); sock.write(m); sock.write(')\r\n'); }
+          ok();
+        } else if (up.startsWith('UID STORE ')) { seen.add(Number(cmd.split(' ')[2])); ok(); }
+        else if (up === 'LOGOUT') { sock.write(`* BYE\r\n${tag} OK bye\r\n`); sock.end(); }
+        else if (up === 'EXPUNGE') ok();
+        else sock.write(`${tag} BAD unknown\r\n`);
+      }
+    });
+    sock.on('error', () => undefined);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
+    port: server.address().port, unread: () => [...mail.keys()].filter((u) => !seen.has(u)).length, close: () => server.close() })));
+}
+
 /** A minimal SMTP server for the tests: keeps the decoded text of every message. */
 function smtpFake() {
   const mails = [];
@@ -3348,6 +4028,11 @@ test('audit log: export, settings saved, a destination added, tested and removed
   await page.getByRole('button', { name: new RegExp(`^(delete|löschen): Console ${run}$`, 'i') }).click();
   await page.locator('dialog[open]').getByRole('button', { name: /^(delete|löschen)$/i }).click();
   await page.getByRole('rowheader', { name: `Console ${run}` }).waitFor({ state: 'detached' });
+  // an SDK plugin that receives the audit log (grant audit.export, confirmed
+  // in the development mode): shown with its state, not set up here
+  const sinks = page.getByRole('table', { name: /^(plugins that receive the audit log|plugins, die das audit-protokoll erhalten)$/i });
+  await sinks.getByRole('rowheader', { name: 'example.hello' }).waitFor();
+  await a11y('plugins that receive the audit log');
 });
 
 test('share a page, notification bell, assigned watches', async () => {
@@ -3419,7 +4104,8 @@ test('share a page, notification bell, assigned watches', async () => {
   await sec.getByText(`note ${run} changed`).waitFor();
   const box = sec.getByRole('checkbox').first();
   await box.uncheck();
-  await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent?.length);
+  // the notice of this change (the profile has more status regions, such as those of personal data)
+  await page.locator('.ew-toasts', { hasText: /(unsubscribed|abbestellt)/i }).waitFor();
   await call('DELETE', `/api/v1/admin/watch-assignments/${a.id}`);
 });
 
@@ -4514,12 +5200,29 @@ async function openPosition(pos, view) {
 }
 
 /** Calls the API with the browser session (the page must be on the wiki). */
-const call = (method, path, body) => page.evaluate(async ([method, path, body]) => {
+const callOnce = (method, path, body) => page.evaluate(async ([method, path, body]) => {
   const res = await __e2eFetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'ewiki' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
   if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${text}`);
   return text ? JSON.parse(text) : null;
 }, [method, path, body]);
+
+/**
+ * call is callOnce; a reading call (GET) that a reload of the page cut off
+ * (some views reload themselves shortly after saving, such as the settings)
+ * is asked again once the page has loaded. A changing call is never
+ * repeated: it may have reached the server already.
+ */
+const call = async (method, path, body) => {
+  try {
+    return await callOnce(method, path, body);
+  } catch (e) {
+    if (method !== 'GET' || !/Execution context was destroyed/.test(String(e))) throw e;
+    await page.waitForLoadState('load');
+    await idle();
+    return callOnce(method, path, body);
+  }
+};
 
 let m6Cat = 0;
 async function m6Category() {
@@ -5201,6 +5904,10 @@ test('buttons of the formatting toolbar: chosen by a category; saving the settin
     assert.equal(after.ui.personal_placement, true, 'personal arrangement kept');
     assert.equal(after.retention.mail_days, 17, 'retention of the mail outbox kept');
   } finally {
+    // the settings page reloads itself after saving: a change sent while it
+    // reloads would be cut off (and is never repeated), so wait for it
+    await page.waitForLoadState('load');
+    await idle();
     await call('PUT', '/api/v1/admin/settings', { ui: before.ui, retention: before.retention });
   }
 });
@@ -8864,6 +9571,7 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
   // a browser without a screen names itself so (HeadlessChrome) and would not be counted as a reader
   const userAgent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36';
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true, userAgent });
+  let statsID = 0;
   try {
     // the administration switches the two purposes and the cookie banner on
     await page.goto(`${BASE}/app/admin/consent`);
@@ -8883,16 +9591,40 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await answer(page, counting, false);
     await answer(page, readers, false);
     await page.getByRole('region', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i }).getByRole('button', { name: /^(only necessary|nur notwendige)$/i }).click();
+    // no statistics yet: the administration creates those of the whole site
+    await idle();
+    await page.getByText(/^(there are no statistics yet|es gibt noch keine statistik)/i).waitFor();
+    await a11y('statistics without instances');
+    // the databases of IP ranges: none in the test build, said so; the monthly update is off by default
+    await page.getByRole('heading', { name: /^(databases of ip ranges in use|genutzte datenbanken der ip-bereiche)$/i }).waitFor();
+    await page.getByText(/^(country|land): (none|keine)$/i).waitFor();
+    assert.equal(await page.getByLabel(/^(update the shipped databases every month|mitgelieferte datenbanken monatlich aktualisieren)/i).isChecked(), false);
+    // the record of processing activities in the administration, also as CSV
+    await page.goto(`${BASE}/app/admin/privacy`);
+    await idle();
+    await page.getByRole('heading', { level: 2, name: /^(account|konto) core\.account$/i }).waitFor();
+    assert.match(await page.getByRole('link', { name: /^(download the record as csv|verzeichnis als csv herunterladen)$/i }).getAttribute('href'), /format=csv/);
+    await a11y('record of processing activities');
+    await page.goto(`${BASE}/app/admin/stats`);
+    await idle();
+    await page.getByRole('button', { name: /^(create statistics for the whole site|statistik für die ganze website anlegen)$/i }).click();
+    await page.waitForURL((u) => /^\/e\/\d+/.test(u.pathname));
+    statsID = Number(new URL(page.url()).pathname.split('/')[2]);
     // counted only after consent, readers kept; a group never counted
+    await page.goto(`${BASE}/e/${statsID}/edit`);
     await idle();
     await page.getByLabel(/^(guests|gäste)$/i).selectOption('consent');
     await page.getByLabel(/^(signed-in people|angemeldete personen)$/i).selectOption('consent');
     await page.getByLabel(/^(keep who read a page|speichern, wer eine seite gelesen hat)/i).check();
+    // few readers in the test: show every value (the default hides rare ones)
+    await page.getByLabel(/^(hide values seen fewer times than|werte ausblenden, die seltener vorkommen als)/i).fill('0');
     await page.getByText(/^(groups that are never counted|gruppen, die nie gezählt werden)$/i).first().waitFor();
     await a11y('statistics settings');
-    const put = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/settings') && r.request().method() === 'PUT');
-    await page.locator('form', { has: page.locator('legend', { hasText: /^(what is counted|was gezählt wird)$/i }) }).getByRole('button', { name: /^(save|speichern)$/i }).click();
+    const put = page.waitForResponse((r) => r.url().endsWith(`/api/v1/elements/${statsID}`) && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
     assert.equal((await put).status(), 200);
+    await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+    await page.getByText(/^(these statistics count the whole site|diese statistik zählt die ganze website)/i).waitFor();
 
     // a person agrees to both and reads the page
     const p2 = await ctx.newPage();
@@ -8918,6 +9650,52 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     await mine.getByText(/^(you agreed\.|sie haben zugestimmt\.)$/i).first().waitFor();
     assert.equal(await mine.getByText(/^(you agreed\.|sie haben zugestimmt\.)$/i).count(), 2);
     await a11y('consents in the profile', p2);
+    // what the wiki keeps about the person: every kind, with the number of their entries
+    const keeps = p2.getByRole('region', { name: /^(what the wiki keeps about you|was das wiki über sie speichert)$/i });
+    await keeps.locator('details', { hasText: /^(account|konto) \(/i }).first().locator('summary').click();
+    await keeps.getByText(/^(legal basis|rechtsgrundlage)$/i).first().waitFor();
+    await a11y('what the wiki keeps about a person', p2);
+    // a copy of the person's data: asked for, built in the background, then a download
+    await keeps.getByRole('button', { name: /^(ask for a copy of my data|kopie meiner daten anfordern)$/i }).click();
+    await keeps.getByRole('status').filter({ hasText: /^(asked for|angefordert)/i }).waitFor();
+    const copy = keeps.getByRole('link', { name: /^(download the copy of|kopie vom) /i });
+    await copy.waitFor({ timeout: 60000 });
+    assert.match(await copy.getAttribute('href'), /^\/api\/v1\/me\/privacy\/exports\/\d+\/file$/);
+    // downloaded through the page, as a person does it
+    const [zip] = await Promise.all([p2.waitForEvent('download'), copy.click()]);
+    assert.match(zip.suggestedFilename(), /^personal-data-\d+\.zip$/);
+    await a11y('copy of personal data', p2);
+    // a request to delete the person's data; an administrator rejects it with a reason
+    await keeps.getByLabel(/^(why do you want your data deleted\?|warum sollen ihre daten gelöscht werden\?)$/i).fill('I am leaving.');
+    await keeps.getByRole('button', { name: /^(request deletion of my data|löschung meiner daten beantragen)$/i }).click();
+    await keeps.getByRole('status').filter({ hasText: /^(your request was sent|ihr antrag wurde gesendet)/i }).waitFor();
+    await keeps.getByText(/^(open|offen)$/i).waitFor();
+    await a11y('request to delete personal data', p2);
+    await page.goto(`${BASE}/app/admin/erasure`);
+    await idle();
+    await page.getByRole('heading', { level: 1, name: /^(requests to delete data|anträge auf löschung von daten)$/i }).waitFor();
+    const rejectBtn = page.getByRole('button', { name: /^(reject the request of|antrag von) .+/i }).filter({ hasText: /reject|ablehnen/i }).first();
+    const reqSec = page.locator('section', { has: rejectBtn });
+    await reqSec.getByLabel(/^(reason for|grund für) /i).fill('A contract is still running.');
+    await rejectBtn.click();
+    await page.getByRole('status').filter({ hasText: /(rejected|abgelehnt)$/i }).waitFor();
+    await a11y('requests to delete data');
+    await p2.reload();
+    await keeps.getByText(/a contract is still running\./i).waitFor();
+    // a new request, withdrawn by the person; then one the administrator confirms
+    const reason = keeps.getByLabel(/^(why do you want your data deleted\?|warum sollen ihre daten gelöscht werden\?)$/i);
+    const ask = keeps.getByRole('button', { name: /^(request deletion of my data|löschung meiner daten beantragen)$/i });
+    await reason.fill('Second thoughts.');
+    await ask.click();
+    await keeps.getByRole('button', { name: /^(withdraw the request|antrag zurückziehen)$/i }).click();
+    await keeps.getByRole('status').filter({ hasText: /^(the request was withdrawn|der antrag wurde zurückgezogen)/i }).waitFor();
+    await reason.fill('Please delete my data.');
+    await ask.click();
+    await keeps.getByText(/^(open|offen)$/i).waitFor();
+    await page.goto(`${BASE}/app/admin/erasure`);
+    await idle();
+    await page.getByRole('button', { name: /^(confirm the request of|antrag von) .+/i }).filter({ hasText: /confirm|bestätigen/i }).first().click();
+    await page.getByRole('status').filter({ hasText: /(confirmed|bestätigt)$/i }).waitFor();
     const withdrawn = p2.waitForResponse((r) => r.url().endsWith('/api/v1/me/consent') && r.request().method() === 'POST');
     await mine.getByRole('button', { name: /^(withdraw consent|einwilligung widerrufen): (statistics of reading|statistik des lesens)$/i }).click();
     assert.equal((await withdrawn).status(), 200);
@@ -8948,7 +9726,7 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     // seconds): one read of the person, one of the guest after choosing
     const entry = page.getByRole('button', { name: `${title} (2)`, exact: true });
     for (const deadline = Date.now() + 60_000; ; await page.waitForTimeout(500)) {
-      await page.reload();
+      await page.goto(`${BASE}/app/admin/stats`);
       await page.getByRole('heading', { level: 2, name: /^(pages read most|am meisten gelesene seiten)$/i }).waitFor();
       if (await entry.count()) break;
       assert.ok(Date.now() < deadline, 'the reads are counted');
@@ -8956,6 +9734,38 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     // the other counts: the device of the two readers (a browser on a desktop)
     await page.getByRole('table', { name: /^(device|gerät)$/i }).getByRole('rowheader', { name: /^desktop$/i }).waitFor();
     await a11y('statistics');
+    // reports of an SDK plugin made from the hits (grant analytics.read):
+    // the plugin refuses its first batch, so the wiki sends it again a
+    // minute later; then its summary is a table on this page
+    const reportSection = page.getByRole('region', { name: /^(reports of extensions|berichte von erweiterungen)$/i });
+    const summaryTable = reportSection.getByRole('table', { name: /^(summary|übersicht) \((example plugin|beispiel-plugin)\)$/i });
+    for (const deadline = Date.now() + 150_000; ; await page.waitForTimeout(5000)) {
+      await call('POST', '/api/v1/admin/jobs/plugin.analytics/run', {});
+      await page.goto(`${BASE}/app/admin/stats`);
+      // the reports in the order of the manifest: the pages seen most, the summary
+      await reportSection.getByLabel(/^(report|bericht)$/i).selectOption('1');
+      await summaryTable.or(reportSection.getByText(/^(nothing counted yet|noch nichts gezählt)/i)).first().waitFor();
+      // the columns in order: named, searches, views
+      if (await summaryTable.count() && Number(await summaryTable.locator('tbody td').last().textContent()) > 0) break;
+      assert.ok(Date.now() < deadline, 'the plugin receives the hits and reports them');
+    }
+    await a11y('reports of an SDK plugin on the statistics page');
+    // the properties of the visits: the browser of the two readers, then
+    // combined with the system (from the single visits)
+    const props = page.locator('section.ews-props');
+    await props.getByLabel(/^(property|merkmal)$/i).selectOption('browser');
+    await props.getByRole('button', { name: /^(show|anzeigen)$/i }).click();
+    await props.getByRole('table', { name: /^browser$/i }).getByRole('rowheader', { name: /^Chrome$/ }).waitFor();
+    await props.getByLabel(/^(property|merkmal)$/i).selectOption('os');
+    await props.getByLabel(/^(property 1|merkmal 1)$/i).selectOption('browser');
+    await props.getByLabel(/^(value 1|wert 1)$/i).fill('Chrome');
+    await props.getByRole('button', { name: /^(show|anzeigen)$/i }).click();
+    await props.getByText(/^(from the single visits|aus den einzelbesuchen)/i).waitFor();
+    await props.getByRole('table', { name: /^(operating system|betriebssystem)$/i }).getByRole('rowheader', { name: /^Linux$/ }).waitFor();
+    // the CSV of these values: its own link name, with the filter
+    const propsCSV = props.getByRole('link', { name: /^(download these values as csv|diese werte als csv herunterladen)$/i });
+    assert.match(await propsCSV.getAttribute('href'), /dim=os&.*filter=browser%3AChrome&format=csv$/);
+    await a11y('properties of the visits');
     // the CSV of the days chosen
     const dl = page.waitForEvent('download');
     await page.getByRole('link', { name: /^(download as csv|als csv herunterladen)$/i }).click();
@@ -8992,9 +9802,55 @@ test('statistics with consent: purposes switched on, people agree or decline, gu
     } finally {
       await g2.close();
     }
+
+    // the guided erasure needs a fresh sign-in: an own session of the administrator
+    const g3 = await ctx.browser().newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+    try {
+      const ap = await g3.newPage();
+      ap.on('pageerror', (e) => errors.push(`erasure: ${e.message}`));
+      await ap.goto(`${BASE}/app/login`);
+      const cookies = ap.getByRole('region', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i });
+      if (await cookies.count()) await cookies.getByRole('button', { name: /^(only necessary|nur notwendige)$/i }).click();
+      await ap.getByLabel(/user ?name|benutzername/i).fill(USER);
+      await ap.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
+      await ap.keyboard.press('Enter');
+      await ap.waitForURL((u) => !u.pathname.startsWith('/app/login'));
+      // the confirmed request: the preview, then the erasure of the person
+      await ap.goto(`${BASE}/app/admin/erasure`);
+      await ap.getByRole('heading', { level: 1, name: /^(requests to delete data|anträge auf löschung von daten)$/i }).waitFor();
+      const shown = `Reader ${run}`; // the display name
+      await ap.getByRole('button', { name: `Erase data: ${shown}` }).or(ap.getByRole('button', { name: `Daten löschen: ${shown}` })).click();
+      const dlg = ap.getByRole('dialog').filter({ has: ap.getByRole('table') });
+      await dlg.getByRole('table', { name: new RegExp(shown, 'i') }).waitFor();
+      await a11y('preview of an erasure', ap);
+      const erased = ap.waitForResponse((r) => /\/api\/v1\/admin\/privacy\/erase\/\d+$/.test(r.url()) && r.request().method() === 'POST');
+      await dlg.getByRole('button', { name: new RegExp(`^(erase ${shown}|${shown} löschen)$`, 'i') }).click();
+      assert.equal((await erased).status(), 200);
+      await ap.getByRole('status').filter({ hasText: /(was erased|wurde gelöscht)\.$/i }).waitFor();
+      // what extensions still erase: listed on the same page
+      await ap.getByRole('heading', { level: 2, name: /^(erasing in extensions|löschen in erweiterungen)$/i }).waitFor();
+      await a11y('requests to delete data after an erasure', ap);
+      // without a request: from the accounts, with a reason
+      const gone = `erased${run}`.toLowerCase().slice(0, 30);
+      await call('POST', '/api/v1/admin/users', { username: gone, password: pw, display_name: `Gone ${run}` });
+      await ap.goto(`${BASE}/app/admin/users?q=${encodeURIComponent(gone)}`);
+      await ap.getByRole('button', { name: new RegExp(`^(erase data|daten löschen): ${gone}(@|$)`, 'i') }).click();
+      const d2 = ap.getByRole('dialog');
+      await d2.getByRole('button', { name: new RegExp(`^(erase ${gone}|${gone}\\S* löschen)`, 'i') }).click();
+      await d2.getByRole('alert').filter({ hasText: /(please give a reason|bitte geben sie einen grund an)/i }).waitFor();
+      await d2.getByLabel(/^(reason \(into the audit log\)|grund \(für das audit-protokoll\))$/i).fill('Test account, no longer needed.');
+      const erased2 = ap.waitForResponse((r) => /\/api\/v1\/admin\/privacy\/erase\/\d+$/.test(r.url()) && r.request().method() === 'POST');
+      await d2.getByRole('button', { name: new RegExp(`^(erase ${gone}|${gone}\\S* löschen)`, 'i') }).click();
+      assert.equal((await erased2).status(), 200);
+      await d2.waitFor({ state: 'detached' });
+      assert.equal((await call('GET', `/api/v1/admin/users?q=${encodeURIComponent(gone)}`)).some((u) => u.username === gone), false, 'the account is gone');
+    } finally {
+      await g3.close();
+    }
   } finally {
     await ctx.close();
     await call('PUT', '/api/v1/admin/consent', { cookies: { enabled: false }, purposes: { 'site.stats.counting': { enabled: false }, 'site.stats.readers': { enabled: false } } }).catch(() => undefined);
+    if (statsID) await call('DELETE', `/api/v1/elements/${statsID}`).catch(() => undefined);
     await call('POST', '/api/v1/admin/plugins/site.stats/disable').catch(() => undefined);
     await page.evaluate(() => localStorage.removeItem('ewiki.consent.cookies'));
   }
@@ -9554,6 +10410,29 @@ test('e-mail addresses in pages: hidden in the HTML, shown as written in the bro
     await call('DELETE', `/api/v1/elements/${el.id}`);
     await call('DELETE', `/api/v1/categories/${cat}`);
   }
+});
+
+test('a view of an SDK plugin on the page of a file: read with the rights of the person', async () => {
+  await page.goto(`${BASE}/app/media`);
+  await idle();
+  await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.locator('input[type=file]').setInputFiles({ name: `lines-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('one\ntwo\nthree\n') });
+  const cat = dlg.locator('select').first();
+  const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
+  await cat.selectOption(values[0]);
+  await dlg.getByLabel(/^(Title|Titel)/).fill(`Lines ${run}`);
+  await dlg.locator('form').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+  const tile = page.getByRole('button', { name: new RegExp(`^Lines ${run}`) });
+  await tile.waitFor();
+  await tile.click();
+  const details = page.getByRole('dialog', { name: `Lines ${run}` });
+  await details.getByRole('heading', { name: /^(views of extensions|ansichten von erweiterungen)$/i }).waitFor();
+  await details.getByRole('button', { name: /^(lines \(example plugin\)|zeilen \(beispiel-plugin\))$/i }).click();
+  await details.getByText(/^(the file has 3 lines\. the first ones:|die datei hat 3 zeilen\. die ersten:)$/i).waitFor();
+  await a11y('a view of an SDK plugin for a file');
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'detached' });
 });
 
 test('media library: upload with rights options, details, image editor', async () => {
@@ -10680,6 +11559,89 @@ test('property definitions: define, edit, only defined properties in a category,
   await dialog().getByRole('button', { name: /^(remove definition|definition entfernen)$/i }).click();
   await toastOn(/definition removed|definition entfernt/i);
   await page.getByRole('rowheader', { name: new RegExp(`^${name} total`) }).waitFor({ state: 'detached' });
+});
+
+test('switchable status: the block "status" with a property shows its value; an editor switches it in the view with the keyboard', async () => {
+  const key = `phase${run}`.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30);
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Switch ${run}` } })).id;
+  const def = await call('POST', '/api/v1/x/core.properties/defs', { category_id: cat, key, type: 'status', labels: { en: 'Phase', de: 'Phase' },
+    options: { choices: [{ value: 'open', labels: { en: 'Open', de: 'Offen' }, color: 'grey' }, { value: 'done', labels: { en: 'Done', de: 'Fertig' }, color: '#1b5e20' }] } });
+  const body = `<p>Row one <span data-macro="status" data-params='{"property":"${key}","block":"row-1"}'></span></p>`;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Switch ${run}`, body: { format: 'html', source: body } });
+  await call('PUT', `/api/v1/x/core.properties/elements/${el.id}/blocks/row-1`, { values: { [key]: 'open' } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const btn = page.getByRole('button', { name: /^phase: (open|offen), (change|ändern)$/i });
+  await btn.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: /^phase$/i });
+  await menu.waitFor();
+  await a11y('menu of a switchable status');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: /^phase: (done|fertig), (change|ändern)$/i }).waitFor();
+  assert.ok(await page.getByRole('button', { name: /^phase: (done|fertig), (change|ändern)$/i }).evaluate((b) => b === document.activeElement), 'the focus returns to the status');
+  assert.equal(await page.getByRole('button', { name: /^phase: (done|fertig)/i }).evaluate((b) => getComputedStyle(b).backgroundColor), 'rgb(27, 94, 32)');
+  const stored = await call('GET', `/api/v1/x/core.properties/elements/${el.id}/blocks`);
+  assert.equal(stored.values['row-1'][key], 'done');
+  await a11y('switchable status');
+  // a report with the rows of the places: the row of the block, named after its page
+  const rep = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Report ${run}`,
+    body: { format: 'markdown', source: `::properties{source="category:${cat}" view=table rows=blocks columns="${key}"}\n` } });
+  await page.goto(`${BASE}/e/${rep.id}`);
+  await idle();
+  await page.getByRole('link', { name: new RegExp(`^Switch ${run} \\((place|Stelle) 1\\)$`) }).waitFor();
+  await a11y('report with the rows of places');
+  await call('DELETE', `/api/v1/elements/${rep.id}`);
+  await call('DELETE', `/api/v1/elements/${el.id}`);
+  await call('DELETE', `/api/v1/x/core.properties/defs/${def.id}`);
+  await call('DELETE', `/api/v1/categories/${cat}`);
+});
+
+test('personal statuses: defined in the profile, placed on a page by their owner, seen by readers with their name', async () => {
+  await page.goto(`${BASE}/app/profile`);
+  await idle();
+  const mine = page.getByRole('region', { name: /^(my statuses|meine status)$/i });
+  await mine.getByRole('button', { name: /^(new status|neuer status)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^(key|schlüssel)/i).fill(`review${run}`.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 30));
+  // the name of the status comes first; each choice has a name field of its own
+  await dlg.getByLabel(/^name \((english|englisch)\)/i).first().fill('Review');
+  // an own colour: the preview shows black or white text with its contrast
+  await dlg.getByLabel(/^(colour|farbe)$/i).first().selectOption('custom');
+  await dlg.getByLabel(/^(own colour of the choice|eigene farbe des werts)$/i).first().fill('#7a1fa2');
+  await dlg.getByText(/^(contrast|kontrast) \d+\.\d:1$/i).first().waitFor();
+  await a11y('dialog of a personal status');
+  await dlg.getByRole('button', { name: /^(define|definieren)$/i }).click();
+  await dlg.waitFor({ state: 'detached' });
+  await mine.getByRole('button', { name: /^(change review|review ändern)$/i }).waitFor();
+  const badge = mine.locator('.ew-status--free').first();
+  assert.equal(await badge.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(122, 31, 162)');
+  assert.equal(await badge.evaluate((el) => getComputedStyle(el).color), 'rgb(255, 255, 255)');
+  await a11y('personal statuses in the profile');
+  // changed: the first choice gets another colour of the palette
+  await mine.getByRole('button', { name: /^(change review|review ändern)$/i }).click();
+  const edit = page.locator('dialog[open]');
+  await edit.getByLabel(/^(colour|farbe)$/i).first().selectOption('blue');
+  await edit.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await edit.waitFor({ state: 'detached' });
+  assert.equal((await call('GET', '/api/v1/x/core.properties/me/defs')).defs.find((x) => x.labels.en === 'Review')?.options.choices[0].color, 'blue');
+  // placed on a page (by its owner) and shown with its name
+  const defs = (await call('GET', '/api/v1/x/core.properties/me/defs')).defs;
+  const d = defs.find((x) => x.labels.en === 'Review');
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Statuses ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Status ${run}`, body: { format: 'markdown', source: 'x' } });
+  await call('PUT', `/api/v1/x/core.properties/elements/${el.id}`, { values: { [d.key]: d.options.choices[0].value } });
+  const shown = await call('GET', `/api/v1/x/core.properties/elements/${el.id}`);
+  assert.equal(shown.items.find((i) => i.key === d.key)?.label, 'Review');
+  // deleted again; its value stays on the page
+  await mine.getByRole('button', { name: /^(delete review|review löschen)$/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(confirm|bestätigen)$/i }).click();
+  await mine.getByText(/^(no statuses of your own yet\.|noch keine eigenen status\.)$/i).waitFor();
+  const after = await call('GET', `/api/v1/x/core.properties/elements/${el.id}`);
+  assert.equal(after.items.find((i) => i.key === d.key)?.label, 'Review');
+  await call('DELETE', `/api/v1/elements/${el.id}`);
+  await call('DELETE', `/api/v1/categories/${cat}`);
 });
 
 test('start before end: forms and workflows offer no earlier day and refuse a wrong pair', async () => {
@@ -12040,8 +13002,12 @@ test('mentions: the name with the menu for who may find the person, @na**** for 
     const sel = page.getByLabel(/^(mentions for others|erwähnungen für andere)/i);
     assert.equal(await sel.inputValue(), 'masked');
     await sel.selectOption('name');
+    // the settings page reloads itself after saving: wait for it, or it
+    // interrupts the next navigation
+    const reloaded = page.waitForEvent('load');
     await page.getByRole('button', { name: /^(save|speichern)$/i }).first().click();
     await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    await reloaded;
     await guest.reload();
     await guest.getByText(display).waitFor();
     assert.equal(await guest.locator('.ew-person').count(), 0, 'no menu for guests');

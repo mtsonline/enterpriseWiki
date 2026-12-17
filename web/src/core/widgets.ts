@@ -7,6 +7,10 @@ import { hydrateCode } from './codeblocks';
 import { hydrateMath } from './math';
 import { hydrateDiagrams } from './diagrams';
 import { hydrateImages } from './images';
+import { hydrateLinkPreviews } from './linkpreviews';
+import { hydrateSourceLists } from './sourcelists';
+import { hydrateFilePreviews } from './filepreviews';
+import { hydrateIslands } from './islands';
 import { enhancePeople } from '../components/person';
 
 export type WidgetFactory = (el: HTMLElement) => void | Promise<void>;
@@ -30,6 +34,14 @@ export function hydrate(root: ParentNode): void {
   hydrateDiagrams(root);
   hydrateCode(root);
   hydrateImages(root);
+  // link previews only for those allowed: asked with the reader's connection
+  hydrateLinkPreviews(root);
+  // lists from sources of plugins: asked with the reader's call token
+  hydrateSourceLists(root);
+  // preview pictures SDK plugins made of files the wiki does not show itself
+  hydrateFilePreviews(root);
+  // live blocks of plugins: their views, for signed-in readers
+  hydrateIslands(root);
   // names the server marked for readers who may open the person (blocks
   // rendered by the server): the name with the menu
   enhancePeople(root);

@@ -34,6 +34,9 @@ export interface ElementTypeInfo {
   instance: boolean;
   /** UI texts each instance may change (its "Labels") */
   instance_labels?: string[];
+  /** a type of an SDK plugin: the type of the core it builds on, and its fields */
+  extends?: string;
+  fields?: MacroParam[];
 }
 
 export interface Site {
@@ -85,6 +88,10 @@ export interface Site {
   forbidden_element?: number;
   /** seconds without an answer to a change after which the user is asked whether to keep waiting */
   wait_notice_s?: number;
+  /** live blocks of SDK plugins a page draws as views (core.plugins.sdk_islands_per_page) */
+  islands_per_page?: number;
+  /** whether SDK plugins offer formats to export into */
+  export_formats?: boolean;
   languages: string[];
   default_language: string;
   plugins: string[] | null;
@@ -421,6 +428,8 @@ export interface MacroInfo {
   group?: string;
   /** icon of an own toolbar button */
   toolbar?: string;
+  /** the plugin's own dialog for the settings ("plugin/view", place macro.editor) */
+  editor?: string;
   /** the body is split into parts at horizontal rules */
   parts?: MacroParts;
   /** the visual editor shows the result (cheap, no side effects) */

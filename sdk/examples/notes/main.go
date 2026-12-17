@@ -302,6 +302,49 @@ func (n *notes) mux() http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// the review mark of a page (element_data "review"): kept by the wiki
+	// on the page, read with the right to view it and written with the
+	// right to edit it; base_version 0 creates it, otherwise it must be the
+	// version read (a conflict answers 409)
+	review := func(w http.ResponseWriter, d *pluginv1.ElementData) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"review": json.RawMessage(d.GetValueJson()), "version": d.GetVersion()})
+	}
+	pageRef := func(r *http.Request) *pluginv1.ObjectRef {
+		return &pluginv1.ObjectRef{Kind: "element", Id: r.PathValue("page")}
+	}
+	mux.HandleFunc("GET /pages/{page}/review", func(w http.ResponseWriter, r *http.Request) {
+		d, err := n.host.Content.GetElementData(plugin.ForCall(r.Context()), &pluginv1.GetElementDataRequest{Element: pageRef(r), Key: "review"})
+		if err != nil {
+			contentError(w, err)
+			return
+		}
+		review(w, d)
+	})
+	mux.HandleFunc("PUT /pages/{page}/review", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Review      json.RawMessage `json:"review"`
+			BaseVersion int64           `json:"base_version"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "invalid body", http.StatusBadRequest)
+			return
+		}
+		d, err := n.host.Content.PutElementData(plugin.ForCall(r.Context()), &pluginv1.PutElementDataRequest{
+			Element: pageRef(r), Key: "review", ValueJson: string(in.Review), BaseVersion: in.BaseVersion})
+		if err != nil {
+			contentError(w, err)
+			return
+		}
+		review(w, d)
+	})
+	mux.HandleFunc("DELETE /pages/{page}/review", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := n.host.Content.DeleteElementData(plugin.ForCall(r.Context()), &pluginv1.DeleteElementDataRequest{Element: pageRef(r), Key: "review"}); err != nil {
+			contentError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	// subscribers of the circular: who is added gets list mail until they
 	// leave (the address to leave is in every message, made by the wiki)
 	mux.HandleFunc("POST /subscribers", func(w http.ResponseWriter, r *http.Request) {
@@ -413,6 +456,9 @@ func (n *notes) mux() http.Handler {
 			if err := audit(r.Context(), tx, call.GetSite(), "example.notes.note.add", id, map[string]any{"author": author}); err != nil {
 				return err
 			}
+			if err := emitAdded(r.Context(), tx, call.GetSite(), id, len(in.For)); err != nil {
+				return err
+			}
 			if len(in.For) > 0 {
 				if err := notifyFor(r.Context(), tx, call.GetSite(), in.For, in.Text); err != nil {
 					return err
@@ -499,6 +545,23 @@ func audit(ctx context.Context, tx *sql.Tx, site, action string, id int64, detai
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.audit($1, $2, 'note', $3, $4::jsonb)`, site, action, id, string(b))
+	return err
+}
+
+// emitAdded emits the plugin's event example.notes.note.added (manifest:
+// emits) through the outbox, in the plugin's transaction tx: other
+// plugins and webhooks that chose it learn of the note when it commits.
+// It passes on only what its schema says: the note's id and how many
+// people it is for, never the text.
+func emitAdded(ctx context.Context, tx *sql.Tx, site string, id int64, forPeople int) error {
+	if site == "" {
+		site = "main"
+	}
+	b, err := json.Marshal(map[string]any{"id": id, "for_people": forPeople})
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.event($1, 'example.notes.note.added', 'example.notes.note', $2, $3::jsonb)`, site, id, string(b))
 	return err
 }
 

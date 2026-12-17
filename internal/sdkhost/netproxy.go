@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -62,6 +63,9 @@ type netProxy struct {
 	dial func(ctx context.Context, network, address string) (net.Conn, error)
 	// resolve looks up a name (a variable for tests).
 	resolve func(ctx context.Context, host string) ([]net.IP, error)
+	// credential finds the credential of a connection for a request
+	// (nil: no connections; Plugin.credential).
+	credential func(ctx context.Context, tok, name string, instance bool, host, port string) (*Credential, error)
 }
 
 // errNotAllowed is the answer for a target that was not confirmed.
@@ -70,7 +74,8 @@ var errNotAllowed = errors.New("the target is not confirmed for this plugin")
 // startNetProxy listens on socket (in a directory private to the wiki's
 // user until the plugin starts, see runOnce), gives it mode and serves
 // until close.
-func startNetProxy(socket string, mode os.FileMode, pluginID, token string, policy Net, log *slog.Logger) (*netProxy, error) {
+func startNetProxy(socket string, mode os.FileMode, pluginID, token string, policy Net, log *slog.Logger,
+	credential func(ctx context.Context, tok, name string, instance bool, host, port string) (*Credential, error)) (*netProxy, error) {
 	lis, err := net.Listen("unix", socket)
 	if err != nil {
 		return nil, err
@@ -81,7 +86,7 @@ func startNetProxy(socket string, mode os.FileMode, pluginID, token string, poli
 	}
 	d := &net.Dialer{Timeout: proxyDialTimeout}
 	p := &netProxy{pluginID: pluginID, policy: policy, token: token, log: log, lis: lis, slots: make(chan struct{}, maxTunnels),
-		dial: d.DialContext,
+		dial: d.DialContext, credential: credential,
 		resolve: func(ctx context.Context, host string) ([]net.IP, error) {
 			return net.DefaultResolver.LookupIP(ctx, "ip", host)
 		}}
@@ -167,6 +172,8 @@ func (p *netProxy) handle(c net.Conn) {
 			}
 		}
 		tunnel(c, target)
+	case req.URL.IsAbs() && req.Header.Get(connectionHeader) != "":
+		p.forwardWithConnection(ctx, c, req)
 	case req.URL.IsAbs() && req.URL.Scheme == "http":
 		p.forward(ctx, c, req)
 	default:
@@ -317,4 +324,124 @@ func tunnel(a, b net.Conn) {
 	_ = a.SetReadDeadline(time.Now().Add(time.Second))
 	_ = b.SetReadDeadline(time.Now().Add(time.Second))
 	<-done
+}
+
+// The headers of a request with a connection (plan-sdk-verbindungen-
+// technik.md, decision C of 14.12.2026): the plugin sends the request in
+// absolute form (GET https://host/path) over its private socket, which
+// never leaves the computer, and names the connection; for a connection
+// of a person it sends the call token of that person's call along.
+const (
+	connectionHeader = "Ewiki-Connection" // "name", or "name; instance"
+	callHeader       = "Ewiki-Call"
+	// connectionStatusHeader tells the plugin why there was no credential.
+	connectionStatusHeader = "Ewiki-Connection-Status"
+)
+
+// forwardWithConnection sends one request of the plugin with the
+// credential of a connection. The wiki speaks TLS with the service itself
+// (checked against the system certificates and the trust list of plugin
+// connections), so it can add the credential; the plugin never sees it.
+// The host must be a confirmed target and one of the connection's hosts;
+// plain http only to this computer where internal addresses are allowed.
+// Every header of the proxy and of the wiki is removed, a header the
+// credential goes into is replaced, and redirects are not followed (the
+// plugin gets them and asks again, checked again).
+func (p *netProxy) forwardWithConnection(ctx context.Context, c net.Conn, req *http.Request) {
+	name, instance := parseConnection(req.Header.Get(connectionHeader))
+	tok := req.Header.Get(callHeader)
+	host, port := strings.TrimSuffix(strings.ToLower(req.URL.Hostname()), "."), req.URL.Port()
+	plain := req.URL.Scheme == "http"
+	switch {
+	case p.credential == nil || name == "":
+		answer(c, http.StatusBadRequest)
+		return
+	case req.URL.Scheme != "https" && !(plain && p.policy.AllowInternal && loopbackName(host)):
+		p.refused(c, req.URL.Host, errNotAllowed)
+		return
+	case req.URL.User != nil:
+		answer(c, http.StatusBadRequest)
+		return
+	}
+	if port == "" {
+		port = "443"
+		if plain {
+			port = "80"
+		}
+	}
+	if !p.allowed(host, port) {
+		p.refused(c, req.URL.Host, errNotAllowed) // before any credential is looked for
+		return
+	}
+	cred, err := p.credential(ctx, tok, name, instance, host, port)
+	if err != nil {
+		p.log.Warn("plugin connection without credential", "connection", name, "target", req.URL.Host, "err", err)
+		state, code := "refused", http.StatusForbidden
+		switch {
+		case errors.Is(err, ErrNotConnected):
+			state, code = "not_connected", http.StatusUnauthorized
+		case errors.Is(err, ErrConnectionExpired):
+			state, code = "expired", http.StatusUnauthorized
+		case !errors.Is(err, ErrNotAllowedHere):
+			state, code = "error", http.StatusBadGateway
+		}
+		_, _ = fmt.Fprintf(c, "HTTP/1.1 %d %s\r\n%s: %s\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", code, http.StatusText(code), connectionStatusHeader, state)
+		return
+	}
+	target, err := p.connect(ctx, net.JoinHostPort(host, port))
+	if err != nil {
+		p.refused(c, req.URL.Host, err)
+		return
+	}
+	defer target.Close()
+	if !plain {
+		tc := tls.Client(target, &tls.Config{ServerName: host, RootCAs: cred.Roots, MinVersion: tls.VersionTLS12})
+		if err := tc.HandshakeContext(ctx); err != nil {
+			p.log.Warn("plugin connection: TLS", "target", req.URL.Host, "err", err)
+			answer(c, http.StatusBadGateway)
+			return
+		}
+		target = tc
+	}
+	_ = c.SetReadDeadline(time.Now().Add(proxyIdleTimeout))
+	_ = target.SetDeadline(time.Now().Add(proxyIdleTimeout))
+	for k := range req.Header {
+		l := strings.ToLower(k)
+		if strings.HasPrefix(l, "proxy-") || strings.HasPrefix(l, "ewiki-") {
+			req.Header.Del(k)
+		}
+	}
+	req.Header.Del(cred.Header)
+	req.Header.Set(cred.Header, cred.Value)
+	req.Host = req.URL.Host // the host checked, not another name on the same server
+	req.Close = true        // one request per connection
+	req.RequestURI = ""
+	if err := req.Write(target); err != nil {
+		answer(c, http.StatusBadGateway)
+		return
+	}
+	p.log.Info("plugin request with a connection", "connection", name, "target", req.URL.Host)
+	_, _ = io.Copy(c, target)
+}
+
+// parseConnection reads "name" or "name; instance".
+func parseConnection(v string) (name string, instance bool) {
+	name, rest, _ := strings.Cut(v, ";")
+	name = strings.TrimSpace(name)
+	switch strings.TrimSpace(rest) {
+	case "":
+		return name, false
+	case "instance":
+		return name, true
+	}
+	return "", false
+}
+
+// loopbackName reports whether host names this computer.
+func loopbackName(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

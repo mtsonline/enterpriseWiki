@@ -20,6 +20,7 @@
 package site_stats
 
 import (
+	"context"
 	"embed"
 	"io/fs"
 
@@ -52,8 +53,13 @@ func init() {
 	consent.Register(consent.Purpose{ID: purposeCounting, Plugin: id,
 		Title: map[string]string{"en": "Statistics of reading", "de": "Statistik des Lesens"},
 		Text: map[string]string{
-			"en": "The wiki counts how often each page is read, as anonymous sums per day. Your name, address and device are not stored.",
-			"de": "Das Wiki zählt, wie oft jede Seite gelesen wird, als anonyme Summen je Tag. Ihr Name, Ihre Adresse und Ihr Gerät werden nicht gespeichert."}})
+			"en": "The wiki counts how often each page is read, with coarse properties such as the browser, the system and the city. Your name and address are not stored.",
+			"de": "Das Wiki zählt, wie oft jede Seite gelesen wird, mit groben Merkmalen wie Browser, System und Stadt. Ihr Name und Ihre Adresse werden nicht gespeichert."}})
+	consent.Register(consent.Purpose{ID: purposeDevice, Plugin: id,
+		Title: map[string]string{"en": "Properties of your device", "de": "Merkmale Ihres Geräts"},
+		Text: map[string]string{
+			"en": "With each page read, the wiki notes the size of the screen and the window, the pixel density, light or dark mode, touch, reduced motion and the time zone. Your name and address are not stored.",
+			"de": "Zu jeder gelesenen Seite notiert das Wiki Bildschirm- und Fenstergröße, Pixeldichte, hellen oder dunklen Modus, Touch, reduzierte Bewegung und die Zeitzone. Ihr Name und Ihre Adresse werden nicht gespeichert."}})
 	consent.Register(consent.Purpose{ID: purposeReaders, Plugin: id,
 		Title: map[string]string{"en": "Who read a page", "de": "Wer eine Seite gelesen hat"},
 		Text: map[string]string{
@@ -72,13 +78,21 @@ func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); 
 
 // Setup serves the API of a site and starts writing its counts.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("readers", "plugin_stats_readers.user_id:own")
+	host.RegisterPersonalData("releases", "plugin_stats_public.released_by")
 	s := newSite(host)
 	s.routes()
 	host.OnDownload(s.countDownload)
 	host.CountsViews(viewSource{s})
+	host.RegisterElementType(&instanceType{s})
+	// a change of an instance or of a category: read the instances again
+	host.Content.OnChange(func(context.Context, string, string, int64) { s.scope.clear() })
 	host.RegisterMacro(statsMacro{s})
 	host.RegisterWorker("flush", flushEvery, s.flush)
 	host.RegisterWorker("cleanup", cleanupEvery, s.cleanup)
+	// the monthly update of the databases of IP ranges (off by default)
+	host.RegisterWorker("geo_update", geoUpdateEvery, s.updateGeo)
+	host.Files.AddReference("plugin_stats_geo", "hash")
 	if host.OnClose != nil {
 		host.OnClose(s.close)
 	}

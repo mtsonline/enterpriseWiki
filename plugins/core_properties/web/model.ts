@@ -1,5 +1,5 @@
 // Types of the properties API and the display of values.
-import { api, fmtDate, h, state, t } from '@ewiki/coreplugin';
+import { api, fmtDate, h, state, t, textOn } from '@ewiki/coreplugin';
 
 export const BASE = 'x/core.properties';
 
@@ -8,12 +8,12 @@ export interface Options {
   choices?: Choice[]; min?: number; max?: number; decimals?: number; unit?: string; currency?: string;
   max_len?: number; pattern?: string; multiple?: boolean; prefix?: string; digits?: number; formula?: string;
 }
-export interface TypeDef { id: string; group: string; storage: string; options?: string[]; computed?: boolean }
+export interface TypeDef { id: string; group: string; storage: string; options?: string[]; computed?: boolean; labels?: Record<string, string> }
 export interface Subject { type: 'user' | 'group' | 'role' | 'authenticated' | 'guest'; id?: number }
 export interface Def {
   id: number; category_id: number | null; key: string; labels: Record<string, string>; help: Record<string, string>; type: string; options: Options;
   required: boolean; default: unknown; element_types: string[]; group: string; position: number; show_on_page: boolean;
-  view_subjects: Subject[]; edit_subjects: Subject[]; own?: boolean; inherited_from?: string;
+  view_subjects: Subject[]; edit_subjects: Subject[]; own?: boolean; inherited_from?: string; owner_id?: number;
 }
 export interface Shown {
   key: string; label: string; type: string; def_id: number | null; value: unknown; options?: Options; group?: string; help?: string;
@@ -23,12 +23,24 @@ export interface Ref { name: string; link?: string }
 export interface Props { items: Shown[]; refs: Record<string, Ref>; can_edit: boolean; can_add_free: boolean; category_id: number }
 
 let types: Promise<{ types: TypeDef[]; palette: string[]; builtins: string[] }> | null = null;
+/** the names of the types of SDK plugins (ids with a dot), by language */
+const pluginLabels: Record<string, Record<string, string>> = {};
 export function loadTypes(): Promise<{ types: TypeDef[]; palette: string[]; builtins: string[] }> {
-  types ??= api.get(`${BASE}/types`);
+  types ??= api.get<{ types: TypeDef[]; palette: string[]; builtins: string[] }>(`${BASE}/types`).then((r) => {
+    for (const x of r.types) if (x.labels) pluginLabels[x.id] = x.labels;
+    return r;
+  });
   return types;
 }
 
-export const typeLabel = (id: string): string => t(`props.type.${id}`);
+export const typeLabel = (id: string): string =>
+  id.includes('.') ? pluginLabels[id]?.[state.lang] || pluginLabels[id]?.en || id : t(`props.type.${id}`);
+
+/** A value of a type of an SDK plugin as kept: the text the plugin gave in the reader's language. */
+export function pluginText(v: unknown): string {
+  const x = v as { text?: Record<string, string>; value?: unknown };
+  return x?.text?.[state.lang] || x?.text?.en || Object.values(x?.text ?? {})[0] || '';
+}
 
 export function choiceLabel(c: Choice | undefined, value: string): string {
   if (!c) return value;
@@ -72,6 +84,7 @@ const refList = (kind: string, v: unknown): number[] => (Array.isArray(v) ? v : 
 /** A value as plain text (sorting, summaries, screen readers). */
 export function plainValue(type: string, v: unknown, o: Options | undefined, refs: Record<string, Ref>): string {
   if (v === null || v === undefined || v === '') return '';
+  if (type.includes('.')) return pluginText(v);
   switch (type) {
     case 'boolean': return v ? t('common.yes') : t('common.no');
     case 'date': return formatDate(String(v));
@@ -89,13 +102,32 @@ export function plainValue(type: string, v: unknown, o: Options | undefined, ref
   return String(v);
 }
 
+/**
+ * statusBadge draws a status: a colour of the palette as its class (the
+ * template maps it to accessible colours), a free colour (#rrggbb) as
+ * background with black or white text, whichever contrasts more (textOn,
+ * the rule of cell colours). With these two one of them always reaches at
+ * least 4.58:1 (WCAG 1.4.3 asks 4.5:1). The colours are set through the style object, which the content
+ * security policy allows (no style attributes in the markup).
+ */
+export function statusBadge(color: string | undefined, label: string): HTMLElement {
+  const free = /^#[0-9a-f]{6}$/i.test(color ?? '');
+  const el = h('span', { class: free ? 'ew-status ew-status--free' : `ew-status ew-status--${color || 'grey'}` }, label);
+  if (free) {
+    el.style.backgroundColor = color as string;
+    el.style.color = textOn(color as string);
+  }
+  return el;
+}
+
 /** A value as shown on pages and in reports. */
 export function formatValue(type: string, v: unknown, o: Options | undefined, refs: Record<string, Ref>): Node {
   if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return h('span', { class: 'ewprop-empty' }, '—');
+  if (type.includes('.')) return h('span', {}, pluginText(v));
   switch (type) {
     case 'status': {
       const c = o?.choices?.find((x) => x.value === v);
-      return h('span', { class: `ew-status ew-status--${c?.color || 'grey'}` }, choiceLabel(c, String(v)));
+      return statusBadge(c?.color, choiceLabel(c, String(v)));
     }
     case 'multiselect':
       return h('span', { class: 'ewprop-tags' }, ...(v as string[]).map((x) => h('span', { class: 'ew-badge' }, choiceLabel(o?.choices?.find((c) => c.value === x), x))));

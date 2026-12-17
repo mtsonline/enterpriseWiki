@@ -97,6 +97,14 @@ type Host struct {
 	// account finds nothing. It answers the reading calls; the others
 	// say "unimplemented" until the wiki offers them.
 	Content pluginv1.ContentClient
+	// Media reads files of the media library for the person of a call
+	// (capability media@1, grant media.read).
+	Media pluginv1.MediaClient
+	// Connections is the Connections service of the host (capability
+	// connections@1): the state of the plugin's connections to other
+	// services, connecting and disconnecting; ConnectionClient sends
+	// requests with one.
+	Connections pluginv1.ConnectionsClient
 	// Granted and Capabilities are the answer of the handshake.
 	Granted      []string
 	Capabilities []string
@@ -202,11 +210,74 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	impl := newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
 		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken(), databaseURL: hello.GetDatabaseUrl(),
 		events: pluginv1.NewEventsClient(conn), People: pluginv1.NewPeopleClient(conn),
-		Content: pluginv1.NewContentClient(conn)})
+		Content: pluginv1.NewContentClient(conn), Media: pluginv1.NewMediaClient(conn), Connections: pluginv1.NewConnectionsClient(conn)})
 	pluginv1.RegisterPluginServer(srv, impl)
 	// extension services the plugin implements (manifest: serves)
 	if m, ok := impl.(pluginv1.MacrosServer); ok {
 		pluginv1.RegisterMacrosServer(srv, m)
+	}
+	if t, ok := impl.(pluginv1.ElementTypesServer); ok {
+		pluginv1.RegisterElementTypesServer(srv, t)
+	}
+	if p, ok := impl.(pluginv1.PrivacyServer); ok {
+		pluginv1.RegisterPrivacyServer(srv, p)
+	}
+	if l, ok := impl.(pluginv1.LinkPreviewsServer); ok {
+		pluginv1.RegisterLinkPreviewsServer(srv, l)
+	}
+	if t, ok := impl.(pluginv1.PropertyTypesServer); ok {
+		pluginv1.RegisterPropertyTypesServer(srv, t)
+	}
+	if c, ok := impl.(pluginv1.EditorCommandsServer); ok {
+		pluginv1.RegisterEditorCommandsServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.ContentPolicyServer); ok {
+		pluginv1.RegisterContentPolicyServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.NotificationChannelServer); ok {
+		pluginv1.RegisterNotificationChannelServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.FormFieldsServer); ok {
+		pluginv1.RegisterFormFieldsServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.WorkflowStepsServer); ok {
+		pluginv1.RegisterWorkflowStepsServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.WorkflowConditionsServer); ok {
+		pluginv1.RegisterWorkflowConditionsServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.WorkflowTriggersServer); ok {
+		pluginv1.RegisterWorkflowTriggersServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.TemplatesServer); ok {
+		pluginv1.RegisterTemplatesServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.UploadScannerServer); ok {
+		pluginv1.RegisterUploadScannerServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.ThumbnailsServer); ok {
+		pluginv1.RegisterThumbnailsServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.SourceResolversServer); ok {
+		pluginv1.RegisterSourceResolversServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.ViewsServer); ok {
+		pluginv1.RegisterViewsServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.AnalyticsServer); ok {
+		pluginv1.RegisterAnalyticsServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.FileHandlersServer); ok {
+		pluginv1.RegisterFileHandlersServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.InboundMailServer); ok {
+		pluginv1.RegisterInboundMailServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.ExporterServer); ok {
+		pluginv1.RegisterExporterServer(srv, c)
+	}
+	if c, ok := impl.(pluginv1.AuditSinkServer); ok {
+		pluginv1.RegisterAuditSinkServer(srv, c)
 	}
 
 	// the end: the host closes the standard input (or dies)

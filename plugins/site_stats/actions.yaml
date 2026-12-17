@@ -115,3 +115,78 @@ actions:
         given: ['core.plugins.enable#stats', 'core.elements.create#default']
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
         body_json: '{"public": true}'
+  - id: site.stats.instances
+    category: CATEGORY_ACTION
+    method: GET
+    path: instances
+    success_status: 200
+    summary:
+      text:
+        en: List the statistics and the category each counts (of those one may see)
+        de: Die Statistiken und die Kategorie, die jede zählt, auflisten (von denen, die man sehen darf)
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"lang": {"type": "string", "maxLength": 35}}}'
+    cli: {command: [statistics, instances]}
+    ui: {entry: /app/admin/stats}
+    examples:
+      - name: default
+        given: ['core.plugins.enable#stats']
+        as: admin
+  - id: site.stats.props
+    category: CATEGORY_ACTION
+    method: GET
+    path: props
+    success_status: 200
+    summary:
+      text:
+        en: Show how often each value of a property was seen on the pages of the site, a category or a page, narrowed to other properties
+        de: Zeigen, wie oft jeder Wert eines Merkmals auf den Seiten der Website, einer Kategorie oder einer Seite vorkam, eingeschränkt auf andere Merkmale
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "required": ["dim"], "properties": {"dim": {"type": "string", "maxLength": 40}, "days": {"type": "integer", "minimum": 1, "maximum": 366}, "scope": {"type": "string", "enum": ["site", "category", "element"]}, "id": {"type": "integer", "minimum": 1}, "filter": {"type": "array", "maxItems": 5, "items": {"type": "string", "maxLength": 300}}, "format": {"type": "string", "enum": ["json", "csv"]}}}'
+    cli: {command: [statistics, props]}
+    ui: {entry: /app/admin/stats}
+    examples:
+      - name: default
+        given: ['core.plugins.enable#stats']
+        as: admin
+        query_json: '{"dim": "browser"}'
+  - id: site.stats.reports.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: reports
+    success_status: 200
+    summary:
+      text:
+        en: List the reports extensions make from the page views of the statistics
+        de: Die Berichte auflisten, die Erweiterungen aus den Seitenaufrufen der Statistik erstellen
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    cli: {command: [statistics, reports]}
+    ui: {entry: /app/admin/stats}
+    examples:
+      - name: default
+        given: ['core.plugins.enable#stats']
+        as: admin
+  - id: site.stats.reports.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: "reports/{plugin}/{report}"
+    success_status: 200
+    summary:
+      text:
+        en: Show a report of an extension over the last days, as a table
+        de: Einen Bericht einer Erweiterung über die letzten Tage als Tabelle anzeigen
+    permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "report"], "properties": {"plugin": {"type": "string"}, "report": {"type": "string"}}}'
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 366}}}'
+    cli: {command: [statistics, report], args: [plugin, report]}
+    ui: {entry: /app/admin/stats}
+    examples:
+      - name: default
+        given: ['core.plugins.enable#stats']
+        as: admin
+        path_params_json: '{"plugin": "example.none", "report": "none"}'
+        status: 404

@@ -56,6 +56,11 @@ type change struct {
 	// definitions computed on store (numbering, formulas) and defaults of a new element
 	Auto []int64 `json:"auto"`
 	New  bool    `json:"new"`
+	// Block: the values of this block of the content ("" for the page)
+	Block string `json:"block,omitempty"`
+	// Status: a status is set or removed; the watchers of the page are told
+	// (decision of the project owner of 13.12.2026)
+	Status bool `json:"-"`
 }
 
 // keys returns the changed properties.
@@ -77,7 +82,7 @@ type setValue struct {
 
 // load returns the stored values of elements.
 func (p *Plugin) load(ctx context.Context, q db.Querier, ids []int64) (map[int64][]Value, error) {
-	rows, err := q.Query(ctx, `SELECT element_id, key, type, def_id, label, raw FROM plugin_prop_values WHERE element_id = ANY($1) ORDER BY element_id, position, key`, ids)
+	rows, err := q.Query(ctx, `SELECT element_id, key, type, def_id, label, raw FROM plugin_prop_values WHERE element_id = ANY($1) AND block = '' ORDER BY element_id, position, key`, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -166,6 +171,9 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 	if len(keys) > MaxProps {
 		return nil, apperr.BadRequest("at most %d properties", MaxProps)
 	}
+	if err := p.withPersonal(ctx, p.host.DB, defs, keys); err != nil {
+		return nil, err
+	}
 	for _, k := range keys {
 		v := in.Values[k]
 		if !keyRe.MatchString(k) {
@@ -179,6 +187,11 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 			if !d.canEdit(pr) {
 				return nil, apperr.Forbidden("you may not change the property %q", d.Label("en"))
 			}
+			// a personal status is placed on a page by its owner only;
+			// once there, whoever may edit the page changes it
+			if _, had := existing[k]; d.OwnerID != nil && !had && !remove && pr.ID() != *d.OwnerID {
+				return nil, apperr.Forbidden("only its owner places the personal property %q", d.Label("en"))
+			}
 			t, _ := TypeByID(d.Type)
 			if t.Computed {
 				if !remove {
@@ -186,7 +199,7 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 				}
 				continue
 			}
-			tv, err := CheckValue(d.Label("en"), t, d.Options, v)
+			tv, err := p.checkValue(ctx, d.Label("en"), t, d.Options, v)
 			if err != nil {
 				return nil, err
 			}
@@ -199,17 +212,30 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 				}
 				if _, had := existing[k]; had {
 					ch.Del = append(ch.Del, k)
+					ch.Status = ch.Status || d.Type == "status"
 				}
 				continue
+			}
+			if old, had := existing[k]; d.Type == "status" && (!had || !jsonEqual(old.Value, tv.Raw)) {
+				ch.Status = true
 			}
 			if d.Type == "group" {
 				groupRefs = append(groupRefs, tv.Refs...)
 			}
-			ch.Set = append(ch.Set, setValue{Key: k, Type: d.Type, DefID: &d.ID, Raw: tv.Raw})
+			sv := setValue{Key: k, Type: d.Type, DefID: &d.ID, Raw: tv.Raw}
+			if d.OwnerID != nil {
+				sv.Label = d.Label("en") // kept if the owner's account goes
+			}
+			ch.Set = append(ch.Set, sv)
 			continue
 		}
-		// a free property
+		// a free property. A new one never takes the key of a personal
+		// status; one that was a personal status (its definition or its
+		// owner went) stays changeable and removable.
 		old, had := existing[k]
+		if personalKeyRe.MatchString(k) && !had {
+			return nil, apperr.BadRequest("unknown personal property %q", k)
+		}
 		if remove {
 			if had {
 				if old.DefID == nil && !canFree() {
@@ -219,6 +245,7 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 					return nil, err
 				}
 				ch.Del = append(ch.Del, k)
+				ch.Status = ch.Status || old.Type == "status"
 			}
 			continue
 		}
@@ -236,7 +263,7 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 			}
 		}
 		t, ok := TypeByID(tname)
-		if !ok || t.Computed {
+		if !ok || t.Computed || (!had && !p.typeExists(tname)) {
 			return nil, apperr.BadRequest("%s: choose a type", k)
 		}
 		if label == "" {
@@ -245,7 +272,7 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 		if utf8.RuneCountInString(label) > MaxLabelLen || strings.ContainsAny(label, "\r\n\x00") {
 			return nil, apperr.BadRequest("%s: name too long", k)
 		}
-		tv, err := CheckValue(label, t, Options{Multiple: true}, v)
+		tv, err := p.checkValue(ctx, label, t, Options{Multiple: true}, v)
 		if err != nil {
 			return nil, err
 		}
@@ -261,7 +288,15 @@ func (p *Plugin) checkInput(ctx context.Context, svc *content.Service, elementID
 		if tname == "group" {
 			groupRefs = append(groupRefs, tv.Refs...)
 		}
+		if tname == "status" && (!had || !jsonEqual(old.Value, tv.Raw)) {
+			ch.Status = true
+		}
 		ch.Set = append(ch.Set, setValue{Key: k, Type: tname, Label: label, Raw: tv.Raw})
+	}
+	// values set by content policies of extensions win over what the
+	// person entered
+	if pp := content.PolicyPropertiesFrom(ctx); pp != nil {
+		groupRefs = p.applyPolicySets(ctx, pp, categoryID, defs, existing, in.Values, ch, groupRefs)
 	}
 	// a group of a category: only as a value of a page where it applies
 	if svc != nil {
@@ -309,18 +344,18 @@ func (p *Plugin) store(ctx context.Context, tx pgx.Tx, elementID int64, ch *chan
 		by = &uid
 	}
 	for _, k := range ch.Del {
-		tag, err := tx.Exec(ctx, `DELETE FROM plugin_prop_values WHERE element_id=$1 AND key=$2`, elementID, k)
+		tag, err := tx.Exec(ctx, `DELETE FROM plugin_prop_values WHERE element_id=$1 AND key=$2 AND block=$3`, elementID, k, ch.Block)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() > 0 {
-			if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_history(element_id, key, raw, changed_by) VALUES ($1,$2,NULL,$3)`, elementID, k, by); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_history(element_id, key, block, raw, changed_by) VALUES ($1,$2,$3,NULL,$4)`, elementID, k, ch.Block, by); err != nil {
 				return err
 			}
 		}
 	}
 	for i, s := range ch.Set {
-		if err := p.put(ctx, tx, elementID, s, i, by); err != nil {
+		if err := p.put(ctx, tx, elementID, ch.Block, s, i, by); err != nil {
 			return err
 		}
 	}
@@ -332,31 +367,38 @@ func (p *Plugin) store(ctx context.Context, tx pgx.Tx, elementID int64, ch *chan
 	return nil
 }
 
-// put writes one value (typed columns from its type) and its history.
-func (p *Plugin) put(ctx context.Context, tx pgx.Tx, elementID int64, s setValue, pos int, by *int64) error {
+// put writes one value of the page or of a block (typed columns from its
+// type) and its history.
+func (p *Plugin) put(ctx context.Context, tx pgx.Tx, elementID int64, block string, s setValue, pos int, by *int64) error {
 	t, _ := TypeByID(s.Type)
 	var tv *Typed
-	if t.Computed {
+	switch {
+	case t.Computed:
 		tv = computedTyped(t, s.Raw)
-	} else {
+	case t.Group == GroupPlugin:
+		var err error
+		if tv, err = keptPluginValue(s.Key, s.Raw); err != nil {
+			return apperr.BadRequest("%s: invalid stored value", s.Key)
+		}
+	default:
 		var err error
 		if tv, err = CheckValue(s.Key, t, Options{Multiple: true}, s.Raw); err != nil || tv == nil {
 			return apperr.BadRequest("%s: invalid stored value", s.Key)
 		}
 	}
 	var same bool
-	_ = tx.QueryRow(ctx, `SELECT raw = $3::jsonb FROM plugin_prop_values WHERE element_id=$1 AND key=$2`, elementID, s.Key, []byte(tv.Raw)).Scan(&same)
-	if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_values(element_id, key, type, def_id, label, position, raw, txt, num, ts, ts_end, arr, refs, updated_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-		ON CONFLICT (element_id, key) DO UPDATE SET type=EXCLUDED.type, def_id=EXCLUDED.def_id, label=EXCLUDED.label, raw=EXCLUDED.raw, txt=EXCLUDED.txt,
+	_ = tx.QueryRow(ctx, `SELECT raw = $3::jsonb FROM plugin_prop_values WHERE element_id=$1 AND key=$2 AND block=$4`, elementID, s.Key, []byte(tv.Raw), block).Scan(&same)
+	if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_values(element_id, key, type, def_id, label, position, raw, txt, num, ts, ts_end, arr, refs, updated_by, block)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+		ON CONFLICT (element_id, key, block) DO UPDATE SET type=EXCLUDED.type, def_id=EXCLUDED.def_id, label=EXCLUDED.label, raw=EXCLUDED.raw, txt=EXCLUDED.txt,
 			num=EXCLUDED.num, ts=EXCLUDED.ts, ts_end=EXCLUDED.ts_end, arr=EXCLUDED.arr, refs=EXCLUDED.refs,
 			updated_at = CASE WHEN plugin_prop_values.raw = EXCLUDED.raw THEN plugin_prop_values.updated_at ELSE now() END,
 			updated_by = CASE WHEN plugin_prop_values.raw = EXCLUDED.raw THEN plugin_prop_values.updated_by ELSE EXCLUDED.updated_by END`,
-		elementID, s.Key, s.Type, s.DefID, s.Label, pos, []byte(tv.Raw), tv.Txt, tv.Num, tv.TS, tv.TSEnd, tv.Arr, tv.Refs, by); err != nil {
+		elementID, s.Key, s.Type, s.DefID, s.Label, pos, []byte(tv.Raw), tv.Txt, tv.Num, tv.TS, tv.TSEnd, tv.Arr, tv.Refs, by, block); err != nil {
 		return err
 	}
 	if !same {
-		if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_history(element_id, key, raw, changed_by) VALUES ($1,$2,$3,$4)`, elementID, s.Key, []byte(tv.Raw), by); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO plugin_prop_history(element_id, key, block, raw, changed_by) VALUES ($1,$2,$3,$4,$5)`, elementID, s.Key, block, []byte(tv.Raw), by); err != nil {
 			return err
 		}
 	}
@@ -396,7 +438,7 @@ func (p *Plugin) compute(ctx context.Context, tx pgx.Tx, elementID int64, defIDs
 		switch d.Type {
 		case "autonumber":
 			var has bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_prop_values WHERE element_id=$1 AND key=$2)`, elementID, d.Key).Scan(&has); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_prop_values WHERE element_id=$1 AND key=$2 AND block = '')`, elementID, d.Key).Scan(&has); err != nil {
 				return err
 			}
 			if has {
@@ -412,7 +454,7 @@ func (p *Plugin) compute(ctx context.Context, tx pgx.Tx, elementID int64, defIDs
 				s = "0" + s
 			}
 			id := d.ID
-			if err := p.put(ctx, tx, elementID, setValue{Key: d.Key, Type: d.Type, DefID: &id, Raw: mustJSON(d.Options.Prefix + s)}, 1000, by); err != nil {
+			if err := p.put(ctx, tx, elementID, "", setValue{Key: d.Key, Type: d.Type, DefID: &id, Raw: mustJSON(d.Options.Prefix + s)}, 1000, by); err != nil {
 				return err
 			}
 		case "formula":
@@ -428,7 +470,7 @@ func (p *Plugin) compute(ctx context.Context, tx pgx.Tx, elementID int64, defIDs
 			x, err := f.Eval(nums)
 			id := d.ID
 			if err != nil {
-				if _, err := tx.Exec(ctx, `DELETE FROM plugin_prop_values WHERE element_id=$1 AND key=$2`, elementID, d.Key); err != nil {
+				if _, err := tx.Exec(ctx, `DELETE FROM plugin_prop_values WHERE element_id=$1 AND key=$2 AND block = ''`, elementID, d.Key); err != nil {
 					return err
 				}
 				continue
@@ -437,7 +479,7 @@ func (p *Plugin) compute(ctx context.Context, tx pgx.Tx, elementID int64, defIDs
 				pw := math.Pow(10, float64(*d.Options.Decimals))
 				x = math.Round(x*pw) / pw
 			}
-			if err := p.put(ctx, tx, elementID, setValue{Key: d.Key, Type: d.Type, DefID: &id, Raw: mustJSON(x)}, 1000, by); err != nil {
+			if err := p.put(ctx, tx, elementID, "", setValue{Key: d.Key, Type: d.Type, DefID: &id, Raw: mustJSON(x)}, 1000, by); err != nil {
 				return err
 			}
 			nums[d.Key] = x
@@ -449,7 +491,7 @@ func (p *Plugin) compute(ctx context.Context, tx pgx.Tx, elementID int64, defIDs
 // numbers are the values of an element for formulas: numbers, dates as
 // days since 1970-01-01, yes/no as 1/0.
 func numbers(ctx context.Context, q db.Querier, elementID int64) (map[string]float64, error) {
-	rows, err := q.Query(ctx, `SELECT key, num, ts FROM plugin_prop_values WHERE element_id=$1`, elementID)
+	rows, err := q.Query(ctx, `SELECT key, num, ts FROM plugin_prop_values WHERE element_id=$1 AND block = ''`, elementID)
 	if err != nil {
 		return nil, err
 	}
@@ -504,6 +546,14 @@ func (p *Plugin) visible(ctx context.Context, elementID, categoryID int64, typ, 
 	}
 	vals, err := p.load(ctx, p.host.DB, []int64{elementID})
 	if err != nil {
+		return nil, err
+	}
+	keys := make([]string, 0, len(vals[elementID]))
+	for _, v := range vals[elementID] {
+		keys = append(keys, v.Key)
+	}
+	// personal statuses placed on the page: shown to all with name and colour
+	if err := p.withPersonal(ctx, p.host.DB, defs, keys); err != nil {
 		return nil, err
 	}
 	pr := identity.From(ctx)
@@ -743,7 +793,8 @@ func (p *Plugin) routesValues() {
 		if err != nil {
 			return nil, err
 		}
-		if err := p.apply(ctx, id, cat, typ, raw); err != nil {
+		set, err := p.apply(ctx, id, cat, typ, raw)
+		if err != nil {
 			return nil, err
 		}
 		lang := r.URL.Query().Get("lang")
@@ -755,7 +806,8 @@ func (p *Plugin) routesValues() {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"items": items, "refs": names, "can_edit": true}, nil
+		// what content policies set over the person's values (shown to them)
+		return map[string]any{"items": items, "refs": names, "can_edit": true, "policy_properties": set}, nil
 	})
 	// GET /refs?user=1,2&group=…&element=…&category=… – names for pickers
 	// action: core.properties.refs
@@ -796,16 +848,19 @@ func (p *Plugin) routesValues() {
 		if err != nil {
 			return nil, err
 		}
-		rows, err := host.DB.Query(ctx, `SELECT h.key, h.raw, h.changed_at, COALESCE(u.display_name, '') FROM plugin_prop_history h
+		rows, err := host.DB.Query(ctx, `SELECT h.key, h.block, h.reason, h.raw, h.changed_at, COALESCE(u.display_name, '') FROM plugin_prop_history h
 			LEFT JOIN users u ON u.id = h.changed_by WHERE h.element_id=$1 AND NOT (h.key = ANY($2)) ORDER BY h.changed_at DESC, h.id DESC LIMIT 200`, id, hidden)
 		if err != nil {
 			return nil, err
 		}
+		// the page and its blocks share one history (block "" is the page)
 		type change struct {
-			Key   string          `json:"key"`
-			Value json.RawMessage `json:"value"`
-			At    time.Time       `json:"at"`
-			By    string          `json:"by"`
+			Key    string          `json:"key"`
+			Block  string          `json:"block,omitempty"`
+			Reason string          `json:"reason,omitempty"`
+			Value  json.RawMessage `json:"value"`
+			At     time.Time       `json:"at"`
+			By     string          `json:"by"`
 		}
 		return pgx.CollectRows(rows, pgx.RowToStructByPos[change])
 	})
@@ -831,14 +886,21 @@ func (p *Plugin) hiddenKeys(ctx context.Context, categoryID int64, typ string) (
 // editor (types, guards, who may change a property) and stores them with
 // their audit entry and webhooks in one transaction. The caller checked
 // the right to change the element.
-func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.RawMessage) error {
+func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.RawMessage) (*content.PolicyProperties, error) {
 	host := p.host
+	// content policies that set properties keep their values here too
+	// (else a classification could be changed back past them)
+	ctx, note, err := host.Content.PolicyPropertiesFor(ctx, id, raw)
+	if err != nil {
+		return nil, err
+	}
 	ch, err := p.checkInput(ctx, host.Content, id, cat, typ, raw)
 	if err != nil || ch == nil {
-		return err
+		return note.Properties(), err
 	}
 	before, _ := p.load(ctx, host.DB, []int64{id})
-	return db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
+	var after func()
+	err = db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
 		// acl: internal – row lock after the check
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM elements WHERE id=$1 FOR UPDATE`, id); err != nil {
 			return err
@@ -850,8 +912,25 @@ func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.
 			host.Webhooks.EmitTx(ctx, tx, webhook.Event{Name: "element.properties", CategoryID: cat,
 				Object: webhook.Object{Type: "element", ID: id, URL: fmt.Sprintf("/e/%d", id)}, Data: map[string]any{"keys": ch.keys()}})
 		}
-		return audit.Log(ctx, tx, "element.properties", "element", id, map[string]any{"properties": before[id]}, ch)
+		if err := audit.Log(ctx, tx, "element.properties", "element", id, map[string]any{"properties": before[id]}, ch); err != nil {
+			return err
+		}
+		if err := note.Log(ctx, tx, "element", id); err != nil {
+			return err
+		}
+		// a switched status reaches the watchers of the page (as a change
+		// of the page, in this transaction; their own watch settings apply)
+		if ch.Status {
+			var err error
+			after, err = host.Content.TouchTx(ctx, tx, id)
+			return err
+		}
+		return nil
 	})
+	if err == nil && after != nil {
+		after() // announced only once the change is committed
+	}
+	return note.Properties(), err
 }
 
 // SetValues changes properties of an element for a plugin that checked
@@ -877,7 +956,8 @@ func SetValues(ctx context.Context, elementID int64, values map[string]json.RawM
 	if err != nil {
 		return err
 	}
-	return p.apply(ctx, elementID, cat, typ, raw)
+	_, err = p.apply(ctx, elementID, cat, typ, raw)
+	return err
 }
 
 func readBody(r *http.Request) (json.RawMessage, error) {
@@ -890,4 +970,139 @@ func readBody(r *http.Request) (json.RawMessage, error) {
 		return nil, apperr.BadRequest("invalid JSON")
 	}
 	return raw, nil
+}
+
+// applyPolicySets applies the values content policies set (the
+// administration let each plugin set these properties): over what the
+// person entered and without the person's rights on the property. A
+// property that is not defined for the page is defined in the category of
+// the page when the administration lets the policy do so (create), else it
+// is skipped and noted, as one that is personal, computed, or gets a value
+// that does not fit its type; nothing else stops the save. Each change is
+// noted with the value before (the entered or stored one) for the person
+// and the audit log.
+func (p *Plugin) applyPolicySets(ctx context.Context, pp *content.PolicyProperties, categoryID int64, defs map[string]*Def, existing map[string]Value,
+	entered map[string]json.RawMessage, ch *change, groupRefs []int64) []int64 {
+	lang := "en"
+	if pr := identity.From(ctx); pr != nil && pr.Language != "" {
+		lang = pr.Language
+	}
+	skip := func(s content.PolicySet, reason string) {
+		pp.Skipped = append(pp.Skipped, content.PolicyPropertySkip{Key: s.Key, Reason: reason, Plugin: s.Plugin, Policy: s.Policy})
+	}
+	for _, s := range pp.Sets {
+		d, ok := defs[s.Key]
+		if !ok && s.Create {
+			nd, err := p.definePolicyProperty(ctx, categoryID, s)
+			if err != nil {
+				p.host.Log.Warn("a property of a content policy was not defined", "plugin", s.Plugin, "policy", s.Policy, "key", s.Key, "err", err)
+			} else {
+				d, ok = nd, true
+				defs[s.Key] = nd
+			}
+		}
+		if !ok || d.OwnerID != nil {
+			skip(s, "missing")
+			continue
+		}
+		t, _ := TypeByID(d.Type)
+		if t.Computed {
+			skip(s, "computed")
+			continue
+		}
+		tv, err := p.checkValue(ctx, d.Label("en"), t, d.Options, s.Value)
+		if err != nil || tv == nil {
+			skip(s, "invalid")
+			continue
+		}
+		old := json.RawMessage("null")
+		if v, ok := entered[s.Key]; ok && len(v) > 0 {
+			old = v
+		} else if v, ok := existing[s.Key]; ok {
+			old = v.Value
+		}
+		ch.Set = slices.DeleteFunc(ch.Set, func(v setValue) bool { return v.Key == s.Key })
+		ch.Del = slices.DeleteFunc(ch.Del, func(k string) bool { return k == s.Key })
+		ch.Set = append(ch.Set, setValue{Key: s.Key, Type: d.Type, DefID: &d.ID, Raw: tv.Raw})
+		if prev, had := existing[s.Key]; d.Type == "status" && (!had || !jsonEqual(prev.Value, tv.Raw)) {
+			ch.Status = true
+		}
+		if d.Type == "group" {
+			groupRefs = append(groupRefs, tv.Refs...)
+		}
+		if !jsonEqual(old, tv.Raw) {
+			pp.Changed = append(pp.Changed, content.PolicyPropertyChange{Key: s.Key, Label: d.Label(lang), Old: old, New: tv.Raw,
+				Plugin: s.Plugin, PluginNames: s.PluginNames, Policy: s.Policy, Labels: s.Labels})
+		}
+	}
+	return groupRefs
+}
+
+// PolicyPropertyValues are the values of the properties of a page after a
+// save, for the content policies: the stored ones with what the save
+// sends (content.PolicyPropertyReader).
+func (f field) PolicyPropertyValues(ctx context.Context, elementID int64, sent json.RawMessage) (map[string]json.RawMessage, error) {
+	out := map[string]json.RawMessage{}
+	if elementID != 0 {
+		m, err := f.p.load(ctx, f.p.host.DB, []int64{elementID})
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range m[elementID] {
+			out[v.Key] = v.Value
+		}
+	}
+	if len(sent) > 0 && string(sent) != "null" {
+		var in Input
+		if err := json.Unmarshal(sent, &in); err != nil {
+			return out, nil // the field refuses it when it is checked
+		}
+		for k, v := range in.Values {
+			if len(v) == 0 || string(v) == "null" {
+				delete(out, k)
+			} else {
+				out[k] = v
+			}
+		}
+	}
+	return out, nil
+}
+
+// definePolicyProperty defines the property a content policy sets in the
+// category of the page (the administration let the policy do so): a text
+// with the key as its name, for all element types, not shown on the page;
+// the administration can change it afterwards. It is defined in the name
+// of the plugin (audit via plugin), not with the rights of the person who
+// saves, and before the save, so it stays if the save fails.
+func (p *Plugin) definePolicyProperty(ctx context.Context, categoryID int64, s content.PolicySet) (*Def, error) {
+	host := p.host
+	var n int
+	if err := host.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_prop_defs WHERE category_id=$1 AND owner_id IS NULL`, categoryID).Scan(&n); err != nil {
+		return nil, err
+	}
+	if n >= MaxDefs {
+		return nil, apperr.BadRequest("at most %d definitions", MaxDefs)
+	}
+	cat := categoryID
+	d := &Def{CategoryID: &cat, Key: s.Key, Labels: map[string]string{"en": s.Key}, Type: "text"}
+	if err := p.check(d); err != nil {
+		return nil, err
+	}
+	actx := audit.ThroughPlugin(ctx, s.Plugin)
+	opts, _ := json.Marshal(d.Options)
+	err := db.Tx(actx, host.DB, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(actx, `INSERT INTO plugin_prop_defs(category_id, key, labels, help, type, options, required, default_value, element_types, grp, position, show_on_page, view_subjects, edit_subjects)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+			d.CategoryID, d.Key, d.Labels, d.Help, d.Type, opts, d.Required, nullJSON(d.Default), d.ElementTypes, d.Group, d.Position, d.ShowOnPage, d.ViewSubjects, d.EditSubjects).Scan(&d.ID); err != nil {
+			return err
+		}
+		if err := p.reassign(actx, tx, d.CategoryID, d.Key, d.Label("en")); err != nil {
+			return err
+		}
+		return audit.Log(actx, tx, "properties.define", "property", d.ID, nil, map[string]any{"def": d, "policy": s.Policy})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
 }

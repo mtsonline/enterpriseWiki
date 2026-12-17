@@ -31,7 +31,10 @@ func TestHelloCapabilities(t *testing.T) {
 			t.Fatalf("%s is told but not offered", c)
 		}
 	}
-	if Offers("media@1") {
-		t.Fatal("media@1 is offered, but the host has no Media service")
+	if Offers("kv@1") {
+		t.Fatal("kv@1 is offered, but the host has no KeyValue service")
+	}
+	if !Offers("media@1") {
+		t.Fatal("media@1 is not offered, but the host has the Media service")
 	}
 }

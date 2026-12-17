@@ -111,6 +111,12 @@ func (pl *Plugin) triggerRoutes(host *coreplugin.Host) {
 				st.HasSecret = secrets[t.ID]
 				st.URL = fmt.Sprintf("%s/api/v1/x/workflow.process/hooks/%d/%s", base, id, t.ID)
 			}
+			if t.Type == TrigExt {
+				var next time.Time
+				if err := host.DB.QueryRow(ctx, `SELECT next_at FROM plugin_workflow_polls WHERE element_id=$1 AND trigger_id=$2`, id, t.ID).Scan(&next); err == nil {
+					st.Next = &next
+				}
+			}
 			if t.Type == TrigSchedule {
 				if c, err := ParseCron(t.Cron); err == nil {
 					if n, ok := c.Next(time.Now()); ok {

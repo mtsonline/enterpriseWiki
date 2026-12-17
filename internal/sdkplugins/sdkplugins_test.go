@@ -54,9 +54,40 @@ func TestDevMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := filepath.Join(t.TempDir(), "other.yaml")
+	otherDir := t.TempDir()
+	other := filepath.Join(otherDir, "other.yaml")
 	if err := os.WriteFile(other, []byte(strings.ReplaceAll(string(raw), "example.hello", "example.other")), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	// its texts lie next to the manifest, with the keys of its id
+	if err := os.MkdirAll(filepath.Join(otherDir, "locales"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "de"} {
+		texts, err := os.ReadFile(filepath.Join(filepath.Dir(mf), "locales", lang+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(otherDir, "locales", lang+".json"), []byte(strings.ReplaceAll(string(texts), "example.hello", "example.other")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// and the scripts of its views that draw themselves (manifest: ui)
+	if err := os.MkdirAll(filepath.Join(otherDir, "ui"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	scripts, err := os.ReadDir(filepath.Join(filepath.Dir(mf), "ui"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range scripts {
+		script, err := os.ReadFile(filepath.Join(filepath.Dir(mf), "ui", f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(otherDir, "ui", f.Name()), script, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	self, err := os.Executable()
 	if err != nil {

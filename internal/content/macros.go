@@ -61,6 +61,11 @@ type MacroContext struct {
 	// page of its list a reader asked for (see Paging).
 	Index int
 	Page  int
+	// Single: only this macro is rendered, for a reader's browser that
+	// asked for it (RenderMacroPage). Blocks whose content is read for
+	// each reader when the page is open (lists from sources of plugins)
+	// render a placeholder in the page and their content only then.
+	Single bool
 }
 
 // Macro is implemented by macro plugins.
@@ -83,6 +88,13 @@ type InlineMacro interface {
 // toolbar of the editor; Toolbar returns its icon (a short text or emoji).
 type ToolbarMacro interface {
 	Toolbar() string
+}
+
+// EditorMacro is implemented by macros with a dialog of their own for
+// their settings (a view of an SDK plugin at macro.editor); Editor returns
+// "plugin/view", or "" when there is none to show.
+type EditorMacro interface {
+	Editor() string
 }
 
 // GroupedMacro is implemented by macros that name their group in the menu
@@ -129,6 +141,12 @@ type MacroInfo struct {
 	// Picture: the visual editor shows the result of the macro (one
 	// without a body) while editing.
 	Picture bool `json:"picture,omitempty"`
+	// Editor is the plugin's own dialog for the settings ("plugin/view",
+	// a view at macro.editor); the dialog built from Params is the fallback.
+	Editor string `json:"editor,omitempty"`
+	// Extension: the macro comes from an SDK plugin (a MacroSource), not
+	// from the core or a core plugin.
+	Extension bool `json:"-"`
 }
 
 type macroRegistry struct {
@@ -232,7 +250,7 @@ func (s *Service) Macros() []MacroInfo {
 		if r.sourced || s.enabled(r.pluginID) {
 			p := r.m.Params()
 			p = withOptionLabels(p) // a copy: the macro's own parameters stay as they are
-			info := MacroInfo{Name: name, Plugin: r.pluginID, Labels: r.m.Labels(), Description: r.m.Description(), Params: p, HasBody: r.m.HasBody()}
+			info := MacroInfo{Name: name, Plugin: r.pluginID, Labels: r.m.Labels(), Description: r.m.Description(), Params: p, HasBody: r.m.HasBody(), Extension: r.sourced}
 			if im, ok := r.m.(InlineMacro); ok {
 				info.Inline = im.Inline() && !info.HasBody
 			}
@@ -242,6 +260,9 @@ func (s *Service) Macros() []MacroInfo {
 			}
 			if tm, ok := r.m.(ToolbarMacro); ok {
 				info.Toolbar = tm.Toolbar()
+			}
+			if em, ok := r.m.(EditorMacro); ok {
+				info.Editor = em.Editor()
 			}
 			info.Group = "other"
 			if gm, ok := r.m.(GroupedMacro); ok && slices.Contains(MacroGroups, gm.Group()) {
@@ -428,7 +449,13 @@ func (s *Service) RenderMacros(ctx context.Context, rc RenderContext, src string
 			if _, ok := params["text"]; !ok && n.DataAtom == atom.Span {
 				params["text"] = textOf(n) // :status[DONE]: the label is the text
 			}
-			res, err := m.Render(ctx, MacroContext{RenderContext: rc, Params: params, Body: body, Headings: headings, Index: count, Page: page})
+			single := mp != nil && mp.only && mp.index == count
+			if single && mp.found != nil {
+				// only the name and parameters are asked for (MacroAt)
+				mp.found.Name, mp.found.Params = name, params
+				return
+			}
+			res, err := m.Render(ctx, MacroContext{RenderContext: rc, Params: params, Body: body, Headings: headings, Index: count, Page: page, Single: single})
 			if err != nil {
 				// in the language of the page: "Makro Akkordeon: …"
 				label := m.Labels()[rc.Lang]

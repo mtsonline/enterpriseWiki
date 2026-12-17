@@ -1,0 +1,12 @@
+IP Geolocation by DB-IP (https://db-ip.com)
+
+The databases DB-IP Lite "IP to Country Lite", "IP to ASN Lite" and "IP to
+City Lite" by DB-IP (Eris Networks S.A.S.) are licensed under the Creative
+Commons Attribution 4.0 International License (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/legalcode
+
+Source: https://db-ip.com/db/lite.php
+Where a build of the wiki includes them (scripts/geodata.sh), they are
+shipped unchanged (MaxMind DB format) for the statistics plugin (countries,
+networks and cities of readers); the pages that show these values link to
+https://db-ip.com.

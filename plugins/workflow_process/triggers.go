@@ -8,7 +8,9 @@ package workflow_process
 //     takes a value ("status becomes review");
 //   - event: a comment, a form submission, a registration for an event or
 //     the end of another workflow (chains);
-//   - webhook: another system calls a signed address.
+//   - webhook: another system calls a signed address;
+//   - extension: a trigger of an extension (an SDK plugin) the worker asks
+//     for new matches at the interval it declares (pollExt).
 //
 // Security: a case started by a trigger has the rights of the person who
 // saved the current version of the workflow ("definer"), or – for changes
@@ -55,10 +57,11 @@ const (
 	TrigContent  = "content"
 	TrigEvent    = "event"
 	TrigWebhook  = "webhook"
+	TrigExt      = "extension"
 )
 
 // TriggerTypes lists the trigger types.
-var TriggerTypes = []string{TrigSchedule, TrigContent, TrigEvent, TrigWebhook}
+var TriggerTypes = []string{TrigSchedule, TrigContent, TrigEvent, TrigWebhook, TrigExt}
 
 // ContentEvents are the changes of pages a content trigger can react to.
 var ContentEvents = []string{"create", "update", "delete", "move", "restore", "properties"}
@@ -112,6 +115,8 @@ type Trigger struct {
 	// webhook: senders (addresses, networks, host names); empty: everybody
 	// with the secret
 	AllowFrom []string `json:"allow_from,omitempty"`
+	// extension: the trigger of the extension and its settings
+	Ext *ExtSpec `json:"extension,omitempty"`
 }
 
 // webhookEvents returns the event names (of internal/webhook) a trigger listens to.
@@ -185,8 +190,8 @@ func (d *Definition) validateTriggers() error {
 			return apperr.BadRequest("trigger %q: run as the definer (or the actor of changes and events)", t.ID)
 		}
 		// only the fields of the type
-		cron, evs, src, prop, ev, cat, wf, out, allow, grp := t.Cron, t.Events, t.Sources, t.Prop, t.Event, t.Category, t.Workflow, t.Outcome, t.AllowFrom, t.Group
-		t.Cron, t.Events, t.Sources, t.Prop, t.Event, t.Category, t.Workflow, t.Outcome, t.AllowFrom, t.Group = "", nil, "", nil, "", 0, 0, "", nil, 0
+		cron, evs, src, prop, ev, cat, wf, out, allow, grp, ext := t.Cron, t.Events, t.Sources, t.Prop, t.Event, t.Category, t.Workflow, t.Outcome, t.AllowFrom, t.Group, t.Ext
+		t.Cron, t.Events, t.Sources, t.Prop, t.Event, t.Category, t.Workflow, t.Outcome, t.AllowFrom, t.Group, t.Ext = "", nil, "", nil, "", 0, 0, "", nil, 0, nil
 		switch t.Type {
 		case TrigSchedule:
 			if _, err := ParseCron(cron); err != nil {
@@ -256,6 +261,21 @@ func (d *Definition) validateTriggers() error {
 			if len(list) > 0 {
 				t.AllowFrom = list
 			}
+		case TrigExt:
+			// which extensions offer the trigger is checked when the
+			// workflow is saved (checkExtSteps), with the running plugins
+			if ext == nil || !extTypeRe.MatchString(ext.Type) {
+				return apperr.BadRequest("trigger %q: choose the trigger of an extension", t.ID)
+			}
+			if len(ext.Config) > 50 {
+				return apperr.BadRequest("trigger %q: at most 50 settings", t.ID)
+			}
+			for k, v := range ext.Config {
+				if !idRe.MatchString(k) || utf8.RuneCountInString(v) > 2000 {
+					return apperr.BadRequest("trigger %q: invalid setting %q", t.ID, k)
+				}
+			}
+			t.Ext = ext
 		}
 	}
 	return nil
@@ -296,15 +316,30 @@ func syncTriggers(ctx context.Context, q db.Querier, element int64) error {
 		return err
 	}
 	if deleted {
-		return nil
+		_, err := q.Exec(ctx, `DELETE FROM plugin_workflow_polls WHERE element_id=$1`, element)
+		return err
 	}
 	d, err := Decode(raw)
 	if err != nil {
 		return nil // not ours to judge here; the definition is checked when saved
 	}
+	polled := []string{}
 	for _, t := range d.Triggers {
 		if t.Off {
 			continue
+		}
+		if t.Type == TrigExt && t.Ext != nil {
+			// the position of the extension stays while the trigger stays
+			// the same; a changed trigger starts again from the beginning
+			// (matches already started are still started only once)
+			polled = append(polled, t.ID)
+			if _, err := q.Exec(ctx, `INSERT INTO plugin_workflow_polls(element_id, trigger_id, spec_hash) VALUES ($1,$2,$3)
+				ON CONFLICT (element_id, trigger_id) DO UPDATE SET spec_hash=EXCLUDED.spec_hash,
+				cursor=CASE WHEN plugin_workflow_polls.spec_hash=EXCLUDED.spec_hash THEN plugin_workflow_polls.cursor ELSE '' END,
+				next_at=CASE WHEN plugin_workflow_polls.spec_hash=EXCLUDED.spec_hash THEN plugin_workflow_polls.next_at ELSE now() END`,
+				element, t.ID, extHash(t.Ext)); err != nil {
+				return err
+			}
 		}
 		at, ok := since[t.ID]
 		if !ok {
@@ -315,7 +350,15 @@ func syncTriggers(ctx context.Context, q db.Querier, element int64) error {
 			return err
 		}
 	}
-	return nil
+	_, err = q.Exec(ctx, `DELETE FROM plugin_workflow_polls WHERE element_id=$1 AND NOT trigger_id = ANY($2)`, element, polled)
+	return err
+}
+
+// extHash identifies the trigger of an extension and its settings.
+func extHash(x *ExtSpec) string {
+	raw, _ := json.Marshal(x) // map keys are sorted: the same settings give the same text
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
 // syncAll copies the triggers of all workflows (at the start of the worker).
@@ -435,6 +478,9 @@ func (pl *Plugin) runTriggers(ctx context.Context) error {
 		}
 	}
 	if err := pl.schedules(ctx); err != nil {
+		return err
+	}
+	if err := pl.pollExts(ctx); err != nil {
 		return err
 	}
 	_, err := pl.host.DB.Exec(ctx, `DELETE FROM plugin_workflow_fired WHERE at < now() - interval '90 days' AND ref LIKE 'cron:%'`)
@@ -629,11 +675,11 @@ func (pl *Plugin) inSources(ctx context.Context, sources string, element int64) 
 	return ok, err
 }
 
-// propBecame reports whether the latest change of a property made the rule
-// true (it was not true before) within the last hour; hist is the id of
-// that change.
+// propBecame reports whether the latest change of a property of the page
+// (not of a block in it) made the rule true (it was not true before)
+// within the last hour; hist is the id of that change.
 func (pl *Plugin) propBecame(ctx context.Context, element int64, r *Rule) (hist int64, ok bool, err error) {
-	rows, err := pl.host.DB.Query(ctx, `SELECT id, raw, changed_at FROM plugin_prop_history WHERE element_id=$1 AND key=$2 ORDER BY id DESC LIMIT 2`, element, r.Field)
+	rows, err := pl.host.DB.Query(ctx, `SELECT id, raw, changed_at FROM plugin_prop_history WHERE element_id=$1 AND key=$2 AND block = '' ORDER BY id DESC LIMIT 2`, element, r.Field)
 	if err != nil {
 		return 0, false, err
 	}

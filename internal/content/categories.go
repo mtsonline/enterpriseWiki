@@ -435,6 +435,39 @@ func (s *Service) requireUpdate(ctx context.Context, id int64, in CategoryInput)
 
 // CreateCategory creates a category below in.ParentID (nil = root, admin only).
 func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Category, error) {
+	plan, err := s.prepareCategory(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	var id, noted int64
+	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		id, noted, err = s.writeCategory(ctx, tx, plan, plan.in.ParentID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.aclChanged(ctx)
+	s.fireNoted(ctx, noted, "create", "category", id)
+	return s.GetCategory(ctx, id)
+}
+
+// categoryPlan is a new category checked by prepareCategory and written by
+// writeCategory (in the transaction of the caller).
+type categoryPlan struct {
+	in     CategoryInput
+	owner  *int64
+	titles map[string]string
+	descs  map[string]string
+	tags   []string
+	slug   string
+	rules  []RuleInput
+}
+
+// prepareCategory checks a new category below in.ParentID with the rights
+// of the caller (nothing is written).
+func (s *Service) prepareCategory(ctx context.Context, in CategoryInput) (*categoryPlan, error) {
 	var owner *int64
 	if in.Via != 0 {
 		// a section of an instance (e.g. of a FAQ): its manage permission
@@ -490,8 +523,16 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 	if err != nil {
 		return nil, err
 	}
-	var id, noted int64
-	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+	return &categoryPlan{in: in, owner: owner, titles: titles, descs: descs, tags: tags, slug: slug, rules: rules}, nil
+}
+
+// writeCategory writes a checked category below parent (nil: the top
+// level) in tx; noted is what follows the change (fireNoted after the
+// commit).
+func (s *Service) writeCategory(ctx context.Context, tx pgx.Tx, plan *categoryPlan, parent *int64) (id, noted int64, err error) {
+	in, owner, titles, descs, tags, slug, rules := plan.in, plan.owner, plan.titles, plan.descs, plan.tags, plan.slug, plan.rules
+	in.ParentID = parent
+	err = func() error {
 		var parentPath string
 		if in.ParentID != nil {
 			if err := tx.QueryRow(ctx, `SELECT path::text FROM categories WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, *in.ParentID).Scan(&parentPath); err != nil {
@@ -575,13 +616,8 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (*Catego
 		var err error
 		noted, err = s.note(ctx, tx, "create", "category", id)
 		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.aclChanged(ctx)
-	s.fireNoted(ctx, noted, "create", "category", id)
-	return s.GetCategory(ctx, id)
+	}()
+	return id, noted, err
 }
 
 // grantor is who gives a rule: the calling user, whose permissions limit it
@@ -1344,6 +1380,12 @@ func (s *Service) copyElements(ctx context.Context, tx pgx.Tx, from, to int64, p
 			return err
 		}
 		if err := s.writeMacroDataAll(ctx, tx, nid); err != nil {
+			return err
+		}
+		if err := s.copyPluginValues(ctx, tx, eid, nid); err != nil {
+			return err
+		}
+		if err := copyLinkPreviews(ctx, tx, eid, nid); err != nil {
 			return err
 		}
 	}

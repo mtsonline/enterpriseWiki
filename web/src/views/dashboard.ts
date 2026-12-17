@@ -3,6 +3,7 @@
 // administration sets the default, required tiles and which tiles are
 // offered. Arranging works with the mouse (dragging) and without it: the
 // arrangement dialog with selects and ↑ ↓ (WCAG 2.2, 2.5.7).
+import { pluginPagesList } from './pluginPages';
 import { api } from '../core/api';
 import { h, mount, fmtDate } from '../core/dom';
 import { tile } from '../components/tile';
@@ -121,7 +122,7 @@ export async function dashboardView({ main }: RouteCtx): Promise<void> {
     h('p', { class: 'ew-help' }, t('dashboard.help'),
       // the dashboard is the start page: the start page of the site stays reachable
       state.site.dashboard_home ? [' ', h('a', { href: '/app/start' }, t('dashboard.site_home'))] : null),
-    empty, board));
+    empty, board, await pluginPagesList('global.page', t('pluginview.pages'))));
 }
 
 /** Tiles of the core. */
@@ -163,6 +164,8 @@ export interface AdminStatus {
   placements_missing?: number;
   /** sign-in methods that send passwords unencrypted (LDAP without TLS) */
   auth_plaintext?: string[];
+  /** content policies of SDK plugins that do not answer */
+  policies_failing?: number;
 }
 
 /** Status rows of the state of the wiki (ids: version, updates, mail, queue,
@@ -192,7 +195,8 @@ export function statusList(st: AdminStatus, only?: StatusRow[]): HTMLElement {
     ['plugins', t('dashboard.st_plugins'), [
       st.plugins_inactive.length ? t('dashboard.st_plugins_inactive', { list: st.plugins_inactive.join(', ') }) : '',
       st.restart_pending ? t('dashboard.st_restart') : '', st.build_failed ? t('dashboard.st_build_failed') : '',
-    ].filter(Boolean).join(' · ') || t('dashboard.st_fine'), st.build_failed || st.plugins_inactive.length ? 'error' : st.restart_pending ? 'warn' : 'ok', '/app/admin/plugins'],
+      st.policies_failing ? t('dashboard.st_policies_failing', { count: st.policies_failing }) : '',
+    ].filter(Boolean).join(' · ') || t('dashboard.st_fine'), st.build_failed || st.plugins_inactive.length || st.policies_failing ? 'error' : st.restart_pending ? 'warn' : 'ok', '/app/admin/plugins'],
     ['placements', t('dashboard.st_placements'), st.placements_missing ? t('dashboard.st_placements_missing', { count: st.placements_missing }) : t('dashboard.st_fine'),
       st.placements_missing ? 'warn' : 'ok', '/app/admin/templates'],
     ['license', t('dashboard.st_license'), t(`dashboard.st_level_${lvl(st.license_level)}`), lvl(st.license_level), '/app/admin/license'],

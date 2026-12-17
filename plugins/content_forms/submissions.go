@@ -15,6 +15,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/csvsafe"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -183,9 +184,13 @@ func (p *Plugin) routes() {
 	host := p.host
 	// action: content.forms.meta
 	host.Handle("GET", "/meta", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		ext := []content.FormFieldType{}
+		if src := host.Content.FormFieldTypeSource(); src != nil {
+			ext = src.FormFieldTypes()
+		}
 		return map[string]any{"input_types": InputTypes, "static_types": StaticTypes, "cond_ops": CondOps, "file_kinds": FileKinds,
 			"autocomplete": AutocompleteValues, "http_allow": len(host.Config.Get().Plugins.Macros.HTTPAllow) > 0,
-			"virus_scan": p.clamd() != "" || p.icap() != ""}, nil
+			"virus_scan": p.clamd() != "" || p.icap() != "", "ext_types": ext}, nil
 	})
 	// action: content.forms.start
 	host.Handle("GET", "/elements/{id}/start", p.start)

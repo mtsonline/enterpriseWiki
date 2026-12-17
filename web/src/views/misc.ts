@@ -1,4 +1,6 @@
 // Search, login, profile and trash.
+import { privacySection } from './privacy';
+import { exportsSection } from './exports';
 import { renderProfileSections } from '../coreplugin';
 import { assignedWatchesSection } from './adminWatches';
 import { api, ApiError, qs } from '../core/api';
@@ -362,6 +364,38 @@ async function notificationSection(): Promise<HTMLElement | null> {
     h('p', null, data.email ? t('notify.help', { email: data.email }) : t('notify.no_email')), f);
 }
 
+interface NotifyChannel { plugin: string; name: string; labels: Record<string, string>; description: Record<string, string>; enabled: boolean; off_reason: string }
+
+// Channels of extensions for one's notifications (for example a chat):
+// each switched on by the person; the texts of the notifications then go
+// to the extension. Shown only when an extension offers one.
+async function notifyChannelsSection(): Promise<HTMLElement | null> {
+  let list: NotifyChannel[];
+  try {
+    list = (await api.get<{ channels: NotifyChannel[] }>('me/notify-channels')).channels;
+  } catch {
+    return null;
+  }
+  if (!list.length) return null;
+  const lang = document.documentElement.lang || 'en';
+  const text = (m: Record<string, string>) => m[lang] || m.en || '';
+  const items = list.map((c) => {
+    const box = checkbox(text(c.labels) || c.name, c.enabled, { help: text(c.description) || undefined });
+    box.input.addEventListener('change', async () => {
+      try {
+        await api.put(`me/notify-channels/${encodeURIComponent(c.plugin)}/${encodeURIComponent(c.name)}`, { enabled: box.input.checked });
+        toast(t('common.saved'));
+      } catch (e) {
+        box.input.checked = !box.input.checked;
+        toast(errorText(e), 'error');
+      }
+    });
+    return h('div', null, box.el, !c.enabled && c.off_reason ? h('p', { class: 'ew-help' }, t('notify_channels.switched_off', { reason: c.off_reason })) : null);
+  });
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'nc-h' }, h('h2', { id: 'nc-h' }, t('notify_channels.title')),
+    h('p', null, t('notify_channels.help')), h('fieldset', null, h('legend', null, t('notify_channels.legend')), ...items));
+}
+
 // Business card (shown on team pages).
 async function cardSection(name: string): Promise<HTMLElement | null> {
   try {
@@ -543,12 +577,15 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
     h('section', { class: 'ew-section', 'aria-labelledby': 'pr-h' }, h('h2', { id: 'pr-h' }, t('profile.data')), pForm),
     ...(await profileIdentitySections()),
     await notificationSection(),
+    await notifyChannelsSection(),
     await cardSection(u.display_name || u.username),
     await watchesSection(),
     ...(await renderProfileSections()),
     await assignedWatchesSection(),
     await feedKeysSection(),
     await consentSection(),
+    await privacySection(),
+    await exportsSection(),
     await quotaSection(),
     pwSection,
     ...(await mfaSections()),

@@ -50,7 +50,7 @@ var (
 		// provider grants (concept 5.8)
 		"auth.provide": true, "content.index": true, "content.inspect": true, "files.inspect": true,
 		"storage.provide": true, "office.provide": true, "mail.sign": true, "audit.export": true,
-		"analytics.read": true, "ai.provide": true, "federation.provide": true,
+		"analytics.read": true, "ai.provide": true, "federation.provide": true, "media.read": true, "mail.inbound": true,
 	}
 	placeholder = regexp.MustCompile(`\$\{[^}]+\}`)
 	methods     = map[string]bool{"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true}
@@ -248,6 +248,11 @@ func (c *checker) actions(m *pluginv1.Manifest) {
 		routes[route] = true
 		key := a.GetPermission().GetKey()
 		switch {
+		case a.GetInbound() != nil:
+			// another system calls it; its signature decides, never a person
+			if key != "" || a.GetSignedIn() || a.GetPublic() {
+				c.fail("action %s: an inbound endpoint has no permission, signed_in or public", id)
+			}
 		case key == "" && !a.GetSignedIn() && !a.GetPublic():
 			c.fail("action %s: needs a permission, signed_in or public", id)
 		case key == "core.admin":

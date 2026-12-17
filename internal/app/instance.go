@@ -130,8 +130,8 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 	in.SDK.Load(cfg.Get().Plugins.SDKDev, in.sdkOptions(cfg.Get(), log))
 	// the plugins learn about changes of their settings, on every node; the
 	// first call only notes the settings they start with
-	in.SDK.SettingsChanged(context.Background(), cfg.Get().Settings)
-	cfg.OnChange(func(c *config.Config) { in.SDK.SettingsChanged(context.Background(), c.Settings) })
+	in.SDK.SettingsChanged(context.Background(), "", cfg.Get().Settings)
+	cfg.OnChange(func(c *config.Config) { in.SDK.SettingsChanged(context.Background(), "", c.Settings) })
 	if o.Migrate {
 		applied, err := db.Migrate(ctx, shared, []db.MigrationSource{{Name: "identity", Files: migrations.Identity}, {Name: "core", Files: migrations.Shared}})
 		for _, m := range applied {
@@ -208,10 +208,12 @@ func (in *Instance) Close() {
 // StartSDKPlugins starts the SDK plugins of the development mode
 // (plugins.sdk_dev) and those installed from packages, and follows changes
 // of the installed ones: the server does this when it starts. Other
-// processes start a plugin only when a request needs it.
+// processes start a plugin only when a request needs it. The server also
+// starts the jobs of the plugins when they are due.
 func (in *Instance) StartSDKPlugins() {
 	in.SDK.Start()
 	in.followSDKPackages()
+	in.followSDKJobs()
 }
 
 // sdkOptions are where and how the SDK plugins of the instance run: each in
@@ -224,19 +226,19 @@ func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Op
 		log.Error("SDK plugins cannot start: the wiki's own program is unknown", "err", err)
 	}
 	return sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"), Launcher: launcher,
-		HostVersion: version.Version, Backend: sdkBackend{in: in}, People: sdkPeople{in: in}, Content: sdkContent{in: in}, Events: in.events, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c),
+		HostVersion: version.Version, Backend: sdkBackend{in: in}, People: sdkPeople{in: in}, PersonData: sdkPersonData{in: in}, Connections: sdkConnections{in: in}, Content: sdkContent{in: in}, Media: sdkMedia{sdkContent{in: in}}, Events: in.events, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c),
 		Runner: c.Plugins.Runner, Database: in.pluginDatabase}
 }
 
 // pluginDatabase is the own database schema of an SDK plugin (see
 // internal/plugindb), with the limits of the expert settings as they are
 // when the plugin starts.
-func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKinds []string) sdkhost.Database {
+func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKinds, emits []string) sdkhost.Database {
 	c := in.Config.Get()
 	opts := c.Plugins.SDKOptions[pluginID]
 	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations,
 		Outbound: plugindb.Outbound{Grants: grants, NotifyKinds: notifyKinds, MailExternal: opts.MailExternal, MailHTML: opts.MailHTML,
-			MailAttachments: opts.MailAttachments, MailBulk: opts.MailBulk},
+			MailAttachments: opts.MailAttachments, MailBulk: opts.MailBulk, Emits: emits},
 		Outbox: in.startOutbox,
 		Limits: plugindb.Limits{Connections: int(limits.Value(c, limits.SDKDBConnections)), // #nosec G115 -- at most 1000
 			Query:  time.Duration(limits.Value(c, limits.SDKDBQuerySeconds)) * time.Second,

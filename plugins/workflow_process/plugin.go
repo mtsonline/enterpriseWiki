@@ -30,6 +30,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
@@ -330,7 +331,7 @@ func (pl *Plugin) decorate(ctx context.Context, w *who, x *Instance, manage bool
 			markSign(s, x.Actions)
 			x.Form = s.Form
 		}
-	case StepWebhook, StepHTTP, StepCreate, StepProps, StepSubflow, StepAccess, StepMember, StepMove, StepFile, StepCalendar, StepShell:
+	case StepWebhook, StepHTTP, StepCreate, StepProps, StepSubflow, StepAccess, StepMember, StepMove, StepFile, StepCalendar, StepShell, StepExt:
 		if x.WakeAt == nil && x.LastError != "" && (manage || w.p.Admin()) { // failed, waiting for a decision
 			x.Actions = []Action{{ID: ActRetry, Next: s.ID}, {ID: ActSkip, Next: s.Next, Note: "optional"}}
 		}
@@ -660,6 +661,7 @@ func titleFrom(fields []Field, data map[string]any) string {
 
 // Setup registers the element type and the API.
 func (pl *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("workflows", "plugin_workflow_instances.started_by", "plugin_workflow_instances.definer_id", "plugin_workflow_events.actor_id", "plugin_workflow_events.actor:name", "plugin_workflow_queue.actor_id", "plugin_workflow_deputies.user_id:own", "plugin_workflow_deputies.deputy_id", "plugin_workflow_hook_secrets.created_by")
 	pl.host = host
 	guardHosts.Set(host, host)
 	host.RegisterElementType(Type{maxAssignees: func() int64 { return host.Limit(LimitAssignees) }, names: func(ctx context.Context, refs []Assignee) map[string]string {
@@ -724,7 +726,11 @@ func (pl *Plugin) Setup(host *coreplugin.Host) error {
 	host.Handle("GET", "/meta", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		st, err := host.Mail.GetStatus(r.Context())
 		mailOK := err == nil && st.Transport != ""
-		return map[string]any{"step_types": StepTypes, "rule_ops": RuleOps, "placeholders": Placeholders,
+		ext := []content.WorkflowExtType{}
+		if src := host.Content.WorkflowExtSource(); src != nil {
+			ext = src.WorkflowExtTypes()
+		}
+		return map[string]any{"step_types": StepTypes, "rule_ops": RuleOps, "placeholders": Placeholders, "ext_types": ext,
 			"field_types": FieldTypes, "mail_configured": mailOK, "http_allow": len(host.Config.Get().Plugins.Macros.HTTPAllow) > 0,
 			"shell_enabled": host.Config.Get().Plugins.Macros.ShellEnabled,
 			"trigger_types": TriggerTypes, "content_events": ContentEvents, "trigger_events": TriggerEvents,

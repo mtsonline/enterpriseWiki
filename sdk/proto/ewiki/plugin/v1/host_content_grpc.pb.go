@@ -44,6 +44,7 @@ const (
 	Content_GetElementData_FullMethodName    = "/ewiki.plugin.v1.Content/GetElementData"
 	Content_PutElementData_FullMethodName    = "/ewiki.plugin.v1.Content/PutElementData"
 	Content_DeleteElementData_FullMethodName = "/ewiki.plugin.v1.Content/DeleteElementData"
+	Content_CheckPolicies_FullMethodName     = "/ewiki.plugin.v1.Content/CheckPolicies"
 )
 
 // ContentClient is the client API for Content service.
@@ -77,6 +78,14 @@ type ContentClient interface {
 	GetElementData(ctx context.Context, in *GetElementDataRequest, opts ...grpc.CallOption) (*ElementData, error)
 	PutElementData(ctx context.Context, in *PutElementDataRequest, opts ...grpc.CallOption) (*ElementData, error)
 	DeleteElementData(ctx context.Context, in *DeleteElementDataRequest, opts ...grpc.CallOption) (*DeleteElementDataResponse, error)
+	// Content policies for content the plugin keeps itself (manifest:
+	// content_kinds), asked with the call token of the person who wrote it,
+	// before the plugin stores it. A warning passes only with
+	// accept_warnings, a refusal only with an override_reason of an
+	// administrator: the decision of the person, which the plugin relays
+	// from its interface. The host notes accepted warnings and overrides in
+	// the audit log.
+	CheckPolicies(ctx context.Context, in *CheckPoliciesRequest, opts ...grpc.CallOption) (*CheckPoliciesResponse, error)
 }
 
 type contentClient struct {
@@ -247,6 +256,16 @@ func (c *contentClient) DeleteElementData(ctx context.Context, in *DeleteElement
 	return out, nil
 }
 
+func (c *contentClient) CheckPolicies(ctx context.Context, in *CheckPoliciesRequest, opts ...grpc.CallOption) (*CheckPoliciesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckPoliciesResponse)
+	err := c.cc.Invoke(ctx, Content_CheckPolicies_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ContentServer is the server API for Content service.
 // All implementations must embed UnimplementedContentServer
 // for forward compatibility.
@@ -278,6 +297,14 @@ type ContentServer interface {
 	GetElementData(context.Context, *GetElementDataRequest) (*ElementData, error)
 	PutElementData(context.Context, *PutElementDataRequest) (*ElementData, error)
 	DeleteElementData(context.Context, *DeleteElementDataRequest) (*DeleteElementDataResponse, error)
+	// Content policies for content the plugin keeps itself (manifest:
+	// content_kinds), asked with the call token of the person who wrote it,
+	// before the plugin stores it. A warning passes only with
+	// accept_warnings, a refusal only with an override_reason of an
+	// administrator: the decision of the person, which the plugin relays
+	// from its interface. The host notes accepted warnings and overrides in
+	// the audit log.
+	CheckPolicies(context.Context, *CheckPoliciesRequest) (*CheckPoliciesResponse, error)
 	mustEmbedUnimplementedContentServer()
 }
 
@@ -335,6 +362,9 @@ func (UnimplementedContentServer) PutElementData(context.Context, *PutElementDat
 }
 func (UnimplementedContentServer) DeleteElementData(context.Context, *DeleteElementDataRequest) (*DeleteElementDataResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteElementData not implemented")
+}
+func (UnimplementedContentServer) CheckPolicies(context.Context, *CheckPoliciesRequest) (*CheckPoliciesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckPolicies not implemented")
 }
 func (UnimplementedContentServer) mustEmbedUnimplementedContentServer() {}
 func (UnimplementedContentServer) testEmbeddedByValue()                 {}
@@ -645,6 +675,24 @@ func _Content_DeleteElementData_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Content_CheckPolicies_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckPoliciesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ContentServer).CheckPolicies(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Content_CheckPolicies_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ContentServer).CheckPolicies(ctx, req.(*CheckPoliciesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Content_ServiceDesc is the grpc.ServiceDesc for Content service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -715,6 +763,10 @@ var Content_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteElementData",
 			Handler:    _Content_DeleteElementData_Handler,
+		},
+		{
+			MethodName: "CheckPolicies",
+			Handler:    _Content_CheckPolicies_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

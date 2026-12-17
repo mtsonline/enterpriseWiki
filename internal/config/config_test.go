@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -171,5 +172,29 @@ func TestConcurrentUpdatesKeepEveryChange(t *testing.T) {
 	}
 	if got := len(again.Get().Plugins.TrustedSources); got != n {
 		t.Fatalf("file: %d of %d changes kept", got, n)
+	}
+}
+
+// TestSDKPluginOptionsIsZero: every switch counts, so that a new one is
+// not dropped when the options are stored (an empty entry is removed).
+func TestSDKPluginOptionsIsZero(t *testing.T) {
+	if !(SDKPluginOptions{}).IsZero() {
+		t.Fatal("the default is not zero")
+	}
+	typ := reflect.TypeOf(SDKPluginOptions{})
+	for i := range typ.NumField() {
+		var o SDKPluginOptions
+		f := reflect.ValueOf(&o).Elem().Field(i)
+		switch f.Kind() {
+		case reflect.Bool:
+			f.SetBool(true)
+		case reflect.Slice:
+			f.Set(reflect.MakeSlice(f.Type(), 1, 1))
+		default:
+			t.Fatalf("%s: a kind of field the test does not know", typ.Field(i).Name)
+		}
+		if o.IsZero() {
+			t.Errorf("%s is not counted by IsZero", typ.Field(i).Name)
+		}
 	}
 }

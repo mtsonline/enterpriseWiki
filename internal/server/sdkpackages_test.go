@@ -130,13 +130,30 @@ func TestSDKPackageInspect(t *testing.T) {
 		t.Fatalf("an invalid manifest: %d", code)
 	}
 	// a capability this wiki does not offer is refused before any consent
-	needs := map[string]string{"plugin.yaml": strings.Replace(inspectManifest, "sdk: \">=1.0\"", "sdk: \">=1.0\"\nrequires: [media@1]", 1),
+	needs := map[string]string{"plugin.yaml": strings.Replace(inspectManifest, "sdk: \">=1.0\"", "sdk: \">=1.0\"\nrequires: [kv@1]", 1),
 		"bin/linux-amd64/acme.inspect": "\x7fELF", "migrations/0001_a.sql": "CREATE TABLE a (id int);"}
 	if needs["plugin.yaml"] == inspectManifest {
 		t.Fatal("the test manifest has no sdk line")
 	}
-	if code, v := admin.inspect(t, "package", packageOf(t, needs)); code != 400 || !strings.Contains(fmt.Sprint(v), "media@1") {
+	if code, v := admin.inspect(t, "package", packageOf(t, needs)); code != 400 || !strings.Contains(fmt.Sprint(v), "kv@1") {
 		t.Fatalf("a missing capability: %d %v", code, v)
+	}
+	// texts the manifest names must be in the package, and none it does not name
+	texts := strings.Replace(inspectManifest, "sdk: \">=1.0\"", "sdk: \">=1.0\"\nlanguages:\n  - {language: en, file: locales/en.json}", 1)
+	for name, files := range map[string]map[string]string{
+		"named, missing": {"plugin.yaml": texts},
+		"not named":      {"plugin.yaml": inspectManifest, "locales/fr.json": `{}`},
+	} {
+		files["bin/linux-amd64/acme.inspect"] = "\x7fELF"
+		files["migrations/0001_a.sql"] = "CREATE TABLE a (id int);"
+		if code, v := admin.inspect(t, "package", packageOf(t, files)); code != 400 || !strings.Contains(fmt.Sprint(v), "locales/") {
+			t.Fatalf("texts %s: %d %v", name, code, v)
+		}
+	}
+	withTexts := map[string]string{"plugin.yaml": texts, "locales/en.json": `{"acme.inspect.hi": "Hi"}`,
+		"bin/linux-amd64/acme.inspect": "\x7fELF", "migrations/0001_a.sql": "CREATE TABLE a (id int);"}
+	if code, v := admin.inspect(t, "package", packageOf(t, withTexts)); code != 200 {
+		t.Fatalf("a package with its texts: %d %v", code, v)
 	}
 	// only as the field "package" of a form, never as raw bytes
 	if code, _ := admin.inspect(t, "", packageOf(t, good)); code != 400 {
@@ -417,6 +434,7 @@ func TestSDKPackageModules(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(src, "plugin.yaml"), raw, 0o644)
+	copyHelloFiles(t, src)
 	bi, err := buildinfo.ReadFile(prog)
 	if err != nil || len(bi.Deps) == 0 {
 		t.Fatalf("buildinfo: %v", err)
@@ -462,6 +480,7 @@ func TestSDKPackageInstall(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(src, "plugin.yaml"), raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	copyHelloFiles(t, src)
 	writeSBOM(t, prog, filepath.Join(src, "sbom.cdx.json"), "")
 	var data bytes.Buffer
 	if err := pkg.PackDir(src, &data); err != nil {
@@ -796,6 +815,41 @@ func TestSDKClusterUpdate(t *testing.T) {
 
 // helloPackage packs the example plugin example.hello (unsigned, with its
 // bill of materials).
+// copyHelloFiles copies the texts of the example plugin hello (manifest:
+// languages) and the scripts of its views (manifest: ui) into dir, next to
+// a copy of its manifest.
+func copyHelloFiles(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, "ui"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scripts, err := os.ReadDir("../../sdk/examples/hello/ui")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range scripts {
+		script, err := os.ReadFile(filepath.Join("../../sdk/examples/hello/ui", f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "ui", f.Name()), script, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "locales"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "de"} {
+		raw, err := os.ReadFile(filepath.Join("../../sdk/examples/hello/locales", lang+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "locales", lang+".json"), raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func helloPackage(t *testing.T) []byte {
 	t.Helper()
 	return helloPackageOf(t, "1.0.0", "1.0.0", false)
@@ -828,6 +882,7 @@ func helloPackageWith(t *testing.T, manifest, program string, migration, databas
 		return out
 	}
 	src, work := t.TempDir(), t.TempDir()
+	copyHelloFiles(t, src)
 	prog := filepath.Join(src, "bin", "linux-"+runtime.GOARCH, "example.hello")
 	// the program embeds its manifest: built with the one of its version
 	abs, err := filepath.Abs("../../sdk/examples/hello/plugin.yaml")

@@ -260,6 +260,8 @@ Auswahl-Optionen ohne eigene `OptionLabels` bekommen allgemeine Namen (Größen,
 
 `host.RegisterPictureMacro(m)` statt `host.RegisterMacro(m)`: Der visuelle Editor zeigt das Ergebnis eines Makros ohne Inhalt schon beim Bearbeiten und zeichnet es neu, wenn sich seine Parameter ändern (`POST /api/v1/elements/preview` mit den Rechten der bearbeitenden Person). Nur für Makros, die billig sind und keine Nebenwirkungen haben – keine Anfragen an andere Server, keine Befehle, nichts wird geschrieben.
 
+`content.Memo(ctx, key, fn)` berechnet einen Wert einmal je Darstellung einer Seite statt einmal je Makro (Schlüssel beginnen mit der Plugin-ID und nennen das Element), zum Beispiel alles, was ein Makro in jeder Zeile einer Tabelle braucht. `host.RegisterStatusProvider(p)` macht ein Plugin zur Quelle der Werte, die das Makro „status“ mit dem Parameter `property` zeigt (das tut das Plugin `core.properties`).
+
 In Markdown steht ein Makro als Direktive: `::name{a=b}` (ohne Inhalt), `:::name{a=b}` … `:::` (mit Inhalt) oder `:name[Text]{a=b}` (im Text); gerendert wird daraus der obige Platzhalter.
 
 `MacroContext` enthält den `RenderContext` (Element, Kategorie, Sprache, Betrachter, `Service` für Abfragen mit dessen Rechten), die Parameter, den **bereits bereinigten** Inhalt (`Body`) und die Überschriften der Seite (`Headings`). Alles andere, was das Makro ausgibt, muss es selbst maskieren (`html.EscapeString`). Links prüfen Sie mit `core_layout.SafeURL`. Fehler erscheinen als Hinweis auf der Seite, nicht als Fehlerseite. Der Makro-Dialog im Editor erscheint automatisch (`GET /api/v1/macros`).
@@ -277,6 +279,18 @@ onConsentChange(() => { if (!consentGiven('acme.stats')) stopStats(); });
 ```
 
 Die ID beginnt mit der Plugin-ID. Ohne Banner (abgeschaltet) ist `consentGiven` `false`: Das Plugin fragt dann auf eigene Weise (wie die zwei Klicks bei Einbettungen) oder tut nichts.
+
+### Personenbezogene Daten {#personal-data}
+
+Ein Plugin mit einer Tabelle, die eine Person nennt (Verweis auf `users(id)`, eine Spalte wie `user_id`, `created_by`, `email`), meldet sie in `Setup` an, einmal je Art personenbezogener Daten:
+
+```go
+host.RegisterPersonalData("comments", "plugin_comments.author_id:own", "plugin_comments.deleted_by:handle", "plugin_comments.author:name")
+```
+
+Eine Spalte enthält die Kennung des Kontos; `:handle` kennzeichnet eine mit dem Handle (`username@provider`), `:email` eine mit einer E-Mail-Adresse, `:name` eine mit einem Namen, wie er geschrieben wurde (angezeigt, nicht gezählt). Die Texte sind die Übersetzungen `<plugin-id>.privacy.<name>.name`, `.what`, `.purpose`, `.basis`, `.retention` und `.recipients` auf Englisch und Deutsch. Sie erscheinen im Profil jeder Person und im Verzeichnis der Verarbeitungstätigkeiten. `TestPersonalDataComplete` scheitert, solange eine Tabelle mit einer Person zu keiner Art gehört.
+
+Ein abschließendes `:own` kennzeichnet die Spalte, über die eine Zeile der Person selbst gehört (ein Kommentar, den sie geschrieben hat, ihre Einstellungen). Eine Kopie der Daten einer Person enthält diese Zeilen vollständig. Zeilen, die über andere Spalten gefunden werden, teilt die Person mit anderen (eine Seite, die sie bearbeitet hat, ein Eintrag, den sie freigegeben hat); die Kopie enthält davon nur einen Verweis: Kennungen, Zeiten, die Art des Eintrags und die Spalte mit der Person, nie den Inhalt. Spalten mit anderen Personen werden geleert. Geheimnisse kommen nie in eine Kopie: Spalten, deren Name hash, secret, token, password, key, code und Ähnliches nennt, und eine kurze Liste weiterer (`privacy.Withheld` in `internal/privacy/withheld.go`). Benennen Sie eine Spalte mit einem Geheimnis entsprechend.
 
 ### Daten für Berichte {#data}
 

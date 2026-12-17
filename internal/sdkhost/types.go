@@ -2,6 +2,7 @@ package sdkhost
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net"
@@ -59,7 +60,7 @@ type Backend interface {
 	License(ctx context.Context, pluginID string) (*pluginv1.GetLicenseResponse, error)
 	Status(ctx context.Context) (*pluginv1.StatusResponse, error)
 	// Translate returns one text per key, in the same order.
-	Translate(ctx context.Context, pluginID, language string, keys []*pluginv1.TranslateKey) ([]string, error)
+	Translate(ctx context.Context, pluginID, site, language string, keys []*pluginv1.TranslateKey) ([]string, error)
 }
 
 // EventStore keeps the events of the plugins (the wiki's side of
@@ -126,6 +127,47 @@ type ContentBackend interface {
 	UpdateElement(ctx context.Context, q ContentQuery, in ChangedElement) (*pluginv1.Element, error)
 	// TrashElement moves an element to the trash as the API does.
 	TrashElement(ctx context.Context, q ContentQuery, id int64) error
+	// GetElementData reads the plugin's value of a key on an element the
+	// person may view (grant content.read).
+	GetElementData(ctx context.Context, q ContentQuery, id int64, key string) (*pluginv1.ElementData, error)
+	// PutElementData writes it on an element the person may edit (grant
+	// content.write): base 0 creates it, otherwise base must be the
+	// current version.
+	PutElementData(ctx context.Context, q ContentQuery, id int64, key, valueJSON string, base int64) (*pluginv1.ElementData, error)
+	// DeleteElementData removes it from an element the person may edit.
+	DeleteElementData(ctx context.Context, q ContentQuery, id int64, key string) error
+	// CheckPolicies asks the content policies about content of a declared
+	// content kind the person wrote and the plugin keeps itself.
+	CheckPolicies(ctx context.Context, q ContentQuery, in PolicyCheck) (*pluginv1.CheckPoliciesResponse, error)
+}
+
+// PolicyCheck is content of a plugin the content policies are asked
+// about (Content.CheckPolicies), checked by the host for its form.
+type PolicyCheck struct {
+	// Kind is the name of a content kind of the plugin (without its id).
+	Kind  string
+	Lang  string
+	Title string
+	Text  string
+	// Object is the plugin's object it belongs to ("" if none), for the
+	// audit log.
+	Object         string
+	AcceptWarnings bool
+	OverrideReason string
+}
+
+// MediaBackend reads files of the media library with exactly the rights
+// of the person of the call (capability media@1, grant media.read): only
+// what the person may download, a protected file (view only, watermark, a
+// category whose files are marked) only when the administration allowed
+// it for the plugin. What the person may not see answers like what does
+// not exist.
+type MediaBackend interface {
+	GetMedium(ctx context.Context, q ContentQuery, id int64) (*pluginv1.Medium, error)
+	// ReadMedium returns the content of the current version (at most the
+	// expert setting core.plugins.sdk_media_read_mb) and records the read
+	// in the audit log.
+	ReadMedium(ctx context.Context, q ContentQuery, id int64) ([]byte, error)
 }
 
 // ContentQuery is whom a Content call acts for.
@@ -171,6 +213,56 @@ type PeopleQuery struct {
 	Groups bool
 }
 
+// PersonDataBackend keeps an SDK plugin's own data about a person
+// (manifest: person_data): one JSON value per plugin, person and key on
+// the site of the call, checked against the key's schema. A plugin reaches
+// only the data of the person of the call.
+type PersonDataBackend interface {
+	GetPersonData(ctx context.Context, q PeopleQuery, person *pluginv1.PersonRef, key string) (*pluginv1.PersonData, error)
+	// PutPersonData writes a value: base 0 creates it, otherwise base must
+	// be the version stored (a conflict answers Aborted).
+	PutPersonData(ctx context.Context, q PeopleQuery, person *pluginv1.PersonRef, key, valueJSON string, base int64) (*pluginv1.PersonData, error)
+}
+
+// ConnectionsBackend keeps the connections of SDK plugins to other
+// services (manifest: connections). The credentials never leave the
+// wiki: the plugin learns the state of a connection, and the outgoing
+// proxy gets the credential for one request (Credential).
+type ConnectionsBackend interface {
+	GetConnection(ctx context.Context, q ConnectionQuery, name string, instance bool) (*pluginv1.Connection, error)
+	// StartConnect returns the address of the wiki's page where the
+	// person of the call agrees to connect (OAuth 2.0); afterwards the
+	// person returns to returnPath.
+	StartConnect(ctx context.Context, q ConnectionQuery, name, returnPath string, scopes []string) (string, error)
+	Disconnect(ctx context.Context, q ConnectionQuery, name string, instance bool) error
+	// Credential is what the proxy adds to a request of the plugin to
+	// host:port with the connection name (of the person of the call, or
+	// of the instance), renewed if it expired; ErrNotConnected,
+	// ErrConnectionExpired and ErrNotAllowedHere say why there is none.
+	Credential(ctx context.Context, q ConnectionQuery, name string, instance bool, host, port string) (*Credential, error)
+}
+
+// ConnectionQuery: the plugin and whom its call acts for (nil: the
+// plugin's account, which reaches only connections of the instance).
+type ConnectionQuery struct {
+	PluginID string
+	Caller   *Caller
+}
+
+// Credential is added to one request of a plugin: the header and its
+// value, and the certificates the service must chain up to.
+type Credential struct {
+	Header, Value string
+	Roots         *x509.CertPool
+}
+
+// The reasons the proxy has no credential for a request.
+var (
+	ErrNotConnected      = errors.New("not connected")
+	ErrConnectionExpired = errors.New("the connection expired; connect again")
+	ErrNotAllowedHere    = errors.New("the connection is not for this request")
+)
+
 // PermissionQuery asks for permissions on behalf of a plugin.
 type PermissionQuery struct {
 	PluginID string
@@ -209,9 +301,17 @@ type Spec struct {
 	Backend Backend
 	// People answers the People service (nil: "unimplemented").
 	People PeopleBackend
+	// PersonData keeps the plugin's own data about people (People service,
+	// Get/PutPersonData; nil: not offered).
+	PersonData PersonDataBackend
+	// Connections keeps the plugin's connections to other services and
+	// gives the outgoing proxy their credentials (nil: not offered).
+	Connections ConnectionsBackend
 	// Content answers the plugin's calls to the Content service (nil: not
 	// offered).
 	Content ContentBackend
+	// Media reads the wiki's media for the person of a call (media@1).
+	Media MediaBackend
 	// Events serves Events.Subscribe (nil: the plugin gets no events).
 	Events EventStore
 	// Sandbox confines the plugin's process (see sandbox.go).
@@ -315,6 +415,9 @@ type Call struct {
 	// unchanged, so that a check for the person uses exactly the identity
 	// of the request (an API key's limits, --as), not a new sign-in.
 	Identity any
+	// PassHeaders are further request headers for the plugin (an inbound
+	// endpoint's pass_headers, checked by the manifest check).
+	PassHeaders []string
 }
 
 // errTooLarge: the request body is larger than the action allows.

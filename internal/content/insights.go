@@ -26,6 +26,10 @@ import (
 
 // ViewSource is a plugin that counts views instead of the core.
 type ViewSource interface {
+	// Covers reports whether the plugin counts the views of the element
+	// (the statistics count only where an instance applies); the core
+	// counts the others.
+	Covers(ctx context.Context, elementID int64) bool
 	// ViewsPerDay sums the views of the elements per day ("YYYY-MM-DD")
 	// over the last days days (as the core: day > today - days).
 	ViewsPerDay(ctx context.Context, ids []int64, days int) (map[string]int, error)
@@ -59,14 +63,17 @@ const maxPendingViews = 50000
 
 // CountView counts a view of an element the caller may see. It counts
 // nothing for a reader who is not counted (count false: a program, or a
-// browser that asks not to be tracked) and nothing while a plugin counts
-// views (the plugin counts it, by its own rules). The permission is
+// browser that asks not to be tracked) and nothing where a plugin counts
+// the views (the plugin counts it, by its own rules). The permission is
 // checked in every case, so that the answer is the same.
 func (s *Service) CountView(ctx context.Context, id int64, count bool) error {
 	if _, err := s.ElementCategory(ctx, id, acl.View); err != nil {
 		return err
 	}
-	if !count || s.activeViewSource() != nil {
+	if !count {
+		return nil
+	}
+	if src := s.activeViewSource(); src != nil && src.Covers(ctx, id) {
 		return nil
 	}
 	s.views.mu.Lock()

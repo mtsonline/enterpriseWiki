@@ -52,6 +52,15 @@ func (a *App) RemoveSDKPackage(ctx context.Context, id int64) (*SDKPackage, erro
 			return err
 		}
 		dirs = append(dirs, prev...)
+		// the lists of its sources kept for readers (other sites: their
+		// next cleanup, plugin.sources.cleanup)
+		if _, err := tx.Exec(ctx, `DELETE FROM sdk_source_kept WHERE plugin_id = $1`, cur.PluginID); err != nil {
+			return err
+		}
+		// its preview pictures and texts (other sites: their job files.previews)
+		if _, err := tx.Exec(ctx, `DELETE FROM file_previews WHERE plugin_id = $1`, cur.PluginID); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `SELECT pg_notify($1, $2)`, sdkPackagesChannel, cur.PluginID)
 		return err
 	})

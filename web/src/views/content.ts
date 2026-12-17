@@ -4,7 +4,8 @@ import { h, mount, trustedHTML, fmtDate, uid } from '../core/dom';
 import { pick, t } from '../core/i18n';
 import { guardLeave, navigate, type RouteCtx } from '../core/router';
 import { hasPerm, state } from '../core/state';
-import type { Category, ElementSummary, ElementView, Revision, SpaceInfo } from '../core/types';
+import type { Category, ElementSummary, ElementTypeInfo, ElementView, Revision, SpaceInfo } from '../core/types';
+import { paramControl } from '../editor/macros';
 import { toast } from '../core/announce';
 import { initialRulesEditor, type DraftRule } from '../components/initialRules';
 import { firstInstanceRulesEditor, type FirstInstanceRule } from '../components/instanceRights';
@@ -17,10 +18,12 @@ import { elementRightsDialog, elementRightsNote } from '../components/elementRig
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
 import { imagesOf, previewImageInput } from '../components/previewimage';
 import { feedButton } from '../components/feeds';
-import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, pageShown, pageShownBy, typeLabel, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
+import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, pageShown, pageShownBy, typeLabel, type EditorFactory, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
 import { firstDefaultElement, forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor, type DeferredPlacement } from '../components/placement';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
+import { withPolicies } from '../components/policies';
+import { extensionTemplatesButton } from '../components/extensiontemplates';
 import { draftNotice, publishDialog, publishVia, saveDraft, saveTemplateDialog, showPreview, templatePicker, type Draft, type EditorState, type Template } from '../components/publishing';
 import { tagInput } from '../components/tags';
 import { editFields } from '../components/editfields';
@@ -245,6 +248,12 @@ function categoryManage(cp: CategoryPage): HTMLElement | null {
   const c = cp.category;
   const actions: HTMLElement[] = [];
   if (can('create')) actions.push(h('a', { href: `/c/${c.id}/new`, class: 'ew-btn ew-btn--primary' }, t('element.new')));
+  // templates of extensions: shown once loaded, only if there are any
+  if (can('create') && !c.site) {
+    const holder = h('span', { hidden: true });
+    actions.push(holder);
+    void extensionTemplatesButton(c.id, invalidateTree).then((b) => { if (b) holder.replaceWith(b); });
+  }
   // each action with the part of managing it needs (manage includes all;
   // the server checks each again); moving stays with manage itself
   // the category Website (category 0) is the root: its subcategories are
@@ -946,8 +955,40 @@ function jsonEditor(container: HTMLElement, body: unknown, labelId: string): Edi
   };
 }
 
+/**
+ * sdkTypeEditor edits an element type of an SDK plugin: the editor of the
+ * type of the core it builds on, and below it a form of its fields built
+ * from the schema the server gives (no code of the plugin in the browser).
+ */
+function sdkTypeEditor(info: ElementTypeInfo): EditorFactory | undefined {
+  const base = info.extends ? getEditor(info.extends) : undefined;
+  if (!base) return undefined;
+  return (container, body, ctx) => {
+    const b = (body ?? {}) as { format?: string; source?: string; fields?: Record<string, unknown> };
+    const pageBox = h('div');
+    const fieldsBox = h('fieldset', { class: 'ew-sdk-fields' }, h('legend', null, t('editor.type_fields', { name: pick(info.labels, L(), D()) || info.id })));
+    container.append(pageBox, fieldsBox);
+    const inner = base(pageBox, { format: b.format ?? 'markdown', source: b.source ?? '' }, { ...ctx, type: info.extends ?? ctx.type });
+    const getters: { name: string; required: boolean; label: string; get: () => string }[] = [];
+    const values = () => Object.fromEntries(getters.map((g) => [g.name, g.get()]));
+    for (const p of info.fields ?? []) {
+      const v = b.fields?.[p.name];
+      const c = paramControl(p, v === undefined || v === null ? (p.default ?? '') : String(v), { params: values, categoryId: 0 });
+      getters.push({ name: p.name, required: !!p.required, label: pick(p.labels, L(), D()) || p.name, get: c.get });
+      fieldsBox.append(c.el);
+    }
+    return {
+      getBody: () => ({ ...(inner.getBody() as Record<string, unknown>), fields: values() }),
+      validate: () => inner.validate?.() ?? (getters.find((g) => g.required && !g.get().trim()) ? t('editor.field_required', { name: getters.find((g) => g.required && !g.get().trim())!.label }) : null),
+      saved: (rev) => inner.saved?.(rev),
+      destroy: () => inner.destroy?.(),
+    };
+  };
+}
+
 function mountEditor(container: HTMLElement, type: string, body: unknown, lang: string, labelId: string, toolbarHost: HTMLElement, tools: string[] | undefined, elementId?: number, onRemoteSave?: (rev: number, by?: string) => void): EditorInstance {
-  const f = getEditor(type);
+  const info = state.site.element_types?.find((x) => x.id === type);
+  const f = getEditor(type) ?? (info?.extends ? sdkTypeEditor(info) : undefined);
   toolbarHost.replaceChildren(); // the toolbar of an editor mounted before
   return f ? f(container, body, { lang, type, labelId, elementId, onRemoteSave, toolbarHost, tools }) : jsonEditor(container, body, labelId);
 }
@@ -1099,6 +1140,7 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
           // the placement first: if it fails, the page stays open with all that was typed
           await placement.saveTo(id);
           const res = await publishVia(draftId, current(), c);
+          if (res.cancelled) { draftId = res.draftId; return; }
           editor.destroy?.();
           if (!res.scheduled) toast(t('common.saved'));
           navigate(backTo(id), { force: true });
@@ -1132,7 +1174,8 @@ export async function editElementView({ params, query, main }: RouteCtx): Promis
     if (!valid()) return;
     void run(async () => {
       await placement.saveTo(id);
-      const saved = await api.put<ElementView>(`elements/${id}`, { lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), comment: comment.value, base_rev: baseRev, fields: fields.values() });
+      const saved = await withPolicies((decision) => api.put<ElementView>(`elements/${id}`, { lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), comment: comment.value, base_rev: baseRev, fields: fields.values(), ...decision }));
+      if (!saved) return; // back to the text: nothing saved
       editor.saved?.(saved.rev);
       if (draftId) await api.del(`drafts/${draftId}`).catch(() => undefined); // published directly: the draft is obsolete
       editor.destroy?.();
@@ -1319,6 +1362,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
           const c = await publishDialog(current(), true);
           if (!c) return;
           const res = await publishVia(draftId, current(), c, rights.value());
+          if (res.cancelled) { draftId = res.draftId; return; }
           await finish(res.elementId, res.scheduled);
         });
       },
@@ -1357,10 +1401,12 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
     void run(async () => {
       if (draftId) {
         const res = await publishVia(draftId, current(), { categoryId: catId, at: null, notify: true, options: {} }, rights.value());
+        if (res.cancelled) { draftId = res.draftId; return; }
         await finish(res.elementId);
         return;
       }
-      const el = await api.post<ElementView>('elements', { category_id: catId, type: typeId, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), fields: fields.values(), via: via || undefined, ...rights.value() });
+      const el = await withPolicies((decision) => api.post<ElementView>('elements', { category_id: catId, type: typeId, lang, title: title.value, body: editor.getBody(), tags: splitTags(tags.value), fields: fields.values(), via: via || undefined, ...rights.value(), ...decision }));
+      if (!el) return; // back to the text: nothing saved
       await finish(el.id);
     });
   });
@@ -1417,7 +1463,7 @@ async function showRevision(id: number, r: Revision): Promise<void> {
 async function restoreRevision(id: number, r: Revision): Promise<void> {
   if (!(await confirmDialog(t('history.restore_confirm', { rev: r.rev, lang: langName(r.lang) }), t('history.restore')))) return;
   try {
-    await api.post(`elements/${id}/restore`, { lang: r.lang, rev: r.rev });
+    if (!(await withPolicies((decision) => api.post(`elements/${id}/restore`, { lang: r.lang, rev: r.rev, ...decision })))) return;
     toast(t('history.restored'));
     navigate(location.pathname + location.search, { replace: true });
   } catch (e) {

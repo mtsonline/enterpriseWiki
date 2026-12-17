@@ -1,6 +1,7 @@
 # The smallest SDK plugin: it answers the handshake, starts, stops and
-# reports that it lives. It is the example of the SDK and the plugin the
-# tests of the host start as a real process.
+# reports that it lives. It counts the notes added in the example plugin
+# example.notes (an event of another plugin). It is the example of the
+# SDK and the plugin the tests of the host start as a real process.
 manifest_version: "1"
 id: example.hello
 version: 1.0.0
@@ -19,7 +20,129 @@ settings:
      "properties": {"greeting": {"type": "string", "maxLength": 40, "title": "Greeting",
                                  "x-ewiki-i18n": {"de": {"title": "Gruß"}}},
                     "api_token": {"type": "string", "maxLength": 200, "title": "Token of a service (an example of a secret)",
-                                  "x-ewiki-i18n": {"de": {"title": "Token eines Dienstes (Beispiel für ein Geheimnis)"}}}}}
+                                  "x-ewiki-i18n": {"de": {"title": "Token eines Dienstes (Beispiel für ein Geheimnis)"}}},
+                    "hook_secret": {"type": "string", "maxLength": 200, "title": "Secret of the inbound endpoint hook",
+                                    "x-ewiki-i18n": {"de": {"title": "Geheimnis des eingehenden Endpunkts hook"}}}}}
+# each site may have its own greeting; what a site does not set, it has
+# from the main site
+settings_per_site: true
+# a service on this computer the example connects to (an OpenID provider,
+# Keycloak in the tests); reached only once the administrator confirms
+# it and allows internal addresses for the plugin
+grants:
+  - key: "net:localhost:8180"
+    optional: true
+    reason: {text: {en: "Connects to a sign-in service on this computer (example).", de: "Verbindet sich mit einem Anmeldedienst auf diesem Rechner (Beispiel)."}}
+  # a provider grant: the content policy no-secrets receives all content
+  # when it is saved; without the confirmation it is never asked
+  - key: content.inspect
+    optional: true
+    reason: {text: {en: "Checks pages and comments for secrets before they are saved (example).", de: "Prüft Seiten und Kommentare vor dem Speichern auf Geheimnisse (Beispiel)."}}
+  # a provider grant: the plugin checks every file before it is stored
+  # (upload_scanner) and makes previews of gzip files (thumbnails);
+  # without the confirmation it sees none
+  - key: files.inspect
+    optional: true
+    reason: {text: {en: "Checks uploaded files for a test marker and makes previews of gzip files (example).", de: "Prüft hochgeladene Dateien auf eine Testmarke und macht Vorschauen von gzip-Dateien (Beispiel)."}}
+  # places outside the plugin's own pages (ui): tiles of the dashboard
+  - key: "ui.slot:dashboard.tile"
+    optional: true
+    reason: {text: {en: "Shows a tile with the number of greetings on the dashboard (example).", de: "Zeigt im Dashboard eine Kachel mit der Zahl der Grüße (Beispiel)."}}
+  - key: "ui.slot:admin.dashboard.tile"
+    optional: true
+    reason: {text: {en: "Shows the administration a tile with the delivered notifications (example).", de: "Zeigt der Administration eine Kachel mit den zugestellten Benachrichtigungen (Beispiel)."}}
+  # places beside content: a panel and a menu entry of each page, a panel
+  # in each space
+  - key: "ui.slot:element.panel"
+    optional: true
+    reason: {text: {en: "Shows a greeting beside each page (example).", de: "Zeigt neben jeder Seite einen Gruß (Beispiel)."}}
+  - key: "ui.slot:element.action"
+    optional: true
+    reason: {text: {en: "Adds a greeting to the menu of each page (example).", de: "Fügt dem Menü jeder Seite einen Gruß hinzu (Beispiel)."}}
+  # a provider grant: the page views, searches and downloads of the whole
+  # wiki, as far as the statistics may count them
+  # reads pages with the rights of the person it acts for (exports)
+  - key: content.read
+    optional: true
+    reason: {text: {en: "Exports pages you may see as a text file (example).", de: "Exportiert Seiten, die Sie sehen dürfen, als Textdatei (Beispiel)."}}
+  - key: analytics.read
+    optional: true
+    reason: {text: {en: "Makes reports from the page views of the wiki (example).", de: "Erstellt Berichte aus den Seitenaufrufen des Wikis (Beispiel)."}}
+  - key: "ui.slot:macro.island"
+    optional: true
+    reason: {text: {en: "Makes the live greeting in pages answerable (example).", de: "Macht den lebendigen Gruß in Seiten beantwortbar (Beispiel)."}}
+  - key: "ui.slot:macro.editor"
+    optional: true
+    reason: {text: {en: "Offers its own dialog for the settings of the greeting (example).", de: "Bietet einen eigenen Dialog für die Einstellungen des Grußes (Beispiel)."}}
+  - key: media.read
+    optional: true
+    reason: {text: {en: "Counts the lines of text files you may download (example).", de: "Zählt die Zeilen von Textdateien, die Sie herunterladen dürfen (Beispiel)."}}
+  - key: "ui.slot:file.view"
+    optional: true
+    reason: {text: {en: "Shows the lines of text files on their page (example).", de: "Zeigt die Zeilen von Textdateien auf ihrer Seite (Beispiel)."}}
+  # e-mail to the address example.hello+{page} of the wiki's mailbox
+  # (inbound_mail); the administration approves the address as well
+  - key: mail.inbound
+    optional: true
+    reason: {text: {en: "Receives e-mail to its address and answers with a thank-you (example).", de: "Empfängt E-Mails an seine Adresse und antwortet mit einem Dank (Beispiel)."}}
+  - key: "ui.slot:space.sidebar"
+    optional: true
+    reason: {text: {en: "Shows a greeting in each space (example).", de: "Zeigt in jedem Bereich einen Gruß (Beispiel)."}}
+  # a provider grant: the plugin receives every entry of the audit log
+  # (audit_sink); without the confirmation it receives none
+  - key: audit.export
+    optional: true
+    reason: {text: {en: "Counts the entries of the audit log (example).", de: "Zählt die Einträge des Audit-Protokolls (Beispiel)."}}
+  # the trigger greetings starts workflow cases
+  - key: workflow.run
+    optional: true
+    reason: {text: {en: "Starts workflow cases when a greeting is chosen (example).", de: "Startet Workflow-Vorgänge, wenn ein Gruß gewählt wird (Beispiel)."}}
+# connections to other services: the wiki signs the person in there (or
+# keeps a key) and adds the access to the plugin's requests to these hosts;
+# the plugin never sees it
+connections:
+  - name: account
+    label: {text: {en: "Sign-in service (example)", de: "Anmeldedienst (Beispiel)"}}
+    kind: KIND_OAUTH2
+    per_person: true
+    authorize_url: http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/auth
+    token_url: http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/token
+    revoke_url: http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/revoke
+    scopes: [openid, profile]
+    hosts: ["localhost:8180"]
+    apply_as: bearer
+  - name: service-key
+    label: {text: {en: "Key of a service (example)", de: "Schlüssel eines Dienstes (Beispiel)"}}
+    kind: KIND_API_KEY
+    per_person: true
+    hosts: ["localhost:8180"]
+    apply_as: X-Api-Key
+  # the same, once for the whole wiki (an administrator connects them)
+  - name: wiki-account
+    label: {text: {en: "Sign-in service of the wiki (example)", de: "Anmeldedienst des Wikis (Beispiel)"}}
+    kind: KIND_OAUTH2
+    authorize_url: http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/auth
+    token_url: http://localhost:8180/realms/ewiki-conn/protocol/openid-connect/token
+    scopes: [openid]
+    hosts: ["localhost:8180"]
+  - name: wiki-key
+    label: {text: {en: "Key of a service of the wiki (example)", de: "Schlüssel eines Dienstes des Wikis (Beispiel)"}}
+    kind: KIND_API_KEY
+    hosts: ["localhost:8180"]
+    apply_as: X-Api-Key
+# what the plugin needs and accepts: less memory than the wiki's limit and
+# small requests (the wiki enforces both)
+resources:
+  memory_mb: 512
+  max_request_kb: 4
+# its own texts (locales/<language>.json, keys starting with example.hello.);
+# English is the fallback
+languages:
+  - {language: en, file: locales/en.json}
+  - {language: de, file: locales/de.json}
+# an event of another plugin, by its exact name (example.notes, emits)
+events:
+  - type: example.notes.note.added
 permissions:
   - key: example.hello.use
     scope: SCOPE_GLOBAL
@@ -28,6 +151,28 @@ permissions:
     scope: SCOPE_CATEGORY
     label: {text: {en: See the summary of the example plugin, de: Die Zusammenfassung des Beispiel-Plugins sehen}}
     presets: [reader]
+  # permissions of each greeting card (an instance): given on a category
+  # or on one card; who has .manage changes the permissions of the card
+  - key: example.hello.card.manage
+    scope: SCOPE_CATEGORY
+    instance: example.hello.card
+    label: {text: {en: Manage a greeting card, de: Eine Grußkarte verwalten}}
+  - key: example.hello.card.sign
+    scope: SCOPE_CATEGORY
+    instance: example.hello.card
+    label: {text: {en: Sign a greeting card, de: Eine Grußkarte unterschreiben}}
+# timed tasks: the host starts them with RunJob (in a cluster on one node),
+# records their summary and keeps the history; "greet" may also be started
+# by hand in the administration, "count" only by the schedule
+jobs:
+  - name: greet
+    interval_seconds: 86400
+    timeout_seconds: 10
+    manual: true
+  - name: count
+    interval_seconds: 3600
+    timeout_seconds: 10
+    per_site: true
 actions:
   - id: example.hello.summary
     category: CATEGORY_ACTION
@@ -56,6 +201,35 @@ actions:
     response:
       json: '{"type": "object", "properties": {"hello": {"type": "string"}}}'
     success_status: 200
+  # (up to 100 characters here; the wiki checks the value it keeps against
+  # the schema of person_data, which allows 40, and refuses more)
+  - id: example.hello.greeting.name
+    category: CATEGORY_ACTION
+    method: PUT
+    path: greeting/name
+    summary: {text: {en: "Set the name you want to be greeted with", de: "Den Namen setzen, mit dem Sie gegrüßt werden wollen"}}
+    signed_in: true
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}, "base_version": {"type": "integer", "minimum": 0}}}'
+    response:
+      json: '{"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "integer"}}}'
+    success_status: 200
+  - id: example.hello.account
+    category: CATEGORY_ACTION
+    method: GET
+    path: account
+    summary: {text: {en: "Your account at the sign-in service, read with your connection", de: "Ihr Konto beim Anmeldedienst, gelesen mit Ihrer Verbindung"}}
+    signed_in: true
+    success_status: 200
+  - id: example.hello.account.connect
+    category: CATEGORY_ACTION
+    method: POST
+    path: account/connect
+    summary: {text: {en: "Start connecting the sign-in service", de: "Das Verbinden des Anmeldedienstes beginnen"}}
+    signed_in: true
+    safety: {changes: true}
+    success_status: 200
   - id: example.hello.echo
     category: CATEGORY_ACTION
     method: POST
@@ -67,6 +241,53 @@ actions:
     response:
       json: '{"type": "object", "properties": {"text": {"type": "string"}, "by": {"type": "string"}}}'
     success_status: 200
+  # an inbound endpoint: another system posts here, signed with
+  # HMAC-SHA256 over "<timestamp>.<body>" with the secret hook_secret of
+  # the settings; the wiki checks the signature, the age (5 minutes) and
+  # replays before the plugin sees the request
+  - id: example.hello.hook
+    category: CATEGORY_PROTOCOL
+    method: POST
+    path: hook
+    summary: {text: {en: Receive a signed message of another system, de: Eine unterschriebene Nachricht eines anderen Systems empfangen}}
+    inbound:
+      verification: VERIFICATION_HMAC_SHA256
+      signature_header: X-Hello-Signature
+      timestamp_header: X-Hello-Timestamp
+      signed_payload: "{timestamp}.{body}"
+      tolerance_seconds: 300
+      key_setting: hook_secret
+      pass_headers: [X-Hello-Event]
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 100}}}'
+    response:
+      json: '{"type": "object"}'
+    success_status: 200
+  # checked on one greeting card: the permission of that instance
+  - id: example.hello.card.sign
+    category: CATEGORY_ACTION
+    method: POST
+    path: cards/{card}/sign
+    summary: {text: {en: Sign a greeting card, de: Eine Grußkarte unterschreiben}}
+    permission: {key: example.hello.card.sign, scope: SCOPE_CATEGORY, category_param: "element:card"}
+    path_params:
+      json: '{"type": "object", "required": ["card"], "properties": {"card": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    safety: {changes: true}
+    response:
+      json: '{"type": "object", "properties": {"card": {"type": "string"}, "by": {"type": "string"}, "manages": {"type": "boolean"}}}'
+    success_status: 200
+  # reads a file of the media library for the person (grant media.read)
+  - id: example.hello.medium.lines
+    category: CATEGORY_ACTION
+    method: GET
+    path: media/{medium}/lines
+    summary: {text: {en: Count the lines of a text file, de: Die Zeilen einer Textdatei zählen}}
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["medium"], "properties": {"medium": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"name": {"type": "string"}, "lines": {"type": "integer"}, "first": {"type": "string"}}}'
+    success_status: 200
   - id: example.hello.note.set
     category: CATEGORY_ACTION
     method: PUT
@@ -75,7 +296,7 @@ actions:
     permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}, "accept_warnings": {"type": "boolean"}, "override_policy": {"type": "string", "maxLength": 1000}}}'
     success_status: 200
   - id: example.hello.note.append
     category: CATEGORY_ACTION
@@ -85,7 +306,7 @@ actions:
     permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}, "accept_warnings": {"type": "boolean"}, "override_policy": {"type": "string", "maxLength": 1000}}}'
     success_status: 200
   - id: example.hello.note.clear
     category: CATEGORY_ACTION
@@ -105,7 +326,257 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail]
+# content people write that the plugin keeps itself: the note is checked
+# by the content policies of the wiki before it is kept
+content_kinds:
+  - name: note
+    label: {text: {en: The note of the example plugin, de: Die Notiz des Beispiel-Plugins}}
+# personal data: who wrote the note last; in the overview of every person
+# and in the copy of their data (Privacy.ExportPersonalData)
+personal_data:
+  - name: note
+    label: {text: {en: "The note of the example plugin", de: "Die Notiz des Beispiel-Plugins"}}
+    what: {text: {en: "The note, if you wrote it last.", de: "Die Notiz, wenn Sie sie zuletzt geschrieben haben."}}
+    purpose: {text: {en: "To show how a plugin declares personal data.", de: "Um zu zeigen, wie ein Plugin personenbezogene Daten angibt."}}
+    basis: {text: {en: "Art. 6 (1) f GDPR: an example of the software.", de: "Art. 6 Abs. 1 lit. f DSGVO: ein Beispiel der Software."}}
+    retention: {text: {en: "Until the plugin stops (kept in memory only).", de: "Bis das Plugin endet (nur im Speicher)."}}
+  - name: greeting
+    label: {text: {en: "Your name for greetings", de: "Ihr Name für Grüße"}}
+    what: {text: {en: "The name you chose to be greeted with.", de: "Der Name, mit dem Sie gegrüßt werden wollen."}}
+    purpose: {text: {en: "To greet you as you wish.", de: "Um Sie so zu grüßen, wie Sie es wünschen."}}
+    basis: {text: {en: "Art. 6 (1) f GDPR: an example of the software.", de: "Art. 6 Abs. 1 lit. f DSGVO: ein Beispiel der Software."}}
+    retention: {text: {en: "Kept by the wiki as long as your account exists.", de: "Vom Wiki gespeichert, solange Ihr Konto besteht."}}
+  - name: account
+    label: {text: {en: "Your connection to the sign-in service", de: "Ihre Verbindung zum Anmeldedienst"}}
+    what: {text: {en: "That you connected the service, and your account there.", de: "Dass Sie den Dienst verbunden haben, und Ihr Konto dort."}}
+    purpose: {text: {en: "To show your account of the service.", de: "Um Ihr Konto beim Dienst anzuzeigen."}}
+    basis: {text: {en: "Art. 6 (1) b GDPR: you connected it.", de: "Art. 6 Abs. 1 lit. b DSGVO: Sie haben ihn verbunden."}}
+    retention: {text: {en: "Kept by the wiki until you disconnect it.", de: "Vom Wiki gespeichert, bis Sie trennen."}}
+  - name: service-key
+    label: {text: {en: "Your key of a service", de: "Ihr Schlüssel eines Dienstes"}}
+    what: {text: {en: "The key you entered.", de: "Der Schlüssel, den Sie eingegeben haben."}}
+    purpose: {text: {en: "To use the service for you.", de: "Um den Dienst für Sie zu nutzen."}}
+    basis: {text: {en: "Art. 6 (1) b GDPR: you entered it.", de: "Art. 6 Abs. 1 lit. b DSGVO: Sie haben ihn eingegeben."}}
+    retention: {text: {en: "Kept by the wiki until you remove it.", de: "Vom Wiki gespeichert, bis Sie ihn entfernen."}}
+# the plugin's own data about a person, kept by the wiki (one value per
+# person and key, checked against the schema); described above as personal
+# data of the same name, and counted, copied and erased by the wiki
+# what a greeting card says, given by the plugin with each version it
+# renders (RenderElementResponse.data) and kept by the wiki with that
+# version; reports show to whom, the mood and the stars
+# link previews: addresses of the account pages of the sign-in service
+# show the account of the reader (with the reader's own connection), or of
+# the person who saved the page (stored for all)
+# a property type for pages: an ISBN, checked (check digit) and shown in
+# one form; lists sort by its digits
+property_types:
+  - name: isbn
+    label: {text: {en: ISBN (example plugin), de: ISBN (Beispiel-Plugin)}}
+    description: {text: {en: "A book number, checked by its check digit.", de: "Eine Buchnummer, geprüft mit ihrer Prüfziffer."}}
+# commands in the "/" menu of the editor: one inserts Markdown, one the
+# block "greeting" of this plugin; the wiki checks the form and the answer
+editor_commands:
+  - name: greeting
+    label: {text: {en: Greeting as text (example plugin), de: Gruß als Text (Beispiel-Plugin)}}
+    kind: KIND_SLASH
+    params:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+  - name: greeting-block
+    label: {text: {en: Greeting block (example plugin), de: Gruß-Baustein (Beispiel-Plugin)}}
+    kind: KIND_SLASH
+    params:
+      json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+# building blocks for workflows: a step that stamps the case (its output
+# goes into the case data) and a condition on an ISBN of the case
+workflow_steps:
+  - name: stamp
+    label: {text: {en: Stamp the case (example plugin), de: Vorgang stempeln (Beispiel-Plugin)}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"text": {"type": "string", "maxLength": 80, "title": "Stamp", "x-ewiki-i18n": {"de": {"title": "Stempel"}}}, "fail": {"type": "boolean", "title": "Fail (for tests)", "x-ewiki-i18n": {"de": {"title": "Fehlschlagen (für Tests)"}}}}}'
+workflow_conditions:
+  - name: isbn_valid
+    label: {text: {en: The ISBN is valid (example plugin), de: Die ISBN ist gültig (Beispiel-Plugin)}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "required": ["field"], "properties": {"field": {"type": "string", "minLength": 1, "maxLength": 40, "title": "Field with the ISBN", "x-ewiki-i18n": {"de": {"title": "Feld mit der ISBN"}}}}}'
+# a trigger for workflows: each greeting chosen when a page was published
+# (publish option greet-readers) starts a case; the wiki asks every minute
+workflow_triggers:
+  - trigger:
+      name: greetings
+      label: {text: {en: A greeting was chosen (example plugin), de: Ein Gruß wurde gewählt (Beispiel-Plugin)}}
+      config:
+        json: '{"type": "object", "additionalProperties": false, "properties": {"tag": {"type": "string", "maxLength": 40, "title": "Tag for the case data", "x-ewiki-i18n": {"de": {"title": "Kennzeichen für die Vorgangsdaten"}}}}}'
+    poll_seconds: 60
+# a check of every file before it is stored, as a virus scanner does it
+upload_scanner: true
+# previews (picture and search text) of a file type the wiki does not
+# show itself; the wiki asks after the upload, in a job
+thumbnails:
+  - name: gzip
+    label: {text: {en: Gzip files (example), de: Gzip-Dateien (Beispiel)}}
+    patterns: [application/x-gzip]
+# a source for lists on pages: the pages greeted when they were published;
+# each reader's browser asks for it, and the wiki asks the plugin with that
+# reader's call token
+source_kinds:
+  - kind:
+      name: greetings
+      label: {text: {en: Greeted pages (example plugin), de: Begrüßte Seiten (Beispiel-Plugin)}}
+      description: {text: {en: "The pages greeted when they were published, newest first.", de: "Die Seiten, die beim Veröffentlichen begrüßt wurden, die neuesten zuerst."}}
+      config:
+        json: '{"type": "object", "additionalProperties": false, "properties": {"texts": {"type": "boolean", "title": "With the greetings", "x-ewiki-i18n": {"de": {"title": "Mit den Grüßen"}}}}}'
+    # it may also run with the connection of the wiki (wiki-account or
+    # wiki-key above), for every reader, guests too
+    shared_connection_ok: true
+# its own interface, described as building blocks the wiki draws (way 1):
+# a page for everyone and a page of the administration
+ui:
+  - id: greetings
+    slot: global.page
+    title: {text: {en: Greetings (example plugin), de: Grüße (Beispiel-Plugin)}}
+    way: WAY_BLOCKS
+  - id: status
+    slot: admin.page
+    title: {text: {en: Example plugin, de: Beispiel-Plugin}}
+    way: WAY_BLOCKS
+  # way 2: the script ui/counter.js draws the view itself in the browser,
+  # in a sandboxed worker without network; the wiki checks each tree
+  - id: counter
+    slot: global.page
+    title: {text: {en: Counter (example plugin), de: Zähler (Beispiel-Plugin)}}
+    way: WAY_REMOTE
+    asset: ui/counter.js
+  # way 3: the script also draws on a canvas in the shown frame; its tree
+  # holds everything one can do (accessibility)
+  - id: drawing
+    slot: global.page
+    title: {text: {en: Drawing (example plugin), de: Zeichnung (Beispiel-Plugin)}}
+    way: WAY_FRAME
+    asset: ui/drawing.js
+  # tiles of the dashboard (each needs its grant ui.slot:<place>)
+  - id: tile
+    slot: dashboard.tile
+    title: {text: {en: Greetings (example plugin), de: Grüße (Beispiel-Plugin)}}
+    way: WAY_BLOCKS
+  - id: admin-tile
+    slot: admin.dashboard.tile
+    title: {text: {en: Example plugin, de: Beispiel-Plugin}}
+    way: WAY_BLOCKS
+  # beside content (each needs its grant ui.slot:<place>): the wiki hands
+  # over the page or the space, only one the person may see
+  - id: page-panel
+    slot: element.panel
+    title: {text: {en: Greeting of the example plugin, de: Gruß des Beispiel-Plugins}}
+    way: WAY_BLOCKS
+  - id: page-action
+    slot: element.action
+    title: {text: {en: Greet this page, de: Diese Seite grüßen}}
+    way: WAY_BLOCKS
+  - id: space-panel
+    slot: space.sidebar
+    title: {text: {en: Greeting of the space, de: Gruß des Bereichs}}
+    way: WAY_BLOCKS
+  # the view of the live block live-greeting (macros), in the page
+  - id: greeting-island
+    slot: macro.island
+    title: {text: {en: Live greeting, de: Lebendiger Gruß}}
+    way: WAY_BLOCKS
+  # the own dialog of the block greeting: it ends with ewiki.settings, and
+  # the wiki writes the checked values into the block
+  - id: greeting-editor
+    slot: macro.editor
+    title: {text: {en: Settings of the greeting, de: Einstellungen des Grußes}}
+    way: WAY_BLOCKS
+# a view of text files on their page (needs media.read and
+# ui.slot:file.view): read for the person who looks
+file_handlers:
+  - name: lines
+    label: {text: {en: Lines (example plugin), de: Zeilen (Beispiel-Plugin)}}
+    patterns: [text/plain]
+# e-mail to wiki+example.hello+<page>@<domain of the mailbox>
+inbound_mail:
+  - address: "example.hello+{page}"
+    label: {text: {en: Mail to a page (example plugin), de: E-Mail an eine Seite (Beispiel-Plugin)}}
+# a copy of the audit log, as a system for security events would keep it
+audit_sink: true
+# reports from the page views of the wiki (serves Analytics, the provider
+# grant analytics.read): only what the statistics may count
+# a format to export pages in (serves Exporter, the grant content.read:
+# the plugin reads the pages with the rights of the person who exports)
+exporters:
+  - name: text
+    label: {text: {en: Text file (example plugin), de: Textdatei (Beispiel-Plugin)}}
+    description: {text: {en: The titles and words of the pages as plain text., de: Die Titel und Wörter der Seiten als reiner Text.}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"titles_only": {"type": "boolean", "title": "Only the titles", "x-ewiki-i18n": {"de": {"title": "Nur die Titel"}}}}}'
+analytics_reports:
+  - name: most-seen
+    label: {text: {en: Pages seen most (example plugin), de: Meistgesehene Seiten (Beispiel-Plugin)}}
+    description: {text: {en: The ten pages seen most since the plugin started., de: Die zehn meistgesehenen Seiten seit dem Start des Plugins.}}
+  - name: summary
+    label: {text: {en: Summary (example plugin), de: Übersicht (Beispiel-Plugin)}}
+# a template: a project with a category for its minutes, an overview page
+# (with the plugin's greeting block) and, if wanted, a first minutes page
+templates:
+  - name: project
+    label: {text: {en: Project (example plugin), de: Projekt (Beispiel-Plugin)}}
+    description: {text: {en: A category for a project with an overview and its minutes., de: Eine Kategorie für ein Projekt mit Übersicht und Protokollen.}}
+# a field type for forms: an ISBN, checked and normalised by the plugin
+# when a form is submitted (as the property type isbn)
+form_field_types:
+  - name: isbn
+    label: {text: {en: ISBN (example plugin), de: ISBN (Beispiel-Plugin)}}
+# a channel for notifications: each person switches it on in the profile;
+# the example only counts what it gets (a title with "[unreachable]" or
+# "[retry]" shows what a channel answers when it cannot deliver)
+notification_channels:
+  - name: log
+    label: {text: {en: Log of the example plugin, de: Protokoll des Beispiel-Plugins}}
+    description: {text: {en: "Counts the notifications it gets.", de: "Zählt die Benachrichtigungen, die es bekommt."}}
+# a choice in the publish dialog: a greeting to the readers; the plugin
+# gets it with the event core.element.published (no subscription needed)
+publish_options:
+  - name: greet-readers
+    label: {text: {en: Greet the readers (example plugin), de: Die Lesenden grüßen (Beispiel-Plugin)}}
+    description: {text: {en: The example plugin counts the greetings., de: Das Beispiel-Plugin zählt die Grüße.}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 80, "title": "Greeting", "x-ewiki-i18n": {"de": {"title": "Gruß"}}}}}'
+# a content policy: asked before a page or a comment is saved; it refuses
+# "top secret" and warns about an IBAN (the administration chooses what a
+# policy that does not answer means)
+content_policies:
+  - name: no-secrets
+    label: {text: {en: No secrets (example plugin), de: Keine Geheimnisse (Beispiel-Plugin)}}
+    timeout_ms: 2000
+    refuse_on_timeout: true
+    # a page with a bank account number is classified confidential (only
+    # where the administration lets the policy set the property)
+    sets_properties: [classification]
+link_previews:
+  - name: account-page
+    connection: account
+    patterns: ["http://localhost:8180/realms/ewiki-conn/account/*"]
+element_data:
+  - key: card
+    schema:
+      json: '{"type": "object", "additionalProperties": false, "title": "Greeting cards", "x-ewiki-i18n": {"de": {"title": "Grußkarten"}}, "properties": {"to": {"type": "string", "maxLength": 40, "x-ewiki-column": "label", "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}, "mood": {"type": "string", "enum": ["happy", "calm"], "x-ewiki-column": "state", "title": "Mood", "x-ewiki-i18n": {"de": {"title": "Stimmung"}}}, "stars": {"type": "number", "minimum": 1, "maximum": 5, "x-ewiki-column": "num", "title": "Stars", "x-ewiki-i18n": {"de": {"title": "Sterne"}}}}}'
+person_data:
+  - key: greeting
+    schema:
+      json: '{"type": "object", "additionalProperties": false, "required": ["name"], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 40}}}'
+# an element type: a page (the editor of the core) with fields of its own;
+# the plugin checks them before saving and renders a card, stored with the
+# version (no code of the plugin in the browser)
+element_types:
+  - type: example.hello.card
+    label: {text: {en: Greeting card (example plugin), de: Grußkarte (Beispiel-Plugin)}}
+    description: {text: {en: A page with a greeting card below it., de: Eine Seite mit einer Grußkarte darunter.}}
+    extends: core.html
+    validate: true
+    render: true
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["to"], "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}, "mood": {"type": "string", "enum": ["happy", "calm"], "title": "Mood", "x-ewiki-i18n": {"de": {"title": "Stimmung"}}}, "stars": {"type": "number", "minimum": 1, "maximum": 5, "title": "Stars", "x-ewiki-i18n": {"de": {"title": "Sterne"}}}}}'
 macros:
   - name: greeting
     label: {text: {en: Greeting (example plugin), de: Gruß (Beispiel-Plugin)}}
@@ -114,3 +585,16 @@ macros:
     params:
       json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
     rendering: RENDERING_STATIC
+    # its own dialog (ui: greeting-editor); the dialog from params remains
+    # the fallback
+    editor: greeting-editor
+  # a live block: the greeting as HTML for everyone (print, search), then
+  # its view (ui: greeting-island) for the reader, with a button
+  - name: live-greeting
+    label: {text: {en: Live greeting (example plugin), de: Lebendiger Gruß (Beispiel-Plugin)}}
+    description: {text: {en: A greeting the reader can answer., de: "Ein Gruß, den die lesende Person erwidern kann."}}
+    group: text
+    params:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
+    rendering: RENDERING_LIVE
+    island: greeting-island

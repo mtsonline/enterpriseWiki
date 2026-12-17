@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"html"
 	"strconv"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
 )
 
 // Paging of lists from sources (macros, blog, FAQ …): the editor chooses
@@ -124,13 +126,21 @@ func (mc MacroContext) Pager(p Paging, total int) string {
 }
 
 // macroPage asks RenderMacros of one element for a page of one macro
-// (and, with only, to render just that macro into out).
+// (and, with only, to render just that macro into out; with found, not to
+// render it at all but to tell its name and parameters).
 type macroPage struct {
 	element int64
 	index   int
 	page    int
 	only    bool
 	out     *string
+	found   *FoundMacro
+}
+
+// FoundMacro is a macro of an element as its page holds it.
+type FoundMacro struct {
+	Name   string
+	Params map[string]string
 }
 
 type macroPageKey struct{}
@@ -139,6 +149,57 @@ type macroPageKey struct{}
 // macro number index.
 func WithMacroPage(ctx context.Context, element int64, index, page int) context.Context {
 	return context.WithValue(ctx, macroPageKey{}, &macroPage{element: element, index: index, page: page})
+}
+
+type sourceRefreshKey struct{}
+
+// WithSourceRefresh returns a context in which lists from sources of
+// plugins are read again, not taken from what is kept for the reader (the
+// browser asks so after it showed a kept list).
+func WithSourceRefresh(ctx context.Context) context.Context {
+	return context.WithValue(ctx, sourceRefreshKey{}, true)
+}
+
+// guestKeyKey carries the session of a guest for lists from sources.
+type guestKeyKey struct{}
+
+// WithGuestKey lets a list from a source read through the connection of
+// the wiki ask for the session of a guest: key returns the hash of the
+// guest's session cookie, setting the cookie first if there is none (it
+// is set only when such a list asks for it; decision of 16.12.2026).
+func WithGuestKey(ctx context.Context, key func() string) context.Context {
+	return context.WithValue(ctx, guestKeyKey{}, key)
+}
+
+// GuestKey returns the hash of the session of the guest of ctx ("" when
+// the request has none and cannot get one).
+func GuestKey(ctx context.Context) string {
+	if f, _ := ctx.Value(guestKeyKey{}).(func() string); f != nil {
+		return f()
+	}
+	return ""
+}
+
+// SourceRefresh reports whether lists from sources are to be read again.
+func SourceRefresh(ctx context.Context) bool {
+	v, _ := ctx.Value(sourceRefreshKey{}).(bool)
+	return v
+}
+
+// MacroAt returns the name and parameters of the macro number index of an
+// element, as the page holds it for the caller (GetElement checks the
+// right to view; a page the caller may not see is not found, and so is a
+// macro that is not there). Nothing is rendered.
+func (s *Service) MacroAt(ctx context.Context, id int64, index int, lang string) (*FoundMacro, error) {
+	found := &FoundMacro{}
+	ctx = context.WithValue(ctx, macroPageKey{}, &macroPage{element: id, index: index, only: true, found: found})
+	if _, err := s.GetElement(ctx, id, lang, false); err != nil {
+		return nil, err
+	}
+	if found.Name == "" {
+		return nil, apperr.NotFound("block")
+	}
+	return found, nil
 }
 
 // RenderMacroPage renders only the macro number index of an element at a

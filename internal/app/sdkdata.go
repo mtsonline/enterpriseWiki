@@ -225,7 +225,7 @@ func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string,
 	// the settings and what the administrator allowed the plugin (as in
 	// the database: secrets included, so readable only by the wiki's user)
 	settings, opts := c.Settings[pluginID], c.Plugins.SDKOptions[pluginID]
-	if _, has := c.Settings[pluginID]; has || opts != (config.SDKPluginOptions{}) {
+	if _, has := c.Settings[pluginID]; has || !opts.IsZero() {
 		b, err := json.MarshalIndent(map[string]any{"settings": settings, "sdk_options": opts}, "", "  ")
 		if err != nil {
 			return nil, err

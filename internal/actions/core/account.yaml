@@ -1,5 +1,41 @@
 # Action register (ewiki.plugin.v1.Action, see sdk/proto/ewiki/plugin/v1/action.proto).
 actions:
+  - id: core.me.notify_channels.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/notify-channels
+    success_status: 200
+    summary:
+      text:
+        en: The channels of extensions for your notifications (for example a chat) and whether they are on
+        de: Die Kanäle von Erweiterungen für Ihre Benachrichtigungen (zum Beispiel ein Chat) und ob sie eingeschaltet sind
+    signed_in: true
+    cli: {command: [me, notify-channels, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: member
+  - id: core.me.notify_channels.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/me/notify-channels/{plugin}/{channel}
+    success_status: 204
+    summary:
+      text:
+        en: Switch a channel of an extension on or off for your notifications (its texts then go to the extension)
+        de: Einen Kanal einer Erweiterung für Ihre Benachrichtigungen ein- oder ausschalten (deren Texte gehen dann an die Erweiterung)
+    signed_in: true
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["enabled"], "properties": {"enabled": {"type": "boolean"}}}'
+    safety: {changes: true, idempotent: true, audit_event: notify.channel}
+    cli: {command: [me, notify-channels, set], args: [plugin, channel]}
+    ui: {entry: /app/profile, control: {text: {en: On, de: Ein}}}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"plugin": "example.none", "channel": "x"}'
+        body_json: '{"enabled": true}'
+        status: 404
   - id: core.auth.login
     category: CATEGORY_PROTOCOL
     method: POST
@@ -907,6 +943,224 @@ actions:
       - name: default
         as: self
         body_json: '{"phone": "+43 1 234 567"}'
+  - id: core.me.privacy
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/privacy
+    success_status: 200
+    summary:
+      text:
+        en: Show what the wiki keeps about you, by kind of personal data
+        de: Zeigen, was das Wiki über Sie speichert, je Art personenbezogener Daten
+    signed_in: true
+    cli: {command: [me, privacy]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+      - name: guest
+        as: guest
+        status: 401
+  - id: core.me.privacy.export.request
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/me/privacy/exports
+    success_status: 202
+    summary:
+      text:
+        en: Ask for a copy of your personal data (built in the background, ready for 7 days)
+        de: Kopie Ihrer persönlichen Daten anfordern (wird im Hintergrund erstellt, 7 Tage abrufbar)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, privacy-export, request]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+      - name: guest
+        as: guest
+        status: 401
+  - id: core.me.privacy.export.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/privacy/exports
+    success_status: 200
+    summary:
+      text:
+        en: List the copies of your personal data that are being built or ready
+        de: Kopien Ihrer persönlichen Daten auflisten, die erstellt werden oder fertig sind
+    signed_in: true
+    cli: {command: [me, privacy-export, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+      - name: guest
+        as: guest
+        status: 401
+  - id: core.me.privacy.export.download
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/privacy/exports/{id}/file
+    success_status: 200
+    summary:
+      text:
+        en: Download a finished copy of your personal data (a ZIP file; only you, until it expires)
+        de: Fertige Kopie Ihrer persönlichen Daten herunterladen (ZIP-Datei; nur Sie, bis zum Ablauf)
+    signed_in: true
+    cli: {command: [me, privacy-export, download], args: [id]}
+    ui: {entry: /app/profile}
+    examples:
+      # a copy is built in the background; the whole way (ready, fetched,
+      # refused to others) is tested in TestPrivacyExport
+      - name: unknown
+        as: self
+        path_params_json: '{"id": "999999999"}'
+        status: 404
+      - name: guest
+        as: guest
+        path_params_json: '{"id": "1"}'
+        status: 401
+  - id: core.me.privacy.erase.request
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/me/privacy/erase-requests
+    body:
+      json: '{"type": "object", "required": ["reason"], "properties": {"reason": {"type": "string", "minLength": 1, "maxLength": 2000}}}'
+    success_status: 201
+    summary:
+      text:
+        en: Ask for your data to be deleted (an administrator decides)
+        de: Löschung Ihrer Daten beantragen (ein Administrator entscheidet)
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, privacy-erase, request]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        body_json: '{"reason": "I am leaving the organisation."}'
+      - name: other
+        as: other
+        body_json: '{"reason": "Please delete my account."}'
+      - name: guest
+        as: guest
+        body_json: '{"reason": "x"}'
+        status: 401
+  - id: core.me.privacy.erase.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/privacy/erase-requests
+    success_status: 200
+    summary:
+      text:
+        en: List your requests to delete your data
+        de: Ihre Anträge auf Löschung Ihrer Daten auflisten
+    signed_in: true
+    cli: {command: [me, privacy-erase, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+  - id: core.me.privacy.erase.withdraw
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/me/privacy/erase-requests/{id}
+    success_status: 204
+    summary:
+      text:
+        en: Withdraw your open request to delete your data
+        de: Ihren offenen Antrag auf Löschung Ihrer Daten zurückziehen
+    signed_in: true
+    safety: {changes: true}
+    cli: {command: [me, privacy-erase, withdraw], args: [id]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        given: ['core.me.privacy.erase.request#default']
+        as: self
+        path_params_json: '{"id": "${given.core.me.privacy.erase.request#default.id}"}'
+  - id: core.me.connections.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/connections
+    success_status: 200
+    summary:
+      text:
+        en: List your connections to other services, of the extensions that offer them
+        de: Ihre Verbindungen zu anderen Diensten auflisten, von den Erweiterungen, die sie anbieten
+    signed_in: true
+    cli: {command: [me, connections, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+  - id: core.me.connections.start
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/me/connections/{plugin}/{name}/start
+    success_status: 200
+    summary:
+      text:
+        en: Start connecting a service; answers the page where you agree
+        de: Das Verbinden eines Dienstes beginnen; antwortet die Seite, auf der Sie zustimmen
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "name"], "properties": {"plugin": {"type": "string"}, "name": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"return_path": {"type": "string", "maxLength": 512}}}'
+    safety: {changes: true}
+    cli: {command: [me, connections, start], args: [plugin, name]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"plugin": "example.none", "name": "crm"}'
+        body_json: '{}'
+        status: 404
+  - id: core.me.connections.key
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/me/connections/{plugin}/{name}/key
+    success_status: 204
+    summary:
+      text:
+        en: Enter the key of a service for yourself; it is never shown again
+        de: Den Schlüssel eines Dienstes für sich eingeben; er wird nie wieder angezeigt
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "name"], "properties": {"plugin": {"type": "string"}, "name": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["key"], "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 4096}}}'
+    safety: {changes: true, audit_event: plugin.connection.connect}
+    cli: {command: [me, connections, key], args: [plugin, name]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"plugin": "example.none", "name": "maps"}'
+        body_json: '{"key": "example-key"}'
+        status: 404
+  - id: core.me.connections.disconnect
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/me/connections/{plugin}/{name}
+    success_status: 204
+    summary:
+      text:
+        en: Disconnect a service; the wiki forgets the access and asks the service to end it
+        de: Einen Dienst trennen; das Wiki vergisst den Zugang und bittet den Dienst, ihn zu beenden
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "name"], "properties": {"plugin": {"type": "string"}, "name": {"type": "string"}}}'
+    safety: {changes: true, audit_event: plugin.connection.disconnect}
+    cli: {command: [me, connections, disconnect], args: [plugin, name]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"plugin": "example.none", "name": "crm"}'
+        status: 404
   - id: core.me.sessions.list
     category: CATEGORY_ACTION
     method: GET

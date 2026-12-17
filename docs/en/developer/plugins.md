@@ -260,6 +260,8 @@ Select options without own `OptionLabels` get common names (sizes, alignments, c
 
 `host.RegisterPictureMacro(m)` instead of `host.RegisterMacro(m)`: the visual editor shows the result of a macro without content while editing and draws it again when its parameters change (`POST /api/v1/elements/preview` with the rights of the editor). Only for macros that are cheap and have no side effects – no requests to other servers, no commands, nothing written.
 
+`content.Memo(ctx, key, fn)` computes a value once per rendering of a page instead of once per macro (keys start with the plugin id and name the element), for example everything a macro needs that appears in every row of a table. `host.RegisterStatusProvider(p)` makes a plugin the source of the values the macro "status" shows with the parameter `property` (the plugin `core.properties` does this).
+
 In Markdown a macro is written as a directive: `::name{a=b}` (without content), `:::name{a=b}` … `:::` (with content) or `:name[text]{a=b}` (in the text); it is rendered into the placeholder above.
 
 `MacroContext` contains the `RenderContext` (element, category, language, viewer, `Service` for queries with their permissions), the parameters, the **already sanitised** content (`Body`) and the headings of the page (`Headings`). Everything else the macro outputs it must escape itself (`html.EscapeString`). Check links with `core_layout.SafeURL`. Errors appear as a notice on the page, not as an error page. The macro dialog in the editor appears automatically (`GET /api/v1/macros`).
@@ -277,6 +279,18 @@ onConsentChange(() => { if (!consentGiven('acme.stats')) stopStats(); });
 ```
 
 The id starts with the plugin id. Without the banner (switched off) `consentGiven` is `false`: the plugin then asks in its own way (like the two clicks of embeds) or does nothing.
+
+### Personal data {#personal-data}
+
+A plugin with a table that names a person (a reference to `users(id)`, a column such as `user_id`, `created_by`, `email`) declares it in `Setup`, once per kind of personal data:
+
+```go
+host.RegisterPersonalData("comments", "plugin_comments.author_id:own", "plugin_comments.deleted_by:handle", "plugin_comments.author:name")
+```
+
+A column holds the id of the account; `:handle` marks one with the handle (`username@provider`), `:email` one with an e-mail address, `:name` one with a name as written (shown, not counted). The texts are the translations `<plugin-id>.privacy.<name>.name`, `.what`, `.purpose`, `.basis`, `.retention` and `.recipients` in English and German. They appear in the profile of every person and in the record of processing activities. `TestPersonalDataComplete` fails while a table with a person belongs to no kind.
+
+A last `:own` marks the column through which a row is the person's own (a comment they wrote, their settings). A copy of a person's data holds these rows whole. Rows found through other columns are shared with others (a page they edited, an entry they approved); the copy holds only a reference to them: ids, times, the kind of entry and the column with the person, never the content. Columns that hold other people are emptied. Secrets never go into a copy: columns whose name says hash, secret, token, password, key, code and the like, and a short list of others (`privacy.Withheld` in `internal/privacy/withheld.go`). Name a column with a secret accordingly.
 
 ### Data for reports {#data}
 

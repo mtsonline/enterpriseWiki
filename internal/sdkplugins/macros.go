@@ -61,8 +61,14 @@ func checkMacros(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, error) {
 			return nil, fmt.Errorf("macro %s is listed twice", name)
 		case d.GetHasBody():
 			return nil, fmt.Errorf("macro %s: macros with a body are not supported for SDK plugins yet", name)
-		case d.GetRendering() == pluginv1.MacroDef_RENDERING_LIVE:
-			return nil, fmt.Errorf("macro %s: live islands are not supported for SDK plugins yet", name)
+		case d.GetRendering() == pluginv1.MacroDef_RENDERING_LIVE && slotDef(mf, d.GetIsland(), SlotIsland) == nil:
+			return nil, fmt.Errorf("macro %s: a live block names its view under ui (island), at the place %s", name, SlotIsland)
+		case d.GetRendering() == pluginv1.MacroDef_RENDERING_LIVE && d.GetInline():
+			return nil, fmt.Errorf("macro %s: a live block is not inline", name)
+		case d.GetRendering() != pluginv1.MacroDef_RENDERING_LIVE && d.GetIsland() != "":
+			return nil, fmt.Errorf("macro %s: an island only for a live block (rendering: RENDERING_LIVE)", name)
+		case d.GetEditor() != "" && slotDef(mf, d.GetEditor(), SlotEditor) == nil:
+			return nil, fmt.Errorf("macro %s: its editor names a view under ui at the place %s", name, SlotEditor)
 		case d.GetLabel().GetText()["en"] == "":
 			return nil, fmt.Errorf("macro %s: a label in English is required", name)
 		}
@@ -73,6 +79,30 @@ func checkMacros(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, error) {
 		out[name] = s
 	}
 	return out, nil
+}
+
+// SlotIsland is the place of the view of a live block (macro.island).
+const SlotIsland = "macro.island"
+
+// SlotEditor is the place of a block's own dialog for its settings
+// (macro.editor); such a view may end with the reserved action
+// ActionSettings.
+const SlotEditor = "macro.editor"
+
+// ActionSettings is the reserved action of a view at macro.editor: the
+// browser hands the values to the wiki, which checks them against the
+// block's schema and writes them into the block (never the plugin).
+// Actions of plugins carry their id, so none can be named so.
+const ActionSettings = "ewiki.settings"
+
+// slotDef is the view at the place slot with the id, or nil.
+func slotDef(mf *pluginv1.Manifest, id, slot string) *pluginv1.UiContribution {
+	for _, d := range mf.GetUi() {
+		if id != "" && d.GetId() == id && d.GetSlot() == slot {
+			return d
+		}
+	}
+	return nil
 }
 
 // Macros are the macros of the usable plugins.
@@ -97,31 +127,9 @@ func (m *Manager) Macros() []Macro {
 // RenderMacro asks the plugin to render one of its macros, starting it if
 // needed. The deadline of ctx applies; the answer is not cleaned yet.
 func (m *Manager) RenderMacro(ctx context.Context, pluginID string, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error) {
-	if m == nil {
-		return nil, errors.New("no SDK plugins")
-	}
-	m.mu.Lock()
-	var e *entry
-	for _, x := range m.entries {
-		if x.info.ID == pluginID && x.info.Error == "" {
-			e = x
-		}
-	}
-	if e != nil {
-		m.startLocked(e)
-	}
-	m.mu.Unlock()
-	if e == nil {
-		return nil, fmt.Errorf("no usable SDK plugin %s", pluginID)
-	}
-	if err := m.WaitRunning(ctx, pluginID); err != nil {
+	p, err := m.running(ctx, pluginID)
+	if err != nil {
 		return nil, err
-	}
-	m.mu.Lock()
-	p := e.plugin
-	m.mu.Unlock()
-	if p == nil {
-		return nil, errors.New("the plugin is not running")
 	}
 	return p.RenderMacro(ctx, req)
 }

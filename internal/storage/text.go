@@ -20,7 +20,26 @@ const MaxText = 1 << 20
 // ExtractText returns searchable plain text of a stored file (PDF and text
 // formats). For PDFs, poppler's pdftotext is used when installed (best
 // quality); otherwise a built-in extractor handles common text-based PDFs.
+// For other formats it is the text an SDK plugin made of the file, if any
+// (SetTextOf).
 func (s *Store) ExtractText(ctx context.Context, f *File) string {
+	if t := s.extractOwn(ctx, f); t != "" {
+		return t
+	}
+	if of := s.textOf.Load(); of != nil && *of != nil {
+		return clip((*of)(ctx, f))
+	}
+	return ""
+}
+
+// TextOfFunc returns text of a file made elsewhere (an SDK plugin), or "".
+type TextOfFunc func(ctx context.Context, f *File) string
+
+// SetTextOf sets where ExtractText finds text of formats it cannot read.
+func (s *Store) SetTextOf(f TextOfFunc) { s.textOf.Store(&f) }
+
+// extractOwn reads the text of the formats the wiki reads itself.
+func (s *Store) extractOwn(ctx context.Context, f *File) string {
 	switch {
 	case f.Mime == "application/pdf":
 		if t := pdftotext(ctx, s.Path(f.Hash)); t != "" {

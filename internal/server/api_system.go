@@ -74,6 +74,11 @@ func (s *Server) site(w http.ResponseWriter, r *http.Request) (any, error) {
 	return map[string]any{
 		"name": c.UI.SiteName, "template": c.UI.Template, "templates": templates, "editor": cmp.Or(c.UI.Editor, "visual"), "collaboration": c.UI.Collaboration, "personal_placement": c.UI.PersonalPlacement, "custom_css": c.UI.CustomCSS, "editor_tools": siteEditorTools(c.UI.EditorTools), "dashboard_tiles": nonNil(c.UI.DashboardTiles), "dashboard_home": c.UI.DashboardHome, "maintenance": siteMaintenance(c.Maintenance), "consent": siteConsent(c.Consent, s.app.Kernel.Enabled), "not_found_element": c.UI.NotFoundElement, "forbidden_element": c.UI.ForbiddenElement,
 		"wait_notice_s": limits.Value(c, limits.WaitNoticeSeconds),
+		// live blocks of SDK plugins a page draws as views (web/src/core/islands.ts)
+		"islands_per_page": limits.Value(c, limits.SDKIslandsPerPage),
+		// whether SDK plugins offer formats to export into: the menu of a
+		// page shows "Export" at once, without moving later (web/src/views/exports.ts)
+		"export_formats": len(s.app.ExportFormats()) > 0,
 		// the settings of the template of the site come along (no request more)
 		"template_settings": s.siteTemplateSettings(r.Context(), c),
 		"readability":       siteReadability(c),

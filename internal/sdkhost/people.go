@@ -33,9 +33,8 @@ type peopleService struct {
 	p *Plugin
 }
 
-// errNoPersonData: the plugin's own data about people needs storage,
-// export and erasure in the wiki, which do not exist yet.
-var errNoPersonData = status.Error(codes.Unimplemented, "the wiki does not keep data of plugins about people yet")
+// errNoPersonData: this host keeps no data of plugins about people.
+var errNoPersonData = status.Error(codes.Unimplemented, "the wiki does not keep data of plugins about people here")
 
 // query checks the grants the call needs and finds whom it acts for.
 func (s *peopleService) query(ctx context.Context, grants ...string) (PeopleQuery, PeopleBackend, error) {
@@ -268,12 +267,36 @@ func (s *peopleService) ListMembers(ctx context.Context, req *pluginv1.ListMembe
 	return &pluginv1.ListPeopleResponse{People: list, Page: next(len(list), size, lastPerson(list))}, nil
 }
 
-// GetPersonData and PutPersonData answer plainly that the wiki does not
-// offer them yet (no made-up answer).
-func (s *peopleService) GetPersonData(context.Context, *pluginv1.GetPersonDataRequest) (*pluginv1.PersonData, error) {
-	return nil, errNoPersonData
+// personDataQuery finds whom a call about the plugin's data of a person
+// acts for; the data are the plugin's own, so no grant is needed.
+func (s *peopleService) personDataQuery(ctx context.Context) (PeopleQuery, PersonDataBackend, error) {
+	b := s.p.spec.PersonData
+	if b == nil {
+		return PeopleQuery{}, nil, errNoPersonData
+	}
+	c, err := s.p.CallerOf(ctx)
+	if err != nil {
+		return PeopleQuery{}, nil, status.Error(codes.Unauthenticated, err.Error())
+	}
+	return PeopleQuery{PluginID: s.p.spec.ID, Caller: c}, b, nil
 }
 
-func (s *peopleService) PutPersonData(context.Context, *pluginv1.PutPersonDataRequest) (*pluginv1.PersonData, error) {
-	return nil, errNoPersonData
+// GetPersonData reads the plugin's value of a key for the person of the
+// call (person_data in the manifest).
+func (s *peopleService) GetPersonData(ctx context.Context, req *pluginv1.GetPersonDataRequest) (*pluginv1.PersonData, error) {
+	q, b, err := s.personDataQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return b.GetPersonData(ctx, q, req.GetPerson(), req.GetKey())
+}
+
+// PutPersonData writes the plugin's value of a key for the person of the
+// call, optimistically (base_version).
+func (s *peopleService) PutPersonData(ctx context.Context, req *pluginv1.PutPersonDataRequest) (*pluginv1.PersonData, error) {
+	q, b, err := s.personDataQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return b.PutPersonData(ctx, q, req.GetPerson(), req.GetKey(), req.GetValueJson(), req.GetBaseVersion())
 }

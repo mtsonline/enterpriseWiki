@@ -36,6 +36,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/media"
 	"github.com/mtsonline/enterprisewiki/internal/pagecache"
 	"github.com/mtsonline/enterprisewiki/internal/pgversion"
+	"github.com/mtsonline/enterprisewiki/internal/privacy"
 	"github.com/mtsonline/enterprisewiki/internal/secrets"
 	"github.com/mtsonline/enterprisewiki/internal/signature"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
@@ -51,6 +52,8 @@ type App struct {
 	Filters *coreplugin.RequestFilters
 	// Downloads are the listeners of the plugins for files downloaded.
 	Downloads *coreplugin.Downloads
+	// Analytics passes the hits of the statistics on to SDK plugins (sdkanalytics.go).
+	Analytics *coreplugin.Analytics
 	Config    *config.Store
 	DB        *pgxpool.Pool
 	Bus       *events.Bus
@@ -79,8 +82,10 @@ type App struct {
 	AuditForward *audit.Forwarder
 	Cache        *pagecache.Cache
 	Workers      *worker.Registry
-	Kernel       *kernel.Kernel
-	Log          *slog.Logger
+	// Privacy is the register of personal data (internal/privacy)
+	Privacy *privacy.Registry
+	Kernel  *kernel.Kernel
+	Log     *slog.Logger
 	// Mux receives core and plugin routes.
 	Mux *http.ServeMux
 	// Root is the source directory (for plugin installation / rebuilds).
@@ -97,6 +102,12 @@ type App struct {
 	hostnames []string
 	// stop cancels the site's background work (set by the server)
 	stop func()
+	// privacyDisabled: a view of a disabled site for the privacy of a
+	// person (privacyView); it has only DB, register, texts and settings
+	privacyDisabled bool
+	// privacyFields: for such a view, the fields of the type person in
+	// data of blocks, from the site that reads it (dataPersonFields)
+	privacyFields []string
 	// Scope identifies this app in its process: contexts of its requests
 	// and jobs carry it, so process-wide registries find its instances.
 	Scope identity.Scope
@@ -164,6 +175,10 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		if err := cfg.AttachDB(ctx, configBackend{pool: in.Shared, scope: siteScope(site), box: in.Secrets}); err != nil {
 			return nil, err
 		}
+		// SDK plugins with settings per site learn of this site's changes
+		// (the others follow the instance settings, see Instance)
+		in.SDK.SettingsChanged(context.Background(), site, cfg.Get().Settings)
+		cfg.OnChange(func(c *config.Config) { in.SDK.SettingsChanged(context.Background(), site, c.Settings) })
 	}
 	c := cfg.Get()
 	// days in the database follow the time zone of the wiki (mail.digest_timezone, else the server's)
@@ -171,7 +186,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Config: cfg, DB: pool, Log: log, Mux: http.NewServeMux(), Filters: &coreplugin.RequestFilters{}, Downloads: &coreplugin.Downloads{}, Root: in.Root, Site: site, Instance: in, Scope: identity.NewScope()}
+	a := &App{Config: cfg, DB: pool, Log: log, Mux: http.NewServeMux(), Filters: &coreplugin.RequestFilters{}, Downloads: &coreplugin.Downloads{}, Analytics: &coreplugin.Analytics{}, Root: in.Root, Site: site, Instance: in, Scope: identity.NewScope()}
 	if site != "main" {
 		if err := in.Shared.QueryRow(ctx, `SELECT accounts = 'separate' FROM sites WHERE name=$1`, site).Scan(&a.SeparateAccounts); err != nil {
 			pool.Close()
@@ -221,12 +236,34 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Content = content.New(pool, a.ACL, a.Bus, cfg, log)
 	// macros of SDK plugins, as they come and go (sdkmacros.go)
 	a.Content.SetMacroSource(sdkMacroSource{a})
+	a.Content.SetTypeSource(sdkTypeSource{a})
+	// link previews stored for all readers, fetched with the connection of
+	// the person who saves (linkpreviews.go)
+	a.Content.SetLinkPreviewer(a.storedLinkPreview)
+	// property types of SDK plugins, checked by the plugin when a value is saved
+	a.Content.SetPropertyTypeSource(sdkPropertyTypes{a})
+	a.Content.SetPolicySource(sdkPolicies{a})
+	a.Content.SetPublishChoiceSource(sdkPublishChoices{a})
+	a.Content.SetFormFieldTypeSource(sdkFormFields{a})
+	a.Content.SetWorkflowExtSource(sdkWorkflow{a})
+	// values of SDK plugins on elements (element_data), as they come and go
+	a.Content.SetPluginKinds(func(all bool) []content.DataKind {
+		if a.Instance == nil || a.Instance.SDK == nil {
+			return nil
+		}
+		return a.Instance.SDK.ElementDataKinds(all)
+	})
 	// new rules only for people, groups and roles the caller may list
 	a.Content.SetSubjectCheck(func(ctx context.Context, kind string, id int64) bool {
 		return a.Auth.SubjectInView(ctx, kind, id) == nil
 	})
 	a.I18n = i18n.New(pool, cfg, a.Bus)
 	a.Files = storage.New(pool, cfg)
+	// every file passes the upload scanners of SDK plugins first (sdkscanner.go)
+	a.Files.SetScanner(a.scanUpload)
+	// previews and search text of SDK plugins (sdkpreviews.go)
+	a.Files.SetOnStored(a.queuePreview)
+	a.Files.SetTextOf(a.previewText)
 	a.Files.AddReference("users", "profile") // profile photos
 	a.Mail = mail.New(pool, cfg, log)
 	a.Mail.Secrets = in.Secrets // the key of the bounce marks
@@ -267,6 +304,33 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	}})
 	// warnings before keys and certificates expire (K2b), a few times a day
 	a.Workers.Register(worker.Job{Name: "keys.expiry", Interval: 6 * time.Hour, Run: a.checkKeyExpiry})
+	// lists from sources of SDK plugins kept for their readers: expired,
+	// of plugins that are gone or whose lists are not kept any more
+	// the analytics of SDK plugins: hits of the statistics (sdkanalytics.go)
+	a.wireAnalytics()
+	a.Workers.Register(worker.Job{Name: "plugin.analytics", Interval: 30 * time.Second, Active: func() bool {
+		return a.Instance != nil && a.Instance.SDK != nil && len(a.Instance.SDK.AnalyticsPlugins()) > 0
+	}, Run: a.deliverAnalytics})
+	// exports of pages by SDK plugins for a person (sdkexports.go)
+	a.Workers.Register(worker.Job{Name: "plugin.exports", Interval: time.Minute, Active: func() bool {
+		return a.Instance != nil && a.Instance.SDK != nil
+	}, Run: a.RunExports})
+	a.Workers.Register(worker.Job{Name: "plugin.frames.cleanup", Interval: time.Hour, Run: a.cleanFrameTokens})
+	a.Workers.Register(worker.Job{Name: "plugin.inbound.cleanup", Interval: time.Hour, Run: a.cleanInboundSeen})
+	// e-mail to SDK plugins: read the mailbox, then hand the mails over
+	a.Workers.Register(worker.Job{Name: "plugin.mail.fetch", Interval: time.Minute, Run: a.FetchInboundMail})
+	a.Workers.Register(worker.Job{Name: "plugin.mail.deliver", Interval: time.Minute, Run: a.DeliverInboundMail})
+	a.Workers.Register(worker.Job{Name: "plugin.sources.cleanup", Interval: time.Hour, Run: func(ctx context.Context) error {
+		return errors.Join(a.cleanKeptSources(ctx), a.cleanGuestCounts(ctx))
+	}})
+	// copies of one's own data: built when asked for (woken at once),
+	// removed after their days; the files stay referenced until then
+	a.Workers.Register(worker.Job{Name: "privacy.export", Interval: 5 * time.Minute, Run: a.RunPrivacyExports})
+	a.Workers.Register(worker.Job{Name: "privacy.erase_plugins", Interval: time.Minute, Run: a.RunPrivacyErasePlugins})
+	// connections of plugins that went: the services are asked to end them
+	a.Workers.Register(worker.Job{Name: "plugin.connections.revoke", Interval: time.Minute, Run: a.RunConnectionRevocations})
+	a.Files.AddReference("privacy_exports", "file")
+	a.Files.AddReference("plugin_exports", "file")
 	// checkpoints of the key log (K3a): sealed daily or every 1000 entries
 	a.Workers.Register(worker.Job{Name: "keys.log.checkpoint", Interval: time.Hour, Run: a.checkpointKeyLog})
 	a.Workers.Register(worker.Job{Name: "keys.log.anchor", Interval: time.Hour, Run: a.AnchorKeyLog})
@@ -396,12 +460,20 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Webhooks = webhook.New(pool, cfg, log)
 	a.Webhooks.Box = in.Secrets
 	a.Webhooks.T = a.I18n.T
+	a.Webhooks.PluginEvents = func() []string {
+		var names []string
+		for _, ev := range in.SDK.PluginEvents() {
+			names = append(names, ev.Def.GetName())
+		}
+		return names
+	}
 	a.Webhooks.Kick = func() { time.AfterFunc(300*time.Millisecond, func() { a.Workers.Trigger("webhooks") }) }
 	// durable: webhooks of content changes are queued even after an error or
 	// a restart (a repeat can deliver an event twice, never zero times)
 	a.Content.OnChangeDurable("webhooks", a.emitContent)
 	// events for SDK plugins: in the transaction of the change itself
 	a.Content.OnChangeTx(a.sdkEvents)
+	a.Content.OnChangeTx(a.publishedEvents)
 	a.Workers.Register(worker.Job{Name: "webhooks", Interval: 30 * time.Second, Run: func(ctx context.Context) error {
 		_, err := a.Webhooks.Deliver(ctx)
 		return err
@@ -434,6 +506,14 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	})
 	a.AuditForward = &audit.Forwarder{Pool: pool, Cfg: cfg, DataDir: filepath.Dir(cfg.Path()), Site: func() string { return cfg.Get().UI.SiteName }}
 	a.Workers.Register(worker.Job{Name: "audit.forward", Interval: 15 * time.Second, Active: func() bool { return len(cfg.Get().Audit.Forward) > 0 }, Run: a.AuditForward.Run})
+	// the audit log for SDK plugins that receive it (sdkauditsink.go)
+	// preview pictures and search text of SDK plugins (sdkpreviews.go)
+	a.Workers.Register(worker.Job{Name: "files.previews", Interval: 15 * time.Second, Active: func() bool {
+		return a.Instance != nil && a.Instance.SDK != nil
+	}, Run: a.makePreviews})
+	a.Workers.Register(worker.Job{Name: "audit.plugins", Interval: 15 * time.Second, Active: func() bool {
+		return a.Instance != nil && a.Instance.SDK != nil && len(a.Instance.SDK.AuditSinks()) > 0
+	}, Run: a.sendAuditToPlugins})
 	a.Notify = notify.New(pool, cfg, a.Mail)
 	a.Auth.SetApproverNotice(a.noticeApprovers)
 	a.Signatures = signature.New(pool)
@@ -443,8 +523,11 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Workers.Register(worker.Job{Name: "views.flush", Interval: time.Minute, Run: a.Content.FlushViews})
 	a.Workers.Register(worker.Job{Name: "notifications.cleanup", Interval: 24 * time.Hour, Run: func(ctx context.Context) error { return a.Notify.Cleanup(ctx, 90) }})
 	// scheduled publication of drafts (with the permissions of who scheduled it)
+	// notifications through channels of SDK plugins (sdknotify.go)
+	a.Notify.RegisterChannel(sdkNotifyChannel{a})
+	a.Workers.Register(worker.Job{Name: notifyJob, Interval: time.Minute, Run: a.deliverNotifications})
 	a.Workers.Register(worker.Job{Name: "drafts.publish", Interval: time.Minute, Run: func(ctx context.Context) error {
-		_, err := a.Content.PublishDue(ctx, a.Auth.LoadPrincipal)
+		_, err := a.Content.PublishDue(ctx, a.Auth.LoadPrincipal, a.publishRefused)
 		return err
 	}})
 	// expiry dates of elements (with the permissions of who set them)
@@ -477,12 +560,16 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Keys.Enabled = a.Kernel.Enabled
 	a.registerCoreKeys(in.Secrets)
 	a.registerKeyActions()
-	base := coreplugin.Host{Keys: a.Keys, KeyStore: a.KeyStore, Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
-		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Downloads: a.Downloads, Scope: a.Scope, OnClose: a.OnClose}
+	a.Privacy = privacy.NewRegistry()
+	base := coreplugin.Host{Privacy: a.Privacy, Keys: a.Keys, KeyStore: a.KeyStore, Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
+		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Downloads: a.Downloads, Analytics: a.Analytics, Scope: a.Scope, OnClose: a.OnClose}
 	if err := a.Kernel.Setup(base, a.I18n); err != nil {
 		a.close()
 		return nil, err
 	}
+	// language packs of the operator, after every component registered its
+	// texts (only known keys are taken); the same folder for every site
+	a.I18n.LoadPacks(filepath.Join(in.Config.Get().Storage.Path, "locales"), log)
 	return a, nil
 }
 

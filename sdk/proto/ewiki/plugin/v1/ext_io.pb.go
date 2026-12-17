@@ -8,7 +8,11 @@
 // - Exporter: formats for elements and categories (PDF, Word, EPUB,
 //   static HTML, ...); the host passes what the person may see.
 // - AuditSink: copies of audit events to other systems (SIEM, archive);
-//   at least once, in order, with the host's retry.
+//   at least once, in order, with the host's retry. Needs the manifest
+//   field audit_sink, serves AuditSink and the provider grant
+//   audit.export, confirmed when the plugin is installed: the plugin then
+//   receives every entry of the audit log of every site, also of the
+//   areas the forwarding of the administration leaves out.
 // - Analytics: page views and searches for reports (only if the
 //   administrators switch it on; people can be anonymised).
 
@@ -915,8 +919,15 @@ func (x *ExportHead) GetContentType() string {
 }
 
 type AuditBatch struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Entries       []*AuditBatch_Entry    `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// At most 500 per batch, in the order they became final (their
+	// transactions ended): an entry is never sent before an older one, and
+	// ids are not always rising. Each id comes once, unless the plugin did
+	// not store it.
+	Entries []*AuditBatch_Entry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	// The site the entries belong to ("main" for the main site); ids count
+	// per site.
+	Site          string `protobuf:"bytes,2,opt,name=site,proto3" json:"site,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -958,9 +969,18 @@ func (x *AuditBatch) GetEntries() []*AuditBatch_Entry {
 	return nil
 }
 
+func (x *AuditBatch) GetSite() string {
+	if x != nil {
+		return x.Site
+	}
+	return ""
+}
+
 type AuditBatchResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Highest id stored for good; the host resends the rest.
+	// The id of the last entry of the batch stored for good, with all
+	// entries before it in the batch; the host sends the rest again. An id
+	// that is not in the batch counts as nothing stored (an error).
 	StoredUpTo    int64 `protobuf:"varint,1,opt,name=stored_up_to,json=storedUpTo,proto3" json:"stored_up_to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1205,15 +1225,22 @@ func (x *AnalyticsReportResponse) GetRowsJson() string {
 }
 
 type AuditBatch_Entry struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Id         int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	At         *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
-	Actor      *Principal             `protobuf:"bytes,3,opt,name=actor,proto3" json:"actor,omitempty"`
-	Action     string                 `protobuf:"bytes,4,opt,name=action,proto3" json:"action,omitempty"`
-	Object     *ObjectRef             `protobuf:"bytes,5,opt,name=object,proto3" json:"object,omitempty"`
-	DetailJson string                 `protobuf:"bytes,6,opt,name=detail_json,json=detailJson,proto3" json:"detail_json,omitempty"`
-	Ip         string                 `protobuf:"bytes,7,opt,name=ip,proto3" json:"ip,omitempty"`
-	// Hash chain of the audit log (tamper evidence).
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	At    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
+	// Who: a person (id and name), or KIND_SYSTEM with the name the
+	// audit log has (worker, cli, a plugin account).
+	Actor *Principal `protobuf:"bytes,3,opt,name=actor,proto3" json:"actor,omitempty"`
+	// "user.update", "content.policy_overridden", ...
+	Action string `protobuf:"bytes,4,opt,name=action,proto3" json:"action,omitempty"`
+	// kind (entity type) and id (empty when the entry has none).
+	Object *ObjectRef `protobuf:"bytes,5,opt,name=object,proto3" json:"object,omitempty"`
+	// {"before": …, "after": …, "user_agent": "…", "via": "…"}, each only
+	// when the entry has it.
+	DetailJson string `protobuf:"bytes,6,opt,name=detail_json,json=detailJson,proto3" json:"detail_json,omitempty"`
+	Ip         string `protobuf:"bytes,7,opt,name=ip,proto3" json:"ip,omitempty"`
+	// Hash chain of the audit log (tamper evidence). Empty: the audit log
+	// of this host has no hash chain yet.
 	ChainHash     []byte `protobuf:"bytes,8,opt,name=chain_hash,json=chainHash,proto3" json:"chain_hash,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1466,10 +1493,11 @@ const file_ewiki_plugin_v1_ext_io_proto_rawDesc = "" +
 	"\n" +
 	"ExportHead\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
-	"\fcontent_type\x18\x02 \x01(\tR\vcontentType\"\xdd\x02\n" +
+	"\fcontent_type\x18\x02 \x01(\tR\vcontentType\"\xf1\x02\n" +
 	"\n" +
 	"AuditBatch\x12;\n" +
-	"\aentries\x18\x01 \x03(\v2!.ewiki.plugin.v1.AuditBatch.EntryR\aentries\x1a\x91\x02\n" +
+	"\aentries\x18\x01 \x03(\v2!.ewiki.plugin.v1.AuditBatch.EntryR\aentries\x12\x12\n" +
+	"\x04site\x18\x02 \x01(\tR\x04site\x1a\x91\x02\n" +
 	"\x05Entry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12*\n" +
 	"\x02at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x120\n" +

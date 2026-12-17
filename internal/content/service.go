@@ -29,6 +29,8 @@ type Hook func(ctx context.Context, event string, entityType string, id int64)
 
 // Service is the content service.
 type Service struct {
+	// status is the provider of status properties (RegisterStatusProvider)
+	status  statusProviders
 	pool    *pgxpool.Pool
 	acl     *acl.Service
 	bus     *events.Bus
@@ -75,6 +77,14 @@ type Service struct {
 	fields         map[string]elementField
 	headHooks      []pageHeadHook
 	redirectors    []redirector
+	// policies asks the content policies of extensions (policies.go)
+	policies PolicySource
+	// publishChoices knows the publish options of extensions (drafts.go)
+	publishChoices PublishChoiceSource
+	// formFieldTypes gives the form field types of extensions (formfieldtypes.go)
+	formFieldTypes FormFieldTypeSource
+	// workflowExt gives the workflow building blocks of extensions (workflowext.go)
+	workflowExt WorkflowExtSource
 }
 
 // New creates the content service.

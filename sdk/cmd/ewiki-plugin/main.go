@@ -46,6 +46,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
 const usage = `usage: ewiki-plugin new [--module PATH] [--author NAME] [--sdk DIR] ID [DIR]
@@ -140,6 +141,12 @@ func check(file string, out io.Writer) error {
 		return err
 	}
 	if err := p.CheckMigrations(mf.GetDatabase()); err != nil {
+		return err
+	}
+	if err := p.CheckLanguages(languageFiles(mf)); err != nil {
+		return err
+	}
+	if err := p.CheckUIScripts(uiScripts(mf)); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "%s %s\n", mf.GetId(), mf.GetVersion())
@@ -313,4 +320,24 @@ func revoke(projectKey, serial, entriesFile string, out io.Writer) error {
 	}
 	_, err = out.Write(list)
 	return err
+}
+
+// uiScripts are the scripts of views the manifest names (ui, way 2).
+func uiScripts(mf *pluginv1.Manifest) []string {
+	var out []string
+	for _, d := range mf.GetUi() {
+		if d.GetAsset() != "" {
+			out = append(out, d.GetAsset())
+		}
+	}
+	return out
+}
+
+// languageFiles are the files of texts the manifest names (languages).
+func languageFiles(mf *pluginv1.Manifest) []string {
+	var out []string
+	for _, l := range mf.GetLanguages() {
+		out = append(out, l.GetFile())
+	}
+	return out
 }

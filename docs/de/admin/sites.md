@@ -35,6 +35,7 @@ Die Lizenz zählt die aktiven Konten aller Sites zusammen (gemeinsame und eigene
 
 - **Instanz-Admins** verwalten Sites, Benutzer, Gruppen, Rollen-Definitionen, die Lizenz und die Plugin-Installation. Instanz-Admin ist, wer auf der Site `main` Administrator ist oder unter *Administration → Sites → Instanz-Administratoren* eingetragen wurde.
 - **Site-Admins** (Administrator-Rolle auf ihrer Site) verwalten Inhalte, Einstellungen, Plugins, Rechte und Rollen-Zuweisungen ihrer Site. Gemeinsame Daten (Konten, Gruppen) können sie nicht ändern.
+- **Einstellungen von SDK-Plugins** ändern Instanz-Admins. Ein Plugin mit Einstellungen je Site (*Einstellungen für diese Site* in seinem Bereich) bekommt die Einstellungen jeder Site; was eine Site nicht festlegt, hat sie von `main`. Für die anderen SDK-Plugins gelten die Einstellungen von `main` auf jeder Site, und eine andere Site lehnt Änderungen daran ab.
 
 ## Site anlegen
 

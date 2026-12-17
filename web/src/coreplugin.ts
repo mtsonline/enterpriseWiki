@@ -49,11 +49,16 @@ export type { SettingField } from './components/settings';
 export { t, pick, uiLang, pluralForm } from './core/i18n';
 export { state, onChange, isAdmin, hasPerm } from './core/state';
 export { toast, announce } from './core/announce';
-export { consentGiven, registerConsentCategory, onConsentChange, type ConsentCategory } from './core/consent';
+export { consentGiven, purposeGranted, registerConsentCategory, onConsentChange, type ConsentCategory } from './core/consent';
 export { navigate, route, rerender } from './core/router';
 export { applyScheme, setTemplateScheme, type Scheme } from './core/scheme';
 export { BRAND, brandHeader, brandMark, licensed, licenseSeal, logosOf, poweredBy, type TemplateLogos } from './components/brand';
 export { button, field, textInput, textArea, select, checkbox, openDialog, confirmDialog, formDialog, langFields, errorText, loading, pageHeader } from './components/ui';
+/**
+ * Saves with the answer to content policies of extensions (dialog with the reasons; null: back to the text);
+ * showPropertyChanges tells the person which properties content policies set over what they entered.
+ */
+export { withPolicies, showPropertyChanges, type PolicyDecision } from './components/policies';
 export type * from './core/types';
 export { registerWidget, hydrate, claimWidgetControls, provideWidgetControls, type WidgetControl } from './core/widgets';
 import { widgetControls } from './core/widgets';
@@ -72,6 +77,7 @@ export type { WidgetFactory } from './core/widgets';
 export type { MarkdownEditor, MarkdownEditorOptions, EditorMode } from './editor/editor';
 export type { Peer } from './editor/collab';
 export { formatAttrs, parseAttrs } from './editor/attrs';
+export { textOn } from './editor/schema';
 export { macroDialog, loadMacros, registerMacroParamControl, getMacroParamControl } from './editor/macros';
 // where the drawing code (Excalidraw) finds its style sheet and fonts (plugin content.drawing)
 export { EXCALIDRAW_BASE } from './generated/excalidraw';

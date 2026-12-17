@@ -7,7 +7,7 @@ export interface Rule { field: string; op: string; value?: string }
 export interface EmailSpec { to: string; cc?: string; from?: string; reply_to?: string; subject: string; body: string }
 export interface WebhookSpec { url: string; method?: string; secret?: string; secret_ref?: string }
 export interface DelaySpec { days?: number; hours?: number; until?: string }
-export type StepType = 'task' | 'approval' | 'upload' | 'condition' | 'email' | 'notify' | 'set' | 'webhook' | 'http' | 'create' | 'props' | 'file' | 'calendar' | 'shell' | 'access' | 'membership' | 'move' | 'subflow' | 'parallel' | 'delay' | 'end';
+export type StepType = 'task' | 'approval' | 'upload' | 'condition' | 'email' | 'notify' | 'set' | 'webhook' | 'http' | 'create' | 'props' | 'file' | 'calendar' | 'shell' | 'access' | 'membership' | 'move' | 'subflow' | 'parallel' | 'delay' | 'extension' | 'end';
 export type Channel = 'inbox' | 'email' | 'both';
 export interface NotifySpec { to: string; subject: string; body?: string; channel?: Channel; popup?: boolean }
 export interface Notice extends NotifySpec { on: 'enter' | 'leave' }
@@ -23,20 +23,25 @@ export interface FileSpec { category: number; name: string; formats: FileFormat[
 export interface UploadSpec { mode: 'upload' | 'confirm'; field: string; label: string; reject_label?: string; media?: number }
 export interface ShellSpec { command: string; fields?: string[]; timeout?: number; output?: string; exit?: string }
 export interface CalendarSpec { calendar: number; title: string; description?: string; location?: string; start: string; minutes?: number; all_day?: boolean; tz?: string; registration?: boolean; store_id?: string; store_url?: string }
+/** A step, condition or trigger of an extension: its type and its settings (texts). */
+export interface ExtSpec { type: string; config?: Record<string, string> }
+export interface ExtParam { name: string; labels: Record<string, string>; type: string; options?: string[]; required?: boolean; default?: string }
+export interface ExtType { id: string; kind: 'step' | 'condition' | 'trigger'; labels: Record<string, string>; params: ExtParam[]; poll_seconds?: number }
 export interface SubflowSpec { workflow: number; title?: string; data?: Record<string, string>; wait?: boolean; return?: Record<string, string> }
 export interface Escalation { action: '' | 'notify' | 'reassign' | 'action' | 'cancel'; notify?: NotifySpec; assignee?: Assignee; action_id?: string }
 export interface Deadline { days?: number; hours?: number; field?: string; workdays?: boolean; warn?: number[]; escalate?: Escalation }
-export type TriggerType = 'schedule' | 'content' | 'event' | 'webhook';
+export type TriggerType = 'schedule' | 'content' | 'event' | 'webhook' | 'extension';
 export interface Trigger {
   id: string; type: TriggerType; name?: string; off?: boolean; title?: string; data?: Record<string, string>; run_as?: 'definer' | 'actor';
   cron?: string; events?: string[]; sources?: string; prop?: Rule; event?: string; category?: number; workflow?: number; outcome?: string; allow_from?: string[]; group?: number;
+  extension?: ExtSpec;
 }
 export interface TriggerStatus { id: string; type: TriggerType; name?: string; active: boolean; has_secret?: boolean; url?: string; next?: string; last_at?: string; last_error?: string; starts_24h: number }
 export interface Step {
   id: string; name: string; type?: StepType; sign?: string; description?: string; assignees: Assignee[]; actions: Action[]; outcome?: string;
   due_days?: number; required?: number; approve_label?: string; reject_label?: string; next?: string; next_else?: string;
   match?: 'all' | 'any'; rules?: Rule[]; email?: EmailSpec; webhook?: WebhookSpec; delay?: DelaySpec;
-  notify?: NotifySpec; set?: Assign[]; http?: HTTPSpec; create?: CreateSpec; props?: PropsSpec; subflow?: SubflowSpec; access?: AccessSpec; membership?: MemberSpec; move?: MoveSpec; file?: FileSpec; calendar?: CalendarSpec; shell?: ShellSpec; upload?: UploadSpec;
+  notify?: NotifySpec; set?: Assign[]; http?: HTTPSpec; create?: CreateSpec; props?: PropsSpec; subflow?: SubflowSpec; access?: AccessSpec; membership?: MemberSpec; move?: MoveSpec; file?: FileSpec; calendar?: CalendarSpec; shell?: ShellSpec; upload?: UploadSpec; extension?: ExtSpec;
   run_as?: 'definer' | 'starter'; deadline?: Deadline; notices?: Notice[]; form?: StepField[]; parallel?: ParallelSpec;
 }
 export interface Definition { description: string; start_label?: string; fields: Field[]; steps: Step[]; triggers?: Trigger[]; no_manual?: boolean; links?: boolean; link_hours?: number; retention?: { days: number; mode: 'delete' | 'anonymize' } }
@@ -52,4 +57,5 @@ export interface Instance {
 export interface Meta {
   step_types: StepType[]; rule_ops: string[]; placeholders: string[]; field_types: string[]; mail_configured: boolean; http_allow: boolean; shell_enabled?: boolean;
   trigger_types?: TriggerType[]; content_events?: string[]; trigger_events?: string[]; max_depth?: number; per_hour?: number;
+  ext_types?: ExtType[];
 }

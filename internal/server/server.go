@@ -42,6 +42,7 @@ type Server struct {
 	collabDone context.Context
 	closeLive  context.CancelFunc
 	limits     *limiter // requests per account or address (S-04)
+	inbound    *limiter // requests per inbound endpoint of an SDK plugin (api_sdkinbound.go)
 	// consentOK: people known to have accepted a version of the privacy
 	// policy ("user/version"); only positive answers, they do not change
 	consentOK sync.Map
@@ -50,7 +51,7 @@ type Server struct {
 
 // New creates the server. web contains the built frontend (may be nil).
 func New(a *app.App, web fs.FS, pm *pluginmgr.Manager) *Server {
-	s := &Server{app: a, log: a.Log, web: web, plugins: pm, started: time.Now(), collab: newHub(a), limits: newRateLimiter()}
+	s := &Server{app: a, log: a.Log, web: web, plugins: pm, started: time.Now(), collab: newHub(a), limits: newRateLimiter(), inbound: newRateLimiter()}
 	s.collabDone, s.closeLive = context.WithCancel(context.Background())
 	// the places a file is embedded change with the pages: the cache of
 	// GET /api/v1/files must not hand out a file of a page that was moved

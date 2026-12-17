@@ -9,6 +9,23 @@ import (
 	"testing"
 )
 
+// statsInstance creates statistics (an element site.stats) in a category
+// with the default settings and returns a function that sets them: the
+// defaults with the values given on top, as the editor sends them.
+func statsInstance(t *testing.T, admin *client, category int64) func(map[string]any) {
+	t.Helper()
+	var inst elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": category, "type": "site.stats", "lang": "en", "title": "Statistics"}, &inst, 201)
+	return func(v map[string]any) {
+		t.Helper()
+		var cur struct {
+			Rev int `json:"rev"`
+		}
+		admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?lang=en", inst.ID), nil, &cur, 200)
+		admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", inst.ID), map[string]any{"lang": "en", "title": "Statistics", "body": v, "base_rev": cur.Rev}, nil, 200)
+	}
+}
+
 // TestSiteStats: the statistics plugin counts pages shown as anonymous
 // sums per day, only what the reader may see, never for a browser that
 // asks not to be tracked (unless switched off), not at all when set off;
@@ -73,10 +90,7 @@ func TestSiteStats(t *testing.T) {
 		}
 		return n
 	}
-	settings := func(v map[string]any) {
-		t.Helper()
-		admin.must("PUT", "/api/v1/admin/settings", map[string]any{"plugin_settings": map[string]any{"site.stats": v}}, nil, 200)
-	}
+	settings := statsInstance(t, admin, 0)
 
 	// by default: anonymous sums for guests and signed-in people
 	hit(guest, page.ID)
@@ -461,7 +475,8 @@ func TestSiteStats(t *testing.T) {
 		}
 		return mine, listed
 	}
-	if m, l := asked(); m != 2 || l != 2 {
+	// asked: the two switched on; listed: all three (also the device)
+	if m, l := asked(); m != 2 || l != 3 {
 		t.Fatalf("on: asked for %d, listed %d", m, l)
 	}
 	admin.must("POST", "/api/v1/admin/plugins/site.stats/disable", nil, nil, 204)
@@ -469,7 +484,7 @@ func TestSiteStats(t *testing.T) {
 		t.Fatalf("off: asked for %d, listed %d", m, l)
 	}
 	admin.must("POST", "/api/v1/admin/plugins/site.stats/enable", nil, nil, 204)
-	if m, l := asked(); m != 2 || l != 2 {
+	if m, l := asked(); m != 2 || l != 3 {
 		t.Fatalf("on again: asked for %d, listed %d", m, l)
 	}
 }
@@ -522,8 +537,14 @@ func TestInsightsWithStats(t *testing.T) {
 	}
 	// the plugin on: the core does not count any more, the plugin does
 	admin.must("POST", "/api/v1/admin/plugins/site.stats/enable", nil, nil, 204)
+	// enabled without statistics: the plugin counts nothing, the core does
 	view(t, e, guest, page.ID, 204)
-	if n := coreViews(); n != 2 {
+	if n := coreViews(); n != 3 {
+		t.Fatalf("the core does not count where no statistics apply: %d", n)
+	}
+	statsInstance(t, admin, open.ID)
+	view(t, e, guest, page.ID, 204)
+	if n := coreViews(); n != 3 {
 		t.Fatalf("the core counted while the plugin counts: %d", n)
 	}
 	for range 3 {
@@ -541,21 +562,21 @@ func TestInsightsWithStats(t *testing.T) {
 		t.Fatal(err)
 	}
 	// both counters added up, nothing twice
-	if in := get(); in.Counted != "plugin" || in.Views != 5 || len(in.Popular) != 1 || in.Popular[0].ID != page.ID || in.Popular[0].Views != 5 {
+	if in := get(); in.Counted != "plugin" || in.Views != 6 || len(in.Popular) != 1 || in.Popular[0].ID != page.ID || in.Popular[0].Views != 6 {
 		t.Fatalf("insights with the plugin: %+v", in)
 	}
 	// the plugin off: the core counts again; the plugin's days are kept
 	// in its tables for when it is switched on again
 	admin.must("POST", "/api/v1/admin/plugins/site.stats/disable", nil, nil, 204)
 	view(t, e, guest, page.ID, 204)
-	if n := coreViews(); n != 3 {
+	if n := coreViews(); n != 4 {
 		t.Fatalf("the core does not count again: %d", n)
 	}
-	if in := get(); in.Counted != "core" || in.Views != 3 {
+	if in := get(); in.Counted != "core" || in.Views != 4 {
 		t.Fatalf("insights without the plugin: %+v", in)
 	}
 	admin.must("POST", "/api/v1/admin/plugins/site.stats/enable", nil, nil, 204)
-	if in := get(); in.Counted != "plugin" || in.Views != 6 {
+	if in := get(); in.Counted != "plugin" || in.Views != 7 {
 		t.Fatalf("the plugin's days after switching it on again: %+v", in)
 	}
 }

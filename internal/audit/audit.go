@@ -34,6 +34,9 @@ type Entry struct {
 	IP         string          `json:"ip,omitempty"`
 	UserAgent  string          `json:"user_agent,omitempty"`
 	Via        string          `json:"via,omitempty"` // session, apikey, ssh, cli, system
+	// XID is the transaction that wrote the entry (only from Next, for
+	// the place of a reader; see cursor.go).
+	XID int64 `json:"-"`
 }
 
 // Area returns the part of an action before the first dot ("user.update" → "user").
@@ -238,7 +241,6 @@ type Search struct {
 	From, To   time.Time `json:"-"`
 	Limit      int       `json:"limit"`
 	Offset     int       `json:"offset"`
-	AfterID    int64     `json:"-"` // forwarding: entries after this id, oldest first
 }
 
 const cols = `id, at, user_id, actor, action, entity_type, entity_id, before, after, COALESCE(ip, ''), COALESCE(user_agent, ''), COALESCE(via, '')`
@@ -281,9 +283,6 @@ func (s Search) where(ctx context.Context) (string, []any) {
 	if !s.To.IsZero() {
 		add("at < ?", s.To)
 	}
-	if s.AfterID > 0 {
-		add("id > ?", s.AfterID)
-	}
 	if t := strings.TrimSpace(s.Text); t != "" {
 		// P-02: the snapshots are searched in a period only (without "from":
 		// the last SnapshotSearchDays days); actor, action, object and
@@ -301,22 +300,17 @@ func (s Search) where(ctx context.Context) (string, []any) {
 	return strings.Join(conds, " AND "), args
 }
 
-// Find returns entries (newest first; with AfterID oldest first) and the total.
+// Find returns entries (newest first) and the total.
 func Find(ctx context.Context, q db.Querier, s Search) ([]Entry, int, error) {
 	if s.Limit <= 0 || s.Limit > 1000 {
 		s.Limit = 100
 	}
 	where, args := s.where(ctx)
 	total := 0
-	if s.AfterID == 0 {
-		if err := q.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE `+where, args...).Scan(&total); err != nil {
-			return nil, 0, err
-		}
+	if err := q.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE `+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
 	}
 	order := "at DESC, id DESC"
-	if s.AfterID > 0 {
-		order = "id"
-	}
 	args = append(args, s.Limit, s.Offset)
 	rows, err := q.Query(ctx, fmt.Sprintf(`SELECT `+cols+` FROM audit_log WHERE %s ORDER BY %s LIMIT $%d OFFSET $%d`, where, order, len(args)-1, len(args)), args...)
 	if err != nil {

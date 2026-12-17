@@ -4,7 +4,7 @@ import { api, qs } from '../core/api';
 import { h, trustedHTML, uid } from '../core/dom';
 import { pick, t } from '../core/i18n';
 import { isAdmin, state } from '../core/state';
-import { consentCategories, cookieChoice, guestPrivacyAccepted, purposesUndecided, saveCookieChoice, saveGuestPrivacy } from '../core/consent';
+import { consentCategories, cookieChoice, forgetPurposes, guestPrivacyAccepted, purposesUndecided, saveCookieChoice, saveGuestPrivacy } from '../core/consent';
 import { button, errorText } from './ui';
 import { logout } from './widgets';
 import { toast } from '../core/announce';
@@ -62,6 +62,7 @@ export interface MyPurpose { id: string; version: number; title: Record<string, 
 /** savePurpose records a signed-in person's choice for a purpose. */
 export async function savePurpose(p: MyPurpose, granted: boolean): Promise<void> {
   await api.post('me/consent', { kind: 'purpose', purpose: p.id, version: p.version, granted });
+  forgetPurposes();
 }
 
 /**

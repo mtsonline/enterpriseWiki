@@ -2,83 +2,118 @@ package limits
 
 // Keys of the limits of the core.
 const (
-	RequestGuestKB      = "core.request.guest_kb"
-	RequestBodyKB       = "core.request.body_kb"
-	RequestContentKB    = "core.request.content_kb"
-	RequestSSOKB        = "core.request.sso_kb"
-	RequestImportMB     = "core.request.import_mb"
-	RequestUpload       = "core.request.upload" // marker: the route streams an upload (storage.max_upload_mb)
-	LargeParallel       = "core.request.large_parallel"
-	LargeWaitSeconds    = "core.request.large_wait_s"
-	AuditValueGuest     = "core.audit.value_guest_bytes"
-	AuditValue          = "core.audit.value_bytes"
-	WaitNoticeSeconds   = "core.ui.wait_notice_s"
-	ReadabilityKB       = "core.ui.readability_kb"
-	RateUser            = "core.rate.user_per_second"
-	RateUserBurst       = "core.rate.user_burst"
-	RateGuest           = "core.rate.guest_per_second"
-	RateGuestBurst      = "core.rate.guest_burst"
-	RateExpensive       = "core.rate.expensive_per_second"
-	RateExpensiveBurst  = "core.rate.expensive_burst"
-	LivePersons         = "core.live.persons"
-	LivePerPerson       = "core.live.connections_per_person"
-	AuditSearchDays     = "core.audit.search_days"
-	FeedKeysPerUser     = "core.feeds.keys_per_user"
-	UploadQuotaMB       = "core.accounts.upload_quota_mb"
-	PasskeyAutofill     = "core.auth.passkey_autofill_per_5min" // #nosec G101 -- name of a limit, not a credential
-	RegisterPerHour     = "core.auth.register_per_hour"
-	RegisterPending     = "core.auth.registrations_pending"
-	ResetPerHour        = "core.auth.password_reset_per_hour"
-	PeoplePerHour       = "core.people.views_per_hour"
-	RollbackChanges     = "core.rollback.structure_changes"
-	WatchQuietSeconds   = "core.watch.quiet_seconds"
-	PlacementRows       = "core.placements.rows"
-	InventoryInstances  = "core.content.inventory_instances"
-	ElementRules        = "core.elements.rules"
-	CategoryGroups      = "core.categories.groups"
-	CategoryPageSize    = "core.categories.page_size"
-	CategoryFeatured    = "core.categories.featured"
-	CategoryFull        = "core.categories.full"
-	IncludesPerPage     = "core.content.includes_per_page"
-	NotifyPopups        = "core.notify.popups"
-	KeysApprovals       = "core.keys.approvals_max"
-	KeysWaitHours       = "core.keys.wait_hours_max"
-	KeysValidHours      = "core.keys.valid_hours_max"
-	KeysApprovers       = "core.keys.approvers_max"
-	KeysRequestsListed  = "core.keys.requests_listed"
-	KeysEmergencyMax    = "core.keys.emergency_shares_max"
-	KeysBackupShares    = "core.keys.backup_shares_max"
-	KeysBackupPassword  = "core.keys.backup_password_min"
-	SettingsCheck       = "core.settings.check_seconds"
-	SDKCallBody         = "core.plugins.sdk_body_kb"
-	SDKCallAnswer       = "core.plugins.sdk_answer_kb"
-	SDKMemoryMB         = "core.plugins.sdk_memory_mb"
-	SDKFileMB           = "core.plugins.sdk_file_mb"
-	SDKOpenFiles        = "core.plugins.sdk_open_files"
-	SDKProcesses        = "core.plugins.sdk_processes"
-	SDKDBConnections    = "core.plugins.sdk_db_connections"
-	SDKDBQuerySeconds   = "core.plugins.sdk_db_query_seconds"
-	SDKDBIdleTxSeconds  = "core.plugins.sdk_db_idle_tx_seconds"
-	SDKDBTempMB         = "core.plugins.sdk_db_temp_mb"
-	SDKOutboxKB         = "core.plugins.sdk_outbox_kb"
-	SDKOutboxOpen       = "core.plugins.sdk_outbox_open"
-	SDKOutboxPerMinute  = "core.plugins.sdk_outbox_per_minute"
-	SDKOutboxAttempts   = "core.plugins.sdk_outbox_attempts"
-	SDKPackageMB        = "core.plugins.sdk_package_mb"
-	SDKPackageFileMB    = "core.plugins.sdk_package_file_mb"
-	SDKPackageFiles     = "core.plugins.sdk_package_files"
-	SDKPackageKeepDays  = "core.plugins.sdk_package_keep_days"
-	SDKClusterWait      = "core.plugins.sdk_cluster_wait_seconds"
-	SDKNotifyRecipients = "core.plugins.sdk_notify_recipients"
-	SDKMailRecipients   = "core.plugins.sdk_mail_recipients"
-	SDKBulkPortion      = "core.plugins.sdk_bulk_portion"
-	SDKMacroSeconds     = "core.plugins.sdk_macro_seconds"
-	SDKMacroKB          = "core.plugins.sdk_macro_kb"
-	SDKMacroCache       = "core.plugins.sdk_macro_cache_seconds"
-	EventCredit         = "core.plugins.event_credit" // #nosec G101 -- the key of a limit, not a credential
-	EventAckSeconds     = "core.plugins.event_ack_seconds"
-	EventMaxAttempts    = "core.plugins.event_max_attempts"
-	EventRetentionDays  = "core.plugins.event_retention_days"
+	RequestGuestKB             = "core.request.guest_kb"
+	RequestBodyKB              = "core.request.body_kb"
+	RequestContentKB           = "core.request.content_kb"
+	RequestSSOKB               = "core.request.sso_kb"
+	RequestImportMB            = "core.request.import_mb"
+	RequestUpload              = "core.request.upload" // marker: the route streams an upload (storage.max_upload_mb)
+	LargeParallel              = "core.request.large_parallel"
+	LargeWaitSeconds           = "core.request.large_wait_s"
+	AuditValueGuest            = "core.audit.value_guest_bytes"
+	AuditValue                 = "core.audit.value_bytes"
+	WaitNoticeSeconds          = "core.ui.wait_notice_s"
+	ReadabilityKB              = "core.ui.readability_kb"
+	RateUser                   = "core.rate.user_per_second"
+	RateUserBurst              = "core.rate.user_burst"
+	RateGuest                  = "core.rate.guest_per_second"
+	RateGuestBurst             = "core.rate.guest_burst"
+	RateExpensive              = "core.rate.expensive_per_second"
+	RateExpensiveBurst         = "core.rate.expensive_burst"
+	LivePersons                = "core.live.persons"
+	LivePerPerson              = "core.live.connections_per_person"
+	AuditSearchDays            = "core.audit.search_days"
+	PrivacyExportRows          = "core.privacy.export_rows"
+	PrivacyExportMB            = "core.privacy.export_mb"
+	PrivacyExportsDay          = "core.privacy.exports_per_day"
+	PrivacyExportPluginSeconds = "core.privacy.export_plugin_seconds"
+	FeedKeysPerUser            = "core.feeds.keys_per_user"
+	UploadQuotaMB              = "core.accounts.upload_quota_mb"
+	PasskeyAutofill            = "core.auth.passkey_autofill_per_5min" // #nosec G101 -- name of a limit, not a credential
+	RegisterPerHour            = "core.auth.register_per_hour"
+	RegisterPending            = "core.auth.registrations_pending"
+	ResetPerHour               = "core.auth.password_reset_per_hour"
+	PeoplePerHour              = "core.people.views_per_hour"
+	RollbackChanges            = "core.rollback.structure_changes"
+	WatchQuietSeconds          = "core.watch.quiet_seconds"
+	PlacementRows              = "core.placements.rows"
+	InventoryInstances         = "core.content.inventory_instances"
+	ElementRules               = "core.elements.rules"
+	CategoryGroups             = "core.categories.groups"
+	CategoryPageSize           = "core.categories.page_size"
+	CategoryFeatured           = "core.categories.featured"
+	CategoryFull               = "core.categories.full"
+	IncludesPerPage            = "core.content.includes_per_page"
+	NotifyPopups               = "core.notify.popups"
+	KeysApprovals              = "core.keys.approvals_max"
+	KeysWaitHours              = "core.keys.wait_hours_max"
+	KeysValidHours             = "core.keys.valid_hours_max"
+	KeysApprovers              = "core.keys.approvers_max"
+	KeysRequestsListed         = "core.keys.requests_listed"
+	KeysEmergencyMax           = "core.keys.emergency_shares_max"
+	KeysBackupShares           = "core.keys.backup_shares_max"
+	KeysBackupPassword         = "core.keys.backup_password_min"
+	SettingsCheck              = "core.settings.check_seconds"
+	SDKCallBody                = "core.plugins.sdk_body_kb"
+	SDKCallAnswer              = "core.plugins.sdk_answer_kb"
+	SDKMemoryMB                = "core.plugins.sdk_memory_mb"
+	SDKFileMB                  = "core.plugins.sdk_file_mb"
+	SDKOpenFiles               = "core.plugins.sdk_open_files"
+	SDKProcesses               = "core.plugins.sdk_processes"
+	SDKDBConnections           = "core.plugins.sdk_db_connections"
+	SDKDBQuerySeconds          = "core.plugins.sdk_db_query_seconds"
+	SDKDBIdleTxSeconds         = "core.plugins.sdk_db_idle_tx_seconds"
+	SDKDBTempMB                = "core.plugins.sdk_db_temp_mb"
+	SDKOutboxKB                = "core.plugins.sdk_outbox_kb"
+	SDKOutboxOpen              = "core.plugins.sdk_outbox_open"
+	SDKOutboxPerMinute         = "core.plugins.sdk_outbox_per_minute"
+	SDKInboundPerMinute        = "core.plugins.sdk_inbound_per_minute"
+	SDKInboundReplayHours      = "core.plugins.sdk_inbound_replay_hours"
+	SDKOutboxAttempts          = "core.plugins.sdk_outbox_attempts"
+	SDKPackageMB               = "core.plugins.sdk_package_mb"
+	SDKPackageFileMB           = "core.plugins.sdk_package_file_mb"
+	SDKPackageFiles            = "core.plugins.sdk_package_files"
+	SDKPackageKeepDays         = "core.plugins.sdk_package_keep_days"
+	SDKClusterWait             = "core.plugins.sdk_cluster_wait_seconds"
+	SDKNotifyRecipients        = "core.plugins.sdk_notify_recipients"
+	SDKMailRecipients          = "core.plugins.sdk_mail_recipients"
+	SDKBulkPortion             = "core.plugins.sdk_bulk_portion"
+	SDKMacroSeconds            = "core.plugins.sdk_macro_seconds"
+	SDKScanSeconds             = "core.plugins.sdk_scan_seconds"
+	SDKViewSeconds             = "core.plugins.sdk_view_seconds"
+	SDKViewNodes               = "core.plugins.sdk_view_nodes"
+	SDKViewKB                  = "core.plugins.sdk_view_kb"
+	SDKRemoteKB                = "core.plugins.sdk_remote_kb"
+	SDKExportsDay              = "core.plugins.sdk_exports_per_day"
+	SDKExportMB                = "core.plugins.sdk_export_mb"
+	SDKMediaReadMB             = "core.plugins.sdk_media_read_mb"
+	SDKMailInKB                = "core.plugins.sdk_mail_in_kb"
+	SDKMailInAttempts          = "core.plugins.sdk_mail_in_attempts"
+	SDKMailInRepliesPerHour    = "core.plugins.sdk_mail_in_replies_per_hour"
+	SDKMailInKeepDays          = "core.plugins.sdk_mail_in_keep_days"
+	SDKExportMinutes           = "core.plugins.sdk_export_minutes"
+	SDKAnalyticsBatch          = "core.plugins.sdk_analytics_batch"
+	SDKAnalyticsKeepDays       = "core.plugins.sdk_analytics_keep_days"
+	SDKRemoteStartSeconds      = "core.plugins.sdk_remote_start_seconds"
+	SDKCanvasPx                = "core.plugins.sdk_canvas_px"
+	SDKIslandsPerPage          = "core.plugins.sdk_islands_per_page"
+	SDKPreviewSeconds          = "core.plugins.sdk_preview_seconds"
+	SDKPreviewMB               = "core.plugins.sdk_preview_mb"
+	SDKSourceSeconds           = "core.plugins.sdk_source_seconds"
+	SDKSourceGuestDay          = "core.plugins.sdk_source_guest_day"
+	SDKSourceGuestsDay         = "core.plugins.sdk_source_guests_day"
+	SDKSourceKeepDays          = "core.plugins.sdk_source_keep_days"
+	SDKSourceKeptLists         = "core.plugins.sdk_source_kept_lists"
+	SDKSourceKeptKB            = "core.plugins.sdk_source_kept_kb"
+	SDKMacroKB                 = "core.plugins.sdk_macro_kb"
+	SDKPolicySeconds           = "core.plugins.sdk_policy_seconds"
+	SDKMacroCache              = "core.plugins.sdk_macro_cache_seconds"
+	SDKJobMinSeconds           = "core.plugins.job_min_seconds"
+	SDKJobSeconds              = "core.plugins.sdk_job_seconds"
+	EventCredit                = "core.plugins.event_credit" // #nosec G101 -- the key of a limit, not a credential
+	EventAckSeconds            = "core.plugins.event_ack_seconds"
+	EventMaxAttempts           = "core.plugins.event_max_attempts"
+	EventRetentionDays         = "core.plugins.event_retention_days"
 )
 
 // LargeBody is the size from which a request counts as large (limited
@@ -197,6 +232,13 @@ func init() {
 			Label: "Waiting outbox entries of an SDK plugin", Help: "How many entries in the outbox of an SDK plugin may wait at the same time. Beyond that, the plugin's next entry fails; a plugin that floods its outbox slows only itself down. Applies from the next start of the plugin."},
 		Def{Key: SDKOutboxPerMinute, Group: "plugins", Unit: "count", Default: 6000, Min: 1, Max: 1000000,
 			Label: "Outbox entries of an SDK plugin per minute", Help: "How many entries an SDK plugin may write into its outbox per minute. Applies from the next start of the plugin."},
+		// inbound endpoints of SDK plugins (internal/server/api_sdkinbound.go):
+		// requests per minute and endpoint (per node), and how long a
+		// signature without a timestamp is remembered against replays
+		Def{Key: SDKInboundPerMinute, Group: "plugins", Unit: "count", Default: 600, Min: 1, Max: 100000,
+			Label: "Requests to an inbound endpoint per minute", Help: "How many requests another system may send to one inbound endpoint of an SDK plugin per minute, on each server. More get the answer 429."},
+		Def{Key: SDKInboundReplayHours, Group: "plugins", Unit: "hours", Default: 24, Min: 1, Max: 720,
+			Label: "Memory against repeated requests", Help: "How long the wiki remembers the signature of a request to an inbound endpoint without a timestamp. The same request within this time is refused."},
 		Def{Key: SDKOutboxAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 100,
 			Label: "Attempts for an outbox entry of an SDK plugin", Help: "How often the wiki tries to take over an entry of an SDK plugin's outbox, with a growing wait in between. After that the entry is failed: never lost, an administrator retries or discards it. Applies from the next start of the plugin."},
 		Def{Key: SDKNotifyRecipients, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,
@@ -207,10 +249,72 @@ func init() {
 			Label: "Subscribers in one portion of list mail of an SDK plugin", Help: "How many subscribers one entry of list mail may reach. With the entries per minute it bounds how fast a plugin sends its list mail."},
 		Def{Key: SDKMacroSeconds, Group: "plugins", Unit: "seconds", Default: 2, Min: 1, Max: 30,
 			Label: "Time for a block of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to render one of its blocks. After that the page shows a note instead of the block."},
+		Def{Key: SDKScanSeconds, Group: "plugins", Unit: "seconds", Default: 30, Min: 1, Max: 600,
+			Label: "Time for an upload scanner", Help: "How long the wiki waits for an upload scanner of an SDK plugin to check a file. After that its setting decides: refuse the file (the default) or store it."},
+		Def{Key: SDKPreviewSeconds, Group: "plugins", Unit: "seconds", Default: 30, Min: 1, Max: 600,
+			Label: "Time for a preview of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to make the preview picture and search text of a file. After that it tries again later, at most 5 times."},
+		Def{Key: SDKPreviewMB, Group: "plugins", Unit: "mb", Default: 100, Min: 1, Max: 4096,
+			Label: "Largest file for a preview of an SDK plugin", Help: "Files above this size are not sent to an SDK plugin for a preview picture and search text."},
+		Def{Key: SDKViewSeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
+			Label: "Time for a view of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to describe one of its views. After that the page shows a note."},
+		Def{Key: SDKViewNodes, Group: "plugins", Unit: "count", Default: 2000, Min: 50, Max: 20000,
+			Label: "Building blocks of a view of an SDK plugin", Help: "The most building blocks one view of an SDK plugin may have. A larger view is not shown."},
+		Def{Key: SDKViewKB, Group: "plugins", Unit: "kb", Default: 256, Min: 16, Max: 4096,
+			Label: "Size of a view of an SDK plugin", Help: "The largest description of one view of an SDK plugin. A larger view is not shown."},
+		Def{Key: SDKAnalyticsBatch, Group: "plugins", Unit: "count", Default: 500, Min: 10, Max: 5000,
+			Label: "Page views per delivery to an SDK plugin", Help: "The most page views, searches and downloads the wiki hands an SDK plugin for its reports at once."},
+		Def{Key: SDKAnalyticsKeepDays, Group: "plugins", Unit: "days", Default: 7, Min: 1, Max: 90,
+			Label: "Keeping page views for SDK plugins", Help: "How long page views wait for an SDK plugin that does not take them. After that they are removed, with an entry in the audit log."},
+		Def{Key: SDKExportsDay, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 1000,
+			Label: "Exports by SDK plugins per person and day", Help: "How many exports of pages in a format of an SDK plugin one person may ask for in a day."},
+		Def{Key: SDKExportMB, Group: "plugins", Unit: "mb", Default: 200, Min: 1, Max: 10240,
+			Label: "Size of an export by an SDK plugin", Help: "The largest file an SDK plugin may make from pages for a person. A larger export fails."},
+		// files of the media library an SDK plugin reads for a person (media.read)
+		Def{Key: SDKMediaReadMB, Group: "plugins", Unit: "mb", Default: 100, Min: 1, Max: 10240,
+			Label: "Size of a file an SDK plugin reads", Help: "How large a file of the media library may be that an SDK plugin reads for a person. Larger files are refused."},
+		// e-mail to SDK plugins (inbound_mail, internal/app/sdkinboundmail.go)
+		// at most 3.5 MiB: the request to the plugin is one message of the
+		// plugin protocol (sdk/plugin.MaxMessage, 4 MiB)
+		Def{Key: SDKMailInKB, Group: "plugins", Unit: "kb", Default: 3072, Min: 16, Max: 3584,
+			Label: "Size of an e-mail to an SDK plugin", Help: "The largest e-mail, with its attachments, that the wiki hands to an SDK plugin. A larger e-mail is refused. A plugin can set a lower limit."},
+		Def{Key: SDKMailInAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 100,
+			Label: "Attempts for an e-mail to an SDK plugin", Help: "How often the wiki tries to hand an e-mail to an SDK plugin, with a growing wait in between. After that the e-mail is failed: it is kept, an administrator can try again."},
+		Def{Key: SDKMailInRepliesPerHour, Group: "plugins", Unit: "count", Default: 5, Min: 0, Max: 100,
+			Label: "Answers of SDK plugins per sender and hour", Help: "How many answers by e-mail the SDK plugins may send to one sender per hour. 0 means no answers."},
+		Def{Key: SDKMailInKeepDays, Group: "plugins", Unit: "days", Default: 14, Min: 1, Max: 365,
+			Label: "Keeping the list of e-mails to SDK plugins", Help: "How many days the wiki keeps the list of e-mails to SDK plugins, with sender and state. The content goes as soon as the plugin took it."},
+		Def{Key: SDKExportMinutes, Group: "plugins", Unit: "count", Default: 30, Min: 1, Max: 720,
+			Label: "Time of an export by an SDK plugin", Help: "How many minutes an SDK plugin may take for an export. After that the export fails."},
+		Def{Key: SDKRemoteKB, Group: "plugins", Unit: "kb", Default: 512, Min: 16, Max: 4096,
+			Label: "Size of the script of a view of an SDK plugin", Help: "The largest script an SDK plugin may bring for a view that it draws in the browser. A larger script is not run."},
+		Def{Key: SDKIslandsPerPage, Group: "plugins", Unit: "count", Default: 20, Min: 0, Max: 200,
+			Label: "Live blocks of SDK plugins per page", Help: "How many live blocks of SDK plugins a page shows as their views. The others keep their plain content."},
+		Def{Key: SDKCanvasPx, Group: "plugins", Unit: "count", Default: 4096, Min: 256, Max: 8192,
+			Label: "Size of the canvas of a view of an SDK plugin", Help: "The largest width or height in pixels of the canvas an SDK plugin draws a view on. The wiki makes no larger canvas."},
+		Def{Key: SDKRemoteStartSeconds, Group: "plugins", Unit: "seconds", Default: 2, Min: 1, Max: 30,
+			Label: "Start of a view of an SDK plugin", Help: "How long the browser waits for the first drawing of a view that an SDK plugin draws itself. After that it shows a note."},
+		Def{Key: SDKSourceSeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
+			Label: "Time for a list from a source of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to answer a list from one of its sources. After that the reader sees a note that the source is not reachable."},
+		Def{Key: SDKSourceGuestDay, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 100000,
+			Label: "Lists from sources per guest and day", Help: "How many lists read through the connection of the wiki one guest may load per day. Lists kept for the guest do not count."},
+		Def{Key: SDKSourceGuestsDay, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 10000000,
+			Label: "Lists from sources for all guests per day", Help: "How many lists read through the connection of the wiki all guests together may load per day. Above it, guests see a note."},
+		Def{Key: SDKSourceKeepDays, Group: "plugins", Unit: "days", Default: 7, Min: 1, Max: 30,
+			Label: "How long lists from sources are kept", Help: "The longest time a list from a source of an SDK plugin is kept for its reader. It applies also when the plugin is set to keep lists until new data is there."},
+		Def{Key: SDKSourceKeptLists, Group: "plugins", Unit: "count", Default: 200, Min: 10, Max: 5000,
+			Label: "Kept lists per person", Help: "How many lists from sources are kept for one person. Above it, the oldest go first."},
+		Def{Key: SDKSourceKeptKB, Group: "plugins", Unit: "kb", Default: 2048, Min: 64, Max: 65536,
+			Label: "Size of kept lists per person", Help: "How much space the kept lists from sources of one person may take. Above it, the oldest go first."},
+		Def{Key: SDKPolicySeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
+			Label: "Time for a content policy of an SDK plugin", Help: "How long the wiki waits for a content policy of an SDK plugin before a change is saved. A policy may ask for less. After that the choice of the administration for the policy applies (refuse or allow)."},
 		Def{Key: SDKMacroKB, Group: "plugins", Unit: "kb", Default: 256, Min: 1, Max: 4096,
 			Label: "Size of a block of an SDK plugin", Help: "The largest HTML one block of an SDK plugin may give. A larger one is not shown."},
 		Def{Key: SDKMacroCache, Group: "plugins", Unit: "seconds", Default: 300, Min: 0, Max: 86400,
 			Label: "Keeping a block of an SDK plugin", Help: "How long the wiki reuses a rendered block of an SDK plugin before it asks again. The plugin may ask for a shorter time. 0: ask every time."},
+		Def{Key: SDKJobMinSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 10, Max: 86400,
+			Label: "Shortest interval of a job of an SDK plugin", Help: "A job of an SDK plugin runs at most this often, even when its manifest asks for a shorter interval."},
+		Def{Key: SDKJobSeconds, Group: "plugins", Unit: "seconds", Default: 600, Min: 1, Max: 86400,
+			Label: "Longest run of a job of an SDK plugin", Help: "The wiki ends a run of a job of an SDK plugin after this time. A shorter time in its manifest comes first."},
 		Def{Key: EventCredit, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 10000,
 			Label: "Events an SDK plugin may hold unacknowledged", Help: "How many events the wiki gives an SDK plugin before it acknowledges them. The plugin asks for at most this many."},
 		Def{Key: EventAckSeconds, Group: "plugins", Unit: "seconds", Default: 60, Min: 5, Max: 3600,
@@ -239,5 +343,13 @@ func init() {
 			Label: "Length of the recovery password", Help: "How many characters the password of a key backup needs at least."},
 		Def{Key: AuditSearchDays, Group: "audit", Unit: "days", Default: 90, Min: 1, Max: 3650,
 			Label: "Period of the text search", Help: "How far back the text search in before/after values of the audit log looks when no start date is given. With a start date any period is searched."},
+		Def{Key: PrivacyExportRows, Group: "accounts", Unit: "count", Default: 100000, Min: 100, Max: 10000000,
+			Label: "Entries per kind in a copy of personal data", Help: "How many entries of one table a copy of a person's data holds at most. The copy says when entries were left out."},
+		Def{Key: PrivacyExportMB, Group: "accounts", Unit: "mb", Default: 512, Min: 1, Max: 16384,
+			Label: "Size of a copy of personal data", Help: "How large the file with the copy of a person's data may get. A larger copy fails and is shown to the person as failed."},
+		Def{Key: PrivacyExportsDay, Group: "accounts", Unit: "count", Default: 3, Min: 1, Max: 100,
+			Label: "Copies of personal data per day", Help: "How often a person may ask for a copy of their data in 24 hours. Each copy takes work and space."},
+		Def{Key: PrivacyExportPluginSeconds, Group: "accounts", Unit: "seconds", Default: 120, Min: 5, Max: 3600,
+			Label: "Time of an SDK plugin for its part of a copy", Help: "How long the wiki waits for an SDK plugin's part of a copy of personal data. A plugin that takes longer is named in the copy as not answered."},
 	)
 }

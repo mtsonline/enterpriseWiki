@@ -74,6 +74,7 @@ func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); 
 
 // Setup registers the routes, the notification channel and the outbox.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("accounts", "plugin_chat_nextcloud_codes.user_id:own", "plugin_chat_nextcloud_links.user_id:own")
 	p.host = host
 	host.Notify.RegisterChannel(p)
 	p.routes()

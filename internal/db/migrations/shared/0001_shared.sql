@@ -95,10 +95,11 @@ CREATE TABLE sdk_events (
     id          bigserial PRIMARY KEY,
     plugin_id   text NOT NULL,
     site        text NOT NULL,                  -- the site of the change
-    type        text NOT NULL,                  -- core.element.updated ...
-    object_kind text NOT NULL,                  -- element | category | person
+    type        text NOT NULL,                  -- core.element.updated ... or an event of a plugin
+    object_kind text NOT NULL,                  -- element | category | person | a kind of the emitting plugin
     object_id   bigint NOT NULL,
     actor_id    bigint,                         -- no reference: the account may be gone
+    payload     jsonb,                          -- events of plugins: checked against the schema of the emitter (manifest: emits)
     occurred_at timestamptz NOT NULL DEFAULT now(),
     state       text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'failed')),
     attempts    int NOT NULL DEFAULT 0,
@@ -107,6 +108,49 @@ CREATE TABLE sdk_events (
 );
 CREATE INDEX sdk_events_due ON sdk_events(plugin_id, next_at, id) WHERE state = 'open';
 CREATE INDEX sdk_events_object ON sdk_events(plugin_id, site, object_kind, object_id, id);
+-- Runs of the jobs of SDK plugins (manifest: jobs): the history the
+-- administration shows, and the claim of a run. A run without finished_at
+-- is running; the unique index lets only one node of a cluster start a
+-- job for a site at a time (without holding a connection for the whole
+-- run). A run older than its time limit is marked interrupted before the
+-- next claim. The newest runs of each job are kept (sdkJobsKeep).
+CREATE TABLE sdk_job_runs (
+    id           bigserial PRIMARY KEY,
+    plugin_id    text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 200),
+    job          text NOT NULL CHECK (length(job) BETWEEN 1 AND 64),
+    site         text NOT NULL,
+    started_at   timestamptz NOT NULL DEFAULT now(),
+    deadline     timestamptz NOT NULL,
+    finished_at  timestamptz,
+    manual       boolean NOT NULL DEFAULT false,
+    dry_run      boolean NOT NULL DEFAULT false,
+    started_by   bigint,                                -- the person of a run by hand; no reference: the account may be gone
+    ok           boolean,
+    summary      text NOT NULL DEFAULT '' CHECK (length(summary) <= 2000),
+    error        text NOT NULL DEFAULT '' CHECK (length(error) <= 2000)
+);
+CREATE UNIQUE INDEX sdk_job_runs_running ON sdk_job_runs(plugin_id, job, site) WHERE finished_at IS NULL;
+CREATE INDEX sdk_job_runs_latest ON sdk_job_runs(plugin_id, job, site, started_at DESC);
+-- What SDK plugins still have to erase after a person was erased (the
+-- guided erasure, privacy step 3 B): written in the transaction of the
+-- erasure, asked again until each plugin confirms; then handle and e-mail
+-- are emptied, the row stays as the record. No reference to users: the
+-- account is gone.
+CREATE TABLE privacy_erase_plugins (
+    plugin_id   text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 200),
+    user_id     bigint NOT NULL,
+    handle      text NOT NULL DEFAULT '',          -- for the plugin; emptied once it confirmed
+    email       text NOT NULL DEFAULT '',          -- likewise
+    state       text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'done')),
+    attempts    int NOT NULL DEFAULT 0,
+    next_at     timestamptz NOT NULL DEFAULT now(),
+    last_error  text NOT NULL DEFAULT '' CHECK (length(last_error) <= 2000),
+    erased      bigint,                             -- what the plugin reported
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    done_at     timestamptz,
+    PRIMARY KEY (plugin_id, user_id)
+);
+CREATE INDEX privacy_erase_plugins_due ON privacy_erase_plugins(next_at) WHERE state = 'open';
 -- Event types of a plugin whose events were removed unread after the
 -- retention period (core.plugins.event_retention_days): the plugin is told
 -- to sync them again fully, on every new stream until it says it did.
@@ -196,4 +240,56 @@ CREATE TABLE sdk_package_nodes (
     error      text NOT NULL DEFAULT '',
     at         timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (package_id, node)
+);
+
+-- ---------------------------------------------------------------- connections of SDK plugins of the instance
+-- A connection of an SDK plugin for the whole instance (manifest:
+-- connections, per_person false), made by an administrator. The
+-- credentials are sealed with the place as AAD; the plugin never sees them.
+CREATE TABLE plugin_connections_instance (
+    plugin_id    text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    name         text NOT NULL CHECK (name ~ '^[a-z][a-z0-9_-]{0,39}$'),
+    account      text NOT NULL DEFAULT '' CHECK (length(account) <= 320),
+    scopes       text[] NOT NULL DEFAULT '{}',
+    access       bytea NOT NULL,
+    refresh      bytea,
+    expires_at   timestamptz,
+    status       text NOT NULL DEFAULT 'connected' CHECK (status IN ('connected', 'expired')),
+    connected_by text NOT NULL DEFAULT '',
+    connected_at timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, name)
+);
+-- Connections of the instance that went: revoked at the service by the
+-- job plugin.connections.revoke (of the main site), then the row goes.
+CREATE TABLE plugin_connection_revocations_instance (
+    id         bigserial PRIMARY KEY,
+    plugin_id  text NOT NULL,
+    name       text NOT NULL,
+    access     bytea NOT NULL,
+    refresh    bytea,
+    attempts   int NOT NULL DEFAULT 0,
+    next_at    timestamptz NOT NULL DEFAULT now(),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE FUNCTION plugin_connections_instance_revoke() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO plugin_connection_revocations_instance (plugin_id, name, access, refresh)
+        VALUES (OLD.plugin_id, OLD.name, OLD.access, OLD.refresh);
+    RETURN OLD;
+END $$;
+CREATE TRIGGER plugin_connections_instance_revoke AFTER DELETE ON plugin_connections_instance
+    FOR EACH ROW EXECUTE FUNCTION plugin_connections_instance_revoke();
+
+-- The OAuth 2.0 client of a connection at its service (its id and
+-- secret), entered by an administrator; the secret is sealed and never
+-- leaves the wiki (not to the plugin, not in an answer).
+CREATE TABLE plugin_connection_clients (
+    plugin_id     text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    name          text NOT NULL CHECK (name ~ '^[a-z][a-z0-9_-]{0,39}$'),
+    client_id     text NOT NULL CHECK (length(client_id) BETWEEN 1 AND 512),
+    client_secret bytea,
+    updated_by    text NOT NULL DEFAULT '',
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, name)
 );

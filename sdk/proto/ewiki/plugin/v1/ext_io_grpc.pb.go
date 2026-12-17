@@ -8,7 +8,11 @@
 // - Exporter: formats for elements and categories (PDF, Word, EPUB,
 //   static HTML, ...); the host passes what the person may see.
 // - AuditSink: copies of audit events to other systems (SIEM, archive);
-//   at least once, in order, with the host's retry.
+//   at least once, in order, with the host's retry. Needs the manifest
+//   field audit_sink, serves AuditSink and the provider grant
+//   audit.export, confirmed when the plugin is installed: the plugin then
+//   receives every entry of the audit log of every site, also of the
+//   areas the forwarding of the administration leaves out.
 // - Analytics: page views and searches for reports (only if the
 //   administrators switch it on; people can be anonymised).
 

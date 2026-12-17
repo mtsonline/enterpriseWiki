@@ -59,6 +59,7 @@
  "forms.err.virus": "{param}: the virus scanner found a threat.",
  "forms.err.scan_unavailable": "{param}: the file could not be checked for viruses. Please try again later.",
  "forms.err.file_size": "{param} is larger than allowed.",
+ "forms.err.extension": "{param}",
  "forms.err.invalid": "Please check this value.",
  "forms.submissions": "Submissions",
  "forms.submissions_count": "{n} submission(s)",
@@ -261,5 +262,11 @@
  "forms.ed.after_none": "– no rule –",
  "forms.ed.after_help": "The value must not be before this field above, e.g. the last day not before the first day.",
  "forms.err.before": "Must not be before “{param}”.",
- "content.forms.keys_tokens": "Signs the tokens of forms"
+ "content.forms.keys_tokens": "Signs the tokens of forms",
+ "content.forms.privacy.submissions.what": "What you sent with forms, with the time.",
+ "content.forms.privacy.submissions.purpose": "To handle what you sent, as the form says.",
+ "content.forms.privacy.submissions.basis": "As the form says; usually contract or employment (Art. 6 (1) b GDPR).",
+ "content.forms.privacy.submissions.retention": "As the form says; deleted with the form at the latest.",
+ "content.forms.privacy.submissions.recipients": "The people who handle the form.",
+ "content.forms.privacy.submissions.name": "Form submissions"
 }

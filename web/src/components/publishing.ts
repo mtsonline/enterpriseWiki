@@ -6,6 +6,8 @@ import { hasPerm, state } from '../core/state';
 import { toast } from '../core/announce';
 import { button, checkbox, errorText, field, formDialog, openDialog, select, textArea, textInput } from './ui';
 import { categorySelect } from './pickers';
+import { withPolicies } from './policies';
+import { sdkPublishOptions } from './publishoptions';
 import { can, currentSpace } from './widgets';
 import { listPublishOptions } from '../coreplugin';
 import { personName, tParts } from './person';
@@ -146,7 +148,7 @@ export async function publishDialog(s: EditorState, isNew: boolean): Promise<Pub
   const notify = checkbox(t('publish.notify'), true, { help: t('publish.notify_help') });
   const plugins: { id: string; value: () => unknown }[] = [];
   const pluginEls: HTMLElement[] = [];
-  for (const o of listPublishOptions()) {
+  for (const o of [...listPublishOptions(), ...(await sdkPublishOptions())]) {
     const r = await o.render({ categoryId: s.categoryId, type: s.type, elementId: s.elementId ?? null, lang: s.lang });
     if (r) { plugins.push({ id: o.id, value: r.value }); pluginEls.push(r.el); }
   }
@@ -172,11 +174,16 @@ export async function publishDialog(s: EditorState, isNew: boolean): Promise<Pub
   });
 }
 
-/** publishVia saves a draft and publishes it with the chosen options. */
-export async function publishVia(draftId: number | null, s: EditorState, c: PublishChoice, first: Record<string, unknown> = {}): Promise<{ elementId?: number; scheduled?: string }> {
+/** publishVia saves a draft and publishes it with the chosen options.
+ * When the person goes back to the text after a content policy stopped
+ * it, cancelled is set: nothing is published and the draft (draftId)
+ * keeps the text. */
+export async function publishVia(draftId: number | null, s: EditorState, c: PublishChoice, first: Record<string, unknown> = {}): Promise<{ elementId?: number; scheduled?: string; draftId: number; cancelled?: boolean }> {
   const d = await saveDraft(draftId, s);
   // first: the first rules of a new element (rules, instance_rules)
-  const res = await api.post<{ element?: { id: number }; scheduled?: string }>(`drafts/${d.id}/publish`, { category_id: c.categoryId, at: c.at, notify: c.notify, options: c.options, ...first });
+  const res = await withPolicies((decision) => api.post<{ element?: { id: number }; scheduled?: string }>(`drafts/${d.id}/publish`,
+    { category_id: c.categoryId, at: c.at, notify: c.notify, options: c.options, ...first, ...decision }));
+  if (!res) return { draftId: d.id, cancelled: true };
   if (res.scheduled) toast(t('publish.scheduled', { date: fmtDate(res.scheduled, state.lang) }));
-  return { elementId: res.element?.id, scheduled: res.scheduled };
+  return { elementId: res.element?.id, scheduled: res.scheduled, draftId: d.id };
 }

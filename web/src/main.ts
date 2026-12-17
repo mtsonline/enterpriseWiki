@@ -1,4 +1,6 @@
 // Application bootstrap.
+import { pluginPageView, registerPluginPanels, registerPluginTiles } from './views/pluginPages';
+import { registerExports } from './views/exports';
 import { dashboardView, registerDashboardTiles } from './views/dashboard';
 import { verifyEmailView } from './views/identity';
 import { unsubscribeView } from './views/unsubscribe';
@@ -12,6 +14,7 @@ import { mediaView } from './views/media';
 import { tasksView } from './views/tasks';
 import { notificationsView } from './views/notifications';
 import { signatureVerifyView } from './views/signatures';
+import { connectView, connectionsSection } from './views/connections';
 import { officeView } from './components/office';
 import { api, ApiError, setWaitNotice, setWaitPrompt } from './core/api';
 import { errorText, waitDialog } from './components/ui';
@@ -79,6 +82,8 @@ function registerCore(): void {
   route('/app/password-reset', resetView);
   route('/app/password-reset/confirm', resetConfirmView);
   route('/app/profile', profileView);
+  route('/app/connect/:state', connectView);
+  route('/app/p/:plugin/:view', pluginPageView);
   route('/app/people/:id', personView);
   route('/app/dashboard', dashboardView);
   route('/app/tasks', tasksView);
@@ -96,6 +101,9 @@ function registerCore(): void {
   registerElementBlocks();
   registerCategoryPageBlocks();
   registerDashboardTiles();
+  registerPluginTiles();
+  registerPluginPanels();
+  registerExports();
   // the options of every block in the content (parameter "options" of a macro)
   registerMacroParamControl('blockoptions', blockOptionsControl);
   registerMacroParamControl('icon', iconControl);
@@ -106,6 +114,7 @@ function registerCore(): void {
   registerMacroParamControl('user', userControl);
   registerMacroParamControl('group', groupControl);
   registerProfileSection({ id: 'core.consents', order: 65, render: purposesSection });
+  registerProfileSection({ id: 'core.connections', order: 66, render: connectionsSection });
   registerProfileSection({ id: 'core.placement', order: 60, render: async () => (state.site.personal_placement && state.user ? placementEditor('user', String(state.user.id)) : null) });
   // building blocks of the core: default positions; the administration,
   // categories and (if allowed) every person can place them elsewhere

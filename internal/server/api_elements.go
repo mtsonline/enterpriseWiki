@@ -11,6 +11,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 )
 
@@ -166,7 +167,16 @@ func (s *Server) routesElements() {
 		if page < 1 || page > 100000 {
 			page = 1
 		}
-		out, err := s.app.Content.RenderMacroPage(r.Context(), id, int(idx), page, r.URL.Query().Get("lang"))
+		ctx := r.Context()
+		if r.URL.Query().Get("fresh") == "1" {
+			ctx = content.WithSourceRefresh(ctx) // a list from a source read again, not the kept one
+		}
+		if p := identity.From(ctx); p == nil || p.UserID <= 0 {
+			// a guest: a session only if a list read through the
+			// connection of the wiki asks for one
+			ctx = content.WithGuestKey(ctx, s.guestSession(w, r))
+		}
+		out, err := s.app.Content.RenderMacroPage(ctx, id, int(idx), page, r.URL.Query().Get("lang"))
 		if err != nil {
 			return nil, err
 		}
@@ -325,11 +335,13 @@ func (s *Server) routesElements() {
 		var in struct {
 			Lang string `json:"lang"`
 			Rev  int    `json:"rev"`
+			// the answer to the content policies of extensions
+			content.PolicyDecision
 		}
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
-		return s.app.Content.RestoreRevision(r.Context(), id, in.Lang, in.Rev)
+		return s.app.Content.RestoreRevision(content.WithPolicyDecision(r.Context(), in.PolicyDecision), id, in.Lang, in.Rev)
 	})
 }
 

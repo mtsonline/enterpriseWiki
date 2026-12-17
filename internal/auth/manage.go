@@ -314,7 +314,12 @@ func (s *Service) GetUser(ctx context.Context, id int64) (*User, error) {
 	if err := perm.Require(ctx, "core.users.manage"); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, GREATEST(u.locked_until, u.mfa_locked_until),
+	return s.getUserQ(ctx, s.pool, id)
+}
+
+// getUserQ reads one user with q (the caller checked the permission).
+func (s *Service) getUserQ(ctx context.Context, q db.Querier, id int64) (*User, error) {
+	rows, err := q.Query(ctx, `SELECT u.id, u.username, u.provider, u.display_name, u.email, u.language, u.disabled, GREATEST(u.locked_until, u.mfa_locked_until),
 			u.created_at, u.last_login_at,
 			COALESCE((SELECT array_agg(group_id ORDER BY group_id) FROM user_groups WHERE user_id=u.id), '{}'),
 			COALESCE((SELECT array_agg(role_id ORDER BY role_id) FROM user_roles WHERE user_id=u.id), '{}'), u.alias, u.alias_source, u.upload_quota_mb
@@ -591,11 +596,30 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 	if err := s.requireShared(ctx); err != nil {
 		return err
 	}
-	before, err := s.GetUser(ctx, id)
+	err := db.Tx(ctx, s.pool, func(tx pgx.Tx) error { return s.DeleteUserTx(ctx, tx, id) })
+	if err == nil {
+		s.Deleted(ctx)
+	}
+	return err
+}
+
+// Deleted tells the caches of every node that an account is gone (after
+// the transaction of DeleteUserTx committed).
+func (s *Service) Deleted(ctx context.Context) {
+	s.bump(ctx)
+	s.bus.Publish(ctx, "acl", "")
+}
+
+// DeleteUserTx deletes the account id in the transaction tx of the caller
+// (the guided erasure of a person, which cleans their data in the same
+// transaction): the same checks and rules as DeleteUser. The caller
+// checks the permission and calls Deleted after the commit.
+func (s *Service) DeleteUserTx(ctx context.Context, tx pgx.Tx, id int64) error {
+	before, err := s.getUserQ(ctx, tx, id)
 	if err != nil {
 		return err
 	}
-	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+	{
 		if err := s.guardTarget(ctx, tx, id); err != nil {
 			return err
 		}
@@ -621,12 +645,7 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 			return err
 		}
 		return audit.Log(ctx, tx, "user.delete", "user", id, before, nil)
-	})
-	if err == nil {
-		s.bump(ctx)
-		s.bus.Publish(ctx, "acl", "")
 	}
-	return err
 }
 
 // RuleGuard reports a place where target has more rights than caller from

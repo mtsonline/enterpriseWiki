@@ -72,6 +72,7 @@ func (p *Plugin) Migrations() fs.FS { s, _ := fs.Sub(migrations, "migrations"); 
 
 // Setup registers the routes and the kind of notification.
 func (p *Plugin) Setup(host *coreplugin.Host) error {
+	host.RegisterPersonalData("calls", "plugin_bbb_calls.created_by", "plugin_bbb_call_members.user_id:own")
 	p.host = host
 	notify.RegisterKind(kindInvite, "call.bigbluebutton.kind")
 	p.routes()

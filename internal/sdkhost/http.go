@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,6 +64,12 @@ type caller struct {
 // newCallToken registers a call token for c; the returned function
 // withdraws it.
 func (p *Plugin) newCallToken(c Call) (string, func(), error) {
+	return p.newCallTokenUntil(c, time.Now().Add(p.spec.Limits.CallTokenTTL))
+}
+
+// newCallTokenUntil is newCallToken with its own end (an export, which
+// can take longer than a call).
+func (p *Plugin) newCallTokenUntil(c Call, expires time.Time) (string, func(), error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return "", nil, err
@@ -72,7 +79,7 @@ func (p *Plugin) newCallToken(c Call) (string, func(), error) {
 	if p.tokens == nil {
 		p.tokens = map[string]caller{}
 	}
-	p.tokens[tok] = caller{Caller: Caller{Principal: c.Principal, Site: c.Site, Identity: c.Identity}, expires: time.Now().Add(p.spec.Limits.CallTokenTTL)}
+	p.tokens[tok] = caller{Caller: Caller{Principal: c.Principal, Site: c.Site, Identity: c.Identity}, expires: expires}
 	p.mu.Unlock()
 	return tok, func() {
 		p.mu.Lock()
@@ -94,8 +101,14 @@ func (p *Plugin) CallerOf(ctx context.Context) (*Caller, error) {
 	if len(got) != 1 {
 		return nil, errors.New("more than one call token")
 	}
+	return p.callerOfToken(got[0])
+}
+
+// callerOfToken returns whom a call token acts for; an unknown or expired
+// token is an error.
+func (p *Plugin) callerOfToken(tok string) (*Caller, error) {
 	p.mu.Lock()
-	c, found := p.tokens[got[0]]
+	c, found := p.tokens[tok]
 	p.mu.Unlock()
 	if !found || time.Now().After(c.expires) {
 		return nil, errors.New("unknown or expired call token")
@@ -129,9 +142,9 @@ func (p *Plugin) ForwardHTTP(w http.ResponseWriter, r *http.Request, c Call) err
 			Language: c.Language, Deadline: timestamppb.New(deadline), ActionId: c.ActionID},
 		Method: r.Method, Path: c.Path, Query: r.URL.RawQuery, PathParamsJson: c.PathParamsJSON, Headers: map[string]string{},
 	}
-	for _, h := range requestHeaders {
+	for _, h := range slices.Concat(requestHeaders, c.PassHeaders) {
 		if v := r.Header.Get(h); v != "" {
-			head.Headers[h] = v
+			head.Headers[http.CanonicalHeaderKey(h)] = v
 		}
 	}
 	if err := stream.Send(&pluginv1.HttpRequestPart{Part: &pluginv1.HttpRequestPart_Head{Head: head}}); err != nil {

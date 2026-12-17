@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -393,6 +394,9 @@ type PublishInput struct {
 	// ElementInput); kept with a scheduled publication.
 	Rules         []ElementRuleInput  `json:"rules,omitempty"`
 	InstanceRules []InstanceRuleInput `json:"instance_rules,omitempty"`
+	// PolicyDecision answers the content policies (policies.go); a
+	// scheduled publication never accepts warnings (nobody is there).
+	PolicyDecision
 }
 
 // PublishResult is the result of publishing.
@@ -406,6 +410,89 @@ type PublishResult struct {
 type PublishOption interface {
 	ID() string
 	Apply(ctx context.Context, svc *Service, el *ElementView, value json.RawMessage) error
+}
+
+// PublishChoiceSource knows the publish options of extensions (SDK
+// plugins): CheckChoice reports whether key is one, and checks and
+// normalises its value.
+type PublishChoiceSource interface {
+	CheckChoice(key string, value json.RawMessage) (known bool, norm json.RawMessage, err error)
+}
+
+// SetPublishChoiceSource sets the source of publish options of extensions.
+func (s *Service) SetPublishChoiceSource(src PublishChoiceSource) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.publishChoices = src
+}
+
+// publishChoices are the chosen publish options of extensions of one
+// publication, taken once by the transaction of the publication (the
+// events core.element.published).
+type publishChoices struct {
+	mu    sync.Mutex
+	taken bool
+	m     map[string]json.RawMessage
+}
+
+type publishChoicesKey struct{}
+
+// TakePublishChoices returns the publish options of extensions chosen for
+// the publication running with ctx, once (nil afterwards or without one).
+func TakePublishChoices(ctx context.Context) map[string]json.RawMessage {
+	c, _ := ctx.Value(publishChoicesKey{}).(*publishChoices)
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.taken {
+		return nil
+	}
+	c.taken = true
+	return c.m
+}
+
+// checkChoices checks the options of extensions in opts and normalises
+// their values in place; options of core plugins and unknown keys stay.
+func (s *Service) checkChoices(opts map[string]json.RawMessage) error {
+	s.mu.Lock()
+	src := s.publishChoices
+	s.mu.Unlock()
+	if src == nil {
+		return nil
+	}
+	for key, v := range opts {
+		known, norm, err := src.CheckChoice(key, v)
+		if err != nil {
+			return err
+		}
+		if known {
+			opts[key] = norm
+		}
+	}
+	return nil
+}
+
+// extensionChoices picks the options of extensions out of opts (null
+// values are not chosen).
+func (s *Service) extensionChoices(opts map[string]json.RawMessage) map[string]json.RawMessage {
+	s.mu.Lock()
+	src := s.publishChoices
+	s.mu.Unlock()
+	out := map[string]json.RawMessage{}
+	if src == nil {
+		return out
+	}
+	for key, v := range opts {
+		if string(v) == "null" {
+			continue
+		}
+		if known, norm, err := src.CheckChoice(key, v); known && err == nil {
+			out[key] = norm
+		}
+	}
+	return out
 }
 
 // RegisterPublishOption adds a publish option of a plugin.
@@ -462,6 +549,10 @@ func (s *Service) PublishDraft(ctx context.Context, id int64, in PublishInput) (
 			return nil, err
 		}
 	}
+	// the options of extensions are checked now, also for a later publication
+	if err := s.checkChoices(in.Options); err != nil {
+		return nil, err
+	}
 	if in.At != nil && in.At.After(time.Now().Add(30*time.Second)) {
 		opts, _ := json.Marshal(in)
 		if _, err := s.pool.Exec(ctx, `UPDATE element_drafts SET publish_at=$2, publish_by=$3, publish_options=$4, category_id=CASE WHEN element_id IS NULL THEN $5 ELSE category_id END WHERE id=$1`,
@@ -487,17 +578,23 @@ func (s *Service) publish(ctx context.Context, d *Draft, target int64, in Publis
 	if in.Notify != nil && !*in.Notify {
 		ctx = WithSilent(ctx)
 	}
+	// the options of extensions go to their plugins with the event
+	// core.element.published, written in the transaction of the version
+	if c := s.extensionChoices(in.Options); len(c) > 0 {
+		ctx = context.WithValue(ctx, publishChoicesKey{}, &publishChoices{m: c})
+	}
 	var el *ElementView
 	var err error
 	if d.ElementID != nil {
 		base := d.BaseRev
-		el, err = s.SaveElement(ctx, *d.ElementID, SaveInput{Lang: d.Lang, Title: d.Title, Body: d.Body, Comment: d.Comment, BaseRev: baseRev(base), Fields: d.Fields})
+		el, err = s.SaveElement(ctx, *d.ElementID, SaveInput{Lang: d.Lang, Title: d.Title, Body: d.Body, Comment: d.Comment, BaseRev: baseRev(base), Fields: d.Fields,
+			PolicyDecision: in.PolicyDecision})
 		if err == nil && d.Tags != nil {
 			_, err = s.UpdateElementMeta(ctx, *d.ElementID, MetaInput{Tags: d.Tags})
 		}
 	} else {
 		in := ElementInput{CategoryID: target, Type: d.Type, Lang: d.Lang, Title: d.Title, Body: d.Body, Tags: d.Tags, Comment: d.Comment, Fields: d.Fields,
-			Rules: in.Rules, InstanceRules: in.InstanceRules}
+			Rules: in.Rules, InstanceRules: in.InstanceRules, PolicyDecision: in.PolicyDecision}
 		if d.Via != nil {
 			in.Via = *d.Via
 		}
@@ -533,7 +630,11 @@ func baseRev(v int) *int {
 
 // PublishDue publishes scheduled drafts (worker). The publication runs with
 // the permissions of the person who scheduled it.
-func (s *Service) PublishDue(ctx context.Context, load func(context.Context, int64) (*identity.Principal, error)) (int, error) {
+//
+// A publication a content policy stops (a refusal, or a warning: nobody is
+// there to accept it) leaves the draft as it is; refused gets the person
+// who scheduled it, the draft and the error, so the person can be told.
+func (s *Service) PublishDue(ctx context.Context, load func(context.Context, int64) (*identity.Principal, error), refused func(ctx context.Context, d *Draft, err error)) (int, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+draftCols+` FROM element_drafts d WHERE d.publish_at <= now() ORDER BY d.publish_at LIMIT 50`)
 	if err != nil {
 		return 0, err
@@ -557,10 +658,15 @@ func (s *Service) PublishDue(ctx context.Context, load func(context.Context, int
 		}
 		var in PublishInput
 		_ = json.Unmarshal(d.Options, &in)
+		// nobody is there to answer a content policy now
+		in.PolicyDecision = PolicyDecision{}
 		pctx := identity.With(ctx, p)
 		if _, err := s.publish(pctx, d, d.CategoryID, in); err != nil {
 			s.log.Error("scheduled publication failed", "draft", d.ID, "err", err)
 			_ = audit.Log(pctx, s.pool, "draft.publish_failed", "draft", d.ID, nil, map[string]string{"error": err.Error()})
+			if IsPolicyStop(err) && refused != nil {
+				refused(pctx, d, err)
+			}
 			continue
 		}
 		n++

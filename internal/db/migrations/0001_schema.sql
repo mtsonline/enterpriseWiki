@@ -651,6 +651,30 @@ CREATE TABLE files (
 -- the upload quota sums the files an account uploaded first
 CREATE INDEX files_created_by ON files (created_by) WHERE created_by IS NOT NULL;
 
+-- Preview pictures and search text of files the wiki cannot show itself,
+-- made by an SDK plugin (manifest: thumbnails, grant files.inspect;
+-- internal/app/sdkthumbs.go). A row is queued in the transaction that
+-- stores the file and worked off by the job files.previews; it goes with
+-- the file. The picture is the plugin's answer decoded and encoded anew
+-- by the wiki (PNG); the text is plain text for the search.
+CREATE TABLE file_previews (
+    hash           text NOT NULL REFERENCES files(hash) ON DELETE CASCADE,
+    plugin_id      text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    plugin_version text NOT NULL DEFAULT '' CHECK (length(plugin_version) <= 64),
+    status         text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'done', 'failed', 'skipped')),
+    attempts       int NOT NULL DEFAULT 0,
+    next_at        timestamptz NOT NULL DEFAULT now(),
+    error          text NOT NULL DEFAULT '' CHECK (length(error) <= 500),
+    picture        bytea,
+    width          int NOT NULL DEFAULT 0,
+    height         int NOT NULL DEFAULT 0,
+    text           text NOT NULL DEFAULT '',
+    pages          int NOT NULL DEFAULT 0,
+    made_at        timestamptz,
+    PRIMARY KEY (hash, plugin_id)
+);
+CREATE INDEX file_previews_due ON file_previews (next_at) WHERE status = 'pending';
+
 -- ---------------------------------------------------------------- media library
 -- A medium is a file in a category with versions (image editor, new uploads),
 -- its own rights (optional), a download switch and a watermark mode.
@@ -915,8 +939,13 @@ CREATE TABLE audit_log (
     -- who: IP address, browser, channel (session, api, cli, worker, ...)
     ip          text,
     user_agent  text,
-    via         text
+    via         text,
+    -- the transaction that wrote the entry: readers for other systems take
+    -- only entries of finished transactions, in the order (xid, id), so an
+    -- entry committed late is never skipped (internal/audit/cursor.go)
+    xid         xid8 NOT NULL DEFAULT pg_current_xact_id()
 );
+CREATE INDEX audit_forward_order ON audit_log(xid, id);
 CREATE INDEX audit_entity ON audit_log(entity_type, entity_id, at);
 CREATE INDEX audit_at ON audit_log(at);
 CREATE INDEX audit_action ON audit_log(action, at);
@@ -925,6 +954,8 @@ CREATE INDEX audit_user ON audit_log(user_id, at);
 -- position of each forwarding destination (Administration → Audit log → Forwarding)
 CREATE TABLE audit_forward_state (
     id         text PRIMARY KEY,
+    -- the place: the last entry sent, by transaction and id (cursor.go)
+    last_xid   bigint NOT NULL DEFAULT 0,
     last_id    bigint NOT NULL DEFAULT 0,
     last_at    timestamptz,
     last_error text NOT NULL DEFAULT '',
@@ -971,7 +1002,9 @@ CREATE TABLE mail_outbox (
     lease_until     timestamptz,                    -- claimed by a worker until
     priority        int NOT NULL DEFAULT 0,
     list_unsubscribe text NOT NULL DEFAULT ''       -- https address to leave the list (List-Unsubscribe, RFC 8058); one recipient only
-        CHECK (list_unsubscribe = '' OR (list_unsubscribe LIKE 'https://%' AND cardinality(to_addrs) = 1 AND cardinality(cc_addrs) = 0))
+        CHECK (list_unsubscribe = '' OR (list_unsubscribe LIKE 'https://%' AND cardinality(to_addrs) = 1 AND cardinality(cc_addrs) = 0)),
+    in_reply_to     text NOT NULL DEFAULT '' CHECK (in_reply_to = '' OR in_reply_to ~ '^<[!-;=?-~]{1,248}>$'), -- the message answered (In-Reply-To, References)
+    auto_reply      boolean NOT NULL DEFAULT false  -- an automatic answer (Auto-Submitted: auto-replied, RFC 3834)
 );
 CREATE INDEX mail_outbox_due ON mail_outbox(next_attempt_at) WHERE status = 'queued';
 CREATE INDEX mail_outbox_created ON mail_outbox(created_at DESC);
@@ -1142,6 +1175,38 @@ CREATE TABLE notifications (
 CREATE INDEX notifications_user ON notifications(user_id, created_at DESC);
 CREATE INDEX notifications_unread ON notifications(user_id) WHERE read_at IS NULL;
 
+-- notification channels of SDK plugins (plan-sdk-benachrichtigungskanaele.md):
+-- each person switches a channel on (off by default: the text leaves the
+-- wiki); a plugin that cannot reach the person switches it off with a reason
+CREATE TABLE sdk_notify_choices (
+    user_id     bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin_id   text NOT NULL,
+    channel     text NOT NULL,
+    enabled     boolean NOT NULL DEFAULT false,
+    off_reason  text NOT NULL DEFAULT '',          -- set when the plugin could not reach the person
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, plugin_id, channel)
+);
+-- deliveries waiting for the plugin, written in the transaction of the
+-- notification; sent by the job sdk.notify.deliver with retries
+CREATE TABLE sdk_notify_outbox (
+    id          bigserial PRIMARY KEY,
+    plugin_id   text NOT NULL,
+    channel     text NOT NULL,
+    user_id     bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    lang        text NOT NULL DEFAULT '',
+    kind        text NOT NULL,
+    title       text NOT NULL,
+    body        text NOT NULL DEFAULT '',
+    url         text NOT NULL DEFAULT '',
+    delivery_id text NOT NULL,
+    attempts    int NOT NULL DEFAULT 0,
+    next_at     timestamptz NOT NULL DEFAULT now(),
+    last_error  text NOT NULL DEFAULT '',
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX sdk_notify_outbox_due ON sdk_notify_outbox(next_at, id);
+
 -- ---------------------------------------------------------------- webhooks
 -- HTTP notifications about events (Teams, Slack, generic JSON).
 CREATE TABLE webhooks (
@@ -1246,6 +1311,24 @@ CREATE TABLE feed_images (
 CREATE INDEX feed_images_hash ON feed_images(hash);
 CREATE INDEX feed_images_used ON feed_images(used_at);
 
+-- Link previews stored for all readers of a page (block "link-preview",
+-- mode "stored"): what a plugin said about an address, fetched with the
+-- connection of the person who saved the version in lang. Readers see it
+-- without the plugin; guests only with guests.
+CREATE TABLE element_link_previews (
+    element_id  bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
+    lang        text NOT NULL,
+    url         text NOT NULL CHECK (length(url) <= 2048),
+    plugin_id   text NOT NULL,
+    title       text NOT NULL DEFAULT '' CHECK (length(title) <= 1000),
+    description text NOT NULL DEFAULT '' CHECK (length(description) <= 3000),
+    status      text NOT NULL DEFAULT '' CHECK (length(status) <= 200),
+    fetched_at  timestamptz NOT NULL,
+    fetched_by  bigint REFERENCES users(id) ON DELETE SET NULL, -- who fetched it
+    guests      boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (element_id, lang, url)
+);
+
 -- Data of blocks and plugins for reports (content/data.go): one entry per
 -- use of a block with data (source "macro") or written by a plugin (source:
 -- its id), per element and language; indexed columns for filtering, the
@@ -1300,6 +1383,305 @@ CREATE TABLE consents (
     PRIMARY KEY (user_id, kind, version)
 );
 CREATE INDEX consents_version ON consents (kind, version, accepted_at);
+
+-- Copies of their own data people asked for (Art. 15/20 GDPR; plan
+-- "Datenschutz-Übersicht", step 2): built in the background as a ZIP in the
+-- file store, downloadable by the person only, until expires_at (7 days),
+-- then removed. One copy is built at a time per person.
+CREATE TABLE privacy_exports (
+    id           bigserial PRIMARY KEY,
+    user_id      bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status       text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'done', 'failed')),
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    started_at   timestamptz,
+    finished_at  timestamptz,
+    expires_at   timestamptz,
+    file         text,                 -- hash in the file store
+    size         bigint,
+    error        text NOT NULL DEFAULT '' CHECK (length(error) <= 2000)
+);
+CREATE UNIQUE INDEX privacy_exports_open ON privacy_exports (user_id) WHERE status IN ('pending', 'running');
+CREATE INDEX privacy_exports_due ON privacy_exports (status, requested_at);
+
+-- Exports of pages and categories by SDK plugins for a person
+-- (internal/app/sdkexports.go): built in the background with the person's
+-- rights, fetched only by the person until expires_at, then removed.
+CREATE TABLE plugin_exports (
+    id           bigserial PRIMARY KEY,
+    user_id      bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin       text NOT NULL,
+    exporter     text NOT NULL,
+    objects      jsonb NOT NULL,
+    recursive    boolean NOT NULL DEFAULT false,
+    options      jsonb NOT NULL DEFAULT '{}',
+    lang         text NOT NULL DEFAULT 'en',
+    status       text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'done', 'failed')),
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    started_at   timestamptz,
+    finished_at  timestamptz,
+    expires_at   timestamptz,
+    file         text,                 -- hash in the file store
+    name         text NOT NULL DEFAULT '',
+    content_type text NOT NULL DEFAULT '',
+    size         bigint,
+    error        text NOT NULL DEFAULT '' CHECK (length(error) <= 2000)
+);
+CREATE INDEX plugin_exports_due ON plugin_exports (status, requested_at);
+CREATE INDEX plugin_exports_user ON plugin_exports (user_id, requested_at);
+
+-- Requests of people to delete their data (Art. 17 GDPR; plan
+-- "Datenschutz-Löschen", part A): an administrator confirms or rejects
+-- (with a reason); confirmed requests are carried out by the guided
+-- deletion. The request goes with the account (the audit log keeps the
+-- proof, without the reason).
+CREATE TABLE privacy_erase_requests (
+    id            bigserial PRIMARY KEY,
+    user_id       bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status        text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'confirmed', 'rejected', 'withdrawn')),
+    reason        text NOT NULL CHECK (length(reason) BETWEEN 1 AND 2000),
+    requested_at  timestamptz NOT NULL DEFAULT now(),
+    decided_by    bigint REFERENCES users(id) ON DELETE SET NULL,
+    decided_at    timestamptz,
+    decision_note text NOT NULL DEFAULT '' CHECK (length(decision_note) <= 2000)
+);
+CREATE UNIQUE INDEX privacy_erase_requests_open ON privacy_erase_requests (user_id) WHERE status IN ('open', 'confirmed');
+CREATE INDEX privacy_erase_requests_status ON privacy_erase_requests (status, requested_at);
+
+-- ---------------------------------------------------------------- data of SDK plugins about people
+-- An SDK plugin's own data about a person (manifest: person_data): one
+-- value per plugin, person and key, checked against the plugin's schema.
+-- Personal data of the kind core.plugin_data: counted, copied and erased
+-- with the person by the wiki itself. It stays when the plugin is removed
+-- (as the plugin's other data) until the person is erased.
+CREATE TABLE plugin_person_data (
+    plugin_id  text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    user_id    bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- the key of person_data (named so: a column "key" is withheld from
+    -- copies of one's data as if it held a secret)
+    name       text NOT NULL CHECK (name ~ '^[a-z][a-z0-9_-]{0,39}$'),
+    value      jsonb NOT NULL CHECK (octet_length(value::text) <= 32768),
+    version    bigint NOT NULL DEFAULT 1 CHECK (version >= 1),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, user_id, name)
+);
+CREATE INDEX plugin_person_data_user ON plugin_person_data (user_id);
+
+-- Content policies of SDK plugins that did not answer (off, too slow, no
+-- valid verdict): shown to the administration until the policy answers
+-- again; the administrators are told at the first failure and then at most
+-- once an hour (internal/app/sdkpolicyfailures.go).
+CREATE TABLE sdk_policy_failures (
+    plugin_id   text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    policy      text NOT NULL CHECK (length(policy) BETWEEN 1 AND 64),
+    failures    bigint NOT NULL DEFAULT 1,
+    first_at    timestamptz NOT NULL DEFAULT now(),
+    last_at     timestamptz NOT NULL DEFAULT now(),
+    last_error  text NOT NULL DEFAULT '' CHECK (length(last_error) <= 500),
+    notified_at timestamptz,
+    PRIMARY KEY (plugin_id, policy)
+);
+
+-- ---------------------------------------------------------------- connections of SDK plugins
+-- A person's connection of an SDK plugin to another service (manifest:
+-- connections, per_person). The wiki keeps the credentials, sealed with
+-- the place as AAD; the plugin never sees them (the outgoing proxy adds
+-- them). Personal data of the kind core.plugin_connections (the copy holds
+-- plugin, name, account, scopes and times, never the credentials).
+CREATE TABLE plugin_connections (
+    plugin_id    text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    name         text NOT NULL CHECK (name ~ '^[a-z][a-z0-9_-]{0,39}$'),
+    user_id      bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    account      text NOT NULL DEFAULT '' CHECK (length(account) <= 320),
+    scopes       text[] NOT NULL DEFAULT '{}',
+    access       bytea NOT NULL,
+    refresh      bytea,
+    expires_at   timestamptz,
+    status       text NOT NULL DEFAULT 'connected' CHECK (status IN ('connected', 'expired')),
+    connected_at timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, name, user_id)
+);
+CREATE INDEX plugin_connections_user ON plugin_connections (user_id);
+
+-- Connections that went (disconnected, their account deleted or erased):
+-- the service is asked to end them (RFC 7009) by the job
+-- plugin.connections.revoke, then the row goes. Written by the trigger in
+-- the transaction that removed the connection, so no removal is missed.
+CREATE TABLE plugin_connection_revocations (
+    id         bigserial PRIMARY KEY,
+    plugin_id  text NOT NULL,
+    name       text NOT NULL,
+    user_id    bigint NOT NULL,
+    access     bytea NOT NULL,
+    refresh    bytea,
+    attempts   int NOT NULL DEFAULT 0,
+    next_at    timestamptz NOT NULL DEFAULT now(),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX plugin_connection_revocations_next ON plugin_connection_revocations (next_at);
+CREATE FUNCTION plugin_connections_revoke() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO plugin_connection_revocations (plugin_id, name, user_id, access, refresh)
+        VALUES (OLD.plugin_id, OLD.name, OLD.user_id, OLD.access, OLD.refresh);
+    RETURN OLD;
+END $$;
+CREATE TRIGGER plugin_connections_revoke AFTER DELETE ON plugin_connections
+    FOR EACH ROW EXECUTE FUNCTION plugin_connections_revoke();
+
+-- Lists from sources of SDK plugins kept for the one person who read them
+-- (config plugins.sdk_source_keep; never shared between people). The
+-- answer is the plugin's, as it came (protobuf, sealed like secrets with
+-- its place as AAD); the elements of the wiki in it are filtered by the
+-- rights of the reader each time it is shown. Personal data of the kind
+-- core.plugin_connections. Gone when the person's last session ends
+-- (signing out, disabling the account), with the person's connection of
+-- the plugin, with the account, when the plugin is removed or keeping is
+-- switched off, and after expires_at (job plugin.sources.cleanup).
+CREATE TABLE sdk_source_kept (
+    -- whose list: a person ("u:<id>") or the session of a guest ("g:<hash
+    -- of the cookie>", lists read through the connection of the wiki)
+    visitor    text NOT NULL CHECK (visitor ~ '^(u:[0-9]+|g:[0-9a-f]{64})$'),
+    user_id    bigint REFERENCES users(id) ON DELETE CASCADE,
+    plugin_id  text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 64),
+    kind       text NOT NULL CHECK (length(kind) BETWEEN 1 AND 31),
+    key        bytea NOT NULL CHECK (length(key) = 32),   -- SHA-256 of the settings of the block and the page
+    answer     bytea NOT NULL,
+    bytes      int NOT NULL CHECK (bytes >= 0),
+    stored_at  timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY (visitor, plugin_id, kind, key),
+    CHECK ((user_id IS NOT NULL) = (visitor LIKE 'u:%'))
+);
+CREATE INDEX sdk_source_kept_user ON sdk_source_kept (user_id) WHERE user_id IS NOT NULL;
+CREATE INDEX sdk_source_kept_expires ON sdk_source_kept (expires_at);
+-- Tokens of the frames of views of way 2 (internal/app/sdkremoteui.go):
+-- only the SHA-256 of the random token, what it opens, until when; taken
+-- (removed) once when the frame is opened, else removed when expired.
+-- Hits of the statistics waiting for the analytics of SDK plugins
+-- (internal/app/sdkanalytics.go): one row per plugin and hit, kept with
+-- the counts in one transaction, removed when delivered or too old; a
+-- person only where the reader consented (site.stats), removed with them.
+CREATE TABLE analytics_outbox (
+    id          bigserial PRIMARY KEY,
+    plugin      text NOT NULL,
+    at          timestamptz NOT NULL,
+    kind        text NOT NULL CHECK (kind IN ('view', 'search', 'download')),
+    object_kind text NOT NULL DEFAULT '',
+    object_id   bigint NOT NULL DEFAULT 0,
+    user_id     bigint REFERENCES users(id) ON DELETE CASCADE,
+    -- the consent naming the reader rests on, checked again on delivery
+    consent_kind    text NOT NULL DEFAULT '',
+    consent_version int NOT NULL DEFAULT 0,
+    query       text NOT NULL DEFAULT '',
+    attempts    int NOT NULL DEFAULT 0,
+    next_at     timestamptz NOT NULL DEFAULT now(),
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX analytics_outbox_due ON analytics_outbox (plugin, next_at, id);
+CREATE INDEX analytics_outbox_user ON analytics_outbox (user_id) WHERE user_id IS NOT NULL;
+CREATE TABLE ui_frame_tokens (
+    token_hash bytea PRIMARY KEY CHECK (length(token_hash) = 32),
+    plugin     text NOT NULL,
+    view       text NOT NULL,
+    lang       text NOT NULL,
+    expires_at timestamptz NOT NULL
+);
+CREATE INDEX ui_frame_tokens_expires ON ui_frame_tokens (expires_at);
+-- Signatures of requests to inbound endpoints of SDK plugins, remembered
+-- against replays until expires_at (SHA-256 of the signature);
+-- internal/server/api_sdkinbound.go.
+CREATE TABLE sdk_inbound_seen (
+    plugin     text NOT NULL,
+    action     text NOT NULL,
+    digest     bytea NOT NULL CHECK (length(digest) = 32),
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY (plugin, action, digest)
+);
+CREATE INDEX sdk_inbound_seen_expires ON sdk_inbound_seen (expires_at);
+-- The state of each inbound endpoint for the administration: the last
+-- request taken, the last refused one with its reason, and how many were
+-- refused (internal/server/api_sdkinbound.go).
+CREATE TABLE sdk_inbound_stats (
+    plugin     text NOT NULL,
+    action     text NOT NULL,
+    ok_at      timestamptz,
+    refused_at timestamptz,
+    refused    bigint NOT NULL DEFAULT 0,
+    reason     text NOT NULL DEFAULT '',
+    PRIMARY KEY (plugin, action)
+);
+-- E-mail to SDK plugins (inbound_mail): one row per mail and address of a
+-- plugin, written in the same transaction as the decision about it and
+-- before the mail is marked read in the mailbox, so nothing is lost. The
+-- content (payload, the request to the plugin) is kept only until the
+-- plugin took it; the rows go after sdk_mail_in_keep_days
+-- (internal/app/sdkinboundmail.go).
+CREATE TABLE sdk_inbound_mail (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    plugin       text NOT NULL,
+    address      text NOT NULL,                  -- the address of the manifest
+    recipient    text NOT NULL,                  -- the sub-address the mail was sent to
+    message_id   text NOT NULL,
+    from_address text NOT NULL DEFAULT '',
+    checked      boolean NOT NULL DEFAULT false, -- DMARC of the sender passed (own Authentication-Results)
+    user_id      bigint,                         -- the person of a checked sender, if exactly one has the address
+    auto         boolean NOT NULL DEFAULT false, -- an automatic mail: never answered
+    status       text NOT NULL CHECK (status IN ('queued', 'delivered', 'refused', 'failed')),
+    reason       text NOT NULL DEFAULT '',
+    attempts     int NOT NULL DEFAULT 0,
+    next_at      timestamptz NOT NULL DEFAULT now(),
+    payload      bytea CHECK (payload IS NULL OR status = 'queued' OR status = 'failed'),
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    done_at      timestamptz,
+    replied_at   timestamptz,
+    UNIQUE (plugin, recipient, message_id)
+);
+CREATE INDEX sdk_inbound_mail_due ON sdk_inbound_mail (next_at) WHERE status = 'queued';
+CREATE INDEX sdk_inbound_mail_plugin ON sdk_inbound_mail (plugin, created_at DESC);
+CREATE INDEX sdk_inbound_mail_replied ON sdk_inbound_mail (from_address, replied_at) WHERE replied_at IS NOT NULL;
+CREATE INDEX sdk_inbound_mail_created ON sdk_inbound_mail (created_at);
+-- Lists from sources read through the connection of the wiki for guests,
+-- counted per day: per session of a guest (hash of the cookie) and for all
+-- guests ("*"); internal/app/sdksourceguests.go.
+CREATE TABLE sdk_source_guest_calls (
+    day   date NOT NULL,
+    guest text NOT NULL CHECK (guest = '*' OR guest ~ '^[0-9a-f]{64}$'),
+    calls int NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, guest)
+);
+CREATE INDEX sdk_source_kept_plugin ON sdk_source_kept (plugin_id);
+CREATE FUNCTION sdk_source_kept_session_end() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM sessions WHERE user_id = OLD.user_id AND kind = 'web') THEN
+        DELETE FROM sdk_source_kept WHERE user_id = OLD.user_id;
+    END IF;
+    RETURN OLD;
+END $$;
+CREATE TRIGGER sdk_source_kept_session_end AFTER DELETE ON sessions
+    FOR EACH ROW WHEN (OLD.kind = 'web') EXECUTE FUNCTION sdk_source_kept_session_end();
+CREATE FUNCTION sdk_source_kept_disconnect() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM sdk_source_kept WHERE user_id = OLD.user_id AND plugin_id = OLD.plugin_id;
+    RETURN OLD;
+END $$;
+CREATE TRIGGER sdk_source_kept_disconnect AFTER DELETE ON plugin_connections
+    FOR EACH ROW EXECUTE FUNCTION sdk_source_kept_disconnect();
+
+-- A sign-in at another service in progress (OAuth 2.0 with PKCE): used
+-- once, within minutes, by the person who started it.
+CREATE TABLE plugin_connect_states (
+    state       text PRIMARY KEY CHECK (length(state) BETWEEN 32 AND 128),
+    plugin_id   text NOT NULL,
+    name        text NOT NULL,
+    user_id     bigint REFERENCES users(id) ON DELETE CASCADE,
+    instance    boolean NOT NULL DEFAULT false,
+    verifier    bytea NOT NULL,
+    scopes      text[] NOT NULL DEFAULT '{}',
+    return_path text NOT NULL CHECK (return_path ~ '^/[^/\\]'),
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    CHECK (instance OR user_id IS NOT NULL)
+);
+CREATE INDEX plugin_connect_states_created ON plugin_connect_states (created_at);
 
 -- ---------------------------------------------------------------- plugin accounts
 -- the account of an SDK plugin gets no session, role, key or rule here

@@ -37,7 +37,7 @@ func (p *Plugin) Setup(h *coreplugin.Host) error {
 		}
 		return h.Config.Get().Mail.DigestLocation()
 	}
-	for _, m := range []content.Macro{toc{}, children{}, panel{}, expand{}, status{}, textStyle{}, columns{}, news{feeds: h.Feeds}, excerpt{}, anchor{}, date{loc: wikiLoc}, formula{}, attachments{svc: h.Media}, pagechanges{}, contributors{}, decision{}} {
+	for _, m := range []content.Macro{toc{}, children{}, panel{}, expand{}, status{}, textStyle{}, columns{}, news{feeds: h.Feeds}, excerpt{}, anchor{}, date{loc: wikiLoc}, formula{}, attachments{svc: h.Media}, pagechanges{}, contributors{}, decision{}, linkPreview{}} {
 		h.RegisterMacro(m)
 	}
 	h.RegisterDataKind(DecisionDataKind)
@@ -313,6 +313,11 @@ type status struct{}
 
 var colors = []string{"grey", "blue", "green", "yellow", "red"}
 
+// colorsAll are the colours a status property may have from the palette
+// (the palette of core.properties; the template maps each to accessible
+// colours, classes ew-status--<colour>).
+var colorsAll = []string{"grey", "blue", "green", "yellow", "orange", "red", "purple", "teal"}
+
 func (status) Name() string              { return "status" }
 func (status) Group() string             { return "text" }
 func (status) Labels() map[string]string { return lm("Status label", "Status-Label") }
@@ -322,11 +327,32 @@ func (status) Description() map[string]string {
 func (status) HasBody() bool { return false }
 func (status) Params() []content.MacroParam {
 	return []content.MacroParam{
-		{Name: "text", Labels: lm("Text", "Text"), Type: "text", Required: true},
+		{Name: "text", Labels: lm("Text", "Text"), Type: "text"},
 		{Name: "color", Labels: lm("Color", "Farbe"), Type: "select", Options: colors, Default: "grey"},
+		// a status property of the page (plan "Umschaltbarer Status"): its
+		// current value, switched in the view by whoever may change it;
+		// with block, the value of this place of its own (a table row)
+		{Name: "property", Labels: lm("Status property (key)", "Status-Eigenschaft (Schlüssel)"), Type: "custom:properties.status-property"},
+		{Name: "block", Labels: lm("Own value of this place (id)", "Eigener Wert dieser Stelle (Kennung)"), Type: "custom:properties.status-block"},
 	}
 }
-func (status) Render(_ context.Context, mc content.MacroContext) (string, error) {
+
+// statusKeyRe and statusBlockRe: keys of properties and ids of blocks
+// (as the properties plugin checks them); anything else shows the text.
+var (
+	statusKeyRe   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+	statusBlockRe = regexp.MustCompile(`^([a-z0-9][a-z0-9_-]{0,63})?$`)
+)
+
+func (status) Render(ctx context.Context, mc content.MacroContext) (string, error) {
+	if key := strings.TrimSpace(mc.Params["property"]); key != "" && mc.Service != nil {
+		block := strings.TrimSpace(mc.Params["block"])
+		if statusKeyRe.MatchString(key) && statusBlockRe.MatchString(block) {
+			if st, ok := mc.Service.StatusOf(ctx, mc.RenderContext, key, block); ok {
+				return renderPropertyStatus(mc.ElementID, key, block, st), nil
+			}
+		}
+	}
 	c := mc.Params["color"]
 	ok := false
 	for _, x := range colors {
@@ -336,6 +362,35 @@ func (status) Render(_ context.Context, mc content.MacroContext) (string, error)
 		c = "grey"
 	}
 	return `<span class="ew-status ew-status--` + c + `">` + esc(strings.ToUpper(strings.TrimSpace(mc.Params["text"]))) + `</span>`, nil
+}
+
+// statusColorRe: a free colour of a status (#rrggbb).
+var statusColorRe = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
+// renderPropertyStatus draws the value of a status property: the name of
+// the property for screen readers, the value as text (never the colour
+// alone), the colour as class or, if free, as data the browser applies
+// (no style in the markup). Who may switch it gets data-ewprop-edit; the
+// browser turns it into a button with a menu, and the server checks the
+// change again.
+func renderPropertyStatus(elementID int64, key, block string, st content.StatusShown) string {
+	label := st.Label
+	if label == "" {
+		label = "—"
+	}
+	cls, data := "ew-status ew-status--grey", ""
+	switch {
+	case statusColorRe.MatchString(st.Color):
+		cls, data = "ew-status ew-status--free", ` data-color="`+st.Color+`"`
+	case slices.Contains(colorsAll, st.Color):
+		cls = "ew-status ew-status--" + st.Color
+	}
+	edit := ""
+	if st.CanEdit {
+		edit = ` data-ewprop-edit="1"`
+	}
+	return fmt.Sprintf(`<span class="%s ewprop-status" data-ew-widget="core.properties.status" data-ewprop-element="%d" data-ewprop-status="%s" data-ewprop-block="%s" data-ewprop-value="%s"%s%s><span class="sr-only">%s: </span>%s</span>`,
+		cls, elementID, esc(key), esc(block), esc(st.Value), data, edit, esc(st.Name), esc(label))
 }
 
 func (status) Inline() bool    { return true }

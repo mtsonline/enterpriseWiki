@@ -152,11 +152,44 @@ type TypeInfo struct {
 	// InstanceLabels are the UI texts an instance may change ("Labels" of
 	// the instance, GET /elements/{id}/labels).
 	InstanceLabels []string `json:"instance_labels"`
+	// Extends and Fields: a type of an SDK plugin builds on a type of the
+	// core and adds fields; the editor of that type and a form of the
+	// fields edit it (no code of the plugin in the browser).
+	Extends string       `json:"extends,omitempty"`
+	Fields  []MacroParam `json:"fields,omitempty"`
 }
 
 type typeRegistry struct {
 	mu    sync.RWMutex
 	types map[string]registeredType
+	// source: the element types that come and go (SDK plugins)
+	source TypeSource
+}
+
+// TypeSource gives the element types that come and go with their plugins
+// (SDK plugins): they are found after the types registered by core
+// plugins, which keep their names.
+type TypeSource interface {
+	// SourceType returns the type with the id, if a usable plugin has it.
+	SourceType(id string) (SourcedType, bool)
+	// SourceTypes lists them.
+	SourceTypes() []SourcedType
+}
+
+// SourcedType is an element type of a TypeSource with what the editor
+// needs to build it: the type of the core it builds on and its fields.
+type SourcedType struct {
+	Plugin  string
+	Type    ElementType
+	Extends string
+	Fields  []MacroParam
+}
+
+// SetTypeSource sets the source of the element types that come and go.
+func (s *Service) SetTypeSource(src TypeSource) {
+	s.types.mu.Lock()
+	defer s.types.mu.Unlock()
+	s.types.source = src
 }
 
 type registeredType struct {
@@ -179,6 +212,11 @@ func (s *Service) Type(id string) ElementType {
 	s.types.mu.RLock()
 	defer s.types.mu.RUnlock()
 	r, ok := s.types.types[id]
+	if !ok && s.types.source != nil {
+		if st, found := s.types.source.SourceType(id); found {
+			return st.Type
+		}
+	}
 	if !ok || !s.enabled(r.pluginID) {
 		return nil
 	}
@@ -214,6 +252,15 @@ func (s *Service) Types() []TypeInfo {
 				ti.InstanceLabels = s.labelKeys(r.pluginID)
 			}
 			out = append(out, ti)
+		}
+	}
+	if s.types.source != nil {
+		for _, st := range s.types.source.SourceTypes() {
+			if _, taken := s.types.types[st.Type.TypeID()]; taken {
+				continue
+			}
+			out = append(out, TypeInfo{ID: st.Type.TypeID(), PluginID: st.Plugin, Labels: st.Type.Labels(), Empty: st.Type.EmptyBody(),
+				InstanceLabels: []string{}, Extends: st.Extends, Fields: st.Fields})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })

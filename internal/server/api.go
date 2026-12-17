@@ -55,6 +55,19 @@ var (
 		"POST /api/v1/me/mfa/{method}/finish": true,
 		"DELETE /api/v1/me/sessions":          true,
 		"DELETE /api/v1/me/sessions/{id}":     true,
+		// a copy of all one's data: never through a key
+		"POST /api/v1/me/privacy/exports": true,
+		// a request to delete one's data and its withdrawal: never through a key
+		"POST /api/v1/me/privacy/erase-requests":        true,
+		"DELETE /api/v1/me/privacy/erase-requests/{id}": true,
+		// a connection lets a plugin act in one's name at another service:
+		// connecting and disconnecting it is never done through a key
+		"POST /api/v1/me/connections/{plugin}/{name}/start": true,
+		"PUT /api/v1/me/connections/{plugin}/{name}/key":    true,
+		"DELETE /api/v1/me/connections/{plugin}/{name}":     true,
+		// a channel of an extension gets the texts of one's notifications:
+		// switching it on is never done through a key
+		"PUT /api/v1/me/notify-channels/{plugin}/{channel}": true,
 	}
 	meEveryday = map[string]bool{
 		"PUT /api/v1/me/notifications":          true,
@@ -131,6 +144,9 @@ var adminPerms = []struct{ prefix, perm string }{
 	{"/api/v1/admin/templates", "core.settings.manage"},
 	{"/api/v1/admin/data", "core.settings.manage"},
 	{"/api/v1/admin/consent", "core.settings.manage"},
+	{"/api/v1/admin/privacy", "core.settings.manage"},
+	{"/api/v1/admin/privacy/erase-requests", "core.users.manage"},
+	{"/api/v1/admin/privacy/erase", "core.users.manage"},
 	{"/api/v1/admin/consents", "core.audit.view"},
 	{"/api/v1/admin/languages", "core.i18n.manage"},
 	{"/api/v1/admin/retention", "core.settings.manage"},
@@ -138,6 +154,13 @@ var adminPerms = []struct{ prefix, perm string }{
 	{"/api/v1/admin/audit/forward", "core.audit.manage"},
 	{"/api/v1/admin/audit", "core.audit.view"},
 	{"/api/v1/admin/plugins", "core.plugins.manage"},
+	// the connections of the instance (the connection of the wiki): the
+	// handlers also let the administration of the instance in
+	{"GET /api/v1/admin/plugins/sdk/{id}/connections", "core.plugins.connections.shared.manage"},
+	{"/api/v1/admin/connections", "core.plugins.connections.shared.manage"},
+	{"PUT /api/v1/admin/plugins/sdk/{id}/connections/{name}/key", "core.plugins.connections.shared.manage"},
+	{"POST /api/v1/admin/plugins/sdk/{id}/connections/{name}/start", "core.plugins.connections.shared.manage"},
+	{"DELETE /api/v1/admin/plugins/sdk/{id}/connections/{name}", "core.plugins.connections.shared.manage"},
 	{"/api/v1/admin/restart", "core.plugins.manage"},
 	{"/api/v1/admin/updates", "core.plugins.manage"},
 	{"/api/v1/admin/jobs", "core.plugins.manage"},
@@ -199,7 +222,15 @@ func requireUser(r *http.Request) (*identity.Principal, error) {
 
 func (s *Server) routes() {
 	s.routesSSO()
+	s.routesConnections()
+	s.routesLinkPreviews()
+	s.routesEditorCommands()
+	s.routesPublishOptions()
+	s.routesNotifyChannels()
 	s.routesFiles()
+	s.routesFilePreviews()
+	s.routesPluginViews()
+	s.routesExports()
 	s.routesLogin()
 	s.routesMedia()
 	s.routesOffice()
@@ -219,6 +250,8 @@ func (s *Server) routes() {
 	s.routesMail()
 	s.routesMailUnsubscribe()
 	s.routesJobs()
+	s.routesPrivacy()
+	s.routesSDKJobs()
 	s.routesNotificationSettings()
 	s.routesWatches()
 	s.routesFeeds()

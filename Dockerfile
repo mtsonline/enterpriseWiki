@@ -2,7 +2,7 @@
 # and "full" (docker build --target full).
 # The build stages run on the build machine (BUILDPLATFORM) and cross-compile
 # for the target (multi-arch images: linux/amd64, linux/arm64).
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS web
 WORKDIR /src
 COPY web/package.json web/package-lock.json web/
 RUN cd web && npm ci --no-audit --no-fund
@@ -12,7 +12,7 @@ COPY plugins plugins
 COPY internal/content/blockoptions.json internal/content/blockoptions.json
 RUN cd web && node build.mjs
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS backend
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS backend
 ARG TARGETOS=linux
 ARG TARGETARCH
 WORKDIR /src
@@ -28,6 +28,13 @@ COPY --from=web /src/web/dist web/dist
 COPY --from=web /src/web/.build web/.build
 COPY --from=web /src/web/node_modules web/node_modules
 RUN go run ./tools/notices
+# the databases of IP ranges for the statistics (DB-IP Lite, CC BY 4.0, only
+# from download.db-ip.com, checked): countries and networks embedded into
+# the program, cities into /usr/share/ewiki/geo of the image. The published
+# images are built with GEODATA=1 (docker-publish.yml, and the image check
+# of the CI); without it the image has none, and the statistics say so
+ARG GEODATA=0
+RUN mkdir -p /out/geo && if [ "$GEODATA" = 1 ]; then go run ./tools/geodata -cities /out/geo; fi
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X github.com/mtsonline/enterprisewiki/internal/version.Version=${VERSION}" \
@@ -39,7 +46,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 # administration or copied into /data/plugins are built into /data/bin (see
 # internal/pluginmgr/image.go). Built for the target platform (native
 # esbuild, Go toolchain of the target).
-FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS node
+FROM node:26-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS node
 # the frontend modules of the full image, for its platform (esbuild brings a
 # native binary): plugins are built with build.mjs, so the image gets them
 # without npm and without the type checker – both bring components of their
@@ -50,7 +57,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund \
  && rm -rf node_modules/typescript node_modules/@typescript node_modules/.bin/tsc node_modules/.bin/tsserver
 
-FROM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS full
+FROM golang:1.27-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS full
 # security fixes of Alpine reach the image at once, also before a new base
 # image is published (the base stays pinned by digest); PACKAGES_REFRESH
 # changes with every published build, so a cached layer never keeps old
@@ -74,6 +81,7 @@ RUN for i in 1 2 3; do go mod download && exit 0; sleep 10; done; exit 1
 COPY . .
 RUN chmod -R a+rX /opt/ewiki
 COPY --from=backend /out/ewiki /usr/local/bin/ewiki
+COPY --from=backend /out/geo /usr/share/ewiki/geo
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 USER ewiki
 WORKDIR /data
@@ -106,9 +114,13 @@ COPY internal/keys/p11proto ./internal/keys/p11proto
 RUN GOPROXY=off GOFLAGS=-mod=mod CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/ewiki-pkcs11 ./cmd/ewiki-pkcs11
 
 FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS pkcs11
+# The base image ships /usr/bin/pebble, a service manager that this image
+# never runs and no package owns; it is removed so that its Go runtime
+# cannot bring known vulnerabilities into the image.
 ARG PACKAGES_REFRESH=none
 RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
  && apt-get update && apt-get -y upgrade && rm -rf /var/lib/apt/lists/* \
+ && rm -f /usr/bin/pebble \
  && groupadd -g 10002 ewiki-pkcs11 && useradd -u 10002 -g 10002 -M -s /usr/sbin/nologin ewiki-pkcs11 \
  && install -d -o 10002 -g 10002 -m 0755 /run/ewiki-pkcs11
 # the program belongs to root: the helper's own user cannot replace it
@@ -120,7 +132,7 @@ ENTRYPOINT ["/usr/local/bin/ewiki-pkcs11"]
 # ---------------------------------------------------------------- lite
 # Lite image (default, ghcr.io/…/enterprisewiki:latest): only the binary.
 # Plugins can be enabled and disabled; installing needs the full image.
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS lite
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS lite
 # security fixes of Alpine reach the image at once, also before a new base
 # image is published (the base stays pinned by digest); PACKAGES_REFRESH
 # changes with every published build, so a cached layer never keeps old
@@ -132,6 +144,7 @@ RUN echo "packages refreshed: ${PACKAGES_REFRESH}" \
  && adduser -D -H -u 10001 ewiki \
  && mkdir -p /data && chown ewiki /data
 COPY --from=backend /out/ewiki /usr/local/bin/ewiki
+COPY --from=backend /out/geo /usr/share/ewiki/geo
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 USER ewiki
 WORKDIR /data

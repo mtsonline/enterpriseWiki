@@ -1,14 +1,14 @@
 // Definitions of properties: the list (own, inherited, global) and the
 // dialog to define one (type, options, choices, rights, element types).
-import { api, button, checkbox, confirmDialog, errorText, field, formDialog, h, langFields, pageHeader, qs, select, state, subjectsEditor, t, textArea, textInput, toast, typeLabel as elementTypeLabel } from '@ewiki/coreplugin';
-import { BASE, choiceLabel, loadTypes, plainValue, typeLabel, type Choice, type Def, type TypeDef } from './model';
+import { api, button, checkbox, contrast, confirmDialog, errorText, field, formDialog, h, langFields, pageHeader, qs, select, state, subjectsEditor, t, textArea, textInput, toast, textOn, typeLabel as elementTypeLabel } from '@ewiki/coreplugin';
+import { BASE, choiceLabel, loadTypes, plainValue, statusBadge, typeLabel, type Choice, type Def, type TypeDef } from './model';
 import { valueInput } from './inputs';
 
 interface DefsResponse { defs: Def[]; can_define: boolean; free: boolean; free_setting: string }
 
 const label = (d: Def): string => d.labels[state.lang] || d.labels.en || Object.values(d.labels)[0] || d.key;
 
-function choicesEditor(initial: Choice[], palette: string[], status: boolean): { el: HTMLElement; value: () => Choice[] } {
+export function choicesEditor(initial: Choice[], palette: string[], status: boolean): { el: HTMLElement; value: () => Choice[] } {
   const rows: { value: () => Choice | null }[] = [];
   const list = h('ol', { class: 'ewprop-choice-list' });
   const add = (c: Choice) => {
@@ -18,8 +18,27 @@ function choicesEditor(initial: Choice[], palette: string[], status: boolean): {
     de.setAttribute('aria-label', t('props.choice_label_de'));
     const en = textInput({ value: c.labels?.en ?? '', maxlength: 100 });
     en.setAttribute('aria-label', t('props.choice_label_en'));
-    const col = select(palette.map((p) => ({ value: p, label: t(`props.color.${p}`) })), c.color || 'grey');
+    // a colour of the palette, or an own one with a preview and its contrast
+    const own = /^#[0-9a-f]{6}$/i.test(c.color ?? '');
+    const col = select([...palette.map((p) => ({ value: p, label: t(`props.color.${p}`) })), { value: 'custom', label: t('props.color.custom') }], own ? 'custom' : c.color || 'grey');
     col.setAttribute('aria-label', t('props.choice_color'));
+    const picker = h('input', { type: 'color', value: own ? (c.color as string) : '#3366cc' }) as HTMLInputElement;
+    picker.setAttribute('aria-label', t('props.choice_own_color'));
+    const preview = h('span', { class: 'ewprop-color-preview', 'aria-live': 'polite' });
+    const showColor = () => {
+      const custom = col.value === 'custom';
+      picker.hidden = !custom;
+      const color = custom ? picker.value : col.value;
+      const ratio = custom ? contrast(picker.value, textOn(picker.value)) : 0;
+      // the space between badge and contrast stays a text node of its own:
+      // read as two words, and the contrast is a text of its own
+      preview.replaceChildren(statusBadge(color, v.value.trim() || t('props.choice_value')),
+        ...(custom ? [' ', h('span', { class: 'ew-muted' }, t('props.color_contrast', { ratio: ratio.toFixed(1) }))] : []));
+    };
+    col.addEventListener('change', showColor);
+    picker.addEventListener('input', showColor);
+    v.addEventListener('input', showColor);
+    showColor();
     const entry = {
       value: (): Choice | null => {
         const val = v.value.trim();
@@ -27,10 +46,10 @@ function choicesEditor(initial: Choice[], palette: string[], status: boolean): {
         const labels: Record<string, string> = {};
         if (de.value.trim()) labels.de = de.value.trim();
         if (en.value.trim()) labels.en = en.value.trim();
-        return { value: val, labels, ...(status ? { color: col.value } : {}) };
+        return { value: val, labels, ...(status ? { color: col.value === 'custom' ? picker.value.toLowerCase() : col.value } : {}) };
       },
     };
-    const li: HTMLElement = h('li', { class: 'ewprop-choice' }, v, de, en, status ? col : '',
+    const li: HTMLElement = h('li', { class: 'ewprop-choice' }, v, de, en, status ? h('span', { class: 'ewprop-choice-color' }, col, picker, preview) : '',
       button(t('common.remove'), () => { li.remove(); rows.splice(rows.indexOf(entry), 1); }, { variant: 'subtle', ariaLabel: t('props.remove_choice') }));
     rows.push(entry);
     list.append(li);
@@ -53,7 +72,7 @@ export async function defDialog(categoryId: number | null, existing: Def | null,
   if (existing) key.readOnly = true;
   const labels = langFields(t('props.label'), existing?.labels ?? {}, { required: true });
   const help = langFields(t('props.help_text'), existing?.help ?? {});
-  const groups = ['text', 'number', 'time', 'choice', 'reference', 'auto'];
+  const groups = ['text', 'number', 'time', 'choice', 'reference', 'auto', 'plugin'].filter((g) => types.some((x) => x.group === g));
   const typeSel = h('select', { class: 'ew-input' }, ...groups.map((g) => h('optgroup', { label: t(`props.group.${g}`) },
     ...types.filter((x) => x.group === g).map((x) => h('option', { value: x.id, selected: (existing?.type ?? 'text') === x.id }, typeLabel(x.id)))))) as HTMLSelectElement;
   const optBox = h('div', { class: 'ewprop-options' });

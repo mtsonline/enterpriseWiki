@@ -2,6 +2,7 @@ package content_events
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 	"net/http"
@@ -56,6 +57,7 @@ func parseTime(v string) (time.Time, error) {
 
 // Setup registers the element type, macro, worker and API.
 func (p *Plugin) Setup(hs *coreplugin.Host) error {
+	hs.RegisterPersonalData("events", "plugin_events.created_by", "plugin_events.updated_by", "plugin_event_registrations.user_id:own", "plugin_event_reminders_sent.user_id:own")
 	p.host = hs
 	plugins.Set(hs, p)
 	hs.RegisterElementType(Type{})
@@ -322,11 +324,13 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 			Occurrence string `json:"occurrence"`
 			Note       string `json:"note"`
 			Interested bool   `json:"interested"`
+			// the answer to content policies about the note
+			content.PolicyDecision
 		}
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
-		return p.register(r.Context(), id, in.Occurrence, strings.TrimSpace(in.Note), in.Interested)
+		return p.register(content.WithPolicyDecision(r.Context(), in.PolicyDecision), id, in.Occurrence, strings.TrimSpace(in.Note), in.Interested)
 	})
 	// DELETE /events/{id}/registrations?occurrence= cancels the caller's registration.
 	// action: content.events.unregister
@@ -682,6 +686,15 @@ func (p *Plugin) register(ctx context.Context, id int64, occurrence, note string
 			return nil, apperr.Conflict("registration is closed")
 		}
 	}
+	// the content policies check the note (the decision comes with ctx)
+	var policy content.PolicyNote
+	if note != "" {
+		body, _ := json.Marshal(map[string]string{"text": note})
+		if policy, err = p.host.Content.CheckPolicies(ctx, content.PolicyCheck{Kind: content.PolicyKindRegistration, ElementID: cal.ID,
+			CategoryID: cal.Category, Type: TypeID, Title: e.Title, Body: body}); err != nil {
+			return nil, err
+		}
+	}
 	status := "interested"
 	err = pgx.BeginFunc(ctx, p.host.DB, func(tx pgx.Tx) error {
 		// serialize registrations of an event (capacity)
@@ -695,8 +708,10 @@ func (p *Plugin) register(ctx context.Context, id int64, occurrence, note string
 				return apperr.Conflict("you are already registered")
 			}
 			status = current
-			_, err := tx.Exec(ctx, `UPDATE plugin_event_registrations SET note=$4, updated_at=now() WHERE event_id=$1 AND occurrence=$2 AND user_id=$3`, id, occurrence, uid, note)
-			return err
+			if _, err := tx.Exec(ctx, `UPDATE plugin_event_registrations SET note=$4, updated_at=now() WHERE event_id=$1 AND occurrence=$2 AND user_id=$3`, id, occurrence, uid, note); err != nil {
+				return err
+			}
+			return policy.Log(ctx, tx, "event_registration", id)
 		}
 		if !interested {
 			var n int
@@ -715,6 +730,9 @@ func (p *Plugin) register(ctx context.Context, id int64, occurrence, note string
 		if _, err := tx.Exec(ctx, `INSERT INTO plugin_event_registrations(event_id, occurrence, user_id, status, note) VALUES ($1,$2,$3,$4,$5)
 			ON CONFLICT (event_id, occurrence, user_id) DO UPDATE SET status=EXCLUDED.status, note=EXCLUDED.note, created_at=now(), updated_at=now()`,
 			id, occurrence, uid, status, note); err != nil {
+			return err
+		}
+		if err := policy.Log(ctx, tx, "event_registration", id); err != nil {
 			return err
 		}
 		if status != "interested" {

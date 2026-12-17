@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
+	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/auth"
@@ -20,7 +21,6 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
-	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
 // routesSDKPlugins forwards requests to the actions of SDK plugins:
@@ -73,6 +73,10 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 		return apperr.NotFound("action")
 	}
 	a := mt.Action
+	if a.GetInbound() != nil {
+		// another system, never a person: only its signature decides
+		return s.forwardInbound(w, r, m, mt)
+	}
 	p := identity.From(r.Context())
 	switch key := a.GetPermission().GetKey(); {
 	case key != "":
@@ -104,7 +108,8 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	c := s.app.Config.Get()
-	maxBody := limits.Bytes(c, limits.SDKCallBody)
+	// the expert setting, or less where the manifest asks for less
+	maxBody := m.MaxRequest(pluginID, limits.Bytes(c, limits.SDKCallBody))
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
 	if err != nil {
 		return apperr.BadRequest("the request could not be read")
@@ -118,7 +123,7 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	params, _ := json.Marshal(mt.PathParams)
 	call := sdkhost.Call{
-		RequestID: newRequestID(), Principal: pluginPrincipal(p), Site: s.app.Site, Language: requestLanguage(r, p),
+		RequestID: newRequestID(), Principal: app.PluginPrincipal(p), Site: s.app.Site, Language: requestLanguage(r, p),
 		ActionID: a.GetId(), Path: r.PathValue("path"), PathParamsJSON: string(params),
 		MaxBody: maxBody, MaxResponse: limits.Bytes(c, limits.SDKCallAnswer), Identity: p,
 	}
@@ -177,6 +182,15 @@ func (s *Server) sdkPermission(r *http.Request, mt *sdkplugins.Match, p *identit
 		if err != nil {
 			return err
 		}
+		if d, _ := perm.Lookup(key); d.Instance != "" {
+			// a permission of instances: on this instance, and only if the
+			// element is one of that type
+			inst, err := s.app.Content.Instance(ctx, id)
+			if err != nil || inst.Type != d.Instance || !s.app.ACL.CanInstance(ctx, p, inst, key) {
+				return denied
+			}
+			return nil
+		}
 		if !s.app.ACL.CanElementKey(ctx, p, id, cat, key) {
 			return denied
 		}
@@ -189,17 +203,6 @@ func (s *Server) sdkPermission(r *http.Request, mt *sdkplugins.Match, p *identit
 		}
 	}
 	return nil
-}
-
-// pluginPrincipal is whom the request acts for, as the plugin sees it: id,
-// user name and display name, never the e-mail address (that needs the
-// grant emails.read and People.Resolve).
-func pluginPrincipal(p *identity.Principal) *pluginv1.Principal {
-	if p == nil || p.UserID == 0 {
-		return &pluginv1.Principal{Kind: pluginv1.Principal_KIND_GUEST}
-	}
-	return &pluginv1.Principal{Kind: pluginv1.Principal_KIND_PERSON, Provider: p.Provider, Language: p.Language,
-		Person: &pluginv1.PersonRef{Id: p.UserID, Username: p.Username, DisplayName: p.DisplayName}}
 }
 
 // requestLanguage is the language of the person, else of the browser.

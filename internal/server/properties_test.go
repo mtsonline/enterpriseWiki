@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -307,4 +308,494 @@ func (r propResult) titles() string {
 		out = append(out, x.Title)
 	}
 	return strings.Join(out, ",")
+}
+
+// label returns the shown name of a property.
+func (p propItems) label(key string) string {
+	for _, i := range p.Items {
+		if i.Key == key {
+			return i.Label
+		}
+	}
+	return ""
+}
+
+// TestPropertiesPersonal: personal statuses (plan "Umschaltbarer Status",
+// part 1). Their owner defines them in the profile and alone places them
+// on a page; everyone who reads the page sees the value with its name;
+// whoever may edit the page changes it. They never apply by category, the
+// administration does not change them, their keys never collide, and
+// their values stay when the definition or the account goes.
+func TestPropertiesPersonal(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Team"}}, &c, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 3}, nil, 201)
+	pw := "Passw0rd!Passw0rd"
+	for _, u := range []string{"pia", "max"} {
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": u, "password": pw, "roles": []int64{}}, nil, 201)
+	}
+	pia, max := e.client(), e.client()
+	pia.login("pia", pw)
+	max.login("max", pw)
+	var page elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Plan", "body": htmlBody("<p>p</p>")}, &page, 201)
+
+	type pdef struct {
+		ID      int64             `json:"id"`
+		Key     string            `json:"key"`
+		Labels  map[string]string `json:"labels"`
+		OwnerID *int64            `json:"owner_id"`
+	}
+	choices := []map[string]any{{"value": "open", "color": "grey"}, {"value": "done", "color": "green"}}
+	var d pdef
+	pia.must("POST", "/api/v1/x/core.properties/me/defs", map[string]any{"key": "review", "labels": map[string]string{"en": "Review"}, "options": map[string]any{"choices": choices}}, &d, 201)
+	var piaID int64
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT id FROM users WHERE username = 'pia'`).Scan(&piaID); err != nil {
+		t.Fatal(err)
+	}
+	key := fmt.Sprintf("u%d_review", piaID)
+	if d.Key != key || d.OwnerID == nil || *d.OwnerID != piaID {
+		t.Fatalf("pia's status: %+v", d)
+	}
+	for _, bad := range []map[string]any{
+		{"key": "x", "type": "text", "options": map[string]any{}},
+		{"key": "x", "options": map[string]any{"choices": []any{}}},
+		{"key": "Bad Key", "options": map[string]any{"choices": choices}},
+	} {
+		if code := pia.do("POST", "/api/v1/x/core.properties/me/defs", bad, nil); code != 400 {
+			t.Fatalf("personal definition %v: %d", bad, code)
+		}
+	}
+	if code := pia.do("POST", "/api/v1/x/core.properties/me/defs", map[string]any{"key": "review", "options": map[string]any{"choices": choices}}, nil); code != 409 {
+		t.Fatalf("the same key twice: %d", code)
+	}
+	var list struct {
+		Defs []pdef `json:"defs"`
+	}
+	max.must("GET", "/api/v1/x/core.properties/me/defs", nil, &list, 200)
+	if len(list.Defs) != 0 {
+		t.Fatalf("max sees pia's statuses as his: %+v", list.Defs)
+	}
+	// only its owner changes it, never the administration
+	if code := max.do("PUT", fmt.Sprintf("/api/v1/x/core.properties/me/defs/%d", d.ID), map[string]any{"options": map[string]any{"choices": choices}}, nil); code != 404 {
+		t.Fatalf("max changes pia's status: %d", code)
+	}
+	if code := admin.do("PUT", fmt.Sprintf("/api/v1/x/core.properties/defs/%d", d.ID), map[string]any{"type": "status", "options": map[string]any{"choices": choices}}, nil); code != 404 {
+		t.Fatalf("the administration changes pia's status: %d", code)
+	}
+	if code := admin.do("DELETE", fmt.Sprintf("/api/v1/x/core.properties/defs/%d", d.ID), nil, nil); code != 404 {
+		t.Fatalf("the administration deletes pia's status: %d", code)
+	}
+	// its key prefix belongs to personal statuses: no definition, no free property
+	if code := admin.do("POST", "/api/v1/x/core.properties/defs", map[string]any{"key": key, "type": "status", "options": map[string]any{"choices": choices}}, nil); code != 400 {
+		t.Fatalf("a global definition with a personal key: %d", code)
+	}
+	if code := admin.do("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{"u999_x": "y"},
+		"free": map[string]any{"u999_x": map[string]any{"type": "text", "label": "X"}}}, nil); code != 400 {
+		t.Fatalf("a free property with a personal key: %d", code)
+	}
+	// never by category
+	var catDefs struct {
+		Defs []pdef `json:"defs"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/x/core.properties/defs?category=%d", c.ID), nil, &catDefs, 200)
+	admin.must("GET", "/api/v1/x/core.properties/defs", nil, &list, 200)
+	for _, x := range append(catDefs.Defs, list.Defs...) {
+		if x.ID == d.ID {
+			t.Fatal("a personal status in the definitions of the administration")
+		}
+	}
+	// only its owner places it; then whoever may edit changes it; all see it
+	put := func(cl *client, v string) int {
+		return cl.do("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{key: v}}, nil)
+	}
+	if code := put(max, "open"); code != 403 {
+		t.Fatalf("max places pia's status: %d", code)
+	}
+	if code := put(pia, "open"); code != 200 {
+		t.Fatalf("pia places her status: %d", code)
+	}
+	if code := put(max, "done"); code != 200 {
+		t.Fatalf("max changes the placed status: %d", code)
+	}
+	var shown propItems
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "reader", "password": pw, "roles": []int64{}}, nil, 201)
+	r := e.client()
+	r.login("reader", pw)
+	r.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), nil, &shown, 200)
+	if shown.value(key) != `"done"` || shown.label(key) != "Review" {
+		t.Fatalf("readers see the status with its name: %+v", shown)
+	}
+	// deleting the definition keeps the value, with its name
+	pia.must("DELETE", fmt.Sprintf("/api/v1/x/core.properties/me/defs/%d", d.ID), nil, nil, 204)
+	r.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), nil, &shown, 200)
+	if shown.value(key) != `"done"` || shown.label(key) != "Review" {
+		t.Fatalf("the value after the definition went: %+v", shown)
+	}
+	// deleting the account keeps the value too
+	var d2 pdef
+	pia.must("POST", "/api/v1/x/core.properties/me/defs", map[string]any{"key": "phase", "labels": map[string]string{"en": "Phase"}, "options": map[string]any{"choices": choices}}, &d2, 201)
+	// the value of the deleted status stays changeable, like any free
+	// property (by those who may change free properties)
+	if code := put(admin, "open"); code != 200 {
+		t.Fatalf("changing the value of a deleted status: %d", code)
+	}
+	k2 := fmt.Sprintf("u%d_phase", piaID)
+	pia.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{k2: "done"}}, nil, 200)
+	admin.must("DELETE", fmt.Sprintf("/api/v1/admin/users/%d", piaID), nil, nil, 204)
+	r.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), nil, &shown, 200)
+	if shown.value(k2) != `"done"` || shown.label(k2) != "Phase" {
+		t.Fatalf("the value after the account went: %+v", shown)
+	}
+}
+
+// TestPropertiesBlocks: values per block (plan "Umschaltbarer Status",
+// part 3). A block of the content has a value of its own of a defined
+// property, with the rights of the page; the value of the page stays
+// apart (also in reports and workflow triggers); page and blocks share
+// one history.
+func TestPropertiesBlocks(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Rows"}}, &c, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 3}, nil, 201)
+	choices := []map[string]any{{"value": "open", "color": "grey"}, {"value": "done", "color": "#1b5e20"}}
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "state", "type": "status", "labels": map[string]string{"en": "State"}, "options": map[string]any{"choices": choices}}, nil, 201)
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "twice", "type": "formula", "options": map[string]any{"formula": "1 + 1"}}, nil, 201)
+	pw := "Passw0rd!Passw0rd"
+	for _, u := range []string{"pia", "max"} {
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": u, "password": pw, "roles": []int64{}}, nil, 201)
+	}
+	pia, max := e.client(), e.client()
+	pia.login("pia", pw)
+	max.login("max", pw)
+	var page elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Table", "body": htmlBody("<p>t</p>")}, &page, 201)
+	type blocks struct {
+		Values map[string]map[string]json.RawMessage `json:"values"`
+		Defs   map[string]struct {
+			Label   string `json:"label"`
+			CanEdit bool   `json:"can_edit"`
+		} `json:"defs"`
+	}
+	put := func(cl *client, block string, values map[string]any) int {
+		return cl.do("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks/%s", page.ID, block), map[string]any{"values": values}, nil)
+	}
+	if code := put(pia, "row-1", map[string]any{"state": "open"}); code != 200 {
+		t.Fatalf("an editor sets the value of a block: %d", code)
+	}
+	if code := put(pia, "row-2", map[string]any{"state": "done"}); code != 200 {
+		t.Fatal(code)
+	}
+	for _, bad := range []struct {
+		block  string
+		values map[string]any
+	}{
+		{"Row 1", map[string]any{"state": "open"}},         // not an id of a block
+		{"row-1", map[string]any{"nosuchkey": "x"}},        // not defined here
+		{"row-1", map[string]any{"twice": 3}},              // computed
+		{"row-1", map[string]any{"state": "nosuchchoice"}}, // not a choice
+	} {
+		if code := put(pia, bad.block, bad.values); code != 400 {
+			t.Fatalf("%s %v: %d", bad.block, bad.values, code)
+		}
+	}
+	// everyone who may edit the page sees and changes the values; guests do not see them
+	var b blocks
+	max.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks", page.ID), nil, &b, 200)
+	if string(b.Values["row-1"]["state"]) != `"open"` || string(b.Values["row-2"]["state"]) != `"done"` || b.Defs["state"].Label != "State" || !b.Defs["state"].CanEdit {
+		t.Fatalf("the values of the blocks: %+v", b)
+	}
+	guest := e.client()
+	if code := guest.do("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks", page.ID), nil, nil); code != 401 && code != 403 && code != 404 {
+		t.Fatalf("a guest sees the values of the blocks: %d", code)
+	}
+	// the value of the page stays apart, also in reports
+	var shown propItems
+	admin.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), nil, &shown, 200)
+	if v := shown.value("state"); v != "" && v != "null" {
+		t.Fatalf("a value of a block became the value of the page: %s", v)
+	}
+	var res propResult
+	admin.must("POST", "/api/v1/x/core.properties/query", map[string]any{"sources": []map[string]any{{"kind": "category", "id": c.ID}},
+		"filters": []map[string]any{{"key": "state", "op": "in", "value": []string{"open"}}}}, &res, 200)
+	if res.titles() != "" {
+		t.Fatalf("a report found the page by the value of a block: %s", res.titles())
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{"state": "done"}}, nil, 200)
+	b = blocks{}
+	max.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks", page.ID), nil, &b, 200)
+	if string(b.Values["row-1"]["state"]) != `"open"` {
+		t.Fatalf("the value of the page changed a block: %+v", b.Values)
+	}
+	// removed; one history for page and blocks
+	if code := put(max, "row-2", map[string]any{"state": nil}); code != 200 {
+		t.Fatal(code)
+	}
+	b = blocks{} // decoding merges into maps: start empty
+	max.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks", page.ID), nil, &b, 200)
+	if _, ok := b.Values["row-2"]; ok || string(b.Values["row-1"]["state"]) != `"open"` {
+		t.Fatalf("removed in row-2 only: %+v", b.Values)
+	}
+	var hist []struct {
+		Key   string          `json:"key"`
+		Block string          `json:"block"`
+		Value json.RawMessage `json:"value"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/x/core.properties/history/%d", page.ID), nil, &hist, 200)
+	var page1, row2 int
+	for _, x := range hist {
+		switch {
+		case x.Key == "state" && x.Block == "":
+			page1++
+		case x.Key == "state" && x.Block == "row-2":
+			row2++
+		}
+	}
+	if page1 != 1 || row2 != 2 {
+		t.Fatalf("history: page %d, row-2 %d: %+v", page1, row2, hist)
+	}
+	// a personal status in a block: placed by its owner only
+	var d struct {
+		Key string `json:"key"`
+	}
+	pia.must("POST", "/api/v1/x/core.properties/me/defs", map[string]any{"key": "check", "labels": map[string]string{"en": "Check"}, "options": map[string]any{"choices": choices}}, &d, 201)
+	if code := put(max, "row-3", map[string]any{d.Key: "open"}); code != 403 {
+		t.Fatalf("max places pia's status in a block: %d", code)
+	}
+	if code := put(pia, "row-3", map[string]any{d.Key: "open"}); code != 200 {
+		t.Fatalf("pia places her status in a block: %d", code)
+	}
+	if code := put(max, "row-3", map[string]any{d.Key: "done"}); code != 200 {
+		t.Fatalf("max changes the placed status: %d", code)
+	}
+}
+
+// TestPropertiesStatusMacro: the macro "status" with a property shows the
+// current value of the page or of its block to every reader, never more
+// than the rights allow, offers the switch only to editors, and tells the
+// watchers of the page when a status is switched (plan "Umschaltbarer
+// Status", part 4).
+func TestPropertiesStatusMacro(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Board"}}, &c, 201)
+	pw := "Passw0rd!Passw0rd"
+	ids := map[string]int64{}
+	for _, u := range []string{"ed", "rita"} {
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": u, "password": pw, "roles": []int64{}}, nil, 201)
+		var id int64
+		if err := e.app.DB.QueryRow(ctx, `SELECT id FROM users WHERE username=$1`, u).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids[u] = id
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": ids["ed"], "preset": "editor"}, nil, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": ids["rita"], "preset": "reader"}, nil, 201)
+	ed, rita := e.client(), e.client()
+	ed.login("ed", pw)
+	rita.login("rita", pw)
+	choices := []map[string]any{{"value": "open", "labels": map[string]string{"en": "Open"}, "color": "grey"}, {"value": "done", "labels": map[string]string{"en": "Done"}, "color": "#1b5e20"}}
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "state", "type": "status", "labels": map[string]string{"en": "State"}, "options": map[string]any{"choices": choices}}, nil, 201)
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "note", "type": "text", "labels": map[string]string{"en": "Note"}}, nil, 201)
+	var role struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Leads"}, &role, 201)
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "secret", "type": "status", "labels": map[string]string{"en": "Secret"},
+		"options": map[string]any{"choices": choices}, "view_subjects": []map[string]any{{"type": "role", "id": role.ID}}}, nil, 201)
+	body := `<p>Row: <span data-macro="status" data-params='{"property":"state","block":"row-1"}'></span>` +
+		` Page: <span data-macro="status" data-params='{"property":"state"}'></span>` +
+		` Hidden: <span data-macro="status" data-params='{"property":"secret","text":"fallback"}'></span>` +
+		` Fixed: <span data-macro="status" data-params='{"text":"ready","color":"green"}'></span></p>`
+	var page elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Board", "body": htmlBody(body)}, &page, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{"state": "done", "secret": "open"}}, nil, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks/row-1", page.ID), map[string]any{"values": map[string]any{"state": "open"}}, nil, 200)
+
+	html := func(cl *client) string {
+		var v struct {
+			HTML string `json:"html"`
+		}
+		cl.must("GET", fmt.Sprintf("/api/v1/elements/%d", page.ID), nil, &v, 200)
+		return v.HTML
+	}
+	r := html(rita)
+	for _, want := range []string{
+		`data-ewprop-status="state" data-ewprop-block="row-1" data-ewprop-value="open"`,
+		`<span class="sr-only">State: </span>Open</span>`,
+		`class="ew-status ew-status--free ewprop-status"`, `data-color="#1b5e20"`, `<span class="sr-only">State: </span>Done</span>`,
+		`FALLBACK`, `ew-status--green">READY</span>`,
+	} {
+		if !strings.Contains(r, want) {
+			t.Fatalf("the reader's page lacks %q:\n%s", want, r)
+		}
+	}
+	if strings.Contains(r, "data-ewprop-edit") || strings.Contains(r, `data-ewprop-status="secret"`) {
+		t.Fatalf("the reader may switch, or sees the hidden property:\n%s", r)
+	}
+	if h := html(ed); strings.Count(h, `data-ewprop-edit="1"`) != 2 {
+		t.Fatalf("the editor may switch both statuses:\n%s", h)
+	}
+	// the watchers learn about a switched status, not about other properties
+	rita.must("PUT", "/api/v1/me/watches", map[string]any{"target_type": "element", "target_id": page.ID}, nil, 200)
+	events := func() int {
+		var n int
+		if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM watch_events WHERE user_id=$1 AND entity_id=$2`, ids["rita"], page.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	ed.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", page.ID), map[string]any{"values": map[string]any{"note": "later"}}, nil, 200)
+	if n := events(); n != 0 {
+		t.Fatalf("a changed note told the watchers: %d", n)
+	}
+	ed.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks/row-1", page.ID), map[string]any{"values": map[string]any{"state": "done"}}, nil, 200)
+	if n := events(); n != 1 {
+		t.Fatalf("a switched status did not reach the watcher: %d", n)
+	}
+	if !strings.Contains(html(rita), `data-ewprop-block="row-1" data-ewprop-value="done"`) {
+		t.Fatal("the page shows the switched value")
+	}
+}
+
+// TestPropertiesBlockRemoved: when a version of a page is saved, the
+// values of status blocks that stand in none of its languages any more are
+// removed, with an entry "block_removed" in the history; a block that a
+// translation still has keeps its value (plan "Umschaltbarer Status").
+func TestPropertiesBlockRemoved(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Rows"}}, &c, 201)
+	choices := []map[string]any{{"value": "open"}, {"value": "done"}}
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "state", "type": "status", "options": map[string]any{"choices": choices}}, nil, 201)
+	row := func(block string) string {
+		return `<p><span data-macro="status" data-params='{"property":"state","block":"` + block + `"}'></span></p>`
+	}
+	var page elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Rows", "body": htmlBody(row("row-1") + row("row-2"))}, &page, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "de", "title": "Zeilen", "body": htmlBody(row("row-2")), "base_rev": 0}, nil, 200)
+	for _, b := range []string{"row-1", "row-2"} {
+		admin.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks/%s", page.ID, b), map[string]any{"values": map[string]any{"state": "open"}}, nil, 200)
+	}
+	blocks := func() map[string]map[string]json.RawMessage {
+		var b struct {
+			Values map[string]map[string]json.RawMessage `json:"values"`
+		}
+		admin.must("GET", fmt.Sprintf("/api/v1/x/core.properties/elements/%d/blocks", page.ID), nil, &b, 200)
+		return b.Values
+	}
+	save := func(body string) {
+		var cur struct {
+			Rev int `json:"rev"`
+		}
+		admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?lang=en", page.ID), nil, &cur, 200)
+		admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "Rows", "body": htmlBody(body), "base_rev": cur.Rev}, nil, 200)
+	}
+	// row-1 leaves the English text; no translation has it: removed
+	save(row("row-2"))
+	if b := blocks(); b["row-1"] != nil || b["row-2"] == nil {
+		t.Fatalf("after row-1 left the page: %v", b)
+	}
+	var reason string
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT reason FROM plugin_prop_history WHERE element_id=$1 AND block='row-1' ORDER BY id DESC LIMIT 1`, page.ID).Scan(&reason); err != nil || reason != "block_removed" {
+		t.Fatalf("history of row-1: %q %v", reason, err)
+	}
+	// row-2 leaves the English text, but the German one still has it: kept
+	save("<p>no rows</p>")
+	if b := blocks(); b["row-2"] == nil {
+		t.Fatalf("row-2 is still in the German text and lost its value: %v", b)
+	}
+}
+
+// TestPropertiesBlockReports: with "blocks" a query has a row for every
+// block of a page with values of its own; filters, sorting and groups
+// apply to the values of each row; a block with values only of hidden
+// properties stays unknown; block rows are not edited in place.
+func TestPropertiesBlockReports(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Plans"}}, &c, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "authenticated", "permissions": 1}, nil, 201)
+	choices := []map[string]any{{"value": "open"}, {"value": "done"}}
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "state", "type": "status", "options": map[string]any{"choices": choices}}, nil, 201)
+	var role struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Owners"}, &role, 201)
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": c.ID, "key": "secret", "type": "status", "options": map[string]any{"choices": choices},
+		"view_subjects": []map[string]any{{"type": "role", "id": role.ID}}}, nil, 201)
+	var a, b elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Alpha", "body": htmlBody("<p>a</p>")}, &a, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Beta", "body": htmlBody("<p>b</p>")}, &b, 201)
+	set := func(id int64, block string, values map[string]any) {
+		path := fmt.Sprintf("/api/v1/x/core.properties/elements/%d", id)
+		if block != "" {
+			path += "/blocks/" + block
+		}
+		admin.must("PUT", path, map[string]any{"values": values}, nil, 200)
+	}
+	set(a.ID, "", map[string]any{"state": "done"})
+	set(a.ID, "row-1", map[string]any{"state": "open"})
+	set(a.ID, "row-2", map[string]any{"state": "done"})
+	set(a.ID, "row-3", map[string]any{"secret": "open"}) // only a hidden property
+	set(b.ID, "", map[string]any{"state": "open"})
+	type row struct {
+		ID      int64                      `json:"id"`
+		Title   string                     `json:"title"`
+		Block   string                     `json:"block"`
+		CanEdit bool                       `json:"can_edit"`
+		Values  map[string]json.RawMessage `json:"values"`
+	}
+	query := func(cl *client, q map[string]any) []row {
+		q["sources"] = []map[string]any{{"kind": "category", "id": c.ID}}
+		var r struct {
+			Rows []row `json:"rows"`
+		}
+		cl.must("POST", "/api/v1/x/core.properties/query", q, &r, 200)
+		return r.Rows
+	}
+	open := []map[string]any{{"key": "state", "op": "in", "value": []string{"open"}}}
+	if rows := query(admin, map[string]any{"filters": open}); len(rows) != 1 || rows[0].Title != "Beta" {
+		t.Fatalf("pages only: %+v", rows)
+	}
+	rows := query(admin, map[string]any{"filters": open, "blocks": true, "sort": []map[string]any{{"key": "title"}}})
+	if len(rows) != 2 || rows[0].Title != "Alpha" || rows[0].Block != "row-1" || string(rows[0].Values["state"]) != `"open"` || rows[0].CanEdit || rows[1].Title != "Beta" || rows[1].Block != "" {
+		t.Fatalf("pages and blocks: %+v", rows)
+	}
+	var g propResult
+	admin.must("POST", "/api/v1/x/core.properties/query", map[string]any{"sources": []map[string]any{{"kind": "category", "id": c.ID}}, "blocks": true, "group": "state"}, &g, 200)
+	counts := map[string]int{}
+	for _, x := range g.Groups {
+		counts[string(x.Key)] = x.Count
+	}
+	if counts[`"open"`] != 2 || counts[`"done"`] != 2 {
+		t.Fatalf("groups over pages and blocks: %+v", g.Groups)
+	}
+	// a reader who may not see "secret" does not learn of row-3
+	pw := "Passw0rd!Passw0rd"
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "reader", "password": pw, "roles": []int64{}}, nil, 201)
+	r := e.client()
+	r.login("reader", pw)
+	for _, x := range query(r, map[string]any{"blocks": true}) {
+		if x.Block == "row-3" {
+			t.Fatalf("a block with only a hidden value is listed: %+v", x)
+		}
+	}
+	var n int
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM plugin_prop_values WHERE element_id=$1 AND block='row-3'`, a.ID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("row-3 is stored: %d %v", n, err)
+	}
 }

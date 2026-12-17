@@ -13,5 +13,11 @@
  "perm.core.favorites.use_help": "Seiten und Kategorien als persönliche Favoriten markieren.",
  "perm.group.core.favorites": "Favoriten",
  "core.favorites.star_block": "Knopf „Favorit“",
- "plugin.name.core.favorites": "Favoriten"
+ "plugin.name.core.favorites": "Favoriten",
+ "core.favorites.privacy.favorites.what": "Seiten, die Sie als Favoriten markiert haben.",
+ "core.favorites.privacy.favorites.purpose": "Um Ihnen Ihre Favoriten zu zeigen.",
+ "core.favorites.privacy.favorites.basis": "Ihre eigene Wahl (Art. 6 Abs. 1 lit. b DSGVO).",
+ "core.favorites.privacy.favorites.retention": "Bis Sie den Favoriten entfernen.",
+ "core.favorites.privacy.favorites.recipients": "Niemand außerhalb des Wikis.",
+ "core.favorites.privacy.favorites.name": "Favoriten"
 }

@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -139,17 +140,18 @@ const (
 	StepShell     = "shell"      // automatic: run a shell command approved by a superadmin
 	StepUpload    = "upload"     // a person uploads a file or confirms one (a task with a fixed purpose)
 	StepParallel  = "parallel"   // automatic: branches at the same time, continue when they ended
+	StepExt       = "extension"  // automatic: a step or condition of an extension (SDK plugin)
 	StepEnd       = "end"        // closes the case
 )
 
 // StepTypes lists all step types.
 var StepTypes = []string{StepTask, StepApproval, StepUpload, StepCondition, StepEmail, StepNotify, StepSet, StepWebhook, StepHTTP,
-	StepCreate, StepProps, StepFile, StepCalendar, StepShell, StepAccess, StepMember, StepMove, StepSubflow, StepParallel, StepDelay, StepEnd}
+	StepCreate, StepProps, StepFile, StepCalendar, StepShell, StepAccess, StepMember, StepMove, StepSubflow, StepParallel, StepDelay, StepExt, StepEnd}
 
 // apiStep reports whether a step type acts through the wiki's API with the
 // rights of the definer or starter (run by the worker, may be retried).
 func apiStep(t string) bool {
-	return in(t, StepHTTP, StepCreate, StepProps, StepSubflow, StepAccess, StepMember, StepMove, StepFile, StepCalendar)
+	return in(t, StepHTTP, StepCreate, StepProps, StepSubflow, StepAccess, StepMember, StepMove, StepFile, StepCalendar, StepExt)
 }
 
 // Rule is a condition on the case data.
@@ -232,6 +234,7 @@ type Step struct {
 	Calendar *CalendarSpec `json:"calendar,omitempty"`
 	Shell    *ShellSpec    `json:"shell,omitempty"`
 	Upload   *UploadSpec   `json:"upload,omitempty"`
+	Ext      *ExtSpec      `json:"extension,omitempty"`
 	// RunAs of http, create, props and subflow steps: "definer" (default:
 	// the person who saved the version of the workflow) or "starter".
 	RunAs string `json:"run_as,omitempty"`
@@ -244,6 +247,19 @@ type Step struct {
 	Form     []StepField   `json:"form,omitempty"`
 	Parallel *ParallelSpec `json:"parallel,omitempty"`
 }
+
+// ExtSpec is a step or condition of an extension (an SDK plugin): its type
+// "<plugin>.<name>" and its settings as the workflow editor writes them
+// (texts, typed and checked by the extension's schema when it runs). A
+// step goes to Next when done and to NextElse when it failed for good (if
+// set); a condition to Next when true and NextElse when false.
+type ExtSpec struct {
+	Type   string            `json:"type"`
+	Config map[string]string `json:"config,omitempty"`
+}
+
+// extTypeRe is the type of a block of an extension.
+var extTypeRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,40}(\.[a-z][a-z0-9_-]{0,40}){1,4}$`)
 
 // Automatic reports whether the step runs without a person.
 func (s *Step) Automatic() bool { return !s.Manual() && s.Type != StepEnd }
@@ -688,6 +704,9 @@ func (Type) Prepare(ctx context.Context, svc *content.Service, categoryID int64,
 	if err := checkCategoryGroups(ctx, svc, categoryID, d); err != nil {
 		return nil, err
 	}
+	if err := checkExtSteps(svc, d); err != nil {
+		return nil, err
+	}
 	// changes of accounts: only who manages accounts may react to them
 	for _, t := range d.Triggers {
 		if t.Type == TrigEvent && accountEvent(t.Event) && !perm.HasP(identity.From(ctx), accountPerm) {
@@ -791,6 +810,7 @@ var msgs = map[string]map[string]string{
 	"no":         {"en": "otherwise", "de": "sonst"},
 	"email":      {"en": "Automatic e-mail: %s", "de": "Automatische E-Mail: %s"},
 	"webhook":    {"en": "Automatic transfer to another system", "de": "Automatische Übergabe an ein anderes System"},
+	"extension":  {"en": "Automatic step of an extension", "de": "Automatischer Schritt einer Erweiterung"},
 	"failed":     {"en": "on error", "de": "bei Fehler"},
 	"delay":      {"en": "Waiting time", "de": "Wartezeit"},
 	"then":       {"en": "then → %s", "de": "dann → %s"},
@@ -1003,6 +1023,39 @@ func checkCategoryGroups(ctx context.Context, svc *content.Service, categoryID i
 		return err
 	} else if len(cat) > 0 {
 		return apperr.BadRequest("a step that changes memberships changes groups of the site: group %d belongs to a category", cat[0])
+	}
+	return nil
+}
+
+// checkExtSteps: every step of an extension uses a step or condition a
+// usable extension offers (a condition needs both ways), every trigger of
+// an extension a trigger one offers.
+func checkExtSteps(svc *content.Service, d *Definition) error {
+	var types []content.WorkflowExtType
+	if svc != nil {
+		if src := svc.WorkflowExtSource(); src != nil {
+			types = src.WorkflowExtTypes()
+		}
+	}
+	for _, st := range d.Steps {
+		if st.Type != StepExt || st.Ext == nil {
+			continue
+		}
+		i := slices.IndexFunc(types, func(t content.WorkflowExtType) bool { return t.ID == st.Ext.Type && t.Kind != "trigger" })
+		if i < 0 {
+			return apperr.BadRequest("step %q: no usable extension offers %q", st.ID, st.Ext.Type)
+		}
+		if types[i].Kind == "condition" && st.NextElse == "" {
+			return apperr.BadRequest("step %q: a condition needs the step for false", st.ID)
+		}
+	}
+	for _, t := range d.Triggers {
+		if t.Type != TrigExt || t.Ext == nil || t.Off {
+			continue
+		}
+		if !slices.ContainsFunc(types, func(x content.WorkflowExtType) bool { return x.ID == t.Ext.Type && x.Kind == "trigger" }) {
+			return apperr.BadRequest("trigger %q: no usable extension offers %q", t.ID, t.Ext.Type)
+		}
 	}
 	return nil
 }

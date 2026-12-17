@@ -19,6 +19,7 @@ func TestSiteStatsBlock(t *testing.T) {
 	admin := e.client()
 	admin.login("admin", adminPW)
 	admin.must("POST", "/api/v1/admin/plugins/site.stats/enable", nil, nil, 204)
+	statsInstance(t, admin, 0)
 	md := func(src string) map[string]any { return map[string]any{"format": "markdown", "source": src} }
 	var open, sub, closed cat
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open"}}, &open, 201)

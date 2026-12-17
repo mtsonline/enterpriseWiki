@@ -12,8 +12,14 @@
 //   sources (@-mention objects of other systems).
 // - PropertyTypes: own property types (check, format, sort key).
 // - Templates: templates with an assistant (questions, then content).
+// - SourceResolvers: own kinds of sources; each is a block "list from a
+//   source" on pages.
 //
-// None of these runs on a plain page view: results are stored by the host.
+// Most of these do not run on a plain page view (results are stored by
+// the host). Two run when a signed-in reader views the page, with a call
+// token of that reader, so the plugin's connection reads only what that
+// reader may see: a link preview that the author shows "only to those
+// allowed", and a list from a source. Guests get neither.
 syntax = "proto3";
 
 package ewiki.plugin.v1;
@@ -56,9 +62,13 @@ service PropertyTypes {
   rpc FormatValue(FormatValueRequest) returns (FormatValueResponse);
 }
 
-// SourceResolvers: own kinds of sources for reading plugins and macros
-// (e.g. "tickets of a project" from another system as a source for a
-// list or a calendar).
+// SourceResolvers: own kinds of sources (manifest: source_kinds), e.g.
+// "tickets of a project" from another system. Each kind is a block "list
+// from a source"; the author sets it up with the kind's config. When a
+// signed-in reader opens the page, the host asks Resolve with a call token
+// of that reader. The host shows at most 50 entries and refuses an answer
+// of more than 200; it shows elements of the wiki only to readers who may
+// view them, with the title of the wiki, and other objects only as text.
 service SourceResolvers {
   rpc Resolve(SourceResolveRequest) returns (SourceResolveResponse);
 }
@@ -98,6 +108,19 @@ message RenderElementResponse {
   // screen readers.
   string html = 1;
   string text = 2;
+  // Values of the plugin's element_data that belong to this version of
+  // the element (its language): kept with the version, in the same
+  // transaction, and replaced by the next save of that language. Each key
+  // must be one of the plugin's element_data; each value is checked
+  // against its schema (a value that does not match refuses the save).
+  // At most 20.
+  repeated ElementDataEntry data = 3;
+}
+
+// ElementDataEntry: a value of element_data that a rendering gives.
+message ElementDataEntry {
+  string key = 1;
+  string value_json = 2;
 }
 
 // ---------------------------------------------------------------- macros
@@ -135,6 +158,17 @@ message CheckContentRequest {
   // Files attached in this change (name, type, size; content via Files
   // only if the policy declared it reads files).
   repeated FileRef files = 7;
+  // The policy asked (its name in content_policies).
+  string policy = 8;
+  // What is checked: "element" (title and body of a page), "comment"
+  // (body_json is {"text": …}; element is the page it is on) or
+  // "plugin_content" (content another plugin keeps itself; type is its
+  // content kind "<plugin-id>.<name>", body_json is {"text": …}),
+  // "form_answers" (the answers to a form as "label: value" lines in
+  // {"text": …}; type content.forms, element the form) or
+  // "event_registration" (the note of a registration; type
+  // content.events, element the calendar, title the event).
+  string kind = 9;
 }
 
 message FileRef {
@@ -164,6 +198,8 @@ message CheckContentResponse {
 // ---------------------------------------------------------------- link previews
 
 message PreviewRequest {
+  // With the call token of the person whose connection is used: the
+  // reader, or the person who saves a preview stored for all.
   CallContext context = 1;
   string url = 2;
 }
@@ -173,11 +209,14 @@ message PreviewResponse {
   string description = 2;
   // Status shown as a badge ("open", "done").
   string status = 3;
-  // Icon from the package or a picture address the proxy may load.
+  // Icon from the package or a picture address the proxy may load (not
+  // shown by this host yet: a picture of another site would tell it who
+  // reads the page).
   string icon = 4;
   // How long the preview may be cached for this person.
   int64 max_age_seconds = 5;
-  // Turn the link into this macro instead (e.g. a live ticket view).
+  // Turn the link into this macro instead (e.g. a live ticket view; not
+  // offered by this host yet).
   string macro_name = 6;
   string macro_params_json = 7;
 }
@@ -269,17 +308,23 @@ message FormatValueResponse {
 
 message SourceResolveRequest {
   CallContext context = 1;
-  // Kind declared in the manifest (source_kinds) and its definition.
+  // Kind declared in the manifest (source_kinds).
   string kind = 2;
+  // The settings of the block, checked against the kind's config.
   string source_json = 3;
+  // Not used by the host yet (always empty).
   string narrowing_json = 4;
+  // The host asks for the first page (size 50; no cursor yet).
   PageRequest page = 5;
 }
 
 message SourceResolveResponse {
   message Item {
-    // An element of the wiki, or an outside object shown with title and
-    // address.
+    // An element of the wiki (kind "element", id), or an outside object
+    // shown with title and address. The address must be http or https,
+    // else the entry is shown without a link; the excerpt is plain text;
+    // of properties_json (an object, at most 16 KB) the host shows the
+    // first 10 texts, numbers and yes/no values by name.
     ObjectRef ref = 1;
     LocalizedText title = 2;
     string url = 3;
@@ -308,15 +353,28 @@ message InstantiateRequest {
   ObjectRef category = 4;
 }
 
+// What a template makes: new categories and elements below the category
+// the person chose. Categories are the parents of elements (elements are
+// never below elements). The host checks everything with the rights of
+// the person, as if they created each part themselves (element types,
+// blocks of plugins, properties, content policies), and creates all of it
+// in one transaction or nothing.
 message InstantiateResponse {
+  message NewCategory {
+    LocalizedText title = 1;
+    // Index of the parent in categories (an earlier one), or -1 for the
+    // chosen category.
+    int32 parent_index = 2;
+  }
   message NewElement {
     string type = 1;
     LocalizedText title = 2;
     string body_json = 3;
     string properties_json = 4;
     repeated string tags = 5;
-    // Index of the parent element in this list, or -1 for the category.
-    int32 parent_index = 6;
+    // Index of its category in categories, or -1 for the chosen category.
+    int32 category_index = 6;
   }
   repeated NewElement elements = 1;
+  repeated NewCategory categories = 2;
 }

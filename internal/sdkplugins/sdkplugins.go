@@ -12,8 +12,10 @@ package sdkplugins
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -28,6 +30,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
@@ -47,6 +50,20 @@ type Info struct {
 	Program  string   `json:"program"`
 	Net      []string `json:"net"`
 	Internal bool     `json:"allow_internal"`
+	// ContentKinds are the content kinds it declares (content it keeps
+	// itself and has the content policies check).
+	ContentKinds []string `json:"content_kinds"`
+	// UploadScanner: it checks every file before it is stored (with the
+	// grant files.inspect confirmed).
+	UploadScanner bool `json:"upload_scanner"`
+	// Thumbnails: the file types it makes preview pictures and search
+	// text for (with the grant files.inspect confirmed; else empty).
+	Thumbnails []string `json:"thumbnails"`
+	// SourceKinds are the blocks of its source kinds ("<plugin>.<name>").
+	SourceKinds []string `json:"source_kinds"`
+	// MailAddresses are its addresses for e-mail (with the grant
+	// mail.inbound confirmed; else empty).
+	MailAddresses []MailAddressInfo `json:"mail_addresses"`
 	// Grants are the confirmed grants other than net:.
 	Grants []string `json:"grants"`
 	// Error is why the plugin was not started (an invalid manifest, a
@@ -58,6 +75,9 @@ type Info struct {
 	// SettingsSchema is the JSON schema of the plugin's settings (empty:
 	// it has none); the administration builds its form from it.
 	SettingsSchema string `json:"settings_schema,omitempty"`
+	// SettingsPerSite: each site has settings of its own (manifest:
+	// settings_per_site); otherwise the main site's apply to all sites.
+	SettingsPerSite bool `json:"settings_per_site"`
 	// Status is the state of the running plugin; none in a process that
 	// does not run plugins (a command of the CLI asks its own process,
 	// the server runs them).
@@ -65,11 +85,18 @@ type Info struct {
 	// Runner: started by the runner (another Linux user, no network)
 	// instead of from the wiki's process.
 	Runner bool `json:"runner"`
+	// Events are the event types the plugin subscribed to.
+	Events []string `json:"events"`
+	// Emits are the plugin's own events (manifest: emits).
+	Emits []string `json:"emits"`
+	// Jobs are the names of the plugin's jobs (manifest: jobs).
+	Jobs []string `json:"jobs"`
+	// Kinds are the types of the plugin (manifest: kinds, the list of the
+	// core plugins); the administration orders by the first one.
+	Kinds []string `json:"kinds"`
 	// Database: the plugin has its own database schema (manifest:
 	// database).
-	// Events are the event types the plugin subscribed to.
-	Events   []string `json:"events"`
-	Database bool     `json:"database"`
+	Database bool `json:"database"`
 	// Level and Package: installed from a package (plan P5c), with its
 	// level of trust and its record; empty in the development mode.
 	Level   string `json:"level,omitempty"`
@@ -84,6 +111,9 @@ type ActionInfo struct {
 	Summary    map[string]string `json:"summary"`
 	Permission string            `json:"permission,omitempty"`
 	HasBody    bool              `json:"has_body"`
+	// Inbound is the verification of an inbound endpoint ("" for an
+	// action people call)
+	Inbound string `json:"inbound,omitempty"`
 }
 
 // entry is one configured plugin.
@@ -97,11 +127,42 @@ type entry struct {
 	actions     []*action
 	plugin      runner
 	// settings is the schema of the plugin's settings (nil: none);
-	// settingsSum the settings it was last told about.
-	settings    *jsonschema.Schema
-	settingsSum [32]byte
+	// settingsSums the settings it was last told about, by site ("": the
+	// instance and the site main; other sites only with settings_per_site).
+	settings     *jsonschema.Schema
+	settingsSums map[string][32]byte
 	// macros: the compiled parameters of each macro (macros.go)
 	macros map[string]*jsonschema.Schema
+	// exporters: the compiled options of each format (exporters.go)
+	exporters map[string]*jsonschema.Schema
+	// sources: the compiled configuration of each source kind (sources.go)
+	sources map[string]*jsonschema.Schema
+	// types: the compiled fields of each element type (elementtypes.go)
+	types map[string]*jsonschema.Schema
+	// personData: the compiled schema of each key of person_data (persondata.go)
+	personData map[string]*jsonschema.Schema
+	// elementData: the checked keys of element_data (elementdata.go)
+	elementData map[string]elementDataDef
+	// linkPreviews: the checked patterns of each link preview (linkpreviews.go)
+	linkPreviews map[string][]linkPattern
+	// propertyTypes: the names of the property types (propertytypes.go)
+	propertyTypes map[string]bool
+	// editorCommands: the schema of the form of each editor command (editorcommands.go)
+	editorCommands map[string]*jsonschema.Schema
+	// publishOptions: the schema of the value of each publish option (publishoptions.go)
+	publishOptions map[string]*jsonschema.Schema
+	// workflowSteps, workflowConds: the schema of the configuration of each
+	// workflow step and condition (workflowext.go)
+	workflowSteps, workflowConds map[string]*jsonschema.Schema
+	// workflowTrigs: the schema of the configuration of each workflow
+	// trigger (workflowtriggers.go)
+	workflowTrigs map[string]*jsonschema.Schema
+	// emits: the compiled payload of each event the plugin emits (emits.go)
+	emits map[string]*jsonschema.Schema
+	// texts: the plugin's own texts by language (languages.go)
+	texts map[string]map[string]string
+	// uiAssets: the scripts of its views of way 2 (ui.go), by asset path
+	uiAssets map[string][]byte
 }
 
 // runner is a started plugin (sdkhost.Plugin on Linux).
@@ -110,7 +171,37 @@ type runner interface {
 	Stop()
 	ForwardHTTP(w http.ResponseWriter, r *http.Request, c sdkhost.Call) error
 	RenderMacro(ctx context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error)
+	ValidateElement(ctx context.Context, req *pluginv1.ValidateElementRequest) (*pluginv1.ValidateElementResponse, error)
+	RenderElement(ctx context.Context, req *pluginv1.RenderElementRequest) (*pluginv1.RenderElementResponse, error)
+	RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error)
+	ExportPersonalData(ctx context.Context, req *pluginv1.PersonalDataRequest) (pluginv1.Privacy_ExportPersonalDataClient, error)
+	ErasePersonalData(ctx context.Context, req *pluginv1.ErasePersonalDataRequest) (*pluginv1.ErasePersonalDataResponse, error)
+	Preview(ctx context.Context, req *pluginv1.PreviewRequest, c sdkhost.Call) (*pluginv1.PreviewResponse, error)
+	ValidateValue(ctx context.Context, req *pluginv1.ValidateValueRequest) (*pluginv1.ValidateValueResponse, error)
+	FormatValue(ctx context.Context, req *pluginv1.FormatValueRequest) (*pluginv1.FormatValueResponse, error)
+	RunCommand(ctx context.Context, req *pluginv1.RunCommandRequest, c sdkhost.Call) (*pluginv1.EditorInsert, error)
+	CheckContent(ctx context.Context, req *pluginv1.CheckContentRequest, c sdkhost.Call, person bool) (*pluginv1.CheckContentResponse, error)
+	Deliver(ctx context.Context, req *pluginv1.DeliverRequest, c sdkhost.Call) (*pluginv1.DeliverResponse, error)
+	ValidateField(ctx context.Context, req *pluginv1.ValidateFieldRequest) (*pluginv1.ValidateFieldResponse, error)
+	RunStep(ctx context.Context, req *pluginv1.RunStepRequest, c sdkhost.Call) (*pluginv1.RunStepResponse, error)
+	Evaluate(ctx context.Context, req *pluginv1.EvaluateRequest, c sdkhost.Call) (*pluginv1.EvaluateResponse, error)
+	Poll(ctx context.Context, req *pluginv1.PollRequest) (*pluginv1.PollResponse, error)
+	TemplateQuestions(ctx context.Context, req *pluginv1.TemplateQuestionsRequest, c sdkhost.Call) (*pluginv1.TemplateQuestionsResponse, error)
+	Instantiate(ctx context.Context, req *pluginv1.InstantiateRequest, c sdkhost.Call) (*pluginv1.InstantiateResponse, error)
+	ScanFile(ctx context.Context, head *pluginv1.FileHead, r io.Reader) (*pluginv1.ScanResponse, error)
+	Thumbnail(ctx context.Context, head *pluginv1.FileHead, r io.Reader) (*pluginv1.ThumbnailResponse, error)
+	ResolveSource(ctx context.Context, req *pluginv1.SourceResolveRequest, c sdkhost.Call) (*pluginv1.SourceResolveResponse, error)
+	WriteAudit(ctx context.Context, batch *pluginv1.AuditBatch) (*pluginv1.AuditBatchResponse, error)
+	RecordAnalytics(ctx context.Context, batch *pluginv1.AnalyticsBatch) error
+	Export(ctx context.Context, req *pluginv1.ExportRequest, c sdkhost.Call, recv func(*pluginv1.ExportPart) error) error
+	AnalyticsReport(ctx context.Context, req *pluginv1.AnalyticsReportRequest) (*pluginv1.AnalyticsReportResponse, error)
+	DescribeView(ctx context.Context, req *pluginv1.DescribeViewRequest, c sdkhost.Call) (*pluginv1.DescribeViewResponse, error)
+	ViewFile(ctx context.Context, req *pluginv1.ViewFileRequest, c sdkhost.Call) (*pluginv1.ViewFileResponse, error)
+	ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error)
 }
+
+// servedServices are the extension services the host calls.
+var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner, ServesThumbnails, ServesSources, ServesAuditSink, ServesViews, ServesAnalytics, ServesExporter, ServesFileHandlers, ServesInboundMail}
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
@@ -144,8 +235,14 @@ type Options struct {
 	Backend sdkhost.Backend
 	// People answers the plugins' calls to the People service.
 	People sdkhost.PeopleBackend
+	// PersonData keeps the plugins' own data about people.
+	PersonData sdkhost.PersonDataBackend
+	// Connections keeps the plugins' connections to other services.
+	Connections sdkhost.ConnectionsBackend
 	// Content answers the plugins' calls to the Content service.
 	Content sdkhost.ContentBackend
+	// Media reads the media library for the person of a call.
+	Media sdkhost.MediaBackend
 	// Events holds the events the plugins subscribed to (nil: none).
 	Events sdkhost.EventStore
 	// HostVersion is told to the plugins.
@@ -161,7 +258,7 @@ type Options struct {
 	// Database gives a plugin whose manifest asks for it its own database
 	// schema; migrations is the directory of its SQL files. Nil: this
 	// process cannot (such a plugin does not start).
-	Database func(pluginID, migrations string, grants, notifyKinds []string) sdkhost.Database
+	Database func(pluginID, migrations string, grants, notifyKinds, emits []string) sdkhost.Database
 }
 
 // LimitsFrom are the limits of the expert settings (memory, file size,
@@ -191,14 +288,14 @@ func (m *Manager) Load(list []config.SDKDevPlugin, o Options) {
 		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal, Grants: slices.Clone(c.Grants),
 			Runner: o.Runner.Socket != ""}}
 		m.entries = append(m.entries, e)
-		if err := e.load(seen); err != nil {
+		if err := e.load(seen, m.opts.Limits); err != nil {
 			e.info.Error = err.Error()
 			m.log.Error("SDK plugin not usable", "program", c.Program, "err", err)
 		}
 	}
 }
 
-func (e *entry) load(seen map[string]bool) error {
+func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 	raw, err := os.ReadFile(e.conf.Manifest) // #nosec G304 -- a path from config.yaml
 	if err != nil {
 		return fmt.Errorf("manifest: %w", err)
@@ -210,13 +307,19 @@ func (e *entry) load(seen map[string]bool) error {
 	e.manifest, e.manifestRaw = mf, raw
 	e.info.ID, e.info.Version, e.info.Name = mf.GetId(), mf.GetVersion(), mf.GetName().GetText()
 	e.info.SettingsSchema = mf.GetSettings().GetJson()
+	e.info.SettingsPerSite = mf.GetSettingsPerSite()
 	e.info.Database = mf.GetDatabase()
 	for _, ev := range mf.GetEvents() {
 		e.info.Events = append(e.info.Events, ev.GetType())
 	}
+	e.info.Emits = emitNames(mf)
+	for _, j := range mf.GetJobs() {
+		e.info.Jobs = append(e.info.Jobs, j.GetName())
+	}
+	e.info.Kinds = slices.Clone(mf.GetKinds())
 	for _, a := range mf.GetActions() {
 		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
-			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != ""})
+			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != "", Inbound: inboundName(a)})
 	}
 	if seen[mf.GetId()] {
 		return fmt.Errorf("the plugin %s is configured twice", mf.GetId())
@@ -237,11 +340,113 @@ func (e *entry) load(seen map[string]bool) error {
 	if e.macros, err = checkMacros(mf); err != nil {
 		return err
 	}
+	if e.exporters, err = checkExporters(mf); err != nil {
+		return err
+	}
+	if e.types, err = checkElementTypes(mf); err != nil {
+		return err
+	}
+	if err := checkPersonalData(mf); err != nil {
+		return err
+	}
+	if e.personData, err = checkPersonData(mf); err != nil {
+		return err
+	}
+	if err := checkConnections(mf); err != nil {
+		return err
+	}
+	if e.elementData, err = checkElementData(mf); err != nil {
+		return err
+	}
+	if e.linkPreviews, err = checkLinkPreviews(mf); err != nil {
+		return err
+	}
+	if e.propertyTypes, err = checkPropertyTypes(mf); err != nil {
+		return err
+	}
+	if e.editorCommands, err = checkEditorCommands(mf); err != nil {
+		return err
+	}
+	if err := checkContentPolicies(mf); err != nil {
+		return err
+	}
+	if e.publishOptions, err = checkPublishOptions(mf); err != nil {
+		return err
+	}
+	if err := checkNotifyChannels(mf); err != nil {
+		return err
+	}
+	if err := checkFormFieldTypes(mf); err != nil {
+		return err
+	}
+	if e.workflowSteps, e.workflowConds, err = checkWorkflowExt(mf); err != nil {
+		return err
+	}
+	if e.workflowTrigs, err = checkWorkflowTriggers(mf); err != nil {
+		return err
+	}
+	if err := checkTemplates(mf); err != nil {
+		return err
+	}
+	if err := checkContentKinds(mf); err != nil {
+		return err
+	}
+	if err := checkUploadScanner(mf); err != nil {
+		return err
+	}
+	if err := checkThumbnails(mf); err != nil {
+		return err
+	}
+	if err := checkAnalytics(mf); err != nil {
+		return err
+	}
+	if err := checkFileHandlers(mf); err != nil {
+		return err
+	}
+	if err := checkInboundMail(mf); err != nil {
+		return err
+	}
+	if err := checkAuditSink(mf); err != nil {
+		return err
+	}
+	if err := checkUI(mf); err != nil {
+		return err
+	}
+	if e.sources, err = checkSourceKinds(mf); err != nil {
+		return err
+	}
+	if e.emits, err = checkEmits(mf); err != nil {
+		return err
+	}
 	if e.actions, err = compileActions(mf); err != nil {
 		return err
 	}
 	if e.settings, err = compileSchema(mf.GetSettings().GetJson()); err != nil {
 		return fmt.Errorf("settings: %w", err)
+	}
+	if mf.GetSettingsPerSite() && e.settings == nil {
+		return errors.New("settings_per_site needs settings (a schema)")
+	}
+	// inbound endpoints take their secret from a field of the settings
+	var settings map[string]any
+	if raw := mf.GetSettings().GetJson(); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &settings); err != nil {
+			return fmt.Errorf("settings: %w", err)
+		}
+	}
+	if err := checkInbound(mf, settings); err != nil {
+		return err
+	}
+	if _, err := withResources(mf, lim); err != nil {
+		return err
+	}
+	// the texts lie next to the manifest (also in an unpacked package)
+	if e.texts, err = loadLanguages(mf, filepath.Dir(e.conf.Manifest)); err != nil {
+		return err
+	}
+	// the scripts of its views of way 2, next to the manifest too
+	if e.uiAssets, err = loadUIAssets(mf, filepath.Dir(e.conf.Manifest)); err != nil {
+		return err
 	}
 	if err := registerPermissions(mf); err != nil {
 		return err
@@ -293,10 +498,14 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	}
 	sum := sha256.Sum256(e.manifestRaw)
 	c := e.conf
+	lim, err := withResources(e.manifest, o.Limits)
+	if err != nil {
+		return err
+	}
 	spec := sdkhost.Spec{
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
-		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, Content: o.Content, Events: o.Events,
-		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: o.Limits,
+		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, PersonData: o.PersonData, Connections: o.Connections, Content: o.Content, Media: o.Media, Events: o.Events,
+		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: lim,
 		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
 		Granted: granted(c),
 	}
@@ -305,7 +514,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 			return errors.New("the plugin asks for its own database, which this process cannot give")
 		}
 		// the migrations lie next to the manifest (also in an unpacked package)
-		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest))
+		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest), emitNames(e.manifest))
 	}
 	if o.Runner.Socket != "" {
 		sp, err := runnerSpawner(o.Runner)
@@ -373,13 +582,29 @@ func (m *Manager) Forward(mt *Match, w http.ResponseWriter, r *http.Request, c s
 // registerPermissions makes the plugin's own permissions known to the
 // wiki, so that they can be checked and granted like those of core
 // plugins: global ones, and category ones that appear in the rights of a
-// category (perm.Register checks keys, scopes and presets). Instance
-// permissions of SDK plugins come later and are refused.
+// category (perm.Register checks keys, scopes and presets), and those of
+// the instances of its element types (one newsletter, one board …), given
+// on a category or on one instance. Every type with instance permissions
+// has one ending in ".manage": who has it changes the instance's
+// permissions (content.Service.SetInstanceRights).
 func registerPermissions(mf *pluginv1.Manifest) error {
+	types := map[string]bool{}
+	for _, t := range mf.GetElementTypes() {
+		types[t.GetType()] = true
+	}
+	manage := map[string]bool{}
 	var defs []perm.Def
 	for _, d := range mf.GetPermissions() {
-		if d.GetInstance() != "" {
-			return fmt.Errorf("permission %s: permissions per instance are not supported for SDK plugins yet", d.GetKey())
+		if it := d.GetInstance(); it != "" {
+			switch {
+			case !types[it]:
+				return fmt.Errorf("permission %s: instance %q is not an element type of this plugin", d.GetKey(), it)
+			case d.GetScope() != pluginv1.Permission_SCOPE_CATEGORY:
+				return fmt.Errorf("permission %s: a permission of instances has the scope SCOPE_CATEGORY", d.GetKey())
+			}
+			if strings.HasSuffix(d.GetKey(), ".manage") {
+				manage[it] = true
+			}
 		}
 		label := d.GetLabel().GetText()["en"]
 		if label == "" {
@@ -389,7 +614,12 @@ func registerPermissions(mf *pluginv1.Manifest) error {
 		if d.GetScope() == pluginv1.Permission_SCOPE_CATEGORY {
 			scope = perm.Category
 		}
-		defs = append(defs, perm.Def{Key: d.GetKey(), Scope: scope, Label: label, Presets: d.GetPresets()})
+		defs = append(defs, perm.Def{Key: d.GetKey(), Scope: scope, Label: label, Presets: d.GetPresets(), Instance: d.GetInstance()})
+	}
+	for _, d := range defs {
+		if d.Instance != "" && !manage[d.Instance] {
+			return fmt.Errorf("permissions of instances of %s: one of them ends in .manage (who has it changes the permissions of an instance)", d.Instance)
+		}
 	}
 	if len(defs) == 0 {
 		return nil
@@ -418,6 +648,15 @@ var eventAreas = map[string]string{"core.element.": "content.read", "core.catego
 func checkEvents(mf *pluginv1.Manifest, grants []string) error {
 	for _, ev := range mf.GetEvents() {
 		t := ev.GetType()
+		if !strings.HasPrefix(t, "core.") {
+			if ev.GetFilterJson() != "" {
+				return fmt.Errorf("event %s: filters are not supported for SDK plugins yet", t)
+			}
+			if err := checkPluginEvent(mf, t); err != nil {
+				return fmt.Errorf("event %s: %w", t, err)
+			}
+			continue
+		}
 		area := ""
 		for a := range eventAreas {
 			if strings.HasPrefix(t, a) {
@@ -485,31 +724,119 @@ func notifyKinds(mf *pluginv1.Manifest) []string {
 // not offer or enforce yet: a plugin must never rely on something that
 // does not run (a required capability the host lacks, an extension
 // service it never calls, an inbound endpoint whose signature nobody
-// verifies, a body limit of its own).
+// verifies, a body limit of its own, a field of the manifest it does
+// nothing with).
 func CheckSupported(mf *pluginv1.Manifest) error {
+	if err := checkManifestFields(mf); err != nil {
+		return err
+	}
 	for _, c := range mf.GetRequires() {
 		if !sdkhost.Offers(c) {
 			return fmt.Errorf("the plugin requires %s, which this wiki does not offer (it offers %s)", c, strings.Join(sdkhost.Capabilities(), ", "))
 		}
 	}
-	// Of the extension services, the host calls only Macros yet: a plugin
-	// that serves another would wait for calls that never come.
+	// Of the extension services, the host calls only Macros and
+	// ElementTypes yet: a plugin that serves another would wait for calls
+	// that never come.
 	for _, s := range mf.GetServes() {
-		if s != ServesMacros {
-			return fmt.Errorf("serves %s: of the extension services, only %s is supported for SDK plugins yet", s, ServesMacros)
+		if !slices.Contains(servedServices, s) {
+			return fmt.Errorf("serves %s: of the extension services, only %s are supported for SDK plugins yet", s, strings.Join(servedServices, ", "))
 		}
-	}
-	if len(mf.GetElementTypes()) > 0 {
-		return errors.New("element types are not supported for SDK plugins yet")
 	}
 	if _, err := checkMacros(mf); err != nil {
 		return err
 	}
+	if _, err := checkExporters(mf); err != nil {
+		return err
+	}
+	if _, err := checkElementTypes(mf); err != nil {
+		return err
+	}
+	if err := checkPersonalData(mf); err != nil {
+		return err
+	}
+	if _, err := checkPersonData(mf); err != nil {
+		return err
+	}
+	if err := checkConnections(mf); err != nil {
+		return err
+	}
+	if _, err := checkElementData(mf); err != nil {
+		return err
+	}
+	if _, err := checkLinkPreviews(mf); err != nil {
+		return err
+	}
+	if _, err := checkPropertyTypes(mf); err != nil {
+		return err
+	}
+	if _, err := checkEditorCommands(mf); err != nil {
+		return err
+	}
+	if err := checkContentPolicies(mf); err != nil {
+		return err
+	}
+	if _, err := checkPublishOptions(mf); err != nil {
+		return err
+	}
+	if err := checkNotifyChannels(mf); err != nil {
+		return err
+	}
+	if err := checkFormFieldTypes(mf); err != nil {
+		return err
+	}
+	if _, _, err := checkWorkflowExt(mf); err != nil {
+		return err
+	}
+	if _, err := checkWorkflowTriggers(mf); err != nil {
+		return err
+	}
+	if err := checkTemplates(mf); err != nil {
+		return err
+	}
+	if err := checkContentKinds(mf); err != nil {
+		return err
+	}
+	if err := checkUploadScanner(mf); err != nil {
+		return err
+	}
+	if err := checkThumbnails(mf); err != nil {
+		return err
+	}
+	if err := checkAnalytics(mf); err != nil {
+		return err
+	}
+	if err := checkFileHandlers(mf); err != nil {
+		return err
+	}
+	if err := checkInboundMail(mf); err != nil {
+		return err
+	}
+	if err := checkAuditSink(mf); err != nil {
+		return err
+	}
+	if err := checkUI(mf); err != nil {
+		return err
+	}
+	if _, err := checkSourceKinds(mf); err != nil {
+		return err
+	}
+	if err := checkJobs(mf); err != nil {
+		return err
+	}
+	if _, err := checkEmits(mf); err != nil {
+		return err
+	}
+	if err := checkLanguageDefs(mf); err != nil {
+		return err
+	}
+	for _, k := range mf.GetKinds() {
+		if !slices.Contains(coreplugin.PluginKinds, k) {
+			return fmt.Errorf("kinds: %q is not one of %s", k, strings.Join(coreplugin.PluginKinds, ", "))
+		}
+	}
 	for _, a := range mf.GetActions() {
-		switch {
-		case a.GetCategory() == pluginv1.Action_CATEGORY_PROTOCOL || a.GetInbound() != nil:
-			return fmt.Errorf("action %s: inbound endpoints for other systems are not supported for SDK plugins yet", a.GetId())
-		case a.GetSafety().GetBodyLimit() != "":
+		if a.GetSafety().GetBodyLimit() != "" {
 			return fmt.Errorf("action %s: safety.body_limit is not supported for SDK plugins yet (the limit core.plugins.sdk_body_kb applies)", a.GetId())
 		}
 	}
@@ -528,6 +855,11 @@ func checkActionKeys(mf *pluginv1.Manifest) error {
 		if a.GetPermission().GetScope() == pluginv1.Permission_SCOPE_CATEGORY {
 			if !acl.CategoryKey(key) {
 				return fmt.Errorf("action %s: %s is not a permission on categories", a.GetId(), key)
+			}
+			// a permission of instances is checked on one instance: the
+			// request names the element (a blog, a newsletter …)
+			if d, _ := perm.Lookup(key); d.Instance != "" && !strings.HasPrefix(a.GetPermission().GetCategoryParam(), "element:") {
+				return fmt.Errorf("action %s: %s is a permission of instances of %s; name the instance with category_param element:<name>", a.GetId(), key, d.Instance)
 			}
 			continue
 		}
@@ -594,6 +926,28 @@ func (m *Manager) List() []Info {
 		info.Actions = slices.Clone(e.info.Actions)
 		if info.Actions == nil {
 			info.Actions = []ActionInfo{}
+		}
+		// the content it keeps itself and has the policies check
+		info.ContentKinds = []string{}
+		for _, d := range e.manifest.GetContentKinds() {
+			info.ContentKinds = append(info.ContentKinds, info.ID+"."+d.GetName())
+		}
+		info.UploadScanner = e.manifest.GetUploadScanner() && slices.Contains(info.Grants, GrantFilesInspect)
+		info.Thumbnails = []string{}
+		if slices.Contains(info.Grants, GrantFilesInspect) {
+			for _, d := range e.manifest.GetThumbnails() {
+				info.Thumbnails = append(info.Thumbnails, d.GetPatterns()...)
+			}
+		}
+		info.SourceKinds = []string{}
+		for _, sk := range e.manifest.GetSourceKinds() {
+			info.SourceKinds = append(info.SourceKinds, MacroName(info.ID, sk.GetKind().GetName()))
+		}
+		info.MailAddresses = []MailAddressInfo{}
+		if slices.Contains(info.Grants, GrantMailInbound) {
+			for _, d := range e.manifest.GetInboundMail() {
+				info.MailAddresses = append(info.MailAddresses, MailAddressInfo{Address: d.GetAddress(), Labels: d.GetLabel().GetText(), MaxKB: d.GetMaxKb()})
+			}
 		}
 		if e.plugin != nil {
 			st := e.plugin.Status()

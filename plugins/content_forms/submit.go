@@ -1,6 +1,7 @@
 package content_forms
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -25,6 +26,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
@@ -285,6 +287,9 @@ type submitInput struct {
 	Website string                     `json:"website"` // hidden field: filled only by bots
 	Nonce   string                     `json:"nonce"`   // proof of work
 	Lang    string                     `json:"lang"`
+	// the answer of the person to content policies (send again accepting
+	// warnings; administrators override a refusal with a reason)
+	content.PolicyDecision
 }
 
 type upload struct {
@@ -357,6 +362,14 @@ func (p *Plugin) submit(w http.ResponseWriter, r *http.Request) (any, error) {
 		counts[u.field]++
 	}
 	values, errs := f.CheckValues(in.Values, counts)
+	// fields of extension types: checked and normalised by their extension
+	if len(errs) == 0 {
+		ext, err := p.checkExtValues(ctx, f, values, shown)
+		if err != nil {
+			return nil, err
+		}
+		errs = append(errs, ext...)
+	}
 	// files of fields hidden by their condition are dropped
 	kept := ups[:0]
 	for _, u := range ups {
@@ -383,6 +396,11 @@ func (p *Plugin) submit(w http.ResponseWriter, r *http.Request) (any, error) {
 		msg := apperr.Localized(apperr.New(http.StatusUnprocessableEntity, "invalid", "please check the marked fields"), apperr.RequestLanguage(r))
 		h.Write(w, http.StatusUnprocessableEntity, map[string]any{"error": map[string]any{"code": "invalid", "message": msg, "fields": errs}})
 		return h.Handled{}, nil
+	}
+	// the content policies check the answers before anything is stored
+	policy, err := p.checkPolicies(ctx, f, id, cat, shown, title, values, in.PolicyDecision)
+	if err != nil {
+		return nil, err
 	}
 	for _, u := range ups {
 		fh, err := os.Open(u.path) // #nosec G304 -- temporary file of this upload
@@ -412,6 +430,9 @@ func (p *Plugin) submit(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := tx.QueryRow(ctx, `INSERT INTO plugin_form_submissions(element_id, lang, data, files, user_id, author, pending, next_at)
 			VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN jsonb_array_length($7::jsonb) > 0 THEN now() END) RETURNING id`,
 			id, shown, values, files, uid, author, pending).Scan(&sid); err != nil {
+			return err
+		}
+		if err := policy.Log(ctx, tx, "form_submission", sid); err != nil {
 			return err
 		}
 		// e-mails go into the queue with the submission (same transaction)
@@ -677,4 +698,75 @@ func (p *Plugin) resolveRecipients(ctx context.Context, q pgx.Tx, spec string, v
 		}
 	}
 	return out, nil
+}
+
+// checkExtValues asks the extensions of the fields of extension types to
+// check and normalise their (non-empty) values, with the language of the
+// form shown (the extension's reasons in it). A refusal is a problem of
+// the field (code "extension" with the extension's reason); an extension
+// that is off or does not answer refuses the submission as a whole, so
+// nothing unchecked is kept and the person can send it again.
+func (p *Plugin) checkExtValues(ctx context.Context, f *Form, values map[string]any, lang string) ([]FieldError, error) {
+	var errs []FieldError
+	for i := range f.Fields {
+		x := &f.Fields[i]
+		v, _ := values[x.ID].(string)
+		if !x.Ext() || v == "" {
+			continue
+		}
+		src := p.host.Content.FormFieldTypeSource()
+		if src == nil {
+			return nil, apperr.Busy("the extension of a field is not available; please try again later")
+		}
+		norm, problems, err := src.ValidateFormField(ctx, x.Type, v, lang)
+		if err != nil {
+			return nil, apperr.Busy("the extension of a field is not available; please try again later")
+		}
+		if len(problems) > 0 {
+			errs = append(errs, FieldError{Field: x.ID, Code: "extension", Param: strings.Join(problems, " ")})
+			continue
+		}
+		values[x.ID] = norm
+	}
+	return errs, nil
+}
+
+// checkPolicies asks the content policies about the answers (the fields
+// shown, "label: value" per line), with the decision the person sent: a
+// refusal stops the submission (the answers stay in the form), a warning
+// until the person sends it again accepting it. Without text answers
+// there is nothing to check.
+func (p *Plugin) checkPolicies(ctx context.Context, f *Form, id, cat int64, lang, title string, values map[string]any, d content.PolicyDecision) (content.PolicyNote, error) {
+	var b strings.Builder
+	for _, x := range f.Fields {
+		v, ok := values[x.ID]
+		if !ok || !x.Visible(values) {
+			continue
+		}
+		var text string
+		switch t := v.(type) {
+		case string:
+			text = t
+		case []string:
+			text = strings.Join(t, ", ")
+		case []any:
+			parts := make([]string, 0, len(t))
+			for _, e := range t {
+				if s, ok := e.(string); ok {
+					parts = append(parts, s)
+				}
+			}
+			text = strings.Join(parts, ", ")
+		}
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		b.WriteString(cmp.Or(x.Label, x.ID) + ": " + text + "\n")
+	}
+	if b.Len() == 0 {
+		return content.PolicyNote{}, nil
+	}
+	body, _ := json.Marshal(map[string]string{"text": b.String()})
+	return p.host.Content.CheckPolicies(content.WithPolicyDecision(ctx, d), content.PolicyCheck{Kind: content.PolicyKindForm, ElementID: id,
+		CategoryID: cat, Type: TypeID, Lang: lang, Title: title, Body: body})
 }

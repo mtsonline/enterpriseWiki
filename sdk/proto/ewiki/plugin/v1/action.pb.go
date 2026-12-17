@@ -152,6 +152,110 @@ func (Inbound_Verification) EnumDescriptor() ([]byte, []int) {
 	return file_ewiki_plugin_v1_action_proto_rawDescGZIP(), []int{1, 0}
 }
 
+type Inbound_Encoding int32
+
+const (
+	Inbound_ENCODING_UNSPECIFIED Inbound_Encoding = 0
+	// Hexadecimal (the default).
+	Inbound_ENCODING_HEX Inbound_Encoding = 1
+	// Standard Base64 (RFC 4648 section 4), with padding.
+	Inbound_ENCODING_BASE64 Inbound_Encoding = 2
+)
+
+// Enum value maps for Inbound_Encoding.
+var (
+	Inbound_Encoding_name = map[int32]string{
+		0: "ENCODING_UNSPECIFIED",
+		1: "ENCODING_HEX",
+		2: "ENCODING_BASE64",
+	}
+	Inbound_Encoding_value = map[string]int32{
+		"ENCODING_UNSPECIFIED": 0,
+		"ENCODING_HEX":         1,
+		"ENCODING_BASE64":      2,
+	}
+)
+
+func (x Inbound_Encoding) Enum() *Inbound_Encoding {
+	p := new(Inbound_Encoding)
+	*p = x
+	return p
+}
+
+func (x Inbound_Encoding) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Inbound_Encoding) Descriptor() protoreflect.EnumDescriptor {
+	return file_ewiki_plugin_v1_action_proto_enumTypes[2].Descriptor()
+}
+
+func (Inbound_Encoding) Type() protoreflect.EnumType {
+	return &file_ewiki_plugin_v1_action_proto_enumTypes[2]
+}
+
+func (x Inbound_Encoding) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Inbound_Encoding.Descriptor instead.
+func (Inbound_Encoding) EnumDescriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_action_proto_rawDescGZIP(), []int{1, 1}
+}
+
+// How the secret in the settings is written: as text (the default, its
+// bytes are the key) or in Base64 (the bytes are decoded first, e.g. the
+// secret of an outgoing webhook of Teams). For Ed25519 the public key is
+// hex (text) or Base64.
+type Inbound_KeyEncoding int32
+
+const (
+	Inbound_KEY_ENCODING_UNSPECIFIED Inbound_KeyEncoding = 0
+	Inbound_KEY_ENCODING_TEXT        Inbound_KeyEncoding = 1
+	Inbound_KEY_ENCODING_BASE64      Inbound_KeyEncoding = 2
+)
+
+// Enum value maps for Inbound_KeyEncoding.
+var (
+	Inbound_KeyEncoding_name = map[int32]string{
+		0: "KEY_ENCODING_UNSPECIFIED",
+		1: "KEY_ENCODING_TEXT",
+		2: "KEY_ENCODING_BASE64",
+	}
+	Inbound_KeyEncoding_value = map[string]int32{
+		"KEY_ENCODING_UNSPECIFIED": 0,
+		"KEY_ENCODING_TEXT":        1,
+		"KEY_ENCODING_BASE64":      2,
+	}
+)
+
+func (x Inbound_KeyEncoding) Enum() *Inbound_KeyEncoding {
+	p := new(Inbound_KeyEncoding)
+	*p = x
+	return p
+}
+
+func (x Inbound_KeyEncoding) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Inbound_KeyEncoding) Descriptor() protoreflect.EnumDescriptor {
+	return file_ewiki_plugin_v1_action_proto_enumTypes[3].Descriptor()
+}
+
+func (Inbound_KeyEncoding) Type() protoreflect.EnumType {
+	return &file_ewiki_plugin_v1_action_proto_enumTypes[3]
+}
+
+func (x Inbound_KeyEncoding) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Inbound_KeyEncoding.Descriptor instead.
+func (Inbound_KeyEncoding) EnumDescriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_action_proto_rawDescGZIP(), []int{1, 2}
+}
+
 type Permission_Scope int32
 
 const (
@@ -191,11 +295,11 @@ func (x Permission_Scope) String() string {
 }
 
 func (Permission_Scope) Descriptor() protoreflect.EnumDescriptor {
-	return file_ewiki_plugin_v1_action_proto_enumTypes[2].Descriptor()
+	return file_ewiki_plugin_v1_action_proto_enumTypes[4].Descriptor()
 }
 
 func (Permission_Scope) Type() protoreflect.EnumType {
-	return &file_ewiki_plugin_v1_action_proto_enumTypes[2]
+	return &file_ewiki_plugin_v1_action_proto_enumTypes[4]
 }
 
 func (x Permission_Scope) Number() protoreflect.EnumNumber {
@@ -243,11 +347,11 @@ func (x Exception_Way) String() string {
 }
 
 func (Exception_Way) Descriptor() protoreflect.EnumDescriptor {
-	return file_ewiki_plugin_v1_action_proto_enumTypes[3].Descriptor()
+	return file_ewiki_plugin_v1_action_proto_enumTypes[5].Descriptor()
 }
 
 func (Exception_Way) Type() protoreflect.EnumType {
-	return &file_ewiki_plugin_v1_action_proto_enumTypes[3]
+	return &file_ewiki_plugin_v1_action_proto_enumTypes[5]
 }
 
 func (x Exception_Way) Number() protoreflect.EnumNumber {
@@ -519,7 +623,9 @@ type Inbound struct {
 	// Header with the signature or token, and with the timestamp.
 	SignatureHeader string `protobuf:"bytes,2,opt,name=signature_header,json=signatureHeader,proto3" json:"signature_header,omitempty"`
 	TimestampHeader string `protobuf:"bytes,3,opt,name=timestamp_header,json=timestampHeader,proto3" json:"timestamp_header,omitempty"`
-	// What is signed, e.g. "{timestamp}.{body}" or "v0:{timestamp}:{body}".
+	// What is signed, e.g. "{timestamp}.{body}" or "v0:{timestamp}:{body}";
+	// "{header:Name}" puts in the value of a request header (e.g. the random
+	// value of Nextcloud Talk).
 	SignedPayload    string `protobuf:"bytes,4,opt,name=signed_payload,json=signedPayload,proto3" json:"signed_payload,omitempty"`
 	ToleranceSeconds int64  `protobuf:"varint,5,opt,name=tolerance_seconds,json=toleranceSeconds,proto3" json:"tolerance_seconds,omitempty"`
 	// Settings key (a secret field) with the secret or public key; for JWT
@@ -529,9 +635,15 @@ type Inbound struct {
 	IssuerSetting   string `protobuf:"bytes,8,opt,name=issuer_setting,json=issuerSetting,proto3" json:"issuer_setting,omitempty"`
 	AudienceSetting string `protobuf:"bytes,9,opt,name=audience_setting,json=audienceSetting,proto3" json:"audience_setting,omitempty"`
 	// Further headers passed to the plugin.
-	PassHeaders   []string `protobuf:"bytes,10,rep,name=pass_headers,json=passHeaders,proto3" json:"pass_headers,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PassHeaders []string `protobuf:"bytes,10,rep,name=pass_headers,json=passHeaders,proto3" json:"pass_headers,omitempty"`
+	// Text before the signature in its header, e.g. "sha256=" (GitHub) or
+	// "v0=" (Slack); the host removes it before comparing.
+	SignaturePrefix string `protobuf:"bytes,11,opt,name=signature_prefix,json=signaturePrefix,proto3" json:"signature_prefix,omitempty"`
+	// How the signature is written in its header (default hex).
+	SignatureEncoding Inbound_Encoding    `protobuf:"varint,12,opt,name=signature_encoding,json=signatureEncoding,proto3,enum=ewiki.plugin.v1.Inbound_Encoding" json:"signature_encoding,omitempty"`
+	KeyEncoding       Inbound_KeyEncoding `protobuf:"varint,13,opt,name=key_encoding,json=keyEncoding,proto3,enum=ewiki.plugin.v1.Inbound_KeyEncoding" json:"key_encoding,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Inbound) Reset() {
@@ -632,6 +744,27 @@ func (x *Inbound) GetPassHeaders() []string {
 		return x.PassHeaders
 	}
 	return nil
+}
+
+func (x *Inbound) GetSignaturePrefix() string {
+	if x != nil {
+		return x.SignaturePrefix
+	}
+	return ""
+}
+
+func (x *Inbound) GetSignatureEncoding() Inbound_Encoding {
+	if x != nil {
+		return x.SignatureEncoding
+	}
+	return Inbound_ENCODING_UNSPECIFIED
+}
+
+func (x *Inbound) GetKeyEncoding() Inbound_KeyEncoding {
+	if x != nil {
+		return x.KeyEncoding
+	}
+	return Inbound_KEY_ENCODING_UNSPECIFIED
 }
 
 type Permission struct {
@@ -1335,7 +1468,7 @@ const file_ewiki_plugin_v1_action_proto_rawDesc = "" +
 	"\bCategory\x12\x18\n" +
 	"\x14CATEGORY_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fCATEGORY_ACTION\x10\x01\x12\x15\n" +
-	"\x11CATEGORY_PROTOCOL\x10\x02\"\xe5\x04\n" +
+	"\x11CATEGORY_PROTOCOL\x10\x02\"\xd5\a\n" +
 	"\aInbound\x12I\n" +
 	"\fverification\x18\x01 \x01(\x0e2%.ewiki.plugin.v1.Inbound.VerificationR\fverification\x12)\n" +
 	"\x10signature_header\x18\x02 \x01(\tR\x0fsignatureHeader\x12)\n" +
@@ -1348,14 +1481,25 @@ const file_ewiki_plugin_v1_action_proto_rawDesc = "" +
 	"\x0eissuer_setting\x18\b \x01(\tR\rissuerSetting\x12)\n" +
 	"\x10audience_setting\x18\t \x01(\tR\x0faudienceSetting\x12!\n" +
 	"\fpass_headers\x18\n" +
-	" \x03(\tR\vpassHeaders\"\xab\x01\n" +
+	" \x03(\tR\vpassHeaders\x12)\n" +
+	"\x10signature_prefix\x18\v \x01(\tR\x0fsignaturePrefix\x12P\n" +
+	"\x12signature_encoding\x18\f \x01(\x0e2!.ewiki.plugin.v1.Inbound.EncodingR\x11signatureEncoding\x12G\n" +
+	"\fkey_encoding\x18\r \x01(\x0e2$.ewiki.plugin.v1.Inbound.KeyEncodingR\vkeyEncoding\"\xab\x01\n" +
 	"\fVerification\x12\x1c\n" +
 	"\x18VERIFICATION_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18VERIFICATION_HMAC_SHA256\x10\x01\x12\x18\n" +
 	"\x14VERIFICATION_ED25519\x10\x02\x12\x16\n" +
 	"\x12VERIFICATION_TOKEN\x10\x03\x12\x14\n" +
 	"\x10VERIFICATION_JWT\x10\x04\x12\x17\n" +
-	"\x13VERIFICATION_PLUGIN\x10\x05\"\xe0\x01\n" +
+	"\x13VERIFICATION_PLUGIN\x10\x05\"K\n" +
+	"\bEncoding\x12\x18\n" +
+	"\x14ENCODING_UNSPECIFIED\x10\x00\x12\x10\n" +
+	"\fENCODING_HEX\x10\x01\x12\x13\n" +
+	"\x0fENCODING_BASE64\x10\x02\"[\n" +
+	"\vKeyEncoding\x12\x1c\n" +
+	"\x18KEY_ENCODING_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11KEY_ENCODING_TEXT\x10\x01\x12\x17\n" +
+	"\x13KEY_ENCODING_BASE64\x10\x02\"\xe0\x01\n" +
 	"\n" +
 	"Permission\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x127\n" +
@@ -1435,52 +1579,56 @@ func file_ewiki_plugin_v1_action_proto_rawDescGZIP() []byte {
 	return file_ewiki_plugin_v1_action_proto_rawDescData
 }
 
-var file_ewiki_plugin_v1_action_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_ewiki_plugin_v1_action_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_ewiki_plugin_v1_action_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_ewiki_plugin_v1_action_proto_goTypes = []any{
 	(Action_Category)(0),      // 0: ewiki.plugin.v1.Action.Category
 	(Inbound_Verification)(0), // 1: ewiki.plugin.v1.Inbound.Verification
-	(Permission_Scope)(0),     // 2: ewiki.plugin.v1.Permission.Scope
-	(Exception_Way)(0),        // 3: ewiki.plugin.v1.Exception.Way
-	(*Action)(nil),            // 4: ewiki.plugin.v1.Action
-	(*Inbound)(nil),           // 5: ewiki.plugin.v1.Inbound
-	(*Permission)(nil),        // 6: ewiki.plugin.v1.Permission
-	(*Safety)(nil),            // 7: ewiki.plugin.v1.Safety
-	(*CliWay)(nil),            // 8: ewiki.plugin.v1.CliWay
-	(*UiWay)(nil),             // 9: ewiki.plugin.v1.UiWay
-	(*Example)(nil),           // 10: ewiki.plugin.v1.Example
-	(*FormField)(nil),         // 11: ewiki.plugin.v1.FormField
-	(*ExampleFile)(nil),       // 12: ewiki.plugin.v1.ExampleFile
-	(*Exception)(nil),         // 13: ewiki.plugin.v1.Exception
-	(*LocalizedText)(nil),     // 14: ewiki.plugin.v1.LocalizedText
-	(*Schema)(nil),            // 15: ewiki.plugin.v1.Schema
+	(Inbound_Encoding)(0),     // 2: ewiki.plugin.v1.Inbound.Encoding
+	(Inbound_KeyEncoding)(0),  // 3: ewiki.plugin.v1.Inbound.KeyEncoding
+	(Permission_Scope)(0),     // 4: ewiki.plugin.v1.Permission.Scope
+	(Exception_Way)(0),        // 5: ewiki.plugin.v1.Exception.Way
+	(*Action)(nil),            // 6: ewiki.plugin.v1.Action
+	(*Inbound)(nil),           // 7: ewiki.plugin.v1.Inbound
+	(*Permission)(nil),        // 8: ewiki.plugin.v1.Permission
+	(*Safety)(nil),            // 9: ewiki.plugin.v1.Safety
+	(*CliWay)(nil),            // 10: ewiki.plugin.v1.CliWay
+	(*UiWay)(nil),             // 11: ewiki.plugin.v1.UiWay
+	(*Example)(nil),           // 12: ewiki.plugin.v1.Example
+	(*FormField)(nil),         // 13: ewiki.plugin.v1.FormField
+	(*ExampleFile)(nil),       // 14: ewiki.plugin.v1.ExampleFile
+	(*Exception)(nil),         // 15: ewiki.plugin.v1.Exception
+	(*LocalizedText)(nil),     // 16: ewiki.plugin.v1.LocalizedText
+	(*Schema)(nil),            // 17: ewiki.plugin.v1.Schema
 }
 var file_ewiki_plugin_v1_action_proto_depIdxs = []int32{
 	0,  // 0: ewiki.plugin.v1.Action.category:type_name -> ewiki.plugin.v1.Action.Category
-	14, // 1: ewiki.plugin.v1.Action.summary:type_name -> ewiki.plugin.v1.LocalizedText
-	14, // 2: ewiki.plugin.v1.Action.description:type_name -> ewiki.plugin.v1.LocalizedText
-	6,  // 3: ewiki.plugin.v1.Action.permission:type_name -> ewiki.plugin.v1.Permission
-	15, // 4: ewiki.plugin.v1.Action.path_params:type_name -> ewiki.plugin.v1.Schema
-	15, // 5: ewiki.plugin.v1.Action.query:type_name -> ewiki.plugin.v1.Schema
-	15, // 6: ewiki.plugin.v1.Action.body:type_name -> ewiki.plugin.v1.Schema
-	15, // 7: ewiki.plugin.v1.Action.response:type_name -> ewiki.plugin.v1.Schema
-	7,  // 8: ewiki.plugin.v1.Action.safety:type_name -> ewiki.plugin.v1.Safety
-	8,  // 9: ewiki.plugin.v1.Action.cli:type_name -> ewiki.plugin.v1.CliWay
-	9,  // 10: ewiki.plugin.v1.Action.ui:type_name -> ewiki.plugin.v1.UiWay
-	10, // 11: ewiki.plugin.v1.Action.examples:type_name -> ewiki.plugin.v1.Example
-	13, // 12: ewiki.plugin.v1.Action.exceptions:type_name -> ewiki.plugin.v1.Exception
-	5,  // 13: ewiki.plugin.v1.Action.inbound:type_name -> ewiki.plugin.v1.Inbound
+	16, // 1: ewiki.plugin.v1.Action.summary:type_name -> ewiki.plugin.v1.LocalizedText
+	16, // 2: ewiki.plugin.v1.Action.description:type_name -> ewiki.plugin.v1.LocalizedText
+	8,  // 3: ewiki.plugin.v1.Action.permission:type_name -> ewiki.plugin.v1.Permission
+	17, // 4: ewiki.plugin.v1.Action.path_params:type_name -> ewiki.plugin.v1.Schema
+	17, // 5: ewiki.plugin.v1.Action.query:type_name -> ewiki.plugin.v1.Schema
+	17, // 6: ewiki.plugin.v1.Action.body:type_name -> ewiki.plugin.v1.Schema
+	17, // 7: ewiki.plugin.v1.Action.response:type_name -> ewiki.plugin.v1.Schema
+	9,  // 8: ewiki.plugin.v1.Action.safety:type_name -> ewiki.plugin.v1.Safety
+	10, // 9: ewiki.plugin.v1.Action.cli:type_name -> ewiki.plugin.v1.CliWay
+	11, // 10: ewiki.plugin.v1.Action.ui:type_name -> ewiki.plugin.v1.UiWay
+	12, // 11: ewiki.plugin.v1.Action.examples:type_name -> ewiki.plugin.v1.Example
+	15, // 12: ewiki.plugin.v1.Action.exceptions:type_name -> ewiki.plugin.v1.Exception
+	7,  // 13: ewiki.plugin.v1.Action.inbound:type_name -> ewiki.plugin.v1.Inbound
 	1,  // 14: ewiki.plugin.v1.Inbound.verification:type_name -> ewiki.plugin.v1.Inbound.Verification
-	2,  // 15: ewiki.plugin.v1.Permission.scope:type_name -> ewiki.plugin.v1.Permission.Scope
-	14, // 16: ewiki.plugin.v1.UiWay.control:type_name -> ewiki.plugin.v1.LocalizedText
-	11, // 17: ewiki.plugin.v1.Example.form:type_name -> ewiki.plugin.v1.FormField
-	12, // 18: ewiki.plugin.v1.Example.files:type_name -> ewiki.plugin.v1.ExampleFile
-	3,  // 19: ewiki.plugin.v1.Exception.way:type_name -> ewiki.plugin.v1.Exception.Way
-	20, // [20:20] is the sub-list for method output_type
-	20, // [20:20] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	2,  // 15: ewiki.plugin.v1.Inbound.signature_encoding:type_name -> ewiki.plugin.v1.Inbound.Encoding
+	3,  // 16: ewiki.plugin.v1.Inbound.key_encoding:type_name -> ewiki.plugin.v1.Inbound.KeyEncoding
+	4,  // 17: ewiki.plugin.v1.Permission.scope:type_name -> ewiki.plugin.v1.Permission.Scope
+	16, // 18: ewiki.plugin.v1.UiWay.control:type_name -> ewiki.plugin.v1.LocalizedText
+	13, // 19: ewiki.plugin.v1.Example.form:type_name -> ewiki.plugin.v1.FormField
+	14, // 20: ewiki.plugin.v1.Example.files:type_name -> ewiki.plugin.v1.ExampleFile
+	5,  // 21: ewiki.plugin.v1.Exception.way:type_name -> ewiki.plugin.v1.Exception.Way
+	22, // [22:22] is the sub-list for method output_type
+	22, // [22:22] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_action_proto_init() }
@@ -1494,7 +1642,7 @@ func file_ewiki_plugin_v1_action_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ewiki_plugin_v1_action_proto_rawDesc), len(file_ewiki_plugin_v1_action_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      6,
 			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,

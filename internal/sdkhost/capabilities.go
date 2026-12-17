@@ -10,11 +10,13 @@ import "slices"
 // wiki does not answer yet say so plainly (codes.Unimplemented), never
 // with a made-up answer; docs/*/developer/sdk-plugins.md names them.
 var capabilities = []string{
-	"actions@1", // requests to the plugin's actions (Plugin.HandleRequest)
-	"content@1", // Content: reading elements and categories as the person of the call may see them
-	"events@1",  // Events.Subscribe; consequences go through the outbox of the own database
-	"host@1",    // Host: handshake, settings, permission checks
-	"people@1",  // People: people and groups as the person of the call may see them
+	"actions@1",     // requests to the plugin's actions (Plugin.HandleRequest)
+	"connections@1", // Connections: the plugin's connections to other services; the proxy adds their credentials
+	"content@1",     // Content: reading elements and categories as the person of the call may see them
+	"events@1",      // Events.Subscribe; consequences go through the outbox of the own database
+	"host@1",        // Host: handshake, settings, permission checks
+	"media@1",       // Media: reading files of the media library as the person of the call may download them
+	"people@1",      // People: people and groups as the person of the call may see them
 }
 
 // Capabilities returns the services of the host, sorted.

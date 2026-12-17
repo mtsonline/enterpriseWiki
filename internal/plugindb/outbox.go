@@ -48,6 +48,11 @@ var outboxKinds = map[string]string{
 	"bulk_mail":    "mail.send",
 }
 
+// eventKind is the kind of the plugin's own events (ewiki_outbox.event):
+// no grant, but only the events its manifest declares (emits), which the
+// administrator sees.
+const eventKind = "event"
+
 // Outbound is what a plugin may put into its outbox: the grants the
 // administrator confirmed and the notification kinds of its manifest.
 type Outbound struct {
@@ -58,6 +63,9 @@ type Outbound struct {
 	MailExternal, MailHTML, MailAttachments bool
 	// MailBulk: list mail to subscribers (ewiki_outbox.bulk_mail)
 	MailBulk bool
+	// Emits are the plugin's own events of its manifest
+	// (ewiki_outbox.event); none: the kind is not confirmed.
+	Emits []string
 }
 
 // outboxRoleName is the role that owns the outbox of the plugin's role.
@@ -129,9 +137,11 @@ CREATE TABLE IF NOT EXISTS ewiki_outbox.config (
     mail_external    boolean NOT NULL DEFAULT false,
     mail_html        boolean NOT NULL DEFAULT false,
     mail_attachments boolean NOT NULL DEFAULT false,
-    mail_bulk        boolean NOT NULL DEFAULT false
+    mail_bulk        boolean NOT NULL DEFAULT false,
+    emits            text[] NOT NULL DEFAULT '{}'
 );
 ALTER TABLE ewiki_outbox.config ADD COLUMN IF NOT EXISTS mail_bulk boolean NOT NULL DEFAULT false;
+ALTER TABLE ewiki_outbox.config ADD COLUMN IF NOT EXISTS emits text[] NOT NULL DEFAULT '{}';
 
 CREATE OR REPLACE FUNCTION ewiki_outbox.put(p_kind text, p_body jsonb, p_key text, p_order text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
@@ -197,6 +207,31 @@ BEGIN
     END LOOP;
     RETURN ewiki_outbox.put('audit', jsonb_build_object('site', site, 'action', action, 'entity_type', entity_type,
         'entity_id', entity_id, 'detail', detail), idempotency_key, ordering_key);
+END
+$f$;
+
+CREATE OR REPLACE FUNCTION ewiki_outbox.event(site text, type text, object_kind text, object_id bigint, payload jsonb,
+    idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+DECLARE
+    c ewiki_outbox.config;
+BEGIN
+    SELECT * INTO c FROM ewiki_outbox.config;
+    IF site IS NULL OR site !~ '^[a-z][a-z0-9_]{0,30}$' THEN
+        RAISE EXCEPTION 'ewiki_outbox.event: site is the name of a site of the wiki' USING ERRCODE = '22023';
+    END IF;
+    IF type IS NULL OR NOT (type = ANY (c.emits)) THEN
+        RAISE EXCEPTION 'ewiki_outbox.event: the event % is not in the manifest (emits)', type USING ERRCODE = '22023';
+    END IF;
+    IF object_id IS NULL OR object_id <= 0 OR object_kind IS NULL OR NOT (object_kind IN ('element', 'category', 'person')
+       OR (left(object_kind, length(c.plugin_id) + 1) = c.plugin_id || '.' AND object_kind ~ '^[a-z0-9][a-z0-9._-]{0,99}$')) THEN
+        RAISE EXCEPTION 'ewiki_outbox.event: the object is an element, a category, a person or a kind of the plugin (%.…), with its id', c.plugin_id USING ERRCODE = '22023';
+    END IF;
+    IF payload IS NULL OR jsonb_typeof(payload) <> 'object' THEN
+        RAISE EXCEPTION 'ewiki_outbox.event: payload is a JSON object' USING ERRCODE = '22023';
+    END IF;
+    RETURN ewiki_outbox.put('event', jsonb_build_object('site', site, 'type', type, 'object_kind', object_kind,
+        'object_id', object_id, 'payload', payload), idempotency_key, ordering_key);
 END
 $f$;
 
@@ -391,6 +426,7 @@ GRANT EXECUTE ON FUNCTION ewiki_outbox.audit(text, text, text, bigint, jsonb, te
 GRANT EXECUTE ON FUNCTION ewiki_outbox.notify(text, text, bigint[], bigint[], jsonb, jsonb, text, text, bigint, text, text) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text, text[], jsonb, jsonb) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.bulk_mail(text, jsonb, jsonb, jsonb, jsonb, text, text) TO {{role}};
+GRANT EXECUTE ON FUNCTION ewiki_outbox.event(text, text, text, bigint, jsonb, text, text) TO {{role}};
 `
 
 // OutboxLimits are the limits of a plugin's outbox (expert settings).
@@ -434,7 +470,14 @@ func ensureOutbox(ctx context.Context, c *pgx.Conn, acct Account, out Outbound, 
 			kinds = append(kinds, kind)
 		}
 	}
+	if len(out.Emits) > 0 {
+		kinds = append(kinds, eventKind)
+	}
 	slices.Sort(kinds)
+	emits := slices.Sorted(slices.Values(out.Emits))
+	if emits == nil {
+		emits = []string{}
+	}
 	return pgx.BeginFunc(ctx, c, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SET LOCAL ROLE `+o); err != nil {
 			return err
@@ -451,12 +494,12 @@ func ensureOutbox(ctx context.Context, c *pgx.Conn, acct Account, out Outbound, 
 			notifyKinds = []string{}
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO ewiki_outbox.config (plugin_id, kinds, max_bytes, max_open, per_minute, notify_kinds,
-				mail_external, mail_html, mail_attachments, mail_bulk) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+				mail_external, mail_html, mail_attachments, mail_bulk, emits) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 			ON CONFLICT (one) DO UPDATE SET plugin_id = EXCLUDED.plugin_id, kinds = EXCLUDED.kinds, max_bytes = EXCLUDED.max_bytes,
 			max_open = EXCLUDED.max_open, per_minute = EXCLUDED.per_minute, notify_kinds = EXCLUDED.notify_kinds,
 			mail_external = EXCLUDED.mail_external, mail_html = EXCLUDED.mail_html, mail_attachments = EXCLUDED.mail_attachments,
-			mail_bulk = EXCLUDED.mail_bulk`,
-			acct.PluginID, kinds, lim.MaxBytes, lim.MaxOpen, lim.PerMinute, notifyKinds, out.MailExternal, out.MailHTML, out.MailAttachments, out.MailBulk)
+			mail_bulk = EXCLUDED.mail_bulk, emits = EXCLUDED.emits`,
+			acct.PluginID, kinds, lim.MaxBytes, lim.MaxOpen, lim.PerMinute, notifyKinds, out.MailExternal, out.MailHTML, out.MailAttachments, out.MailBulk, emits)
 		return err
 	})
 }

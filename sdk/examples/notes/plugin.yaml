@@ -4,7 +4,8 @@
 # through a socket of the host (Host.DatabaseURL). Each added or deleted
 # note is recorded in the wiki's audit log through the outbox, in the
 # same transaction as the note; a note for someone notifies them the same
-# way and, if asked, sends it to them by e-mail.
+# way and, if asked, sends it to them by e-mail. An added note is also an
+# event of the plugin (emits) other plugins and webhooks can choose.
 manifest_version: "1"
 id: example.notes
 version: 1.0.0
@@ -19,6 +20,14 @@ license: Apache-2.0
 sdk: ">=1.0"
 requires: [actions@1, content@1, events@1, host@1, people@1]
 database: true
+# the review mark of a page, kept by the wiki on the page; state, reviewer
+# and day are given to reports (x-ewiki-column), the remark stays the
+# plugin's; it goes with a copy of the page (portable)
+element_data:
+  - key: review
+    portable: true
+    schema:
+      json: '{"type": "object", "additionalProperties": false, "required": ["state"], "title": "Review", "x-ewiki-i18n": {"de": {"title": "Prüfung"}}, "properties": {"state": {"type": "string", "enum": ["open", "reviewed"], "x-ewiki-column": "state", "title": "State", "x-ewiki-i18n": {"de": {"title": "Stand"}}}, "reviewer": {"type": "integer", "minimum": 1, "x-ewiki-type": "person", "x-ewiki-column": "person", "title": "Reviewer", "x-ewiki-i18n": {"de": {"title": "Prüfende Person"}}}, "approver": {"type": "integer", "minimum": 1, "x-ewiki-type": "person", "title": "Approved by", "x-ewiki-i18n": {"de": {"title": "Freigegeben von"}}}, "due": {"type": "string", "format": "date", "x-ewiki-column": "day", "title": "Due", "x-ewiki-i18n": {"de": {"title": "Fällig"}}}, "remark": {"type": "string", "minLength": 3, "maxLength": 300, "title": "Remark", "x-ewiki-i18n": {"de": {"title": "Bemerkung"}}}}}'
 grants:
   - key: audit.write
     reason:
@@ -44,6 +53,12 @@ grants:
 events:
   - type: core.element.*
   - type: core.mail.unsubscribed
+emits:
+  - name: example.notes.note.added
+    label: {text: {en: A note was added, de: Eine Notiz wurde hinzugefügt}}
+    description: {text: {en: "The note's id and how many people it is for; never its text.", de: "Die Kennung der Notiz und für wie viele Personen sie ist; nie ihr Text."}}
+    output:
+      json: '{"type": "object", "properties": {"id": {"type": "integer", "minimum": 1}, "for_people": {"type": "integer", "minimum": 0}}, "required": ["id", "for_people"], "additionalProperties": false}'
 notification_kinds:
   - kind: example.notes.for_you
     label: {text: {en: A note of the example plugin for you, de: Eine Notiz des Beispiel-Plugins für Sie}}
@@ -181,6 +196,43 @@ actions:
     method: DELETE
     path: pages/{page}
     summary: {text: {en: Move a page to the trash, de: Eine Seite in den Papierkorb verschieben}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
+  # the review mark of a page: a value of the plugin that the wiki keeps
+  # on the page (element_data); reports show its state, reviewer and day
+  - id: example.notes.review
+    category: CATEGORY_ACTION
+    method: GET
+    path: pages/{page}/review
+    summary: {text: {en: Show the review mark of a page, de: Die Prüfmarke einer Seite zeigen}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"review": {"type": "object"}, "version": {"type": "integer"}}}'
+    success_status: 200
+  - id: example.notes.review.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: pages/{page}/review
+    summary: {text: {en: Set the review mark of a page, de: Die Prüfmarke einer Seite setzen}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["review"], "properties": {"review": {"type": "object"}, "base_version": {"type": "integer", "minimum": 0, "description": "0 to create, otherwise the version read"}}}'
+    response:
+      json: '{"type": "object", "properties": {"review": {"type": "object"}, "version": {"type": "integer"}}}'
+    success_status: 200
+  - id: example.notes.review.remove
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: pages/{page}/review
+    summary: {text: {en: Remove the review mark of a page, de: Die Prüfmarke einer Seite entfernen}}
     permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     path_params:

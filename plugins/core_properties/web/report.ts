@@ -1,16 +1,31 @@
 // The property report in the browser: the views of the macro "properties"
 // with sorting, filters for readers, paging and CSV download. The data comes
 // from POST /report with the rights of the reader.
-import { api, button, errorText, field, formDialog, h, select, state, t, textInput, toast, uid } from '@ewiki/coreplugin';
+import { api, button, errorText, field, formDialog, h, select, showPropertyChanges, state, t, textInput, toast, uid } from '@ewiki/coreplugin';
 import { BASE, builtinLabel, choiceLabel, formatNumber, formatValue, plainValue, type Options, type Ref } from './model';
 import { chart, type ChartData } from './charts';
 
 export interface Column { key: string; label: string; type: string; options?: Options; builtin?: boolean }
-export interface Row { can_edit?: boolean; id: number; title: string; link: string; type: string; category_id: number; tags: string[]; created_at: string; updated_at: string; created_by: number | null; updated_by: number | null; values: Record<string, unknown> }
+export interface Row { can_edit?: boolean; block?: string; id: number; title: string; link: string; type: string; category_id: number; tags: string[]; created_at: string; updated_at: string; created_by: number | null; updated_by: number | null; values: Record<string, unknown> }
 export interface Group { key: unknown; key2?: unknown; value: number; count: number }
 export interface Result { rows?: Row[]; groups?: Group[]; total: number; columns: Column[]; refs: Record<string, Ref> }
 export interface Filter { key: string; op: string; value?: unknown }
 export interface SortKey { key: string; desc?: boolean }
+
+/**
+ * Rows of blocks (a status in every row of a table, "Rows: pages and their
+ * places") carry the title of their page; the place gets its number in the
+ * order the result lists them, so each row can be told apart.
+ */
+export function nameBlockRows(res: Result): void {
+  const n = new Map<number, number>();
+  for (const r of res.rows ?? []) {
+    if (!r.block) continue;
+    const i = (n.get(r.id) ?? 0) + 1;
+    n.set(r.id, i);
+    r.title = t('props.row_place', { title: r.title, n: String(i) });
+  }
+}
 
 export const colLabel = (c: Column) => (c.builtin || !c.label ? builtinLabel(c.key) : c.label);
 
@@ -152,7 +167,7 @@ export function kanbanView(res: Result, cols: Column[], p: Record<string, string
   const canMove = gcol && ['select', 'status', 'boolean'].includes(gcol.type);
   const move = async (r: Row, to: unknown) => {
     try {
-      await api.put(`${BASE}/elements/${r.id}`, { values: { [key]: to } });
+      showPropertyChanges(await api.put(`${BASE}/elements/${r.id}`, { values: { [key]: to } }));
       toast(t('props.moved', { title: r.title, to: groupLabel(to, gcol, res.refs) }));
       reload();
     } catch (e) { toast(errorText(e), 'error'); }
@@ -401,6 +416,7 @@ export async function reportWidget(el: HTMLElement): Promise<void> {
     }
     try {
       const res = await api.post<Result>(`${BASE}/report`, { params: p, category_id: categoryId, element_id: elementId, filters: live, sort, offset, lang: state.lang });
+      nameBlockRows(res);
       last = res;
       fallback?.remove();
       draw(res);

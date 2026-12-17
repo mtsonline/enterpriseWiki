@@ -37,9 +37,10 @@ const (
 // reading with the grant content.read, creating, changing and moving to
 // the trash with content.write. The rules of who may do what are the
 // wiki's, applied by the ContentBackend; what the person may not see
-// answers like what does not exist. The other calls (revisions, search,
-// comments, data of the plugin) answer "unimplemented" until the wiki
-// offers them.
+// answers like what does not exist. The plugin's own values on elements
+// (element_data) are read with content.read and written with
+// content.write. The other calls (revisions, search, comments) answer
+// "unimplemented" until the wiki offers them.
 type contentService struct {
 	pluginv1.UnimplementedContentServer
 	p *Plugin
@@ -373,4 +374,108 @@ func (s *contentService) TrashElement(ctx context.Context, req *pluginv1.TrashEl
 		return nil, backendError(err)
 	}
 	return &pluginv1.TrashElementResponse{}, nil
+}
+
+// maxElementData is the most bytes of a value on an element (as the wiki
+// keeps it).
+const maxElementData = 32 << 10
+
+// GetElementData reads the plugin's value of a key on an element the
+// caller may view.
+func (s *contentService) GetElementData(ctx context.Context, req *pluginv1.GetElementDataRequest) (*pluginv1.ElementData, error) {
+	q, b, err := s.query(ctx, "content.read")
+	if err != nil {
+		return nil, err
+	}
+	id, err := objectID(req.GetElement(), "element", false)
+	if err != nil {
+		return nil, err
+	}
+	return b.GetElementData(ctx, q, id, req.GetKey())
+}
+
+// PutElementData writes the plugin's value of a key on an element the
+// caller may edit.
+func (s *contentService) PutElementData(ctx context.Context, req *pluginv1.PutElementDataRequest) (*pluginv1.ElementData, error) {
+	q, b, err := s.query(ctx, "content.write")
+	if err != nil {
+		return nil, err
+	}
+	id, err := objectID(req.GetElement(), "element", false)
+	if err != nil {
+		return nil, err
+	}
+	if len(req.GetValueJson()) > maxElementData {
+		return nil, status.Errorf(codes.InvalidArgument, "a value has at most %d bytes", maxElementData)
+	}
+	if req.GetBaseVersion() < 0 {
+		return nil, status.Error(codes.InvalidArgument, "base_version is 0 or a version")
+	}
+	return b.PutElementData(ctx, q, id, req.GetKey(), req.GetValueJson(), req.GetBaseVersion())
+}
+
+// DeleteElementData removes the plugin's value of a key from an element
+// the caller may edit.
+func (s *contentService) DeleteElementData(ctx context.Context, req *pluginv1.DeleteElementDataRequest) (*pluginv1.DeleteElementDataResponse, error) {
+	q, b, err := s.query(ctx, "content.write")
+	if err != nil {
+		return nil, err
+	}
+	id, err := objectID(req.GetElement(), "element", false)
+	if err != nil {
+		return nil, err
+	}
+	if err := b.DeleteElementData(ctx, q, id, req.GetKey()); err != nil {
+		return nil, err
+	}
+	return &pluginv1.DeleteElementDataResponse{}, nil
+}
+
+// maxPolicyText is the most text a plugin has checked at once.
+const maxPolicyText = 1 << 20
+
+// CheckPolicies asks the content policies about content the person of the
+// call wrote and the plugin keeps itself (manifest: content_kinds). The
+// kind must be declared (checked by the backend); the text and the title
+// are checked for their form here.
+func (s *contentService) CheckPolicies(ctx context.Context, req *pluginv1.CheckPoliciesRequest) (*pluginv1.CheckPoliciesResponse, error) {
+	b := s.p.spec.Content
+	if b == nil {
+		return nil, errNoBackend
+	}
+	c, err := s.p.CallerOf(ctx)
+	if err != nil {
+		return nil, status.Error(codes.Unauthenticated, err.Error())
+	}
+	if c == nil {
+		return nil, status.Error(codes.FailedPrecondition, "content policies are asked with the call token of the person who wrote it")
+	}
+	in := PolicyCheck{AcceptWarnings: req.GetAcceptWarnings()}
+	if in.Kind, err = cleanText(req.GetKind(), maxTypeName, maxTypeName); err != nil || in.Kind == "" {
+		return nil, status.Error(codes.InvalidArgument, "not a valid content kind")
+	}
+	if len(req.GetText()) > maxPolicyText || !utf8.ValidString(req.GetText()) {
+		return nil, status.Errorf(codes.InvalidArgument, "the text has at most %d bytes of UTF-8", maxPolicyText)
+	}
+	in.Text = req.GetText()
+	if len(req.GetTitle().GetText()) > 0 {
+		if in.Lang, in.Title, err = title(req.GetTitle()); err != nil {
+			return nil, err
+		}
+	}
+	if r := req.GetOverrideReason(); r != "" {
+		if in.OverrideReason, err = cleanText(r, 1000, 1000); err != nil {
+			return nil, err
+		}
+	}
+	if o := req.GetObject(); o != nil {
+		if in.Object, err = cleanText(o.GetKind()+"/"+o.GetId(), 200, 200); err != nil {
+			return nil, err
+		}
+	}
+	res, err := b.CheckPolicies(ctx, ContentQuery{PluginID: s.p.spec.ID, Caller: c}, in)
+	if err != nil {
+		return nil, backendError(err)
+	}
+	return res, nil
 }
