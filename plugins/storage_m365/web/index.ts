@@ -76,7 +76,7 @@ function browse(mode: 'file' | 'folder'): Promise<Entry | null> {
 async function profileSection(): Promise<Node | null> {
   const first = await loadAccount();
   if (!first || (!first.configured && !first.connected)) return null;
-  const box = h('section', { class: 'ew-subsection', id: 'm365-files', 'aria-labelledby': 'm365-files-title' });
+  const box = h('section', { class: 'ew-subsection', id: 'ew-m365-files', 'aria-labelledby': 'ew-m365-files-title' });
   // the result of a sign-in at Microsoft (the callback sends the person here)
   const params = new URLSearchParams(location.search);
   const result = params.get(ID);
@@ -86,7 +86,7 @@ async function profileSection(): Promise<Node | null> {
   }
   const draw = async (): Promise<void> => {
     const a = await loadAccount();
-    const parts: Node[] = [h('h2', { id: 'm365-files-title' }, t('storage.m365.title')), h('p', null, t('storage.m365.me_help'))];
+    const parts: Node[] = [h('h2', { id: 'ew-m365-files-title' }, t('storage.m365.title')), h('p', null, t('storage.m365.me_help'))];
     if (result && ['connected', 'denied', 'expired', 'failed'].includes(result)) {
       parts.push(h('p', { role: result === 'connected' ? 'status' : 'alert' }, t(`storage.m365.result_${result}`)));
     }

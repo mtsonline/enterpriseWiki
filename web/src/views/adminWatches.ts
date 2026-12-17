@@ -142,8 +142,8 @@ export async function assignedWatchesSection(): Promise<HTMLElement | null> {
     return null;
   }
   if (!list.length) return null;
-  const sec = h('section', { class: 'ew-section', 'aria-labelledby': 'wa-h' });
-  const render = () => mount(sec, h('h2', { id: 'wa-h' }, t('wassign.profile_title')), h('p', null, t('wassign.profile_help')),
+  const sec = h('section', { class: 'ew-section', 'aria-labelledby': 'ew-wa-h' });
+  const render = () => mount(sec, h('h2', { id: 'ew-wa-h' }, t('wassign.profile_title')), h('p', null, t('wassign.profile_help')),
     h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('wassign.profile_title')),
       h('thead', null, h('tr', null, ...[t('common.title'), t('watch.mode'), t('wassign.via'), t('common.status')].map((x) => h('th', { scope: 'col' }, x)))),
       h('tbody', null, ...list.map((a) => {

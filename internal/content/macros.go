@@ -338,6 +338,26 @@ func textOf(n *nethtml.Node) string {
 
 var nonSlug = regexp.MustCompile(`[^\p{L}\p{N}]+`)
 
+// followRenamedIDs points the links of the content to an id that changed
+// ("#main" to "#h-main"): the first element that had the id keeps the
+// links.
+func followRenamedIDs(root *nethtml.Node, renamed map[string]string) {
+	var walk func(*nethtml.Node)
+	walk = func(n *nethtml.Node) {
+		if n.Type == nethtml.ElementNode && n.DataAtom == atom.A {
+			if href := attr(n, "href"); strings.HasPrefix(href, "#") {
+				if to, ok := renamed[href[1:]]; ok && to != href[1:] {
+					setAttr(n, "href", "#"+to)
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(root)
+}
+
 // RenderMacros renders all macros in sanitized HTML and gives headings
 // stable ids (for anchors and the table of contents).
 func (s *Service) RenderMacros(ctx context.Context, rc RenderContext, src string) string {
@@ -353,47 +373,73 @@ func (s *Service) RenderMacros(ctx context.Context, rc RenderContext, src string
 	for _, n := range nodes {
 		root.AppendChild(n)
 	}
-	// headings: ensure unique ids
+	// ids: every heading gets one, every id of the content becomes unique
+	// and never an id of the interface (decision of the project owner of
+	// 17.12.2026); links of the content follow an id that changed
 	var headings []Heading
 	used := map[string]int{}
 	taken := map[string]bool{} // ids of this body (without a page being rendered, ClaimID knows none)
+	renamed := map[string]string{}
+	claim := func(id string) string {
+		// never an id of the interface (the skip link jumps to #main,
+		// fields and dialogs have ids starting with "ew", see interfaceID)
+		if interfaceID(id) {
+			id = "h-" + id
+		}
+		// unique on the whole page shown, also with included pages and
+		// anchors (one set of ids per page, see ClaimID)
+		base := id
+		for c := used[base]; ; c++ {
+			if c > 0 {
+				id = fmt.Sprintf("%s-%d", base, c+1)
+			}
+			if !taken[id] && ClaimID(ctx, id) {
+				used[base] = c + 1
+				taken[id] = true
+				return id
+			}
+		}
+	}
 	var walkH func(*nethtml.Node)
 	walkH = func(n *nethtml.Node) {
-		if n.Type == nethtml.ElementNode && len(n.Data) == 2 && n.Data[0] == 'h' && n.Data[1] >= '1' && n.Data[1] <= '6' {
-			txt := textOf(n)
-			id := attr(n, "id")
-			if id == "" {
-				id = strings.Trim(strings.ToLower(nonSlug.ReplaceAllString(txt, "-")), "-")
+		if n.Type == nethtml.ElementNode {
+			own := attr(n, "id")
+			heading := len(n.Data) == 2 && n.Data[0] == 'h' && n.Data[1] >= '1' && n.Data[1] <= '6'
+			switch {
+			case heading:
+				txt := textOf(n)
+				id := own
 				if id == "" {
-					id = "section"
+					id = strings.Trim(strings.ToLower(nonSlug.ReplaceAllString(txt, "-")), "-")
+					if id == "" {
+						id = "section"
+					}
+				}
+				id = claim(id)
+				setAttr(n, "id", id)
+				headings = append(headings, Heading{Level: int(n.Data[1] - '0'), ID: id, Text: txt})
+				if _, ok := renamed[own]; own != "" && !ok {
+					renamed[own] = id // the first element with the id keeps the links
+				}
+			case own != "":
+				id := claim(own)
+				setAttr(n, "id", id)
+				if _, ok := renamed[own]; !ok {
+					renamed[own] = id
 				}
 			}
-			// never an id of the interface (the skip link jumps to #main,
-			// fields and dialogs have ids starting with "ew", see interfaceID)
-			if interfaceID(id) {
-				id = "h-" + id
-			}
-			// unique on the whole page shown, also with included pages and
-			// anchors (one set of ids per page, see ClaimID)
-			base := id
-			for c := used[base]; ; c++ {
-				if c > 0 {
-					id = fmt.Sprintf("%s-%d", base, c+1)
-				}
-				if !taken[id] && ClaimID(ctx, id) {
-					used[base] = c + 1
-					taken[id] = true
-					break
-				}
-			}
-			setAttr(n, "id", id)
-			headings = append(headings, Heading{Level: int(n.Data[1] - '0'), ID: id, Text: txt})
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			walkH(c)
 		}
 	}
 	walkH(root)
+	for own, id := range renamed {
+		if own != id {
+			followRenamedIDs(root, renamed)
+			break
+		}
+	}
 	// people mentioned with @name, as this reader may see them
 	s.renderMentions(ctx, root)
 	if !strings.Contains(src, "data-macro") {

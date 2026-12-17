@@ -48,7 +48,7 @@ async function section(el: ElementView): Promise<Node | null> {
     data = await api.get<ListResponse>(`${BASE}/elements/${el.id}/comments`);
     await prefetchReactions('comment', data.comments.filter((c) => !c.deleted_at).map((c) => c.id));
     draw();
-    if (focusId) root.querySelector<HTMLElement>(`#comment-${focusId}`)?.focus();
+    if (focusId) root.querySelector<HTMLElement>(`#ew-comment-${focusId}`)?.focus();
   };
   const item = (c: Comment): HTMLElement => {
     const body = h('div', { class: 'ewcm-body' });
@@ -83,8 +83,8 @@ async function section(el: ElementView): Promise<Node | null> {
         try { await api.del(`${BASE}/comments/${c.id}`); toast(t('core.comments.removed')); await reload(); } catch (e) { toast(errorText(e), 'error'); }
       }, { variant: 'link' }));
     }
-    const art = h('article', { class: 'ewcm-item', id: `comment-${c.id}`, tabindex: '-1', 'aria-labelledby': `comment-${c.id}-h` },
-      h('header', { class: 'ewcm-head', id: `comment-${c.id}-h` }, h('strong', null, personName(c.author, c.author_id)), ' ',
+    const art = h('article', { class: 'ewcm-item', id: `ew-comment-${c.id}`, tabindex: '-1', 'aria-labelledby': `ew-comment-${c.id}-h` },
+      h('header', { class: 'ewcm-head', id: `ew-comment-${c.id}-h` }, h('strong', null, personName(c.author, c.author_id)), ' ',
         h('time', { datetime: c.created_at, class: 'ew-muted' }, fmtDate(c.created_at, state.lang)),
         c.guest ? h('span', { class: 'ew-muted' }, ` · ${t('core.comments.guest')}`) : null,
         c.edited && !c.deleted_at ? h('span', { class: 'ew-muted' }, ` · ${t('core.comments.edited')}`) : null,

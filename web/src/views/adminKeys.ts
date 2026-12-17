@@ -71,8 +71,8 @@ export async function keysAdmin(panel: HTMLElement): Promise<void> {
   // the key log (K3a): the newest entries and the check of the chain
   const log = await api.get<{ seq: number; at: string; event: string; key: string; actor: string }[]>('admin/keys/log?limit=50');
   const result = h('p', { role: 'status' });
-  const logPart = h('section', { 'aria-labelledby': 'keys-log-h' },
-    h('h2', { id: 'keys-log-h' }, t('keys.log')),
+  const logPart = h('section', { 'aria-labelledby': 'ew-keys-log-h' },
+    h('h2', { id: 'ew-keys-log-h' }, t('keys.log')),
     h('p', { class: 'ew-help' }, t('keys.log_help')),
     h('div', { class: 'ew-actions' }, button(t('keys.log_verify'), async () => {
       try {

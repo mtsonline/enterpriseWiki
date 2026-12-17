@@ -964,7 +964,7 @@ func renderUpcoming(list []upcomingItem, lang string, withCal bool) string {
 				b.WriteString(`<li class="ewe-up">` + when)
 			}
 		} else {
-			fmt.Fprintf(&b, `<li class="ewe-up"><a href="/e/%d#event-%d-%s"><time datetime="%s">%s</time> <strong>%s</strong></a>`,
+			fmt.Fprintf(&b, `<li class="ewe-up"><a href="/e/%d#ew-event-%d-%s"><time datetime="%s">%s</time> <strong>%s</strong></a>`,
 				e.CalendarID, e.ID, date, it.Occ.UTC().Format(time.RFC3339), esc(FormatWhen(it.Occ, it.End, e.AllDay, e.Loc(), lang)), esc(e.Title))
 		}
 		if e.Location != "" {

@@ -206,10 +206,10 @@ export async function loginView({ query, main }: RouteCtx): Promise<void> {
       pw.focus();
     }
   });
-  const ssoBox = sso.length ? h('section', { class: 'ew-sso', 'aria-labelledby': 'sso-h' }, h('h2', { id: 'sso-h' }, t('auth.sso_title')),
+  const ssoBox = sso.length ? h('section', { class: 'ew-sso', 'aria-labelledby': 'ew-sso-h' }, h('h2', { id: 'ew-sso-h' }, t('auth.sso_title')),
     h('ul', { class: 'ew-sso-list' }, ...sso.map((p) => h('li', null,
       h('a', { class: 'ew-btn ew-btn--secondary ew-sso-btn', href: startOf(p.id) }, t('auth.sso_with', { name: p.name })))))) : null;
-  const passkeyBox = passkey ? h('section', { class: 'ew-sso', 'aria-labelledby': 'pk-h' }, h('h2', { id: 'pk-h', class: 'sr-only' }, t('auth.passkey_title')),
+  const passkeyBox = passkey ? h('section', { class: 'ew-sso', 'aria-labelledby': 'ew-pk-h' }, h('h2', { id: 'ew-pk-h', class: 'sr-only' }, t('auth.passkey_title')),
     button(t('auth.passkey_login'), async () => {
       stopAutofill(); // only one passkey request at a time
       alert.textContent = '';
@@ -311,9 +311,9 @@ async function mfaStep(main: HTMLElement, token: string, next: string, link: { c
   };
   const choice = methods.length > 1 ? h('fieldset', { class: 'ew-choice' }, h('legend', null, enroll ? t('mfa.choose_setup') : t('mfa.choose')),
     ...methods.map((id, i) => {
-      const r = h('input', { type: 'radio', name: 'mfa-method', value: id, id: `mfa-${id}`, checked: i === 0 }) as HTMLInputElement;
+      const r = h('input', { type: 'radio', name: 'mfa-method', value: id, id: `ew-mfa-${id}`, checked: i === 0 }) as HTMLInputElement;
       r.addEventListener('change', () => { if (r.checked) show(id); });
-      return h('div', { class: 'ew-check' }, r, h('label', { for: `mfa-${id}` }, mfaMethodUI(id)!.label()));
+      return h('div', { class: 'ew-check' }, r, h('label', { for: `ew-mfa-${id}` }, mfaMethodUI(id)!.label()));
     })) : null;
   const intro = enroll ? t('mfa.enroll_help', { required: step.required, passed: step.passed }) : t('mfa.step_help', { factor: step.factor });
   mount(main, h('div', { class: 'ew-narrow' }, heading, h('p', null, intro), alert, choice, body,
@@ -337,7 +337,7 @@ async function notificationSection(): Promise<HTMLElement | null> {
     return null;
   }
   if (!data.enabled) {
-    return h('section', { class: 'ew-section', 'aria-labelledby': 'nt-h' }, h('h2', { id: 'nt-h' }, t('notify.title')), h('p', null, t('notify.disabled')));
+    return h('section', { class: 'ew-section', 'aria-labelledby': 'ew-nt-h' }, h('h2', { id: 'ew-nt-h' }, t('notify.title')), h('p', null, t('notify.disabled')));
   }
   // kinds of the core have a name and a help text under notify.<kind>;
   // kinds of core plugins bring the key of their name (labels), kinds of
@@ -360,7 +360,7 @@ async function notificationSection(): Promise<HTMLElement | null> {
       toast(t('common.saved'));
     } catch (e) { alert.textContent = errorText(e); }
   });
-  return h('section', { class: 'ew-section', 'aria-labelledby': 'nt-h' }, h('h2', { id: 'nt-h' }, t('notify.title')),
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'ew-nt-h' }, h('h2', { id: 'ew-nt-h' }, t('notify.title')),
     h('p', null, data.email ? t('notify.help', { email: data.email }) : t('notify.no_email')), f);
 }
 
@@ -392,7 +392,7 @@ async function notifyChannelsSection(): Promise<HTMLElement | null> {
     });
     return h('div', null, box.el, !c.enabled && c.off_reason ? h('p', { class: 'ew-help' }, t('notify_channels.switched_off', { reason: c.off_reason })) : null);
   });
-  return h('section', { class: 'ew-section', 'aria-labelledby': 'nc-h' }, h('h2', { id: 'nc-h' }, t('notify_channels.title')),
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'ew-nc-h' }, h('h2', { id: 'ew-nc-h' }, t('notify_channels.title')),
     h('p', null, t('notify_channels.help')), h('fieldset', null, h('legend', null, t('notify_channels.legend')), ...items));
 }
 
@@ -429,14 +429,14 @@ async function actingSection(): Promise<HTMLElement | null> {
       : t('acting.addresses', { addresses: (m.addresses ?? []).join(', ') });
     return h('div', null, box.el, h('p', { class: 'ew-help' }, detail));
   });
-  return h('section', { class: 'ew-section', 'aria-labelledby': 'ac-h' }, h('h2', { id: 'ac-h' }, t('acting.title')),
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'ew-ac-h' }, h('h2', { id: 'ew-ac-h' }, t('acting.title')),
     h('p', null, t('acting.help')), h('fieldset', null, h('legend', null, t('acting.legend')), ...items));
 }
 
 // Business card (shown on team pages).
 async function cardSection(name: string): Promise<HTMLElement | null> {
   try {
-    return h('section', { class: 'ew-section', id: 'card', 'aria-labelledby': 'card-h' }, h('h2', { id: 'card-h' }, t('profile.card_title')),
+    return h('section', { class: 'ew-section', id: 'ew-card', 'aria-labelledby': 'ew-card-h' }, h('h2', { id: 'ew-card-h' }, t('profile.card_title')),
       h('p', null, t('profile.card_help')), await profileCardForm('me/profile', name));
   } catch {
     return null;
@@ -451,7 +451,7 @@ async function watchesSection(): Promise<HTMLElement | null> {
   } catch {
     return null;
   }
-  const sec = h('section', { class: 'ew-section', 'aria-labelledby': 'wt-h' });
+  const sec = h('section', { class: 'ew-section', 'aria-labelledby': 'ew-wt-h' });
   const render = () => {
     const rows = data.items.map((w) => {
       const title = pick(w.titles, state.lang, state.site.default_language);
@@ -471,7 +471,7 @@ async function watchesSection(): Promise<HTMLElement | null> {
             render();
           }), { variant: 'link', ariaLabel: `${t('watch.stop')}: ${title}` })));
     });
-    mount(sec, h('h2', { id: 'wt-h' }, t('watch.list_title')),
+    mount(sec, h('h2', { id: 'ew-wt-h' }, t('watch.list_title')),
       data.enabled ? null : h('p', { role: 'note' }, t('watch.mail_disabled')),
       rows.length ? h('table', { class: 'ew-table' },
         h('caption', { class: 'sr-only' }, t('watch.list_title')),
@@ -494,7 +494,7 @@ async function consentSection(): Promise<HTMLElement | null> {
       : t('consent.profile_not_accepted')), h('p', null, h('a', { href: `/e/${c.privacy.page}` }, t('consent.privacy_policy'))));
   }
   if (c.cookies) parts.push(h('p', null, button(t('consent.settings'), () => cookieBanner(true))));
-  return h('section', { class: 'ew-section', 'aria-labelledby': 'cs-h' }, h('h2', { id: 'cs-h' }, t('consent.profile_title')), ...parts);
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'ew-cs-h' }, h('h2', { id: 'ew-cs-h' }, t('consent.profile_title')), ...parts);
 }
 
 export async function profileView({ main }: RouteCtx): Promise<void> {
@@ -586,7 +586,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
         toast(t('profile.password_changed'));
       } catch (e) { alert.textContent = errorText(e); }
     });
-    return h('section', { class: 'ew-section', 'aria-labelledby': 'pw-h' }, h('h2', { id: 'pw-h' }, t('profile.password')), f);
+    return h('section', { class: 'ew-section', 'aria-labelledby': 'ew-pw-h' }, h('h2', { id: 'ew-pw-h' }, t('profile.password')), f);
   })() : h('section', { class: 'ew-section' }, h('h2', null, t('profile.password')), h('p', null, t('profile.password_external', { provider: u.provider })));
 
   const keyRows = keys.map((k) => h('tr', null,
@@ -611,7 +611,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
 
   mount(main, pageHeader(t('profile.title')),
     h('p', null, t('profile.logged_in_as', { handle: `${u.username}@${u.provider}` })),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'pr-h' }, h('h2', { id: 'pr-h' }, t('profile.data')), pForm),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-pr-h' }, h('h2', { id: 'ew-pr-h' }, t('profile.data')), pForm),
     ...(await profileIdentitySections()),
     await notificationSection(),
     await notifyChannelsSection(),
@@ -627,12 +627,12 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
     await quotaSection(),
     pwSection,
     ...(await mfaSections()),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'ak-h' }, h('h2', { id: 'ak-h' }, t('apikey.title')), h('p', null, t('apikey.help')),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-ak-h' }, h('h2', { id: 'ew-ak-h' }, t('apikey.title')), h('p', null, t('apikey.help')),
       button(t('apikey.create'), () => createKeyDialog(), { variant: 'primary' }),
       h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('apikey.title')),
         h('thead', null, h('tr', null, ...[t('common.name'), t('apikey.prefix'), t('acl.permissions'), t('apikey.scope'), t('apikey.rate_col'), t('apikey.expires'), t('apikey.last_used'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
         h('tbody', null, ...(keyRows.length ? keyRows : [h('tr', null, h('td', { colspan: '8' }, t('apikey.none')))])))),
-    h('section', { class: 'ew-section', 'aria-labelledby': 'ssh-h' }, h('h2', { id: 'ssh-h' }, t('ssh.title')), h('p', null, t('ssh.help')),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-ssh-h' }, h('h2', { id: 'ew-ssh-h' }, t('ssh.title')), h('p', null, t('ssh.help')),
       h('pre', { class: 'ew-code' }, `scripts/ewiki-ssh-login.sh ${location.origin} ${u.username} ~/.ssh/id_ed25519`),
       button(t('ssh.add'), () => addSSHDialog(), { variant: 'primary' }),
       h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('ssh.title')),
@@ -645,8 +645,8 @@ interface MFAChainFactor { id: string; factor: number; passwordless: boolean; si
 /** The factors of the own sign-in: overview and the part of each factor. */
 async function mfaSections(): Promise<HTMLElement[]> {
   const st = await api.get<{ applies: boolean; methods: string[]; chain: MFAChainFactor[]; required: number }>('me/mfa');
-  const head = h('h2', { id: 'mfa-h' }, t('mfa.title'));
-  if (!st.applies) return [h('section', { class: 'ew-section', 'aria-labelledby': 'mfa-h' }, head, h('p', null, t('mfa.by_provider')))];
+  const head = h('h2', { id: 'ew-mfa-h' }, t('mfa.title'));
+  if (!st.applies) return [h('section', { class: 'ew-section', 'aria-labelledby': 'ew-mfa-h' }, head, h('p', null, t('mfa.by_provider')))];
   const numbers = [...new Set([1, ...st.chain.map((f) => f.factor)])].sort((a, b) => a - b);
   const name = (f: MFAChainFactor) => (mfaMethodUI(f.id)?.label() ?? f.id) + (f.counts_two ? ` (${t('mfa.counts_two')})` : '');
   const overview = h('ol', { class: 'ew-mfa-chain' }, ...numbers.map((n) => {
@@ -663,7 +663,7 @@ async function mfaSections(): Promise<HTMLElement[]> {
       if (el) parts.push(el);
     } catch (e) { parts.push(h('p', { role: 'alert' }, errorText(e))); }
   }
-  return [h('section', { class: 'ew-section', 'aria-labelledby': 'mfa-h' }, head,
+  return [h('section', { class: 'ew-section', 'aria-labelledby': 'ew-mfa-h' }, head,
     h('p', null, t('mfa.chain_help', { required: st.required })), overview, ...parts)];
 }
 
@@ -723,9 +723,9 @@ interface TrashItem { type: 'category' | 'element'; id: number; titles: Record<s
 async function quotaSection(): Promise<HTMLElement> {
   const q = await api.get<Quota>('me/quota');
   const meter = q.limit_bytes > 0
-    ? h('meter', { min: '0', max: String(q.limit_bytes), value: String(Math.min(q.used_bytes, q.limit_bytes)), 'aria-labelledby': 'quota-h' })
+    ? h('meter', { min: '0', max: String(q.limit_bytes), value: String(Math.min(q.used_bytes, q.limit_bytes)), 'aria-labelledby': 'ew-quota-h' })
     : null;
-  return h('section', { class: 'ew-section', 'aria-labelledby': 'quota-h' }, h('h2', { id: 'quota-h' }, t('quota.title')),
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'ew-quota-h' }, h('h2', { id: 'ew-quota-h' }, t('quota.title')),
     h('p', null, quotaText(q)), meter, h('p', { class: 'ew-help' }, t('quota.help')));
 }
 

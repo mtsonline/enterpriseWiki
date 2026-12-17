@@ -56,8 +56,8 @@ async function render(el: HTMLElement): Promise<void> {
 function blockedSection(list: Decision[], manage: boolean, refresh: () => void): HTMLElement {
   const head = [t('crowdsec.col.address'), t('crowdsec.col.reason'), t('crowdsec.col.remaining'), t('crowdsec.col.origin')];
   if (manage) head.push(t('crowdsec.col.actions'));
-  return h('section', { 'aria-labelledby': 'cs-blocked' },
-    h('h2', { id: 'cs-blocked' }, t('crowdsec.blocked')),
+  return h('section', { 'aria-labelledby': 'ew-cs-blocked' },
+    h('h2', { id: 'ew-cs-blocked' }, t('crowdsec.blocked')),
     !list.length ? h('p', null, t('crowdsec.blocked_none')) : table(t('crowdsec.blocked'), head, list.map((d) => h('tr', null,
       h('td', null, h('code', null, d.value), d.simulated ? ` ${t('crowdsec.simulated')}` : null),
       h('td', null, d.scenario),
@@ -89,8 +89,8 @@ function allowSection(al: Allowlist, manage: boolean, refresh: () => void): HTML
   if (editable) {
     const value = textInput({ name: 'value', required: true, maxlength: 64, autocomplete: 'off' });
     const note = textInput({ name: 'note', maxlength: 200, autocomplete: 'off' });
-    addForm = h('form', { class: 'ew-form', 'aria-labelledby': 'cs-allow-add' },
-      h('h3', { id: 'cs-allow-add' }, t('crowdsec.allow_add')),
+    addForm = h('form', { class: 'ew-form', 'aria-labelledby': 'ew-cs-allow-add' },
+      h('h3', { id: 'ew-cs-allow-add' }, t('crowdsec.allow_add')),
       field(t('crowdsec.allow_value'), value, { help: t('crowdsec.allow_value_help'), required: true }),
       field(t('crowdsec.allow_note'), note, { help: t('crowdsec.allow_note_help') }),
       h('div', { class: 'ew-actions' }, button(t('crowdsec.allow_add'), () => undefined, { type: 'submit', variant: 'primary' })));
@@ -99,8 +99,8 @@ function allowSection(al: Allowlist, manage: boolean, refresh: () => void): HTML
       void save([...al.entries, { value: value.value.trim(), note: note.value.trim() }]).catch((e) => toast(errorText(e), 'error'));
     });
   }
-  return h('section', { 'aria-labelledby': 'cs-allowed' },
-    h('h2', { id: 'cs-allowed' }, t('crowdsec.allowed')),
+  return h('section', { 'aria-labelledby': 'ew-cs-allowed' },
+    h('h2', { id: 'ew-cs-allowed' }, t('crowdsec.allowed')),
     h('p', null, t('crowdsec.allowed_help')),
     sync,
     !al.entries.length ? h('p', null, t('crowdsec.allowed_none')) : table(t('crowdsec.allowed'), head, al.entries.map((e) => h('tr', null,
@@ -113,8 +113,8 @@ function allowSection(al: Allowlist, manage: boolean, refresh: () => void): HTML
 }
 
 function alertsSection(list: Alert[]): HTMLElement {
-  return h('section', { 'aria-labelledby': 'cs-alerts' },
-    h('h2', { id: 'cs-alerts' }, t('crowdsec.alerts')),
+  return h('section', { 'aria-labelledby': 'ew-cs-alerts' },
+    h('h2', { id: 'ew-cs-alerts' }, t('crowdsec.alerts')),
     !list.length ? h('p', null, t('crowdsec.alerts_none')) : table(t('crowdsec.alerts'),
       [t('crowdsec.col.time'), t('crowdsec.col.address'), t('crowdsec.col.country'), t('crowdsec.col.reason'), t('crowdsec.col.events')],
       list.map((a) => h('tr', null,

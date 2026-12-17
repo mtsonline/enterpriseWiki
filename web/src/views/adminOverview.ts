@@ -41,8 +41,8 @@ function badge(level: Level, text: string): HTMLElement {
  * when the person may open it. */
 function ovTile(id: string, title: string, href: string | null, ...content: (Node | null)[]): HTMLElement {
   const open = href !== null && adminSections().some((s) => `/app/admin/${s.id}` === href);
-  return h('section', { class: 'ew-tile ew-ov-tile', 'aria-labelledby': `ov-${id}` },
-    h('h2', { id: `ov-${id}`, class: 'ew-tile-title' }, open ? h('a', { href }, title) : title), ...content);
+  return h('section', { class: 'ew-tile ew-ov-tile', 'aria-labelledby': `ew-ov-${id}` },
+    h('h2', { id: `ew-ov-${id}`, class: 'ew-tile-title' }, open ? h('a', { href }, title) : title), ...content);
 }
 
 function facts(rows: [string, Node | string, ...(Node | null)[]][]): HTMLElement {

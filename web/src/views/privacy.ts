@@ -42,7 +42,7 @@ function exportPart(): HTMLElement {
   const list = h('ul', { class: 'ew-privacy-exports' });
   const status = h('p', { role: 'status', class: 'ew-help' });
   const ask = h('button', { type: 'button', class: 'ew-btn ew-btn--secondary' }, t('privacy.export_request')) as HTMLButtonElement;
-  const part = h('div', null, h('h3', { id: 'pv-export-h' }, t('privacy.export_heading')), h('p', { class: 'ew-help' }, t('privacy.export_help')), ask, status, list);
+  const part = h('div', null, h('h3', { id: 'ew-pv-export-h' }, t('privacy.export_heading')), h('p', { class: 'ew-help' }, t('privacy.export_help')), ask, status, list);
   let timer: number | undefined;
   const load = async () => {
     window.clearTimeout(timer);
@@ -76,9 +76,9 @@ function exportPart(): HTMLElement {
 function erasePart(): HTMLElement {
   const list = h('ul', { class: 'ew-privacy-erase' });
   const status = h('p', { role: 'status', class: 'ew-help' });
-  const reason = h('textarea', { id: 'pv-erase-reason', rows: '3', maxlength: '2000', required: '' }) as HTMLTextAreaElement;
+  const reason = h('textarea', { id: 'ew-pv-erase-reason', rows: '3', maxlength: '2000', required: '' }) as HTMLTextAreaElement;
   const ask = h('button', { type: 'submit', class: 'ew-btn ew-btn--secondary' }, t('privacy.erase_request')) as HTMLButtonElement;
-  const form = h('form', { class: 'ew-form' }, h('label', { for: 'pv-erase-reason' }, t('privacy.erase_reason')), reason, ask) as HTMLFormElement;
+  const form = h('form', { class: 'ew-form' }, h('label', { for: 'ew-pv-erase-reason' }, t('privacy.erase_reason')), reason, ask) as HTMLFormElement;
   const part = h('div', null, h('h3', null, t('privacy.erase_heading')), h('p', { class: 'ew-help' }, t('privacy.erase_help')), form, status, list);
   const load = async () => {
     try {
@@ -183,8 +183,8 @@ export async function privacyErasure(panel: HTMLElement): Promise<void> {
     if (!r.requests.length) { mount(body, h('p', null, t('privacy.erasure_none'))); return; }
     mount(body, ...r.requests.map((e) => {
       const name = e.display_name || e.handle || String(e.id);
-      const sec = h('section', { class: 'ew-section', 'aria-labelledby': `er-${e.id}` },
-        h('h2', { id: `er-${e.id}` }, name, ' ', h('span', { class: 'ew-muted' }, e.handle ?? '')),
+      const sec = h('section', { class: 'ew-section', 'aria-labelledby': `ew-er-${e.id}` },
+        h('h2', { id: `ew-er-${e.id}` }, name, ' ', h('span', { class: 'ew-muted' }, e.handle ?? '')),
         h('dl', null, h('dt', null, t('privacy.erasure_status')), h('dd', null, t(`privacy.erase_status_${e.status}`)),
           h('dt', null, t('privacy.erasure_reason')), h('dd', null, e.reason)),
         e.decided_at ? h('p', { class: 'ew-help' }, t('privacy.erasure_decided', { who: e.decided_by || '?', date: fmtDate(e.decided_at, state.lang) })) : null,
@@ -216,10 +216,10 @@ export async function privacyErasure(panel: HTMLElement): Promise<void> {
     }));
   };
   // what extensions still erase of erased persons
-  const plugins = h('section', { class: 'ew-section', 'aria-labelledby': 'er-plugins-h' });
+  const plugins = h('section', { class: 'ew-section', 'aria-labelledby': 'ew-er-plugins-h' });
   const loadPlugins = async () => {
     const r = await api.get<{ plugins: ErasePluginState[] }>('admin/privacy/erase-plugins');
-    mount(plugins, h('h2', { id: 'er-plugins-h' }, t('privacy.erase_plugins_title')),
+    mount(plugins, h('h2', { id: 'ew-er-plugins-h' }, t('privacy.erase_plugins_title')),
       r.plugins.length ? h('ul', { class: 'ew-list' }, ...r.plugins.map((p) => h('li', null, h('code', null, p.plugin), ' ', `#${p.user}`, ' ',
         p.state === 'done' ? t('privacy.erase_plugin_done', { n: String(p.erased ?? 0), date: fmtDate(p.done_at ?? p.created_at, state.lang) })
           : t('privacy.erase_plugin_open', { n: String(p.attempts) }),
@@ -232,8 +232,8 @@ export async function privacyErasure(panel: HTMLElement): Promise<void> {
 
 /** Profile: what the wiki keeps about me. */
 export async function privacySection(): Promise<HTMLElement> {
-  // id "privacy": the notification that a copy is ready links here
-  const sec = h('section', { class: 'ew-section', id: 'privacy', 'aria-labelledby': 'pv-h' }, h('h2', { id: 'pv-h' }, t('privacy.mine_title')));
+  // id "ew-privacy": the notification that a copy is ready links here
+  const sec = h('section', { class: 'ew-section', id: 'ew-privacy', 'aria-labelledby': 'ew-pv-h' }, h('h2', { id: 'ew-pv-h' }, t('privacy.mine_title')));
   try {
     const r = await api.get<{ kinds: PrivacyKind[]; disabled_sites?: string[] }>('me/privacy');
     // kinds with entries first; the others folded, they say what would be kept
@@ -263,8 +263,8 @@ export async function privacyAdmin(panel: HTMLElement): Promise<void> {
   const r = await api.get<{ kinds: PrivacyKind[] }>(`admin/privacy?lang=${encodeURIComponent(state.lang)}`);
   const csv = h('a', { href: `/api/v1/admin/privacy?format=csv&lang=${encodeURIComponent(state.lang)}`, download: 'personal-data.csv' }, t('privacy.register_csv'));
   mount(panel, pageHeader(t('admin.privacy')), h('p', null, t('privacy.register_help')), h('p', null, csv),
-    ...r.kinds.map((k) => h('section', { class: 'ew-section', 'aria-labelledby': `pk-${k.key}` },
-      h('h2', { id: `pk-${k.key}` }, k.texts.name || k.key, ' ', h('code', null, k.key)),
+    ...r.kinds.map((k) => h('section', { class: 'ew-section', 'aria-labelledby': `ew-pk-${k.key}` },
+      h('h2', { id: `ew-pk-${k.key}` }, k.texts.name || k.key, ' ', h('code', null, k.key)),
       k.plugin && !k.enabled ? h('p', { class: 'ew-help' }, t('privacy.plugin_off', { plugin: k.plugin })) : null,
       kindDetails(k),
       h('p', { class: 'ew-help' }, t('privacy.columns'), ' ', h('code', null, (k.columns ?? []).join(', '))))));

@@ -100,7 +100,7 @@ func (p *Plugin) announce(ctx context.Context, tx pgx.Tx, c *Comment, cat int64,
 		}
 	}
 	return core_mentions.NotifyTx(identity.With(ctx, author), tx, "comment", c.ID, c.ElementID, cat, title,
-		fmt.Sprintf("/e/%d#comment-%d", c.ElementID, c.ID), body, func(pr *identity.Principal) bool {
+		fmt.Sprintf("/e/%d#ew-comment-%d", c.ElementID, c.ID), body, func(pr *identity.Principal) bool {
 			return p.readsAs(ctx, pr, c.ElementID, cat)
 		})
 }

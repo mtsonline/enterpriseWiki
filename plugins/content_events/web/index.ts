@@ -208,7 +208,7 @@ async function showEvent(series: Ev, o: Occ, cfg: Config, reload: () => Promise<
     }, { variant: 'danger' }));
   }
   const myStatus = o.my_status ? h('p', { class: `ewe-mystatus ewe-mystatus--${o.my_status}`, role: 'status' }, t(`content.events.you_${o.my_status}`)) : null;
-  const d = openDialog(e.title, h('div', { class: 'ewe-details', id: `event-${e.id}-${o.date}` },
+  const d = openDialog(e.title, h('div', { class: 'ewe-details', id: `ew-event-${e.id}-${o.date}` },
     h('dl', { class: 'ewe-facts' },
       h('dt', null, t('content.events.when')), h('dd', null, whenText(e, o), e.tz && e.tz !== browserTZ() && !e.all_day ? h('span', { class: 'ewe-tz' }, ` (${t('content.events.your_time')})`) : null),
       e.rrule ? [h('dt', null, t('content.events.repeats')), h('dd', null, ruleText(e.rrule))] : null,
@@ -224,9 +224,9 @@ async function showEvent(series: Ev, o: Occ, cfg: Config, reload: () => Promise<
     o.changed ? h('p', { class: 'ewe-changed', role: 'note' }, t('content.events.occurrence_changed_note')) : null,
     myStatus,
     e.description_html ? h('div', { class: 'ewe-desc' }, trustedHTML(e.description_html)) : null,
-    !signedIn && (e.registration || e.reminders.length) ? h('p', { class: 'ew-help' }, h('a', { href: `/app/login?next=${encodeURIComponent(location.pathname + `#event-${e.id}-${o.date}`)}` }, t('content.events.login_to_register'))) : null,
+    !signedIn && (e.registration || e.reminders.length) ? h('p', { class: 'ew-help' }, h('a', { href: `/app/login?next=${encodeURIComponent(location.pathname + `#ew-event-${e.id}-${o.date}`)}` }, t('content.events.login_to_register'))) : null,
   ), actions.filter(Boolean) as HTMLElement[], { wide: true });
-  history.replaceState(history.state, '', `#event-${e.id}-${o.date}`);
+  history.replaceState(history.state, '', `#ew-event-${e.id}-${o.date}`);
 }
 
 /** The participants of a date; changed is called after one was removed (the counts and states change). */
@@ -474,7 +474,7 @@ async function eventsWidget(root: HTMLElement): Promise<void> {
   let category = '';
   let q = '';
   let data: Data | null = null;
-  const hash = /^#event-(\d+)-(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
+  const hash = /^#ew-event-(\d+)-(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
   if (hash) cursor = new Date(`${hash[2]}T00:00`);
 
   const title = h('h2', { class: 'ewe-title', 'aria-live': 'polite' });
@@ -653,11 +653,11 @@ async function myRegistrations(): Promise<void> {
   const day = (d: Date) => d.toLocaleDateString(L(), { dateStyle: 'medium' });
   openDialog(t('content.events.my_registrations'), [
     list.length ? h('ul', { class: 'ewe-my' }, ...list.map((r) => h('li', null,
-      h('a', { href: `/e/${r.calendar_id}#event-${r.event_id}-${r.occurrence}` }, `${day(new Date(`${r.occurrence}T00:00`))} – ${r.title}`),
+      h('a', { href: `/e/${r.calendar_id}#ew-event-${r.event_id}-${r.occurrence}` }, `${day(new Date(`${r.occurrence}T00:00`))} – ${r.title}`),
       ' ', h('span', { class: 'ew-badge' }, t(`content.events.st_${r.status}`))))) : h('p', null, t('content.events.no_registrations')),
     next.length ? [h('h3', null, t('content.events.upcoming_all')), h('ul', { class: 'ewe-my' }, ...next.map((u) => {
       const s = new Date(u.start);
-      return h('li', null, h('a', { href: `/e/${u.calendar_id}#event-${u.event_id}-${u.date || ymd(s)}` },
+      return h('li', null, h('a', { href: `/e/${u.calendar_id}#ew-event-${u.event_id}-${u.date || ymd(s)}` },
         `${day(s)}${u.all_day ? '' : `, ${hm(s)}`} – ${u.title}`), ' ', h('span', { class: 'ewe-up-cal' }, u.calendar));
     }))] : null,
   ]);
@@ -695,7 +695,7 @@ export function register(): void {
       return tile(t('content.events.dashboard_title'), next.length
         ? h('ul', { class: 'ew-tile-list' }, ...next.map((u) => {
           const s = new Date(u.start);
-          return h('li', null, h('a', { href: `/e/${u.calendar_id}#event-${u.event_id}-${u.date || ymd(s)}` }, u.title),
+          return h('li', null, h('a', { href: `/e/${u.calendar_id}#ew-event-${u.event_id}-${u.date || ymd(s)}` }, u.title),
             h('span', { class: 'ew-meta' }, ` · ${day(s)}${u.all_day ? '' : `, ${hm(s)}`} · ${u.calendar}`));
         }))
         : h('p', { class: 'ew-muted' }, t('content.events.none_upcoming')));

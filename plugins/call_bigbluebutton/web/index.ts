@@ -46,8 +46,8 @@ async function callsSection(): Promise<Node | null> {
   let calls: Call[];
   try { calls = await api.get<Call[]>(`${BASE}/calls`); } catch { return null; }
   if (!calls.length) return null;
-  return h('section', { class: 'ew-subsection', id: 'bbb-calls', 'aria-labelledby': 'bbb-calls-title' },
-    h('h2', { id: 'bbb-calls-title' }, t('call.bigbluebutton.my_calls')),
+  return h('section', { class: 'ew-subsection', id: 'ew-bbb-calls', 'aria-labelledby': 'ew-bbb-calls-title' },
+    h('h2', { id: 'ew-bbb-calls-title' }, t('call.bigbluebutton.my_calls')),
     h('ul', null, ...calls.map((c) => h('li', null,
       h('a', { href: `/api/v1/${BASE}/calls/${c.id}/join?redirect=1`, target: '_blank', rel: 'noopener noreferrer' }, t('call.bigbluebutton.join', { name: c.name })),
       ' ', h('span', { class: 'ew-help' }, t('call.bigbluebutton.until', { date: fmtDate(c.expires_at, state.lang) }))))));

@@ -272,7 +272,7 @@ func (p *Plugin) resolve(ctx context.Context, typ string, id int64) (*target, er
 		if !p.host.CanElement(ctx, el, t.category, "core.comments.read") && !p.host.CanElement(ctx, el, t.category, "core.comments.moderate") {
 			return nil, apperr.NotFound("comment")
 		}
-		t.author, t.link = author, fmt.Sprintf("/e/%d#comment-%d", el, id)
+		t.author, t.link = author, fmt.Sprintf("/e/%d#ew-comment-%d", el, id)
 		return t, nil
 	}
 	return nil, apperr.BadRequest("type must be element, category or comment")

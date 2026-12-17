@@ -57,7 +57,7 @@ export function personalLinks(name: string, rows: (key: string) => Node[]): HTML
       box.replaceChildren(
         h('p', { class: 'ew-help ew-warning', role: 'status' }, t('feed.personal_once')),
         ...rows(k.token),
-        h('p', { class: 'ew-help' }, t('feed.personal_help'), ' ', h('a', { href: '/app/profile#feeds' }, t('feed.manage'))));
+        h('p', { class: 'ew-help' }, t('feed.personal_help'), ' ', h('a', { href: '/app/profile#ew-feeds' }, t('feed.manage'))));
       box.querySelector<HTMLInputElement>('input')?.focus();
     } catch (e) {
       create.disabled = false;
@@ -112,6 +112,6 @@ export async function feedKeysBlock(owner?: { uid: number; name: string }): Prom
 
 /** Profile section: the own feed keys. */
 export async function feedKeysSection(): Promise<HTMLElement> {
-  return h('section', { class: 'ew-section', id: 'feeds', 'aria-labelledby': 'fd-h' }, h('h2', { id: 'fd-h' }, t('feed.profile_title')),
+  return h('section', { class: 'ew-section', id: 'ew-feeds', 'aria-labelledby': 'ew-fd-h' }, h('h2', { id: 'ew-fd-h' }, t('feed.profile_title')),
     h('p', null, t('feed.profile_help')), await feedKeysBlock());
 }

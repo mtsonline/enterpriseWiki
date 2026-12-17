@@ -380,7 +380,7 @@ func (p *Plugin) routes() {
 	host.Handle("GET", "/callback", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		back := func(result string) (any, error) {
 			w.Header().Set("Referrer-Policy", "no-referrer")
-			http.Redirect(w, r, "/app/profile?"+url.Values{id: {result}}.Encode()+"#m365-files", http.StatusSeeOther)
+			http.Redirect(w, r, "/app/profile?"+url.Values{id: {result}}.Encode()+"#ew-m365-files", http.StatusSeeOther)
 			return h.Handled{}, nil
 		}
 		uid, err := me(r)

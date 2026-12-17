@@ -71,10 +71,10 @@ function browse(mode: 'file' | 'folder'): Promise<Entry | null> {
 async function profileSection(): Promise<Node | null> {
   const first = await loadAccount();
   if (!first || (!first.configured && !first.connected)) return null;
-  const box = h('section', { class: 'ew-subsection', id: 'nextcloud-files', 'aria-labelledby': 'nextcloud-files-title' });
+  const box = h('section', { class: 'ew-subsection', id: 'ew-nextcloud-files', 'aria-labelledby': 'ew-nextcloud-files-title' });
   const draw = async (): Promise<void> => {
     const a = await loadAccount();
-    const parts: Node[] = [h('h2', { id: 'nextcloud-files-title' }, t('storage.nextcloud.title')), h('p', null, t('storage.nextcloud.me_help'))];
+    const parts: Node[] = [h('h2', { id: 'ew-nextcloud-files-title' }, t('storage.nextcloud.title')), h('p', null, t('storage.nextcloud.me_help'))];
     if (a?.connected) {
       parts.push(h('p', null, t('storage.nextcloud.connected', { login: a.login_name ?? '', date: a.connected_at ? fmtDate(a.connected_at, state.lang) : '' })),
         h('p', null, button(t('storage.nextcloud.disconnect'), async () => {

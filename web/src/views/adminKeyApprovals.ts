@@ -323,8 +323,8 @@ export async function approvalsSection(reload: () => Promise<void>, extras: Requ
   const suggestion = manage && pol.approvers >= 2 && single.length
     ? h('p', { class: 'ew-notice', role: 'note' }, t('keys.policy.suggest_four_eyes', { n: pol.approvers }))
     : null;
-  return h('section', { id: 'requests', 'aria-labelledby': 'keys-approvals-h' },
-    h('h2', { id: 'keys-approvals-h' }, t('keys.approvals')),
+  return h('section', { id: 'ew-requests', 'aria-labelledby': 'ew-keys-approvals-h' },
+    h('h2', { id: 'ew-keys-approvals-h' }, t('keys.approvals')),
     h('p', { class: 'ew-help' }, t('keys.approvals_help')),
     suggestion,
     policies,

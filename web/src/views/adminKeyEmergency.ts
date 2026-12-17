@@ -81,8 +81,8 @@ export function useEmergencyDialog(r: KeyRequest, reload: () => Promise<void>): 
 export async function emergencySection(reload: () => Promise<void>): Promise<HTMLElement> {
   const st = await api.get<EmergencyState>('admin/keys/emergency');
   const a = st.active;
-  return h('section', { 'aria-labelledby': 'keys-emergency-h' },
-    h('h2', { id: 'keys-emergency-h' }, t('keys.emergency.title')),
+  return h('section', { 'aria-labelledby': 'ew-keys-emergency-h' },
+    h('h2', { id: 'ew-keys-emergency-h' }, t('keys.emergency.title')),
     h('p', { class: 'ew-help' }, t('keys.emergency.help')),
     h('p', { role: 'status' }, a ? t('keys.emergency.active', { k: a.threshold, n: a.shares, date: fmtDate(a.created_at, state.lang) }) : t('keys.emergency.none')),
     hasPerm('core.keys.manage') ? h('div', { class: 'ew-actions' }, button(a ? t('keys.emergency.replace') : t('keys.emergency.make'), () => {

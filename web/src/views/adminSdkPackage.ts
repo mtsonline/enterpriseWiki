@@ -59,8 +59,8 @@ export function packageInspect(): HTMLElement {
       result.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e)));
     }
   });
-  return h('section', { class: 'ew-panel', 'aria-labelledby': 'pkg-h' },
-    h('h2', { id: 'pkg-h' }, t('plugins.package.title')), h('p', null, t('plugins.package.help')), form);
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-pkg-h' },
+    h('h2', { id: 'ew-pkg-h' }, t('plugins.package.title')), h('p', null, t('plugins.package.help')), form);
 }
 
 interface PackageKey { key_id: string; name: string; added_at: string }
@@ -90,8 +90,8 @@ export async function packageKeys(reload: () => Promise<void>): Promise<HTMLElem
       await reload();
     } catch (e) { toast(errorText(e), 'error'); }
   };
-  return h('section', { class: 'ew-panel', 'aria-labelledby': 'pkg-keys-h' },
-    h('h2', { id: 'pkg-keys-h' }, t('plugins.package_keys.title')),
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-pkg-keys-h' },
+    h('h2', { id: 'ew-pkg-keys-h' }, t('plugins.package_keys.title')),
     h('p', { class: 'ew-help' }, t('plugins.package_keys.help', { official: data.official.length })),
     data.keys.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.package_keys.title')),
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('plugins.package_keys.name')), h('th', { scope: 'col' }, t('plugins.package.key')),
@@ -140,8 +140,8 @@ export async function packageRevocations(reload: () => Promise<void>): Promise<H
   const what = (e: Revocations['entries'][number]): string => e.key
     ? t('plugins.revocations.key', { key: e.key })
     : e.versions?.length ? `${e.plugin} ${e.versions.join(', ')}` : t('plugins.revocations.all_versions', { plugin: e.plugin ?? '' });
-  return h('section', { class: 'ew-panel', 'aria-labelledby': 'pkg-rev-h' },
-    h('h2', { id: 'pkg-rev-h' }, t('plugins.revocations.title')), h('p', { class: 'ew-help' }, t('plugins.revocations.help')),
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-pkg-rev-h' },
+    h('h2', { id: 'ew-pkg-rev-h' }, t('plugins.revocations.title')), h('p', { class: 'ew-help' }, t('plugins.revocations.help')),
     r.serial
       ? h('p', null, t('plugins.revocations.have', { serial: r.serial, issued: fmtDate(r.issued ?? '', state.lang), taken: fmtDate(r.taken_at ?? '', state.lang) }))
       : h('p', null, t('plugins.revocations.none')),
@@ -314,8 +314,8 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
     }
     return [];
   };
-  return h('section', { class: 'ew-panel', 'aria-labelledby': 'pkgs-h' },
-    h('h2', { id: 'pkgs-h' }, t('plugins.packages.title')), h('p', { class: 'ew-help' }, t('plugins.packages.help')), form,
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-pkgs-h' },
+    h('h2', { id: 'ew-pkgs-h' }, t('plugins.packages.title')), h('p', { class: 'ew-help' }, t('plugins.packages.help')), form,
     packages.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.packages.title')),
       h('thead', null, h('tr', null, ...['plugin', 'level', 'state', 'submitted', 'actions'].map((c) => h('th', { scope: 'col' }, t(`plugins.packages.col.${c}`))))),
       h('tbody', null, ...packages.map((p) => h('tr', null,
@@ -358,8 +358,8 @@ export async function packageLeftovers(reload: () => Promise<void>): Promise<HTM
   const what = (x: Leftover): string => [x.database ? t('plugins.leftovers.database') : '', x.files ? t('plugins.leftovers.files') : '',
     x.settings ? t('plugins.leftovers.settings') : '', x.events ? t('plugins.leftovers.events', { n: x.events }) : '',
     x.account ? t('plugins.leftovers.account') : ''].filter(Boolean).join(', ');
-  return h('section', { class: 'ew-panel', 'aria-labelledby': 'leftovers-h' },
-    h('h2', { id: 'leftovers-h' }, t('plugins.leftovers.title')), h('p', { class: 'ew-help' }, t('plugins.leftovers.help')),
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-leftovers-h' },
+    h('h2', { id: 'ew-leftovers-h' }, t('plugins.leftovers.title')), h('p', { class: 'ew-help' }, t('plugins.leftovers.help')),
     list.length ? h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('plugins.leftovers.title')),
       h('thead', null, h('tr', null, ...['plugin', 'what', 'actions'].map((c) => h('th', { scope: 'col' }, t(`plugins.leftovers.col.${c}`))))),
       h('tbody', null, ...list.map((x) => h('tr', null, h('td', null, h('code', null, x.plugin_id)), h('td', null, what(x)),

@@ -65,7 +65,7 @@ export function askExternal(source: string): Promise<{ acceptExternal: boolean }
 function askInstall(level: OriginLevel, source: string, trusted?: string): Promise<{ acceptExternal: boolean } | null> {
   const external = level === 'external' || level === 'unknown';
   const accept = checkbox(t('plugins.origin.accept_label'));
-  if (external) accept.input.setAttribute('aria-describedby', 'origin-ext-warning');
+  if (external) accept.input.setAttribute('aria-describedby', 'ew-origin-ext-warning');
   return new Promise((resolve) => {
     let result: { acceptExternal: boolean } | null = null;
     formDialog(t('plugins.origin.dialog_title'), h('div', null,
@@ -73,7 +73,7 @@ function askInstall(level: OriginLevel, source: string, trusted?: string): Promi
       h('p', null, originBadge({ level }), ' ', t(`plugins.origin.level_help.${level}`),
         trusted ? [' ', t('plugins.origin.trusted_by', { prefix: trusted })] : null),
       h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.origin.core_warning')),
-      external ? h('div', null, h('p', { class: 'ew-notice ew-notice--danger', id: 'origin-ext-warning' }, t('plugins.origin.external_warning')), accept.el) : null),
+      external ? h('div', null, h('p', { class: 'ew-notice ew-notice--danger', id: 'ew-origin-ext-warning' }, t('plugins.origin.external_warning')), accept.el) : null),
     t('plugins.install'), async () => {
       if (external && !accept.input.checked) {
         accept.input.focus();
@@ -119,8 +119,8 @@ export async function trustedSources(reload: () => void): Promise<HTMLElement> {
       toast(errorText(e), 'error');
     }
   });
-  return h('section', { class: 'ew-panel', 'aria-labelledby': 'trusted-h' },
-    h('h2', { id: 'trusted-h' }, t('plugins.sources.title')),
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-trusted-h' },
+    h('h2', { id: 'ew-trusted-h' }, t('plugins.sources.title')),
     h('p', null, t('plugins.sources.help')),
     table(t('plugins.sources.title'), [t('plugins.sources.prefix'), t('plugins.sources.note'), t('common.actions')],
       data.sources.map((s) => h('tr', null, h('th', { scope: 'row' }, h('code', null, s.prefix)), h('td', null, s.note ?? ''),
@@ -166,8 +166,8 @@ export async function sourceCredentials(reload: () => void): Promise<HTMLElement
       reload();
     } catch (e) { toast(errorText(e), 'error'); }
   });
-  return h('section', { class: 'ew-panel', 'aria-labelledby': 'credentials-h' },
-    h('h2', { id: 'credentials-h' }, t('plugins.credentials.title')),
+  return h('section', { class: 'ew-panel', 'aria-labelledby': 'ew-credentials-h' },
+    h('h2', { id: 'ew-credentials-h' }, t('plugins.credentials.title')),
     h('p', null, t('plugins.credentials.help')),
     table(t('plugins.credentials.title'), [t('plugins.credentials.prefix'), t('plugins.credentials.username'), t('plugins.credentials.token'), t('plugins.sources.note'), t('common.actions')],
       data.credentials.map((c) => h('tr', null, h('th', { scope: 'row' }, h('code', null, c.prefix)), h('td', null, c.username),

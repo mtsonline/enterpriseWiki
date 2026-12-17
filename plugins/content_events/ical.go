@@ -169,7 +169,7 @@ func Calendar(name string, events []*Event, linkOf func(*Event) string) string {
 func (p *Plugin) icalRoutes(hs *coreplugin.Host) {
 	link := func(r *http.Request) func(e *Event) string {
 		base := feed.BaseURL(hs.Config.Get().Server.BaseURL, r)
-		return func(e *Event) string { return fmt.Sprintf("%s/e/%d#event-%d", base, e.CalendarID, e.ID) }
+		return func(e *Event) string { return fmt.Sprintf("%s/e/%d#ew-event-%d", base, e.CalendarID, e.ID) }
 	}
 	// GET /calendars/{id}/ical?token= – subscription (personal link with token)
 	// action: content.events.calendar_ical

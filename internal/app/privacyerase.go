@@ -197,7 +197,7 @@ func (a *App) DecideErase(ctx context.Context, deciderID, id int64, confirm bool
 // <textKey>_title and <textKey>_body.
 func (a *App) tellEraser(ctx context.Context, tx pgx.Tx, id, uid int64, textKey string) error {
 	_, err := a.Notify.SendQ(ctx, tx, []int64{uid}, notify.Message{Kind: privacyEraseKind, EntityType: "privacy_erase_request", EntityID: id,
-		Link: "/app/profile#privacy", ToActor: true, Text: func(l string) (string, string) {
+		Link: "/app/profile#ew-privacy", ToActor: true, Text: func(l string) (string, string) {
 			return a.I18n.T(ctx, l, textKey+"_title", nil), a.I18n.T(ctx, l, textKey+"_body", nil)
 		}})
 	return err

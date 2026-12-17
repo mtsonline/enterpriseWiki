@@ -781,7 +781,7 @@ func (p *Plugin) emit(ctx context.Context, name string, e *Event, cal *calendar,
 		data["location"] = l
 	}
 	p.host.Webhooks.Emit(ctx, webhook.Event{Name: name, CategoryID: cal.Category, Data: data,
-		Object: webhook.Object{Type: "event", ID: e.ID, Title: e.instTitle(in), URL: fmt.Sprintf("/e/%d#event-%d-%s", cal.ID, e.ID, date)}})
+		Object: webhook.Object{Type: "event", ID: e.ID, Title: e.instTitle(in), URL: fmt.Sprintf("/e/%d#ew-event-%d-%s", cal.ID, e.ID, date)}})
 }
 
 // cancel removes a registration and moves the first person of the waiting list up.
@@ -945,7 +945,7 @@ func (p *Plugin) mailUser(ctx context.Context, q db.Querier, uid int64, e *Event
 	base := strings.TrimSuffix(p.host.Config.Get().Server.BaseURL, "/")
 	in := e.instanceByStart(start)
 	when := FormatWhen(in.Start, in.End, e.AllDay, e.Loc(), u.Lang)
-	link := fmt.Sprintf("%s/e/%d#event-%d-%s", base, e.CalendarID, e.ID, in.Date)
+	link := fmt.Sprintf("%s/e/%d#ew-event-%d-%s", base, e.CalendarID, e.ID, in.Date)
 	location := e.instLocation(in)
 	params := map[string]string{"name": u.Name, "title": e.instTitle(in), "when": when, "location": location, "calendar": cal.Title, "link": link}
 	if in.Override != nil && in.Override.StartsAt != nil {
