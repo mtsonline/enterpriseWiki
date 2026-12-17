@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/formdef"
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
 
 // One page builder keeps the layout of a page not in its content but in

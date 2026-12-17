@@ -11,7 +11,7 @@ import (
 
 	xhtml "golang.org/x/net/html"
 
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
 
 // Page builders and many plugins write their layout as shortcodes into

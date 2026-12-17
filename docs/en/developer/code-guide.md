@@ -66,6 +66,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`httpx`](../../../internal/httpx/) | small HTTP helpers: JSON answers, query parameters |
 | [`i18n`](../../../internal/i18n/) | texts of core and plugins, completeness, import and export of translations; language packs of the data folder read at the start in [`packs.go`](../../../internal/i18n/packs.go) |
 | [`identity`](../../../internal/identity/) | the person behind a request (`Principal`); `Capped` limits a person to what a second one may as well (`Ceiling`: a workflow step as its starter, capped by the workflow's author), checked in `perm.HasP`, the rights of `acl` and of `media` |
+| [`importfile`](../../../internal/importfile/) | the import file (`.ewikiimport`, [import-file.md](import-file.md)): its format, writing it ([`importfile.go`](../../../internal/importfile/importfile.go), used by the import helper) and the complete check of its structure (`Verify`, used by the helper and the wiki); a page as Markdown the way the wiki stores it in [`pagebody.go`](../../../internal/importfile/pagebody.go); settings with secrets in [`secrets.go`](../../../internal/importfile/secrets.go) |
 | [`kernel`](../../../internal/kernel/) | which plugins are active, their order and dependencies |
 | [`license`](../../../internal/license/) | offline check of license keys |
 | [`limits`](../../../internal/limits/) | register of technical limits (expert settings) |

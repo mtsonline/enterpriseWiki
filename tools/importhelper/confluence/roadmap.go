@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
 
 // The roadmap planner keeps its whole plan (lanes, bars, markers) as

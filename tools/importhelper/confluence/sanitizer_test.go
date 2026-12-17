@@ -12,7 +12,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
 
 // fakeResolver resolves every target, so that the test sees the addresses

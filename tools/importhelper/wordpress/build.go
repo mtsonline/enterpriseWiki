@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/report"
 )
 
@@ -626,7 +626,11 @@ func (b *builder) write(w *importfile.Writer) error {
 				list.WriteString(`<li><a href="` + importfile.RefPrefix + "file/f-" + it.id + `">` + esc(path.Base(fileAddress(it.attachment))) + `</a></li>`)
 			}
 		}
-		if err := add(importfile.Line{Kind: "revision", Element: mediaRef, Number: 1, Title: "Media", Body: &importfile.Body{Format: "html", Source: "<ul>" + list.String() + "</ul>"}}); err != nil {
+		body, err := b.page("<ul>" + list.String() + "</ul>")
+		if err != nil {
+			return err
+		}
+		if err := add(importfile.Line{Kind: "revision", Element: mediaRef, Number: 1, Title: "Media", Body: body}); err != nil {
 			return err
 		}
 	}
@@ -647,8 +651,12 @@ func (b *builder) write(w *importfile.Writer) error {
 		} else {
 			body = b.conv.postBody(x)
 		}
+		page, err := b.page(body)
+		if err != nil {
+			return err
+		}
 		if err := add(importfile.Line{Kind: "revision", Element: "e-" + it.id, Number: 1, Title: it.title, Author: b.userRef(it.creator), At: at,
-			Lang: strings.ReplaceAll(it.lang, "_", "-"), Body: &importfile.Body{Format: "html", Source: body}}); err != nil {
+			Lang: strings.ReplaceAll(it.lang, "_", "-"), Body: page}); err != nil {
 			return err
 		}
 		for _, c := range x.All("wp:comment") {
@@ -798,4 +806,18 @@ func (b *builder) write(w *importfile.Writer) error {
 		}
 	}
 	return nil
+}
+
+// page is the converted HTML of a page as the wiki stores it (Markdown,
+// importfile.PageBody). What the wiki would change in it is counted as a
+// loss (the kind only, never the content).
+func (b *builder) page(html string) (*importfile.Body, error) {
+	body, err := importfile.PageBody(html)
+	if body == nil {
+		return nil, err
+	}
+	if err != nil {
+		b.conv.losses[importfile.LossPageChanged]++
+	}
+	return body, nil
 }

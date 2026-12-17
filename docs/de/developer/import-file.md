@@ -4,7 +4,7 @@ Die Import-Datei ist das, was der [Import-Helper](import-helper.md) aus dem Expo
 
 ## Stand
 
-- **Gebaut:** Der Import-Helper schreibt die Datei aus XML-Exporten von Confluence (`-build`) und prüft sie vollständig (`-verify`). Code: [`tools/importhelper/importfile/`](../../../tools/importhelper/importfile/).
+- **Gebaut:** Der Import-Helper schreibt die Datei aus XML-Exporten von Confluence (`-build`) und prüft sie vollständig (`-verify`). Code: [`internal/importfile/`](../../../internal/importfile/).
 - **Noch nicht gebaut:** der Import im Wiki. Dieses Dokument ist die Vorgabe dafür. Der Abschnitt „So importiert das Wiki“ beschreibt, was das Wiki tun muss.
 
 Die Datei enthält alle Inhalte und persönlichen Daten. Sie wird mit dem Modus 0600 angelegt und gehört nie in ein Repository.

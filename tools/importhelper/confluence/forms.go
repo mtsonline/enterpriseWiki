@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/formdef"
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
 
 // A form built inside a page (macro mail-form with field macros in its

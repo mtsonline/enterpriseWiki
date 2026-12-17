@@ -25,7 +25,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/confluence"
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/report"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/wordpress"
 )

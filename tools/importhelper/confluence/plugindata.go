@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
 
 // What the import file takes from the tables of plugins: the calendars of

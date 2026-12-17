@@ -4,7 +4,7 @@ The import file is what the [import helper](import-helper.md) makes of the expor
 
 ## Status
 
-- **Built:** The import helper writes the file from XML exports of Confluence (`-build`) and checks it completely (`-verify`). Code: [`tools/importhelper/importfile/`](../../../tools/importhelper/importfile/).
+- **Built:** The import helper writes the file from XML exports of Confluence (`-build`) and checks it completely (`-verify`). Code: [`internal/importfile/`](../../../internal/importfile/).
 - **Not built yet:** the import in the wiki. This document is the specification for it. The section “How the wiki imports” describes what the wiki has to do.
 
 The file holds all content and personal data. It is created with the mode 0600 and never belongs in a repository.
