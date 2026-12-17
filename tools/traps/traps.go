@@ -9123,10 +9123,10 @@ var traps = []trap{
 		Pkg:  "./internal/markdown/", Tests: "^TestAnchorsAndWidths$",
 	},
 	{
-		ID: "keep.anchor-lost", About: "a lost own anchor of a heading counts as an anchor made from the title",
+		ID: "keep.anchor-lost", About: "the anchors of headings are not compared, a lost own anchor is not named",
 		File: "plugins/core_html/keep.go",
-		Old:  "c.keepIDs != nil && len(c.ids) <= len(c.keepIDs) && c.keepIDs[len(c.ids)-1] == \"\",",
-		New:  "c.keepIDs != nil,",
+		Old:  "case heading && a.Key == \"id\" && c.keepIDs != nil && len(c.ids) <= len(c.keepIDs) && c.keepIDs[len(c.ids)-1] == \"\",",
+		New:  "case heading && a.Key == \"id\",",
 		Pkg:  "./plugins/core_html/", Tests: "^TestCheckKeptStillNames$",
 	},
 }
