@@ -130,12 +130,12 @@ func TestSDKPackageInspect(t *testing.T) {
 		t.Fatalf("an invalid manifest: %d", code)
 	}
 	// a capability this wiki does not offer is refused before any consent
-	needs := map[string]string{"plugin.yaml": strings.Replace(inspectManifest, "sdk: \">=1.0\"", "sdk: \">=1.0\"\nrequires: [media@1]", 1),
+	needs := map[string]string{"plugin.yaml": strings.Replace(inspectManifest, "sdk: \">=1.0\"", "sdk: \">=1.0\"\nrequires: [kv@1]", 1),
 		"bin/linux-amd64/acme.inspect": "\x7fELF", "migrations/0001_a.sql": "CREATE TABLE a (id int);"}
 	if needs["plugin.yaml"] == inspectManifest {
 		t.Fatal("the test manifest has no sdk line")
 	}
-	if code, v := admin.inspect(t, "package", packageOf(t, needs)); code != 400 || !strings.Contains(fmt.Sprint(v), "media@1") {
+	if code, v := admin.inspect(t, "package", packageOf(t, needs)); code != 400 || !strings.Contains(fmt.Sprint(v), "kv@1") {
 		t.Fatalf("a missing capability: %d %v", code, v)
 	}
 	// texts the manifest names must be in the package, and none it does not name

@@ -39,12 +39,14 @@ func New(t testing.TB) *Server {
 	}
 	f := &Server{ln: ln, next: 1, mail: map[uint32][]byte{}, seen: map[uint32]bool{}}
 	t.Cleanup(func() { _ = ln.Close() })
+	// safe: a mailbox for tests only, never part of the running wiki
 	go func() {
 		for {
 			c, err := ln.Accept()
 			if err != nil {
 				return
 			}
+			// safe: a mailbox for tests only, never part of the running wiki
 			go f.serve(c)
 		}
 	}()
