@@ -396,6 +396,39 @@ async function notifyChannelsSection(): Promise<HTMLElement | null> {
     h('p', null, t('notify_channels.help')), h('fieldset', null, h('legend', null, t('notify_channels.legend')), ...items));
 }
 
+interface MailPlugin { plugin: string; name: Record<string, string> | null; addresses: string[]; act: boolean; chosen: boolean; trusted: boolean }
+
+// Extensions one can e-mail (inbound mail of SDK plugins): each address,
+// and whether the extension may act for oneself when one writes to it.
+// Off until switched on, unless the administration trusts the extension
+// (then on until switched off). Only a checked sender counts as oneself.
+async function mailPluginsSection(): Promise<HTMLElement | null> {
+  let list: MailPlugin[];
+  try {
+    list = (await api.get<{ plugins: MailPlugin[] }>('me/mail-plugins')).plugins;
+  } catch {
+    return null;
+  }
+  if (!list.length) return null;
+  const lang = document.documentElement.lang || 'en';
+  const items = list.map((m) => {
+    const name = m.name?.[lang] || m.name?.en || m.plugin;
+    const box = checkbox(t('mail_plugins.act', { name }), m.act, { help: m.trusted && !m.chosen ? t('mail_plugins.trusted') : undefined });
+    box.input.addEventListener('change', async () => {
+      try {
+        await api.put(`me/mail-plugins/${encodeURIComponent(m.plugin)}`, { act: box.input.checked });
+        toast(t('common.saved'));
+      } catch (e) {
+        box.input.checked = !box.input.checked;
+        toast(errorText(e), 'error');
+      }
+    });
+    return h('div', null, box.el, h('p', { class: 'ew-help' }, t('mail_plugins.addresses', { addresses: m.addresses.join(', ') })));
+  });
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'mp-h' }, h('h2', { id: 'mp-h' }, t('mail_plugins.title')),
+    h('p', null, t('mail_plugins.help')), h('fieldset', null, h('legend', null, t('mail_plugins.legend')), ...items));
+}
+
 // Business card (shown on team pages).
 async function cardSection(name: string): Promise<HTMLElement | null> {
   try {
@@ -578,6 +611,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
     ...(await profileIdentitySections()),
     await notificationSection(),
     await notifyChannelsSection(),
+    await mailPluginsSection(),
     await cardSection(u.display_name || u.username),
     await watchesSection(),
     ...(await renderProfileSections()),

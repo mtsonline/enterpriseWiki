@@ -132,6 +132,11 @@ message ReceiveMailRequest {
   repeated FileData attachments = 8;
   string message_id = 9;
   string in_reply_to = 10;
+  // Set only when the plugin may act for the checked sender: the person
+  // switched "act for me by e-mail" on, or the administration trusts the
+  // plugin and the person did not switch it off. Its call token acts with
+  // the rights the person and the plugin both have, for this call only.
+  CallContext context = 11;
 }
 
 message ReceiveMailResponse {

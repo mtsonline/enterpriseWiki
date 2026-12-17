@@ -36,6 +36,42 @@ actions:
         path_params_json: '{"plugin": "example.none", "channel": "x"}'
         body_json: '{"enabled": true}'
         status: 404
+  - id: core.me.mail_plugins.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/mail-plugins
+    success_status: 200
+    summary:
+      text:
+        en: The extensions you can e-mail, and whether they act for you
+        de: Die Erweiterungen, denen Sie E-Mails schreiben können, und ob sie für Sie handeln
+    signed_in: true
+    cli: {command: [me, mail-plugins, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: member
+  - id: core.me.mail_plugins.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/me/mail-plugins/{plugin}
+    success_status: 204
+    summary:
+      text:
+        en: Let an extension act for you when you e-mail it, or not (with the rights you and the extension both have)
+        de: Eine Erweiterung für Sie handeln lassen, wenn Sie ihr eine E-Mail schreiben, oder nicht (mit den Rechten, die Sie und die Erweiterung beide haben)
+    signed_in: true
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["act"], "properties": {"act": {"type": "boolean"}}}'
+    safety: {changes: true, idempotent: true, audit_event: plugin.mail.act}
+    cli: {command: [me, mail-plugins, set], args: [plugin]}
+    ui: {entry: /app/profile, control: {text: {en: Act for me by e-mail, de: Per E-Mail für mich handeln}}}
+    examples:
+      - name: unknown
+        as: member
+        path_params_json: '{"plugin": "example.none"}'
+        body_json: '{"act": true}'
+        status: 404
   - id: core.auth.login
     category: CATEGORY_PROTOCOL
     method: POST

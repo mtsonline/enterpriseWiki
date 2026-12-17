@@ -5952,6 +5952,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKInboundMail$",
 	},
 	{
+		ID: "mailact.person-said-no", About: "a plugin acts for a sender who did not allow it",
+		File: "internal/app/sdkinboundmail.go",
+		Old:  "\tif !act {\n\t\treturn nil, nil\n\t}",
+		New:  "\tif !act && false {\n\t\treturn nil, nil\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestSDKInboundMail$",
+	},
+	{
+		ID: "mailact.choice-ignored", About: "the person's own choice about acting for them by e-mail is ignored (only the trust counts)",
+		File: "internal/app/sdkinboundmail.go",
+		Old:  "pluginID).Scan(&act)",
+		New:  "pluginID).Scan(new(bool))",
+		Pkg:  "./internal/server/", Tests: "^TestSDKInboundMail$",
+	},
+	{
 		ID: "mailin.overlap", About: "two addresses of a plugin may match the same mail",
 		File: "internal/sdkplugins/inboundmail.go",
 		Old:  "\t\t\tif segmentsOverlap(o, segs) {",

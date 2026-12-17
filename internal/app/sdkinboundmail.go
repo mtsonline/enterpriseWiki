@@ -17,8 +17,10 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
+	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
@@ -293,12 +295,13 @@ func (a *App) deliverOneMail(ctx context.Context, cfg *config.Config) (bool, err
 		checked, auto           bool
 		attempts                int
 		payload                 []byte
+		userID                  *int64
 	)
 	// the lease covers the call to the plugin; a crash during it lets
 	// another run take the mail again after the lease (at least once)
 	err := a.DB.QueryRow(ctx, `UPDATE sdk_inbound_mail SET attempts = attempts + 1, next_at = now() + interval '10 minutes'
 		WHERE id = (SELECT id FROM sdk_inbound_mail WHERE status = 'queued' AND next_at <= now() ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING id, plugin, from_address, checked, auto, attempts, payload, message_id`).Scan(&id, &pluginID, &from, &checked, &auto, &attempts, &payload, &message)
+		RETURNING id, plugin, from_address, checked, auto, attempts, payload, message_id, user_id`).Scan(&id, &pluginID, &from, &checked, &auto, &attempts, &payload, &message, &userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil
 	}
@@ -309,7 +312,12 @@ func (a *App) deliverOneMail(ctx context.Context, cfg *config.Config) (bool, err
 	if err := proto.Unmarshal(payload, req); err != nil {
 		return false, err
 	}
-	res, callErr := a.Instance.SDK.ReceiveMail(ctx, pluginID, req)
+	// the person as of now: the choice may have changed since the mail came
+	call, err := a.mailActCall(ctx, cfg, pluginID, userID)
+	if err != nil {
+		return false, a.inboundMailFailed(ctx, cfg, id, pluginID, attempts, err)
+	}
+	res, callErr := a.Instance.SDK.ReceiveMail(ctx, pluginID, req, call)
 	if callErr != nil {
 		return false, a.inboundMailFailed(ctx, cfg, id, pluginID, attempts, callErr)
 	}
@@ -331,7 +339,141 @@ func (a *App) deliverOneMail(ctx context.Context, cfg *config.Config) (bool, err
 			created = ref.GetKind() + ":" + ref.GetId()
 		}
 		return audit.Log(ctx, tx, "plugin.mail.delivered", "plugin", 0, nil, map[string]any{"plugin": pluginID, "mail": id,
-			"accepted": res.GetAccepted(), "created": created, "replied": replied})
+			"accepted": res.GetAccepted(), "created": created, "replied": replied, "acted_for": actedFor(call)})
+	})
+}
+
+// mailActCall is the call for the checked sender of a mail when the plugin
+// may act for that person: the person switched "act for me by e-mail" on
+// for the plugin, or did not choose and the administration trusts the
+// plugin (decision of the project owner, 17.12.2026). Otherwise nil: the
+// plugin acts with its own rights. A disabled account never gets one.
+func (a *App) mailActCall(ctx context.Context, cfg *config.Config, pluginID string, userID *int64) (*sdkhost.Call, error) {
+	if userID == nil {
+		return nil, nil
+	}
+	act := cfg.Plugins.SDKOptions[pluginID].MailTrust
+	err := a.DB.QueryRow(ctx, `SELECT act FROM sdk_mail_act WHERE user_id = $1 AND plugin = $2`, *userID, pluginID).Scan(&act)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if !act {
+		return nil, nil
+	}
+	p, err := a.Auth.LoadPrincipal(ctx, *userID)
+	if err != nil {
+		// the account is gone or disabled since: no acting for it
+		a.Log.Info("e-mail to a plugin: the sender's account cannot act", "plugin", pluginID, "user", *userID, "err", err)
+		return nil, nil
+	}
+	return &sdkhost.Call{RequestID: newCallID(), Principal: PluginPrincipal(p), Site: a.Site, Language: p.Language, Identity: p}, nil
+}
+
+// actedFor is the person a call acts for, for the audit log.
+func actedFor(c *sdkhost.Call) any {
+	if c == nil {
+		return nil
+	}
+	if p, ok := c.Identity.(*identity.Principal); ok {
+		return p.UserID
+	}
+	return nil
+}
+
+// MailPlugin is a plugin a person can e-mail, with whether it may act for
+// that person.
+type MailPlugin struct {
+	Plugin    string            `json:"plugin"`
+	Name      map[string]string `json:"name"`
+	Addresses []string          `json:"addresses"`
+	// Act: it acts for the person (their choice, or the trust of the
+	// administration when they did not choose).
+	Act bool `json:"act"`
+	// Chosen: the person chose themselves; Trusted: the administration
+	// trusts the plugin.
+	Chosen  bool `json:"chosen"`
+	Trusted bool `json:"trusted"`
+}
+
+// MyMailPlugins lists the plugins with approved addresses for e-mail, for
+// the person of ctx.
+func (a *App) MyMailPlugins(ctx context.Context) ([]MailPlugin, error) {
+	uid := identity.From(ctx).ID()
+	if uid <= 0 {
+		return nil, apperr.ErrUnauthorized
+	}
+	out := []MailPlugin{}
+	if a.Instance == nil || a.Instance.SDK == nil {
+		return out, nil
+	}
+	cfg := a.Config.Get()
+	box := cfg.Mail.Inbound.Address
+	if box == "" || cfg.Mail.Inbound.IMAPHost == "" {
+		return out, nil
+	}
+	chosen := map[string]bool{}
+	rows, err := a.DB.Query(ctx, `SELECT plugin, act FROM sdk_mail_act WHERE user_id = $1`, uid)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var p string
+		var act bool
+		if err := rows.Scan(&p, &act); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		chosen[p] = act
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	names := map[string]map[string]string{}
+	for _, info := range a.Instance.SDK.List() {
+		names[info.ID] = info.Name
+	}
+	index := map[string]int{}
+	for _, ma := range a.Instance.SDK.MailAddresses() {
+		opts := cfg.Plugins.SDKOptions[ma.Plugin]
+		if !slices.Contains(opts.MailAddresses, ma.Def.GetAddress()) {
+			continue
+		}
+		i, ok := index[ma.Plugin]
+		if !ok {
+			act, has := chosen[ma.Plugin]
+			if !has {
+				act = opts.MailTrust
+			}
+			out = append(out, MailPlugin{Plugin: ma.Plugin, Name: names[ma.Plugin], Addresses: []string{}, Act: act, Chosen: has, Trusted: opts.MailTrust})
+			i = len(out) - 1
+			index[ma.Plugin] = i
+		}
+		out[i].Addresses = append(out[i].Addresses, fullAddress(box, ma.Def.GetAddress()))
+	}
+	return out, nil
+}
+
+// SetMyMailAct sets whether the plugin may act for the person of ctx when
+// they e-mail it (audited).
+func (a *App) SetMyMailAct(ctx context.Context, pluginID string, act bool) error {
+	uid := identity.From(ctx).ID()
+	if uid <= 0 {
+		return apperr.ErrUnauthorized
+	}
+	list, err := a.MyMailPlugins(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(list, func(m MailPlugin) bool { return m.Plugin == pluginID }) {
+		return apperr.NotFound("plugin for e-mail")
+	}
+	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO sdk_mail_act (user_id, plugin, act) VALUES ($1, $2, $3)
+			ON CONFLICT (user_id, plugin) DO UPDATE SET act = EXCLUDED.act, updated_at = now()`, uid, pluginID, act); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "plugin.mail.act", "user", uid, nil, map[string]any{"plugin": pluginID, "act": act})
 	})
 }
 

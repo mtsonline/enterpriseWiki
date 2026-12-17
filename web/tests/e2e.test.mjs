@@ -574,6 +574,30 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const mailBox = page.locator('section', { has: page.getByRole('heading', { name: /^(e-mails to|e-mails an) example\.hello$/i }) });
   await mailBox.getByText(/^(no e-mails yet\.|noch keine e-mails\.)$/i).waitFor();
   await a11y('e-mails to an SDK plugin');
+  // trusting the plugin is a choice of its own, off by default
+  assert.equal(await allow.getByRole('checkbox', { name: /^(trust this plugin|diesem plugin vertrauen)/i }).isChecked(), false);
+  // with a mailbox, a person lets the plugin act for them in the profile
+  const prevInbound = await call('GET', '/api/v1/admin/settings');
+  await call('PUT', '/api/v1/admin/settings', { mail: { ...prevInbound.config.mail,
+    inbound: { address: 'wiki@example.invalid', authserv_id: 'mx.example.invalid', imap_host: 'imap.example.invalid', imap_port: 0, imap_security: 'tls',
+      imap_username: 'wiki', imap_password: '', imap_folder: '', delete_processed: false, skip_verify: false } } });
+  try {
+    await page.goto(`${BASE}/app/profile`);
+    await idle();
+    const actFor = page.getByRole('checkbox', { name: /(may act for me by e-mail|darf per e-mail für mich handeln)$/i });
+    assert.equal(await actFor.isChecked(), false, 'off until the person switches it on');
+    await page.getByText(/wiki\+example\.hello\+\{page\}@example\.invalid/).waitFor();
+    await a11y('e-mail to extensions in the profile');
+    await actFor.check();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    assert.equal((await call('GET', '/api/v1/me/mail-plugins')).plugins[0].act, true);
+    await actFor.uncheck();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  } finally {
+    await call('PUT', '/api/v1/admin/settings', { mail: prevInbound.config.mail });
+  }
+  await page.goto(`${BASE}/app/admin/plugins`);
+  await idle();
 
   // the jobs of the plugin: schedule, a run by hand and its summary in the history
   const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });

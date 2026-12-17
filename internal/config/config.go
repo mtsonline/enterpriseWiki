@@ -979,11 +979,15 @@ type SDKPluginOptions struct {
 	// MailAddresses are the addresses of inbound_mail the administration
 	// approved (as in the manifest); e-mail to the others is refused.
 	MailAddresses []string `yaml:"mail_addresses,omitempty" json:"mail_addresses"`
+	// MailTrust: "act for me by e-mail" is on for every person who did not
+	// switch it off (decision of the project owner, 17.12.2026); without
+	// it only for those who switched it on.
+	MailTrust bool `yaml:"mail_trust,omitempty" json:"mail_trust"`
 }
 
 // IsZero reports whether nothing is switched on (the default).
 func (o SDKPluginOptions) IsZero() bool {
-	return !o.MailExternal && !o.MailHTML && !o.MailAttachments && !o.MailBulk && !o.MediaProtected && len(o.MailAddresses) == 0
+	return !o.MailExternal && !o.MailHTML && !o.MailAttachments && !o.MailBulk && !o.MediaProtected && len(o.MailAddresses) == 0 && !o.MailTrust
 }
 
 // PolicyOptions are the administrator's choices for one content policy

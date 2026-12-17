@@ -312,7 +312,7 @@ async function jobsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | nu
   return section;
 }
 
-interface SdkOptions { mail_external: boolean; mail_html: boolean; mail_attachments: boolean; mail_bulk: boolean; media_protected: boolean; mail_addresses?: string[] | null }
+interface SdkOptions { mail_external: boolean; mail_html: boolean; mail_attachments: boolean; mail_bulk: boolean; media_protected: boolean; mail_addresses?: string[] | null; mail_trust?: boolean }
 
 /**
  * optionsSection holds what an administrator allows a plugin beyond its
@@ -337,9 +337,10 @@ async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
   const lang = document.documentElement.lang || 'en';
   const addresses = inbound.map((a) => ({ address: a.address, box: checkbox(t('plugins.sdk.options.mail_address', { label: a.labels[lang] || a.labels.en || a.address }),
     !!cur.mail_addresses?.includes(a.address), { help: t('plugins.sdk.options.mail_address_help', { address: a.address }) }) }));
+  const trust = checkbox(t('plugins.sdk.options.mail_trust'), !!cur.mail_trust, { help: t('plugins.sdk.options.mail_trust_help') });
   const form = h('form', { class: 'ew-form', novalidate: true },
     h('fieldset', null, h('legend', null, t('plugins.sdk.options.title', { name: p.id })),
-      ...(mail ? [external.el, html.el, attachments.el, bulk.el] : []), media ? prot.el : null, ...addresses.map((a) => a.box.el)),
+      ...(mail ? [external.el, html.el, attachments.el, bulk.el] : []), media ? prot.el : null, ...addresses.map((a) => a.box.el), addresses.length ? trust.el : null),
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -348,7 +349,7 @@ async function optionsSection(p: SdkPlugin): Promise<HTMLElement | null> {
       await api.put(path, { mail_external: external.input.checked, mail_html: html.input.checked, mail_attachments: attachments.input.checked, mail_bulk: bulk.input.checked,
         media_protected: prot.input.checked,
         // approved addresses the plugin no longer declares are dropped (the server refuses them)
-        mail_addresses: addresses.filter((a) => a.box.input.checked).map((a) => a.address) });
+        mail_addresses: addresses.filter((a) => a.box.input.checked).map((a) => a.address), mail_trust: addresses.length ? trust.input.checked : false });
       toast(t('common.saved'));
     } catch (e) { toast(errorText(e), 'error'); }
   });

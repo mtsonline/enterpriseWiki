@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
@@ -185,11 +186,12 @@ func (m *Manager) MailAddresses() []MailAddress {
 	return out
 }
 
-// ReceiveMail hands an e-mail to a plugin, starting it if needed.
-func (m *Manager) ReceiveMail(ctx context.Context, pluginID string, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error) {
+// ReceiveMail hands an e-mail to a plugin, starting it if needed; with c
+// the plugin may act for that person (see sdkhost.Plugin.ReceiveMail).
+func (m *Manager) ReceiveMail(ctx context.Context, pluginID string, req *pluginv1.ReceiveMailRequest, c *sdkhost.Call) (*pluginv1.ReceiveMailResponse, error) {
 	p, err := m.running(ctx, pluginID)
 	if err != nil {
 		return nil, err
 	}
-	return p.ReceiveMail(ctx, req)
+	return p.ReceiveMail(ctx, req, c)
 }

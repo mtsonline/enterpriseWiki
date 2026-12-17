@@ -554,10 +554,15 @@ type ReceiveMailRequest struct {
 	Subject               string `protobuf:"bytes,5,opt,name=subject,proto3" json:"subject,omitempty"`
 	Text                  string `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
 	// HTML, cleaned by the host.
-	Html          string      `protobuf:"bytes,7,opt,name=html,proto3" json:"html,omitempty"`
-	Attachments   []*FileData `protobuf:"bytes,8,rep,name=attachments,proto3" json:"attachments,omitempty"`
-	MessageId     string      `protobuf:"bytes,9,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	InReplyTo     string      `protobuf:"bytes,10,opt,name=in_reply_to,json=inReplyTo,proto3" json:"in_reply_to,omitempty"`
+	Html        string      `protobuf:"bytes,7,opt,name=html,proto3" json:"html,omitempty"`
+	Attachments []*FileData `protobuf:"bytes,8,rep,name=attachments,proto3" json:"attachments,omitempty"`
+	MessageId   string      `protobuf:"bytes,9,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	InReplyTo   string      `protobuf:"bytes,10,opt,name=in_reply_to,json=inReplyTo,proto3" json:"in_reply_to,omitempty"`
+	// Set only when the plugin may act for the checked sender: the person
+	// switched "act for me by e-mail" on, or the administration trusts the
+	// plugin and the person did not switch it off. Its call token acts with
+	// the rights the person and the plugin both have, for this call only.
+	Context       *CallContext `protobuf:"bytes,11,opt,name=context,proto3" json:"context,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -660,6 +665,13 @@ func (x *ReceiveMailRequest) GetInReplyTo() string {
 		return x.InReplyTo
 	}
 	return ""
+}
+
+func (x *ReceiveMailRequest) GetContext() *CallContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
 }
 
 type ReceiveMailResponse struct {
@@ -1391,7 +1403,7 @@ const file_ewiki_plugin_v1_ext_notify_proto_rawDesc = "" +
 	"\x06Button\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x14\n" +
-	"\x05label\x18\x03 \x01(\tR\x05label\"\xec\x02\n" +
+	"\x05label\x18\x03 \x01(\tR\x05label\"\xa4\x03\n" +
 	"\x12ReceiveMailRequest\x12\x0e\n" +
 	"\x02to\x18\x01 \x01(\tR\x02to\x12.\n" +
 	"\x04from\x18\x02 \x01(\v2\x1a.ewiki.plugin.v1.PersonRefR\x04from\x12!\n" +
@@ -1404,7 +1416,8 @@ const file_ewiki_plugin_v1_ext_notify_proto_rawDesc = "" +
 	"\n" +
 	"message_id\x18\t \x01(\tR\tmessageId\x12\x1e\n" +
 	"\vin_reply_to\x18\n" +
-	" \x01(\tR\tinReplyTo\"}\n" +
+	" \x01(\tR\tinReplyTo\x126\n" +
+	"\acontext\x18\v \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\"}\n" +
 	"\x13ReceiveMailResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x14\n" +
 	"\x05reply\x18\x02 \x01(\tR\x05reply\x124\n" +
@@ -1520,43 +1533,44 @@ var file_ewiki_plugin_v1_ext_notify_proto_depIdxs = []int32{
 	17, // 5: ewiki.plugin.v1.ChatReply.buttons:type_name -> ewiki.plugin.v1.ChatReply.Button
 	19, // 6: ewiki.plugin.v1.ReceiveMailRequest.from:type_name -> ewiki.plugin.v1.PersonRef
 	21, // 7: ewiki.plugin.v1.ReceiveMailRequest.attachments:type_name -> ewiki.plugin.v1.FileData
-	22, // 8: ewiki.plugin.v1.ReceiveMailResponse.created:type_name -> ewiki.plugin.v1.ObjectRef
-	1,  // 9: ewiki.plugin.v1.SignMailResponse.result:type_name -> ewiki.plugin.v1.SignMailResponse.Result
-	20, // 10: ewiki.plugin.v1.FreeBusyRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	19, // 11: ewiki.plugin.v1.FreeBusyRequest.people:type_name -> ewiki.plugin.v1.PersonRef
-	23, // 12: ewiki.plugin.v1.FreeBusyRequest.from:type_name -> google.protobuf.Timestamp
-	23, // 13: ewiki.plugin.v1.FreeBusyRequest.to:type_name -> google.protobuf.Timestamp
-	18, // 14: ewiki.plugin.v1.FreeBusyResponse.busy:type_name -> ewiki.plugin.v1.FreeBusyResponse.Busy
-	19, // 15: ewiki.plugin.v1.FreeBusyResponse.unknown:type_name -> ewiki.plugin.v1.PersonRef
-	20, // 16: ewiki.plugin.v1.PutEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	23, // 17: ewiki.plugin.v1.PutEventRequest.start:type_name -> google.protobuf.Timestamp
-	23, // 18: ewiki.plugin.v1.PutEventRequest.end:type_name -> google.protobuf.Timestamp
-	19, // 19: ewiki.plugin.v1.PutEventRequest.attendees:type_name -> ewiki.plugin.v1.PersonRef
-	20, // 20: ewiki.plugin.v1.DeleteEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	19, // 21: ewiki.plugin.v1.FreeBusyResponse.Busy.person:type_name -> ewiki.plugin.v1.PersonRef
-	23, // 22: ewiki.plugin.v1.FreeBusyResponse.Busy.start:type_name -> google.protobuf.Timestamp
-	23, // 23: ewiki.plugin.v1.FreeBusyResponse.Busy.end:type_name -> google.protobuf.Timestamp
-	2,  // 24: ewiki.plugin.v1.NotificationChannel.Deliver:input_type -> ewiki.plugin.v1.DeliverRequest
-	4,  // 25: ewiki.plugin.v1.ChatIntegration.Command:input_type -> ewiki.plugin.v1.ChatCommandRequest
-	5,  // 26: ewiki.plugin.v1.ChatIntegration.Interaction:input_type -> ewiki.plugin.v1.ChatInteractionRequest
-	7,  // 27: ewiki.plugin.v1.InboundMail.Receive:input_type -> ewiki.plugin.v1.ReceiveMailRequest
-	9,  // 28: ewiki.plugin.v1.MailSigner.SignMail:input_type -> ewiki.plugin.v1.SignMailRequest
-	11, // 29: ewiki.plugin.v1.CalendarProvider.FreeBusy:input_type -> ewiki.plugin.v1.FreeBusyRequest
-	13, // 30: ewiki.plugin.v1.CalendarProvider.PutEvent:input_type -> ewiki.plugin.v1.PutEventRequest
-	15, // 31: ewiki.plugin.v1.CalendarProvider.DeleteEvent:input_type -> ewiki.plugin.v1.DeleteEventRequest
-	3,  // 32: ewiki.plugin.v1.NotificationChannel.Deliver:output_type -> ewiki.plugin.v1.DeliverResponse
-	6,  // 33: ewiki.plugin.v1.ChatIntegration.Command:output_type -> ewiki.plugin.v1.ChatReply
-	6,  // 34: ewiki.plugin.v1.ChatIntegration.Interaction:output_type -> ewiki.plugin.v1.ChatReply
-	8,  // 35: ewiki.plugin.v1.InboundMail.Receive:output_type -> ewiki.plugin.v1.ReceiveMailResponse
-	10, // 36: ewiki.plugin.v1.MailSigner.SignMail:output_type -> ewiki.plugin.v1.SignMailResponse
-	12, // 37: ewiki.plugin.v1.CalendarProvider.FreeBusy:output_type -> ewiki.plugin.v1.FreeBusyResponse
-	14, // 38: ewiki.plugin.v1.CalendarProvider.PutEvent:output_type -> ewiki.plugin.v1.PutEventResponse
-	16, // 39: ewiki.plugin.v1.CalendarProvider.DeleteEvent:output_type -> ewiki.plugin.v1.DeleteEventResponse
-	32, // [32:40] is the sub-list for method output_type
-	24, // [24:32] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	20, // 8: ewiki.plugin.v1.ReceiveMailRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	22, // 9: ewiki.plugin.v1.ReceiveMailResponse.created:type_name -> ewiki.plugin.v1.ObjectRef
+	1,  // 10: ewiki.plugin.v1.SignMailResponse.result:type_name -> ewiki.plugin.v1.SignMailResponse.Result
+	20, // 11: ewiki.plugin.v1.FreeBusyRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	19, // 12: ewiki.plugin.v1.FreeBusyRequest.people:type_name -> ewiki.plugin.v1.PersonRef
+	23, // 13: ewiki.plugin.v1.FreeBusyRequest.from:type_name -> google.protobuf.Timestamp
+	23, // 14: ewiki.plugin.v1.FreeBusyRequest.to:type_name -> google.protobuf.Timestamp
+	18, // 15: ewiki.plugin.v1.FreeBusyResponse.busy:type_name -> ewiki.plugin.v1.FreeBusyResponse.Busy
+	19, // 16: ewiki.plugin.v1.FreeBusyResponse.unknown:type_name -> ewiki.plugin.v1.PersonRef
+	20, // 17: ewiki.plugin.v1.PutEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	23, // 18: ewiki.plugin.v1.PutEventRequest.start:type_name -> google.protobuf.Timestamp
+	23, // 19: ewiki.plugin.v1.PutEventRequest.end:type_name -> google.protobuf.Timestamp
+	19, // 20: ewiki.plugin.v1.PutEventRequest.attendees:type_name -> ewiki.plugin.v1.PersonRef
+	20, // 21: ewiki.plugin.v1.DeleteEventRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	19, // 22: ewiki.plugin.v1.FreeBusyResponse.Busy.person:type_name -> ewiki.plugin.v1.PersonRef
+	23, // 23: ewiki.plugin.v1.FreeBusyResponse.Busy.start:type_name -> google.protobuf.Timestamp
+	23, // 24: ewiki.plugin.v1.FreeBusyResponse.Busy.end:type_name -> google.protobuf.Timestamp
+	2,  // 25: ewiki.plugin.v1.NotificationChannel.Deliver:input_type -> ewiki.plugin.v1.DeliverRequest
+	4,  // 26: ewiki.plugin.v1.ChatIntegration.Command:input_type -> ewiki.plugin.v1.ChatCommandRequest
+	5,  // 27: ewiki.plugin.v1.ChatIntegration.Interaction:input_type -> ewiki.plugin.v1.ChatInteractionRequest
+	7,  // 28: ewiki.plugin.v1.InboundMail.Receive:input_type -> ewiki.plugin.v1.ReceiveMailRequest
+	9,  // 29: ewiki.plugin.v1.MailSigner.SignMail:input_type -> ewiki.plugin.v1.SignMailRequest
+	11, // 30: ewiki.plugin.v1.CalendarProvider.FreeBusy:input_type -> ewiki.plugin.v1.FreeBusyRequest
+	13, // 31: ewiki.plugin.v1.CalendarProvider.PutEvent:input_type -> ewiki.plugin.v1.PutEventRequest
+	15, // 32: ewiki.plugin.v1.CalendarProvider.DeleteEvent:input_type -> ewiki.plugin.v1.DeleteEventRequest
+	3,  // 33: ewiki.plugin.v1.NotificationChannel.Deliver:output_type -> ewiki.plugin.v1.DeliverResponse
+	6,  // 34: ewiki.plugin.v1.ChatIntegration.Command:output_type -> ewiki.plugin.v1.ChatReply
+	6,  // 35: ewiki.plugin.v1.ChatIntegration.Interaction:output_type -> ewiki.plugin.v1.ChatReply
+	8,  // 36: ewiki.plugin.v1.InboundMail.Receive:output_type -> ewiki.plugin.v1.ReceiveMailResponse
+	10, // 37: ewiki.plugin.v1.MailSigner.SignMail:output_type -> ewiki.plugin.v1.SignMailResponse
+	12, // 38: ewiki.plugin.v1.CalendarProvider.FreeBusy:output_type -> ewiki.plugin.v1.FreeBusyResponse
+	14, // 39: ewiki.plugin.v1.CalendarProvider.PutEvent:output_type -> ewiki.plugin.v1.PutEventResponse
+	16, // 40: ewiki.plugin.v1.CalendarProvider.DeleteEvent:output_type -> ewiki.plugin.v1.DeleteEventResponse
+	33, // [33:41] is the sub-list for method output_type
+	25, // [25:33] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_ext_notify_proto_init() }
