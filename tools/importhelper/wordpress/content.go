@@ -11,8 +11,8 @@ import (
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 )
 
 // The content of a post is HTML written by people and plugins, in one of

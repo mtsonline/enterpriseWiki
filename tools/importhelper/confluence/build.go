@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/xmlscan"
 )
 

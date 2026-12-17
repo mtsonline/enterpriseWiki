@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
+	"github.com/mtsonline/enterprisewiki/plugins/content_forms"
 )
 
 // readImport returns the manifest and the lines of an import file.

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mtsonline/enterprisewiki/tools/importhelper/formdef"
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/formdef"
 )
 
 // One page builder keeps the layout of a page not in its content but in

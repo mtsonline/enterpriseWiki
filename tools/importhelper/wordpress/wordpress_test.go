@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
-	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
 
 // secret marks everything in the test export that is content or names a
