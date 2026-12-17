@@ -445,7 +445,7 @@ func (h *hello) mux() http.Handler {
 // asks without a person, so the result is the same for every reader; it
 // checked the settings against the schema and cleans the HTML anyway.
 func (h *hello) RenderMacro(_ context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error) {
-	if req.GetName() != "greeting" {
+	if req.GetName() != "greeting" && req.GetName() != "live-greeting" {
 		return nil, status.Errorf(codes.NotFound, "no block %q", req.GetName())
 	}
 	var p struct {
@@ -1035,6 +1035,25 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 		tree = node{"kind": "stack", "children": []node{
 			{"kind": "text", "text": t("Greetings so far: "+strconv.Itoa(n), "Grüße bisher: "+strconv.Itoa(n))},
 			{"kind": "link", "text": t("All greetings", "Alle Grüße"), "href": "/app/p/example.hello/greetings"},
+		}}
+	case "greeting-island":
+		// the wiki read the block from the page the reader may see
+		var params struct {
+			Element int64 `json:"element"`
+			Macro   struct {
+				To string `json:"to"`
+			} `json:"macro"`
+		}
+		if err := json.Unmarshal([]byte(req.GetParamsJson()), &params); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "parameters")
+		}
+		to := params.Macro.To
+		if to == "" {
+			to = "world"
+		}
+		tree = node{"kind": "stack", "children": []node{
+			{"kind": "text", "text": t("Hello, "+to+"! (live)", "Hallo, "+to+"! (lebendig)")},
+			{"kind": "button", "label": t("Greet back", "Zurückgrüßen"), "action": "example.hello.greeting", "variant": "secondary"},
 		}}
 	case "page-panel", "page-action", "space-panel":
 		// the wiki checked the page or space: the person may see it

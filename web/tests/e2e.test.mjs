@@ -1018,6 +1018,18 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await a11y('a menu entry of an SDK plugin in a dialog', page);
   await page.keyboard.press('Escape');
   await pdlg.waitFor({ state: 'detached' });
+  // a live block (grant ui.slot:macro.island): its HTML for everyone, then
+  // its view, with the settings the wiki reads from the page
+  const live = await call('POST', '/api/v1/elements', { category_id: sumCat.id, type: 'core.html', title: `Live ${run}`,
+    body: { format: 'markdown', source: `Live:\n\n::example.hello.live-greeting{to="Team ${run}"}\n` } });
+  await page.goto(`${BASE}/e/${live.id}`);
+  const island = page.locator('main .ew-island');
+  await island.getByText(`Hello, Team ${run}! (live)`).waitFor();
+  assert.ok(await island.getByText(`Hello, Team ${run}!`, { exact: true }).isHidden(), 'the HTML of the block gives way to its view');
+  await a11y('a live block of an SDK plugin', page);
+  const greetedBack = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting') && r.request().method() === 'GET');
+  await island.getByRole('button', { name: /^(greet back|zurückgrüßen)$/i }).click();
+  assert.equal((await greetedBack).status(), 200, 'the button of the live block calls the action of its plugin');
   // kept for the reader (chosen by the administration per plugin): the
   // kept list is shown at once with its date, then read again
   await page.goto(BASE + '/app/admin/plugins');

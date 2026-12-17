@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"log/slog"
 	"regexp"
 	"slices"
@@ -206,7 +207,28 @@ func (x *sdkMacro) Render(ctx context.Context, mc content.MacroContext) (string,
 	render := func(ctx context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error) {
 		return x.a.Instance.SDK.RenderMacro(ctx, x.m.Plugin, req)
 	}
-	return renderSDKMacro(ctx, x.m, mc, x.a.Config.Get(), x.a.Site, render, x.a.Log)
+	out, err := renderSDKMacro(ctx, x.m, mc, x.a.Config.Get(), x.a.Site, render, x.a.Log)
+	if err != nil || !x.live() {
+		return out, err
+	}
+	// a live block: the wiki (never the plugin: its HTML is cleaned of such
+	// attributes) marks where the browser draws the view of the block; the
+	// HTML stays for print, search and without JavaScript
+	return `<div class="ew-island" data-island="` + html.EscapeString(x.m.Plugin+"/"+x.m.Def.GetIsland()) + `" data-element="` + strconv.FormatInt(mc.ElementID, 10) + `">` + out + `</div>`, nil
+}
+
+// live reports whether the block is live and its view may be shown (the
+// grant ui.slot:macro.island confirmed: Manager.Views lists it only then).
+func (x *sdkMacro) live() bool {
+	if x.m.Def.GetRendering() != pluginv1.MacroDef_RENDERING_LIVE {
+		return false
+	}
+	for _, v := range x.a.Instance.SDK.Views(x.m.Plugin) {
+		if v.Def.GetId() == x.m.Def.GetIsland() && v.Def.GetSlot() == sdkplugins.SlotIsland {
+			return true
+		}
+	}
+	return false
 }
 
 // macroRenderer asks a plugin to render a block (Manager.RenderMacro).

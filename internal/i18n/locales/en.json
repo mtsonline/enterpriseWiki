@@ -119,6 +119,8 @@
  "limit.core.plugins.sdk_remote_kb.help": "The largest script an SDK plugin may bring for a view that it draws in the browser. A larger script is not run.",
  "limit.core.plugins.sdk_canvas_px": "Size of the canvas of a view of an SDK plugin",
  "limit.core.plugins.sdk_canvas_px.help": "The largest width or height in pixels of the canvas an SDK plugin draws a view on. The wiki makes no larger canvas.",
+ "limit.core.plugins.sdk_islands_per_page": "Live blocks of SDK plugins per page",
+ "limit.core.plugins.sdk_islands_per_page.help": "How many live blocks of SDK plugins a page shows as their views. The others keep their plain content.",
  "limit.core.plugins.sdk_remote_start_seconds": "Start of a view of an SDK plugin",
  "limit.core.plugins.sdk_remote_start_seconds.help": "How long the browser waits for the first drawing of a view that an SDK plugin draws itself. After that it shows a note.",
  "limit.core.plugins.sdk_preview_seconds": "Time for a preview of an SDK plugin",
