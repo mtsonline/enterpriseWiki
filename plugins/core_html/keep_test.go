@@ -37,6 +37,13 @@ func TestCheckKept(t *testing.T) {
 		`<ul data-type="taskList"><li data-checked="true">done</li><li data-checked="false">open</li></ul>`,
 		`<pre data-lang="go lines"><code>a</code></pre>`,
 		`<div data-macro="import-missing" data-params='{"_import":{"source":"x","params":{"a":"b"}},"complete":true}'><p>in</p></div>`,
+		// forms that carry nothing: anchors made from titles, a div without
+		// attributes, the code in a code block, a block's text as a paragraph
+		`<div data-macro="accordion" data-params="{}"><h3>First</h3><p>a</p><hr><h3>Second</h3><p>b</p></div>`,
+		`<div>Widget</div>`,
+		"<pre>keep\n  this</pre>",
+		`<div data-macro="expand" data-params='{"title":"Q"}'>Answer</div>`,
+		`<p>line<br>next</p>`,
 	}
 	for _, s := range kept {
 		if err := (&Type{}).CheckKept(htmlRaw(s)); err != nil {
@@ -62,5 +69,19 @@ func TestCheckKept(t *testing.T) {
 	md, _ = json.Marshal(Body{Format: "markdown", Source: "# Title\n\nText with **bold**.\n"})
 	if err := (&Type{}).CheckKept(md); err != nil {
 		t.Errorf("plain Markdown: %v", err)
+	}
+}
+
+// TestCheckKeptStillNames: the forms that carry nothing never hide a
+// change: a lost paragraph break, a lost own anchor, a changed text.
+func TestCheckKeptStillNames(t *testing.T) {
+	for _, c := range [][2]string{
+		{`<p>a</p><p>b</p>`, `<p>a b</p>`},
+		{`<h2 id="own">T</h2>`, `<h2 id="t">T</h2>`},
+		{`<div data-macro="x"><p>a</p><p>b</p></div>`, `<div data-macro="x">a b</div>`},
+	} {
+		if err := differs("changes", c[0], c[1]); err == nil {
+			t.Errorf("%s -> %s: not named", c[0], c[1])
+		}
 	}
 }

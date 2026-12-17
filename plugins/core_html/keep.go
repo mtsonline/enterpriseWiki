@@ -49,11 +49,12 @@ func (t *Type) CheckKept(raw json.RawMessage) error {
 // differs compares two HTML fragments by their content and names the
 // first difference with a little of the text around it.
 func differs(what, before, after string) error {
-	a, err := canonical(before)
+	a, ids, err := canonical(before, nil)
 	if err != nil {
 		return err
 	}
-	b, err := canonical(after)
+	// an anchor the title makes where the content had none is no change
+	b, _, err := canonical(after, ids)
 	if err != nil {
 		return err
 	}
@@ -77,21 +78,47 @@ func differs(what, before, after string) error {
 // forms of task lists and code blocks (as the editor writes them and as
 // Markdown renders them) and the parameters of a block as texts (a
 // value that is no text is kept as its JSON text) are equal.
-func canonical(s string) (string, error) {
+func canonical(s string, keepIDs []string) (string, []string, error) {
 	nodes, err := html.ParseFragment(strings.NewReader(s), &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body})
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	var w strings.Builder
+	c := &canon{keepIDs: keepIDs}
+	root := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
 	for _, n := range nodes {
-		writeCanonical(&w, n, false)
+		root.AppendChild(n)
 	}
-	return strings.TrimSpace(w.String()), nil
+	for n := root.FirstChild; n != nil; n = n.NextSibling {
+		c.write(n, false)
+	}
+	return strings.TrimSpace(c.w.String()), c.ids, nil
+}
+
+// canon writes one fragment. ids are the anchors of its headings in
+// order ("" for none); with keepIDs, the anchor of the i-th heading is
+// left out where keepIDs[i] is "" (made from the title, not lost).
+type canon struct {
+	w       strings.Builder
+	ids     []string
+	keepIDs []string
+}
+
+// onlyChild reports whether n is the only element below its parent, with
+// no text beside it: a paragraph there is the same as its text (Markdown
+// makes a paragraph of the text of a block).
+func onlyChild(n *html.Node) bool {
+	for s := n.Parent.FirstChild; s != nil; s = s.NextSibling {
+		if s != n && (s.Type == html.ElementNode || s.Type == html.TextNode && strings.TrimSpace(s.Data) != "") {
+			return false
+		}
+	}
+	return true
 }
 
 var sameTag = map[string]string{"b": "strong", "i": "em"}
 
-func writeCanonical(w *strings.Builder, n *html.Node, pre bool) {
+func (c *canon) write(n *html.Node, pre bool) {
+	w := &c.w
 	switch n.Type {
 	case html.TextNode:
 		text := n.Data
@@ -109,10 +136,25 @@ func writeCanonical(w *strings.Builder, n *html.Node, pre bool) {
 		if s, ok := sameTag[tag]; ok {
 			tag = s
 		}
+		// what carries nothing: a div without attributes, the code inside a
+		// code block, a paragraph that is all its parent holds
+		if tag == "div" && len(n.Attr) == 0 || tag == "code" && pre || tag == "p" && len(n.Attr) == 0 && onlyChild(n) {
+			for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+				c.write(ch, pre)
+			}
+			return
+		}
+		heading := len(tag) == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6'
+		if heading {
+			id, _ := attrOf(n, "id")
+			c.ids = append(c.ids, id)
+		}
 		attrs := make([]string, 0, len(n.Attr))
 		for _, a := range n.Attr {
 			switch {
-			case tag == "a" && (a.Key == "rel" || a.Key == "target"),
+			case heading && a.Key == "id" && c.keepIDs != nil && len(c.ids) <= len(c.keepIDs) && c.keepIDs[len(c.ids)-1] == "",
+				a.Key == "data-params" && strings.TrimSpace(a.Val) == "{}",
+				tag == "a" && (a.Key == "rel" || a.Key == "target"),
 				tag == "ul" && a.Key == "data-type" && a.Val == "taskList",
 				tag == "li" && a.Key == "data-checked",
 				tag == "pre" && (a.Key == "data-lang" || a.Key == "data-lines"),
@@ -143,8 +185,8 @@ func writeCanonical(w *strings.Builder, n *html.Node, pre bool) {
 				w.WriteString("<input disabled= type=checkbox></input>")
 			}
 		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			writeCanonical(w, c, pre || tag == "pre")
+		for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+			c.write(ch, pre || tag == "pre")
 		}
 		w.WriteString("</" + tag + ">")
 	}
