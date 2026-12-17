@@ -193,6 +193,21 @@ func (s *Server) routesPlugins() {
 			map[string]any{"plugin": id, "mail_external": in.MailExternal, "mail_html": in.MailHTML, "mail_attachments": in.MailAttachments, "mail_bulk": in.MailBulk})
 		return in, nil
 	})
+	// action: core.plugins.sdk.inbound.list (the inbound endpoints of an SDK plugin: address, verification, last requests)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/inbound", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return nil, err
+		}
+		list, err := s.inboundEndpoints(r, id)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"endpoints": list}, nil
+	})
 	// action: core.plugins.sdk.policies.get (the content policies of an SDK plugin and the administration's choices)
 	s.handle("GET /api/v1/admin/plugins/sdk/{id}/policies", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireInstance(r); err != nil {

@@ -509,6 +509,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/publish-options` |
 | `GET` | `/api/v1/me/notify-channels` |
 | `PUT` | `/api/v1/me/notify-channels/{plugin}/{channel}` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/inbound` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/policies` |
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/policies` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/scanner` |

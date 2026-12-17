@@ -20,7 +20,9 @@ settings:
      "properties": {"greeting": {"type": "string", "maxLength": 40, "title": "Greeting",
                                  "x-ewiki-i18n": {"de": {"title": "Gruß"}}},
                     "api_token": {"type": "string", "maxLength": 200, "title": "Token of a service (an example of a secret)",
-                                  "x-ewiki-i18n": {"de": {"title": "Token eines Dienstes (Beispiel für ein Geheimnis)"}}}}}
+                                  "x-ewiki-i18n": {"de": {"title": "Token eines Dienstes (Beispiel für ein Geheimnis)"}}},
+                    "hook_secret": {"type": "string", "maxLength": 200, "title": "Secret of the inbound endpoint hook",
+                                    "x-ewiki-i18n": {"de": {"title": "Geheimnis des eingehenden Endpunkts hook"}}}}}
 # each site may have its own greeting; what a site does not set, it has
 # from the main site
 settings_per_site: true
@@ -210,6 +212,28 @@ actions:
       json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 100}}}'
     response:
       json: '{"type": "object", "properties": {"text": {"type": "string"}, "by": {"type": "string"}}}'
+    success_status: 200
+  # an inbound endpoint: another system posts here, signed with
+  # HMAC-SHA256 over "<timestamp>.<body>" with the secret hook_secret of
+  # the settings; the wiki checks the signature, the age (5 minutes) and
+  # replays before the plugin sees the request
+  - id: example.hello.hook
+    category: CATEGORY_PROTOCOL
+    method: POST
+    path: hook
+    summary: {text: {en: Receive a signed message of another system, de: Eine unterschriebene Nachricht eines anderen Systems empfangen}}
+    inbound:
+      verification: VERIFICATION_HMAC_SHA256
+      signature_header: X-Hello-Signature
+      timestamp_header: X-Hello-Timestamp
+      signed_payload: "{timestamp}.{body}"
+      tolerance_seconds: 300
+      key_setting: hook_secret
+      pass_headers: [X-Hello-Event]
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 100}}}'
+    response:
+      json: '{"type": "object"}'
     success_status: 200
   - id: example.hello.note.set
     category: CATEGORY_ACTION

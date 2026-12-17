@@ -114,8 +114,24 @@ type Match struct {
 // server starts all at once; a command of the CLI starts only the one it
 // calls).
 func (m *Manager) Find(ctx context.Context, pluginID, method, path string) (*Match, error) {
-	if m == nil {
+	mt := m.lookup(pluginID, method, path)
+	if mt == nil {
 		return nil, ErrNoAction
+	}
+	m.mu.Lock()
+	m.startLocked(mt.entry)
+	m.mu.Unlock()
+	if err := m.WaitRunning(ctx, pluginID); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrNotRunning, err)
+	}
+	return mt, nil
+}
+
+// lookup matches a request to an action of the manifest (nil: none);
+// matching needs no running plugin.
+func (m *Manager) lookup(pluginID, method, path string) *Match {
+	if m == nil {
+		return nil
 	}
 	m.mu.Lock()
 	var e *entry
@@ -126,30 +142,26 @@ func (m *Manager) Find(ctx context.Context, pluginID, method, path string) (*Mat
 	}
 	m.mu.Unlock()
 	if e == nil {
-		return nil, ErrNoAction
+		return nil
 	}
-	// the actions come from the manifest: matching needs no running plugin
-	var mt *Match
 	segs := strings.Split(path, "/")
 	for _, a := range e.actions {
 		if a.def.GetMethod() != method {
 			continue
 		}
 		if params, ok := a.match(segs); ok {
-			mt = &Match{Action: a.def, PathParams: params, act: a, entry: e}
-			break
+			return &Match{Action: a.def, PathParams: params, act: a, entry: e}
 		}
 	}
-	if mt == nil {
-		return nil, ErrNoAction
-	}
-	m.mu.Lock()
-	m.startLocked(e)
-	m.mu.Unlock()
-	if err := m.WaitRunning(ctx, pluginID); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrNotRunning, err)
-	}
-	return mt, nil
+	return nil
+}
+
+// IsInbound reports whether a request goes to an inbound endpoint of an
+// SDK plugin: then no session, key or CSRF header counts, only the
+// signature the endpoint checks (internal/server/api_sdkinbound.go).
+func (m *Manager) IsInbound(pluginID, method, path string) bool {
+	mt := m.lookup(pluginID, method, path)
+	return mt != nil && mt.Action.GetInbound() != nil
 }
 
 // Scope is what the permission of the action is checked on: nothing (a

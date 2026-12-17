@@ -67,6 +67,8 @@ const (
 	SDKOutboxKB                = "core.plugins.sdk_outbox_kb"
 	SDKOutboxOpen              = "core.plugins.sdk_outbox_open"
 	SDKOutboxPerMinute         = "core.plugins.sdk_outbox_per_minute"
+	SDKInboundPerMinute        = "core.plugins.sdk_inbound_per_minute"
+	SDKInboundReplayHours      = "core.plugins.sdk_inbound_replay_hours"
 	SDKOutboxAttempts          = "core.plugins.sdk_outbox_attempts"
 	SDKPackageMB               = "core.plugins.sdk_package_mb"
 	SDKPackageFileMB           = "core.plugins.sdk_package_file_mb"
@@ -222,6 +224,13 @@ func init() {
 			Label: "Waiting outbox entries of an SDK plugin", Help: "How many entries in the outbox of an SDK plugin may wait at the same time. Beyond that, the plugin's next entry fails; a plugin that floods its outbox slows only itself down. Applies from the next start of the plugin."},
 		Def{Key: SDKOutboxPerMinute, Group: "plugins", Unit: "count", Default: 6000, Min: 1, Max: 1000000,
 			Label: "Outbox entries of an SDK plugin per minute", Help: "How many entries an SDK plugin may write into its outbox per minute. Applies from the next start of the plugin."},
+		// inbound endpoints of SDK plugins (internal/server/api_sdkinbound.go):
+		// requests per minute and endpoint (per node), and how long a
+		// signature without a timestamp is remembered against replays
+		Def{Key: SDKInboundPerMinute, Group: "plugins", Unit: "count", Default: 600, Min: 1, Max: 100000,
+			Label: "Requests to an inbound endpoint per minute", Help: "How many requests another system may send to one inbound endpoint of an SDK plugin per minute, on each server. More get the answer 429."},
+		Def{Key: SDKInboundReplayHours, Group: "plugins", Unit: "hours", Default: 24, Min: 1, Max: 720,
+			Label: "Memory against repeated requests", Help: "How long the wiki remembers the signature of a request to an inbound endpoint without a timestamp. The same request within this time is refused."},
 		Def{Key: SDKOutboxAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 100,
 			Label: "Attempts for an outbox entry of an SDK plugin", Help: "How often the wiki tries to take over an entry of an SDK plugin's outbox, with a growing wait in between. After that the entry is failed: never lost, an administrator retries or discards it. Applies from the next start of the plugin."},
 		Def{Key: SDKNotifyRecipients, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,

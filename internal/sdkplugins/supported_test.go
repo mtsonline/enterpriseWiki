@@ -21,8 +21,6 @@ func TestCheckSupported(t *testing.T) {
 		t.Fatalf("a plain action: %v", err)
 	}
 	for name, a := range map[string]*pluginv1.Action{
-		"protocol":   {Category: pluginv1.Action_CATEGORY_PROTOCOL},
-		"inbound":    {Category: pluginv1.Action_CATEGORY_ACTION, Inbound: &pluginv1.Inbound{Verification: pluginv1.Inbound_VERIFICATION_HMAC_SHA256}},
 		"body limit": {Category: pluginv1.Action_CATEGORY_ACTION, Safety: &pluginv1.Safety{BodyLimit: "acme.x.body_kb"}},
 	} {
 		if err := CheckSupported(mf(a)); err == nil {

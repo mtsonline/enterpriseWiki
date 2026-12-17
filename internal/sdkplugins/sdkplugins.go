@@ -12,6 +12,7 @@ package sdkplugins
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -107,6 +108,9 @@ type ActionInfo struct {
 	Summary    map[string]string `json:"summary"`
 	Permission string            `json:"permission,omitempty"`
 	HasBody    bool              `json:"has_body"`
+	// Inbound is the verification of an inbound endpoint ("" for an
+	// action people call)
+	Inbound string `json:"inbound,omitempty"`
 }
 
 // entry is one configured plugin.
@@ -305,7 +309,7 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 	e.info.Kinds = slices.Clone(mf.GetKinds())
 	for _, a := range mf.GetActions() {
 		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
-			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != ""})
+			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != "", Inbound: inboundName(a)})
 	}
 	if seen[mf.GetId()] {
 		return fmt.Errorf("the plugin %s is configured twice", mf.GetId())
@@ -403,6 +407,16 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 	}
 	if mf.GetSettingsPerSite() && e.settings == nil {
 		return errors.New("settings_per_site needs settings (a schema)")
+	}
+	// inbound endpoints take their secret from a field of the settings
+	var settings map[string]any
+	if raw := mf.GetSettings().GetJson(); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &settings); err != nil {
+			return fmt.Errorf("settings: %w", err)
+		}
+	}
+	if err := checkInbound(mf, settings); err != nil {
+		return err
 	}
 	if _, err := withResources(mf, lim); err != nil {
 		return err
@@ -773,10 +787,7 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		}
 	}
 	for _, a := range mf.GetActions() {
-		switch {
-		case a.GetCategory() == pluginv1.Action_CATEGORY_PROTOCOL || a.GetInbound() != nil:
-			return fmt.Errorf("action %s: inbound endpoints for other systems are not supported for SDK plugins yet", a.GetId())
-		case a.GetSafety().GetBodyLimit() != "":
+		if a.GetSafety().GetBodyLimit() != "" {
 			return fmt.Errorf("action %s: safety.body_limit is not supported for SDK plugins yet (the limit core.plugins.sdk_body_kb applies)", a.GetId())
 		}
 	}

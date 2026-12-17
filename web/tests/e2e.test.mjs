@@ -528,6 +528,29 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).waitFor();
   await a11y('SDK plugin settings');
 
+  // an inbound endpoint: the secret in the settings, then another system
+  // posts a signed request (no session); the same request again is a
+  // replay; the administration sees the address and both requests
+  const hookSecret = `hook-${Date.now()}`;
+  await settings.getByLabel(/^(secret of the inbound endpoint hook|geheimnis des eingehenden endpunkts hook)/i).fill(hookSecret);
+  await settings.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  const hookBody = JSON.stringify({ text: 'from outside' });
+  const hookTs = String(Math.floor(Date.now() / 1000));
+  const hookSig = createHmac('sha256', hookSecret).update(`${hookTs}.${hookBody}`).digest('hex');
+  const hook = () => fetch(`${BASE}/api/v1/x/example.hello/hook`, { method: 'POST', body: hookBody,
+    headers: { 'Content-Type': 'application/json', 'X-Hello-Timestamp': hookTs, 'X-Hello-Signature': hookSig, 'X-Hello-Event': 'test' } });
+  const hookOk = await hook();
+  assert.equal(hookOk.status, 200, 'a signed request reaches the plugin');
+  assert.equal((await hookOk.json()).caller, 'KIND_SYSTEM');
+  assert.equal((await hook()).status, 401, 'the same request again is refused');
+  await page.reload();
+  await idle();
+  const inboundBox = page.locator('section', { has: page.getByRole('heading', { name: /^(inbound endpoints of|eingehende endpunkte von) example\.hello$/i }) });
+  await inboundBox.getByText(/\/api\/v1\/x\/example\.hello\/hook$/).waitFor();
+  await inboundBox.getByText(/the same request came before|dieselbe anfrage kam schon einmal/i).waitFor();
+  await a11y('inbound endpoints of an SDK plugin');
+
   // the jobs of the plugin: schedule, a run by hand and its summary in the history
   const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
   await jobsBox.getByText(/only by its schedule|nur nach ihrem zeitplan/i).waitFor();

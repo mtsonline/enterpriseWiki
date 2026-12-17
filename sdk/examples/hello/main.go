@@ -303,6 +303,27 @@ func (h *hello) mux() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"text": in.Text, "by": plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername()})
 	})
+	// the inbound endpoint: the wiki checked the signature already; the
+	// answer shows what reached the plugin (the caller is the other
+	// system, and only the headers the endpoint passes on come along)
+	mux.HandleFunc("POST /hook", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "bad body", http.StatusBadRequest)
+			return
+		}
+		headers := []string{}
+		for k := range r.Header {
+			headers = append(headers, k)
+		}
+		slices.Sort(headers)
+		who := plugin.Call(r.Context()).GetPrincipal()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"text": in.Text, "event": r.Header.Get("X-Hello-Event"),
+			"caller": who.GetKind().String(), "system": who.GetSystem(), "headers": headers})
+	})
 	// the note: PUT sets it, PATCH adds to it, DELETE clears it. It lives
 	// in the memory of this process only (an example of the methods, not
 	// of keeping data).
