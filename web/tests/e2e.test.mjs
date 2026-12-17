@@ -988,6 +988,20 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await a11y('a tile of an SDK plugin on the dashboard', page);
   await page.goto(`${BASE}/app/admin/overview`);
   await page.locator('.ew-overview').getByText(/^(notifications delivered|zugestellte benachrichtigungen): \d+$/i).waitFor();
+  // beside content (grants ui.slot:element.panel, element.action and
+  // space.sidebar): a panel of the page and of its space, and a menu entry
+  // that opens the view in a dialog
+  await page.goto(`${BASE}/e/${listed.id}`);
+  const ppanel = page.locator('main .ew-plugin-panel', { has: page.getByRole('heading', { name: /^(greeting of the example plugin|gruß des beispiel-plugins)$/i }) });
+  await ppanel.getByText(new RegExp(`^(hello, page|hallo, seite) ${listed.id}!$`, 'i')).waitFor();
+  await page.locator('main .ew-plugin-panel').getByText(/^(hello, space|hallo, bereich) \d+!$/i).waitFor();
+  await a11y('panels of an SDK plugin beside a page', page);
+  await page.getByRole('button', { name: /^(greet this page|diese seite grüßen)$/i }).click();
+  const pdlg = page.locator('dialog[open]');
+  await pdlg.getByText(new RegExp(`^(hello, page|hallo, seite) ${listed.id}!$`, 'i')).waitFor();
+  await a11y('a menu entry of an SDK plugin in a dialog', page);
+  await page.keyboard.press('Escape');
+  await pdlg.waitFor({ state: 'detached' });
   // kept for the reader (chosen by the administration per plugin): the
   // kept list is shown at once with its date, then read again
   await page.goto(BASE + '/app/admin/plugins');

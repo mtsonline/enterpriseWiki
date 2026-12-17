@@ -49,6 +49,17 @@ grants:
   - key: "ui.slot:admin.dashboard.tile"
     optional: true
     reason: {text: {en: "Shows the administration a tile with the delivered notifications (example).", de: "Zeigt der Administration eine Kachel mit den zugestellten Benachrichtigungen (Beispiel)."}}
+  # places beside content: a panel and a menu entry of each page, a panel
+  # in each space
+  - key: "ui.slot:element.panel"
+    optional: true
+    reason: {text: {en: "Shows a greeting beside each page (example).", de: "Zeigt neben jeder Seite einen Gruß (Beispiel)."}}
+  - key: "ui.slot:element.action"
+    optional: true
+    reason: {text: {en: "Adds a greeting to the menu of each page (example).", de: "Fügt dem Menü jeder Seite einen Gruß hinzu (Beispiel)."}}
+  - key: "ui.slot:space.sidebar"
+    optional: true
+    reason: {text: {en: "Shows a greeting in each space (example).", de: "Zeigt in jedem Bereich einen Gruß (Beispiel)."}}
   # a provider grant: the plugin receives every entry of the audit log
   # (audit_sink); without the confirmation it receives none
   - key: audit.export
@@ -359,6 +370,20 @@ ui:
   - id: admin-tile
     slot: admin.dashboard.tile
     title: {text: {en: Example plugin, de: Beispiel-Plugin}}
+    way: WAY_BLOCKS
+  # beside content (each needs its grant ui.slot:<place>): the wiki hands
+  # over the page or the space, only one the person may see
+  - id: page-panel
+    slot: element.panel
+    title: {text: {en: Greeting of the example plugin, de: Gruß des Beispiel-Plugins}}
+    way: WAY_BLOCKS
+  - id: page-action
+    slot: element.action
+    title: {text: {en: Greet this page, de: Diese Seite grüßen}}
+    way: WAY_BLOCKS
+  - id: space-panel
+    slot: space.sidebar
+    title: {text: {en: Greeting of the space, de: Gruß des Bereichs}}
     way: WAY_BLOCKS
 # a copy of the audit log, as a system for security events would keep it
 audit_sink: true

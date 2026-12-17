@@ -23,7 +23,11 @@ import (
 //     server like those of way 1.
 // Offered are the plugin's own places (its settings page, a page of the
 // administration and a page of its own for everyone) and tiles of the
-// dashboard (for everyone, or only for the administration). A place
+// dashboard (for everyone, or only for the administration), and places
+// beside content: a panel and a menu entry of a page (element.panel,
+// element.action) and a panel on the pages of a space (space.sidebar);
+// those get the page or the space as their parameter, checked by the
+// wiki (internal/app/sdkviews.go). A place
 // outside the plugin's own pages needs the grant ui.slot:<place>, asked
 // for in the manifest and confirmed at the installation; without it the
 // view is not shown. Way 3 and the other places follow in later steps and
@@ -36,7 +40,8 @@ const ServesViews = "Views"
 // UI slots offered so far (true: a place outside the plugin's own pages,
 // which needs the grant ui.slot:<place>), and the limit of contributions.
 var uiSlots = map[string]bool{"settings": false, "admin.page": false, "global.page": false,
-	"dashboard.tile": true, "admin.dashboard.tile": true}
+	"dashboard.tile": true, "admin.dashboard.tile": true,
+	"element.panel": true, "element.action": true, "space.sidebar": true}
 
 // GrantUISlot is the prefix of the grant of a place outside the plugin's
 // own pages.
@@ -88,7 +93,7 @@ func checkUI(mf *pluginv1.Manifest) error {
 		case d.GetWay() == pluginv1.UiContribution_WAY_BLOCKS && d.GetAsset() != "":
 			return fmt.Errorf("ui %s: an asset only for way 2", id)
 		case !slotOffered(d.GetSlot()):
-			return fmt.Errorf("ui %s: the place %q is not offered yet (settings, admin.page, global.page, dashboard.tile, admin.dashboard.tile)", id, d.GetSlot())
+			return fmt.Errorf("ui %s: the place %q is not offered yet (settings, admin.page, global.page, dashboard.tile, admin.dashboard.tile, element.panel, element.action, space.sidebar)", id, d.GetSlot())
 		case uiSlots[d.GetSlot()] && !asksGrant(mf, GrantUISlot+d.GetSlot()):
 			return fmt.Errorf("ui %s: the place %s needs the grant %s%s", id, d.GetSlot(), GrantUISlot, d.GetSlot())
 		case d.GetTitle().GetText()["en"] == "":

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"time"
 
@@ -81,6 +82,47 @@ func mayView(ctx context.Context, v sdkplugins.View) bool {
 	return true // global.page, dashboard.tile: every signed-in person
 }
 
+// placeParam is the one parameter of a place beside content: the page
+// (element.panel, element.action) or the space (space.sidebar).
+var placeParam = map[string]string{"element.panel": "element", "element.action": "element", "space.sidebar": "space"}
+
+// checkPlace checks the parameters of a view at a place beside content
+// before the plugin learns them: exactly the page or the space of the
+// place, which the person of ctx may see (else not found, as for any page
+// one may not see). Views at other places take any parameters.
+func (a *App) checkPlace(ctx context.Context, slot string, params map[string]any) error {
+	key, ok := placeParam[slot]
+	if !ok {
+		return nil
+	}
+	n, isNum := params[key].(float64)
+	id := int64(n)
+	if len(params) != 1 || !isNum || float64(id) != n || id <= 0 {
+		return apperr.BadRequest("a view at %s takes exactly the parameter %q (a number)", slot, key)
+	}
+	if key == "element" {
+		seen, err := a.Content.VisibleElements(ctx, []int64{id})
+		if err != nil {
+			return err
+		}
+		if !seen[id] {
+			return apperr.NotFound("element")
+		}
+		return nil
+	}
+	sp, err := a.Content.SpaceOf(ctx, id)
+	if err != nil {
+		if status, _, _ := apperr.Status(err); status == http.StatusNotFound {
+			return apperr.NotFound("space")
+		}
+		return err
+	}
+	if sp == nil || sp.ID != id { // not visible, or a category inside a space
+		return apperr.NotFound("space")
+	}
+	return nil
+}
+
 // PluginViews lists the views the person of ctx may open.
 func (a *App) PluginViews(ctx context.Context) []ViewInfo {
 	out := []ViewInfo{}
@@ -108,8 +150,11 @@ func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON str
 		paramsJSON = "{}"
 	}
 	var obj map[string]any
-	if len(paramsJSON) > 4<<10 || json.Unmarshal([]byte(paramsJSON), &obj) != nil {
+	if len(paramsJSON) > 4<<10 || json.Unmarshal([]byte(paramsJSON), &obj) != nil || obj == nil {
 		return nil, apperr.BadRequest("the parameters of a view are a JSON object of at most 4 KB")
+	}
+	if err := a.checkPlace(ctx, v.Def.GetSlot(), obj); err != nil {
+		return nil, err
 	}
 	out := &PluginView{Plugin: plugin, View: view, Slot: v.Def.GetSlot(), Title: v.Def.GetTitle().GetText(), Format: uitree.Format, Way: "blocks"}
 	actions := a.viewActions(plugin)
