@@ -4533,8 +4533,8 @@ var traps = []trap{
 	{
 		ID: "sdkhost.check-element", About: "the host tells an SDK plugin that a person has a permission on an element the person lacks",
 		File: "internal/app/sdkbackend.go",
-		Old:  "\t\treturn err == nil && a.ACL.CanElementKey(ctx, p, id, cat, key)",
-		New:  "\t\treturn err == nil && cat != -1",
+		Old:  "\t\treturn a.ACL.CanElementKey(ctx, p, id, cat, key)",
+		New:  "\t\treturn cat != -1",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPluginCalls$",
 	},
 	{
@@ -5796,6 +5796,34 @@ var traps = []trap{
 		Old:  "\t\tif e.info.Error != \"\" || e.manifest == nil || !slices.Contains(e.info.Grants, GrantContentRead) {",
 		New:  "\t\tif e.info.Error != \"\" || e.manifest == nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKExports$",
+	},
+	{
+		ID: "sdkinst.on-category", About: "an action of an SDK plugin checks a permission of instances on the category instead of the instance",
+		File: "internal/server/api_sdkplugins.go",
+		Old:  "\t\tif d, _ := perm.Lookup(key); d.Instance != \"\" {\n\t\t\t// a permission of instances: on this instance, and only if the",
+		New:  "\t\tif d, _ := perm.Lookup(key); d.Instance != \"\" && false {\n\t\t\t// a permission of instances: on this instance, and only if the",
+		Pkg:  "./internal/server/", Tests: "^TestSDKInstances$",
+	},
+	{
+		ID: "sdkinst.backend-unchecked", About: "the host tells a plugin that a person has a permission of an instance without checking it",
+		File: "internal/app/sdkbackend.go",
+		Old:  "return err == nil && inst.Type == d.Instance && a.ACL.CanInstance(ctx, p, inst, key)",
+		New:  "return err == nil && inst.ID == id",
+		Pkg:  "./internal/server/", Tests: "^TestSDKInstances$",
+	},
+	{
+		ID: "sdkinst.no-manage", About: "an SDK plugin's instances have permissions but none to manage them",
+		File: "internal/sdkplugins/sdkplugins.go",
+		Old:  "\t\tif d.Instance != \"\" && !manage[d.Instance] {",
+		New:  "\t\tif d.Instance != \"\" && !manage[d.Instance] && false {",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestInstancePermissions$",
+	},
+	{
+		ID: "sdkinst.category-param", About: "an action checks a permission of instances without naming the instance",
+		File: "internal/sdkplugins/sdkplugins.go",
+		Old:  "d.Instance != \"\" && !strings.HasPrefix(a.GetPermission().GetCategoryParam(), \"element:\") {",
+		New:  "d.Instance != \"\" && false && !strings.HasPrefix(a.GetPermission().GetCategoryParam(), \"element:\") {",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestInstancePermissions$",
 	},
 	{
 		ID: "scanner.unconfirmed", About: "an upload scanner sees files without the confirmed grant files.inspect",

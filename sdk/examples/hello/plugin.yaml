@@ -137,6 +137,16 @@ permissions:
     scope: SCOPE_CATEGORY
     label: {text: {en: See the summary of the example plugin, de: Die Zusammenfassung des Beispiel-Plugins sehen}}
     presets: [reader]
+  # permissions of each greeting card (an instance): given on a category
+  # or on one card; who has .manage changes the permissions of the card
+  - key: example.hello.card.manage
+    scope: SCOPE_CATEGORY
+    instance: example.hello.card
+    label: {text: {en: Manage a greeting card, de: Eine Grußkarte verwalten}}
+  - key: example.hello.card.sign
+    scope: SCOPE_CATEGORY
+    instance: example.hello.card
+    label: {text: {en: Sign a greeting card, de: Eine Grußkarte unterschreiben}}
 # timed tasks: the host starts them with RunJob (in a cluster on one node),
 # records their summary and keeps the history; "greet" may also be started
 # by hand in the administration, "count" only by the schedule
@@ -238,6 +248,19 @@ actions:
       json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "minLength": 1, "maxLength": 100}}}'
     response:
       json: '{"type": "object"}'
+    success_status: 200
+  # checked on one greeting card: the permission of that instance
+  - id: example.hello.card.sign
+    category: CATEGORY_ACTION
+    method: POST
+    path: cards/{card}/sign
+    summary: {text: {en: Sign a greeting card, de: Eine Grußkarte unterschreiben}}
+    permission: {key: example.hello.card.sign, scope: SCOPE_CATEGORY, category_param: "element:card"}
+    path_params:
+      json: '{"type": "object", "required": ["card"], "properties": {"card": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    safety: {changes: true}
+    response:
+      json: '{"type": "object", "properties": {"card": {"type": "string"}, "by": {"type": "string"}, "manages": {"type": "boolean"}}}'
     success_status: 200
   - id: example.hello.note.set
     category: CATEGORY_ACTION

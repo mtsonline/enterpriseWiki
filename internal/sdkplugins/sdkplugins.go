@@ -569,13 +569,29 @@ func (m *Manager) Forward(mt *Match, w http.ResponseWriter, r *http.Request, c s
 // registerPermissions makes the plugin's own permissions known to the
 // wiki, so that they can be checked and granted like those of core
 // plugins: global ones, and category ones that appear in the rights of a
-// category (perm.Register checks keys, scopes and presets). Instance
-// permissions of SDK plugins come later and are refused.
+// category (perm.Register checks keys, scopes and presets), and those of
+// the instances of its element types (one newsletter, one board …), given
+// on a category or on one instance. Every type with instance permissions
+// has one ending in ".manage": who has it changes the instance's
+// permissions (content.Service.SetInstanceRights).
 func registerPermissions(mf *pluginv1.Manifest) error {
+	types := map[string]bool{}
+	for _, t := range mf.GetElementTypes() {
+		types[t.GetType()] = true
+	}
+	manage := map[string]bool{}
 	var defs []perm.Def
 	for _, d := range mf.GetPermissions() {
-		if d.GetInstance() != "" {
-			return fmt.Errorf("permission %s: permissions per instance are not supported for SDK plugins yet", d.GetKey())
+		if it := d.GetInstance(); it != "" {
+			switch {
+			case !types[it]:
+				return fmt.Errorf("permission %s: instance %q is not an element type of this plugin", d.GetKey(), it)
+			case d.GetScope() != pluginv1.Permission_SCOPE_CATEGORY:
+				return fmt.Errorf("permission %s: a permission of instances has the scope SCOPE_CATEGORY", d.GetKey())
+			}
+			if strings.HasSuffix(d.GetKey(), ".manage") {
+				manage[it] = true
+			}
 		}
 		label := d.GetLabel().GetText()["en"]
 		if label == "" {
@@ -585,7 +601,12 @@ func registerPermissions(mf *pluginv1.Manifest) error {
 		if d.GetScope() == pluginv1.Permission_SCOPE_CATEGORY {
 			scope = perm.Category
 		}
-		defs = append(defs, perm.Def{Key: d.GetKey(), Scope: scope, Label: label, Presets: d.GetPresets()})
+		defs = append(defs, perm.Def{Key: d.GetKey(), Scope: scope, Label: label, Presets: d.GetPresets(), Instance: d.GetInstance()})
+	}
+	for _, d := range defs {
+		if d.Instance != "" && !manage[d.Instance] {
+			return fmt.Errorf("permissions of instances of %s: one of them ends in .manage (who has it changes the permissions of an instance)", d.Instance)
+		}
 	}
 	if len(defs) == 0 {
 		return nil
@@ -815,6 +836,11 @@ func checkActionKeys(mf *pluginv1.Manifest) error {
 		if a.GetPermission().GetScope() == pluginv1.Permission_SCOPE_CATEGORY {
 			if !acl.CategoryKey(key) {
 				return fmt.Errorf("action %s: %s is not a permission on categories", a.GetId(), key)
+			}
+			// a permission of instances is checked on one instance: the
+			// request names the element (a blog, a newsletter …)
+			if d, _ := perm.Lookup(key); d.Instance != "" && !strings.HasPrefix(a.GetPermission().GetCategoryParam(), "element:") {
+				return fmt.Errorf("action %s: %s is a permission of instances of %s; name the instance with category_param element:<name>", a.GetId(), key, d.Instance)
 			}
 			continue
 		}

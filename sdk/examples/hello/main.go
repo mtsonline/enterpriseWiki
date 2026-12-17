@@ -325,6 +325,21 @@ func (h *hello) mux() http.Handler {
 		_ = json.NewEncoder(w).Encode(map[string]any{"text": in.Text, "event": r.Header.Get("X-Hello-Event"),
 			"caller": who.GetKind().String(), "system": who.GetSystem(), "headers": headers})
 	})
+	// a greeting card is signed: the wiki checked the permission of exactly
+	// this card (an instance of example.hello.card) before
+	mux.HandleFunc("POST /cards/{card}/sign", func(w http.ResponseWriter, r *http.Request) {
+		card := r.PathValue("card")
+		// whether the person also manages this card (asked of the host, for
+		// exactly this instance)
+		res, err := h.host.CheckPermission(plugin.ForCall(r.Context()), &pluginv1.CheckPermissionRequest{
+			Key: "example.hello.card.manage", Object: &pluginv1.ObjectRef{Kind: "element", Id: card}})
+		if err != nil {
+			http.Error(w, "the host did not answer", http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"card": card, "by": plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername(), "manages": res.GetAllowed()})
+	})
 	// the note: PUT sets it, PATCH adds to it, DELETE clears it. It lives
 	// in the memory of this process only (an example of the methods, not
 	// of keeping data).

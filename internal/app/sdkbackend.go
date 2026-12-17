@@ -69,8 +69,17 @@ func (b sdkBackend) onObject(ctx context.Context, p *identity.Principal, site st
 	case "category":
 		return a.ACL.Can(ctx, p, id, acl.View) && a.ACL.CanKey(ctx, p, id, key)
 	case "element":
-		cat, err := a.Content.ElementCategory(identity.With(ctx, p), id, acl.View)
-		return err == nil && a.ACL.CanElementKey(ctx, p, id, cat, key)
+		pctx := identity.With(ctx, p)
+		cat, err := a.Content.ElementCategory(pctx, id, acl.View)
+		if err != nil {
+			return false
+		}
+		if d, _ := perm.Lookup(key); d.Instance != "" {
+			// a permission of instances: on this instance of that type only
+			inst, err := a.Content.Instance(pctx, id)
+			return err == nil && inst.Type == d.Instance && a.ACL.CanInstance(ctx, p, inst, key)
+		}
+		return a.ACL.CanElementKey(ctx, p, id, cat, key)
 	}
 	return false
 }

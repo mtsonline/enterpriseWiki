@@ -15,8 +15,11 @@ interface PermDef { key: string; label: string; description?: string }
 interface Rule { subject_type: 'user' | 'group' | 'role' | 'authenticated'; subject_id: number | null; actions: string[]; name?: string }
 interface Rights { type: string; category_id: number; available: PermDef[]; mine: string[]; manage: boolean; rules?: Rule[] }
 
-const label = (d: PermDef) => t(`perm.${d.key}`) || d.label;
-const help = (d: PermDef) => t(`perm.${d.key}_help`) || d.description || '';
+// the wiki's text of a permission, else the one it was declared with (an
+// SDK plugin's permission has no key in the wiki's texts: t returns the key)
+const text = (key: string, fallback: string) => { const v = t(key); return v === key ? fallback : v; };
+const label = (d: PermDef) => text(`perm.${d.key}`, d.label);
+const help = (d: PermDef) => text(`perm.${d.key}_help`, d.description ?? '');
 
 /** A part of the dialog Rights: its content and, when it changes
  * something, its changes (saved with the button Save of the dialog). */
