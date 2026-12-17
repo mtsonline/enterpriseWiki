@@ -1876,7 +1876,7 @@
  "failed e-mail not found": "Fehlgeschlagene E-Mail nicht gefunden",
  "the answered message id must look like <id@example.com>": "Die Kennung der beantworteten Nachricht muss so aussehen: <id@example.com>",
  "the plugin declares no address %q for e-mail (or it is named twice)": "Das Plugin meldet keine Adresse %q für E-Mails an (oder sie ist doppelt genannt)",
- "plugin for e-mail not found": "Plugin für E-Mails nicht gefunden",
+ "plugin to act for you not found": "Plugin, das für Sie handeln soll, nicht gefunden",
  "calendar not found": "Kalender nicht gefunden",
  "connect your account at the service first": "Verbinden Sie zuerst Ihr Konto bei dem Dienst",
  "failed calendar entry not found": "Fehlgeschlagener Kalendereintrag nicht gefunden",

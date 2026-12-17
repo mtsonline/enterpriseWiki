@@ -1669,15 +1669,16 @@ CREATE TABLE calendar_outbox (
 CREATE INDEX calendar_outbox_due ON calendar_outbox (next_at) WHERE status = 'queued';
 CREATE INDEX calendar_outbox_user ON calendar_outbox (user_id, event_uid);
 CREATE INDEX calendar_outbox_plugin ON calendar_outbox (plugin, status);
--- Whether an SDK plugin may act for a person who e-mails it ("act for me
--- by e-mail"), as the person chose; without a row the administration's
--- trust of the plugin decides (internal/app/sdkinboundmail.go).
-CREATE TABLE sdk_mail_act (
+-- Whether an SDK plugin may act for a person who writes to it from
+-- outside (by e-mail or in a chat), as the person chose; without a row the
+-- administration's trust of the plugin decides (internal/app/sdkacting.go).
+CREATE TABLE sdk_act_choices (
     user_id    bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     plugin     text NOT NULL,
+    way        text NOT NULL CHECK (way IN ('mail', 'chat')),
     act        boolean NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (user_id, plugin)
+    PRIMARY KEY (user_id, plugin, way)
 );
 -- Lists from sources read through the connection of the wiki for guests,
 -- counted per day: per session of a guest (hash of the cookie) and for all

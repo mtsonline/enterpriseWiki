@@ -3,9 +3,11 @@ package sdkhost
 import (
 	"context"
 	"errors"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
@@ -67,6 +69,39 @@ func (s *connectionsService) Disconnect(ctx context.Context, req *pluginv1.Disco
 		return nil, err
 	}
 	return &pluginv1.DisconnectResponse{}, nil
+}
+
+// chatTokenTTL is the longest life of the call token of a person found by
+// a chat account.
+const chatTokenTTL = time.Minute
+
+// ResolveAccount: the person of a chat account, with a call token of that
+// person for at most a minute (only reading); NOT_FOUND whatever the
+// reason, so that the plugin learns nothing about accounts it may not use.
+func (s *connectionsService) ResolveAccount(ctx context.Context, req *pluginv1.ResolveAccountRequest) (*pluginv1.ResolveAccountResponse, error) {
+	q, b, err := s.query(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if q.Caller == nil || q.Caller.Principal.GetKind() != pluginv1.Principal_KIND_SYSTEM {
+		return nil, status.Error(codes.PermissionDenied, "a chat account is resolved only in a call of an inbound endpoint")
+	}
+	person, call, err := b.ResolveAccount(ctx, q, req.GetName(), req.GetAccount())
+	if errors.Is(err, ErrNotConnected) {
+		return nil, status.Error(codes.NotFound, "no person for this account")
+	}
+	if err != nil {
+		return nil, err
+	}
+	ttl := min(chatTokenTTL, s.p.spec.Limits.CallTokenTTL)
+	expires := time.Now().Add(ttl)
+	// not withdrawn after the call: it ends on its own within a minute
+	tok, _, err := s.p.newCallTokenUntil(*call, expires)
+	if err != nil {
+		return nil, err
+	}
+	return &pluginv1.ResolveAccountResponse{Person: person, Context: &pluginv1.CallContext{RequestId: call.RequestID, Principal: call.Principal,
+		CallToken: tok, Site: call.Site, Language: call.Language, Deadline: timestamppb.New(expires)}}, nil
 }
 
 // credential finds the credential the proxy adds to a request: tok is the

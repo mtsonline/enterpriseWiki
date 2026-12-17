@@ -983,11 +983,13 @@ type SDKPluginOptions struct {
 	// switch it off (decision of the project owner, 17.12.2026); without
 	// it only for those who switched it on.
 	MailTrust bool `yaml:"mail_trust,omitempty" json:"mail_trust"`
+	// ChatTrust: the same for "act for me in chat" (chat_integrations).
+	ChatTrust bool `yaml:"chat_trust,omitempty" json:"chat_trust"`
 }
 
 // IsZero reports whether nothing is switched on (the default).
 func (o SDKPluginOptions) IsZero() bool {
-	return !o.MailExternal && !o.MailHTML && !o.MailAttachments && !o.MailBulk && !o.MediaProtected && len(o.MailAddresses) == 0 && !o.MailTrust
+	return !o.MailExternal && !o.MailHTML && !o.MailAttachments && !o.MailBulk && !o.MediaProtected && len(o.MailAddresses) == 0 && !o.MailTrust && !o.ChatTrust
 }
 
 // PolicyOptions are the administrator's choices for one content policy

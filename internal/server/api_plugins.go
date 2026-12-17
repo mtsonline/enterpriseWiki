@@ -194,7 +194,7 @@ func (s *Server) routesPlugins() {
 		}
 		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.options", "plugin", 0, nil,
 			map[string]any{"plugin": id, "mail_external": in.MailExternal, "mail_html": in.MailHTML, "mail_attachments": in.MailAttachments, "mail_bulk": in.MailBulk, "media_protected": in.MediaProtected,
-				"mail_addresses": in.MailAddresses, "mail_trust": in.MailTrust})
+				"mail_addresses": in.MailAddresses, "mail_trust": in.MailTrust, "chat_trust": in.ChatTrust})
 		return in, nil
 	})
 	// action: core.plugins.sdk.inbound.list (the inbound endpoints of an SDK plugin: address, verification, last requests)

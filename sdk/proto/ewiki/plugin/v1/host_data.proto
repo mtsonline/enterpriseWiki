@@ -53,6 +53,13 @@ service Connections {
   // callback pages); after it the person returns to return_path.
   rpc StartConnect(StartConnectRequest) returns (StartConnectResponse);
   rpc Disconnect(DisconnectRequest) returns (DisconnectResponse);
+  // The person of an account at the service, for chat_integrations: only
+  // within a call of one of the plugin's inbound endpoints, and only when
+  // exactly one active person connected this connection with this account
+  // (the id the wiki got from account_url) and lets the plugin act for
+  // them in chat. Then a call context of that person, for at most 60
+  // seconds and only for reading; otherwise NOT_FOUND, whatever the reason.
+  rpc ResolveAccount(ResolveAccountRequest) returns (ResolveAccountResponse);
 }
 
 service Keys {
@@ -203,6 +210,19 @@ message GetConnectionRequest {
   string name = 1;
   // The wiki's connection instead of the person's.
   bool instance = 2;
+}
+
+message ResolveAccountRequest {
+  // A connection per person of the manifest, with account_url.
+  string name = 1;
+  // The fixed id of the account at the service, as the service sent it.
+  string account = 2;
+}
+
+message ResolveAccountResponse {
+  PersonRef person = 1;
+  // With the call token of that person (only reading, at most 60 s).
+  CallContext context = 2;
 }
 
 message StartConnectRequest {

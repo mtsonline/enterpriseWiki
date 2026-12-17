@@ -336,7 +336,9 @@ func (h *hello) mux() http.Handler {
 	// system, and only the headers the endpoint passes on come along)
 	mux.HandleFunc("POST /hook", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Text string `json:"text"`
+			Text        string `json:"text"`
+			ChatAccount string `json:"chat_account"`
+			Page        string `json:"page"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "bad body", http.StatusBadRequest)
@@ -348,9 +350,20 @@ func (h *hello) mux() http.Handler {
 		}
 		slices.Sort(headers)
 		who := plugin.Call(r.Context()).GetPrincipal()
+		out := map[string]any{"text": in.Text, "event": r.Header.Get("X-Hello-Event"),
+			"caller": who.GetKind().String(), "system": who.GetSystem(), "headers": headers}
+		if in.ChatAccount != "" {
+			h.chatMessage(r.Context(), in.ChatAccount, in.Page, out)
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"text": in.Text, "event": r.Header.Get("X-Hello-Event"),
-			"caller": who.GetKind().String(), "system": who.GetSystem(), "headers": headers})
+		_ = json.NewEncoder(w).Encode(out)
+	})
+	// the person of a chat account, asked in a call of a person: the wiki
+	// answers only in a call of an inbound endpoint, so this is refused
+	mux.HandleFunc("GET /chat-accounts/{account}", func(w http.ResponseWriter, r *http.Request) {
+		_, err := h.host.Connections.ResolveAccount(plugin.ForCall(r.Context()), &pluginv1.ResolveAccountRequest{Name: "account", Account: r.PathValue("account")})
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"chat": status.Code(err).String()})
 	})
 	// a greeting card is signed: the wiki checked the permission of exactly
 	// this card (an instance of example.hello.card) before
@@ -776,6 +789,31 @@ func (h *hello) DeleteEvent(_ context.Context, req *pluginv1.DeleteEventRequest)
 	defer h.calMu.Unlock()
 	delete(h.calendar[who], req.GetUid())
 	return &pluginv1.DeleteEventResponse{}, nil
+}
+
+// chatMessage acts on a message of the example chat (chat_integrations)
+// for the person of the chat account, if the wiki names one: it reads the
+// page and tries to move it to the trash, which the wiki refuses (in chat
+// the plugin may only read for the person). It notes what happened in out.
+func (h *hello) chatMessage(ctx context.Context, account, page string, out map[string]any) {
+	res, err := h.host.Connections.ResolveAccount(plugin.ForCall(ctx), &pluginv1.ResolveAccountRequest{Name: "account", Account: account})
+	if err != nil {
+		out["chat"] = status.Code(err).String()
+		return
+	}
+	out["chat"], out["chat_person"] = "OK", res.GetPerson().GetUsername()
+	if page == "" {
+		return
+	}
+	pctx := plugin.ForCall(plugin.WithCall(ctx, res.GetContext()))
+	ref := &pluginv1.ObjectRef{Kind: "element", Id: page}
+	if el, err := h.host.Content.GetElement(pctx, &pluginv1.GetElementRequest{Ref: ref}); err == nil {
+		out["read"] = el.GetTitle().GetText()["en"]
+	} else {
+		out["read"] = status.Code(err).String()
+	}
+	_, err = h.host.Content.TrashElement(pctx, &pluginv1.TrashElementRequest{Ref: ref})
+	out["write"] = status.Code(err).String()
 }
 
 // ibanRe finds an IBAN written as usual in groups of four ("DE89 3704

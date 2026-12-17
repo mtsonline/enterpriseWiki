@@ -80,7 +80,16 @@ func checkConnections(mf *pluginv1.Manifest) error {
 			if d.GetAuthorizeUrl() == "" || d.GetTokenUrl() == "" {
 				return fmt.Errorf("connection %s: OAuth 2.0 needs authorize_url and token_url", name)
 			}
-			for field, u := range map[string]string{"authorize_url": d.GetAuthorizeUrl(), "token_url": d.GetTokenUrl(), "revoke_url": d.GetRevokeUrl()} {
+			if (d.GetAccountUrl() == "") != (d.GetAccountField() == "") {
+				return fmt.Errorf("connection %s: account_url and account_field go together", name)
+			}
+			if d.GetAccountUrl() != "" && !d.GetPerPerson() {
+				return fmt.Errorf("connection %s: account_url only for a connection per person (it names the person's account)", name)
+			}
+			if f := d.GetAccountField(); f != "" && !accountFieldRe.MatchString(f) {
+				return fmt.Errorf("connection %s: account_field must be a JSON pointer like /sub", name)
+			}
+			for field, u := range map[string]string{"authorize_url": d.GetAuthorizeUrl(), "token_url": d.GetTokenUrl(), "revoke_url": d.GetRevokeUrl(), "account_url": d.GetAccountUrl()} {
 				if u == "" {
 					continue
 				}
@@ -97,7 +106,7 @@ func checkConnections(mf *pluginv1.Manifest) error {
 				}
 			}
 		case pluginv1.ConnectionDef_KIND_API_KEY:
-			if d.GetAuthorizeUrl() != "" || d.GetTokenUrl() != "" || d.GetRevokeUrl() != "" || len(d.GetScopes()) > 0 {
+			if d.GetAuthorizeUrl() != "" || d.GetTokenUrl() != "" || d.GetRevokeUrl() != "" || len(d.GetScopes()) > 0 || d.GetAccountUrl() != "" || d.GetAccountField() != "" {
 				return fmt.Errorf("connection %s: a key has no addresses and no scopes", name)
 			}
 		default:
@@ -226,3 +235,6 @@ func (m *Manager) Connections(pluginID string) []Connection {
 	}
 	return out
 }
+
+// accountFieldRe is a JSON pointer (RFC 6901) of at most 5 plain parts.
+var accountFieldRe = regexp.MustCompile(`^(/[A-Za-z0-9_.-]{1,64}){1,5}$`)

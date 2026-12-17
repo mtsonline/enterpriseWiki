@@ -605,7 +605,8 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
     mailbox.close();
   }
   // trusting the plugin is a choice of its own, off by default
-  assert.equal(await allow.getByRole('checkbox', { name: /^(trust this plugin|diesem plugin vertrauen)/i }).isChecked(), false);
+  assert.equal(await allow.getByRole('checkbox', { name: /^(trust this plugin:|diesem plugin vertrauen:)/i }).isChecked(), false);
+  assert.equal(await allow.getByRole('checkbox', { name: /^(trust this plugin in chat|diesem plugin im chat vertrauen)/i }).isChecked(), false);
   // with a mailbox, a person lets the plugin act for them in the profile
   const prevInbound = await call('GET', '/api/v1/admin/settings');
   await call('PUT', '/api/v1/admin/settings', { mail: { ...prevInbound.config.mail,
@@ -620,8 +621,16 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
     await a11y('e-mail to extensions in the profile');
     await actFor.check();
     await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
-    assert.equal((await call('GET', '/api/v1/me/mail-plugins')).plugins[0].act, true);
+    assert.equal((await call('GET', '/api/v1/me/acting')).plugins.find((x) => x.way === 'mail').act, true);
     await actFor.uncheck();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    // the chat of the plugin: reading and searching for oneself, off until switched on
+    const actInChat = page.getByRole('checkbox', { name: /(may act for me in a chat|darf im chat für mich handeln)/i });
+    assert.equal(await actInChat.isChecked(), false);
+    await actInChat.check();
+    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    assert.equal((await call('GET', '/api/v1/me/acting')).plugins.find((x) => x.way === 'chat').act, true);
+    await actInChat.uncheck();
     await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
   } finally {
     await call('PUT', '/api/v1/admin/settings', { mail: prevInbound.config.mail });

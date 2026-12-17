@@ -378,34 +378,38 @@ type Manifest struct {
 	// pages and comments. "<plugin-id>.<name>" is what policies name in
 	// their types. The host cannot see the plugin's database, so the
 	// installation shows which kinds a plugin declares.
-	ContentKinds         []*NamedDef           `protobuf:"bytes,74,rep,name=content_kinds,json=contentKinds,proto3" json:"content_kinds,omitempty"`
-	AuthProviders        []*AuthProviderDef    `protobuf:"bytes,42,rep,name=auth_providers,json=authProviders,proto3" json:"auth_providers,omitempty"`
-	AccessDecisions      []*NamedDef           `protobuf:"bytes,43,rep,name=access_decisions,json=accessDecisions,proto3" json:"access_decisions,omitempty"`
-	SearchBackend        bool                  `protobuf:"varint,44,opt,name=search_backend,json=searchBackend,proto3" json:"search_backend,omitempty"`
-	SearchSources        []*NamedDef           `protobuf:"bytes,45,rep,name=search_sources,json=searchSources,proto3" json:"search_sources,omitempty"`
-	Suggestions          bool                  `protobuf:"varint,46,opt,name=suggestions,proto3" json:"suggestions,omitempty"`
-	NotificationChannels []*NamedDef           `protobuf:"bytes,47,rep,name=notification_channels,json=notificationChannels,proto3" json:"notification_channels,omitempty"`
-	ChatIntegrations     []*NamedDef           `protobuf:"bytes,48,rep,name=chat_integrations,json=chatIntegrations,proto3" json:"chat_integrations,omitempty"`
-	InboundMail          []*InboundMailDef     `protobuf:"bytes,49,rep,name=inbound_mail,json=inboundMail,proto3" json:"inbound_mail,omitempty"`
-	CalendarProviders    []*NamedDef           `protobuf:"bytes,50,rep,name=calendar_providers,json=calendarProviders,proto3" json:"calendar_providers,omitempty"`
-	MailSigner           bool                  `protobuf:"varint,72,opt,name=mail_signer,json=mailSigner,proto3" json:"mail_signer,omitempty"`
-	WorkflowSteps        []*NamedDef           `protobuf:"bytes,51,rep,name=workflow_steps,json=workflowSteps,proto3" json:"workflow_steps,omitempty"`
-	WorkflowConditions   []*NamedDef           `protobuf:"bytes,52,rep,name=workflow_conditions,json=workflowConditions,proto3" json:"workflow_conditions,omitempty"`
-	WorkflowTriggers     []*WorkflowTriggerDef `protobuf:"bytes,53,rep,name=workflow_triggers,json=workflowTriggers,proto3" json:"workflow_triggers,omitempty"`
-	FormFieldTypes       []*NamedDef           `protobuf:"bytes,54,rep,name=form_field_types,json=formFieldTypes,proto3" json:"form_field_types,omitempty"`
-	FileHandlers         []*NamedDef           `protobuf:"bytes,55,rep,name=file_handlers,json=fileHandlers,proto3" json:"file_handlers,omitempty"`
-	Thumbnails           []*NamedDef           `protobuf:"bytes,56,rep,name=thumbnails,proto3" json:"thumbnails,omitempty"`
-	UploadScanner        bool                  `protobuf:"varint,57,opt,name=upload_scanner,json=uploadScanner,proto3" json:"upload_scanner,omitempty"`
-	StorageDrivers       []*NamedDef           `protobuf:"bytes,58,rep,name=storage_drivers,json=storageDrivers,proto3" json:"storage_drivers,omitempty"`
-	OfficePrograms       []*NamedDef           `protobuf:"bytes,59,rep,name=office_programs,json=officePrograms,proto3" json:"office_programs,omitempty"`
-	Importers            []*NamedDef           `protobuf:"bytes,60,rep,name=importers,proto3" json:"importers,omitempty"`
-	Exporters            []*NamedDef           `protobuf:"bytes,61,rep,name=exporters,proto3" json:"exporters,omitempty"`
-	AuditSink            bool                  `protobuf:"varint,62,opt,name=audit_sink,json=auditSink,proto3" json:"audit_sink,omitempty"`
-	AnalyticsReports     []*NamedDef           `protobuf:"bytes,63,rep,name=analytics_reports,json=analyticsReports,proto3" json:"analytics_reports,omitempty"`
-	AiProviders          []*NamedDef           `protobuf:"bytes,64,rep,name=ai_providers,json=aiProviders,proto3" json:"ai_providers,omitempty"`
-	AiPurposes           []*AIPurposeDef       `protobuf:"bytes,65,rep,name=ai_purposes,json=aiPurposes,proto3" json:"ai_purposes,omitempty"`
-	SignatureMethods     []*NamedDef           `protobuf:"bytes,66,rep,name=signature_methods,json=signatureMethods,proto3" json:"signature_methods,omitempty"`
-	FederationProvider   bool                  `protobuf:"varint,67,opt,name=federation_provider,json=federationProvider,proto3" json:"federation_provider,omitempty"`
+	ContentKinds         []*NamedDef        `protobuf:"bytes,74,rep,name=content_kinds,json=contentKinds,proto3" json:"content_kinds,omitempty"`
+	AuthProviders        []*AuthProviderDef `protobuf:"bytes,42,rep,name=auth_providers,json=authProviders,proto3" json:"auth_providers,omitempty"`
+	AccessDecisions      []*NamedDef        `protobuf:"bytes,43,rep,name=access_decisions,json=accessDecisions,proto3" json:"access_decisions,omitempty"`
+	SearchBackend        bool               `protobuf:"varint,44,opt,name=search_backend,json=searchBackend,proto3" json:"search_backend,omitempty"`
+	SearchSources        []*NamedDef        `protobuf:"bytes,45,rep,name=search_sources,json=searchSources,proto3" json:"search_sources,omitempty"`
+	Suggestions          bool               `protobuf:"varint,46,opt,name=suggestions,proto3" json:"suggestions,omitempty"`
+	NotificationChannels []*NamedDef        `protobuf:"bytes,47,rep,name=notification_channels,json=notificationChannels,proto3" json:"notification_channels,omitempty"`
+	// Chat services the plugin connects (name, label, description). The
+	// messages of the service come to an inbound endpoint of the plugin; the
+	// person of a chat account is found through a connection per person
+	// with account_url (Connections.ResolveAccount).
+	ChatIntegrations   []*NamedDef           `protobuf:"bytes,48,rep,name=chat_integrations,json=chatIntegrations,proto3" json:"chat_integrations,omitempty"`
+	InboundMail        []*InboundMailDef     `protobuf:"bytes,49,rep,name=inbound_mail,json=inboundMail,proto3" json:"inbound_mail,omitempty"`
+	CalendarProviders  []*NamedDef           `protobuf:"bytes,50,rep,name=calendar_providers,json=calendarProviders,proto3" json:"calendar_providers,omitempty"`
+	MailSigner         bool                  `protobuf:"varint,72,opt,name=mail_signer,json=mailSigner,proto3" json:"mail_signer,omitempty"`
+	WorkflowSteps      []*NamedDef           `protobuf:"bytes,51,rep,name=workflow_steps,json=workflowSteps,proto3" json:"workflow_steps,omitempty"`
+	WorkflowConditions []*NamedDef           `protobuf:"bytes,52,rep,name=workflow_conditions,json=workflowConditions,proto3" json:"workflow_conditions,omitempty"`
+	WorkflowTriggers   []*WorkflowTriggerDef `protobuf:"bytes,53,rep,name=workflow_triggers,json=workflowTriggers,proto3" json:"workflow_triggers,omitempty"`
+	FormFieldTypes     []*NamedDef           `protobuf:"bytes,54,rep,name=form_field_types,json=formFieldTypes,proto3" json:"form_field_types,omitempty"`
+	FileHandlers       []*NamedDef           `protobuf:"bytes,55,rep,name=file_handlers,json=fileHandlers,proto3" json:"file_handlers,omitempty"`
+	Thumbnails         []*NamedDef           `protobuf:"bytes,56,rep,name=thumbnails,proto3" json:"thumbnails,omitempty"`
+	UploadScanner      bool                  `protobuf:"varint,57,opt,name=upload_scanner,json=uploadScanner,proto3" json:"upload_scanner,omitempty"`
+	StorageDrivers     []*NamedDef           `protobuf:"bytes,58,rep,name=storage_drivers,json=storageDrivers,proto3" json:"storage_drivers,omitempty"`
+	OfficePrograms     []*NamedDef           `protobuf:"bytes,59,rep,name=office_programs,json=officePrograms,proto3" json:"office_programs,omitempty"`
+	Importers          []*NamedDef           `protobuf:"bytes,60,rep,name=importers,proto3" json:"importers,omitempty"`
+	Exporters          []*NamedDef           `protobuf:"bytes,61,rep,name=exporters,proto3" json:"exporters,omitempty"`
+	AuditSink          bool                  `protobuf:"varint,62,opt,name=audit_sink,json=auditSink,proto3" json:"audit_sink,omitempty"`
+	AnalyticsReports   []*NamedDef           `protobuf:"bytes,63,rep,name=analytics_reports,json=analyticsReports,proto3" json:"analytics_reports,omitempty"`
+	AiProviders        []*NamedDef           `protobuf:"bytes,64,rep,name=ai_providers,json=aiProviders,proto3" json:"ai_providers,omitempty"`
+	AiPurposes         []*AIPurposeDef       `protobuf:"bytes,65,rep,name=ai_purposes,json=aiPurposes,proto3" json:"ai_purposes,omitempty"`
+	SignatureMethods   []*NamedDef           `protobuf:"bytes,66,rep,name=signature_methods,json=signatureMethods,proto3" json:"signature_methods,omitempty"`
+	FederationProvider bool                  `protobuf:"varint,67,opt,name=federation_provider,json=federationProvider,proto3" json:"federation_provider,omitempty"`
 	// Signing keys of the plugin's own (capability keys@1).
 	Keys          []*KeyDef         `protobuf:"bytes,73,rep,name=keys,proto3" json:"keys,omitempty"`
 	Ui            []*UiContribution `protobuf:"bytes,68,rep,name=ui,proto3" json:"ui,omitempty"`
@@ -1996,7 +2000,14 @@ type ConnectionDef struct {
 	// The OAuth 2.0 client (its id and secret at the service) is entered by
 	// an administrator in the wiki and kept sealed there; neither the
 	// manifest nor the plugin ever holds it.
-	RevokeUrl     string `protobuf:"bytes,10,opt,name=revoke_url,json=revokeUrl,proto3" json:"revoke_url,omitempty"`
+	RevokeUrl string `protobuf:"bytes,10,opt,name=revoke_url,json=revokeUrl,proto3" json:"revoke_url,omitempty"`
+	// Where the wiki asks the service, right after a person connected, for
+	// the fixed id of the account (e.g. the user info of OpenID Connect), on
+	// a host of hosts, with the new access; and the field of the JSON answer
+	// that holds it (a JSON pointer, e.g. "/sub"). The wiki keeps the id; the
+	// plugin never sets it. Needed to find the person of a chat account.
+	AccountUrl    string `protobuf:"bytes,11,opt,name=account_url,json=accountUrl,proto3" json:"account_url,omitempty"`
+	AccountField  string `protobuf:"bytes,12,opt,name=account_field,json=accountField,proto3" json:"account_field,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2097,6 +2108,20 @@ func (x *ConnectionDef) GetApplyAs() string {
 func (x *ConnectionDef) GetRevokeUrl() string {
 	if x != nil {
 		return x.RevokeUrl
+	}
+	return ""
+}
+
+func (x *ConnectionDef) GetAccountUrl() string {
+	if x != nil {
+		return x.AccountUrl
+	}
+	return ""
+}
+
+func (x *ConnectionDef) GetAccountField() string {
+	if x != nil {
+		return x.AccountField
 	}
 	return ""
 }
@@ -3421,7 +3446,7 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\x05label\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05label\x128\n" +
 	"\apurpose\x18\x03 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\apurpose\x12\x1d\n" +
 	"\n" +
-	"renew_days\x18\x04 \x01(\x05R\trenewDays\"\x9c\x03\n" +
+	"renew_days\x18\x04 \x01(\x05R\trenewDays\"\xe2\x03\n" +
 	"\rConnectionDef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x124\n" +
 	"\x05label\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05label\x127\n" +
@@ -3435,7 +3460,10 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\bapply_as\x18\t \x01(\tR\aapplyAs\x12\x1d\n" +
 	"\n" +
 	"revoke_url\x18\n" +
-	" \x01(\tR\trevokeUrl\"?\n" +
+	" \x01(\tR\trevokeUrl\x12\x1f\n" +
+	"\vaccount_url\x18\v \x01(\tR\n" +
+	"accountUrl\x12#\n" +
+	"\raccount_field\x18\f \x01(\tR\faccountField\"?\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vKIND_OAUTH2\x10\x01\x12\x10\n" +

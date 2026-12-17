@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc/codes"
@@ -510,6 +511,59 @@ func (a *App) tokenRequest(ctx context.Context, c sdkplugins.Connection, form ur
 	return &t, nil
 }
 
+// accountID asks the account address of the connection, with the new
+// access, for the fixed id of the account (the field account_field, a
+// JSON pointer): text or a whole number, printable, at most 255 bytes.
+func (a *App) accountID(ctx context.Context, c sdkplugins.Connection, access string) (string, error) {
+	cl, err := a.serviceClient(ctx, c)
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Def.GetAccountUrl(), nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+access)
+	req.Header.Set("Accept", "application/json")
+	res, err := cl.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("the account address of the service: %w", err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("the account address of the service answered %d", res.StatusCode)
+	}
+	var doc any
+	dec := json.NewDecoder(io.LimitReader(res.Body, connectHTTPLimit))
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
+		return "", errors.New("the account address of the service gave no JSON")
+	}
+	for _, part := range strings.Split(strings.TrimPrefix(c.Def.GetAccountField(), "/"), "/") {
+		m, ok := doc.(map[string]any)
+		if !ok {
+			return "", errors.New("the answer of the account address has no such field")
+		}
+		doc = m[part]
+	}
+	var id string
+	switch v := doc.(type) {
+	case string:
+		id = v
+	case json.Number:
+		if _, err := v.Int64(); err != nil {
+			return "", errors.New("the id of the account is no whole number")
+		}
+		id = v.String()
+	default:
+		return "", errors.New("the answer of the account address has no id in the field")
+	}
+	if id == "" || len(id) > 255 || !utf8.ValidString(id) || strings.IndexFunc(id, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+		return "", errors.New("the id of the account is empty, too long or not printable")
+	}
+	return id, nil
+}
+
 // cleanCode keeps an error code of a service printable and short.
 func cleanCode(s string) string {
 	s = strings.Map(func(r rune) rune {
@@ -725,7 +779,17 @@ func (a *App) ConnectCallback(ctx context.Context, state, code, serviceError str
 	if r.instance {
 		user = 0
 	}
-	if err := a.storeConnection(ctx, *c, user, "", scopes, tok); err != nil {
+	// the fixed id of the person's account, asked by the wiki itself (the
+	// plugin never sets it); without it the connection still works, only
+	// no chat account finds the person through it
+	account := ""
+	if user != 0 && c.Def.GetAccountUrl() != "" {
+		if account, err = a.accountID(ctx, *c, tok.AccessToken); err != nil {
+			a.Log.Warn("plugin connection: the id of the account", "plugin", c.Plugin, "connection", c.Def.GetName(), "err", err)
+			account = ""
+		}
+	}
+	if err := a.storeConnection(ctx, *c, user, account, scopes, tok); err != nil {
 		return "", err
 	}
 	return withQuery(r.returnPath, "connected", c.Def.GetName()), nil

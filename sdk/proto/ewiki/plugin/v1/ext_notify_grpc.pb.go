@@ -5,10 +5,11 @@
 //   channel (chat services, push, SMS). The host decides who gets what
 //   (people's settings, rights, digests) and retries; the plugin only
 //   delivers.
-// - ChatIntegration: commands and button presses coming from chat services
-//   (e.g. "/wiki search ..."), answered with messages. The host verifies
-//   the service's signature (inbound endpoint) and maps the chat account
-//   to a person through a connection.
+// - Chat (manifest chat_integrations, no service of its own): commands and
+//   button presses of chat services ("/wiki search ...") come to an inbound
+//   endpoint of the plugin, which the host verifies. The plugin reads the
+//   service's format and asks the host for the person of the chat account
+//   (Connections.ResolveAccount); it answers the service itself.
 // - InboundMail: e-mail to addresses the plugin declares (e.g. mail to a
 //   page or a comment); the host receives, checks (size, sender
 //   authentication results) and hands it over.
@@ -131,146 +132,6 @@ var NotificationChannel_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Deliver",
 			Handler:    _NotificationChannel_Deliver_Handler,
-		},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "ewiki/plugin/v1/ext_notify.proto",
-}
-
-const (
-	ChatIntegration_Command_FullMethodName     = "/ewiki.plugin.v1.ChatIntegration/Command"
-	ChatIntegration_Interaction_FullMethodName = "/ewiki.plugin.v1.ChatIntegration/Interaction"
-)
-
-// ChatIntegrationClient is the client API for ChatIntegration service.
-//
-// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
-type ChatIntegrationClient interface {
-	Command(ctx context.Context, in *ChatCommandRequest, opts ...grpc.CallOption) (*ChatReply, error)
-	Interaction(ctx context.Context, in *ChatInteractionRequest, opts ...grpc.CallOption) (*ChatReply, error)
-}
-
-type chatIntegrationClient struct {
-	cc grpc.ClientConnInterface
-}
-
-func NewChatIntegrationClient(cc grpc.ClientConnInterface) ChatIntegrationClient {
-	return &chatIntegrationClient{cc}
-}
-
-func (c *chatIntegrationClient) Command(ctx context.Context, in *ChatCommandRequest, opts ...grpc.CallOption) (*ChatReply, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ChatReply)
-	err := c.cc.Invoke(ctx, ChatIntegration_Command_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *chatIntegrationClient) Interaction(ctx context.Context, in *ChatInteractionRequest, opts ...grpc.CallOption) (*ChatReply, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ChatReply)
-	err := c.cc.Invoke(ctx, ChatIntegration_Interaction_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// ChatIntegrationServer is the server API for ChatIntegration service.
-// All implementations must embed UnimplementedChatIntegrationServer
-// for forward compatibility.
-type ChatIntegrationServer interface {
-	Command(context.Context, *ChatCommandRequest) (*ChatReply, error)
-	Interaction(context.Context, *ChatInteractionRequest) (*ChatReply, error)
-	mustEmbedUnimplementedChatIntegrationServer()
-}
-
-// UnimplementedChatIntegrationServer must be embedded to have
-// forward compatible implementations.
-//
-// NOTE: this should be embedded by value instead of pointer to avoid a nil
-// pointer dereference when methods are called.
-type UnimplementedChatIntegrationServer struct{}
-
-func (UnimplementedChatIntegrationServer) Command(context.Context, *ChatCommandRequest) (*ChatReply, error) {
-	return nil, status.Error(codes.Unimplemented, "method Command not implemented")
-}
-func (UnimplementedChatIntegrationServer) Interaction(context.Context, *ChatInteractionRequest) (*ChatReply, error) {
-	return nil, status.Error(codes.Unimplemented, "method Interaction not implemented")
-}
-func (UnimplementedChatIntegrationServer) mustEmbedUnimplementedChatIntegrationServer() {}
-func (UnimplementedChatIntegrationServer) testEmbeddedByValue()                         {}
-
-// UnsafeChatIntegrationServer may be embedded to opt out of forward compatibility for this service.
-// Use of this interface is not recommended, as added methods to ChatIntegrationServer will
-// result in compilation errors.
-type UnsafeChatIntegrationServer interface {
-	mustEmbedUnimplementedChatIntegrationServer()
-}
-
-func RegisterChatIntegrationServer(s grpc.ServiceRegistrar, srv ChatIntegrationServer) {
-	// If the following call panics, it indicates UnimplementedChatIntegrationServer was
-	// embedded by pointer and is nil.  This will cause panics if an
-	// unimplemented method is ever invoked, so we test this at initialization
-	// time to prevent it from happening at runtime later due to I/O.
-	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
-		t.testEmbeddedByValue()
-	}
-	s.RegisterService(&ChatIntegration_ServiceDesc, srv)
-}
-
-func _ChatIntegration_Command_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ChatCommandRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(ChatIntegrationServer).Command(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: ChatIntegration_Command_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ChatIntegrationServer).Command(ctx, req.(*ChatCommandRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _ChatIntegration_Interaction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ChatInteractionRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(ChatIntegrationServer).Interaction(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: ChatIntegration_Interaction_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ChatIntegrationServer).Interaction(ctx, req.(*ChatInteractionRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-// ChatIntegration_ServiceDesc is the grpc.ServiceDesc for ChatIntegration service.
-// It's only intended for direct use with grpc.RegisterService,
-// and not to be introspected or modified (even as a copy)
-var ChatIntegration_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "ewiki.plugin.v1.ChatIntegration",
-	HandlerType: (*ChatIntegrationServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "Command",
-			Handler:    _ChatIntegration_Command_Handler,
-		},
-		{
-			MethodName: "Interaction",
-			Handler:    _ChatIntegration_Interaction_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
