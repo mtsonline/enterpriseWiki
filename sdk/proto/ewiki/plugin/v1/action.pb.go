@@ -1111,7 +1111,10 @@ type Example struct {
 	// TestSystems in internal/actions). It runs only where they are started
 	// (the CI jobs with real systems) and is skipped elsewhere; their
 	// addresses and keys are "${system.<name>.<field>}".
-	Requires      []string `protobuf:"bytes,13,rep,name=requires,proto3" json:"requires,omitempty"`
+	Requires []string `protobuf:"bytes,13,rep,name=requires,proto3" json:"requires,omitempty"`
+	// The type of body_text: application/x-ndjson (the default) or
+	// application/octet-stream (a file in parts), as the interface sends it.
+	BodyType      string `protobuf:"bytes,14,opt,name=body_type,json=bodyType,proto3" json:"body_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1235,6 +1238,13 @@ func (x *Example) GetRequires() []string {
 		return x.Requires
 	}
 	return nil
+}
+
+func (x *Example) GetBodyType() string {
+	if x != nil {
+		return x.BodyType
+	}
+	return ""
 }
 
 type FormField struct {
@@ -1528,7 +1538,7 @@ const file_ewiki_plugin_v1_action_proto_rawDesc = "" +
 	"\x05UiWay\x12\x14\n" +
 	"\x05entry\x18\x01 \x01(\tR\x05entry\x128\n" +
 	"\acontrol\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\acontrol\x12!\n" +
-	"\fwritten_test\x18\x03 \x01(\bR\vwrittenTest\"\xa4\x03\n" +
+	"\fwritten_test\x18\x03 \x01(\bR\vwrittenTest\"\xc1\x03\n" +
 	"\aExample\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05given\x18\x02 \x03(\tR\x05given\x12\x0e\n" +
@@ -1545,7 +1555,8 @@ const file_ewiki_plugin_v1_action_proto_rawDesc = "" +
 	" \x03(\v2\x1a.ewiki.plugin.v1.FormFieldR\x04form\x122\n" +
 	"\x05files\x18\v \x03(\v2\x1c.ewiki.plugin.v1.ExampleFileR\x05files\x12\x1b\n" +
 	"\tbody_text\x18\f \x01(\tR\bbodyText\x12\x1a\n" +
-	"\brequires\x18\r \x03(\tR\brequires\"5\n" +
+	"\brequires\x18\r \x03(\tR\brequires\x12\x1b\n" +
+	"\tbody_type\x18\x0e \x01(\tR\bbodyType\"5\n" +
 	"\tFormField\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\"\x86\x01\n" +
