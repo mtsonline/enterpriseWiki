@@ -4180,7 +4180,9 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await page.getByRole('link', { name: /^(all import files|alle import-dateien)$/i }).click();
   await idle();
   // checked again
+  const rechecked = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/admin/imports/${run.id}/check` && r.request().method() === 'POST');
   await page.locator(`tr[data-run="${run.id}"]`).getByRole('button', { name: `${de ? 'Erneut prüfen' : 'Check again'}: space.ewikiimport` }).click();
+  assert.equal((await rechecked).status(), 200, 'checked again');
   await page.locator(`tr[data-run="${run.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
   // the same file in the import folder of the server (set up by the test run)
   const server = page.locator('form[aria-labelledby="ew-import-path-h"]');
