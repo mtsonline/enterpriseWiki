@@ -479,7 +479,7 @@ async function mailSection(p: SdkPlugin): Promise<HTMLElement | null> {
           h('td', null, fmtDate(m.created_at, lang)),
           h('td', null, h('code', null, m.recipient)),
           h('td', null, ...sender(m)),
-          h('td', null, t(`plugins.sdk.mail.status_${m.status}`), m.replied ? h('div', { class: 'ew-muted' }, t('plugins.sdk.mail.replied')) : null,
+          h('td', null, h('span', null, t(`plugins.sdk.mail.status_${m.status}`)), m.replied ? h('div', { class: 'ew-muted' }, t('plugins.sdk.mail.replied')) : null,
             m.reason ? h('div', { class: 'ew-muted' }, m.reason) : null,
             m.status === 'failed' ? h('div', { class: 'ew-muted' }, t('plugins.sdk.outbox.attempts', { n: String(m.attempts) })) : null),
           h('td', null, m.status === 'failed' ? [
@@ -527,7 +527,7 @@ async function calendarSection(p: SdkPlugin): Promise<HTMLElement | null> {
           h('td', null, fmtDate(x.created_at, lang)),
           h('td', null, String(x.user_id), h('div', { class: 'ew-muted' }, x.provider)),
           h('td', null, t(`plugins.sdk.calendar.op_${x.op}`)),
-          h('td', null, t(`plugins.sdk.calendar.status_${x.status}`), x.reason ? h('div', { class: 'ew-muted' }, x.reason) : null,
+          h('td', null, h('span', null, t(`plugins.sdk.calendar.status_${x.status}`)), x.reason ? h('div', { class: 'ew-muted' }, x.reason) : null,
             h('div', { class: 'ew-muted' }, t('plugins.sdk.outbox.attempts', { n: String(x.attempts) }))),
           h('td', null, x.status === 'failed' ? [
             button(t('plugins.sdk.outbox.retry'), () => act(x, false), { ariaLabel: t('plugins.sdk.calendar.retry_label', { id: String(x.id) }) }), ' ',
