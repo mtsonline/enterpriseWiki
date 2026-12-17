@@ -364,6 +364,7 @@ func (ParserExtension) ParserOptions(*parser.Config) []parser.Option {
 	return []parser.Option{
 		parser.WithBlockParsers(util.Prioritized[parser.BlockParser](blockParser{}, 90)),
 		parser.WithInlineParsers(util.Prioritized[parser.InlineParser](inlineParser{}, 90)),
+		parser.WithASTTransformers(util.Prioritized[parser.ASTTransformer](attributeTransformer{}, 100)),
 	}
 }
 

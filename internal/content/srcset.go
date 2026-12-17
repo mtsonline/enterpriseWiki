@@ -120,12 +120,23 @@ func responsiveImages(widths []int, dims imageDims, src string) string {
 			continue
 		}
 		var imgSrc string
-		has := false
+		has, setW, setH := false, 0, 0
 		for _, a := range tok.Attr {
 			switch a.Key {
 			case "src":
 				imgSrc = a.Val
-			case "srcset", "sizes", "width", "height":
+			case "width", "height":
+				// a size of the page ({width=N height=N} in Markdown)
+				n, err := strconv.Atoi(a.Val)
+				switch {
+				case err != nil || n <= 0:
+					has = true
+				case a.Key == "width":
+					setW = n
+				default:
+					setH = n
+				}
+			case "srcset", "sizes":
 				has = true
 			}
 		}
@@ -144,6 +155,17 @@ func responsiveImages(widths []int, dims imageDims, src string) string {
 			continue
 		}
 		width := d[0]
+		// the size shown: as set on the page, the other side following the
+		// picture, so the page reserves the room before the image is loaded
+		show, height := width, d[1]
+		switch {
+		case setW > 0 && setH > 0:
+			show, height = setW, setH
+		case setW > 0:
+			show, height = setW, (d[1]*setW+width/2)/width
+		case setH > 0 && d[1] > 0:
+			show, height = (width*setH+d[1]/2)/d[1], setH
+		}
 		base := "/api/v1/media/" + m[1] + "/view?"
 		if m[3] != "" {
 			base += "v=" + m[3] + "&"
@@ -154,16 +176,24 @@ func responsiveImages(widths []int, dims imageDims, src string) string {
 				set = append(set, base+"w="+strconv.Itoa(w)+" "+strconv.Itoa(w)+"w")
 			}
 		}
-		if len(set) == 0 {
+		attrs := tok.Attr[:0]
+		for _, a := range tok.Attr {
+			if a.Key != "width" && a.Key != "height" {
+				attrs = append(attrs, a)
+			}
+		}
+		tok.Attr = append(attrs,
+			xhtml.Attribute{Key: "width", Val: strconv.Itoa(show)},
+			xhtml.Attribute{Key: "height", Val: strconv.Itoa(height)})
+		if len(set) > 0 {
+			set = append(set, imgSrc+" "+strconv.Itoa(width)+"w")
+			tok.Attr = append(tok.Attr,
+				xhtml.Attribute{Key: "srcset", Val: strings.Join(set, ", ")},
+				xhtml.Attribute{Key: "sizes", Val: "(max-width: " + strconv.Itoa(show) + "px) 100vw, " + strconv.Itoa(show) + "px"})
+		} else if setW == 0 && setH == 0 {
 			out.Write(raw)
 			continue
 		}
-		set = append(set, imgSrc+" "+strconv.Itoa(width)+"w")
-		tok.Attr = append(tok.Attr,
-			xhtml.Attribute{Key: "width", Val: strconv.Itoa(width)},
-			xhtml.Attribute{Key: "height", Val: strconv.Itoa(d[1])},
-			xhtml.Attribute{Key: "srcset", Val: strings.Join(set, ", ")},
-			xhtml.Attribute{Key: "sizes", Val: "(max-width: " + strconv.Itoa(width) + "px) 100vw, " + strconv.Itoa(width) + "px"})
 		changed = true
 		out.WriteString(tagString(tok))
 	}

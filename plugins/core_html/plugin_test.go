@@ -67,3 +67,17 @@ func TestTaskLabels(t *testing.T) {
 		t.Fatalf("fallback: %s", html)
 	}
 }
+
+// TestPolicyKeeps: what Markdown writes and pages carry survives the
+// cleaning: the start of a numbered list, own anchors of headings, the
+// size of images, keys (kbd).
+func TestPolicyKeeps(t *testing.T) {
+	for _, s := range []string{`<ol start="3"><li>a</li></ol>`, `<h2 id="budget">Costs</h2>`, `<img src="/a.png" alt="A" width="60" height="50">`, `<p>Press <kbd>Ctrl</kbd></p>`} {
+		if got := policy.Sanitize(s); got != s {
+			t.Errorf("%s\n became %s", s, got)
+		}
+	}
+	if got := policy.Sanitize(`<ol start="x"><li>a</li></ol>`); got != `<ol><li>a</li></ol>` {
+		t.Errorf("a start that is no number: %s", got)
+	}
+}

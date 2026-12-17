@@ -72,7 +72,7 @@ Jedes Paket beginnt mit einem Paketkommentar, der es genauer erklärt.
 | [`tplsettings`](../../../internal/tplsettings/) | die Einstellungen, die ein Template anmeldet (Farben, Schriften, Logos …): Beschreibung, Prüfung der Werte, wirksame Werte |
 | [`mail`](../../../internal/mail/) | Postausgang in der Datenbank, Worker mit Wiederholung, SMTP, sendmail; ein Postfach per IMAP lesen, eine E-Mail erst nach erfolgreicher Verarbeitung als gelesen markiert (`mailbox.go`); E-Mails an Plugins lesen und den Absender über `Authentication-Results` prüfen (`inbound.go`) |
 | [`mail/imaptest`](../../../internal/mail/imaptest/) | ein IMAP-Postfach für Tests (nur Tests nutzen es) |
-| [`markdown`](../../../internal/markdown/) | Markdown von Seiten mit Baustein-Direktiven, HTML zu Markdown |
+| [`markdown`](../../../internal/markdown/) | Markdown von Seiten mit Baustein-Direktiven, HTML zu Markdown (was Markdown nicht ausdrücken kann, bleibt HTML: [`fromhtml.go`](../../../internal/markdown/fromhtml.go)); eigene Anker von Überschriften `{#anker}` und Bildgrößen `{width=N height=N}` in [`attributes.go`](../../../internal/markdown/attributes.go), im Editor in [`web/src/editor/markdown.ts`](../../../web/src/editor/markdown.ts) |
 | [`media`](../../../internal/media/) | Medienbibliothek: Dateien in Kategorien, Versionen, Rechte, Wasserzeichen, Bildeditor; die Rechte vieler Dateien mit einer festen Zahl von Abfragen (`VisibleNames`, dieselben Regeln wie `Get` über `permsFrom`) |
 | [`netguard`](../../../internal/netguard/) | HTTP-Clients, die interne Adressen ablehnen (Schutz vor SSRF) |
 | [`netlist`](../../../internal/netlist/) | Listen erlaubter Adressen, Netze und Hostnamen |

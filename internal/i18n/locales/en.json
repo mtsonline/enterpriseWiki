@@ -4960,5 +4960,9 @@
  "connections.per_person": "Each person connects this for themselves.",
  "connections.client_set": "Client: {id}",
  "connections.client_missing": "No client set up yet.",
- "connections.client_edit": "Set up the client of {name}"
+ "connections.client_edit": "Set up the client of {name}",
+ "editor.image_width": "Width in pixels",
+ "editor.image_height": "Height in pixels",
+ "editor.image_size_help": "Optional, at most {max}. Empty: as large as the image. With only one value the other follows the picture.",
+ "editor.image_size_invalid": "Width and height are whole numbers from 1 to {max}, or empty."
 }

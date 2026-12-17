@@ -72,7 +72,7 @@ Each package begins with a package comment that explains it in more detail.
 | [`tplsettings`](../../../internal/tplsettings/) | the settings a template declares (colours, fonts, logos …): description, checks of the values, effective values |
 | [`mail`](../../../internal/mail/) | outbox in the database, worker with retries, SMTP, sendmail; reading a mailbox through IMAP, a mail marked read only after its handling succeeded (`mailbox.go`); reading e-mail to plugins and checking the sender by `Authentication-Results` (`inbound.go`) |
 | [`mail/imaptest`](../../../internal/mail/imaptest/) | an IMAP mailbox for tests (used by tests only) |
-| [`markdown`](../../../internal/markdown/) | Markdown of pages with block directives, HTML to Markdown |
+| [`markdown`](../../../internal/markdown/) | Markdown of pages with block directives, HTML to Markdown (what Markdown cannot express stays HTML: [`fromhtml.go`](../../../internal/markdown/fromhtml.go)); own anchors of headings `{#anchor}` and image sizes `{width=N height=N}` in [`attributes.go`](../../../internal/markdown/attributes.go), in the editor in [`web/src/editor/markdown.ts`](../../../web/src/editor/markdown.ts) |
 | [`media`](../../../internal/media/) | media library: files in categories, versions, rights, watermarks, image editor; the rights of many files with a fixed number of queries (`VisibleNames`, same rules as `Get` through `permsFrom`) |
 | [`netguard`](../../../internal/netguard/) | HTTP clients that refuse internal addresses (SSRF protection) |
 | [`netlist`](../../../internal/netlist/) | lists of allowed addresses, networks and host names |
