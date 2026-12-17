@@ -538,12 +538,18 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const hookBody = JSON.stringify({ text: 'from outside' });
   const hookTs = String(Math.floor(Date.now() / 1000));
   const hookSig = createHmac('sha256', hookSecret).update(`${hookTs}.${hookBody}`).digest('hex');
-  const hook = () => fetch(`${BASE}/api/v1/x/example.hello/hook`, { method: 'POST', body: hookBody,
-    headers: { 'Content-Type': 'application/json', 'X-Hello-Timestamp': hookTs, 'X-Hello-Signature': hookSig, 'X-Hello-Event': 'test' } });
+  // sent from the page: the session cookie goes along and must not count
+  const hook = () => page.evaluate(async ([body, ts, sig]) => {
+    const res = await __e2eFetch('/api/v1/x/example.hello/hook', { method: 'POST', body,
+      headers: { 'Content-Type': 'application/json', 'X-Hello-Timestamp': ts, 'X-Hello-Signature': sig, 'X-Hello-Event': 'test' } });
+    return { status: res.status, text: await res.text() };
+  }, [hookBody, hookTs, hookSig]);
   const hookOk = await hook();
   assert.equal(hookOk.status, 200, 'a signed request reaches the plugin');
-  assert.equal((await hookOk.json()).caller, 'KIND_SYSTEM');
+  assert.equal(JSON.parse(hookOk.text).caller, 'KIND_SYSTEM');
+  expectedStatus.add(401);
   assert.equal((await hook()).status, 401, 'the same request again is refused');
+  expectedStatus.clear();
   await page.reload();
   await idle();
   const inboundBox = page.locator('section', { has: page.getByRole('heading', { name: /^(inbound endpoints of|eingehende endpunkte von) example\.hello$/i }) });
