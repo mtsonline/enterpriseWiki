@@ -1585,6 +1585,29 @@ CREATE TABLE ui_frame_tokens (
     expires_at timestamptz NOT NULL
 );
 CREATE INDEX ui_frame_tokens_expires ON ui_frame_tokens (expires_at);
+-- Signatures of requests to inbound endpoints of SDK plugins, remembered
+-- against replays until expires_at (SHA-256 of the signature);
+-- internal/server/api_sdkinbound.go.
+CREATE TABLE sdk_inbound_seen (
+    plugin     text NOT NULL,
+    action     text NOT NULL,
+    digest     bytea NOT NULL CHECK (length(digest) = 32),
+    expires_at timestamptz NOT NULL,
+    PRIMARY KEY (plugin, action, digest)
+);
+CREATE INDEX sdk_inbound_seen_expires ON sdk_inbound_seen (expires_at);
+-- The state of each inbound endpoint for the administration: the last
+-- request taken, the last refused one with its reason, and how many were
+-- refused (internal/server/api_sdkinbound.go).
+CREATE TABLE sdk_inbound_stats (
+    plugin     text NOT NULL,
+    action     text NOT NULL,
+    ok_at      timestamptz,
+    refused_at timestamptz,
+    refused    bigint NOT NULL DEFAULT 0,
+    reason     text NOT NULL DEFAULT '',
+    PRIMARY KEY (plugin, action)
+);
 -- Lists from sources read through the connection of the wiki for guests,
 -- counted per day: per session of a guest (hash of the cookie) and for all
 -- guests ("*"); internal/app/sdksourceguests.go.

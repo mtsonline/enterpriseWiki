@@ -14,7 +14,7 @@ import { KIND_ORDER } from './pluginKinds';
 import { adminConnectionsSection } from './connections';
 
 interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string }
-interface SdkAction { id: string; method: string; path: string; summary?: Record<string, string>; permission?: string; has_body: boolean }
+interface SdkAction { id: string; method: string; path: string; summary?: Record<string, string>; permission?: string; has_body: boolean; inbound?: string }
 interface SdkPlugin {
   id: string;
   version: string;
@@ -94,9 +94,11 @@ function sandboxCell(p: SdkPlugin): HTMLElement {
  * out: the host checks the call like any other (permission, schemas).
  */
 function actionConsole(p: SdkPlugin, lang: string): HTMLElement | null {
-  if (p.status?.state !== 'running' || !p.actions.length) return null;
+  // inbound endpoints are for other systems: only their signature counts
+  const actions = p.actions.filter((a) => !a.inbound);
+  if (p.status?.state !== 'running' || !actions.length) return null;
   const label = (a: SdkAction) => `${a.method} ${a.path} – ${a.summary?.[lang] ?? a.summary?.en ?? a.id}`;
-  const which = select(p.actions.map((a) => ({ value: a.id, label: label(a) })));
+  const which = select(actions.map((a) => ({ value: a.id, label: label(a) })));
   const params = h('div');
   const body = textArea({ rows: 4, value: '{}' });
   const bodyField = field(t('plugins.sdk.body'), body, { help: t('plugins.sdk.body_help') });
@@ -104,7 +106,7 @@ function actionConsole(p: SdkPlugin, lang: string): HTMLElement | null {
   const result = h('div', { role: 'status', 'aria-live': 'polite' });
   const inputs = new Map<string, HTMLInputElement>();
   const show = () => {
-    const a = p.actions.find((x) => x.id === which.value)!;
+    const a = actions.find((x) => x.id === which.value)!;
     inputs.clear();
     params.replaceChildren(...(a.path.match(/\{[a-z][a-z0-9_]*\}/g) ?? []).map((m) => {
       const name = m.slice(1, -1);
@@ -123,7 +125,7 @@ function actionConsole(p: SdkPlugin, lang: string): HTMLElement | null {
     result);
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const a = p.actions.find((x) => x.id === which.value)!;
+    const a = actions.find((x) => x.id === which.value)!;
     let path = a.path;
     for (const [name, input] of inputs) {
       if (!input.value.trim()) { input.focus(); return; }
@@ -386,6 +388,31 @@ async function previewsSection(p: SdkPlugin): Promise<HTMLElement | null> {
     c.last_error ? h('p', { class: 'ew-help' }, t('plugins.sdk.previews.last_error', { reason: c.last_error })) : null);
 }
 
+interface InboundEndpoint { action: string; url: string; verification: string; ok_at?: string; refused_at?: string; refused: number; reason: string }
+
+/**
+ * inboundSection lists the inbound endpoints of a plugin: the address to
+ * enter at the other system, how the wiki checks each request, the last
+ * request it took and the refused ones with the last reason.
+ */
+async function inboundSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (p.error || !p.actions.some((a) => a.inbound)) return null;
+  const { endpoints } = await api.get<{ endpoints: InboundEndpoint[] }>(`admin/plugins/sdk/${encodeURIComponent(p.id)}/inbound`);
+  const lang = document.documentElement.lang || 'en';
+  const when = (at?: string) => (at ? fmtDate(at, lang) : t('plugins.sdk.inbound.never'));
+  return h('section', { class: 'ew-section', 'aria-labelledby': `inbound-${p.id}` },
+    h('h2', { id: `inbound-${p.id}` }, t('plugins.sdk.inbound.title', { name: p.id })),
+    h('p', { class: 'ew-help' }, t('plugins.sdk.inbound.help')),
+    h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' },
+      h('thead', null, h('tr', null, ...[t('plugins.sdk.inbound.address'), t('plugins.sdk.inbound.check'), t('plugins.sdk.inbound.last_ok'), t('plugins.sdk.inbound.refused')]
+        .map((x) => h('th', { scope: 'col' }, x)))),
+      h('tbody', null, ...endpoints.map((e) => h('tr', null,
+        h('td', null, h('code', null, e.url), h('br'), h('span', { class: 'ew-muted' }, e.action)),
+        h('td', null, t(`plugins.sdk.inbound.check_${e.verification}`)),
+        h('td', null, when(e.ok_at)),
+        h('td', null, e.refused ? t('plugins.sdk.inbound.refused_count', { count: String(e.refused), date: when(e.refused_at), reason: t(`plugins.sdk.inbound.reason_${e.reason}`) }) : '0')))))));
+}
+
 interface SourceKeep {
   on: boolean;
   seconds: number;
@@ -538,6 +565,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => policiesSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => scannerSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => previewsSection(p)))),
+    ...(await Promise.all(data.plugins.map((p) => inboundSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => sourceKeepSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),

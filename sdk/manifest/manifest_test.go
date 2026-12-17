@@ -83,6 +83,7 @@ func TestRefused(t *testing.T) {
 		"capability twice":           {"optional: [people@1]", "optional: [host@1]"},
 		"capability repeated":        {"requires: [host@1]", "requires: [host@1, host@1]"},
 		"service lower case":         {"optional: [people@1]", "optional: [people@1]\nserves: [elementTypes]"},
+		"inbound with permission":    {"    examples:\n", "    category: CATEGORY_PROTOCOL\n    inbound: {verification: VERIFICATION_TOKEN, signature_header: X-Token, key_setting: hook_token}\n    examples:\n"},
 		"notification kind no label": {"    label: {text: {en: A card was assigned to you, de: Ihnen wurde eine Karte zugewiesen}}\n", ""},
 	} {
 		raw := strings.Replace(base, change[0], change[1], 1)

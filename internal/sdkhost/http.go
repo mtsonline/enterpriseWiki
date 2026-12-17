@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -141,9 +142,9 @@ func (p *Plugin) ForwardHTTP(w http.ResponseWriter, r *http.Request, c Call) err
 			Language: c.Language, Deadline: timestamppb.New(deadline), ActionId: c.ActionID},
 		Method: r.Method, Path: c.Path, Query: r.URL.RawQuery, PathParamsJson: c.PathParamsJSON, Headers: map[string]string{},
 	}
-	for _, h := range requestHeaders {
+	for _, h := range slices.Concat(requestHeaders, c.PassHeaders) {
 		if v := r.Header.Get(h); v != "" {
-			head.Headers[h] = v
+			head.Headers[http.CanonicalHeaderKey(h)] = v
 		}
 	}
 	if err := stream.Send(&pluginv1.HttpRequestPart{Part: &pluginv1.HttpRequestPart_Head{Head: head}}); err != nil {

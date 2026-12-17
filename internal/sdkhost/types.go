@@ -399,6 +399,9 @@ type Call struct {
 	// unchanged, so that a check for the person uses exactly the identity
 	// of the request (an API key's limits, --as), not a new sign-in.
 	Identity any
+	// PassHeaders are further request headers for the plugin (an inbound
+	// endpoint's pass_headers, checked by the manifest check).
+	PassHeaders []string
 }
 
 // errTooLarge: the request body is larger than the action allows.

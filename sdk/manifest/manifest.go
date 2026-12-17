@@ -248,6 +248,11 @@ func (c *checker) actions(m *pluginv1.Manifest) {
 		routes[route] = true
 		key := a.GetPermission().GetKey()
 		switch {
+		case a.GetInbound() != nil:
+			// another system calls it; its signature decides, never a person
+			if key != "" || a.GetSignedIn() || a.GetPublic() {
+				c.fail("action %s: an inbound endpoint has no permission, signed_in or public", id)
+			}
 		case key == "" && !a.GetSignedIn() && !a.GetPublic():
 			c.fail("action %s: needs a permission, signed_in or public", id)
 		case key == "core.admin":

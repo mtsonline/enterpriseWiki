@@ -316,6 +316,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		return a.Instance != nil && a.Instance.SDK != nil
 	}, Run: a.RunExports})
 	a.Workers.Register(worker.Job{Name: "plugin.frames.cleanup", Interval: time.Hour, Run: a.cleanFrameTokens})
+	a.Workers.Register(worker.Job{Name: "plugin.inbound.cleanup", Interval: time.Hour, Run: a.cleanInboundSeen})
 	a.Workers.Register(worker.Job{Name: "plugin.sources.cleanup", Interval: time.Hour, Run: func(ctx context.Context) error {
 		return errors.Join(a.cleanKeptSources(ctx), a.cleanGuestCounts(ctx))
 	}})

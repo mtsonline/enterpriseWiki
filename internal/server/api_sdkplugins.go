@@ -73,6 +73,10 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 		return apperr.NotFound("action")
 	}
 	a := mt.Action
+	if a.GetInbound() != nil {
+		// another system, never a person: only its signature decides
+		return s.forwardInbound(w, r, m, mt)
+	}
 	p := identity.From(r.Context())
 	switch key := a.GetPermission().GetKey(); {
 	case key != "":

@@ -362,6 +362,11 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (context.C
 		// API key never counts there
 		return ctx, nil
 	}
+	if s.sdkInbound(r) {
+		// inbound endpoints of SDK plugins: another system, checked by its
+		// signature (api_sdkinbound.go); a session or API key never counts
+		return ctx, nil
+	}
 	if s.app.Media.TokenPath(r.URL.Path) {
 		// office servers authenticate with the access token of one file
 		// (checked by the WOPI handlers); sessions and API keys never count

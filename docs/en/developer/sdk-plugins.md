@@ -106,7 +106,17 @@ actions:
 - **Permissions on a category:** with `scope: SCOPE_CATEGORY`, `category_param` names the path or query parameter that holds the category id, or `element:<name>` for an element id. The host answers 404 for what the person cannot see and 403 if only the permission is missing. A field of the body cannot name the category yet.
 - **Input:** `path_params`, `query` and `body` are JSON schemas. Path and query values are strings. Invalid input gets 400 from the host and never reaches the plugin. A schema cannot load other documents.
 - **Safety:** `safety.changes` marks an action that changes something; GET and HEAD actions may not change anything, because they have no CSRF protection. The host writes every changing call to the audit log, and every call by another method than GET or HEAD in any case. `safety.recent_sign_in` makes an action critical: it runs only after a sign-in in the last 15 minutes or from the command line on the server, never with an API key.
-- **Not yet supported** (the host refuses the manifest instead of skipping the check): inbound endpoints for other systems (`inbound`, `CATEGORY_PROTOCOL`) and size limits of their own (`safety.body_limit`; the expert settings `core.plugins.sdk_body_kb` and `core.plugins.sdk_answer_kb` apply).
+- **Inbound endpoints** (`category: CATEGORY_PROTOCOL` with `inbound`): another system calls them, for example a chat service; only `POST` or `PUT`, without `permission`, `signed_in` and `public`. Sessions, API keys and the CSRF header do not count there, only the signature. The host checks every request before the plugin sees it:
+  - `verification`: `VERIFICATION_HMAC_SHA256` (hex), `VERIFICATION_ED25519` (public key and signature in hex) or `VERIFICATION_TOKEN`. JWT and the check by the plugin itself are still refused.
+  - `signature_header`, optionally `timestamp_header` (Unix seconds, at most `tolerance_seconds` old, default 300, at most 900). `signed_payload` from `{timestamp}`, `{body}` and fixed text, default `{body}`.
+  - `key_setting` names a field of the settings whose name marks a secret (`…secret`, `…_key`, `…token`, `…password`); it is masked and sealed by the vault. Without a value the endpoint takes nothing.
+  - A signature that came before is refused: with a timestamp for twice the tolerance, otherwise for `core.plugins.sdk_inbound_replay_hours` (24). A token cannot offer this.
+  - At most `core.plugins.sdk_inbound_per_minute` (600) requests per endpoint and minute, on each server.
+  - `pass_headers` (at most 10) hands further headers on, never `Cookie`, `Authorization`, `Host` or what a proxy adds.
+  - Refused requests get 401 and are in the audit log with the reason (`plugin.inbound.refused`), accepted ones as `plugin.inbound`. The administration of plugins shows each endpoint with its address, the last accepted and the refused requests (`GET /api/v1/admin/plugins/sdk/{id}/inbound`).
+  - The plugin gets `KIND_SYSTEM` with the action as `system`; the call token carries no person, calls back have only the rights of the plugin's account. If the plugin refuses or does not answer, the signature does not count as seen: the other system may try again.
+  - The example plugin `hello` has the endpoint `hook` (HMAC over `{timestamp}.{body}`, secret `hook_secret`).
+- **Not yet supported** (the host refuses the manifest instead of skipping the check): size limits of their own (`safety.body_limit`; the expert settings `core.plugins.sdk_body_kb` and `core.plugins.sdk_answer_kb` apply).
 
 ## Answering requests
 
