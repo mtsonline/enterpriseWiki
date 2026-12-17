@@ -560,8 +560,20 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   // administration allows it here
   const allow = page.locator('form', { has: page.getByRole('group', { name: /^(allowances for|erlaubnisse für) example\.hello$/i }) });
   await allow.getByRole('checkbox', { name: /^(also protected files|auch geschützte dateien)$/i }).waitFor();
-  assert.equal(await allow.getByRole('checkbox', { name: /e-mail/i }).count(), 0, 'no e-mail choices without mail.send');
+  assert.equal(await allow.getByRole('checkbox', { name: /^(html in e-mails|html in e-mails)$/i }).count(), 0, 'no choices for sending e-mail without mail.send');
+  // e-mail to the plugin (mail.inbound): each address approved here
+  const mailIn = allow.getByRole('checkbox', { name: /^(receive e-mail|e-mails empfangen): (mail to a page|e-mail an eine seite) \((example plugin|beispiel-plugin)\)$/i });
+  assert.equal(await mailIn.isChecked(), false, 'an address is not approved by default');
   await a11y('allowances of an SDK plugin');
+  await mailIn.check();
+  await allow.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  assert.deepEqual((await call('GET', '/api/v1/admin/plugins/sdk/example.hello/options')).mail_addresses, ['example.hello+{page}']);
+  await page.reload();
+  await idle();
+  const mailBox = page.locator('section', { has: page.getByRole('heading', { name: /^(e-mails to|e-mails an) example\.hello$/i }) });
+  await mailBox.getByText(/^(no e-mails yet\.|noch keine e-mails\.)$/i).waitFor();
+  await a11y('e-mails to an SDK plugin');
 
   // the jobs of the plugin: schedule, a run by hand and its summary in the history
   const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });

@@ -317,6 +317,9 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	}, Run: a.RunExports})
 	a.Workers.Register(worker.Job{Name: "plugin.frames.cleanup", Interval: time.Hour, Run: a.cleanFrameTokens})
 	a.Workers.Register(worker.Job{Name: "plugin.inbound.cleanup", Interval: time.Hour, Run: a.cleanInboundSeen})
+	// e-mail to SDK plugins: read the mailbox, then hand the mails over
+	a.Workers.Register(worker.Job{Name: "plugin.mail.fetch", Interval: time.Minute, Run: a.FetchInboundMail})
+	a.Workers.Register(worker.Job{Name: "plugin.mail.deliver", Interval: time.Minute, Run: a.DeliverInboundMail})
 	a.Workers.Register(worker.Job{Name: "plugin.sources.cleanup", Interval: time.Hour, Run: func(ctx context.Context) error {
 		return errors.Join(a.cleanKeptSources(ctx), a.cleanGuestCounts(ctx))
 	}})

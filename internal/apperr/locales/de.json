@@ -1865,5 +1865,8 @@
  "previews of the plugin not found": "Vorschauen des Plugins nicht gefunden",
  "the parameters of a view are a JSON object of at most 4 KB": "Die Parameter einer Ansicht sind ein JSON-Objekt mit höchstens 4 KB",
  "the view of the plugin cannot be shown: %s": "Die Ansicht des Plugins kann nicht gezeigt werden: %s",
- "the view of the plugin is not available right now": "Die Ansicht des Plugins ist gerade nicht verfügbar"
+ "the view of the plugin is not available right now": "Die Ansicht des Plugins ist gerade nicht verfügbar",
+ "failed e-mail not found": "Fehlgeschlagene E-Mail nicht gefunden",
+ "the answered message id must look like <id@example.com>": "Die Kennung der beantworteten Nachricht muss so aussehen: <id@example.com>",
+ "the plugin declares no address %q for e-mail (or it is named twice)": "Das Plugin meldet keine Adresse %q für E-Mails an (oder sie ist doppelt genannt)"
 }

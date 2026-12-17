@@ -87,6 +87,10 @@ const (
 	SDKExportsDay              = "core.plugins.sdk_exports_per_day"
 	SDKExportMB                = "core.plugins.sdk_export_mb"
 	SDKMediaReadMB             = "core.plugins.sdk_media_read_mb"
+	SDKMailInKB                = "core.plugins.sdk_mail_in_kb"
+	SDKMailInAttempts          = "core.plugins.sdk_mail_in_attempts"
+	SDKMailInRepliesPerHour    = "core.plugins.sdk_mail_in_replies_per_hour"
+	SDKMailInKeepDays          = "core.plugins.sdk_mail_in_keep_days"
 	SDKExportMinutes           = "core.plugins.sdk_export_minutes"
 	SDKAnalyticsBatch          = "core.plugins.sdk_analytics_batch"
 	SDKAnalyticsKeepDays       = "core.plugins.sdk_analytics_keep_days"
@@ -268,6 +272,17 @@ func init() {
 		// files of the media library an SDK plugin reads for a person (media.read)
 		Def{Key: SDKMediaReadMB, Group: "plugins", Unit: "mb", Default: 100, Min: 1, Max: 10240,
 			Label: "Size of a file an SDK plugin reads", Help: "How large a file of the media library may be that an SDK plugin reads for a person. Larger files are refused."},
+		// e-mail to SDK plugins (inbound_mail, internal/app/sdkinboundmail.go)
+		// at most 3.5 MiB: the request to the plugin is one message of the
+		// plugin protocol (sdk/plugin.MaxMessage, 4 MiB)
+		Def{Key: SDKMailInKB, Group: "plugins", Unit: "kb", Default: 3072, Min: 16, Max: 3584,
+			Label: "Size of an e-mail to an SDK plugin", Help: "The largest e-mail, with its attachments, that the wiki hands to an SDK plugin. A larger e-mail is refused. A plugin can set a lower limit."},
+		Def{Key: SDKMailInAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 100,
+			Label: "Attempts for an e-mail to an SDK plugin", Help: "How often the wiki tries to hand an e-mail to an SDK plugin, with a growing wait in between. After that the e-mail is failed: it is kept, an administrator can try again."},
+		Def{Key: SDKMailInRepliesPerHour, Group: "plugins", Unit: "count", Default: 5, Min: 0, Max: 100,
+			Label: "Answers of SDK plugins per sender and hour", Help: "How many answers by e-mail the SDK plugins may send to one sender per hour. 0 means no answers."},
+		Def{Key: SDKMailInKeepDays, Group: "plugins", Unit: "days", Default: 14, Min: 1, Max: 365,
+			Label: "Keeping the list of e-mails to SDK plugins", Help: "How many days the wiki keeps the list of e-mails to SDK plugins, with sender and state. The content goes as soon as the plugin took it."},
 		Def{Key: SDKExportMinutes, Group: "plugins", Unit: "count", Default: 30, Min: 1, Max: 720,
 			Label: "Time of an export by an SDK plugin", Help: "How many minutes an SDK plugin may take for an export. After that the export fails."},
 		Def{Key: SDKRemoteKB, Group: "plugins", Unit: "kb", Default: 512, Min: 16, Max: 4096,

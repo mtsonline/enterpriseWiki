@@ -69,6 +69,7 @@ type hello struct {
 	pluginv1.UnimplementedAnalyticsServer
 	pluginv1.UnimplementedExporterServer
 	pluginv1.UnimplementedFileHandlersServer
+	pluginv1.UnimplementedInboundMailServer
 	// the hits of the analytics (serves: Analytics): views per page, named
 	// hits, searches; the first batch is refused once (the wiki sends it
 	// again)
@@ -102,7 +103,11 @@ type hello struct {
 	// notifications delivered through the channel "log" and the last title
 	delivered     atomic.Int64
 	lastDelivered atomic.Value
-	stop          context.CancelFunc
+	// e-mails received (inbound_mail) and the last one: address, sender
+	// (the person, if the wiki checked one) and subject
+	mails    atomic.Int64
+	lastMail atomic.Value
+	stop     context.CancelFunc
 }
 
 // Start starts the plugin and its stream of events (manifest: events).
@@ -246,6 +251,9 @@ func (h *hello) mux() http.Handler {
 		}
 		if n := h.delivered.Load(); n > 0 {
 			out["delivered"], out["last_delivered"] = n, h.lastDelivered.Load()
+		}
+		if n := h.mails.Load(); n > 0 {
+			out["mails"], out["last_mail"] = n, h.lastMail.Load()
 		}
 		if n := h.auditEntries.Load(); n > 0 {
 			out["audit_entries"], out["audit_last_id"], out["audit_last_action"] = n, h.auditLast.Load(), h.auditAction.Load()
@@ -677,6 +685,23 @@ func (h *hello) Deliver(_ context.Context, req *pluginv1.DeliverRequest) (*plugi
 	h.delivered.Add(1)
 	h.lastDelivered.Store(req.GetTitle())
 	return &pluginv1.DeliverResponse{Result: pluginv1.DeliverResponse_RESULT_DELIVERED}, nil
+}
+
+// Receive takes an e-mail to the address example.hello+{page} (manifest:
+// inbound_mail). It notes address, sender and subject and answers with a
+// thank-you; the wiki sends the answer only to a checked sender. A subject
+// with "[retry]" fails, so the wiki tries again later.
+func (h *hello) Receive(_ context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error) {
+	if strings.Contains(req.GetSubject(), "[retry]") {
+		return nil, status.Error(codes.Unavailable, "busy, try again later")
+	}
+	from := req.GetFromAddress()
+	if p := req.GetFrom(); p.GetId() != 0 {
+		from = fmt.Sprintf("person %d", p.GetId())
+	}
+	h.mails.Add(1)
+	h.lastMail.Store(fmt.Sprintf("%s|%s|%s|%d attachments", req.GetTo(), from, req.GetSubject(), len(req.GetAttachments())))
+	return &pluginv1.ReceiveMailResponse{Accepted: true, Reply: "Thank you, the example plugin received: " + req.GetSubject()}, nil
 }
 
 // ibanRe finds an IBAN written as usual in groups of four ("DE89 3704

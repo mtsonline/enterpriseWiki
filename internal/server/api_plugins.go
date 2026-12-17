@@ -186,11 +186,15 @@ func (s *Server) routesPlugins() {
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
+		if err := s.checkMailAddresses(id, in.MailAddresses); err != nil {
+			return nil, err
+		}
 		if err := s.app.Instance.SetPluginOptions(r.Context(), id, in); err != nil {
 			return nil, err
 		}
 		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.options", "plugin", 0, nil,
-			map[string]any{"plugin": id, "mail_external": in.MailExternal, "mail_html": in.MailHTML, "mail_attachments": in.MailAttachments, "mail_bulk": in.MailBulk, "media_protected": in.MediaProtected})
+			map[string]any{"plugin": id, "mail_external": in.MailExternal, "mail_html": in.MailHTML, "mail_attachments": in.MailAttachments, "mail_bulk": in.MailBulk, "media_protected": in.MediaProtected,
+				"mail_addresses": in.MailAddresses})
 		return in, nil
 	})
 	// action: core.plugins.sdk.inbound.list (the inbound endpoints of an SDK plugin: address, verification, last requests)
@@ -207,6 +211,56 @@ func (s *Server) routesPlugins() {
 			return nil, err
 		}
 		return map[string]any{"endpoints": list}, nil
+	})
+	// action: core.plugins.sdk.mail.list (the latest e-mails to an SDK plugin: address, sender, state; never the content)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/mail", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, err := s.sdkPluginID(r)
+		if err != nil {
+			return nil, err
+		}
+		list, err := s.app.InboundMails(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"mails": list}, nil
+	})
+	// action: core.plugins.sdk.mail.retry (a failed e-mail is handed to the SDK plugin again)
+	s.handle("POST /api/v1/admin/plugins/sdk/{id}/mail/{mail}/retry", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, mid, err := s.pluginMail(r)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.app.RetryInboundMail(r.Context(), id, mid); errors.Is(err, app.ErrNoFailedMail) {
+			return nil, apperr.NotFound("failed e-mail")
+		} else if err != nil {
+			return nil, err
+		}
+		return h.NoContent{}, nil
+	})
+	// action: core.plugins.sdk.mail.discard (critical: deletes a failed e-mail to an SDK plugin with its content; needs a recent sign-in)
+	s.handle("DELETE /api/v1/admin/plugins/sdk/{id}/mail/{mail}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		id, mid, err := s.pluginMail(r)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.app.DiscardInboundMail(r.Context(), id, mid); errors.Is(err, app.ErrNoFailedMail) {
+			return nil, apperr.NotFound("failed e-mail")
+		} else if err != nil {
+			return nil, err
+		}
+		return h.NoContent{}, nil
 	})
 	// action: core.plugins.sdk.policies.get (the content policies of an SDK plugin and the administration's choices)
 	s.handle("GET /api/v1/admin/plugins/sdk/{id}/policies", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -643,6 +697,19 @@ func (s *Server) pluginEvent(r *http.Request) (string, int64, error) {
 	return r.PathValue("id"), ev, nil
 }
 
+// pluginMail is the plugin and the e-mail of the route.
+func (s *Server) pluginMail(r *http.Request) (string, int64, error) {
+	id, err := s.sdkPluginID(r)
+	if err != nil {
+		return "", 0, err
+	}
+	mid, err := strconv.ParseInt(r.PathValue("mail"), 10, 64)
+	if err != nil || mid <= 0 {
+		return "", 0, apperr.NotFound("failed e-mail")
+	}
+	return id, mid, nil
+}
+
 // sdkPluginID is the id of a configured SDK plugin in the route.
 func (s *Server) sdkPluginID(r *http.Request) (string, error) {
 	id := r.PathValue("id")
@@ -654,4 +721,23 @@ func (s *Server) sdkPluginID(r *http.Request) (string, error) {
 		}
 	}
 	return "", apperr.NotFound("plugin")
+}
+
+// checkMailAddresses: only addresses of inbound_mail the plugin declares
+// (with the grant mail.inbound confirmed) may be approved, each once.
+func (s *Server) checkMailAddresses(pluginID string, approved []string) error {
+	declared := map[string]bool{}
+	for _, a := range s.app.Instance.SDK.MailAddresses() {
+		if a.Plugin == pluginID {
+			declared[a.Def.GetAddress()] = true
+		}
+	}
+	seen := map[string]bool{}
+	for _, a := range approved {
+		if !declared[a] || seen[a] {
+			return apperr.BadRequest("the plugin declares no address %q for e-mail (or it is named twice)", a)
+		}
+		seen[a] = true
+	}
+	return nil
 }

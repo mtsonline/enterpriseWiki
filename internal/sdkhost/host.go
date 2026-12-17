@@ -65,6 +65,7 @@ type Plugin struct {
 	stats   pluginv1.AnalyticsClient           // the plugin's Analytics service (serves: Analytics)
 	export  pluginv1.ExporterClient            // the plugin's Exporter service (serves: Exporter)
 	files   pluginv1.FileHandlersClient        // the plugin's FileHandlers service (serves: FileHandlers)
+	inmail  pluginv1.InboundMailClient         // the plugin's InboundMail service (serves: InboundMail)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -441,6 +442,23 @@ func (p *Plugin) RecordAnalytics(ctx context.Context, batch *pluginv1.AnalyticsB
 	defer cancel()
 	_, err := a.Record(ctx, batch)
 	return err
+}
+
+// ReceiveMail hands an e-mail to one of the plugin's addresses to it
+// (serves: InboundMail). It acts for no one: the sender is only named in
+// the request (when the wiki checked it), the plugin acts with its own
+// rights. The deadline of ctx applies, at most the call timeout of the
+// plugin.
+func (p *Plugin) ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error) {
+	p.mu.Lock()
+	mc := p.inmail
+	p.mu.Unlock()
+	if mc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	return mc.Receive(ctx, req)
 }
 
 // AnalyticsReport asks the plugin for a report (serves: Analytics), for
@@ -956,6 +974,7 @@ func (p *Plugin) runOnce() error {
 	p.stats = pluginv1.NewAnalyticsClient(conn)
 	p.export = pluginv1.NewExporterClient(conn)
 	p.files = pluginv1.NewFileHandlersClient(conn)
+	p.inmail = pluginv1.NewInboundMailClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {

@@ -976,6 +976,14 @@ type SDKPluginOptions struct {
 	// files are marked) for the person of a call; off by default (decision
 	// of the project owner, 17.12.2026).
 	MediaProtected bool `yaml:"media_protected,omitempty" json:"media_protected"`
+	// MailAddresses are the addresses of inbound_mail the administration
+	// approved (as in the manifest); e-mail to the others is refused.
+	MailAddresses []string `yaml:"mail_addresses,omitempty" json:"mail_addresses"`
+}
+
+// IsZero reports whether nothing is switched on (the default).
+func (o SDKPluginOptions) IsZero() bool {
+	return !o.MailExternal && !o.MailHTML && !o.MailAttachments && !o.MailBulk && !o.MediaProtected && len(o.MailAddresses) == 0
 }
 
 // PolicyOptions are the administrator's choices for one content policy
@@ -1151,6 +1159,8 @@ type Mail struct {
 	RatePerMinute int `yaml:"rate_per_minute,omitempty" json:"rate_per_minute"`
 	// Bounce processes delivery failures that arrive later as bounce mails.
 	Bounce Bounce `yaml:"bounce" json:"bounce"`
+	// Inbound is the mailbox of e-mail to plugins.
+	Inbound Inbound `yaml:"inbound" json:"inbound"`
 	// Digests of watches: daily at DigestHour (0–23), weekly on
 	// DigestWeekday (0 = Sunday … 6 = Saturday) at that hour, in
 	// DigestTimezone (IANA name, default: time zone of the server).
@@ -1169,6 +1179,9 @@ func (m Mail) DigestLocation() *time.Location {
 	return time.Local
 }
 
+// authServID is an authserv-id of Authentication-Results: a host name.
+var authServID = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*$`)
+
 // IsEnabled reports whether e-mail is switched on.
 func (m Mail) IsEnabled() bool { return m.Enabled == nil || *m.Enabled }
 
@@ -1179,18 +1192,37 @@ type Bounce struct {
 	Address string `yaml:"address,omitempty" json:"address"` // e.g. bounces@example.com
 	// VERP adds +m<message>r<recipient> to the address (the mailbox must
 	// accept sub-addresses); each recipient then gets its own SMTP transaction.
-	VERP     bool   `yaml:"verp,omitempty" json:"verp"`
+	VERP    bool `yaml:"verp,omitempty" json:"verp"`
+	Mailbox `yaml:",inline"`
+}
+
+// Mailbox is the IMAP access to a mailbox the wiki reads (bounces, e-mail
+// to plugins).
+type Mailbox struct {
 	IMAPHost string `yaml:"imap_host,omitempty" json:"imap_host"`
 	IMAPPort int    `yaml:"imap_port,omitempty" json:"imap_port"`         // default 993
 	Security string `yaml:"imap_security,omitempty" json:"imap_security"` // tls (default) | starttls | none
 	Username string `yaml:"imap_username,omitempty" json:"imap_username"`
 	Password string `yaml:"imap_password,omitempty" json:"imap_password"` // ${EWIKI_BOUNCE_PASSWORD}
 	Folder   string `yaml:"imap_folder,omitempty" json:"imap_folder"`     // default INBOX
-	// Delete processed bounce mails (default: only mark them as read).
+	// Delete processed mails (default: only mark them as read).
 	Delete     bool `yaml:"delete_processed,omitempty" json:"delete_processed"`
 	SkipVerify bool `yaml:"skip_verify,omitempty" json:"skip_verify"`
 	// CA certificate (PEM or file path) trusted for the IMAP server.
 	CA string `yaml:"ca_cert,omitempty" json:"ca_cert"`
+}
+
+// Inbound is the mailbox of e-mail to SDK plugins (inbound_mail): the
+// wiki reads it via IMAP and hands every mail to the plugin whose
+// sub-address it was sent to (wiki+example.hello+42@example.com for the
+// address wiki@example.com).
+type Inbound struct {
+	Address string `yaml:"address,omitempty" json:"address"` // e.g. wiki@example.com
+	// AuthServID is the authserv-id of the wiki's own mail server in
+	// Authentication-Results (RFC 8601). Only its results count; without it
+	// no sender is taken as checked.
+	AuthServID string `yaml:"authserv_id,omitempty" json:"authserv_id"`
+	Mailbox    `yaml:",inline"`
 }
 
 // SMTP is an SMTP relay.
@@ -1909,15 +1941,29 @@ func Validate(c *Config) error {
 	if c.Mail.Concurrency < 0 || c.Mail.Concurrency > 64 || c.Mail.RatePerMinute < 0 {
 		return errors.New("mail.concurrency must be 0..64 and mail.rate_per_minute >= 0")
 	}
-	switch c.Mail.Bounce.Security {
-	case "", "tls", "starttls", "none":
-	default:
-		return fmt.Errorf("mail.bounce.imap_security must be tls, starttls or none, got %q", c.Mail.Bounce.Security)
-	}
-	if a := c.Mail.Bounce.Address; a != "" && !HasEnvRef(a) {
-		if x, err := mail.ParseAddress(a); err != nil || x.Name != "" {
-			return fmt.Errorf("mail.bounce.address must be a plain address, got %q", a)
+	for name, b := range map[string]struct {
+		addr string
+		box  Mailbox
+	}{"bounce": {c.Mail.Bounce.Address, c.Mail.Bounce.Mailbox}, "inbound": {c.Mail.Inbound.Address, c.Mail.Inbound.Mailbox}} {
+		switch b.box.Security {
+		case "", "tls", "starttls", "none":
+		default:
+			return fmt.Errorf("mail.%s.imap_security must be tls, starttls or none, got %q", name, b.box.Security)
 		}
+		if b.box.IMAPPort < 0 || b.box.IMAPPort > 65535 {
+			return fmt.Errorf("mail.%s.imap_port is invalid", name)
+		}
+		if b.addr != "" && !HasEnvRef(b.addr) {
+			if x, err := mail.ParseAddress(b.addr); err != nil || x.Name != "" {
+				return fmt.Errorf("mail.%s.address must be a plain address, got %q", name, b.addr)
+			}
+		}
+	}
+	if in := c.Mail.Inbound; in.Address != "" && !HasEnvRef(in.Address) && strings.Contains(strings.SplitN(in.Address, "@", 2)[0], "+") {
+		return errors.New("mail.inbound.address may not contain +: the wiki adds the address of the plugin after a +")
+	}
+	if id := c.Mail.Inbound.AuthServID; id != "" && !authServID.MatchString(id) {
+		return fmt.Errorf("mail.inbound.authserv_id must be a host name like mx.example.com, got %q", id)
 	}
 	if c.Mail.SMTP.Port < 0 || c.Mail.SMTP.Port > 65535 {
 		return errors.New("mail.smtp.port is invalid")

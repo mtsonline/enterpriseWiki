@@ -50,7 +50,7 @@ var (
 		// provider grants (concept 5.8)
 		"auth.provide": true, "content.index": true, "content.inspect": true, "files.inspect": true,
 		"storage.provide": true, "office.provide": true, "mail.sign": true, "audit.export": true,
-		"analytics.read": true, "ai.provide": true, "federation.provide": true, "media.read": true,
+		"analytics.read": true, "ai.provide": true, "federation.provide": true, "media.read": true, "mail.inbound": true,
 	}
 	placeholder = regexp.MustCompile(`\$\{[^}]+\}`)
 	methods     = map[string]bool{"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true}

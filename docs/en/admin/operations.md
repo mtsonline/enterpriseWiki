@@ -263,6 +263,7 @@ ewiki mail status                       # queue: waiting, sent, failed, oldest w
 ewiki mail list --status failed         # failed messages (with recipients)
 ewiki mail retry 123                    # try failed recipients again
 ewiki mail bounces                      # fetch the bounce mailbox now
+ewiki plugin sdk mail list ID          # e-mail to an SDK plugin (without content)
 ewiki cache clear                       # clear the guest cache on all servers
 ewiki license install @license.txt      # install a license key (checked offline)
 ewiki license show                      # licensee, users, term
@@ -406,6 +407,8 @@ Background jobs also run (list and "run now" under *Administration → E-mail*, 
 |---|---|---|
 | `mail` | 10 s (and at once for new messages) | send e-mails from the outbox: per recipient, temporary errors retried without limit |
 | `mail.bounces` | 5 min | read the bounce mailbox through IMAP and assign bounces (only when `mail.bounce` is set up) |
+| `plugin.mail.fetch` | 1 min | read the mailbox `mail.inbound` through IMAP and store each e-mail to plugins with its decision (only when set up) |
+| `plugin.mail.deliver` | 1 min | hand stored e-mails to the plugins, retried with a growing wait; remove old entries of the list |
 | `watch` | 30 s | send collected changes to watched categories and pages as one e-mail per person (after 2 minutes of quiet) |
 | `content.events.reminders` | 1 min | event reminders to registered and interested people |
 | `mail.cleanup` | 6 h | delete sent e-mails after `retention.mail_days` |

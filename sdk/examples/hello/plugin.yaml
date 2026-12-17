@@ -77,6 +77,11 @@ grants:
   - key: "ui.slot:file.view"
     optional: true
     reason: {text: {en: "Shows the lines of text files on their page (example).", de: "Zeigt die Zeilen von Textdateien auf ihrer Seite (Beispiel)."}}
+  # e-mail to the address example.hello+{page} of the wiki's mailbox
+  # (inbound_mail); the administration approves the address as well
+  - key: mail.inbound
+    optional: true
+    reason: {text: {en: "Receives e-mail to its address and answers with a thank-you (example).", de: "Empfängt E-Mails an seine Adresse und antwortet mit einem Dank (Beispiel)."}}
   - key: "ui.slot:space.sidebar"
     optional: true
     reason: {text: {en: "Shows a greeting in each space (example).", de: "Zeigt in jedem Bereich einen Gruß (Beispiel)."}}
@@ -295,7 +300,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -457,6 +462,10 @@ file_handlers:
   - name: lines
     label: {text: {en: Lines (example plugin), de: Zeilen (Beispiel-Plugin)}}
     patterns: [text/plain]
+# e-mail to wiki+example.hello+<page>@<domain of the mailbox>
+inbound_mail:
+  - address: "example.hello+{page}"
+    label: {text: {en: Mail to a page (example plugin), de: E-Mail an eine Seite (Beispiel-Plugin)}}
 # a copy of the audit log, as a system for security events would keep it
 audit_sink: true
 # reports from the page views of the wiki (serves Analytics, the provider

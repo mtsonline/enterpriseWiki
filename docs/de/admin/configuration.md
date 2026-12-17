@@ -192,11 +192,17 @@ mail:
     verp: true               # bounces+m12r34@example.com: ordnet Rückläufer eindeutig zu
     imap_host: imap.example.com
     imap_port: 993
-    security: tls            # tls | starttls | none
-    username: bounces@example.com
-    password: ${EWIKI_BOUNCE_PASSWORD}
-    folder: INBOX
+    imap_security: tls       # tls | starttls | none
+    imap_username: bounces@example.com
+    imap_password: ${EWIKI_BOUNCE_PASSWORD}
+    imap_folder: INBOX
     delete_processed: false  # verarbeitete Rückläufer löschen statt nur als gelesen markieren
+  inbound:                   # optional: Postfach für E-Mails an Plugins (siehe unten)
+    address: wiki@example.com
+    authserv_id: mx.example.com   # Name Ihres Mailservers in Authentication-Results
+    imap_host: imap.example.com
+    imap_username: wiki@example.com
+    imap_password: ${EWIKI_INBOUND_PASSWORD}
 ```
 
 **Zuverlässiger Versand (Warteschlange).** Jede Nachricht landet zuerst im Postausgang, und zwar in derselben Transaktion wie die Änderung, die sie auslöst. Es geht also nichts verloren, auch nicht bei einem Absturz. Pro Empfänger gibt es eine eigene Zeile (`mail_recipients`) mit Status, Versuchen und letzter Antwort des Mailservers:
@@ -214,6 +220,8 @@ Mit `transport: auto` gilt:
 3. Sonst wird **nichts versendet**: Die Nachrichten bleiben als „zurückgehalten“ im Postausgang. Sobald ein Versandweg eingerichtet ist, werden zurückgehaltene Nachrichten der letzten 3 Tage automatisch versendet, ältere erst nach Bestätigung unter *Administration → E-Mail*. Ein direkter Versand an die Mailserver der Empfänger (ohne Relay) ist bewusst nicht eingebaut: Er landet fast immer im Spam oder wird blockiert (Port 25, fehlendes SPF/DKIM).
 
 `log` schreibt Nachrichten nur ins Server-Log (Test), `none` behält alles im Postausgang. Mit `enabled: false` werden **keine** Nachrichten erzeugt (auch nicht im Postausgang). Benachrichtigungen, Beobachtungen und Workflow-E-Mails entfallen dann, und die Oberfläche weist darauf hin.
+
+**E-Mails an Plugins (`inbound`).** SDK-Plugins können E-Mails empfangen, zum Beispiel eine Antwort, die ein Kommentar wird. Das Wiki öffnet dafür keinen eigenen SMTP-Port. Es liest jede Minute das Postfach `inbound` per IMAP (Job `plugin.mail.fetch`). Das Postfach muss Plus-Adressen annehmen: Eine E-Mail an `wiki+example.hello+42@example.com` geht an das Plugin `example.hello`, wenn es diese Adresse anmeldet und die Administration sie in den Erlaubnissen des Plugins freigegeben hat. Sonst wird sie abgelehnt. Erst wenn das Wiki seine Entscheidung gespeichert hat, markiert es die E-Mail als gelesen; so geht keine verloren. Den Absender nennt es dem Plugin nur dann als Person, wenn der oberste Kopf `Authentication-Results` von Ihrem Mailserver (`authserv_id`) `dmarc=pass` meldet und genau eine aktive Person die Adresse bestätigt hat. Ihr Mailserver muss diesen Kopf hinzufügen und fremde mit seinem Namen entfernen (RFC 8601). Antworten des Plugins gehen nur an einen solchen geprüften Absender, nie an automatische E-Mails, und höchstens `core.plugins.sdk_mail_in_replies_per_hour` je Stunde. Größe, Versuche und Aufbewahrung regeln die Grenzwerte `core.plugins.sdk_mail_in_*`. Anhänge prüft ein Upload-Scanner wie jede andere Datei.
 
 **Rückläufer (Bounces).** Viele Mailserver nehmen eine Nachricht zuerst an und melden erst später per E-Mail, dass sie nicht zustellbar war. Mit `bounce` wird als Absender im Umschlag (Return-Path) die Bounce-Adresse verwendet, mit `verp: true` je Empfänger eindeutig (`bounces+m<Nachricht>r<Empfänger>t<Marke>@…`). Das Wiki liest das Postfach alle 5 Minuten per IMAP, erkennt Zustellberichte (DSN, RFC 3464) und markiert den Empfänger als fehlgeschlagen. Zugeordnet wird nur über eine Marke, die das Wiki mit eigenem Schlüssel signiert (in der VERP-Adresse und im Kopf `X-Ewiki-Message`); ein Rückläufer ohne gültige Marke oder nur mit einer Adresse ändert nichts, damit gefälschte Rückläufer keine Zustellung als fehlgeschlagen markieren; der Absender wird wie bei 5xx informiert. Die Bounce-Adresse muss beim Mailserver als Absender erlaubt sein (bei VERP: Plus-Adressen bzw. Catch-all für `bounces+*`).
 

@@ -61,6 +61,9 @@ type Info struct {
 	Thumbnails []string `json:"thumbnails"`
 	// SourceKinds are the blocks of its source kinds ("<plugin>.<name>").
 	SourceKinds []string `json:"source_kinds"`
+	// MailAddresses are its addresses for e-mail (with the grant
+	// mail.inbound confirmed; else empty).
+	MailAddresses []MailAddressInfo `json:"mail_addresses"`
 	// Grants are the confirmed grants other than net:.
 	Grants []string `json:"grants"`
 	// Error is why the plugin was not started (an invalid manifest, a
@@ -194,10 +197,11 @@ type runner interface {
 	AnalyticsReport(ctx context.Context, req *pluginv1.AnalyticsReportRequest) (*pluginv1.AnalyticsReportResponse, error)
 	DescribeView(ctx context.Context, req *pluginv1.DescribeViewRequest, c sdkhost.Call) (*pluginv1.DescribeViewResponse, error)
 	ViewFile(ctx context.Context, req *pluginv1.ViewFileRequest, c sdkhost.Call) (*pluginv1.ViewFileResponse, error)
+	ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest) (*pluginv1.ReceiveMailResponse, error)
 }
 
 // servedServices are the extension services the host calls.
-var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner, ServesThumbnails, ServesSources, ServesAuditSink, ServesViews, ServesAnalytics, ServesExporter, ServesFileHandlers}
+var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner, ServesThumbnails, ServesSources, ServesAuditSink, ServesViews, ServesAnalytics, ServesExporter, ServesFileHandlers, ServesInboundMail}
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
@@ -397,6 +401,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := checkFileHandlers(mf); err != nil {
+		return err
+	}
+	if err := checkInboundMail(mf); err != nil {
 		return err
 	}
 	if err := checkAuditSink(mf); err != nil {
@@ -781,6 +788,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 	if err := checkFileHandlers(mf); err != nil {
 		return err
 	}
+	if err := checkInboundMail(mf); err != nil {
+		return err
+	}
 	if err := checkAuditSink(mf); err != nil {
 		return err
 	}
@@ -906,6 +916,12 @@ func (m *Manager) List() []Info {
 		info.SourceKinds = []string{}
 		for _, sk := range e.manifest.GetSourceKinds() {
 			info.SourceKinds = append(info.SourceKinds, MacroName(info.ID, sk.GetKind().GetName()))
+		}
+		info.MailAddresses = []MailAddressInfo{}
+		if slices.Contains(info.Grants, GrantMailInbound) {
+			for _, d := range e.manifest.GetInboundMail() {
+				info.MailAddresses = append(info.MailAddresses, MailAddressInfo{Address: d.GetAddress(), Labels: d.GetLabel().GetText(), MaxKB: d.GetMaxKb()})
+			}
 		}
 		if e.plugin != nil {
 			st := e.plugin.Status()
