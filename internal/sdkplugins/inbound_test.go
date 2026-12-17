@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"net/http"
@@ -38,6 +39,20 @@ func TestCheckInbound(t *testing.T) {
 	}), settings); err != nil {
 		t.Fatalf("a token: %v", err)
 	}
+	// the ways of real services: a prefix and Base64 in Authorization
+	// (Teams), a header in what is signed (Nextcloud Talk)
+	if err := checkInbound(endpoint(func(a *pluginv1.Action) {
+		a.Inbound = &pluginv1.Inbound{Verification: pluginv1.Inbound_VERIFICATION_HMAC_SHA256, SignatureHeader: "Authorization", SignaturePrefix: "HMAC ",
+			SignatureEncoding: pluginv1.Inbound_ENCODING_BASE64, KeyEncoding: pluginv1.Inbound_KEY_ENCODING_BASE64, KeySetting: "hook_secret"}
+	}), settings); err != nil {
+		t.Fatalf("Teams: %v", err)
+	}
+	if err := checkInbound(endpoint(func(a *pluginv1.Action) {
+		a.Inbound = &pluginv1.Inbound{Verification: pluginv1.Inbound_VERIFICATION_HMAC_SHA256, SignatureHeader: "X-Nextcloud-Talk-Signature",
+			SignedPayload: "{header:X-Nextcloud-Talk-Random}{body}", KeySetting: "hook_secret"}
+	}), settings); err != nil {
+		t.Fatalf("Nextcloud Talk: %v", err)
+	}
 	for name, c := range map[string]struct {
 		change func(*pluginv1.Action)
 		want   string
@@ -50,7 +65,13 @@ func TestCheckInbound(t *testing.T) {
 		"jwt":           {func(a *pluginv1.Action) { a.Inbound.Verification = pluginv1.Inbound_VERIFICATION_JWT }, "not supported"},
 		"by the plugin": {func(a *pluginv1.Action) { a.Inbound.Verification = pluginv1.Inbound_VERIFICATION_PLUGIN }, "not supported"},
 		"none":          {func(a *pluginv1.Action) { a.Inbound.Verification = 0 }, "needs a verification"},
-		"authorization": {func(a *pluginv1.Action) { a.Inbound.SignatureHeader = "Authorization" }, "signature_header"},
+		"cookie":        {func(a *pluginv1.Action) { a.Inbound.SignatureHeader = "Cookie" }, "signature_header"},
+		"authorization": {func(a *pluginv1.Action) { a.Inbound.TimestampHeader = "Authorization" }, "timestamp_header"},
+		"signed cookie": {func(a *pluginv1.Action) { a.Inbound.SignedPayload = "{header:Cookie}{body}" }, "not a header the host reads"},
+		"prefix":        {func(a *pluginv1.Action) { a.Inbound.SignaturePrefix = "sha256=<script>" }, "signature_prefix"},
+		"token encoded": {func(a *pluginv1.Action) {
+			a.Inbound = &pluginv1.Inbound{Verification: pluginv1.Inbound_VERIFICATION_TOKEN, SignatureHeader: "X-Token", KeySetting: "hook_secret", KeyEncoding: pluginv1.Inbound_KEY_ENCODING_BASE64}
+		}, "compared as text"},
 		"cookie passed": {func(a *pluginv1.Action) { a.Inbound.PassHeaders = []string{"Cookie"} }, "pass_headers"},
 		"address":       {func(a *pluginv1.Action) { a.Inbound.PassHeaders = []string{"X-Forwarded-For"} }, "pass_headers"},
 		"twice":         {func(a *pluginv1.Action) { a.Inbound.PassHeaders = []string{"X-Event", "x-event"} }, "pass_headers"},
@@ -58,7 +79,7 @@ func TestCheckInbound(t *testing.T) {
 		"unknown key":   {func(a *pluginv1.Action) { a.Inbound.KeySetting = "other_secret" }, "key_setting"},
 		"no timestamp":  {func(a *pluginv1.Action) { a.Inbound.TimestampHeader = "" }, "needs a timestamp_header"},
 		"no body":       {func(a *pluginv1.Action) { a.Inbound.SignedPayload = "{timestamp}" }, "signs the {body}"},
-		"placeholder":   {func(a *pluginv1.Action) { a.Inbound.SignedPayload = "{method}{body}" }, "knows {timestamp} and {body}"},
+		"placeholder":   {func(a *pluginv1.Action) { a.Inbound.SignedPayload = "{method}{body}" }, "knows {timestamp}, {body} and {header:Name}"},
 		"tolerance":     {func(a *pluginv1.Action) { a.Inbound.ToleranceSeconds = 3600 }, "tolerance_seconds"},
 		"jwks":          {func(a *pluginv1.Action) { a.Inbound.JwksSetting = "jwks_url" }, "belong to verification JWT"},
 		"token signs":   {func(a *pluginv1.Action) { a.Inbound.Verification = pluginv1.Inbound_VERIFICATION_TOKEN }, "signs nothing"},
@@ -137,6 +158,50 @@ func TestVerifyInbound(t *testing.T) {
 	}
 	if _, err := VerifyInbound(tok, "t0ken2", th, body, now, time.Hour); err == nil {
 		t.Error("a wrong token: accepted")
+	}
+
+	// GitHub: "sha256=" before the hex signature of the body
+	gh := &pluginv1.Inbound{Verification: pluginv1.Inbound_VERIFICATION_HMAC_SHA256, SignatureHeader: "X-Hub-Signature-256", SignaturePrefix: "sha256="}
+	mg := hmac.New(sha256.New, []byte("s3cret"))
+	mg.Write(body)
+	ghh := http.Header{}
+	ghh.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mg.Sum(nil)))
+	if _, err := VerifyInbound(gh, "s3cret", ghh, body, now, time.Hour); err != nil {
+		t.Fatalf("with a prefix: %v", err)
+	}
+	ghh.Set("X-Hub-Signature-256", hex.EncodeToString(mg.Sum(nil)))
+	if _, err := VerifyInbound(gh, "s3cret", ghh, body, now, time.Hour); err == nil {
+		t.Error("without the prefix: accepted")
+	}
+	// Teams: "HMAC " and Base64, the secret in Base64
+	teamsKey := []byte("a key of thirty-two bytes, ok!!!")
+	tm := &pluginv1.Inbound{Verification: pluginv1.Inbound_VERIFICATION_HMAC_SHA256, SignatureHeader: "Authorization", SignaturePrefix: "HMAC ",
+		SignatureEncoding: pluginv1.Inbound_ENCODING_BASE64, KeyEncoding: pluginv1.Inbound_KEY_ENCODING_BASE64}
+	mt := hmac.New(sha256.New, teamsKey)
+	mt.Write(body)
+	tmh := http.Header{}
+	tmh.Set("Authorization", "HMAC "+base64.StdEncoding.EncodeToString(mt.Sum(nil)))
+	if _, err := VerifyInbound(tm, base64.StdEncoding.EncodeToString(teamsKey), tmh, body, now, time.Hour); err != nil {
+		t.Fatalf("Base64: %v", err)
+	}
+	if _, err := VerifyInbound(tm, "not base64!", tmh, body, now, time.Hour); err == nil {
+		t.Error("a secret that is not Base64: accepted")
+	}
+	// Nextcloud Talk: the random value of a header, then the body
+	talk := &pluginv1.Inbound{Verification: pluginv1.Inbound_VERIFICATION_HMAC_SHA256, SignatureHeader: "X-Nextcloud-Talk-Signature",
+		SignedPayload: "{header:X-Nextcloud-Talk-Random}{body}"}
+	mk := hmac.New(sha256.New, []byte("s3cret"))
+	mk.Write([]byte("r4nd0m"))
+	mk.Write(body)
+	th2 := http.Header{}
+	th2.Set("X-Nextcloud-Talk-Random", "r4nd0m")
+	th2.Set("X-Nextcloud-Talk-Signature", hex.EncodeToString(mk.Sum(nil)))
+	if _, err := VerifyInbound(talk, "s3cret", th2, body, now, time.Hour); err != nil {
+		t.Fatalf("a header in what is signed: %v", err)
+	}
+	th2.Set("X-Nextcloud-Talk-Random", "other")
+	if _, err := VerifyInbound(talk, "s3cret", th2, body, now, time.Hour); err == nil {
+		t.Error("another random value: accepted")
 	}
 
 	// without a timestamp a signature is remembered for the replay hours

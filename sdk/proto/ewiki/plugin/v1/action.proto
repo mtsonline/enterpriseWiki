@@ -119,7 +119,9 @@ message Inbound {
   // Header with the signature or token, and with the timestamp.
   string signature_header = 2;
   string timestamp_header = 3;
-  // What is signed, e.g. "{timestamp}.{body}" or "v0:{timestamp}:{body}".
+  // What is signed, e.g. "{timestamp}.{body}" or "v0:{timestamp}:{body}";
+  // "{header:Name}" puts in the value of a request header (e.g. the random
+  // value of Nextcloud Talk).
   string signed_payload = 4;
   int64 tolerance_seconds = 5;
   // Settings key (a secret field) with the secret or public key; for JWT
@@ -130,6 +132,28 @@ message Inbound {
   string audience_setting = 9;
   // Further headers passed to the plugin.
   repeated string pass_headers = 10;
+  // Text before the signature in its header, e.g. "sha256=" (GitHub) or
+  // "v0=" (Slack); the host removes it before comparing.
+  string signature_prefix = 11;
+  enum Encoding {
+    ENCODING_UNSPECIFIED = 0;
+    // Hexadecimal (the default).
+    ENCODING_HEX = 1;
+    // Standard Base64 (RFC 4648 section 4), with padding.
+    ENCODING_BASE64 = 2;
+  }
+  // How the signature is written in its header (default hex).
+  Encoding signature_encoding = 12;
+  // How the secret in the settings is written: as text (the default, its
+  // bytes are the key) or in Base64 (the bytes are decoded first, e.g. the
+  // secret of an outgoing webhook of Teams). For Ed25519 the public key is
+  // hex (text) or Base64.
+  enum KeyEncoding {
+    KEY_ENCODING_UNSPECIFIED = 0;
+    KEY_ENCODING_TEXT = 1;
+    KEY_ENCODING_BASE64 = 2;
+  }
+  KeyEncoding key_encoding = 13;
 }
 
 message Permission {
