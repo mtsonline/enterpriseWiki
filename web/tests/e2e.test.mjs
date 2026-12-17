@@ -1127,6 +1127,15 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   assert.match(await shownCard.innerText(), /Quokka/);
   assert.match(await shownCard.innerText(), /★★★★/);
   await a11y('an element of an SDK type');
+  // the card is an instance: its permissions of the plugin are given on it
+  await page.goto(`${BASE}/e/${card.id}/edit`);
+  await idle();
+  await page.getByRole('button', { name: /^(rights|rechte)$/i }).click();
+  const cardRights = page.getByRole('dialog', { name: /^(rights of|rechte von)/i });
+  await cardRights.getByRole('tab', { name: /^(additional permissions|zusätzliche rechte)$/i }).click();
+  await cardRights.getByText(/^(sign a greeting card|eine grußkarte unterschreiben)$/i).first().waitFor();
+  await a11y('the permissions of an instance of an SDK type');
+  await page.keyboard.press('Escape');
 });
 
 test('package of an SDK plugin: the wiki reads it as when installing, without installing it', async () => {

@@ -182,6 +182,15 @@ func (s *Server) sdkPermission(r *http.Request, mt *sdkplugins.Match, p *identit
 		if err != nil {
 			return err
 		}
+		if d, _ := perm.Lookup(key); d.Instance != "" {
+			// a permission of instances: on this instance, and only if the
+			// element is one of that type
+			inst, err := s.app.Content.Instance(ctx, id)
+			if err != nil || inst.Type != d.Instance || !s.app.ACL.CanInstance(ctx, p, inst, key) {
+				return denied
+			}
+			return nil
+		}
 		if !s.app.ACL.CanElementKey(ctx, p, id, cat, key) {
 			return denied
 		}
