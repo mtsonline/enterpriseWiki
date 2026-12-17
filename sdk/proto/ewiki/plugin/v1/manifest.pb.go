@@ -2236,8 +2236,15 @@ type MacroDef struct {
 	Rendering MacroDef_Rendering `protobuf:"varint,9,opt,name=rendering,proto3,enum=ewiki.plugin.v1.MacroDef_Rendering" json:"rendering,omitempty"`
 	Island    string             `protobuf:"bytes,10,opt,name=island,proto3" json:"island,omitempty"`
 	// Own button in the editor's toolbar.
-	Toolbar       bool   `protobuf:"varint,11,opt,name=toolbar,proto3" json:"toolbar,omitempty"`
-	Icon          string `protobuf:"bytes,12,opt,name=icon,proto3" json:"icon,omitempty"`
+	Toolbar bool   `protobuf:"varint,11,opt,name=toolbar,proto3" json:"toolbar,omitempty"`
+	Icon    string `protobuf:"bytes,12,opt,name=icon,proto3" json:"icon,omitempty"`
+	// A dialog of the plugin's own for the settings of the block: a view
+	// under ui at the place macro.editor (needs the grant
+	// ui.slot:macro.editor). It gets {"macro", "settings"} and ends
+	// with the reserved action ewiki.settings; the wiki checks the values
+	// against params and writes them into the block itself. Without it, or
+	// when the view is not available, the dialog built from params is shown.
+	Editor        string `protobuf:"bytes,13,opt,name=editor,proto3" json:"editor,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2352,6 +2359,13 @@ func (x *MacroDef) GetToolbar() bool {
 func (x *MacroDef) GetIcon() string {
 	if x != nil {
 		return x.Icon
+	}
+	return ""
+}
+
+func (x *MacroDef) GetEditor() string {
+	if x != nil {
+		return x.Editor
 	}
 	return ""
 }
@@ -3433,7 +3447,7 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\bvalidate\x18\x06 \x01(\bR\bvalidate\x12\x16\n" +
 	"\x06render\x18\a \x01(\bR\x06render\x12\x12\n" +
 	"\x04icon\x18\b \x01(\tR\x04icon\x12'\n" +
-	"\x0finstance_labels\x18\t \x03(\tR\x0einstanceLabels\"\x87\x04\n" +
+	"\x0finstance_labels\x18\t \x03(\tR\x0einstanceLabels\"\x9f\x04\n" +
 	"\bMacroDef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x124\n" +
 	"\x05label\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05label\x12@\n" +
@@ -3447,7 +3461,8 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\x06island\x18\n" +
 	" \x01(\tR\x06island\x12\x18\n" +
 	"\atoolbar\x18\v \x01(\bR\atoolbar\x12\x12\n" +
-	"\x04icon\x18\f \x01(\tR\x04icon\"P\n" +
+	"\x04icon\x18\f \x01(\tR\x04icon\x12\x16\n" +
+	"\x06editor\x18\r \x01(\tR\x06editor\"P\n" +
 	"\tRendering\x12\x19\n" +
 	"\x15RENDERING_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10RENDERING_STATIC\x10\x01\x12\x12\n" +

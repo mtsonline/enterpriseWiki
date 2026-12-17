@@ -51,6 +51,13 @@ export interface PluginView {
 /** How the browser calls an action of a plugin. */
 export interface ViewAction { method: string; path: string }
 
+/**
+ * What the reserved action ewiki.settings does (only in a block's own
+ * dialog, place macro.editor): the values go to the wiki, never to the
+ * plugin (the server marks the action with the method SETTINGS).
+ */
+export type SettingsHandler = (values: Record<string, unknown>) => Promise<void>;
+
 /** A view a person may open. */
 export interface PluginViewInfo { plugin: string; view: string; slot: string; title: Text }
 
@@ -60,8 +67,8 @@ export function inLang(t?: Text): string {
   return t[state.lang] ?? t.en ?? t[''] ?? Object.values(t)[0] ?? '';
 }
 
-/** Loads the view and draws it into box (again after each action). */
-export async function showPluginView(box: HTMLElement, plugin: string, view: string, params = ''): Promise<void> {
+/** Loads the view and draws it into box (again after each action); false when it could not be loaded. */
+export async function showPluginView(box: HTMLElement, plugin: string, view: string, params = '', onSettings?: SettingsHandler): Promise<boolean> {
   let v: PluginView;
   try {
     const q = new URLSearchParams({ lang: state.lang });
@@ -69,14 +76,25 @@ export async function showPluginView(box: HTMLElement, plugin: string, view: str
     v = await api.get<PluginView>(`/api/v1/plugins/views/${encodeURIComponent(plugin)}/${encodeURIComponent(view)}?${q}`);
   } catch (e) {
     mount(box, h('p', { class: 'ew-notice ew-notice--error', role: 'alert' }, errorText(e)));
-    return;
+    return false;
   }
   if (v.way === 'remote' || v.way === 'canvas') {
-    showRemoteView(box, v, params);
-    return;
+    showRemoteView(box, v, params, onSettings);
+    return true;
   }
-  const again = () => showPluginView(box, plugin, view, params);
-  if (v.tree) mount(box, draw(v.tree, { act: async (action, body) => { if (await run(v, action, body)) await again(); } }));
+  const again = () => showPluginView(box, plugin, view, params, onSettings);
+  if (v.tree) {
+    mount(box, draw(v.tree, {
+      act: async (action, body) => {
+        if (v.actions[action]?.method === 'SETTINGS') {
+          await onSettings?.(body);
+          return;
+        }
+        if (await run(v, action, body)) await again();
+      },
+    }));
+  }
+  return true;
 }
 
 /** What a button or a form of a drawn tree does with its action and values. */

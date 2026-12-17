@@ -451,6 +451,13 @@ message MacroDef {
   // Own button in the editor's toolbar.
   bool toolbar = 11;
   string icon = 12;
+  // A dialog of the plugin's own for the settings of the block: a view
+  // under ui at the place macro.editor (needs the grant
+  // ui.slot:macro.editor). It gets {"macro", "settings"} and ends
+  // with the reserved action ewiki.settings; the wiki checks the values
+  // against params and writes them into the block itself. Without it, or
+  // when the view is not available, the dialog built from params is shown.
+  string editor = 13;
 }
 
 message ContentPolicyDef {

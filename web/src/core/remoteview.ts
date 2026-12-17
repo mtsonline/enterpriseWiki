@@ -24,7 +24,7 @@ import { t } from './i18n';
 import { errorText } from '../components/ui';
 import { toast } from './announce';
 import { onLeave } from './router';
-import { callAction, draw, type PluginView, type UINode } from './pluginviews';
+import { callAction, draw, type PluginView, type SettingsHandler, type UINode } from './pluginviews';
 
 const CH = 'ewiki-ui';
 const EVENT = 'ewiki.event:';
@@ -40,7 +40,7 @@ const maxCanvas = 1200;
 interface FrameMessage { ch: string; type: string; id?: number; tree?: unknown; action?: string; body?: unknown; height?: unknown }
 
 /** Starts the frame of a view of way 2 and draws the trees its script sends into box. */
-export function showRemoteView(box: HTMLElement, v: PluginView, params: string): void {
+export function showRemoteView(box: HTMLElement, v: PluginView, params: string, onSettings?: SettingsHandler): void {
   const status = h('p', { class: 'ew-muted', role: 'status' }, t('pluginview.loading'));
   // only a frame of the wiki's own route, with a token of its shape
   const token = (v.frame ?? '').slice((v.frame ?? '').lastIndexOf('/') + 1);
@@ -74,6 +74,11 @@ export function showRemoteView(box: HTMLElement, v: PluginView, params: string):
     }
     const a = v.actions[action];
     if (!a) return;
+    if (a.method === 'SETTINGS') {
+      // the end of a block's own dialog: the values go to the wiki
+      await onSettings?.(body);
+      return;
+    }
     try {
       await callAction(v.plugin, a, body);
       toast(t('pluginview.done'));
@@ -119,6 +124,11 @@ export function showRemoteView(box: HTMLElement, v: PluginView, params: string):
     callTimes.push(now);
     running++;
     try {
+      if (a.method === 'SETTINGS') {
+        await onSettings?.(body as Record<string, unknown>);
+        send({ type: 'result', id, ok: true, data: null });
+        return;
+      }
       send({ type: 'result', id, ok: true, data: await callAction(v.plugin, a, body as Record<string, unknown>) });
     } catch (e) {
       send({ type: 'result', id, ok: false, data: errorText(e) });

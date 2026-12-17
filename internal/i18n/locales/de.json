@@ -2573,6 +2573,7 @@
  "editor.macro_unknown": "Den Baustein {name} gibt es nicht.",
  "editor.macro_no_params": "Dieser Baustein hat keine Einstellungen.",
  "editor.macro_required": "{field} ist erforderlich.",
+ "editor.macro_standard_dialog": "Standarddialog",
  "editor.html": "HTML",
  "editor.html_edit": "HTML bearbeiten",
  "editor.html_help": "HTML, das Markdown nicht ausdrücken kann (z. B. verbundene Tabellenzellen). Es wird beim Speichern bereinigt; leer lassen entfernt es.",

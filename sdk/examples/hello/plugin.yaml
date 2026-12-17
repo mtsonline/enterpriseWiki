@@ -71,6 +71,9 @@ grants:
   - key: "ui.slot:macro.island"
     optional: true
     reason: {text: {en: "Makes the live greeting in pages answerable (example).", de: "Macht den lebendigen Gruß in Seiten beantwortbar (Beispiel)."}}
+  - key: "ui.slot:macro.editor"
+    optional: true
+    reason: {text: {en: "Offers its own dialog for the settings of the greeting (example).", de: "Bietet einen eigenen Dialog für die Einstellungen des Grußes (Beispiel)."}}
   - key: "ui.slot:space.sidebar"
     optional: true
     reason: {text: {en: "Shows a greeting in each space (example).", de: "Zeigt in jedem Bereich einen Gruß (Beispiel)."}}
@@ -433,6 +436,12 @@ ui:
     slot: macro.island
     title: {text: {en: Live greeting, de: Lebendiger Gruß}}
     way: WAY_BLOCKS
+  # the own dialog of the block greeting: it ends with ewiki.settings, and
+  # the wiki writes the checked values into the block
+  - id: greeting-editor
+    slot: macro.editor
+    title: {text: {en: Settings of the greeting, de: Einstellungen des Grußes}}
+    way: WAY_BLOCKS
 # a copy of the audit log, as a system for security events would keep it
 audit_sink: true
 # reports from the page views of the wiki (serves Analytics, the provider
@@ -520,6 +529,9 @@ macros:
     params:
       json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
     rendering: RENDERING_STATIC
+    # its own dialog (ui: greeting-editor); the dialog from params remains
+    # the fallback
+    editor: greeting-editor
   # a live block: the greeting as HTML for everyone (print, search), then
   # its view (ui: greeting-island) for the reader, with a button
   - name: live-greeting

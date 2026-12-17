@@ -4,7 +4,8 @@ import { api } from '../core/api';
 import { h } from '../core/dom';
 import { t, uiLang } from '../core/i18n';
 import type { MacroInfo, MacroParam, MacroParts } from '../core/types';
-import { checkbox, field, formDialog, select, textArea, textInput } from '../components/ui';
+import { button, checkbox, errorText, field, formDialog, openDialog, select, textArea, textInput } from '../components/ui';
+import { showPluginView } from '../core/pluginviews';
 import { currentCategory, currentSpace } from '../components/widgets';
 
 let cache: Promise<MacroInfo[]> | null = null;
@@ -28,6 +29,45 @@ export function allowedMacros(ms: MacroInfo[]): MacroInfo[] {
 export const label = (m: Record<string, string> | undefined): string => (m ? m[uiLang()] || m.en || Object.values(m)[0] || '' : '');
 
 export interface MacroChoice { name: string; params: Record<string, string>; hasBody: boolean; inline: boolean; parts?: MacroParts }
+
+/** The parameter with the options of every block (content.OptionsParam): the wiki's, not the plugin's. */
+const OPTIONS = 'options';
+
+/**
+ * The dialog of an SDK plugin for the settings of its block (place
+ * macro.editor). It gets the settings as they stand in the page and ends
+ * with the reserved action ewiki.settings; the wiki checks the values
+ * against the block's schema and returns them as the page keeps them.
+ * Resolves with the new parameters, null when the person cancels, and
+ * undefined when the dialog is not available or the person asks for the
+ * dialog built from the parameters.
+ */
+async function pluginMacroDialog(m: MacroInfo, current: Record<string, string>): Promise<Record<string, string> | null | undefined> {
+  const [plugin, view] = (m.editor ?? '').split('/');
+  const settings = Object.fromEntries(Object.entries(current).filter(([k]) => k !== OPTIONS));
+  const box = h('div', { class: 'ew-plugin-view' });
+  const alert = h('p', { class: 'ew-form-alert', role: 'alert', hidden: true });
+  return new Promise((resolve) => {
+    let result: Record<string, string> | null | undefined = null;
+    const standard = button(t('editor.macro_standard_dialog'), () => { result = undefined; dlg.close(); }, { variant: 'secondary' });
+    const dlg = openDialog(label(m.labels) || m.name, h('div', null, alert, box), [standard], { wide: true, onClose: () => resolve(result) });
+    void showPluginView(box, plugin, view, JSON.stringify({ macro: m.name, settings }), async (values) => {
+      try {
+        const r = await api.post<{ params: Record<string, string> }>(`plugins/macros/${encodeURIComponent(plugin)}/${encodeURIComponent(m.name)}/settings`, { values });
+        // the options of the block stay as they were
+        result = current[OPTIONS] ? { ...r.params, [OPTIONS]: current[OPTIONS] } : r.params;
+        dlg.close();
+      } catch (e) {
+        alert.hidden = false;
+        alert.textContent = errorText(e);
+      }
+    }).then((shown) => {
+      // not available (plugin stopped, settings that do not fit): the
+      // dialog built from the parameters, nothing is lost
+      if (!shown) { result = undefined; dlg.close(); }
+    });
+  });
+}
 
 /** Context of a custom parameter control: the other parameters of the dialog. */
 export interface MacroParamContext {
@@ -92,6 +132,13 @@ export async function macroDialog(existing: { name: string; params: Record<strin
   if (!macros.length) throw new Error(t('editor.macro_none'));
   const initial = existing?.name ?? only ?? macros[0].name;
   if (!macros.some((m) => m.name === initial)) throw new Error(t('editor.macro_unknown', { name: initial }));
+  // a block with a dialog of its plugin's own: that dialog first; the one
+  // built from the parameters below when it is not available or wanted
+  const own = macros.find((m) => m.name === initial && m.editor);
+  if (own && (existing || only)) {
+    const params = await pluginMacroDialog(own, existing?.params ?? {});
+    if (params !== undefined) return params && { name: own.name, params, hasBody: own.has_body, inline: !!own.inline, parts: own.parts };
+  }
   const pickSel = select(macros.map((m) => ({ value: m.name, label: label(m.labels) || m.name })), initial);
   // a block chosen in the menu (or by its own button) stays chosen
   if (existing || only) pickSel.disabled = true;

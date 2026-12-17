@@ -1069,6 +1069,23 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 			{"kind": "text", "text": t("Greetings so far: "+strconv.Itoa(n), "Grüße bisher: "+strconv.Itoa(n))},
 			{"kind": "link", "text": t("All greetings", "Alle Grüße"), "href": "/app/p/example.hello/greetings"},
 		}}
+	case "greeting-editor":
+		// the settings of the block as they stand in the page (checked by
+		// the wiki against the schema); the form ends with ewiki.settings
+		var params struct {
+			Settings struct {
+				To string `json:"to"`
+			} `json:"settings"`
+		}
+		if err := json.Unmarshal([]byte(req.GetParamsJson()), &params); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "parameters")
+		}
+		tree = node{"kind": "stack", "children": []node{
+			{"kind": "text", "text": t("Whom shall the page greet? Pick a friend or type a name.", "Wen soll die Seite grüßen? Wählen Sie oder schreiben Sie einen Namen.")},
+			{"kind": "form", "label": t("Greeting", "Gruß"), "action": "ewiki.settings", "submit": t("Apply", "Übernehmen"), "fields": []node{
+				{"name": "to", "label": t("To whom", "An wen"), "type": "text", "required": true, "value": params.Settings.To,
+					"help": t("For example: friends, colleagues, the team.", "Zum Beispiel: Freunde, Kollegen, das Team.")}}},
+		}}
 	case "greeting-island":
 		// the wiki read the block from the page the reader may see
 		var params struct {

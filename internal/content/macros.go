@@ -90,6 +90,13 @@ type ToolbarMacro interface {
 	Toolbar() string
 }
 
+// EditorMacro is implemented by macros with a dialog of their own for
+// their settings (a view of an SDK plugin at macro.editor); Editor returns
+// "plugin/view", or "" when there is none to show.
+type EditorMacro interface {
+	Editor() string
+}
+
 // GroupedMacro is implemented by macros that name their group in the menu
 // of the editor (one of MacroGroups); others are in "other".
 type GroupedMacro interface {
@@ -134,6 +141,9 @@ type MacroInfo struct {
 	// Picture: the visual editor shows the result of the macro (one
 	// without a body) while editing.
 	Picture bool `json:"picture,omitempty"`
+	// Editor is the plugin's own dialog for the settings ("plugin/view",
+	// a view at macro.editor); the dialog built from Params is the fallback.
+	Editor string `json:"editor,omitempty"`
 	// Extension: the macro comes from an SDK plugin (a MacroSource), not
 	// from the core or a core plugin.
 	Extension bool `json:"-"`
@@ -250,6 +260,9 @@ func (s *Service) Macros() []MacroInfo {
 			}
 			if tm, ok := r.m.(ToolbarMacro); ok {
 				info.Toolbar = tm.Toolbar()
+			}
+			if em, ok := r.m.(EditorMacro); ok {
+				info.Editor = em.Editor()
 			}
 			info.Group = "other"
 			if gm, ok := r.m.(GroupedMacro); ok && slices.Contains(MacroGroups, gm.Group()) {

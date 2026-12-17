@@ -219,6 +219,20 @@ func (x *sdkMacro) Render(ctx context.Context, mc content.MacroContext) (string,
 
 // live reports whether the block is live and its view may be shown (the
 // grant ui.slot:macro.island confirmed: Manager.Views lists it only then).
+// Editor implements content.EditorMacro: the plugin's own dialog, when its
+// place is granted.
+func (x *sdkMacro) Editor() string {
+	if x.m.Def.GetEditor() == "" {
+		return ""
+	}
+	for _, v := range x.a.Instance.SDK.Views(x.m.Plugin) {
+		if v.Def.GetId() == x.m.Def.GetEditor() && v.Def.GetSlot() == sdkplugins.SlotEditor {
+			return x.m.Plugin + "/" + v.Def.GetId()
+		}
+	}
+	return ""
+}
+
 func (x *sdkMacro) live() bool {
 	if x.m.Def.GetRendering() != pluginv1.MacroDef_RENDERING_LIVE {
 		return false

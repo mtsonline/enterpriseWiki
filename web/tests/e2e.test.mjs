@@ -928,6 +928,23 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await shown.waitFor();
   assert.match(await shown.innerText(), /^(Hello|Hallo), Walrus <b>!$/);
   await a11y('a block of an SDK plugin');
+  // its own dialog (place macro.editor): the plugin's form with the
+  // settings of the block; the wiki checks the values and writes the block
+  assert.ok(blocks.some((b) => b.name === 'example.hello.greeting' && b.editor === 'example.hello/greeting-editor'), 'the block has its own dialog');
+  await page.goto(`${BASE}/e/${greet.id}/edit`);
+  await idle();
+  await page.locator('.ewe-macro[data-macro="example.hello.greeting"]').getByRole('button', { name: /^(edit block|baustein bearbeiten)/i }).click();
+  const ownDialog = page.getByRole('dialog', { name: /^(greeting \(example plugin\)|gruß \(beispiel-plugin\))$/i });
+  const toWhom = ownDialog.getByLabel(/^(to whom|an wen)/i);
+  await toWhom.waitFor();
+  assert.equal(await toWhom.inputValue(), 'Walrus <b>', 'the dialog gets the settings of the block');
+  await a11y('the own dialog of a block of an SDK plugin');
+  await toWhom.fill('the team');
+  await ownDialog.getByRole('button', { name: /^(apply|übernehmen)$/i }).click();
+  await ownDialog.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
+  await page.locator('main .example-hello', { hasText: /the team!$/ }).waitFor();
 
   // a list from a source of the plugin (the pages greeted when they were
   // published): the page keeps a placeholder; the browser asks for the
