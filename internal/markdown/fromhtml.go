@@ -154,6 +154,11 @@ func (c *conv) block(n *html.Node, colons int) string {
 		if t == "" {
 			return ""
 		}
+		if strings.HasPrefix(t, "<") {
+			// a line that begins with HTML is an HTML block in Markdown,
+			// not a paragraph: the paragraph stays HTML as a whole
+			return rawHTML(n) + "\n\n"
+		}
 		return t + "\n\n"
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 		lvl := int(n.Data[1] - '0')

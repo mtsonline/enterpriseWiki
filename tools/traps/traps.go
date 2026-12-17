@@ -9108,4 +9108,11 @@ var traps = []trap{
 		New:  "",
 		Pkg:  "./plugins/core_html/", Tests: "^TestPolicyKeeps$",
 	},
+	{
+		ID: "keep.cleaning", About: "the cleaning of a page drops something and the check of what storing keeps says nothing",
+		File: "plugins/core_html/keep.go",
+		Old:  "\tif a == b {\n\t\treturn nil\n\t}",
+		New:  "\tif a == b || true {\n\t\treturn nil\n\t}",
+		Pkg:  "./plugins/core_html/", Tests: "^TestCheckKept$",
+	},
 }

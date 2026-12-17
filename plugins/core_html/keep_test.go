@@ -1,0 +1,65 @@
+package core_html
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func htmlRaw(s string) json.RawMessage {
+	b, _ := json.Marshal(Body{Format: "html", Source: s})
+	return b
+}
+
+// TestCheckKept: what the cleaning and the conversion to Markdown keep
+// passes; whatever either removes or changes is named.
+func TestCheckKept(t *testing.T) {
+	kept := []string{
+		`<p>first <strong>bold</strong> and <b>bold</b>, <em>it</em> <a href="https://example.com/x">link</a></p>`,
+		`<h2 id="title">Title</h2><ul><li>one</li><li>two<ul><li>sub</li></ul></li></ul>`,
+		`<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>`,
+		`<div data-macro="toc" data-params='{"depth":"2"}'></div><p>after</p>`,
+		`<p>text <span data-macro="status" data-params='{"color":"green","title":"OK"}'></span></p>`,
+		"<pre><code class=\"language-go\">x := 1\ny := 2</code></pre><blockquote><p>quoted</p></blockquote><hr>",
+		// what Markdown has a form for since 17.12.2026
+		`<ol start="3"><li>x</li></ol>`,
+		`<p><img src="/api/v1/files/abc" alt="pic" width="200"></p>`,
+		`<p><img src="/api/v1/files/abc" alt="pic" width="200" height="100" title="T"></p>`,
+		`<h2 id="intro">Title</h2>`,
+		`<h2 id="a">A</h2><h2 id="a-1">A</h2><h3 id="x">A</h3>`,
+		// what stays HTML in the Markdown
+		`<p class="lead" lang="de" dir="ltr">Text</p>`,
+		`<p>a <span class="x">b</span> <sub>1</sub><sup>2</sup> <kbd>Ctrl</kbd> <abbr title="t">a</abbr> <u>u</u> <mark>m</mark></p>`,
+		`<table><tbody><tr><td class="ew-cell--blue">1</td><td colspan="2" data-ew-bg="#336699">2</td></tr></tbody></table>`,
+		`<figure><img src="/a.png" alt="A"><figcaption>Cap</figcaption></figure>`,
+		`<details><summary>More</summary><p>Hidden</p></details>`,
+		`<dl><dt>Term</dt><dd>Meaning</dd></dl>`,
+		`<p><img src="/a.png" alt="A" width="50%"></p>`,
+		`<ul data-type="taskList"><li data-checked="true">done</li><li data-checked="false">open</li></ul>`,
+		`<pre data-lang="go lines"><code>a</code></pre>`,
+	}
+	for _, s := range kept {
+		if err := (&Type{}).CheckKept(htmlRaw(s)); err != nil {
+			t.Errorf("%s: %v", s, err)
+		}
+	}
+	lost := []string{
+		`<p style="color:red">red</p>`,
+		`<p>a</p><script>alert(1)</script>`,
+		`<p onclick="x()">a</p>`,
+		`<p><a href="javascript:alert(1)">x</a></p>`,
+		`<iframe src="https://example.com"></iframe>`,
+	}
+	for _, s := range lost {
+		if err := (&Type{}).CheckKept(htmlRaw(s)); err == nil {
+			t.Errorf("%s: a loss not named", s)
+		}
+	}
+	md, _ := json.Marshal(Body{Format: "markdown", Source: "# Title\n\n<p onclick=\"x()\">a</p>\n"})
+	if err := (&Type{}).CheckKept(md); err == nil {
+		t.Error("Markdown with an event handler: not named")
+	}
+	md, _ = json.Marshal(Body{Format: "markdown", Source: "# Title\n\nText with **bold**.\n"})
+	if err := (&Type{}).CheckKept(md); err != nil {
+		t.Errorf("plain Markdown: %v", err)
+	}
+}

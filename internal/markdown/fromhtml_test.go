@@ -66,7 +66,7 @@ func TestAnchorsAndWidths(t *testing.T) {
 		{`<p><img src="/a.png" alt="A" width="200" height="100" title="T"></p>`, "![A](/a.png \"T\"){width=200 height=100}\n", `<img src="/a.png" alt="A" title="T" width="200" height="100">`},
 		{`<p><img src="/a.png" alt="A" height="80"></p>`, "![A](/a.png){height=80}\n", `<img src="/a.png" alt="A" height="80">`},
 		// what Markdown has no form for stays HTML: nothing is lost
-		{`<p><img src="/a.png" alt="A" width="50%"></p>`, "<img src=\"/a.png\" alt=\"A\" width=\"50%\"/>\n", `width="50%"`},
+		{`<p><img src="/a.png" alt="A" width="50%"></p>`, "<p><img src=\"/a.png\" alt=\"A\" width=\"50%\"/></p>\n", `<p><img src="/a.png" alt="A" width="50%"/></p>`},
 		{`<p class="lead">Text</p>`, "<p class=\"lead\">Text</p>\n", `<p class="lead">Text</p>`},
 		{`<p>a <span class="x">b</span></p>`, "a <span class=\"x\">b</span>\n", `<span class="x">b</span>`},
 		{`<table><tbody><tr><td class="ew-cell--blue">1</td></tr></tbody></table>`, "<table><tbody><tr><td class=\"ew-cell--blue\">1</td></tr></tbody></table>\n", `<td class="ew-cell--blue">1</td>`},
