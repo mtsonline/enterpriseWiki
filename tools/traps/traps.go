@@ -4331,7 +4331,7 @@ var traps = []trap{
 		ID: "sdkhost.request-headers", About: "all request headers (cookies, Authorization) reach the plugin",
 		File: "internal/sdkhost/http.go",
 		Old:  "\tfor _, h := range slices.Concat(requestHeaders, c.PassHeaders) {\n\t\tif v := r.Header.Get(h); v != \"\" {\n\t\t\thead.Headers[http.CanonicalHeaderKey(h)] = v\n\t\t}\n\t}",
-		New:  "\tfor h := range r.Header {\n\t\thead.Headers[h] = r.Header.Get(h)\n\t}",
+		New:  "\tfor h := range r.Header {\n\t\thead.Headers[h] = r.Header.Get(h)\n\t}\n\t_ = slices.Concat(requestHeaders, c.PassHeaders)",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestForwardHTTPRules$",
 	},
 	{
