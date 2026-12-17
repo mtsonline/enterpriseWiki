@@ -1,5 +1,12 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
+ "an export holds 1 to 50 pages or categories": "Ein Export enthält 1 bis 50 Seiten oder Kategorien",
+ "an export holds pages (element) and categories (category)": "Ein Export enthält Seiten (element) und Kategorien (category)",
+ "at most %d exports a day (expert setting %s)": "Höchstens %d Exporte am Tag (Experteneinstellung %s)",
+ "export not found": "Export nicht gefunden",
+ "format not found": "Format nicht gefunden",
+ "the options do not fit the format": "Die Optionen passen nicht zum Format",
+ "the options of an export are a JSON object of at most 4 KB": "Die Optionen eines Exports sind ein JSON-Objekt mit höchstens 4 KB",
  "%q is not a plugin id": "%q ist keine Plugin-ID",
  "this is the account of an SDK plugin; the wiki keeps it with the plugin": "Das ist das Konto eines SDK-Plugins; das Wiki verwaltet es mit dem Plugin",
  "pg_dump is not installed on this server, so the wiki cannot back up the plugin's database itself; install pg_dump, or back it up yourself and confirm that (own_backup)": "pg_dump ist auf diesem Server nicht installiert, daher kann das Wiki die Datenbank des Plugins nicht selbst sichern; installieren Sie pg_dump oder sichern Sie sie selbst und bestätigen Sie das (own_backup)",
