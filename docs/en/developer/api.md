@@ -873,6 +873,8 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `PUT` | `/api/v1/x/site.stats/elements/{id}/public` |
 | `GET` | `/api/v1/x/site.stats/instances` |
 | `GET` | `/api/v1/x/site.stats/props` |
+| `GET` | `/api/v1/x/site.stats/reports` |
+| `GET` | `/api/v1/x/site.stats/reports/{plugin}/{report}` |
 | `GET` | `/api/v1/x/site.seo/elements/{id}/meta` |
 | `GET` | `/api/v1/x/site.seo/categories/{id}/meta` |
 | `PUT` | `/api/v1/x/site.seo/categories/{id}/meta` |

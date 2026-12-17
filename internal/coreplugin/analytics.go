@@ -22,18 +22,75 @@ type AnalyticsHit struct {
 	// "attachment", "medium"); none for a search.
 	ObjectKind string
 	ObjectID   int64
-	// UserID is 0 unless the reader is named (see above).
-	UserID int64
-	Query  string
+	// UserID is 0 unless the reader is named (see above); then
+	// ConsentKind and ConsentVersion name the consent it rests on, checked
+	// again when the hit is delivered (withdrawn: delivered without them).
+	UserID         int64
+	ConsentKind    string
+	ConsentVersion int
+	Query          string
+}
+
+// AnalyticsReport names a report of the analytics of a plugin.
+type AnalyticsReport struct {
+	Plugin      string            `json:"plugin"`
+	Report      string            `json:"report"`
+	Label       map[string]string `json:"label"`
+	Description map[string]string `json:"description,omitempty"`
+}
+
+// AnalyticsTable is a report as the statistics page shows it: the columns
+// and the rows, each value text or a number (checked by the app).
+type AnalyticsTable struct {
+	Columns []string         `json:"columns"`
+	Rows    []map[string]any `json:"rows"`
 }
 
 // Analytics passes the hits of the statistics on to the analytics of SDK
-// plugins. The app sets the sink (SetSink); without one, Wanted is false
-// and the statistics keeps no hits.
+// plugins and lets the statistics show their reports. The app sets the
+// sink (SetSink) and the reports (SetReports); without a sink, Wanted is
+// false and the statistics keeps no hits.
 type Analytics struct {
-	mu     sync.RWMutex
-	wanted func() bool
-	record func(ctx context.Context, tx pgx.Tx, hits []AnalyticsHit) error
+	mu      sync.RWMutex
+	wanted  func() bool
+	record  func(ctx context.Context, tx pgx.Tx, hits []AnalyticsHit) error
+	reports func() []AnalyticsReport
+	report  func(ctx context.Context, plugin, report string, from, to time.Time) (*AnalyticsTable, error)
+}
+
+// SetReports sets how the reports are listed and asked for.
+func (a *Analytics) SetReports(list func() []AnalyticsReport, ask func(ctx context.Context, plugin, report string, from, to time.Time) (*AnalyticsTable, error)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.reports, a.report = list, ask
+}
+
+// Reports lists the reports of the plugins that receive hits.
+func (a *Analytics) Reports() []AnalyticsReport {
+	if a == nil {
+		return []AnalyticsReport{}
+	}
+	a.mu.RLock()
+	list := a.reports
+	a.mu.RUnlock()
+	if list == nil {
+		return []AnalyticsReport{}
+	}
+	return list()
+}
+
+// Report asks a plugin for a report over the span from-to.
+func (a *Analytics) Report(ctx context.Context, plugin, report string, from, to time.Time) (*AnalyticsTable, error) {
+	var ask func(ctx context.Context, plugin, report string, from, to time.Time) (*AnalyticsTable, error)
+	if a != nil {
+		a.mu.RLock()
+		ask = a.report
+		a.mu.RUnlock()
+	}
+	if ask == nil {
+		return &AnalyticsTable{Columns: []string{}, Rows: []map[string]any{}}, nil
+	}
+	return ask(ctx, plugin, report, from, to)
 }
 
 // SetSink sets who wants hits (wanted) and how they are kept in the

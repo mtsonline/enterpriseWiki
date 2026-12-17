@@ -62,6 +62,7 @@ type Plugin struct {
 	thumbs  pluginv1.ThumbnailsClient          // the plugin's Thumbnails service (serves: Thumbnails)
 	sources pluginv1.SourceResolversClient     // the plugin's SourceResolvers service (serves: SourceResolvers)
 	audit   pluginv1.AuditSinkClient           // the plugin's AuditSink service (serves: AuditSink)
+	stats   pluginv1.AnalyticsClient           // the plugin's Analytics service (serves: Analytics)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -353,6 +354,38 @@ func (p *Plugin) DescribeView(ctx context.Context, req *pluginv1.DescribeViewReq
 	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
 		Language: c.Language, Deadline: timestamppb.New(deadline)}
 	return vc.DescribeView(ctx, req)
+}
+
+// RecordAnalytics hands a batch of hits to the plugin (serves:
+// Analytics). It acts for no one: no principal, no call token. The
+// deadline of ctx applies, at most the call timeout of the plugin.
+func (p *Plugin) RecordAnalytics(ctx context.Context, batch *pluginv1.AnalyticsBatch) error {
+	p.mu.Lock()
+	a := p.stats
+	p.mu.Unlock()
+	if a == nil {
+		return errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	_, err := a.Record(ctx, batch)
+	return err
+}
+
+// AnalyticsReport asks the plugin for a report (serves: Analytics), for
+// the administration; no person's call token (the report is about the
+// wiki, not what one person may see). The deadline of ctx applies, at
+// most the call timeout of the plugin.
+func (p *Plugin) AnalyticsReport(ctx context.Context, req *pluginv1.AnalyticsReportRequest) (*pluginv1.AnalyticsReportResponse, error) {
+	p.mu.Lock()
+	a := p.stats
+	p.mu.Unlock()
+	if a == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	return a.Report(ctx, req)
 }
 
 // WriteAudit hands a batch of the audit log to the plugin (serves:
@@ -848,11 +881,12 @@ func (p *Plugin) runOnce() error {
 	p.thumbs = pluginv1.NewThumbnailsClient(conn)
 	p.sources = pluginv1.NewSourceResolversClient(conn)
 	p.audit = pluginv1.NewAuditSinkClient(conn)
+	p.stats = pluginv1.NewAnalyticsClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.thumbs, p.sources, p.audit, p.views = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.thumbs, p.sources, p.audit, p.views, p.stats = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

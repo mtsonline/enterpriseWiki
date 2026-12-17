@@ -25,6 +25,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,6 +65,16 @@ type hello struct {
 	pluginv1.UnimplementedThumbnailsServer
 	pluginv1.UnimplementedSourceResolversServer
 	pluginv1.UnimplementedAuditSinkServer
+	pluginv1.UnimplementedAnalyticsServer
+	// the hits of the analytics (serves: Analytics): views per page, named
+	// hits, searches; the first batch is refused once (the wiki sends it
+	// again)
+	statsMu       sync.Mutex
+	statsViews    map[string]int64
+	statsNamed    int64
+	statsSearches int64
+	statsRefused  atomic.Bool
+
 	host    *plugin.Host
 	started atomic.Bool
 	mu      sync.Mutex
@@ -1156,6 +1167,68 @@ func (h *hello) Resolve(_ context.Context, req *pluginv1.SourceResolveRequest) (
 		}
 	}
 	return res, nil
+}
+
+// Record receives the page views, searches and downloads of the wiki
+// (serves: Analytics, with the confirmed grant analytics.read). The first
+// batch is refused once: the wiki keeps it and sends it again.
+func (h *hello) Record(_ context.Context, b *pluginv1.AnalyticsBatch) (*pluginv1.AnalyticsBatchResponse, error) {
+	if h.statsRefused.CompareAndSwap(false, true) {
+		return nil, status.Error(codes.Unavailable, "not ready yet (example)")
+	}
+	h.statsMu.Lock()
+	defer h.statsMu.Unlock()
+	if h.statsViews == nil {
+		h.statsViews = map[string]int64{}
+	}
+	for _, hit := range b.GetHits() {
+		if hit.GetPerson().GetId() != 0 {
+			h.statsNamed++
+		}
+		switch hit.GetKind() {
+		case "view":
+			h.statsViews[hit.GetObject().GetKind()+" "+hit.GetObject().GetId()]++
+		case "search":
+			h.statsSearches++
+		}
+	}
+	return &pluginv1.AnalyticsBatchResponse{}, nil
+}
+
+// Report answers the reports of the manifest (analytics_reports): the
+// pages seen most, and a summary.
+func (h *hello) Report(_ context.Context, req *pluginv1.AnalyticsReportRequest) (*pluginv1.AnalyticsReportResponse, error) {
+	h.statsMu.Lock()
+	defer h.statsMu.Unlock()
+	var rows []map[string]any
+	switch req.GetReport() {
+	case "most-seen":
+		for page, n := range h.statsViews {
+			rows = append(rows, map[string]any{"page": page, "views": n})
+		}
+		sort.Slice(rows, func(i, j int) bool {
+			if rows[i]["views"].(int64) != rows[j]["views"].(int64) {
+				return rows[i]["views"].(int64) > rows[j]["views"].(int64)
+			}
+			return rows[i]["page"].(string) < rows[j]["page"].(string)
+		})
+		if len(rows) > 10 {
+			rows = rows[:10]
+		}
+	case "summary":
+		var views int64
+		for _, n := range h.statsViews {
+			views += n
+		}
+		rows = []map[string]any{{"views": views, "named": h.statsNamed, "searches": h.statsSearches}}
+	default:
+		return nil, status.Error(codes.NotFound, "unknown report")
+	}
+	b, err := json.Marshal(rows)
+	if err != nil {
+		return nil, err
+	}
+	return &pluginv1.AnalyticsReportResponse{RowsJson: string(b)}, nil
 }
 
 // Write receives entries of the audit log (manifest: audit_sink, with the

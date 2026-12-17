@@ -342,7 +342,7 @@ func (s *site) addHit(kind, objectKind string, objectID int64, who *read, query 
 	}
 	h := coreplugin.AnalyticsHit{At: time.Now().UTC().Truncate(time.Minute), Kind: kind, ObjectKind: objectKind, ObjectID: objectID, Query: query}
 	if who != nil {
-		h.UserID = who.userID
+		h.UserID, h.ConsentKind, h.ConsentVersion = who.userID, consent.Kind(purposeReaders), s.readersVersion()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -544,16 +544,21 @@ func (s *site) cleanup(ctx context.Context) error {
 	if _, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_public p WHERE NOT EXISTS (SELECT 1 FROM elements e WHERE e.id = p.element_id)`); err != nil {
 		return err
 	}
-	version := 0
-	for _, a := range consent.Active(s.host.Config.Get().Consent, nil) {
-		if a.ID == purposeReaders {
-			version = a.Version
-		}
-	}
+	version := s.readersVersion()
 	_, err := s.host.DB.Exec(ctx, `DELETE FROM plugin_stats_readers r WHERE NOT EXISTS (
 			SELECT 1 FROM consents c WHERE c.user_id = r.user_id AND c.kind = $1 AND c.version = $2 AND c.granted)`,
 		consent.Kind(purposeReaders), version)
 	return err
+}
+
+// readersVersion is the version of the consent to named readers in force.
+func (s *site) readersVersion() int {
+	for _, a := range consent.Active(s.host.Config.Get().Consent, nil) {
+		if a.ID == purposeReaders {
+			return a.Version
+		}
+	}
+	return 0
 }
 
 // close writes what is waiting when the site closes.

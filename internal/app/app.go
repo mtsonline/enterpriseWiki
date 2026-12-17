@@ -306,6 +306,11 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Workers.Register(worker.Job{Name: "keys.expiry", Interval: 6 * time.Hour, Run: a.checkKeyExpiry})
 	// lists from sources of SDK plugins kept for their readers: expired,
 	// of plugins that are gone or whose lists are not kept any more
+	// the analytics of SDK plugins: hits of the statistics (sdkanalytics.go)
+	a.wireAnalytics()
+	a.Workers.Register(worker.Job{Name: "plugin.analytics", Interval: 30 * time.Second, Active: func() bool {
+		return a.Instance != nil && a.Instance.SDK != nil && len(a.Instance.SDK.AnalyticsPlugins()) > 0
+	}, Run: a.deliverAnalytics})
 	a.Workers.Register(worker.Job{Name: "plugin.frames.cleanup", Interval: time.Hour, Run: a.cleanFrameTokens})
 	a.Workers.Register(worker.Job{Name: "plugin.sources.cleanup", Interval: time.Hour, Run: func(ctx context.Context) error {
 		return errors.Join(a.cleanKeptSources(ctx), a.cleanGuestCounts(ctx))

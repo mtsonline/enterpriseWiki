@@ -82,6 +82,8 @@ const (
 	SDKViewNodes               = "core.plugins.sdk_view_nodes"
 	SDKViewKB                  = "core.plugins.sdk_view_kb"
 	SDKRemoteKB                = "core.plugins.sdk_remote_kb"
+	SDKAnalyticsBatch          = "core.plugins.sdk_analytics_batch"
+	SDKAnalyticsKeepDays       = "core.plugins.sdk_analytics_keep_days"
 	SDKRemoteStartSeconds      = "core.plugins.sdk_remote_start_seconds"
 	SDKCanvasPx                = "core.plugins.sdk_canvas_px"
 	SDKPreviewSeconds          = "core.plugins.sdk_preview_seconds"
@@ -241,6 +243,10 @@ func init() {
 			Label: "Building blocks of a view of an SDK plugin", Help: "The most building blocks one view of an SDK plugin may have. A larger view is not shown."},
 		Def{Key: SDKViewKB, Group: "plugins", Unit: "kb", Default: 256, Min: 16, Max: 4096,
 			Label: "Size of a view of an SDK plugin", Help: "The largest description of one view of an SDK plugin. A larger view is not shown."},
+		Def{Key: SDKAnalyticsBatch, Group: "plugins", Unit: "count", Default: 500, Min: 10, Max: 5000,
+			Label: "Page views per delivery to an SDK plugin", Help: "The most page views, searches and downloads the wiki hands an SDK plugin for its reports at once."},
+		Def{Key: SDKAnalyticsKeepDays, Group: "plugins", Unit: "days", Default: 7, Min: 1, Max: 90,
+			Label: "Keeping page views for SDK plugins", Help: "How long page views wait for an SDK plugin that does not take them. After that they are removed, with an entry in the audit log."},
 		Def{Key: SDKRemoteKB, Group: "plugins", Unit: "kb", Default: 512, Min: 16, Max: 4096,
 			Label: "Size of the script of a view of an SDK plugin", Help: "The largest script an SDK plugin may bring for a view that it draws in the browser. A larger script is not run."},
 		Def{Key: SDKCanvasPx, Group: "plugins", Unit: "count", Default: 4096, Min: 256, Max: 8192,

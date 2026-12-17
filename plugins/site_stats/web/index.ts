@@ -21,6 +21,8 @@ interface GeoInfo { source: 'uploaded' | 'updated' | 'shipped' | 'none'; month?:
 /** the kinds of counts besides the pages, in the order shown */
 const DIMS = ['referrer', 'device', 'lang', 'country', 'asn', 'search', 'search_none'] as const;
 interface Reader { user_id: number; name: string; days: string[] }
+interface PluginReport { plugin: string; report: string; label: Record<string, string>; description?: Record<string, string> }
+interface ReportTable { columns: string[]; rows: Record<string, string | number>[] }
 
 const titleOf = (titles: Record<string, string>, id: number) => titles[state.lang] ?? titles.en ?? Object.values(titles)[0] ?? `#${id}`;
 
@@ -58,6 +60,39 @@ function dimTable(dim: string, rows: DimCount[], geo?: Record<string, GeoInfo>):
       h('tbody', null, ...rows.map((r) => h('tr', null, h('th', { scope: 'row' }, label(r.value)), h('td', null, String(r.count)))))))
       : h('p', null, t('site.stats.none')),
     g ? geoNotice(g) : null);
+}
+
+/**
+ * The reports of SDK plugins made from the hits of the statistics (only
+ * what the statistics may count): one chooses a report, the server asks
+ * the plugin and checks its rows; shown as a table with a caption.
+ */
+async function reportsPanel(days: () => number): Promise<HTMLElement | null> {
+  const list = (await api.get<{ reports: PluginReport[] }>(`x/${ID}/reports`)).reports;
+  if (!list.length) return null;
+  const label = (r: PluginReport) => titleOf(r.label, 0);
+  const choose = select(list.map((r, i) => ({ value: String(i), label: label(r) })), '0', 'stats-report');
+  const out = h('div', { 'aria-live': 'polite' });
+  const show = async () => {
+    const r = list[Number(choose.value)];
+    if (!r) return;
+    mount(out, h('p', { class: 'ew-muted' }, t('site.stats.report_loading')));
+    try {
+      const tb = await api.get<ReportTable>(`x/${ID}/reports/${encodeURIComponent(r.plugin)}/${encodeURIComponent(r.report)}?days=${days()}`);
+      const desc = r.description ? titleOf(r.description, 0) : '';
+      mount(out, desc ? h('p', { class: 'ew-help' }, desc) : null,
+        tb.rows.length ? h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table' }, h('caption', null, label(r)),
+          h('thead', null, h('tr', null, ...tb.columns.map((c) => h('th', { scope: 'col' }, c)))),
+          h('tbody', null, ...tb.rows.map((row) => h('tr', null, ...tb.columns.map((c) => h('td', null, String(row[c] ?? ''))))))))
+          : h('p', null, t('site.stats.none')));
+    } catch (e) {
+      mount(out, h('p', { class: 'ew-notice ew-notice--error', role: 'alert' }, errorText(e)));
+    }
+  };
+  choose.addEventListener('change', () => { void show(); });
+  void show();
+  return h('section', { class: 'ew-section', 'aria-labelledby': 'stats-reports' }, h('h2', { id: 'stats-reports' }, t('site.stats.reports')),
+    h('p', { class: 'ew-help' }, t('site.stats.reports_help')), field(t('site.stats.report'), choose), out);
 }
 
 /** The reads of one page per day and, with the permission, who read it. */
@@ -203,6 +238,9 @@ async function render(el: HTMLElement): Promise<void> {
     h('h2', null, t('site.stats.instances')), h('p', { class: 'ew-help' }, t('site.stats.instances_help')), list, form.el, geoBox,
     h('h2', null, t('site.stats.per_day')), h('label', null, `${t('site.stats.days')} `, days), h('p', null, csv), out, propsPanel('site'));
   await Promise.all([loadInstances(), load()]);
+  // the reports of extensions, if any receive the hits
+  const reports = await reportsPanel(() => Number(days.value)).catch(() => null);
+  if (reports) el.append(reports);
 }
 
 /** The release of a statistics block: who may see statistics and change
