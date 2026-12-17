@@ -5122,5 +5122,9 @@
  "limit.core.import.entries": "Entries of an import file",
  "limit.core.import.entries.help": "Most entries in an import file: the files it holds and three more.",
  "perm.core.import.run": "Import content from other systems",
- "perm.core.import.run_help": "Upload import files (.ewikiimport), check them and import their content. Every element is still checked with the own rights."
+ "perm.core.import.run_help": "Upload import files (.ewikiimport), check them and import their content. Every element is still checked with the own rights.",
+ "editor.image_width": "Width in pixels",
+ "editor.image_height": "Height in pixels",
+ "editor.image_size_help": "Optional, at most {max}. Empty: as large as the image. With only one value the other follows the picture.",
+ "editor.image_size_invalid": "Width and height are whole numbers from 1 to {max}, or empty."
 }

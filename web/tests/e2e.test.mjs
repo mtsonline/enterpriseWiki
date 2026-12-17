@@ -2278,6 +2278,40 @@ test('visual editor: Markdown input, tables, Markdown mode, keyboard', async () 
   assert.equal(await content.locator('.ew-style.ew-fg-red', { hasText: 'Markdown' }).count(), 1, 'styled text');
 });
 
+test('own anchors of headings and sizes of images: kept through the visual editor, the image dialog sets them, the page shows them', async () => {
+  const cat = await m6Category();
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Sizes ${run}`,
+    body: { format: 'markdown', source: '## Costs {#budget}\n\n![Touch icon](/apple-touch-icon.png){width=40}\n\n[To the costs](#budget)\n' } });
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  const ed = page.locator('.ewe-prose');
+  await ed.locator('img').waitFor();
+  assert.equal(await ed.locator('h2').getAttribute('data-anchor'), 'budget', 'the anchor is kept in the editor');
+  // Enter on the selected image opens its settings with the size
+  await ed.locator('img').click();
+  await page.keyboard.press('Enter');
+  const dlg = page.locator('dialog[open]');
+  assert.equal(await dlg.getByLabel(/^(width in pixels|breite in pixeln)/i).inputValue(), '40');
+  await dlg.getByLabel(/^(height in pixels|höhe in pixeln)/i).fill('99999');
+  await dlg.locator('button[type=submit]').click();
+  await dlg.getByRole('alert').filter({ hasText: /4000/ }).waitFor();
+  await dlg.getByLabel(/^(width in pixels|breite in pixeln)/i).fill('60');
+  await dlg.getByLabel(/^(height in pixels|höhe in pixeln)/i).fill('50');
+  await a11y('image settings with the size');
+  await dlg.locator('button[type=submit]').click();
+  await dlg.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: /^(markdown mode|markdown-modus)$/i }).click();
+  const md = await page.locator('textarea.ewe-markdown').inputValue();
+  assert.match(md, /^## Costs \{#budget\}$/m);
+  assert.match(md, /!\[Touch icon\]\(\/apple-touch-icon\.png\)\{width=60 height=50\}/);
+  await page.getByRole('button', { name: /^(visual mode|visueller modus)$/i }).click();
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  const content = page.locator('.ew-content').first();
+  assert.equal(await content.locator('h2#budget').count(), 1, 'the own anchor on the page');
+  assert.equal(await content.locator('img[width="60"][height="50"]').count(), 1, 'the size on the page');
+  assert.equal(await content.locator('a[href="#budget"]').count(), 1, 'the link to the anchor');
+});
+
 test('live editing: two editors see each other', async () => {
   const cat = await m6Category();
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Live ${run}`, body: { format: 'markdown', source: '## Shared\n\nStart text.\n' } });

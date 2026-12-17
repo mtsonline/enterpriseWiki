@@ -20,6 +20,34 @@ func TestCheckKept(t *testing.T) {
 		`<div data-macro="toc" data-params='{"depth":"2"}'></div><p>after</p>`,
 		`<p>text <span data-macro="status" data-params='{"color":"green","title":"OK"}'></span></p>`,
 		"<pre><code class=\"language-go\">x := 1\ny := 2</code></pre><blockquote><p>quoted</p></blockquote><hr>",
+		// what Markdown has a form for since 17.12.2026
+		`<ol start="3"><li>x</li></ol>`,
+		`<p><img src="/api/v1/files/abc" alt="pic" width="200"></p>`,
+		`<p><img src="/api/v1/files/abc" alt="pic" width="200" height="100" title="T"></p>`,
+		`<h2 id="intro">Title</h2>`,
+		`<h2 id="a">A</h2><h2 id="a-1">A</h2><h3 id="x">A</h3>`,
+		// what stays HTML in the Markdown
+		`<p class="lead" lang="de" dir="ltr">Text</p>`,
+		`<p>a <span class="x">b</span> <sub>1</sub><sup>2</sup> <kbd>Ctrl</kbd> <abbr title="t">a</abbr> <u>u</u> <mark>m</mark></p>`,
+		`<table><tbody><tr><td class="ew-cell--blue">1</td><td colspan="2" data-ew-bg="#336699">2</td></tr></tbody></table>`,
+		`<figure><img src="/a.png" alt="A"><figcaption>Cap</figcaption></figure>`,
+		`<details><summary>More</summary><p>Hidden</p></details>`,
+		`<dl><dt>Term</dt><dd>Meaning</dd></dl>`,
+		`<p><img src="/a.png" alt="A" width="50%"></p>`,
+		`<ul data-type="taskList"><li data-checked="true">done</li><li data-checked="false">open</li></ul>`,
+		`<pre data-lang="go lines"><code>a</code></pre>`,
+		`<div data-macro="import-missing" data-params='{"_import":{"source":"x","params":{"a":"b"}},"complete":true}'><p>in</p></div>`,
+		// forms that carry nothing: anchors made from titles, a div without
+		// attributes, the code in a code block, a block's text as a paragraph
+		`<div data-macro="accordion" data-params="{}"><h3>First</h3><p>a</p><hr><h3>Second</h3><p>b</p></div>`,
+		`<div>Widget</div>`,
+		"<pre>keep\n  this</pre>",
+		`<div data-macro="expand" data-params='{"title":"Q"}'>Answer</div>`,
+		`<p>line<br>next</p>`,
+		`<p>a <s>gone</s> <span data-macro="style" data-params='{"color":"red","text":"red"}'></span></p>`,
+		`<figure><img src="/a.png" alt="A"></figure>✅ loose <strong>text</strong><p>after</p>`,
+		`<p>a</p><p></p><p> </p><p>b</p>`,
+		`<table><tbody><tr><td>cell</td></tr></tbody></table>`,
 	}
 	for _, s := range kept {
 		if err := (&Type{}).CheckKept(htmlRaw(s)); err != nil {
@@ -29,9 +57,9 @@ func TestCheckKept(t *testing.T) {
 	lost := []string{
 		`<p style="color:red">red</p>`,
 		`<p>a</p><script>alert(1)</script>`,
-		`<ol start="3"><li>x</li></ol>`,
-		`<p><img src="/api/v1/files/abc" alt="pic" width="200"></p>`,
-		`<h2 id="intro">Title</h2>`,
+		`<p onclick="x()">a</p>`,
+		`<p><a href="javascript:alert(1)">x</a></p>`,
+		`<iframe src="https://example.com"></iframe>`,
 	}
 	for _, s := range lost {
 		if err := (&Type{}).CheckKept(htmlRaw(s)); err == nil {
@@ -45,5 +73,19 @@ func TestCheckKept(t *testing.T) {
 	md, _ = json.Marshal(Body{Format: "markdown", Source: "# Title\n\nText with **bold**.\n"})
 	if err := (&Type{}).CheckKept(md); err != nil {
 		t.Errorf("plain Markdown: %v", err)
+	}
+}
+
+// TestCheckKeptStillNames: the forms that carry nothing never hide a
+// change: a lost paragraph break, a lost own anchor, a changed text.
+func TestCheckKeptStillNames(t *testing.T) {
+	for _, c := range [][2]string{
+		{`<p>a</p><p>b</p>`, `<p>a b</p>`},
+		{`<h2 id="own">T</h2>`, `<h2 id="t">T</h2>`},
+		{`<div data-macro="x"><p>a</p><p>b</p></div>`, `<div data-macro="x">a b</div>`},
+	} {
+		if err := differs("changes", c[0], c[1]); err == nil {
+			t.Errorf("%s -> %s: not named", c[0], c[1])
+		}
 	}
 }
