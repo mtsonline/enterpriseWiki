@@ -5840,6 +5840,27 @@ var traps = []trap{
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckInbound$",
 	},
 	{
+		ID: "macroeditor.other-block", About: "a block's own dialog opens for a block that does not name it",
+		File: "internal/app/sdkviews.go",
+		Old:  "\tif !ok || m.Def.GetEditor() != view {",
+		New:  "\tif !ok {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKMacroEditor$",
+	},
+	{
+		ID: "macroeditor.values-unchecked", About: "the values a block's own dialog ends with are not checked against the block's schema",
+		File: "internal/app/sdkviews.go",
+		Old:  "\t\tif err := m.Params.Validate(any(values)); err != nil {",
+		New:  "\t\tif err := m.Params.Validate(any(values)); err != nil && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKMacroEditor$",
+	},
+	{
+		ID: "macroeditor.unnamed-view", About: "a view at macro.editor is taken though no block names it",
+		File: "internal/sdkplugins/ui.go",
+		Old:  "\t\tcase d.GetSlot() == SlotEditor && !editorUsed(mf, id):",
+		New:  "\t\tcase d.GetSlot() == SlotEditor && !editorUsed(mf, id) && false:",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckMacroEditor$",
+	},
+	{
 		ID: "scanner.unconfirmed", About: "an upload scanner sees files without the confirmed grant files.inspect",
 		File: "internal/sdkplugins/uploadscanner.go",
 		Old:  "|| !e.manifest.GetUploadScanner() || !slices.Contains(e.info.Grants, GrantFilesInspect) {",

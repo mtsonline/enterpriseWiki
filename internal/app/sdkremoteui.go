@@ -119,7 +119,7 @@ func (a *App) CheckRemoteTree(ctx context.Context, plugin, view string, raw []by
 	if !sdkplugins.HasScript(v.Def) {
 		return nil, apperr.NotFound("view")
 	}
-	actions := a.viewActions(plugin)
+	actions := a.viewActions(plugin, v.Def.GetSlot())
 	cfg := a.Config.Get()
 	lim := uitree.Limits{Nodes: int(limits.Value(cfg, limits.SDKViewNodes)), Depth: uitree.DefaultLimits.Depth, Bytes: int(limits.Bytes(cfg, limits.SDKViewKB))}
 	tree, err := uitree.Parse(raw, lim, func(id string) bool {

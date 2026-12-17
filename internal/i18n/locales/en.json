@@ -2573,6 +2573,7 @@
  "editor.macro_unknown": "The block {name} is not available.",
  "editor.macro_no_params": "This block has no settings.",
  "editor.macro_required": "{field} is required.",
+ "editor.macro_standard_dialog": "Standard dialog",
  "editor.html": "HTML",
  "editor.html_edit": "Edit HTML",
  "editor.html_help": "HTML that Markdown cannot express (e.g. merged table cells). It is sanitized when saved; leave it empty to remove it.",

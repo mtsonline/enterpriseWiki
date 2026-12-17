@@ -872,6 +872,28 @@ actions:
         path_params_json: '{"id": "example.none", "view": "none"}'
         body_json: '{"tree": {"kind": "text", "text": "Hello"}}'
         status: 404
+  - id: core.plugins.sdk.macros.settings
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/plugins/macros/{id}/{macro}/settings
+    summary:
+      text:
+        en: Check the settings that the own dialog of a block of an SDK plugin ended with, and get them as the page keeps them
+        de: Die Einstellungen prüfen, mit denen der eigene Dialog eines Bausteins eines SDK-Plugins endet, und sie so bekommen, wie die Seite sie speichert
+    path_params:
+      json: '{"type": "object", "required": ["id", "macro"], "properties": {"id": {"type": "string"}, "macro": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "required": ["values"], "properties": {"values": {"type": "object"}}}'
+    signed_in: true
+    success_status: 200
+    cli: {command: [plugin, macros, settings], args: [id, macro, values]}
+    ui: {entry: /app/e/:id/edit}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"id": "example.none", "macro": "example.none.block"}'
+        body_json: '{"values": {}}'
+        status: 404
   - id: core.plugins.sdk.views.frame
     category: CATEGORY_ACTION
     method: GET

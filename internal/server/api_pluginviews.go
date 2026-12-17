@@ -34,6 +34,27 @@ func (s *Server) routesPluginViews() {
 		q := r.URL.Query()
 		return s.app.PluginView(r.Context(), r.PathValue("id"), r.PathValue("view"), q.Get("lang"), q.Get("params"))
 	})
+	// action: core.plugins.sdk.macros.settings (check the settings a block's own dialog ended with; returns them as the page keeps them)
+	s.handle("POST /api/v1/plugins/macros/{id}/{macro}/settings", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if _, err := requireUser(r); err != nil {
+			return nil, err
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		var in struct {
+			Values map[string]any `json:"values"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if in.Values == nil {
+			return nil, apperr.BadRequest("values is required (an object)")
+		}
+		params, err := s.app.CheckMacroSettings(r.PathValue("id"), r.PathValue("macro"), in.Values)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"params": params}, nil
+	})
 	// action: core.plugins.sdk.views.check (check a tree the script of a view of way 2 drew)
 	s.handle("POST /api/v1/plugins/views/{id}/{view}/check", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if _, err := requireUser(r); err != nil {

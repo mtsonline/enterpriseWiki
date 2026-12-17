@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -145,20 +147,124 @@ func (a *App) islandParams(ctx context.Context, plugin, view, lang string, param
 		if m.Plugin != plugin || m.Def.GetIsland() != view || sdkplugins.MacroName(plugin, m.Def.GetName()) != found.Name {
 			continue
 		}
-		raw, err := paramsJSON(m.Def.GetParams().GetJson(), found.Params)
+		raw, err := checkedSettings(m, found.Params)
 		if err != nil {
-			return "", apperr.BadRequest("the settings of this block are not valid: %s", err.Error())
-		}
-		if m.Params != nil {
-			var v any
-			if json.Unmarshal(raw, &v) != nil || m.Params.Validate(v) != nil {
-				return "", apperr.BadRequest("the settings of this block are not valid")
-			}
+			return "", err
 		}
 		out, err := json.Marshal(map[string]any{"element": id, "macro": json.RawMessage(raw)})
 		return string(out), err
 	}
 	return "", apperr.NotFound("block")
+}
+
+// editorParams are the parameters of a block's own dialog (place
+// macro.editor): the browser names the block and its settings as they
+// stand in the page (text, {"macro": name, "settings": {...}}); the wiki
+// checks that the block belongs to the plugin and names this view, and the
+// settings against the block's schema. The plugin gets them typed. Settings
+// that do not fit are refused: the editor then shows the dialog built from
+// the schema.
+func (a *App) editorParams(plugin, view string, params map[string]any) (string, error) {
+	name, _ := params["macro"].(string)
+	raw, _ := params["settings"].(map[string]any)
+	if len(params) != 2 || name == "" || raw == nil {
+		return "", apperr.BadRequest("a view at %s takes exactly the parameters %q (the block) and %q (an object)", sdkplugins.SlotEditor, "macro", "settings")
+	}
+	m, ok := a.sdkMacro(plugin, name)
+	if !ok || m.Def.GetEditor() != view {
+		return "", apperr.NotFound("block")
+	}
+	text := map[string]string{}
+	for k, v := range raw {
+		s, ok := v.(string)
+		if !ok {
+			return "", apperr.BadRequest("the settings of a block are text, as in the page")
+		}
+		text[k] = s
+	}
+	typed, err := checkedSettings(m, text)
+	if err != nil {
+		return "", err
+	}
+	out, err := json.Marshal(map[string]any{"macro": name, "settings": json.RawMessage(typed)})
+	return string(out), err
+}
+
+// sdkMacro finds a block of a usable plugin by its full name.
+func (a *App) sdkMacro(plugin, name string) (sdkplugins.Macro, bool) {
+	for _, m := range a.Instance.SDK.Macros() {
+		if m.Plugin == plugin && sdkplugins.MacroName(plugin, m.Def.GetName()) == name {
+			return m, true
+		}
+	}
+	return sdkplugins.Macro{}, false
+}
+
+// checkedSettings types the settings of a block (text, without the options
+// of every block) and checks them against its schema.
+func checkedSettings(m sdkplugins.Macro, text map[string]string) ([]byte, error) {
+	own := map[string]string{}
+	for k, v := range text {
+		if k != content.OptionsParam {
+			own[k] = v
+		}
+	}
+	typed, err := paramsJSON(m.Def.GetParams().GetJson(), own)
+	if err != nil {
+		return nil, apperr.BadRequest("the settings of this block are not valid: %s", err.Error())
+	}
+	if m.Params != nil {
+		var v any
+		if json.Unmarshal(typed, &v) != nil || m.Params.Validate(v) != nil {
+			return nil, apperr.BadRequest("the settings of this block are not valid")
+		}
+	}
+	return typed, nil
+}
+
+// CheckMacroSettings checks the values a block's own dialog ended with
+// (the reserved action ewiki.settings) against the block's schema and
+// returns them as the text the page keeps. Only scalar values; unknown
+// fields and wrong types are refused by the schema.
+func (a *App) CheckMacroSettings(plugin, name string, values map[string]any) (map[string]string, error) {
+	if a.Instance == nil || a.Instance.SDK == nil {
+		return nil, apperr.NotFound("block")
+	}
+	m, ok := a.sdkMacro(plugin, name)
+	if !ok || (&sdkMacro{a: a, m: m}).Editor() == "" {
+		return nil, apperr.NotFound("block") // no dialog of its own (or not granted)
+	}
+	if len(values) > 50 {
+		return nil, apperr.BadRequest("at most 50 settings")
+	}
+	if m.Params != nil {
+		if err := m.Params.Validate(any(values)); err != nil {
+			return nil, apperr.BadRequest("the settings do not fit the block: %s", err.Error())
+		}
+	}
+	out := map[string]string{}
+	for k, v := range values {
+		switch x := v.(type) {
+		case string:
+			out[k] = x
+		case bool:
+			out[k] = strconv.FormatBool(x)
+		case float64:
+			out[k] = strconv.FormatFloat(x, 'f', -1, 64)
+		case json.Number:
+			out[k] = x.String()
+		default:
+			return nil, apperr.BadRequest("the setting %q is not text, a number or yes/no", k)
+		}
+		if len(out[k]) > 2000 {
+			return nil, apperr.BadRequest("the setting %q is too long", k)
+		}
+	}
+	// the same check as when the page is saved
+	if _, err := checkedSettings(m, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // wholeNumber is a JSON number that is a positive whole number.
@@ -200,16 +306,24 @@ func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON str
 	if len(paramsJSON) > 4<<10 || json.Unmarshal([]byte(paramsJSON), &obj) != nil || obj == nil {
 		return nil, apperr.BadRequest("the parameters of a view are a JSON object of at most 4 KB")
 	}
-	if v.Def.GetSlot() == sdkplugins.SlotIsland {
+	switch v.Def.GetSlot() {
+	case sdkplugins.SlotIsland:
 		// a live block: the wiki takes its parameters from the page itself
 		if paramsJSON, err = a.islandParams(ctx, plugin, view, lang, obj); err != nil {
 			return nil, err
 		}
-	} else if err := a.checkPlace(ctx, v.Def.GetSlot(), obj); err != nil {
-		return nil, err
+	case sdkplugins.SlotEditor:
+		// a block's own dialog: its settings, checked against its schema
+		if paramsJSON, err = a.editorParams(plugin, view, obj); err != nil {
+			return nil, err
+		}
+	default:
+		if err := a.checkPlace(ctx, v.Def.GetSlot(), obj); err != nil {
+			return nil, err
+		}
 	}
 	out := &PluginView{Plugin: plugin, View: view, Slot: v.Def.GetSlot(), Title: v.Def.GetTitle().GetText(), Format: uitree.Format, Way: "blocks"}
-	actions := a.viewActions(plugin)
+	actions := a.viewActions(plugin, v.Def.GetSlot())
 	if sdkplugins.HasScript(v.Def) {
 		frame, err := a.remoteFrameURL(ctx, plugin, view, lang)
 		if err != nil {
@@ -253,11 +367,16 @@ func (a *App) findView(ctx context.Context, plugin, view string) (*sdkplugins.Vi
 	return nil, apperr.NotFound("view")
 }
 
-// viewActions are the actions of the plugin a view may name: those
+// viewActions are the actions of the plugin a view at slot may name: those
 // without parameters in their path (the browser sends the values of a
-// button or form as the body).
-func (a *App) viewActions(plugin string) map[string]ViewAction {
+// button or form as the body). A view at macro.editor may also end with the
+// reserved ewiki.settings: the browser then hands the values to the wiki
+// (CheckMacroSettings), the plugin is not called.
+func (a *App) viewActions(plugin, slot string) map[string]ViewAction {
 	actions := map[string]ViewAction{}
+	if slot == sdkplugins.SlotEditor {
+		actions[sdkplugins.ActionSettings] = ViewAction{Method: "SETTINGS"}
+	}
 	for _, info := range a.Instance.SDK.List() {
 		if info.ID != plugin {
 			continue
