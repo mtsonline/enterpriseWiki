@@ -84,7 +84,7 @@ func (pl *Plugin) syncDeadlines(ctx context.Context, tx pgx.Tx, x *Instance) err
 		params := map[string]string{"step": s.Name, "case": x.Title}
 		ev := coreplugin.CalendarEvent{UID: uid, Title: pl.host.T(ctx, u.Lang, "workflow.deadline_title", params),
 			Description: strings.TrimSpace(pl.host.T(ctx, u.Lang, "workflow.deadline_description", params) + "\n\n" + vars["case.url"]),
-			Start: x.DueAt.Add(-deadlineLength), End: *x.DueAt}
+			Start:       x.DueAt.Add(-deadlineLength), End: *x.DueAt}
 		written, err := pl.host.Calendars.Queue(ctx, tx, u.ID, ev)
 		if err != nil {
 			return err
