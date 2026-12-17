@@ -104,6 +104,8 @@ Browser. Mit Bearbeitungsrecht wird jedes Speichern eine neue Version; ohne Down
 schreibgeschützt, ohne Herunterladen, Drucken und Kopieren. Ist „immer direkt öffnen“ eingestellt, startet ein Klick
 auf die Datei das Programm sofort. *Schließen* führt zurück ins Wiki.
 
+**Ansichten von Erweiterungen:** Zeigt eine Erweiterung Dateien eines Typs, den das Wiki nicht selbst darstellt, steht in der Detailansicht ein Knopf mit ihrem Namen unter *Ansichten von Erweiterungen*. Die Erweiterung liest die Datei nur mit Ihren Rechten. Geschützte Dateien (nur ansehen, mit Wasserzeichen) zeigt sie nur, wenn die Administration es erlaubt hat.
+
 ### Bilder in Seiten
 Im Editor öffnet der Knopf **Bild einfügen** die Medienbibliothek: Bild auswählen oder neu hochladen (Standard: Kategorie der Seite) und einen Alternativtext angeben, der das Bild für Menschen beschreibt, die es nicht sehen können. Andere Dateien werden als Link eingefügt. Der Baustein **Bildergalerie** zeigt ausgewählte Bilder (`media="12,13,14"`) oder alle Bilder einer Kategorie als Raster; ein Klick öffnet das Bild groß, mit den Pfeiltasten blättern Sie weiter. Ein Bild, das kleiner gezeigt wird, als es ist, öffnet sich mit einem Klick groß (wie in der Galerie); der Link trägt den Alternativtext.
 

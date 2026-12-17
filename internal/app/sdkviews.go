@@ -85,13 +85,13 @@ func mayView(ctx context.Context, v sdkplugins.View) bool {
 
 // placeParam is the one parameter of a place beside content: the page
 // (element.panel, element.action) or the space (space.sidebar).
-var placeParam = map[string]string{"element.panel": "element", "element.action": "element", "space.sidebar": "space"}
+var placeParam = map[string]string{"element.panel": "element", "element.action": "element", "space.sidebar": "space", sdkplugins.SlotFileView: "medium"}
 
 // checkPlace checks the parameters of a view at a place beside content
 // before the plugin learns them: exactly the page or the space of the
 // place, which the person of ctx may see (else not found, as for any page
 // one may not see). Views at other places take any parameters.
-func (a *App) checkPlace(ctx context.Context, slot string, params map[string]any) error {
+func (a *App) checkPlace(ctx context.Context, plugin, slot string, params map[string]any) error {
 	key, ok := placeParam[slot]
 	if !ok {
 		return nil
@@ -99,6 +99,12 @@ func (a *App) checkPlace(ctx context.Context, slot string, params map[string]any
 	id, ok := wholeNumber(params[key])
 	if len(params) != 1 || !ok {
 		return apperr.BadRequest("a view at %s takes exactly the parameter %q (a number)", slot, key)
+	}
+	if key == "medium" {
+		// a view of a file: a file the person may see, of a type the plugin
+		// shows, protected only when allowed (sdkfileviews.go)
+		_, err := a.fileViewable(ctx, plugin, id)
+		return err
 	}
 	if key == "element" {
 		seen, err := a.Content.VisibleElements(ctx, []int64{id})
@@ -205,7 +211,7 @@ func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON str
 		if paramsJSON, err = a.islandParams(ctx, plugin, view, lang, obj); err != nil {
 			return nil, err
 		}
-	} else if err := a.checkPlace(ctx, v.Def.GetSlot(), obj); err != nil {
+	} else if err := a.checkPlace(ctx, plugin, v.Def.GetSlot(), obj); err != nil {
 		return nil, err
 	}
 	out := &PluginView{Plugin: plugin, View: view, Slot: v.Def.GetSlot(), Title: v.Def.GetTitle().GetText(), Format: uitree.Format, Way: "blocks"}

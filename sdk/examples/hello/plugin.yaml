@@ -74,6 +74,9 @@ grants:
   - key: media.read
     optional: true
     reason: {text: {en: "Counts the lines of text files you may download (example).", de: "Zählt die Zeilen von Textdateien, die Sie herunterladen dürfen (Beispiel)."}}
+  - key: "ui.slot:file.view"
+    optional: true
+    reason: {text: {en: "Shows the lines of text files on their page (example).", de: "Zeigt die Zeilen von Textdateien auf ihrer Seite (Beispiel)."}}
   - key: "ui.slot:space.sidebar"
     optional: true
     reason: {text: {en: "Shows a greeting in each space (example).", de: "Zeigt in jedem Bereich einen Gruß (Beispiel)."}}
@@ -292,7 +295,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -448,6 +451,12 @@ ui:
     slot: macro.island
     title: {text: {en: Live greeting, de: Lebendiger Gruß}}
     way: WAY_BLOCKS
+# a view of text files on their page (needs media.read and
+# ui.slot:file.view): read for the person who looks
+file_handlers:
+  - name: lines
+    label: {text: {en: Lines (example plugin), de: Zeilen (Beispiel-Plugin)}}
+    patterns: [text/plain]
 # a copy of the audit log, as a system for security events would keep it
 audit_sink: true
 # reports from the page views of the wiki (serves Analytics, the provider

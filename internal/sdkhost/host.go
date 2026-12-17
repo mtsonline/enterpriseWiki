@@ -64,6 +64,7 @@ type Plugin struct {
 	audit   pluginv1.AuditSinkClient           // the plugin's AuditSink service (serves: AuditSink)
 	stats   pluginv1.AnalyticsClient           // the plugin's Analytics service (serves: Analytics)
 	export  pluginv1.ExporterClient            // the plugin's Exporter service (serves: Exporter)
+	files   pluginv1.FileHandlersClient        // the plugin's FileHandlers service (serves: FileHandlers)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -355,6 +356,32 @@ func (p *Plugin) DescribeView(ctx context.Context, req *pluginv1.DescribeViewReq
 	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
 		Language: c.Language, Deadline: timestamppb.New(deadline)}
 	return vc.DescribeView(ctx, req)
+}
+
+// ViewFile asks the plugin for its view of a file (serves: FileHandlers)
+// for the person of c, who must be one: the plugin reads the file with
+// that person's call token (Media), never with its own rights.
+func (p *Plugin) ViewFile(ctx context.Context, req *pluginv1.ViewFileRequest, c Call) (*pluginv1.ViewFileResponse, error) {
+	p.mu.Lock()
+	fc := p.files
+	p.mu.Unlock()
+	if fc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	if c.Principal == nil {
+		return nil, errors.New("a view of a file acts for a person")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	return fc.View(ctx, req)
 }
 
 // Export asks the plugin to export for the person of c (serves:
@@ -928,6 +955,7 @@ func (p *Plugin) runOnce() error {
 	p.audit = pluginv1.NewAuditSinkClient(conn)
 	p.stats = pluginv1.NewAnalyticsClient(conn)
 	p.export = pluginv1.NewExporterClient(conn)
+	p.files = pluginv1.NewFileHandlersClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {

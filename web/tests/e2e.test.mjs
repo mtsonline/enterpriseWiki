@@ -10294,6 +10294,29 @@ test('e-mail addresses in pages: hidden in the HTML, shown as written in the bro
   }
 });
 
+test('a view of an SDK plugin on the page of a file: read with the rights of the person', async () => {
+  await page.goto(`${BASE}/app/media`);
+  await idle();
+  await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.locator('input[type=file]').setInputFiles({ name: `lines-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('one\ntwo\nthree\n') });
+  const cat = dlg.locator('select').first();
+  const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
+  await cat.selectOption(values[0]);
+  await dlg.getByLabel(/^(Title|Titel)/).fill(`Lines ${run}`);
+  await dlg.locator('form').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
+  const tile = page.getByRole('button', { name: new RegExp(`^Lines ${run}`) });
+  await tile.waitFor();
+  await tile.click();
+  const details = page.getByRole('dialog', { name: `Lines ${run}` });
+  await details.getByRole('heading', { name: /^(views of extensions|ansichten von erweiterungen)$/i }).waitFor();
+  await details.getByRole('button', { name: /^(lines \(example plugin\)|zeilen \(beispiel-plugin\))$/i }).click();
+  await details.getByText(/^(the file has 3 lines\. the first ones:|die datei hat 3 zeilen\. die ersten:)$/i).waitFor();
+  await a11y('a view of an SDK plugin for a file');
+  await page.keyboard.press('Escape');
+  await details.waitFor({ state: 'detached' });
+});
+
 test('media library: upload with rights options, details, image editor', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXUlEQVR4nAXBMQEAMAgEsVfCjIiKYK6SV3IzIiqCGUVNJBHiiCssEE+skJJITnITJyQv2UQqojjFLVxQvGILyYQ55hobzDNrpCaa09zGDc1rtpGGGM5wBw8Mb9jhA/3OQpEMoO8GAAAAAElFTkSuQmCC', 'base64');
   await page.goto(`${BASE}/app/media`);

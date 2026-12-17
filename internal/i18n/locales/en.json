@@ -2425,6 +2425,7 @@
  "media.upload": "Upload",
  "media.uploaded": "File uploaded",
  "media.usage": "Used on",
+ "media.plugin_views": "Views of extensions",
  "media.version": "Version",
  "media.version_note": "Note on this version",
  "media.version_saved": "Saved as version {v}",

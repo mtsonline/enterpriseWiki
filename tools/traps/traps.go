@@ -5819,6 +5819,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKMedia$",
 	},
 	{
+		ID: "fileviews.protected", About: "a view of a plugin shows a protected file without the administration's allowance",
+		File: "internal/app/sdkfileviews.go",
+		Old:  "a.Media.ForPlugin(ctx, id, c.Plugins.SDKOptions[plugin].MediaProtected, false, 0)",
+		New:  "a.Media.ForPlugin(ctx, id, c.Plugins.SDKOptions[plugin].MediaProtected || true, false, 0)",
+		Pkg:  "./internal/server/", Tests: "^TestSDKFileViews$",
+	},
+	{
+		ID: "fileviews.place-ungranted", About: "views of files of a plugin are offered without the grant ui.slot:file.view",
+		File: "internal/sdkplugins/filehandlers.go",
+		Old:  "\t\tif e.info.Error != \"\" || e.manifest == nil || !slices.Contains(e.info.Grants, sdkhost.GrantMediaRead) ||\n\t\t\t!slices.Contains(e.info.Grants, GrantUISlot+SlotFileView) {",
+		New:  "\t\tif e.info.Error != \"\" || e.manifest == nil || !slices.Contains(e.info.Grants, sdkhost.GrantMediaRead) {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKFileViews$",
+	},
+	{
+		ID: "fileviews.no-media-read", About: "views of files need no grant media.read in the manifest",
+		File: "internal/sdkplugins/filehandlers.go",
+		Old:  "\tcase !asksGrant(mf, sdkhost.GrantMediaRead):",
+		New:  "\tcase !asksGrant(mf, sdkhost.GrantMediaRead) && false:",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckFileHandlers$",
+	},
+	{
 		ID: "scanner.unconfirmed", About: "an upload scanner sees files without the confirmed grant files.inspect",
 		File: "internal/sdkplugins/uploadscanner.go",
 		Old:  "|| !e.manifest.GetUploadScanner() || !slices.Contains(e.info.Grants, GrantFilesInspect) {",

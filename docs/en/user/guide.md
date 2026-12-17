@@ -104,6 +104,8 @@ becomes a new version; without download permission you see the file read-only, w
 copying. If "always open directly" is set, a click on the file starts the program immediately.
 *Close* leads back into the wiki.
 
+**Views of extensions:** when an extension shows files of a type the wiki cannot show itself, the details have a button with its name under *Views of extensions*. The extension reads the file only with your rights. Protected files (view only, with a watermark) only when the administration allowed it.
+
 ### Images in pages
 In the editor, the button **Insert image** opens the media library: choose an image or upload a new one (default: category of the page) and enter an alternative text that describes the image for people who cannot see it. Other files are inserted as a link. The block **Image gallery** shows selected images (`media="12,13,14"`) or all images of a category as a grid; a click opens the image large, with the arrow keys you browse on. A picture shown smaller than it is opens large with a click (as in the gallery); the link carries the alternative text.
 

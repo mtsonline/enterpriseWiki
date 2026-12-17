@@ -2425,6 +2425,7 @@
  "media.upload": "Hochladen",
  "media.uploaded": "Datei hochgeladen",
  "media.usage": "Verwendet auf",
+ "media.plugin_views": "Ansichten von Erweiterungen",
  "media.version": "Version",
  "media.version_note": "Notiz zu dieser Version",
  "media.version_saved": "Als Version {v} gespeichert",

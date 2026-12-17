@@ -1,5 +1,6 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
+ "the view of the plugin cannot be shown: it names no view at %s": "Die Ansicht des Plugins kann nicht gezeigt werden: Sie nennt keine Ansicht an %s",
  "the file is larger than a plugin may read": "Die Datei ist größer, als ein Plugin lesen darf",
  "this file is protected; the plugin may not read it": "Diese Datei ist geschützt; das Plugin darf sie nicht lesen",
  "the request is not signed as this endpoint requires": "Die Anfrage ist nicht so unterschrieben, wie dieser Endpunkt es verlangt",

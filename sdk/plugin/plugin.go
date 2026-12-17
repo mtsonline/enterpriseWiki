@@ -267,6 +267,9 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	if c, ok := impl.(pluginv1.AnalyticsServer); ok {
 		pluginv1.RegisterAnalyticsServer(srv, c)
 	}
+	if c, ok := impl.(pluginv1.FileHandlersServer); ok {
+		pluginv1.RegisterFileHandlersServer(srv, c)
+	}
 	if c, ok := impl.(pluginv1.ExporterServer); ok {
 		pluginv1.RegisterExporterServer(srv, c)
 	}

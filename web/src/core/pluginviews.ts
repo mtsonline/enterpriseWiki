@@ -79,6 +79,30 @@ export async function showPluginView(box: HTMLElement, plugin: string, view: str
   if (v.tree) mount(box, draw(v.tree, { act: async (action, body) => { if (await run(v, action, body)) await again(); } }));
 }
 
+/** A view of a plugin for a file of the media library (place file.view). */
+export interface FileViewInfo { plugin: string; handler: string; label: Text }
+
+/**
+ * Loads the view of a plugin for a file and draws it into box (again after
+ * each action). The server checked the file for the person and asked the
+ * plugin; its answer is a tree or a view of the plugin's own that gets the
+ * file ({"medium": id}).
+ */
+export async function showFileView(box: HTMLElement, medium: number, fv: FileViewInfo): Promise<void> {
+  let v: PluginView;
+  try {
+    v = await api.get<PluginView>(`/api/v1/media/${medium}/views/${encodeURIComponent(fv.plugin)}/${encodeURIComponent(fv.handler)}?${new URLSearchParams({ lang: state.lang })}`);
+  } catch (e) {
+    mount(box, h('p', { class: 'ew-notice ew-notice--error', role: 'alert' }, errorText(e)));
+    return;
+  }
+  if (v.way === 'remote' || v.way === 'canvas') {
+    showRemoteView(box, v, JSON.stringify({ medium }));
+    return;
+  }
+  if (v.tree) mount(box, draw(v.tree, { act: async (action, body) => { if (await run(v, action, body)) await showFileView(box, medium, fv); } }));
+}
+
 /** What a button or a form of a drawn tree does with its action and values. */
 export interface DrawCtx { act: (action: string, body: Record<string, unknown>, kind: 'click' | 'submit') => Promise<void> }
 
