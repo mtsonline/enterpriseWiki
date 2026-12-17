@@ -1030,6 +1030,27 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const greetedBack = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting') && r.request().method() === 'GET');
   await island.getByRole('button', { name: /^(greet back|zurückgrüßen)$/i }).click();
   assert.equal((await greetedBack).status(), 200, 'the button of the live block calls the action of its plugin');
+  // an export of the page in a format of the plugin (grant content.read):
+  // asked for in the menu of the page, made in the background, then in
+  // the profile for the person to download
+  await page.goto(`${BASE}/e/${live.id}`);
+  await page.getByRole('button', { name: /^(export|exportieren)$/i }).click();
+  const exDlg = page.locator('dialog[open]');
+  await exDlg.getByLabel(/^format/i).waitFor();
+  await a11y('exporting a page in a format of an SDK plugin', page);
+  const exAsked = page.waitForResponse((r) => r.url().endsWith('/api/v1/exports') && r.request().method() === 'POST');
+  await exDlg.getByRole('button', { name: /^(export|exportieren)$/i }).click();
+  assert.equal((await exAsked).status(), 202, 'the export is asked for');
+  await exDlg.waitFor({ state: 'detached' });
+  await call('POST', '/api/v1/admin/jobs/plugin.exports/run', {});
+  await page.goto(`${BASE}/app/profile`);
+  const exLink = page.locator('#exports').getByRole('link', { name: /^(download|pages\.txt herunterladen)/i }).first();
+  await exLink.waitFor();
+  await a11y('exports in the profile', page);
+  const exDl = page.waitForEvent('download');
+  await exLink.click();
+  const exText = readFileSync(await (await exDl).path(), 'utf8');
+  assert.ok(exText.includes(`# Live ${run}`), 'the export holds the page');
   // kept for the reader (chosen by the administration per plugin): the
   // kept list is shown at once with its date, then read again
   await page.goto(BASE + '/app/admin/plugins');

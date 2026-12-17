@@ -90,6 +90,8 @@ export interface Site {
   wait_notice_s?: number;
   /** live blocks of SDK plugins a page draws as views (core.plugins.sdk_islands_per_page) */
   islands_per_page?: number;
+  /** whether SDK plugins offer formats to export into */
+  export_formats?: boolean;
   languages: string[];
   default_language: string;
   plugins: string[] | null;

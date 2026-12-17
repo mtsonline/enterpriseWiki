@@ -65,6 +65,8 @@ var CoreElementParts = []ElementPart{
 	{ID: "core.element.plugin", Position: "element-aside"},
 	// entries of SDK plugins in the menu of a page (element.action)
 	{ID: "core.element.plugin-actions", Position: "element-toolbar"},
+	// exporting the page or category in a format of an SDK plugin
+	{ID: "core.element.export", Position: "element-toolbar"},
 	// in the edit mode its pages and subcategories (no automatic overview:
 	// decision of the project owner, 30.11.2026)
 	{ID: "core.category.contents", Position: "element-content"},
