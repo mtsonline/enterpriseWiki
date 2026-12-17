@@ -9129,4 +9129,25 @@ var traps = []trap{
 		New:  "case heading && a.Key == \"id\",",
 		Pkg:  "./plugins/core_html/", Tests: "^TestCheckKeptStillNames$",
 	},
+	{
+		ID: "importfile.page-html", About: "a version of a page as HTML passes the check of the import file",
+		File: "internal/importfile/importfile.go",
+		Old:  "\t\tif l.Element == \"\" || l.Body == nil || l.Number < 1 {\n\t\t\treturn errors.New(\"needs element, number and body\")\n\t\t}\n\t\tif l.Body.Format != FormatMarkdown && l.Body.Format != FormatConfig {",
+		New:  "\t\tif l.Element == \"\" || l.Body == nil || l.Number < 1 {\n\t\t\treturn errors.New(\"needs element, number and body\")\n\t\t}\n\t\tif false {",
+		Pkg:  "./internal/importfile/", Tests: "^TestVerifyRevisions$",
+	},
+	{
+		ID: "importfile.version-gap", About: "versions with a gap or out of order pass the check of the import file",
+		File: "internal/importfile/importfile.go",
+		Old:  "\t\treturn fmt.Errorf(\"version %d follows version %d (from 1, without gaps)\", l.Number, r.number)",
+		New:  "\t\tr.number, r.langs = l.Number, map[string]bool{}",
+		Pkg:  "./internal/importfile/", Tests: "^TestVerifyRevisions$",
+	},
+	{
+		ID: "importfile.page-loss", About: "a page the wiki would change is written into the import file without naming the loss",
+		File: "internal/importfile/pagebody.go",
+		Old:  "\tif err := t.CheckKept(raw); err != nil {",
+		New:  "\tif err := t.CheckKept(raw); err != nil && false {",
+		Pkg:  "./internal/importfile/", Tests: "^TestPageBody$",
+	},
 }

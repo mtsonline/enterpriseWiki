@@ -4,7 +4,7 @@ The import file is what the [import helper](import-helper.md) makes of the expor
 
 ## Status
 
-- **Built:** The import helper writes the file from XML exports of Confluence (`-build`) and checks it completely (`-verify`). Code: [`internal/importfile/`](../../../internal/importfile/).
+- **Built:** The import helper writes the file from XML exports of Confluence (`-build`) and checks it completely (`-verify`). Code: [`internal/importfile/`](../../../internal/importfile/), shared by the import helper (writing) and the wiki (the same `Verify`).
 - **Not built yet:** the import in the wiki. This document is the specification for it. The section “How the wiki imports” describes what the wiki has to do.
 
 The file holds all content and personal data. It is created with the mode 0600 and never belongs in a repository.
@@ -59,7 +59,7 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 | `redirect` | `to` (element or category), `source` (old identifier, old title, old space key, or `path`: the path of the old address). |
 | `skipped` | `reason`, `source`. What was not carried over, with the reason. Nothing is dropped silently. |
 
-Times are UTC as in RFC 3339. `body` is `{"format":"html","source":"…"}`; for element types whose content is settings, `{"format":"config","source":"{…}"}` (see Blog).
+Times are UTC as in RFC 3339. `body` of a page is `{"format":"markdown","source":"…"}` (see Content); for element types whose content is settings, `{"format":"config","source":"{…}"}` (see Blog).
 
 ### Languages
 
@@ -99,11 +99,13 @@ The import helper grants a right only to a subject that the source names unambig
 
 ## Content (`body`)
 
-The content is HTML as the wiki stores it. The import helper only writes what the sanitizer of the wiki keeps. A test checks this against `core_html.Policy()`: the sanitizer does not change a converted body (it only adds `rel` and `target` to links).
+The content of a page is **Markdown as the wiki stores it** (decision of 17.12.2026): an export of the wiki and an import file have the same form, and nothing is converted while importing. HTML is not allowed for pages; `Verify` refuses it. The import helper first turns the content of the source into HTML of the wiki and then, with the code of the wiki itself, into Markdown (`importfile.PageBody`: cleaning with `core_html.Policy()`, conversion with `markdown.FromHTML`). The same check as in the dry run of the wiki (`core_html.CheckKept`) tells whether anything would be lost on the way; such a page is counted in `losses` as “content of a page the wiki would change”. The tests of the helper allow none.
 
-- **Blocks** are written as `<div data-macro="name" data-params='{…}'>…</div>`, inside a line of text as `span`. Parts of a block (columns, tabs) are separated by `<hr>`.
-- **Tasks** are written as `<ul data-type="taskList"><li data-checked="true">`.
-- **Code** is written as `<pre data-lang="go"><code>`.
+- **Blocks** are written as `::name{key=value}` (without content), `:::name{key=value}` … `:::` (with content) and `:name[text]{key=value}` inside a line. Parameters are texts; a value that is a JSON object, a list, a number or a truth value (for example `_import`) is written as its JSON text. Parts of a block (columns, tabs) are separated by `---`.
+- **Tasks** are written as `- [x] done` and `- [ ] open`.
+- **Code** is written as ```` ```go lines ```` (language, line numbers).
+- **Own anchors** of headings as `## Title {#anchor}`, **sizes of images** as `![alt](src){width=300 height=200}`.
+- What Markdown cannot express (classes, coloured or merged cells, a table without a heading row, figures with a caption …) stays HTML inside the Markdown; the wiki cleans it when showing the page like any other.
 
 ### Addresses the import replaces
 
@@ -123,7 +125,7 @@ What the import completes at blocks from the source:
 
 ### Parameter `_import`
 
-A block can carry the parameter `_import`: `{"source":"<macro of the source>","params":{…}}`. It holds the parameters of the source the block of the wiki has no place for yet. With `"open":true` the extension of the wiki decided for this block is not built yet; then it holds all parameters of the source. `_import_body` holds the body of a macro whose block in the wiki has no body.
+A block can carry the parameter `_import`, as its JSON text: `{"source":"<macro of the source>","params":{…}}`. It holds the parameters of the source the block of the wiki has no place for yet. With `"open":true` the extension of the wiki decided for this block is not built yet; then it holds all parameters of the source. `_import_body` holds the body of a macro whose block in the wiki has no body.
 
 `_import_query` carries the filters of a list that the source stores as a query text (parameter `cql`): `{"complete":true,"filters":[{"filter":"tag","op":"=","values":["a"],"not":false}]}`. Filters are `tag`, `category` (space key or `currentSpace()`), `type`, `author`, `contributor`, `title`, `query`, `below` and `parent` (old page number; the `redirect` lines name the element for it), `created`, `updated`, `mention`, `page`. `complete: false` means: the query holds more than the filters say (for example “or” or an order); the text of the query stays in the parameter `cql`. On a block `import-missing` the same field is called `query`.
 
