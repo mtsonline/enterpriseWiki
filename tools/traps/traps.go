@@ -1767,8 +1767,15 @@ var traps = []trap{
 	{
 		ID: "waf.exclusions-files", About: "the WAF reads the body of office documents and imports (too large, wrong type)",
 		File: "docker/waf/ewiki-crs-exclusions.conf",
-		Old:  "ctl:requestBodyAccess=Off",
-		New:  "t:none",
+		Old:  "|application/json|',\\\n        ctl:requestBodyAccess=Off",
+		New:  "|application/json|',\\\n        t:none",
+		Pkg:  "./internal/server/", Tests: "^TestWAFExclusions$",
+	},
+	{
+		ID: "waf.exclusions-import-parts", About: "the WAF reads the body of the parts of an import file (too large, wrong type)",
+		File: "docker/waf/ewiki-crs-exclusions.conf",
+		Old:  "|application/octet-stream|',\\\n        ctl:requestBodyAccess=Off",
+		New:  "|application/octet-stream|',\\\n        t:none",
 		Pkg:  "./internal/server/", Tests: "^TestWAFExclusions$",
 	},
 	{
