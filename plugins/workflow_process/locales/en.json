@@ -1,4 +1,6 @@
 {
+ "workflow.deadline_description": "The deadline of the step \"{step}\" in the case \"{case}\".",
+ "workflow.deadline_title": "Deadline: {step} – {case}",
  "workflow.action_confirm": "\"{action}\" moves the case to: {step}.",
  "workflow.action_label": "Button text",
  "workflow.action_n": "Action {n}",

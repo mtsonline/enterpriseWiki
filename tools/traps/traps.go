@@ -6043,6 +6043,27 @@ var traps = []trap{
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckConnections$",
 	},
 	{
+		ID: "wfdeadline.group", About: "the members of an assigned group get the deadline of a step in their calendars",
+		File: "plugins/workflow_process/deadlines.go",
+		Old:  "return a.Type != \"user\" && a.Type != \"starter\" })",
+		New:  "return false })",
+		Pkg:  "./internal/server/", Tests: "^TestSDKDeadlines$",
+	},
+	{
+		ID: "wfdeadline.stays", About: "the deadline stays in the calendar of a person who is no longer assigned",
+		File: "plugins/workflow_process/deadlines.go",
+		Old:  "\t\tif h.UID == uid && slices.Contains(want, h.User) {",
+		New:  "\t\tif true {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKDeadlines$",
+	},
+	{
+		ID: "wfdeadline.escalation", About: "an escalation to another person does not move the deadline in the calendars",
+		File: "plugins/workflow_process/actions.go",
+		Old:  "id, e.Assignee); err != nil {\n\t\t\treturn err\n\t\t}\n\t\tif err := pl.syncDeadlines(ctx, tx, x); err != nil {\n\t\t\treturn err\n\t\t}",
+		New:  "id, e.Assignee); err != nil {\n\t\t\treturn err\n\t\t}",
+		Pkg:  "./internal/server/", Tests: "^TestSDKDeadlines$",
+	},
+	{
 		ID: "mailin.overlap", About: "two addresses of a plugin may match the same mail",
 		File: "internal/sdkplugins/inboundmail.go",
 		Old:  "\t\t\tif segmentsOverlap(o, segs) {",

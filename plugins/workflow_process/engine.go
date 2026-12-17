@@ -191,8 +191,14 @@ func (pl *Plugin) setStep(ctx context.Context, tx pgx.Tx, x *Instance, wake *tim
 		wake_at=$4, reminded_at=NULL, attempts=0, last_error='', closed_at=CASE WHEN $3='open' THEN NULL ELSE now() END,
 		due_at=$5, warned=0, escalated=false, override=$6, check_at=$7, handover='', prev=NULL WHERE id=$1`,
 		x.ID, x.Step, x.Status, wake, due, x.Override, check)
-	if err != nil || x.Status == "open" {
+	if err != nil {
 		return err
+	}
+	if err := pl.syncDeadlines(ctx, tx, x); err != nil {
+		return err
+	}
+	if x.Status == "open" {
+		return nil
 	}
 	return wakeParent(ctx, tx, x)
 }
