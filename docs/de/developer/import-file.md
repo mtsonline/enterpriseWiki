@@ -1,0 +1,173 @@
+# Import-Datei: Format und Vorgabe für den Import im Wiki
+
+Die Import-Datei ist das, was der [Import-Helper](import-helper.md) aus dem Export eines anderen Systems macht. Sie ist für jedes Quellsystem gleich. Das Wiki liest nur dieses eine Format.
+
+## Stand
+
+- **Gebaut:** Der Import-Helper schreibt die Datei aus XML-Exporten von Confluence (`-build`) und prüft sie vollständig (`-verify`). Code: [`tools/importhelper/importfile/`](../../../tools/importhelper/importfile/).
+- **Noch nicht gebaut:** der Import im Wiki. Dieses Dokument ist die Vorgabe dafür. Der Abschnitt „So importiert das Wiki“ beschreibt, was das Wiki tun muss.
+
+Die Datei enthält alle Inhalte und persönlichen Daten. Sie wird mit dem Modus 0600 angelegt und gehört nie in ein Repository.
+
+## Aufbau
+
+Eine zip-Datei (Endung `.ewikiimport`) mit genau diesen Einträgen:
+
+| Eintrag | Inhalt |
+|---|---|
+| `manifest.json` | Format, Version, Herkunft, Zählungen, Prüfsummen, Voraussetzungen, Fragen, Verluste. Ohne Inhalte. |
+| **content.jsonl** | Jede Zeile ein Objekt als JSON. Die Reihenfolge der Arten ist fest. |
+| `files/<sha256>` | Jede Datei einmal, unter ihrer SHA-256-Summe, unkomprimiert. |
+| `report.json` | Der Bericht des Import-Helpers zu diesem Export. Ohne Inhalte. |
+
+Andere Einträge sind ein Fehler.
+
+## Manifest
+
+| Feld | Bedeutung |
+|---|---|
+| `format`, `version` | `ewiki-import`, `1`. Ein Leser lehnt unbekannte Versionen ab. |
+| `created_at`, `tool` | Zeitpunkt (UTC) und Programm mit Version. |
+| `source` | Quellsystem, Format und Angaben aus dem Export ohne Inhalte (zum Beispiel Art des Exports, Build-Nummer, Zeitzone). |
+| `wiki` | Versionen der Fähigkeiten-Liste und der Zuordnung, mit denen die Datei gebaut wurde. |
+| `counts` | Zeilen je Art. |
+| `entries` | SHA-256 und Größe von **content.jsonl** und `report.json`. |
+| `files` | Anzahl und Gesamtgröße der Dateien unter `files/`. |
+| `needs` | Was das Wiki haben muss: `macro:<Name>`, `right:<Name>`, `type:<Elementtyp>`, `block:<Import-Block>`, `kind:<Art von Zeilen>` (`calendar`, `shortcut`). |
+| `questions` | Entscheidungen, die der Import vor dem Schreiben braucht (siehe unten). |
+| `losses` | Was nicht vollständig übernommen wurde, als Art und Anzahl. |
+
+## Zeilen
+
+Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, `category`, `element`, `revision`, `file`, `comment`, `watch`, `favorite`, `like`, `calendar`, `event`, `shortcut`, `permission`, `template`, `redirect`, `skipped`. Eine Zeile verweist nur auf Zeilen vor ihr. Verweise nennen das Feld `ref` der anderen Zeile. Ein `ref` kommt nur einmal vor.
+
+| Art | Felder |
+|---|---|
+| `user` | `ref`, `username`, `display_name`, `email`. Auch Personen, die der Export nur nennt; dann fehlen Felder. |
+| `group` | `ref`, `name`, `members` (Verweise auf `user`). |
+| `category` | `ref`, `parent` (Kategorie), `title`, `position`, `archived`, `personal`, `source`. |
+| `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `properties`, `source`. |
+| `revision` | `element`, `number` (ab 1, lückenlos, älteste zuerst), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. Die höchste Nummer ist der aktuelle Stand. |
+| `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (je `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
+| `comment` | `ref`, `element` oder `file`, `parent` (Kommentar), `author` oder `author_name` (Name eines Besuchers ohne Konto; sonst nichts über ihn), `at`, `body`. Bei einem Kommentar zu einer Textstelle zusätzlich `anchor`, `quote`, `resolved`. |
+| `watch`, `favorite`, `like` | Beobachtung, Favorit, „Gefällt mir“ einer Person: `author` (die Person), `at` und genau ein Ziel: `element`, `file`, `category` oder `on_comment` (Kommentar). Nur für zugeordnete Konten übernehmen, ohne Benachrichtigung. |
+| `calendar` | `ref`, `name`, `description`, `type` (`calendar`: enthält Kalender; `events`: enthält Termine; `subscription`: folgt einer Adresse außerhalb; `external`: zeigt Daten eines anderen Systems; `other`), `parent` (Kalender), `category`, `shown_in` (weitere Kategorien), `color`, `time_zone`, `settings`, `created_by`, `created_at`, `source`. Siehe Kalender. |
+| `event` | `ref`, `calendar`, `title`, `description`, `location`, `url`, `start`, `end` (das Ende zählt nicht mehr dazu), `all_day`, `recurrence` (Regel einer Serie in der Schreibweise von iCalendar), `recurrence_id`, `exclusions`, `invitees` (Personen), `author`, `uid`, `source`. |
+| `shortcut` | Link in der Navigation einer Kategorie: `category`, `title`, `position`, `hidden` und entweder `to` (Element) oder `url`. |
+| `permission` | `category`, `element` oder `calendar`, `subject` (Verweis auf `user` oder `group`, oder `authenticated`, `anonymous`), `rights`, `source_rights`, `restrict`. |
+| `template` | `category` (fehlt bei einer Vorlage der ganzen Site), `name`, `title`, `description`, `body`, `variables` (je `name`, `type` `text`, `textarea` oder `list`, bei `list` die `options`). Im Inhalt steht eine Variable als `import-missing` mit `source` „template variable“ und `name`, ein Hinweistext als `import-missing` mit `source` „template placeholder“. |
+| `redirect` | `to` (Element oder Kategorie), `source` (alte Kennung, alter Titel, alter Bereichsschlüssel, oder `path`: der Pfad der alten Adresse). |
+| `skipped` | `reason`, `source`. Was nicht übernommen wurde, mit Grund. Nichts fällt still weg. |
+
+Zeitpunkte sind UTC nach RFC 3339. `body` ist `{"format":"html","source":"…"}`; bei Elementtypen, deren Inhalt Einstellungen sind, `{"format":"config","source":"{…}"}` (siehe Blog).
+
+### Sprachen
+
+Enthält eine Seite auf oberster Ebene Sprach-Makros, steht je Sprache eine Zeile `revision` mit derselben `number` und dem Feld `lang` (zum Beispiel `de`, `en-us`). Inhalt außerhalb der Sprach-Makros steht in jeder Sprache. Das Wiki legt daraus die Übersetzungen der Seite an. Ohne `lang` hat die Seite eine Sprache: die des Ziels.
+
+### Blog
+
+Der Blog eines Bereichs wird ein Blog-Element des Wikis an der Stelle, an der der Blog war: eine Zeile `element` mit `type` `content.blog` in der Kategorie des Bereichs. Die Beiträge liegen als normale Elemente (`type` `core.html`) in einer eigenen Kategorie „Blog“ darunter, mit dem Tag des Beitrags in `created_at`. Die Zeile `revision` des Blog-Elements hat einen Inhalt mit `format` `config`: ein JSON-Objekt mit den Einstellungen, die von den Vorgaben des Typs abweichen. `category` nennt darin die Kategorie mit den Beiträgen als Adresse `/.ewiki-import/ref/<ref>`; das Wiki setzt daraus die Kategorie des Blogs und ergänzt den Rest aus den Vorgaben.
+
+In Parametern, die Quellen in der Textform des Wikis nennen (zum Beispiel `source` am Baustein `blog`), steht dieselbe Adresse an der Stelle der Nummer: `category:/.ewiki-import/ref/<ref>`.
+
+### Formulare
+
+Ein Formular, das in der Quelle in einer Seite stand, wird ein Formular-Element des Wikis: eine Zeile `element` mit `type` `content.forms` in der Kategorie der Seite, dazu eine Zeile `revision` mit `format` `config`. Die Einstellungen nennen `fields` (je `id`, `type`, `label`, dazu `required`, `default`, `prefill`, `help`, `rows` und bei Feldern mit Auswahl `options` mit `value` und `label`) und `targets` (`store`, und bei einer E-Mail-Adresse als Ziel `email` mit `to`, `subject`, `body`). In der Seite steht an der Stelle des Formulars ein Block `import-missing` mit einem Link auf das Element, dem Feld `form` (dieselbe Adresse) und `complete` (ob alle Felder und Ziele umgewandelt wurden).
+
+### Eigenschaften eines Elements
+
+`properties` an einer Zeile `element` ist eine Liste aus `name`, `value`, `group` und `hidden`. Sie stammt aus den Kästen „Seiteneigenschaften“ im Inhalt der aktuellen Version. `value` ist HTML wie ein Inhalt, mit denselben Adressen für Links, Personen und Dateien. `group` nennt den Kasten, wenn die Seite mehrere hat. `hidden` sagt, dass die Quelle den Kasten Lesern nicht zeigt. Der Kasten selbst bleibt zusätzlich im Inhalt stehen, bis das Wiki einen Baustein dafür hat.
+
+Bei einem Export aus WordPress stammen die Eigenschaften aus den Einstellungen des Beitrags und haben feste Namen: `featured_image` (Adresse einer Datei), `sticky`, `seo_title`, `seo_description`, `noindex` (die alte Site bat Suchmaschinen, die Seite nicht aufzulisten: Das Wiki muss das beachten oder fragen), `links_to` (die Seite führte nur auf diese Adresse), `translation_group` (Elemente mit demselben Wert sind Übersetzungen voneinander; die Sprache steht als `lang` an der Version), `event_start`, `event_end` (UTC), `event_all_day`, `event_url`. Der Wert ist Text, als HTML geschrieben.
+
+### Kommentare zu einer Textstelle
+
+`anchor` nennt den `ref` des Blocks `import-comment-anchor` im Inhalt der Seite. `quote` ist der markierte Text. `resolved` sagt, dass der Kommentar erledigt ist. Antworten hängen über `parent` am Kommentar.
+
+### Kalender
+
+Kalender, Termine und Links der Navigation stammen aus den Tabellen der Plugins der Quelle. Ein Kalender der Art `calendar` ist ein Behälter; die Termine hängen an Kalendern der Art `events` darin. `category` nennt die Kategorie, in der ein Kalender angelegt wurde; fehlt sie, gehört er zu keiner Kategorie der Datei. Eine Zeile `permission` mit `calendar` und `restrict` schränkt den Kalender auf ihre Subjekte ein; `source_rights` nennt die Art der Quelle, `rights` ist leer, bis das Wiki Rechte für Kalender hat. Die Adresse eines Abonnements steht in `settings` (`sourceLocation`). Der Import ruft sie nie ohne die Antwort auf die Frage `calendar_subscriptions` auf.
+
+### Rechte
+
+`rights` nennt die Rechte des Wikis. `source_rights` nennt die Rechte der Quelle im Original, auch die ohne Entsprechung. So kann eine spätere Version des Wikis sie nachträglich vergeben.
+
+Der Import-Helper vergibt ein Recht nur an ein Subjekt, das die Quelle eindeutig nennt. Ein abgeschaltetes Recht, ein Recht ohne lesbares Subjekt und eine gelöschte Zuweisung ergeben keine Zeile `permission`, sondern eine Zeile `skipped` mit dem Grund. Rollen der Cloud-Variante werden in ihre einzelnen Rechte aufgelöst: je Zuweisung an eine Person oder Gruppe die Rechte der Rolle. Eine Zuweisung an eine Benutzerklasse, eine App oder ein Team steht als `skipped` (Art „role assignment“) in der Datei und vergibt nichts.
+
+`restrict: true` ist eine Einschränkung: Auf dem Ziel behalten nur die Subjekte solcher Zeilen das Recht. Ohne `restrict` kommt das Recht hinzu.
+
+## Inhalte (`body`)
+
+Der Inhalt ist HTML, wie das Wiki es speichert. Der Import-Helper schreibt nur, was der Sanitizer des Wikis behält. Ein Test prüft das gegen `core_html.Policy()`: Der Sanitizer ändert einen umgewandelten Inhalt nicht (er ergänzt nur `rel` und `target` an Links).
+
+- **Blöcke** stehen als `<div data-macro="name" data-params='{…}'>…</div>`, im Fließtext als `span`. Teile eines Blocks (Spalten, Reiter) trennt `<hr>`.
+- **Aufgaben** stehen als `<ul data-type="taskList"><li data-checked="true">`.
+- **Code** steht als `<pre data-lang="go"><code>`.
+
+### Adressen, die der Import ersetzt
+
+| Adresse | wird zu |
+|---|---|
+| `/.ewiki-import/ref/<ref>` | Adresse des Elements oder der Kategorie. Ein Anker (`#…`) bleibt erhalten. |
+| `/.ewiki-import/file/<ref>` | Adresse der Datei (in `src` und `href`). |
+| `/.ewiki-import/user/<ref>` | Erwähnung der Person. Ein Link mit dem Text `@` wird zur Erwähnung des zugeordneten Kontos. |
+
+Dieselben Adressen stehen in Parametern von Blöcken (zum Beispiel `page`, `category`, `user`). Die Adressen sind absichtlich relative Pfade: Der Sanitizer behält relative Adressen und entfernt unbekannte Schemata. Auch der Parameter `medium` des Blocks `pdf` trägt die Adresse einer Datei (`/.ewiki-import/file/f-…`); der Import setzt dafür das Medium der Medienbibliothek ein.
+
+Was der Import an Blöcken aus der Quelle nachzieht:
+
+- **`pageproperties`** steht an der Stelle einer Eigenschaften-Box der Quelle, mit `show: all`. `_import.names` nennt die Namen der Zeilen dieser Box, `_import.group` ihre Kennung. Hat eine Seite mehrere solche Boxen, stellt der Import jeden Block auf `show: selected` und trägt in `keys` die Schlüssel der Eigenschaften ein, die er für diese Namen angelegt hat.
+- **Farbige Tabellenzellen** kommen in den zwei Formen des Wikis an: eine Farbe der Palette als Klasse `ew-cell--<name>`, eine freie Farbe als `data-ew-bg="#rrggbb"`.
+- **`panel` mit Farben** kommt als Typ `neutral` an. Hintergrund und Rahmen stehen in `options` (Textform der Block-Optionen), immer mit `text_color` Schwarz oder Weiß, je nachdem, was mehr Kontrast hat; die Titelzeile trägt in `title_color` das nächste Farbpaar.
+
+### Parameter `_import`
+
+Ein Block kann den Parameter `_import` tragen: `{"source":"<Makro der Quelle>","params":{…}}`. Darin stehen die Parameter der Quelle, für die der Block des Wikis noch keinen Platz hat. Mit `"open":true` ist die für diesen Block beschlossene Erweiterung des Wikis noch nicht gebaut; dann stehen alle Parameter der Quelle darin. `_import_body` enthält den Inhalt eines Makros, dessen Block im Wiki keinen Inhalt hat.
+
+`_import_query` trägt die Filter einer Liste, die die Quelle als Abfrage-Text speichert (Parameter `cql`): `{"complete":true,"filters":[{"filter":"tag","op":"=","values":["a"],"not":false}]}`. Filter sind `tag`, `category` (Bereichsschlüssel oder `currentSpace()`), `type`, `author`, `contributor`, `title`, `query`, `below` und `parent` (alte Seitennummer; die Zeilen `redirect` nennen dazu das Element), `created`, `updated`, `mention`, `page`. `complete: false` heißt: Die Abfrage enthält mehr, als die Filter sagen (zum Beispiel „oder“ oder eine Sortierung); der Text der Abfrage steht weiter im Parameter `cql`. An einem Block `import-missing` heißt dasselbe Feld `query`.
+
+Das Wiki muss jeden Parameter, dessen Name mit `_import` beginnt, beim Speichern und Bearbeiten unverändert erhalten und darf ihn ignorieren. Eine spätere Version kann sie auswerten (Nachziehen ohne neuen Import).
+
+### Blöcke, die es nur in der Import-Datei gibt
+
+| Block | Bedeutung | Parameter |
+|---|---|---|
+| `import-missing` | Ein Makro, ein Element, ein Link oder ein Bild der Quelle ohne Platz im Wiki. Der umgewandelte Inhalt steht im Block und bleibt lesbar. | `source` (was es war), `params`, `attributes`, `target`; dazu `hidden` (nie zeigen: in der Quelle unsichtbar), `restricted` (Inhalt nur Bearbeitenden zeigen: die Quelle schränkt ein, wer ihn sieht), `diagram` (der Inhalt ist das Bild eines Diagramms), `lang`, `plan` (der entschlüsselte Plan eines Roadmap-Planers: Bahnen, Balken, Marken), `appearance` und `datasource` (ein Link, den der Cloud-Editor als Karte, eingebettete Seite oder Liste zeigte; `datasource` beschreibt die Liste mit Abfrage und Spalten) |
+| `import-raw-html` | Rohes HTML der Quelle. | `source`, `html`, `address` |
+| `import-comment-anchor` | Die Textstelle, zu der ein Kommentar gehört. | `ref` (Kennung der Markierung in der Quelle) |
+
+Das Wiki braucht für `import-missing` einen Block, der den Inhalt zeigt, für Bearbeitende den Hinweis „aus dem Import, nicht abgebildet: …“ trägt und alle Parameter erhält. Ein Bericht in der Verwaltung listet alle solchen Blöcke.
+
+## Fragen (`questions`)
+
+| Frage | Bedeutung |
+|---|---|
+| `target` | Wohin: neue Kategorie auf oberster Ebene oder unter einer bestehenden. |
+| `users` | Zuordnung der Personen und Gruppen zu Konten des Wikis (nach E-Mail, nach Name, anlegen, einem Platzhalter zuordnen). |
+| `permissions` | Rechte übernehmen oder die des Ziels gelten lassen. |
+| `raw_html` | Rohes HTML: bereinigt übernehmen, vollständig in einem abgeschotteten Rahmen übernehmen (mit Warnung), oder weglassen. |
+| `inline_comments` | Kommentare zu Textstellen: als Kommentare zur Seite mit Zitat übernehmen, solange das Wiki keine Kommentare zu Textstellen hat. |
+| `drafts`, `trash` | Entwürfe und Papierkorb übernehmen oder nicht. |
+| `form_mail` | Importierte Formulare senden Einsendungen per E-Mail an Adressen aus der Quelle. Übernehmen oder nur im Wiki speichern (Vorgabe: nur speichern). |
+| `calendars` | Wohin Kalender und Termine der Quelle kommen, oder ob sie wegbleiben. |
+| `calendar_subscriptions` | Kalender, die einer Adresse außerhalb folgen: übernehmen oder nicht. Vorgabe: nicht abonnieren. Die Adresse kann ein Geheimnis enthalten, und das Wiki würde sie aufrufen. |
+| `protected` | Beiträge, die in der Quelle hinter einem Passwort lagen, privat waren, von einem Plugin nur bestimmten Personen gezeigt wurden oder zu einer Art gehören, die nicht für alle gedacht ist (zum Beispiel Lektionen eines Kurses). Sie kommen als Entwurf an. Der Import veröffentlicht sie nie von selbst. Die Frage steht auch, wenn Regeln eines Plugins nicht im Export liegen: Dann muss ein Mensch entscheiden, wer überhaupt lesen darf. |
+| `icons` | Symbole tragen Namen aus dem Symbolsatz der Quelle, gebracht in die Form der Namen des Wikis (Kleinbuchstaben, ohne die Kennung des Satzes: aus `fa fa-phone` wird `phone`). Der Import sucht je Name das Symbol des Wikis: erst den gleichen Namen, dann über die Suchwörter des Symbolsatzes. Ein Name ohne Treffer wird im Probelauf genannt; bis ein Mensch gewählt hat, bleibt der Block markiert und wird nicht als leeres Symbol gezeigt. Farbe und weitere Angaben der Quelle stehen in `_import` am Block. |
+| `custom_fields` | Werte eigener Felder der Quelle (WordPress). Sie kommen als versteckte Eigenschaften in der Gruppe `custom fields` an. Die Quelle zeigte sie nur, wo das Theme sie ausgab; der Import zeigt sie Lesern nie von selbst. |
+| `comments_of_visitors` | Kommentare von Besuchern ohne Konto (nur der Name ist übernommen): übernehmen oder weglassen. |
+| `wp_categories` | Die Kategorien der Beiträge einer WordPress-Site sind als Schlagwörter übernommen: so lassen oder Kategorien des Wikis daraus machen. |
+
+## So importiert das Wiki
+
+1. **Prüfen ohne zu schreiben:** Format und Version, Prüfsummen aller Einträge und Dateien, Form und Reihenfolge der Zeilen, alle Verweise, Zählungen (wie `importfile.Verify`). Die SHA-256-Summe der ganzen Datei gibt der Mensch beim Import an; sie steht in der Ausgabe von `-build`.
+2. **Voraussetzungen:** Jeder Eintrag in `needs` muss vorhanden sein. Fehlt etwas, nennt der Import es und bricht ab, außer der Mensch lässt Lücken ausdrücklich zu.
+3. **Probelauf:** zeigt Zählungen, Verluste, Fragen und Konflikte (gleiche Titel im Ziel), ohne zu schreiben.
+4. **Schreiben** in der Reihenfolge der Zeilen. Jeder Inhalt geht durch denselben Sanitizer und dieselben Prüfungen wie über die API; die Datei gilt als feindliche Eingabe. Dateien gehen durch dieselben Prüfungen wie ein Upload.
+5. **Versionen und Zeitpunkte:** Autor und Zeitpunkt jeder Version, jedes Kommentars und jeder Datei bleiben die der Quelle. Der Import selbst steht im Audit.
+6. **Keine Folgen nach außen:** keine Benachrichtigungen, E-Mails oder Webhooks für importierte Stände.
+7. **Fortsetzen und Zurücknehmen:** Der Import merkt sich je `ref`, was angelegt wurde. Ein abgebrochener Import setzt fort, ohne etwas doppelt anzulegen. Ein Import lässt sich als Ganzes zurücknehmen.
+8. **Alte Adressen:** Aus `redirect` entstehen Weiterleitungen von den alten Adressen der Quelle.
+9. **Abschluss:** Bericht mit Zählungen je Art, allen `skipped`, allen `import-missing` und den Antworten auf die Fragen.
+
+Der Import ist über API, CLI und Oberfläche erreichbar und braucht ein eigenes Recht.
