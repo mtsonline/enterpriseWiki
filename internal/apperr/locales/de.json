@@ -1387,6 +1387,7 @@
  "report not found": "Bericht nicht gefunden",
  "the span of a report is at most three years, from before to": "Der Zeitraum eines Berichts ist höchstens drei Jahre lang, vom Anfang bis zum Ende",
  "the report of the plugin is not available right now": "Der Bericht des Plugins ist gerade nicht verfügbar",
+ "a view at %s takes exactly the parameters %q and %q (numbers)": "Eine Ansicht an der Stelle %s nimmt genau die Parameter %q und %q (Zahlen)",
  "a view at %s takes exactly the parameter %q (a number)": "Eine Ansicht an der Stelle %s nimmt genau den Parameter %q (eine Zahl)",
  "frame not found": "Rahmen nicht gefunden",
  "the tree cannot be shown: %s": "Der Baum kann nicht angezeigt werden: %s",

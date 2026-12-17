@@ -88,6 +88,8 @@ export interface Site {
   forbidden_element?: number;
   /** seconds without an answer to a change after which the user is asked whether to keep waiting */
   wait_notice_s?: number;
+  /** live blocks of SDK plugins a page draws as views (core.plugins.sdk_islands_per_page) */
+  islands_per_page?: number;
   languages: string[];
   default_language: string;
   plugins: string[] | null;

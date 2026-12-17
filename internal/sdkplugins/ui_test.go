@@ -61,3 +61,45 @@ func TestCheckUI(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckLiveBlocks: a live block names its view at the place
+// macro.island, is not inline, and such a view belongs to a live block.
+func TestCheckLiveBlocks(t *testing.T) {
+	title := &pluginv1.LocalizedText{Text: map[string]string{"en": "Vote"}}
+	live := pluginv1.MacroDef_RENDERING_LIVE
+	mf := func(macro *pluginv1.MacroDef, ui ...*pluginv1.UiContribution) *pluginv1.Manifest {
+		macro.Name, macro.Label = "vote", title
+		return &pluginv1.Manifest{Id: "acme.vote", Serves: []string{ServesMacros, ServesViews}, Macros: []*pluginv1.MacroDef{macro}, Ui: ui,
+			Grants: []*pluginv1.Grant{{Key: "ui.slot:macro.island"}}}
+	}
+	island := &pluginv1.UiContribution{Id: "vote-view", Slot: SlotIsland, Title: title, Way: pluginv1.UiContribution_WAY_BLOCKS}
+	panel := &pluginv1.UiContribution{Id: "vote-view", Slot: "global.page", Title: title, Way: pluginv1.UiContribution_WAY_BLOCKS}
+	good := mf(&pluginv1.MacroDef{Rendering: live, Island: "vote-view"}, island)
+	if _, err := checkMacros(good); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkUI(good); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		m    *pluginv1.Manifest
+		ui   bool
+		want string
+	}{
+		"no view":                 {mf(&pluginv1.MacroDef{Rendering: live, Island: "missing"}, island), false, "names its view"},
+		"a view at another place": {mf(&pluginv1.MacroDef{Rendering: live, Island: "vote-view"}, panel), false, "names its view"},
+		"inline":                  {mf(&pluginv1.MacroDef{Rendering: live, Island: "vote-view", Inline: true}, island), false, "not inline"},
+		"an island, not live":     {mf(&pluginv1.MacroDef{Rendering: pluginv1.MacroDef_RENDERING_STATIC, Island: "vote-view"}, island), false, "only for a live block"},
+		"a view of no block":      {mf(&pluginv1.MacroDef{Rendering: pluginv1.MacroDef_RENDERING_STATIC}, island), true, "belongs to a live block"},
+	} {
+		var err error
+		if c.ui {
+			err = checkUI(c.m)
+		} else {
+			_, err = checkMacros(c.m)
+		}
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
+	}
+}
