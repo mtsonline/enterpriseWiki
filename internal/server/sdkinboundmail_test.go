@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -213,16 +214,19 @@ func TestSDKInboundMail(t *testing.T) {
 	// administration trusts the plugin and the person did not say no
 	ada := e.client()
 	ada.login("ada", "Ada-Passw0rd!xy")
+	type acting struct {
+		Plugin    string   `json:"plugin"`
+		Way       string   `json:"way"`
+		Addresses []string `json:"addresses"`
+		Act       bool     `json:"act"`
+		Trusted   bool     `json:"trusted"`
+	}
 	var mine struct {
-		Plugins []struct {
-			Plugin    string   `json:"plugin"`
-			Way       string   `json:"way"`
-			Addresses []string `json:"addresses"`
-			Act       bool     `json:"act"`
-			Trusted   bool     `json:"trusted"`
-		} `json:"plugins"`
+		Plugins []acting `json:"plugins"`
 	}
 	ada.must("GET", "/api/v1/me/acting", nil, &mine, 200)
+	// the example plugin can also be reached in a chat: here only e-mail
+	mine.Plugins = slices.DeleteFunc(mine.Plugins, func(p acting) bool { return p.Way != "mail" })
 	if len(mine.Plugins) != 1 || mine.Plugins[0].Plugin != "example.hello" || mine.Plugins[0].Way != "mail" || mine.Plugins[0].Act || len(mine.Plugins[0].Addresses) != 1 ||
 		mine.Plugins[0].Addresses[0] != "wiki+example.hello+{page}@example.com" {
 		t.Fatalf("my plugins for e-mail: %+v", mine.Plugins)
