@@ -4375,7 +4375,10 @@ test('comments on a page', async () => {
   // when idle() looked, so wait again until the page is drawn for good (it
   // may be drawn a second time, for example after a change of the template)
   await idle();
-  // comments are small pages: written with the editor of pages
+  // comments are small pages: the editor of pages loads when the person
+  // goes into the field
+  assert.equal(await page.locator('.ewcm .ewe-prose').count(), 0, 'no editor before it is needed');
+  await page.locator('form.ewcm-form').last().locator('textarea.ewcm-plain').click();
   const newComment = page.locator('form.ewcm-form').last().locator('.ewe-prose');
   await newComment.waitFor();
   await newComment.fill(`Nice page ${run}`);
@@ -4383,7 +4386,7 @@ test('comments on a page', async () => {
   // the settings of another template arrive): what was typed stays
   await page.evaluate(() => window.dispatchEvent(new Event('ewiki:relayout')));
   await idle();
-  assert.equal((await page.locator('form.ewcm-form').last().locator('.ewe-prose').textContent()).trim(), `Nice page ${run}`, 'typed text kept when the page is drawn anew');
+  assert.equal((await page.locator('form.ewcm-form').last().locator('textarea.ewcm-plain').inputValue()).trim(), `Nice page ${run}`, 'typed text kept when the page is drawn anew');
   await page.getByRole('button', { name: /add comment|kommentar hinzufügen/i }).click();
   await page.waitForFunction((t) => document.querySelector('.ewcm-list')?.textContent?.includes(t), `Nice page ${run}`);
   await page.locator('.ewcm-item').first().getByRole('button', { name: /^(reply|antworten)$/i }).click();
@@ -4441,7 +4444,7 @@ test('approval of comments', async () => {
   await page.reload();
   await idle();
   await page.locator('.ewcm .ew-help', { hasText: /wait for approval|warten hier auf eine freigabe/i }).waitFor();
-  await page.locator('form.ewcm-form').last().locator('.ewe-prose').fill(`Waiting ${run}`);
+  await page.locator('form.ewcm-form').last().locator('textarea.ewcm-plain').fill(`Waiting ${run}`);
   await page.getByRole('button', { name: /add comment|kommentar hinzufügen/i }).click();
   await page.locator('.ew-toast', { hasText: /waits for approval|wartet auf eine freigabe/i }).first().waitFor();
   const waiting = page.locator('.ewcm-item', { hasText: `Waiting ${run}` });

@@ -24,15 +24,40 @@ function editor(elementId: number, label: string, value: string, submitLabel: st
   const helpId = uid('ewcm-help');
   const err = h('p', { class: 'ew-field-error', role: 'alert' });
   const box = h('div', { class: 'ewcm-editor', 'aria-describedby': helpId });
-  // until the editor is loaded, and if it cannot be loaded: a plain field
+  // a plain field first: the editor of pages loads when the person goes
+  // into it (pages without a comment being written stay light). The plain
+  // field keeps the text afterwards too (hidden), so a page drawn anew
+  // carries it over (core/carryover.ts) and nothing typed is lost.
   const plain = textArea({ value, rows: 4 });
+  plain.classList.add('ewcm-plain');
   plain.maxLength = MAX_LEN;
   plain.setAttribute('aria-labelledby', labelId);
   plain.setAttribute('aria-describedby', helpId);
   box.append(plain);
   let ed: MarkdownEditor | null = null;
-  let wantFocus = false;
+  let loading = false;
+  let syncing = false;
   const current = (): string => (ed ? ed.getMarkdown() : plain.value);
+  const load = (): void => {
+    if (ed || loading) return;
+    loading = true;
+    void loadMarkdownEditor().then((mod) => {
+      if (!form.isConnected) return;
+      const host = h('div', { class: 'ewcm-surface' });
+      box.append(host);
+      ed = mod.createMarkdownEditor(host, {
+        markdown: plain.value, lang: state.lang, labelId, elementId,
+        onChange: () => { syncing = true; plain.value = ed?.getMarkdown() ?? plain.value; syncing = false; },
+      });
+      const focused = document.activeElement === plain;
+      plain.hidden = true;
+      if (focused) ed.focus();
+    }).catch(() => { loading = false; /* the plain field stays */ });
+  };
+  // text set into the plain field from outside (carried over, or typed
+  // while the editor was loading) goes into the editor
+  plain.addEventListener('input', () => { if (ed && !syncing) ed.setMarkdown(plain.value); });
+  plain.addEventListener('focus', load);
   const submit = button(submitLabel, () => undefined, { type: 'submit', variant: 'primary' });
   const form = h('form', { class: 'ewcm-form', novalidate: true }, name ? field(t('core.comments.guest_name'), name, { required: true }) : null,
     h('div', { class: 'ew-field' },
@@ -41,13 +66,7 @@ function editor(elementId: number, label: string, value: string, submitLabel: st
       h('p', { class: 'ew-help', id: helpId }, t('core.comments.format_help'))),
     err,
     h('div', { class: 'ew-actions' }, submit, onCancel ? button(t('common.cancel'), () => { ed?.destroy(); onCancel(); }) : null)) as CommentForm;
-  form.focusEditor = () => { if (ed) ed.focus(); else { wantFocus = true; plain.focus(); } };
-  void loadMarkdownEditor().then((mod) => {
-    const start = plain.value;
-    ed = mod.createMarkdownEditor(box, { markdown: start, lang: state.lang, labelId, elementId });
-    plain.remove();
-    if (wantFocus || document.activeElement === plain) ed.focus();
-  }).catch(() => { /* the plain field stays */ });
+  form.focusEditor = () => { if (ed) ed.focus(); else plain.focus(); };
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     err.textContent = '';
