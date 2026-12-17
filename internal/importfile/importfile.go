@@ -461,11 +461,25 @@ func invalid(format string, a ...any) error {
 // names an earlier line and every file version a stored file, and that the
 // counts are those of the manifest. maxLine limits one line.
 func Verify(path string, maxLine int) (*Manifest, error) {
-	zr, err := zip.OpenReader(path)
+	f, err := os.Open(path) // #nosec G304 -- the path is given by the person running the tool
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return VerifyReader(f, st.Size(), maxLine)
+}
+
+// VerifyReader is Verify for an import file the caller has opened (the
+// wiki opens a file below its import folder through os.Root).
+func VerifyReader(r io.ReaderAt, size int64, maxLine int) (*Manifest, error) {
+	zr, err := zip.NewReader(r, size)
 	if err != nil {
 		return nil, invalid("%v", err)
 	}
-	defer zr.Close()
 	entries := map[string]*zip.File{}
 	for _, f := range zr.File {
 		name := f.Name
