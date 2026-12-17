@@ -78,7 +78,7 @@ function connectionRow(c: Connection, act: {
 
 /** Asks for the key of a service (never shown again). */
 function keyDialog(c: Connection, save: (key: string) => Promise<void>): void {
-  const id = `conn-key-${c.plugin}-${c.name}`.replace(/[^a-z0-9-]/gi, '-');
+  const id = `ew-conn-key-${c.plugin}-${c.name}`.replace(/[^a-z0-9-]/gi, '-');
   const key = textInput({ id, type: 'password', autocomplete: 'off', required: true, maxlength: 4096 });
   formDialog(t('connections.key_title', { name: c.label }),
     h('div', null, h('label', { for: id }, t('connections.key')), key, h('p', { class: 'ew-help' }, t('connections.key_help'))),
@@ -164,7 +164,7 @@ export async function adminConnectionsSection(pluginID: string, wikiOnly = false
     if (!list.length) return false;
     const nm = (c: Connection) => encodeURIComponent(c.name);
     const client = (c: AdminConnection) => {
-      const cid = `conn-client-${pluginID}-${c.name}`.replace(/[^a-z0-9-]/gi, '-');
+      const cid = `ew-conn-client-${pluginID}-${c.name}`.replace(/[^a-z0-9-]/gi, '-');
       const idIn = textInput({ id: cid, value: c.client_id ?? '', required: true, maxlength: 512, autocomplete: 'off' });
       const secIn = textInput({ id: `${cid}-s`, type: 'password', autocomplete: 'off', maxlength: 4096 });
       formDialog(t('connections.client_title', { name: c.label }), h('div', null,
