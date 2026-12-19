@@ -24,8 +24,8 @@ require (
 	github.com/oschwald/maxminddb-golang/v2 v2.10.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/smallstep/pkcs7 v0.2.3
-	github.com/yuin/goldmark/v2 v2.1.17
-	golang.org/x/crypto v0.61.0
+	github.com/yuin/goldmark/v2 v2.2.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
