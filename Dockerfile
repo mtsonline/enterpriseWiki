@@ -103,7 +103,7 @@ CMD ["serve"]
 # runs as a user of its own, next to the wiki, and shares a socket with it
 # (docs: Security, keys in an HSM). glibc, because the modules of HSM
 # vendors are built for it; the module itself is mounted by the operator.
-FROM golang:1.27@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS pkcs11-build
+FROM golang:1.27@sha256:6d027efad34ec364b07fab03a7e27202f8be911509c6145fd7c35cdc5f251f3c AS pkcs11-build
 WORKDIR /src
 # the helper uses only the standard library: nothing is downloaded
 COPY go.mod go.sum ./
