@@ -98,6 +98,8 @@ const (
 	SDKMailInRepliesPerHour    = "core.plugins.sdk_mail_in_replies_per_hour"
 	SDKMailInKeepDays          = "core.plugins.sdk_mail_in_keep_days"
 	SDKCalendarAttempts        = "core.plugins.sdk_calendar_attempts"
+	CalendarBusyPeople         = "core.calendar.busy_people"
+	CalendarBusyDays           = "core.calendar.busy_days"
 	SDKExportMinutes           = "core.plugins.sdk_export_minutes"
 	SDKAnalyticsBatch          = "core.plugins.sdk_analytics_batch"
 	SDKAnalyticsKeepDays       = "core.plugins.sdk_analytics_keep_days"
@@ -304,6 +306,11 @@ func init() {
 		// internal/app/sdkcalendar.go)
 		Def{Key: SDKCalendarAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 100,
 			Label: "Attempts for an event in a person's calendar", Help: "How often the wiki tries to write an event into the calendar of a person, with a growing wait. After that the entry is failed: it is kept, an administrator can try again."},
+		// when people are busy (FreeBusy of calendar_providers, internal/app/sdkfreebusy.go)
+		Def{Key: CalendarBusyPeople, Group: "plugins", Unit: "count", Default: 20, Min: 1, Max: 100,
+			Label: "People when finding a time", Help: "How many people one search for a common free time may ask about."},
+		Def{Key: CalendarBusyDays, Group: "plugins", Unit: "days", Default: 14, Min: 1, Max: 62,
+			Label: "Days when finding a time", Help: "How many days one search for a common free time may cover."},
 		Def{Key: SDKMailInKeepDays, Group: "plugins", Unit: "days", Default: 14, Min: 1, Max: 365,
 			Label: "Keeping the list of e-mails to SDK plugins", Help: "How many days the wiki keeps the list of e-mails to SDK plugins, with sender and state. The content goes as soon as the plugin took it."},
 		Def{Key: SDKExportMinutes, Group: "plugins", Unit: "count", Default: 30, Min: 1, Max: 720,

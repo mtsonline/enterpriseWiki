@@ -1921,5 +1921,9 @@
  "the file is attached to a page of its category: detach it first": "Die Datei ist an eine Seite ihrer Kategorie angehängt: Lösen Sie sie zuerst",
  "an imported comment needs its run": "Ein importierter Kommentar braucht seinen Importlauf",
  "an imported file needs a version": "Eine importierte Datei braucht eine Version",
- "writing comments on this page is not allowed": "Auf dieser Seite dürfen Sie keine Kommentare schreiben"
+ "writing comments on this page is not allowed": "Auf dieser Seite dürfen Sie keine Kommentare schreiben",
+ "at most %d days at once": "Höchstens %d Tage auf einmal",
+ "at most %d people at once": "Höchstens %d Personen auf einmal",
+ "choose a calendar first": "Wählen Sie zuerst einen Kalender",
+ "from must be before to": "Der Beginn muss vor dem Ende liegen"
 }

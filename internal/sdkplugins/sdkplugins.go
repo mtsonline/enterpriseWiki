@@ -204,6 +204,7 @@ type runner interface {
 	ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest, c *sdkhost.Call) (*pluginv1.ReceiveMailResponse, error)
 	SignMail(ctx context.Context, req *pluginv1.SignMailRequest) (*pluginv1.SignMailResponse, error)
 	PutEvent(ctx context.Context, req *pluginv1.PutEventRequest, c sdkhost.Call) (*pluginv1.PutEventResponse, error)
+	FreeBusy(ctx context.Context, req *pluginv1.FreeBusyRequest, c sdkhost.Call) (*pluginv1.FreeBusyResponse, error)
 	DeleteEvent(ctx context.Context, req *pluginv1.DeleteEventRequest, c sdkhost.Call) error
 }
 

@@ -1659,7 +1659,10 @@ CREATE TABLE calendar_choices (
     user_id   bigint PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     plugin    text NOT NULL,
     provider  text NOT NULL,
-    chosen_at timestamptz NOT NULL DEFAULT now()
+    chosen_at timestamptz NOT NULL DEFAULT now(),
+    -- others may see when the person is busy, without anything about the
+    -- events (decision of the project owner of 21.12.2026; off by default)
+    share_busy boolean NOT NULL DEFAULT false
 );
 -- Events waiting for the calendar of a person, written in the transaction
 -- of the change; a later entry for the same event replaces a waiting one.

@@ -76,3 +76,6 @@
   .ewe-title { order: -1; flex-basis: 100%; }
 }
 .ewe-changed { margin: .5rem 0; padding: .4rem .7rem; border-left: 3px solid var(--ew-warn-border); background: var(--ew-bg-subtle); font-size: .92rem; }
+.ewe-find { border: 1px solid var(--ew-border); border-radius: var(--ew-radius); padding: .5rem .75rem; margin-block: .5rem; }
+.ewe-find > summary { cursor: pointer; font-weight: 600; }
+.ewe-find-people, .ewe-find-free { list-style: none; padding: 0; margin: .25rem 0 .75rem; display: grid; gap: .25rem; }

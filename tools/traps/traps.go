@@ -1835,6 +1835,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestEventCalendarRights$",
 	},
 	{
+		ID: "calendar.busy-without-consent", About: "busy times are shown for people who did not agree",
+		File: "internal/app/sdkfreebusy.go",
+		Old:  "uid).Scan(&share); err != nil || !share {",
+		New:  "uid).Scan(&share); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKFreeBusy$",
+	},
+	{
+		ID: "calendar.busy-not-in-view", About: "busy times are shown for people the caller may not see",
+		File: "internal/app/sdkfreebusy.go",
+		Old:  "\t\tif a.Auth.SubjectInView(ctx, \"user\", uid) == nil {",
+		New:  "\t\tif a.Auth.SubjectInView(ctx, \"user\", uid) == nil || true {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKFreeBusy$",
+	},
+	{
 		ID: "events.own-edits-all", About: "changing the own events changes the events of others",
 		File: "plugins/content_events/plugin.go",
 		Old:  "\te.CanEdit = view && (c.Edit || (mine && c.EditOwn))",
