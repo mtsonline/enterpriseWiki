@@ -11,6 +11,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
 // The rights of the source carried over by the full import (answer
@@ -57,11 +58,14 @@ type ImportedRules struct {
 	InTx func(ctx context.Context, tx pgx.Tx) error
 }
 
-// ImportedSubject is a subject with the rights the source gave it.
+// ImportedSubject is a subject with the rights the source gave it: the
+// six rights of a category and named permissions of a category (Actions,
+// for example core.comments.write).
 type ImportedSubject struct {
-	Type   string // user, group, authenticated, guest
-	ID     *int64
-	Rights acl.Perm
+	Type    string // user, group, authenticated, guest
+	ID      *int64
+	Rights  acl.Perm
+	Actions []string
 }
 
 // ImportCategoryRules gives a category of the import the rules of the
@@ -76,7 +80,7 @@ func (s *Service) ImportCategoryRules(ctx context.Context, in ImportedRules) err
 	}
 	rules := make([]RuleInput, 0, len(in.View))
 	for _, sub := range in.View {
-		r := RuleInput{SubjectType: sub.Type, SubjectID: sub.ID, Permissions: sub.Rights, Actions: []string{}}
+		r := RuleInput{SubjectType: sub.Type, SubjectID: sub.ID, Permissions: sub.Rights, Actions: slices.Clone(sub.Actions)}
 		if err := s.checkGrant(ctx, in.Category, &r); err != nil {
 			return err
 		}
@@ -221,25 +225,46 @@ func elementRulesFromSource(view, edit []ImportedSubject, category []acl.Rule) [
 	inEdit := func(typ string, id *int64) bool {
 		return slices.ContainsFunc(edit, func(x ImportedSubject) bool { return same(x, typ, id) })
 	}
-	ownRule := func(typ string, id *int64) acl.Perm {
+	// ownRule is the rule of the subject on the category (none: nothing)
+	ownRule := func(typ string, id *int64) acl.Rule {
 		for _, r := range category {
 			if r.SubjectType == typ && (r.SubjectID == nil) == (id == nil) && (id == nil || *r.SubjectID == *id) {
-				return r.Permissions
+				return r
 			}
 		}
-		return 0
+		return acl.Rule{}
+	}
+	// the named permissions of a page (reading comments …) are those the
+	// subject has by the rules of the category, its own or that of everybody
+	// signed in: the rules of a page replace those of the category, and the
+	// source restricts only viewing and editing
+	pageActions := func(rules ...acl.Rule) []string {
+		out := []string{}
+		for _, r := range rules {
+			for _, a := range r.Actions {
+				if !slices.Contains(out, a) && perm.ValidateElement([]string{a}) == nil {
+					out = append(out, a)
+				}
+			}
+		}
+		return out
 	}
 	var out []ElementRuleInput
 	if len(view) > 0 {
 		for _, v := range view {
 			bits := acl.View
+			own := ownRule(v.Type, v.ID)
 			switch {
 			case inEdit(v.Type, v.ID):
 				bits |= acl.Edit
 			case len(edit) == 0:
-				bits |= ownRule(v.Type, v.ID) & (acl.Edit | acl.Delete)
+				bits |= own.Permissions & (acl.Edit | acl.Delete)
 			}
-			out = append(out, ElementRuleInput{SubjectType: v.Type, SubjectID: v.ID, Permissions: bits, Actions: []string{}})
+			acts := pageActions(own)
+			if v.Type == "user" || v.Type == "group" {
+				acts = pageActions(own, ownRule("authenticated", nil))
+			}
+			out = append(out, ElementRuleInput{SubjectType: v.Type, SubjectID: v.ID, Permissions: bits, Actions: acts})
 		}
 		return out
 	}
@@ -252,7 +277,7 @@ func elementRulesFromSource(view, edit []ImportedSubject, category []acl.Rule) [
 		if inEdit(r.SubjectType, r.SubjectID) {
 			bits |= r.Permissions & (acl.Edit | acl.Delete)
 		}
-		out = append(out, ElementRuleInput{SubjectType: r.SubjectType, SubjectID: r.SubjectID, Permissions: bits, Actions: []string{}})
+		out = append(out, ElementRuleInput{SubjectType: r.SubjectType, SubjectID: r.SubjectID, Permissions: bits, Actions: pageActions(r)})
 	}
 	return out
 }
