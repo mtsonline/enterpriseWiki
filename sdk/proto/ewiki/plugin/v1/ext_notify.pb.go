@@ -103,7 +103,9 @@ const (
 	// No certificate for this sender: the host sends unsigned or holds
 	// the message, as the administrator chose.
 	SignMailResponse_RESULT_NO_CERTIFICATE SignMailResponse_Result = 2
-	SignMailResponse_RESULT_RETRY          SignMailResponse_Result = 3
+	// Not possible now (e.g. the key service is down): the host keeps the
+	// message and tries again later.
+	SignMailResponse_RESULT_RETRY SignMailResponse_Result = 3
 )
 
 // Enum value maps for SignMailResponse_Result.
@@ -505,10 +507,14 @@ func (x *ReceiveMailResponse) GetCreated() *ObjectRef {
 
 type SignMailRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The complete MIME message as the host built it.
-	Mime          []byte   `protobuf:"bytes,1,opt,name=mime,proto3" json:"mime,omitempty"`
-	From          string   `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
-	Recipients    []string `protobuf:"bytes,3,rep,name=recipients,proto3" json:"recipients,omitempty"`
+	// The MIME entity to sign, exactly as it is sent (its header with
+	// Content-Type, the empty line and the body, CRLF line endings).
+	Content []byte `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
+	// The sender address (From) the certificate must name.
+	From string `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
+	// Id of the message in the outbox (0: sent at once); the same message
+	// may be signed again after a retry.
+	MessageId     int64 `protobuf:"varint,5,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -543,9 +549,9 @@ func (*SignMailRequest) Descriptor() ([]byte, []int) {
 	return file_ewiki_plugin_v1_ext_notify_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *SignMailRequest) GetMime() []byte {
+func (x *SignMailRequest) GetContent() []byte {
 	if x != nil {
-		return x.Mime
+		return x.Content
 	}
 	return nil
 }
@@ -557,18 +563,21 @@ func (x *SignMailRequest) GetFrom() string {
 	return ""
 }
 
-func (x *SignMailRequest) GetRecipients() []string {
+func (x *SignMailRequest) GetMessageId() int64 {
 	if x != nil {
-		return x.Recipients
+		return x.MessageId
 	}
-	return nil
+	return 0
 }
 
 type SignMailResponse struct {
-	state         protoimpl.MessageState  `protogen:"open.v1"`
-	Result        SignMailResponse_Result `protobuf:"varint,1,opt,name=result,proto3,enum=ewiki.plugin.v1.SignMailResponse_Result" json:"result,omitempty"`
-	Mime          []byte                  `protobuf:"bytes,2,opt,name=mime,proto3" json:"mime,omitempty"`
-	Message       string                  `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	state  protoimpl.MessageState  `protogen:"open.v1"`
+	Result SignMailResponse_Result `protobuf:"varint,1,opt,name=result,proto3,enum=ewiki.plugin.v1.SignMailResponse_Result" json:"result,omitempty"`
+	// With RESULT_SIGNED: a detached CMS SignedData (RFC 5652, DER) over
+	// content with SHA-256, the certificate of the signer included.
+	Signature []byte `protobuf:"bytes,4,opt,name=signature,proto3" json:"signature,omitempty"`
+	// A short reason for the log (no secrets).
+	Message       string `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -610,9 +619,9 @@ func (x *SignMailResponse) GetResult() SignMailResponse_Result {
 	return SignMailResponse_RESULT_UNSPECIFIED
 }
 
-func (x *SignMailResponse) GetMime() []byte {
+func (x *SignMailResponse) GetSignature() []byte {
 	if x != nil {
-		return x.Mime
+		return x.Signature
 	}
 	return nil
 }
@@ -1104,22 +1113,22 @@ const file_ewiki_plugin_v1_ext_notify_proto_rawDesc = "" +
 	"\x13ReceiveMailResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12\x14\n" +
 	"\x05reply\x18\x02 \x01(\tR\x05reply\x124\n" +
-	"\acreated\x18\x03 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\acreated\"Y\n" +
-	"\x0fSignMailRequest\x12\x12\n" +
-	"\x04mime\x18\x01 \x01(\fR\x04mime\x12\x12\n" +
-	"\x04from\x18\x02 \x01(\tR\x04from\x12\x1e\n" +
+	"\acreated\x18\x03 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\acreated\"|\n" +
+	"\x0fSignMailRequest\x12\x18\n" +
+	"\acontent\x18\x04 \x01(\fR\acontent\x12\x12\n" +
+	"\x04from\x18\x02 \x01(\tR\x04from\x12\x1d\n" +
 	"\n" +
-	"recipients\x18\x03 \x03(\tR\n" +
-	"recipients\"\xe4\x01\n" +
+	"message_id\x18\x05 \x01(\x03R\tmessageIdJ\x04\b\x01\x10\x02J\x04\b\x03\x10\x04R\x04mimeR\n" +
+	"recipients\"\xfa\x01\n" +
 	"\x10SignMailResponse\x12@\n" +
-	"\x06result\x18\x01 \x01(\x0e2(.ewiki.plugin.v1.SignMailResponse.ResultR\x06result\x12\x12\n" +
-	"\x04mime\x18\x02 \x01(\fR\x04mime\x12\x18\n" +
+	"\x06result\x18\x01 \x01(\x0e2(.ewiki.plugin.v1.SignMailResponse.ResultR\x06result\x12\x1c\n" +
+	"\tsignature\x18\x04 \x01(\fR\tsignature\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\"`\n" +
 	"\x06Result\x12\x16\n" +
 	"\x12RESULT_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rRESULT_SIGNED\x10\x01\x12\x19\n" +
 	"\x15RESULT_NO_CERTIFICATE\x10\x02\x12\x10\n" +
-	"\fRESULT_RETRY\x10\x03\"\xd9\x01\n" +
+	"\fRESULT_RETRY\x10\x03J\x04\b\x02\x10\x03R\x04mime\"\xd9\x01\n" +
 	"\x0fFreeBusyRequest\x126\n" +
 	"\acontext\x18\x01 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\x122\n" +
 	"\x06people\x18\x02 \x03(\v2\x1a.ewiki.plugin.v1.PersonRefR\x06people\x12.\n" +

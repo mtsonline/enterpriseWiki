@@ -202,12 +202,13 @@ type runner interface {
 	DescribeView(ctx context.Context, req *pluginv1.DescribeViewRequest, c sdkhost.Call) (*pluginv1.DescribeViewResponse, error)
 	ViewFile(ctx context.Context, req *pluginv1.ViewFileRequest, c sdkhost.Call) (*pluginv1.ViewFileResponse, error)
 	ReceiveMail(ctx context.Context, req *pluginv1.ReceiveMailRequest, c *sdkhost.Call) (*pluginv1.ReceiveMailResponse, error)
+	SignMail(ctx context.Context, req *pluginv1.SignMailRequest) (*pluginv1.SignMailResponse, error)
 	PutEvent(ctx context.Context, req *pluginv1.PutEventRequest, c sdkhost.Call) (*pluginv1.PutEventResponse, error)
 	DeleteEvent(ctx context.Context, req *pluginv1.DeleteEventRequest, c sdkhost.Call) error
 }
 
 // servedServices are the extension services the host calls.
-var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner, ServesThumbnails, ServesSources, ServesAuditSink, ServesViews, ServesAnalytics, ServesExporter, ServesFileHandlers, ServesInboundMail, ServesCalendarProvider}
+var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner, ServesThumbnails, ServesSources, ServesAuditSink, ServesViews, ServesAnalytics, ServesExporter, ServesFileHandlers, ServesInboundMail, ServesCalendarProvider, ServesMailSigner}
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
@@ -398,6 +399,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := checkUploadScanner(mf); err != nil {
+		return err
+	}
+	if err := checkMailSigner(mf); err != nil {
 		return err
 	}
 	if err := checkThumbnails(mf); err != nil {
@@ -810,6 +814,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if err := checkUploadScanner(mf); err != nil {
+		return err
+	}
+	if err := checkMailSigner(mf); err != nil {
 		return err
 	}
 	if err := checkThumbnails(mf); err != nil {

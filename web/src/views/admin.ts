@@ -943,12 +943,39 @@ async function mailMessageDialog(id: number, reload: () => void): Promise<void> 
   ], { wide: true });
 }
 
+/** The signer of outgoing e-mail: the S/MIME plugin of the wiki or an SDK plugin (manifest mail_signer). */
+interface MailSignerView { plugin: string; send_unsigned: boolean; plugins: string[]; available: boolean }
+
+/** signerForm chooses the signer of outgoing e-mail; saving needs a fresh sign-in. */
+function signerForm(v: MailSignerView, reload: () => void): HTMLElement {
+  const choice = select([{ value: '', label: t('mail.signer_smime') }, ...v.plugins.map((p) => ({ value: p, label: p })),
+    ...(v.plugin && !v.plugins.includes(v.plugin) ? [{ value: v.plugin, label: t('mail.signer_missing', { plugin: v.plugin }) }] : [])], v.plugin);
+  const unsigned = checkbox(t('mail.signer_unsigned'), v.send_unsigned, { help: t('mail.signer_unsigned_help') });
+  const alert = h('div', { class: 'ew-form-alert', role: 'alert' });
+  const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'ew-signer-h' },
+    h('h2', { id: 'ew-signer-h' }, t('mail.signer')), h('p', { class: 'ew-help' }, t('mail.signer_help')),
+    v.available ? null : h('p', { class: 'ew-notice ew-notice--warning' }, t('mail.signer_unavailable', { plugin: v.plugin })), alert,
+    field(t('mail.signer_choice'), choice), unsigned.el,
+    h('div', { class: 'ew-form-actions' }, button(t('mail.signer_save'), () => undefined, { type: 'submit' })));
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    alert.textContent = '';
+    try {
+      await api.put('admin/mail/signer', { plugin: choice.value, send_unsigned: unsigned.input.checked });
+      toast(t('settings.saved'));
+      reload();
+    } catch (e) { alert.textContent = errorText(e); }
+  });
+  return form;
+}
+
 async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<void> {
   const filter = query.get('status') ?? '';
   const q = query.get('q') ?? '';
   const [cfg, st, outbox, jobs] = await Promise.all([
     api.get<{ config: { mail: MailConfig }; path: string; locked?: string[] }>('admin/settings'), api.get<MailStatus>('admin/mail'),
     api.get<OutboxEntry[]>(`admin/mail/outbox${qs({ status: filter, q, limit: 100 })}`), api.get<string[]>('admin/jobs')]);
+  const signer = await api.get<MailSignerView>('admin/mail/signer');
   const m = cfg.config.mail;
   const enabled = checkbox(t('mail.enabled'), m.enabled !== false, { help: t('mail.enabled_help') });
   const transport = select(['auto', 'smtp', 'sendmail', 'log', 'none'].map((x) => ({ value: x, label: t(`mail.transport.${x}`) })), m.transport || 'auto');
@@ -1058,7 +1085,7 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
       ...['pending', 'sent', 'failed'].flatMap((k) => [h('dt', null, t(`mail.rcount.${k}`)), h('dd', null, String(st.recipients[k] ?? 0))]),
       h('dt', null, t('mail.held_messages')), h('dd', null, String(st.counts.held ?? 0)),
       h('dt', null, t('mail.bounce')), h('dd', null, st.bounces ? t('mail.bounce_on') : t('mail.bounce_off'))),
-    testForm, form,
+    testForm, signerForm(signer, reload), form,
     h('section', { class: 'ew-section', 'aria-labelledby': 'ew-ob-h' }, h('h2', { id: 'ew-ob-h' }, t('mail.outbox')),
       filterForm, h('div', { class: 'ew-actions' }, button(t('mail.send_now'), () => void runJob('mail')), st.bounces ? button(t('mail.bounces_now'), () => void runJob('mail.bounces')) : null,
         m.inbound?.imap_host ? button(t('mail.inbound_now'), () => void runJob('plugin.mail.fetch')) : null),

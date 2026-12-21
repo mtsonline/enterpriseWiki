@@ -86,6 +86,7 @@ func SyncUpdateMarker(dir string, rep *UpdateReport) error {
 		_ = tmp.Close()
 		return err
 	}
+	// #nosec G302 -- the update helper of the host reads it as another user; it holds no secret (version, link, time)
 	if err := tmp.Chmod(0o644); err != nil {
 		_ = tmp.Close()
 		return err

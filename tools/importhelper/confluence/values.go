@@ -176,7 +176,7 @@ func (p *pseudonymizer) value(k kind, v string) string {
 		return v
 	}
 	out := p.replace(k, v)
-	if out != v {
+	if out != v { // #nosec G409 -- not the check of a secret: was the value replaced?
 		p.remember(stateReplaced, v)
 	}
 	p.remember(stateAllowed, out)

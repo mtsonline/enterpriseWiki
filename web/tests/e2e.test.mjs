@@ -619,19 +619,16 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
     assert.equal(await actFor.isChecked(), false, 'off until the person switches it on');
     await page.getByText(/wiki\+example\.hello\+\{page\}@example\.invalid/).waitFor();
     await a11y('e-mail to extensions in the profile');
-    await actFor.check();
-    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    // wait for the answer of the save itself: a toast of an earlier save may still show
+    await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/me/acting/') && r.request().method() === 'PUT' && r.ok()), actFor.check()]);
     assert.equal((await call('GET', '/api/v1/me/acting')).plugins.find((x) => x.way === 'mail').act, true);
-    await actFor.uncheck();
-    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/me/acting/') && r.request().method() === 'PUT' && r.ok()), actFor.uncheck()]);
     // the chat of the plugin: reading and searching for oneself, off until switched on
     const actInChat = page.getByRole('checkbox', { name: /(may act for me in a chat|darf im chat für mich handeln)/i });
     assert.equal(await actInChat.isChecked(), false);
-    await actInChat.check();
-    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/me/acting/') && r.request().method() === 'PUT' && r.ok()), actInChat.check()]);
     assert.equal((await call('GET', '/api/v1/me/acting')).plugins.find((x) => x.way === 'chat').act, true);
-    await actInChat.uncheck();
-    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/me/acting/') && r.request().method() === 'PUT' && r.ok()), actInChat.uncheck()]);
   } finally {
     await call('PUT', '/api/v1/admin/settings', { mail: prevInbound.config.mail });
   }
@@ -4239,6 +4236,27 @@ test('import from other systems: an import file uploaded in parts, checked, its 
     await page.locator(`tr[data-run="${id}"]`).waitFor({ state: 'detached' });
   }
   assert.equal((await call('GET', '/api/v1/admin/imports')).some((r) => !before.includes(r.id)), false, 'all deleted');
+});
+
+test('signing e-mail: an SDK plugin chosen as the signer, back to the S/MIME plugin of the wiki', async () => {
+  await page.goto(`${BASE}/app/admin/mail`);
+  await idle();
+  const form = page.locator('form[aria-labelledby="ew-signer-h"]');
+  const choice = form.getByLabel(/^(signer|signierer)$/i);
+  await choice.selectOption('example.hello');
+  const saved = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/admin/mail/signer' && r.request().method() === 'PUT');
+  await form.getByRole('button', { name: /^(save signer|signierer speichern)$/i }).click();
+  assert.equal((await saved).status(), 200, 'signer saved');
+  await idle();
+  assert.equal((await call('GET', '/api/v1/admin/mail/signer')).plugin, 'example.hello', 'the plugin signs');
+  assert.equal(await page.locator('form[aria-labelledby="ew-signer-h"]').getByLabel(/^(signer|signierer)$/i).inputValue(), 'example.hello', 'the choice is shown');
+  await a11y('signing e-mail');
+  // back to the S/MIME plugin of the wiki (the other tests send e-mail)
+  await page.locator('form[aria-labelledby="ew-signer-h"]').getByLabel(/^(signer|signierer)$/i).selectOption('');
+  const back = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/admin/mail/signer' && r.request().method() === 'PUT');
+  await page.locator('form[aria-labelledby="ew-signer-h"]').getByRole('button', { name: /^(save signer|signierer speichern)$/i }).click();
+  assert.equal((await back).status(), 200, 'back to S/MIME');
+  assert.equal((await call('GET', '/api/v1/admin/mail/signer')).plugin, '', 'the S/MIME plugin signs again');
 });
 
 test('share a page, notification bell, assigned watches', async () => {

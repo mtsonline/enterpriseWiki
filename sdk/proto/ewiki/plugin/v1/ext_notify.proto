@@ -32,9 +32,13 @@ service InboundMail {
   rpc Receive(ReceiveMailRequest) returns (ReceiveMailResponse);
 }
 
-// MailSigner: signs (and if wanted encrypts) outgoing e-mail, e.g.
-// S/MIME. The host calls it for every message it sends, after the queue,
-// with the key reference of the sender's certificate.
+// MailSigner: signs outgoing e-mail with S/MIME (RFC 8551), e.g. with a
+// certificate of an outside key service. The host builds the message
+// itself; the plugin only returns a detached CMS signature over the part
+// the host signs, and the host checks it before it sends the message.
+// Only the signer the administration chose is called (manifest
+// mail_signer, serves MailSigner, provider grant mail.sign: the plugin
+// sees every outgoing message). Encrypting is not part of the contract.
 service MailSigner {
   rpc SignMail(SignMailRequest) returns (SignMailResponse);
 }
@@ -109,10 +113,16 @@ message ReceiveMailResponse {
 }
 
 message SignMailRequest {
-  // The complete MIME message as the host built it.
-  bytes mime = 1;
+  reserved 1, 3;
+  reserved "mime", "recipients";
+  // The MIME entity to sign, exactly as it is sent (its header with
+  // Content-Type, the empty line and the body, CRLF line endings).
+  bytes content = 4;
+  // The sender address (From) the certificate must name.
   string from = 2;
-  repeated string recipients = 3;
+  // Id of the message in the outbox (0: sent at once); the same message
+  // may be signed again after a retry.
+  int64 message_id = 5;
 }
 
 message SignMailResponse {
@@ -122,10 +132,17 @@ message SignMailResponse {
     // No certificate for this sender: the host sends unsigned or holds
     // the message, as the administrator chose.
     RESULT_NO_CERTIFICATE = 2;
+    // Not possible now (e.g. the key service is down): the host keeps the
+    // message and tries again later.
     RESULT_RETRY = 3;
   }
+  reserved 2;
+  reserved "mime";
   Result result = 1;
-  bytes mime = 2;
+  // With RESULT_SIGNED: a detached CMS SignedData (RFC 5652, DER) over
+  // content with SHA-256, the certificate of the signer included.
+  bytes signature = 4;
+  // A short reason for the log (no secrets).
   string message = 3;
 }
 
