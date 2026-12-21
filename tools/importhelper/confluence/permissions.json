@@ -1,14 +1,16 @@
 {
  "system": "confluence",
- "version": "2026-12-13",
+ "version": "2026-12-21",
  "permissions": [
   {
    "kind": "space",
    "type": "VIEWSPACE",
    "state": "mapped",
    "rights": [
-    "view"
-   ]
+    "view",
+    "core.comments.read"
+   ],
+   "note": "Viewing a space includes reading its comments (decision of the project owner of 21.12.2026)."
   },
   {
    "kind": "space",

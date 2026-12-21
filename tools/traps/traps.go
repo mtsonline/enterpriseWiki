@@ -9186,6 +9186,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKMailSigner$",
 	},
 	{
+		ID: "import.named-rights-dropped", About: "the named permissions of the source (reading comments …) are left out of the imported rules",
+		File: "internal/content/importrules.go",
+		Old:  "Permissions: sub.Rights, Actions: slices.Clone(sub.Actions)}",
+		New:  "Permissions: sub.Rights, Actions: []string{}}",
+		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
+	},
+	{
+		ID: "import.page-loses-comments", About: "a restricted page of the import takes away reading the comments that everybody signed in had",
+		File: "internal/content/importrules.go",
+		Old:  "\t\t\t\tacts = pageActions(own, ownRule(\"authenticated\", nil))",
+		New:  "\t\t\t\tacts = pageActions(own)",
+		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
+	},
+	{
 		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
 		File: "internal/content/importwrite.go",
 		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",

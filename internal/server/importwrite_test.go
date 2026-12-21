@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -269,8 +270,8 @@ func TestImportRights(t *testing.T) {
 		{Kind: "element", Ref: "e-2", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
 		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Secret", Body: body, Author: "u-1", At: "2025-01-02T03:04:05Z"},
 		{Kind: "revision", Element: "e-2", Number: 1, Lang: "en", Title: "Locked", Body: body, Author: "u-1", At: "2025-01-02T03:04:05Z"},
-		{Kind: "permission", Category: "c-1", Subject: "u-1", Rights: []string{"edit", "view"}},
-		{Kind: "permission", Category: "c-1", Subject: "authenticated", Rights: []string{"view"}},
+		{Kind: "permission", Category: "c-1", Subject: "u-1", Rights: []string{"edit", "view", "core.comments.write"}},
+		{Kind: "permission", Category: "c-1", Subject: "authenticated", Rights: []string{"view", "core.comments.read"}},
 		{Kind: "permission", Category: "c-1", Subject: "u-2", Rights: []string{"view"}},
 		{Kind: "permission", Category: "c-1", Subject: "g-1", Rights: []string{"edit", "view"}},
 		{Kind: "permission", Category: "c-1", Subject: "g-2", Rights: []string{"view"}},
@@ -281,7 +282,7 @@ func TestImportRights(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html", "right:view", "right:edit"},
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html", "right:view", "right:edit", "right:core.comments.read", "right:core.comments.write"},
 		Questions: []string{"permissions"}}, []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -382,6 +383,32 @@ func TestImportRights(t *testing.T) {
 		rule("acl_rules", "category_id", cat, "group", &editors) != view|edit || rule("acl_rules", "category_id", cat, "group", &readers.ID) != view ||
 		rule("acl_rules", "category_id", cat, "user", &anna.ID) != view|edit || rule("acl_rules", "category_id", cat, "authenticated", nil) != view {
 		t.Fatalf("rules of the space: %d", n)
+	}
+	// named permissions of the source come with the rules (they were left
+	// out before: readers of an imported space saw no comments)
+	actions := func(table, col string, id int64, typ string, uid *int64) []string {
+		t.Helper()
+		var a []string
+		q := `SELECT actions FROM ` + table + ` WHERE ` + col + ` = $1 AND subject_type = $2 AND subject_id IS NOT DISTINCT FROM $3`
+		if err := e.app.DB.QueryRow(ctx, q, id, typ, uid).Scan(&a); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(a)
+		return a
+	}
+	if a := actions("acl_rules", "category_id", cat, "authenticated", nil); !slices.Equal(a, []string{"core.comments.read"}) {
+		t.Fatalf("named permissions of everybody signed in: %v", a)
+	}
+	if a := actions("acl_rules", "category_id", cat, "user", &anna.ID); !slices.Equal(a, []string{"core.comments.write"}) {
+		t.Fatalf("named permissions of Anna: %v", a)
+	}
+	// on the restricted page Anna keeps what she had on the space, her own
+	// and that of everybody signed in
+	if a := actions("element_rules", "element_id", secret, "user", &anna.ID); !slices.Equal(a, []string{"core.comments.read", "core.comments.write"}) {
+		t.Fatalf("named permissions on the restricted page: %v", a)
+	}
+	if a := actions("element_rules", "element_id", locked, "authenticated", nil); !slices.Equal(a, []string{"core.comments.read"}) {
+		t.Fatalf("named permissions on the page restricted for editing: %v", a)
 	}
 	// restricted for viewing: only Anna, with editing from her rule on the space
 	if n := count(`SELECT count(*) FROM element_rules WHERE element_id = $1`, secret); n != 1 || rule("element_rules", "element_id", secret, "user", &anna.ID) != view|edit {

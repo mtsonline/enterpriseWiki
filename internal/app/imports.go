@@ -590,6 +590,9 @@ func (e *importEnv) Need(_ context.Context, need string) error {
 		return nil
 	case kind == "right" && slices.Contains(slices.Collect(maps.Values(acl.Names)), name):
 		return nil
+	case kind == "right" && perm.Validate(perm.Category, []string{name}) == nil:
+		// a named permission of a category (core.comments.write …)
+		return nil
 	case kind == "type" || kind == "macro" || kind == "block" || kind == "right":
 		return errors.New("not available in this wiki")
 	case kind == "kind":

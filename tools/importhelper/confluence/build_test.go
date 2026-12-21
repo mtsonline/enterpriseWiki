@@ -160,7 +160,7 @@ func TestBuildImportFile(t *testing.T) {
 	perms := ofKind(lines, "permission")
 	groups := ofKind(lines, "group")
 	if len(perms) != 1 || len(groups) != 1 || perms[0].Subject != groups[0].Ref || groups[0].Name != "SECRET-group" ||
-		len(perms[0].Rights) != 1 || perms[0].Rights[0] != "view" || perms[0].SourceRights[0] != "VIEWSPACE" {
+		strings.Join(perms[0].Rights, " ") != "core.comments.read view" || perms[0].SourceRights[0] != "VIEWSPACE" {
 		t.Errorf("permissions: %+v groups: %+v", perms, groups)
 	}
 	if red := ofKind(lines, "redirect"); len(red) != 1 || red[0].To != els[0].Ref || red[0].Source.Title != "SECRET Page One" {

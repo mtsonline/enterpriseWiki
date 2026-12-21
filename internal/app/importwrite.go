@@ -39,6 +39,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/media"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
 // JobImportWrite is the job that runs test runs and writings.
@@ -951,15 +952,24 @@ func (w *importWriter) permission(n int, l *importfile.Line) {
 		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: target, Kind: l.Kind, Code: "answer_permissions"})
 		return
 	}
+	// the rights of the wiki: the six of a category and the named
+	// permissions of a category (for example core.comments.write); a name
+	// the wiki does not know is a need the check names already
 	var bits acl.Perm
+	var actions []string
 	for _, r := range l.Rights {
+		known := false
 		for b, name := range acl.Names {
 			if name == r {
 				bits |= b
+				known = true
 			}
 		}
+		if !known && perm.Validate(perm.Category, []string{r}) == nil && !slices.Contains(actions, r) {
+			actions = append(actions, r)
+		}
 	}
-	if bits == 0 {
+	if bits == 0 && len(actions) == 0 {
 		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: target, Kind: l.Kind, Code: "invalid", Detail: "no right of the wiki"})
 		return
 	}
@@ -989,6 +999,11 @@ func (w *importWriter) permission(n int, l *importfile.Line) {
 		sr.order = append(sr.order, l.Subject)
 	}
 	sub.Rights |= bits
+	for _, a := range actions {
+		if !slices.Contains(sub.Actions, a) {
+			sub.Actions = append(sub.Actions, a)
+		}
+	}
 }
 
 // subject is the subject of the wiki for a subject of the file: a person
@@ -1049,7 +1064,7 @@ func (w *importWriter) applyRights() error {
 			if c := w.rights[w.elemCat[ref]]; sr.element && c != nil && !c.element {
 				for _, s := range c.order {
 					sub := c.subjects[s]
-					in.CategoryRules = append(in.CategoryRules, acl.Rule{SubjectType: sub.Type, SubjectID: sub.ID, Permissions: sub.Rights})
+					in.CategoryRules = append(in.CategoryRules, acl.Rule{SubjectType: sub.Type, SubjectID: sub.ID, Permissions: sub.Rights, Actions: sub.Actions})
 				}
 			}
 		case !ok:

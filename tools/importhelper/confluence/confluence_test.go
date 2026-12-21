@@ -767,7 +767,7 @@ func TestStructureAndPermissions(t *testing.T) {
 	for _, pu := range st.Permissions {
 		found[pu.Kind+"/"+pu.Type] = pu
 	}
-	if v := found["space/VIEWSPACE"]; v.Wiki.State != StateMapped || v.Wiki.Target != "view" {
+	if v := found["space/VIEWSPACE"]; v.Wiki.State != StateMapped || v.Wiki.Target != "view, core.comments.read" {
 		t.Errorf("VIEWSPACE: %+v", v)
 	}
 	if v := found["space/SOMETHINGNEW"]; v.Wiki.State != StateMissing {
