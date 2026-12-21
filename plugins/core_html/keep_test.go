@@ -48,6 +48,24 @@ func TestCheckKept(t *testing.T) {
 		`<figure><img src="/a.png" alt="A"></figure>✅ loose <strong>text</strong><p>after</p>`,
 		`<p>a</p><p></p><p> </p><p>b</p>`,
 		`<table><tbody><tr><td>cell</td></tr></tbody></table>`,
+		// forms of other editors (an import): empty lines, line breaks at
+		// the end of a block, lists that follow each other, formatting cut
+		// into pieces or next to a word, wrappers without attributes
+		`<p>a</p><p><br></p><p>b<br></p><p><strong>c<br></strong>d</p>`,
+		`<ul><li>one</li></ul><ul><li>two</li></ul><ol><li>1</li></ol><ol><li>2</li></ol>`,
+		`<p><strong>Tit</strong><strong>le</strong> and <strong>note:</strong>text <span>bare</span></p>`,
+		`<div>first line</div><div>second line</div>`,
+		`<p>only text</p><p></p>`,
+		`<ul><li><p>first</p><p>second</p><pre>a
+
+b</pre></li><li>tight<ul><li>sub</li></ul><p>after the list</p></li></ul>`,
+		`<table><tbody><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></tbody></table>`,
+		`<table><tbody><tr><th>row</th><td>value</td></tr></tbody></table>`,
+		`<div data-macro="panel"><p>kept</p><ul><li data-checked="false"><pre>code</pre></li></ul><p>as Markdown</p></div>`,
+		`<p>word<span data-macro="date" data-params='{"value":"2000-01-01"}'></span> <code><a href="https://example.com/x">f()</a></code></p>`,
+		`<ul data-type="taskList"><li data-checked="false"><p>task</p><ul><li>sub</li></ul></li></ul>`,
+		// a form the conversion has no Markdown for stays HTML (keptMarkdown)
+		`<ul><li>item<ul><li>sub</li></ul><p><br><br></p></li></ul><p>after</p>`,
 	}
 	for _, s := range kept {
 		if err := (&Type{}).CheckKept(htmlRaw(s)); err != nil {

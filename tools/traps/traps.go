@@ -9200,6 +9200,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
 	},
 	{
+		ID: "markdown.break-at-block-end", About: "a line break at the end of a paragraph becomes a visible backslash",
+		File: "internal/markdown/fromhtml.go",
+		Old:  "\t\tt := lastBreaks(strings.TrimSpace(c.inlines(children(n))))",
+		New:  "\t\tt := strings.TrimSpace(c.inlines(children(n)))",
+		Pkg:  "./internal/markdown/", Tests: "^TestFormsOfOtherEditors$",
+	},
+	{
+		ID: "markdown.lists-joined", About: "two lists that follow each other become one list",
+		File: "internal/markdown/fromhtml.go",
+		Old:  "\t\tc.otherMarker = other\n",
+		New:  "\t\tc.otherMarker = false\n",
+		Pkg:  "./internal/markdown/", Tests: "^TestFormsOfOtherEditors$",
+	},
+	{
+		ID: "html.kept-unchecked", About: "storing HTML changes a block whose Markdown shows something else",
+		File: "plugins/core_html/keep.go",
+		Old:  "\treturn markdown.FromHTMLKept(clean, same)\n",
+		New:  "\treturn markdown.FromHTML(clean)\n",
+		Pkg:  "./plugins/core_html/", Tests: "^TestCheckKept$",
+	},
+	{
 		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
 		File: "internal/content/importwrite.go",
 		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",
