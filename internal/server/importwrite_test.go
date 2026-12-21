@@ -2,6 +2,8 @@ package server_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/content"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
 
 // uploadImport uploads an import file and runs its dry run.
@@ -201,4 +204,149 @@ func TestImportWrite(t *testing.T) {
 	if third.State != "written" || count(`SELECT count(*) FROM import_refs WHERE run_id = $1`, third.ID) != 2 {
 		t.Fatalf("writing left by a stopped node: %s", third.State)
 	}
+}
+
+// TestImportRights: with the answer "permissions: source" a space gets
+// exactly the rules of the source (the test run checks them first), a page
+// restricted for viewing only its viewers, a page restricted for editing
+// keeps its readers and edits only who the source named; a person without
+// an account gets nothing. With the default answer the rules of the target
+// apply and the lines are named as left out.
+func TestImportRights(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	const pw = "Passw0rd!Passw0rd"
+	var anna struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "anna", "password": pw, "display_name": "Anna", "email": "anna@example.com"}, &anna, 201)
+
+	path := filepath.Join(t.TempDir(), "rights.ewikiimport")
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := &importfile.Body{Format: importfile.FormatMarkdown, Source: "text\n"}
+	for _, l := range []importfile.Line{
+		{Kind: "user", Ref: "u-1", Username: "anna", DisplayName: "Anna"},
+		{Kind: "user", Ref: "u-2", Username: "bob", DisplayName: "Bob"},
+		{Kind: "category", Ref: "c-1", Title: "Rights space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "element", Ref: "e-2", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Secret", Body: body, Author: "u-1", At: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-2", Number: 1, Lang: "en", Title: "Locked", Body: body, Author: "u-1", At: "2025-01-02T03:04:05Z"},
+		{Kind: "permission", Category: "c-1", Subject: "u-1", Rights: []string{"edit", "view"}},
+		{Kind: "permission", Category: "c-1", Subject: "authenticated", Rights: []string{"view"}},
+		{Kind: "permission", Category: "c-1", Subject: "u-2", Rights: []string{"view"}},
+		{Kind: "permission", Element: "e-1", Subject: "u-1", Rights: []string{"view"}, Restrict: true},
+		{Kind: "permission", Element: "e-2", Subject: "u-1", Rights: []string{"edit"}, Restrict: true},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html", "right:view", "right:edit"},
+		Questions: []string{"permissions"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	sum := hex.EncodeToString(h[:])
+	count := func(q string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := e.app.DB.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// the default: the rules of the target, the lines named as left out
+	run := uploadImport(t, e, admin, path, sum)
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/imports/%d/answers", run.ID), map[string]any{"target": 0}, nil, 200)
+	_, res := runImport(t, e, admin, run.ID, "test")
+	left := 0
+	for _, it := range res.Skipped {
+		if it.Code == "answer_permissions" {
+			left++
+		}
+	}
+	if left != 5 || res.Counts["rules"] != 0 {
+		t.Fatalf("rights of the target: %d left out, %+v", left, res)
+	}
+	runImport(t, e, admin, run.ID, "write")
+	if n := count(`SELECT count(*) FROM acl_rules r JOIN import_refs i ON i.target_id = r.category_id AND i.kind = 'category' WHERE i.run_id = $1
+		AND (r.subject_type = 'authenticated' OR r.subject_id = $2)`, run.ID, anna.ID); n != 0 {
+		t.Fatalf("rules of the source with the default answer: %d", n)
+	}
+
+	// the rights of the source
+	run = uploadImport(t, e, admin, path, sum)
+	p := fmt.Sprintf("/api/v1/admin/imports/%d", run.ID)
+	admin.must("PUT", p+"/answers", map[string]any{"target": 0, "permissions": "source"}, nil, 200)
+	_, res = runImport(t, e, admin, run.ID, "test")
+	if res.Counts["rules"] != 3 || len(res.Refused) != 0 {
+		t.Fatalf("test run of the rights: %+v", res)
+	}
+	subjectLeft := false
+	for _, it := range res.Skipped {
+		subjectLeft = subjectLeft || it.Code == "subject" && it.Title == "u-2"
+	}
+	if !subjectLeft {
+		t.Fatalf("a person without an account is named: %+v", res.Skipped)
+	}
+	if n := count(`SELECT count(*) FROM acl_rules WHERE created_at > now() - interval '1 minute' AND subject_type = 'authenticated'`); n != 0 {
+		t.Fatal("the test run wrote rules")
+	}
+	run, res = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" || res.Counts["rules"] != 3 {
+		t.Fatalf("writing the rights: %s %s %+v", run.State, run.Error, res)
+	}
+	ref := func(r string) int64 {
+		t.Helper()
+		var id int64
+		if err := e.app.DB.QueryRow(ctx, `SELECT target_id FROM import_refs WHERE run_id = $1 AND ref = $2`, run.ID, r).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	cat, secret, locked := ref("c-1"), ref("e-1"), ref("e-2")
+	rule := func(table, col string, id int64, typ string, uid *int64) int {
+		t.Helper()
+		var perms int
+		q := `SELECT permissions FROM ` + table + ` WHERE ` + col + ` = $1 AND subject_type = $2 AND subject_id IS NOT DISTINCT FROM $3`
+		if err := e.app.DB.QueryRow(ctx, q, id, typ, uid).Scan(&perms); err != nil {
+			return -1
+		}
+		return perms
+	}
+	const view, edit = 1, 2
+	// on the top level the importing person also keeps the rule of the creator
+	if n := count(`SELECT count(*) FROM acl_rules WHERE category_id = $1 AND created_by IS NOT NULL`, cat); n != 2 ||
+		rule("acl_rules", "category_id", cat, "user", &anna.ID) != view|edit || rule("acl_rules", "category_id", cat, "authenticated", nil) != view {
+		t.Fatalf("rules of the space: %d", n)
+	}
+	// restricted for viewing: only Anna, with editing from her rule on the space
+	if n := count(`SELECT count(*) FROM element_rules WHERE element_id = $1`, secret); n != 1 || rule("element_rules", "element_id", secret, "user", &anna.ID) != view|edit {
+		t.Fatalf("rules of the restricted page: %d", n)
+	}
+	// restricted for editing: everybody signed in still reads, Anna edits
+	if rule("element_rules", "element_id", locked, "authenticated", nil) != view || rule("element_rules", "element_id", locked, "user", &anna.ID) != view|edit {
+		t.Fatal("rules of the page restricted for editing")
+	}
+	// written again: nothing twice
+	runImport(t, e, admin, run.ID, "test")
+	runImport(t, e, admin, run.ID, "write")
+	if n := count(`SELECT count(*) FROM acl_rules WHERE category_id = $1 AND created_by IS NOT NULL`, cat); n != 2 {
+		t.Fatalf("rules written twice: %d", n)
+	}
+	admin.must("PUT", p+"/answers", map[string]any{"target": 0, "permissions": "everything"}, nil, 400)
 }

@@ -26,6 +26,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/content"
@@ -51,6 +52,11 @@ type ImportAnswers struct {
 	// Gaps: write although the wiki lacks something the file needs (what
 	// needs it is left out and named).
 	Gaps bool `json:"gaps"`
+	// Permissions: "target" (the default: the rights of the category the
+	// import goes into apply, as for every new category) or "source" (the
+	// rights of the source, never more, only what the importing person may
+	// give; importrules.go).
+	Permissions string `json:"permissions,omitempty"`
 	// Accept: per ref of an element, import it although the test run
 	// found a refusal that may be passed over; AcceptAll for all of a kind.
 	Accept    map[string]ImportAccept `json:"accept,omitempty"`
@@ -136,6 +142,13 @@ func (a *App) SetImportAnswers(ctx context.Context, id int64, in ImportAnswers) 
 		return nil, apperr.BadRequest("at most %d refusals can be passed over one by one; pass over all of a kind", maxAccepted)
 	}
 	in.OverrideReason = strings.TrimSpace(in.OverrideReason)
+	switch in.Permissions {
+	case "", "target":
+		in.Permissions = "target"
+	case "source":
+	default:
+		return nil, apperr.BadRequest("permissions must be target or source")
+	}
 	err := db.Tx(ctx, a.DB, func(tx pgx.Tx) error {
 		var state string
 		var before json.RawMessage
@@ -339,9 +352,6 @@ func (a *App) writeImport(ctx context.Context, id int64, test bool) error {
 	}
 	err = pkg.Lines(pctx, progress, w.line)
 	if err == nil {
-		err = w.flush()
-	}
-	if err == nil {
 		err = w.finish()
 	}
 	if err != nil {
@@ -391,6 +401,9 @@ type importWriter struct {
 	people map[string]int64
 	names  map[string]string
 	users  []*importfile.Line
+	// elements read whose versions have not come yet, in the order of the file
+	pending      map[string]pendingElement
+	pendingOrder []string
 	// the element whose versions are being read
 	elem      *importfile.Line
 	elemLine  int
@@ -399,6 +412,14 @@ type importWriter struct {
 	archive    []int64
 	startPages [][2]int64
 	lineNo     int
+	// rights of the source by the ref of their category or page (answer
+	// permissions: source), applied after all lines
+	rights map[string]*sourceRights
+	// kinds of the elements read (element, draft, trash) by ref
+	kinds map[string]string
+	// the category ref of each element read
+	elemCat    map[string]string
+	rightsKeys []string
 }
 
 func (a *App) newImportWriter(ctx context.Context, run int64, test bool, answers ImportAnswers, p *identity.Principal) (*importWriter, error) {
@@ -443,8 +464,8 @@ func (w *importWriter) line(n int, l *importfile.Line) error {
 			return err
 		}
 	}
-	if l.Kind != "revision" && w.elem != nil {
-		if err := w.flush(); err != nil {
+	if l.Kind != "revision" && l.Kind != "element" {
+		if err := w.flushElements(); err != nil {
 			return err
 		}
 	}
@@ -454,22 +475,64 @@ func (w *importWriter) line(n int, l *importfile.Line) error {
 	case "category":
 		return w.category(n, l)
 	case "element":
-		w.elem, w.elemLine, w.revisions = l, n, nil
+		// all elements stand before all versions: kept until their versions
+		// come (the lines are small, the bodies come with the versions)
+		if w.pending == nil {
+			w.pending = map[string]pendingElement{}
+		}
+		w.pending[l.Ref] = pendingElement{line: l, n: n}
+		w.pendingOrder = append(w.pendingOrder, l.Ref)
 	case "revision":
+		// the versions of an element stand together (importfile checks it):
+		// the element is written when the versions of the next one begin
 		if w.elem == nil || l.Element != w.elem.Ref {
-			// versions of an element that was not written stand after a
-			// line that was left out: nothing to do (the element is named)
-			return nil
+			if err := w.flush(); err != nil {
+				return err
+			}
+			pe, ok := w.pending[l.Element]
+			if !ok {
+				return nil // a line of the dry run already named it
+			}
+			delete(w.pending, l.Element)
+			w.elem, w.elemLine, w.revisions = pe.line, pe.n, nil
 		}
 		at, _ := time.Parse(time.RFC3339, l.At)
 		uid, name := w.author(l.Author)
 		w.revisions = append(w.revisions, content.ImportedRevision{Lang: l.Lang, Title: l.Title, Comment: l.Comment, Body: bodyJSON(l.Body),
 			Author: &uid, AuthorName: name, At: at})
+	case "permission":
+		w.permission(n, l)
 	case "skipped":
 		// named in the report of the dry run already
 	default:
 		w.res.Later[l.Kind]++
 	}
+	return nil
+}
+
+// pendingElement is an element line kept until its versions come.
+type pendingElement struct {
+	line *importfile.Line
+	n    int
+}
+
+// flushElements writes the element whose versions were read last, then
+// names the elements left without any version (in the order of the file).
+func (w *importWriter) flushElements() error {
+	if err := w.flush(); err != nil {
+		return err
+	}
+	for _, ref := range w.pendingOrder {
+		pe, ok := w.pending[ref]
+		if !ok {
+			continue
+		}
+		w.elem, w.elemLine, w.revisions = pe.line, pe.n, nil
+		if err := w.flush(); err != nil {
+			return err
+		}
+	}
+	w.pending, w.pendingOrder = nil, nil
 	return nil
 }
 
@@ -624,6 +687,14 @@ func (w *importWriter) flush() error {
 	if len(revs) > 0 {
 		title = revs[len(revs)-1].Title
 	}
+	if w.kinds == nil {
+		w.kinds = map[string]string{}
+	}
+	w.kinds[l.Ref] = elementKind(l)
+	if w.elemCat == nil {
+		w.elemCat = map[string]string{}
+	}
+	w.elemCat[l.Ref] = l.Category
 	cat, ok := w.written[l.Category]
 	if !ok {
 		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: title, Code: "parent"})
@@ -723,13 +794,16 @@ func (w *importWriter) keepRef(ref, kind string) func(context.Context, pgx.Tx, i
 // finish does what follows after all lines: start pages, then archiving
 // (an archived category takes nothing more).
 func (w *importWriter) finish() error {
-	if err := w.flush(); err != nil {
+	if err := w.flushElements(); err != nil {
 		return err
 	}
 	if len(w.users) > 0 {
 		if err := w.matchPeople(); err != nil {
 			return err
 		}
+	}
+	if err := w.applyRights(); err != nil {
+		return err
 	}
 	if w.test {
 		return nil
@@ -802,4 +876,153 @@ func bodyJSON(b *importfile.Body) json.RawMessage {
 		return nil
 	}
 	return raw
+}
+
+// sourceRights are the rights of the source on one category or page.
+type sourceRights struct {
+	line     int
+	element  bool
+	subjects map[string]*content.ImportedSubject // by the subject of the file
+	order    []string
+}
+
+// permission collects a permission line when the rights of the source are
+// carried over; otherwise it is left out by the answer.
+func (w *importWriter) permission(n int, l *importfile.Line) {
+	target, element := l.Category, false
+	if l.Element != "" {
+		target, element = l.Element, true
+	}
+	switch {
+	case l.Calendar != "":
+		w.res.Later["permission"]++ // calendars come with step 4
+		return
+	case w.answers.Permissions != "source":
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: target, Kind: l.Kind, Code: "answer_permissions"})
+		return
+	}
+	var bits acl.Perm
+	for _, r := range l.Rights {
+		for b, name := range acl.Names {
+			if name == r {
+				bits |= b
+			}
+		}
+	}
+	if bits == 0 {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: target, Kind: l.Kind, Code: "invalid", Detail: "no right of the wiki"})
+		return
+	}
+	if w.rights == nil {
+		w.rights = map[string]*sourceRights{}
+	}
+	sr := w.rights[target]
+	if sr == nil {
+		sr = &sourceRights{line: n, element: element, subjects: map[string]*content.ImportedSubject{}}
+		w.rights[target] = sr
+		w.rightsKeys = append(w.rightsKeys, target)
+	}
+	sub := sr.subjects[l.Subject]
+	if sub == nil {
+		typ, id, ok := w.subject(l.Subject)
+		if !ok {
+			w.item(&w.res.Skipped, ImportItem{Line: n, Ref: target, Kind: l.Kind, Title: l.Subject, Code: "subject"})
+			return
+		}
+		sub = &content.ImportedSubject{Type: typ, ID: id}
+		sr.subjects[l.Subject] = sub
+		sr.order = append(sr.order, l.Subject)
+	}
+	sub.Rights |= bits
+}
+
+// subject is the subject of the wiki for a subject of the file: a person
+// with an account, everybody signed in, or guests. Groups come with their
+// own step; a person without an account gets no rights.
+func (w *importWriter) subject(ref string) (string, *int64, bool) {
+	switch ref {
+	case "authenticated":
+		return "authenticated", nil, true
+	case "anonymous":
+		return "guest", nil, true
+	}
+	if id, ok := w.people[ref]; ok {
+		return "user", &id, true
+	}
+	return "", nil, false
+}
+
+// applyRights gives the categories and pages of the import the rights of the
+// source, one category or page at a time, each in one transaction with its
+// ref (started again, nothing twice). The test run checks them on the
+// category the import goes into.
+func (w *importWriter) applyRights() error {
+	for _, ref := range w.rightsKeys {
+		sr := w.rights[ref]
+		if len(sr.subjects) == 0 {
+			continue
+		}
+		key := "rules:" + ref
+		if _, done := w.written[key]; done {
+			w.res.Counts["rules"]++
+			continue
+		}
+		in := content.ImportedRules{Run: w.run, Test: w.test}
+		for _, s := range sr.order {
+			sub := *sr.subjects[s]
+			if !sr.element || sub.Rights&acl.View != 0 {
+				in.View = append(in.View, sub)
+			}
+			if sr.element && sub.Rights&acl.Edit != 0 {
+				in.Edit = append(in.Edit, sub)
+			}
+		}
+		if sr.element && w.kinds[ref] != "element" {
+			// drafts and pages in the trash get no rights of their own
+			continue
+		}
+		target, ok := w.written[ref]
+		switch {
+		case w.test:
+			if w.target != nil {
+				in.Category = *w.target
+			}
+			// the page's category will have the rules of the source
+			if c := w.rights[w.elemCat[ref]]; sr.element && c != nil && !c.element {
+				for _, s := range c.order {
+					sub := c.subjects[s]
+					in.CategoryRules = append(in.CategoryRules, acl.Rule{SubjectType: sub.Type, SubjectID: sub.ID, Permissions: sub.Rights})
+				}
+			}
+		case !ok:
+			w.item(&w.res.Skipped, ImportItem{Line: sr.line, Ref: ref, Kind: "permission", Code: "parent"})
+			continue
+		case sr.element:
+			in.Element = target
+			// acl: internal – the category of a page this run wrote
+			if err := w.a.DB.QueryRow(w.ctx, `SELECT category_id FROM elements WHERE id = $1`, target).Scan(&in.Category); err != nil {
+				return err
+			}
+		default:
+			in.Category = target
+		}
+		if !w.test {
+			in.InTx = func(ctx context.Context, tx pgx.Tx) error { return w.keepRef(key, "rules")(ctx, tx, target) }
+		}
+		var err error
+		if sr.element {
+			err = w.a.Content.ImportElementRules(w.ctx, in)
+		} else {
+			err = w.a.Content.ImportCategoryRules(w.ctx, in)
+		}
+		if err != nil {
+			if isFatal(err) {
+				return err
+			}
+			w.refuse(sr.line, ref, "permission", "", err)
+			continue
+		}
+		w.res.Counts["rules"]++
+	}
+	return nil
 }
