@@ -181,9 +181,20 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	if err := each(false, b.collect); err != nil {
 		return nil, err
 	}
-	if err := e.pluginRows(b.pluginRow); err != nil {
+	// the tables of plugins: those of the export itself, then those the
+	// operator put next to it, which hold data of the whole system
+	if err := e.exportRows(b.pluginRow); err != nil {
 		return nil, err
 	}
+	b.plugins.outside = true
+	if err := e.extraRows(b.pluginRow); err != nil {
+		return nil, err
+	}
+	if err := e.sqlRows(b.pluginRow); err != nil {
+		return nil, err
+	}
+	b.plugins.outside = false
+	b.settlePlugins()
 	for table := range b.plugins.statuses.unread {
 		// the table is there, but not in the form this program knows:
 		// say so with the names of its columns instead of guessing

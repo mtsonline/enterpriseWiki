@@ -29,6 +29,10 @@ const (
 
 type bCalendar struct {
 	id, name, description, parent, spaceKey, store, colour, zone, creator, created, subscription string
+	// outside says that the row came from tables next to the export (a
+	// folder of CSV files, a dump of the database), which hold the
+	// calendars of the whole system
+	outside bool
 }
 
 type bEvent struct {
@@ -55,6 +59,8 @@ type pluginData struct {
 	excluded  map[string][]string // event -> times
 	shortcuts []bShortcut
 	statuses  statusSets
+	// outside is set while tables next to the export are read
+	outside bool
 }
 
 // statusSets is what the tables of the app Handy Macros say about its
@@ -170,9 +176,10 @@ func (b *builder) pluginRow(table string, rec map[string]string) error {
 		if c.id == "" {
 			return nil
 		}
-		if rec["CREATOR"] != "" {
-			c.creator = b.userRef(rec["CREATOR"], "")
-		}
+		// people are given by their keys here; they only become people
+		// of the import file for calendars that are carried over
+		// (settlePlugins)
+		c.creator, c.outside = rec["CREATOR"], p.outside
 		p.calendars = append(p.calendars, c)
 	case tableCalProps:
 		if id, key := rec["SUB_CALENDAR_ID"], rec["KEY"]; id != "" && keepShape[kToken].MatchString(key) {
@@ -187,16 +194,10 @@ func (b *builder) pluginRow(table string, rec map[string]string) error {
 		}
 	case tableCalUsers:
 		r := bCalRight{calendar: rec["SUB_CALENDAR_ID"], kind: rec["TYPE"]}
-		if rec["USER_KEY"] != "" {
-			r.user = rec["USER_KEY"]
-			b.userRef(r.user, "")
-		}
+		r.user = rec["USER_KEY"]
 		p.rights = append(p.rights, r)
 	case tableCalGroups:
 		r := bCalRight{calendar: rec["SUB_CALENDAR_ID"], kind: rec["TYPE"], group: rec["GROUP_NAME"]}
-		if r.group != "" {
-			b.groups[r.group] = true
-		}
 		p.rights = append(p.rights, r)
 	case tableEvents:
 		ev := bEvent{id: rec["ID"], calendar: rec["SUB_CALENDAR_ID"], title: rec["SUMMARY"], description: rec["DESCRIPTION"], location: rec["LOCATION"],
@@ -208,13 +209,11 @@ func (b *builder) pluginRow(table string, rec map[string]string) error {
 		if ev.id == "" {
 			return nil
 		}
-		if rec["ORGANISER"] != "" {
-			ev.organiser = b.userRef(rec["ORGANISER"], "")
-		}
+		ev.organiser = rec["ORGANISER"]
 		p.events = append(p.events, ev)
 	case tableEventInvited:
 		if id, who := rec["EVENT_ID"], rec["INVITEE_ID"]; id != "" && who != "" {
-			p.invited[id] = append(p.invited[id], b.userRef(who, ""))
+			p.invited[id] = append(p.invited[id], who)
 		}
 	case tableEventExcl:
 		if id := rec["EVENT_ID"]; id != "" && rec["EXCLUSION"] != "" {
@@ -265,6 +264,109 @@ func calendarType(store string) string {
 }
 
 func calendarRef(id string) string { return "cal-" + shortHash(id) }
+
+// settlePlugins decides, after all rows are read, which calendars are
+// carried over, and makes the people and groups of those calendars people
+// and groups of the import file.
+//
+// Security: tables next to the export (a dump of the database, a folder
+// of CSV files) hold the calendars of the whole system. From them only a
+// calendar that belongs to a space of the export is carried over, with
+// its events, rights and people. A calendar of another space, or of no
+// space (a personal one), is dropped here with everything that hangs on
+// it: no name, no event, no person of it reaches the import file. When
+// such a calendar is shown in a space of the export, that is counted, so
+// that someone can decide to export its space as well.
+func (b *builder) settlePlugins() {
+	p := &b.plugins
+	exported := map[string]bool{}
+	for _, s := range b.spaces {
+		exported[strings.ToLower(s.key)] = true
+	}
+	byID := map[string]*bCalendar{}
+	for i := range p.calendars {
+		byID[p.calendars[i].id] = &p.calendars[i]
+	}
+	// the space of a calendar is its own or that of the calendar it lies in
+	spaceOf := func(c *bCalendar) string {
+		for n := 0; c.spaceKey == "" && c.parent != "" && byID[c.parent] != nil && n < 20; n++ {
+			c = byID[c.parent]
+		}
+		return strings.ToLower(c.spaceKey)
+	}
+	carried := map[string]bool{}
+	for i := range p.calendars {
+		c := &p.calendars[i]
+		space := spaceOf(c)
+		carried[c.id] = exported[space] || space == "" && !c.outside
+		if carried[c.id] {
+			continue
+		}
+		for _, key := range p.shownIn[c.id] {
+			if exported[strings.ToLower(key)] {
+				b.conv.lose("calendar of a space outside the export that is shown in a space of the export (not carried over)")
+				break
+			}
+		}
+		delete(p.props, c.id)
+		delete(p.shownIn, c.id)
+	}
+	kept := p.calendars[:0]
+	for _, c := range p.calendars {
+		if carried[c.id] {
+			if c.creator != "" {
+				c.creator = b.userRef(c.creator, "")
+			}
+			kept = append(kept, c)
+		}
+	}
+	clear(p.calendars[len(kept):])
+	p.calendars = kept
+	// rights, events and invitations of calendars that are dropped go
+	// with them; those of a calendar no row describes stay and are
+	// written down as skipped later
+	rights := p.rights[:0]
+	for _, r := range p.rights {
+		if known, there := carried[r.calendar]; there && !known {
+			continue
+		}
+		if carried[r.calendar] {
+			if r.user != "" {
+				b.userRef(r.user, "")
+			}
+			if r.group != "" {
+				b.groups[r.group] = true
+			}
+		}
+		rights = append(rights, r)
+	}
+	clear(p.rights[len(rights):])
+	p.rights = rights
+	events := p.events[:0]
+	for _, ev := range p.events {
+		if known, there := carried[ev.calendar]; there && !known {
+			delete(p.invited, ev.id)
+			delete(p.excluded, ev.id)
+			continue
+		}
+		if carried[ev.calendar] {
+			if ev.organiser != "" {
+				ev.organiser = b.userRef(ev.organiser, "")
+			}
+			for i, who := range p.invited[ev.id] {
+				p.invited[ev.id][i] = b.userRef(who, "")
+			}
+		} else {
+			// an event of a calendar no row describes is skipped; its
+			// people are not people of the import file
+			ev.organiser = ""
+			delete(p.invited, ev.id)
+		}
+		events = append(events, ev)
+	}
+	clear(p.events[len(events):])
+	p.events = events
+}
 
 // writePlugins writes calendars, events and the links of the navigation.
 // isElement names the pages that are elements of the import file.

@@ -19,19 +19,29 @@ import (
 //     passed over without keeping a value (package sqldump);
 //   - of a table that is read, a column whose name says it holds a secret
 //     is passed over as well;
-//   - a table is named here only when its reader takes nothing but what
-//     the export refers to (a status by the number of its macro in a page);
+//   - a table is named here only when nothing of it reaches the import
+//     file but what belongs to the export: a status by the number of its
+//     macro in a page, a calendar by its space, a link of the navigation
+//     by its space (settlePlugins, writePlugins). Rows of other spaces are
+//     dropped before anything is written, with their people;
 //   - the dump is read, never executed, and no database is started;
 //   - nothing but names of tables and columns and counts of rows is shown
 //     or written (SQLDumpTables).
 
-// sqlTables are the tables read from a dump. Tables of calendars and of
-// links of the navigation are not among them yet: their readers take all
-// rows, and from a dump of a whole system that would bring calendars of
-// areas that are not imported.
+// sqlTables are the tables read from a dump: the statuses of an app, the
+// calendars with their events and rights, and the links of the navigation.
 var sqlTables = map[string]bool{
-	tableHandyStatus: true,
-	tableHandyMacro:  true,
+	tableHandyStatus:  true,
+	tableHandyMacro:   true,
+	tableCalendars:    true,
+	tableCalProps:     true,
+	tableCalSpaces:    true,
+	tableCalUsers:     true,
+	tableCalGroups:    true,
+	tableEvents:       true,
+	tableEventInvited: true,
+	tableEventExcl:    true,
+	tableSidebarLinks: true,
 }
 
 // secretColumn reports whether the name of a column says it holds a

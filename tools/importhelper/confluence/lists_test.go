@@ -179,3 +179,41 @@ func TestTreeRoots(t *testing.T) {
 		}
 	}
 }
+
+// Decision of the owner (2026-12-03, confirmed 2026-12-21): content by
+// label and the content report table get a search block of their own in
+// the wiki. Until it exists the properties report stands in, and the
+// macros stay marked as open: state "design", counted as a loss, with all
+// parameters of the source in the block, so that the import can switch to
+// the search block. This test fails when someone marks them as done
+// before the search block is the target.
+func TestListsThatWaitForTheSearchBlockStayOpen(t *testing.T) {
+	mapping, err := LoadMapping()
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := mapping.bySource()
+	for _, name := range []string{"contentbylabel", "content-report-table"} {
+		mm := by[name]
+		if mm == nil || mm.Target == "properties" && mm.State != StateDesign {
+			t.Errorf("%s: %+v; while the properties report stands in for the search block, the state stays %q", name, mm, StateDesign)
+		}
+		if mm == nil || mm.Target != "properties" {
+			continue // switched to the search block: nothing to keep open here
+		}
+		c := testConverter(t)
+		_, params := listBlock(t, c, mac(name, par("labels", "a")+par("max", "5"), ""))
+		imp, _ := params["_import"].(map[string]any)
+		src, _ := imp["params"].(map[string]any)
+		if imp == nil || imp["open"] != true || imp["source"] != name || src["labels"] != "a" {
+			t.Errorf("%s: the block does not carry the parameters of the source as open: %v", name, params["_import"])
+		}
+		open := false
+		for l := range c.losses {
+			open = open || strings.Contains(l, "macro "+name+" (converted to properties; the planned extension of the wiki is not there yet)")
+		}
+		if !open {
+			t.Errorf("%s: not counted as open: %v", name, c.losses)
+		}
+	}
+}
