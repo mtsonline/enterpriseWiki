@@ -110,7 +110,10 @@ func literal(s string) json.RawMessage {
 	case "true", "false":
 		return json.RawMessage(s)
 	}
-	if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+	// a number only when writing it back gives the same text: "007",
+	// "1.0" or "1e3" are words (a tag "007" must not become 7); a number
+	// property reads such a text as a number all the same (asNumber)
+	if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) && strconv.FormatFloat(f, 'f', -1, 64) == s {
 		return mustJSON(f)
 	}
 	return mustJSON(s)
