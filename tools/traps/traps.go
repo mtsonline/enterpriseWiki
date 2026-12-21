@@ -9221,6 +9221,13 @@ var traps = []trap{
 		Pkg:  "./plugins/core_html/", Tests: "^TestCheckKept$",
 	},
 	{
+		ID: "html.edge-spaces-in-marks", About: "spaces at the edges of formatting keep a paragraph from becoming Markdown",
+		File: "plugins/core_html/keep.go",
+		Old:  "\tedgeSpacesOut(root)\n",
+		New:  "",
+		Pkg:  "./plugins/core_html/", Tests: "^TestKeptMarkdownStaysMarkdown$",
+	},
+	{
 		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
 		File: "internal/content/importwrite.go",
 		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",

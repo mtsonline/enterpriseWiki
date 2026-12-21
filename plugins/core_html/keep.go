@@ -106,6 +106,9 @@ func canonical(s string, keepIDs []string) (string, []string, error) {
 	}
 	// formatting that follows itself is one (Markdown has only this form)
 	markdown.JoinRuns(root)
+	// spaces at the edges of formatting stand outside it (so Markdown
+	// writes them; "<b> bold</b>" shows what " <b>bold</b>" shows)
+	edgeSpacesOut(root)
 	unwrapBare(root)
 	wrapLoose(root)
 	for n := root.FirstChild; n != nil; n = n.NextSibling {
@@ -431,5 +434,37 @@ func unwrapBare(n *html.Node) {
 			n.RemoveChild(ch)
 		}
 		ch = next
+	}
+}
+
+// markTags are the inline formatting whose edge spaces edgeSpacesOut moves.
+var markTags = map[string]bool{"strong": true, "b": true, "em": true, "i": true, "del": true, "s": true, "strike": true, "u": true}
+
+// edgeSpacesOut moves the spaces at the start and the end of inline
+// formatting in front of and behind it.
+func edgeSpacesOut(n *html.Node) {
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		edgeSpacesOut(ch)
+		if ch.Type != html.ElementNode || !markTags[ch.Data] {
+			continue
+		}
+		if f := ch.FirstChild; f != nil && f.Type == html.TextNode {
+			if t := strings.TrimLeft(f.Data, " "); len(t) < len(f.Data) {
+				n.InsertBefore(&html.Node{Type: html.TextNode, Data: f.Data[:len(f.Data)-len(t)]}, ch)
+				f.Data = t
+			}
+		}
+		if l := ch.LastChild; l != nil && l.Type == html.TextNode {
+			if t := strings.TrimRight(l.Data, " "); len(t) < len(l.Data) {
+				after := &html.Node{Type: html.TextNode, Data: l.Data[len(t):]}
+				if ch.NextSibling != nil {
+					n.InsertBefore(after, ch.NextSibling)
+				} else {
+					n.AppendChild(after)
+				}
+				l.Data = t
+				ch = after
+			}
+		}
 	}
 }
