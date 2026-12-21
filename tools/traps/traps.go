@@ -9214,6 +9214,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestMediaAttach$",
 	},
 	{
+		ID: "import.file-owner", About: "an imported file counts against the quota of who imports instead of its owner in the source",
+		File: "internal/storage/storage.go",
+		Old:  "\t\tif owner > 0 {\n\t\t\tuid = &owner\n\t\t}",
+		New:  "\t\tif owner > 0 && false {\n\t\t\tuid = &owner\n\t\t}",
+		Pkg:  "./internal/server/", Tests: "^TestImportFilesComments$",
+	},
+	{
+		ID: "import.inline-resolved", About: "closed comments on a piece of text are carried over without the answer",
+		File: "internal/app/importwrite.go",
+		Old:  "\tif l.Resolved && !w.answers.InlineResolved {",
+		New:  "\tif l.Resolved && !w.answers.InlineResolved && false {",
+		Pkg:  "./internal/server/", Tests: "^TestImportFilesComments$",
+	},
+	{
 		ID: "import.body-changed", About: "a page that storing would change passes the dry run",
 		File: "internal/importer/check.go",
 		Old:  "\tcase errors.Is(err, ErrChanged):\n\t\tc.fail(ref, \"body_changed\", err.Error())",

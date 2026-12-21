@@ -31,7 +31,7 @@ export interface ImportRun {
 export interface ImportAccept { change?: boolean; policy?: boolean }
 
 export interface ImportAnswers {
-  target?: number | null; drafts?: boolean; trash?: boolean; gaps?: boolean; permissions?: 'target' | 'source';
+  target?: number | null; drafts?: boolean; trash?: boolean; gaps?: boolean; permissions?: 'target' | 'source'; inline_resolved?: boolean;
   accept?: Record<string, ImportAccept>; accept_all?: ImportAccept; override_reason?: string;
 }
 
@@ -334,6 +334,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   const trash = checkbox(t('import.answer.trash'), !!ans.trash, { help: t('import.answer.trash_help') });
   const needs = rep.problems.some((p) => p.code === 'need');
   const gaps = checkbox(t('import.answer.gaps'), !!ans.gaps, { help: t('import.answer.gaps_help') });
+  const inline = checkbox(t('import.answer.inline_resolved'), !!ans.inline_resolved, { help: t('import.answer.inline_resolved_help') });
   const rights = select(['target', 'source'].map((v) => ({ value: v, label: t(`import.answer.permissions.${v}`) })), ans.permissions ?? 'target');
   const res = r.result;
   const status = h('div', { role: 'status', 'aria-live': 'polite' });
@@ -342,7 +343,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   const all: ImportAccept = { ...(ans.accept_all ?? {}) };
   const reason = textInput({ value: ans.override_reason ?? '', maxlength: 1000 });
   const answers = (): ImportAnswers => ({
-    target: Number(target.value), drafts: drafts.input.checked, trash: trash.input.checked, gaps: needs && gaps.input.checked, permissions: rights.value as 'target' | 'source',
+    target: Number(target.value), drafts: drafts.input.checked, trash: trash.input.checked, gaps: needs && gaps.input.checked, permissions: rights.value as 'target' | 'source', inline_resolved: inline.input.checked,
     accept, accept_all: all, override_reason: reason.value.trim(),
   });
   const saved = JSON.stringify(answers());
@@ -356,7 +357,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
     importBtn.disabled = differ || (r.state !== 'tested' && r.state !== 'write_failed');
     status.replaceChildren(differ ? h('p', null, t('import.answers_changed')) : '');
   };
-  for (const c of [target, drafts.input, trash.input, gaps.input, rights, reason]) c.addEventListener('change', changed);
+  for (const c of [target, drafts.input, trash.input, gaps.input, rights, inline.input, reason]) c.addEventListener('change', changed);
   const testBtn = button(t('import.test_button'), async () => {
     if (Object.values(answers().accept ?? {}).some((a) => a.policy) || all.policy) {
       if (!reason.value.trim()) { reason.focus(); status.replaceChildren(h('p', { class: 'ew-form-alert' }, t('import.reason_needed'))); return; }
@@ -370,7 +371,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
 
   const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'ew-import-write-h', onsubmit: (ev: Event) => ev.preventDefault() },
     field(t('import.answer.target'), target, { help: t('import.answer.target_help'), required: true }),
-    drafts.el, trash.el, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null);
+    drafts.el, trash.el, rep.questions.includes('inline_comments') ? inline.el : null, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null);
   return h('section', { 'aria-labelledby': 'ew-import-write-h', class: 'ew-import-write' },
     h('h2', { id: 'ew-import-write-h' }, t('import.write')),
     h('p', null, t('import.write_help')),

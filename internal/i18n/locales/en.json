@@ -5182,5 +5182,10 @@
  "import.item.subject": "Person without an account (gets no rights)",
  "import.kind.group_existing": "Groups that already existed (used, not changed)",
  "import.item.ambiguous": "More than one group with this name",
- "import.item.members": "Members not added (no account or not allowed)"
+ "import.item.members": "Members not added (no account or not allowed)",
+ "import.answer.inline_resolved": "Carry over closed comments on a piece of text too",
+ "import.answer.inline_resolved_help": "Comments on a piece of text become comments of the page with the text as a quote. Closed ones are marked as resolved.",
+ "import.kind.file_version": "Versions of files",
+ "import.kind.comment_on_file": "Comments on files",
+ "import.item.answer_inline": "Closed comment on a piece of text (not carried over)"
 }
