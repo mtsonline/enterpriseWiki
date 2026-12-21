@@ -4171,6 +4171,9 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.ok(run, 'the upload started a run');
   const row = page.locator(`tr[data-run="${run.id}"]`);
   await row.getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // the category the import goes into (before the report lists the categories)
+  const intoName = `Import ${Date.now()}`;
+  const into = await call('POST', '/api/v1/categories', { titles: { en: intoName } });
   // the report: what the file holds, no problems, the questions before the import
   await row.getByRole('link', { name: 'space.ewikiimport' }).click();
   await page.getByRole('heading', { name: /space\.ewikiimport/ }).waitFor();
@@ -4178,9 +4181,8 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal(await page.getByRole('row', { name: de ? /^Versionen 2$/ : /^Versions 2$/ }).count(), 1, 'two versions counted');
   await a11y('import report');
   // the import: where it goes, a test run that writes nothing, then the import
-  const into = await call('POST', '/api/v1/categories', { titles: { en: `Import ${run}` } });
   const write = page.locator('section[aria-labelledby="ew-import-write-h"]');
-  await write.getByLabel(/^(import into|importieren nach)/i).selectOption({ label: `Import ${run}` });
+  await write.getByLabel(/^(import into|importieren nach)/i).selectOption({ label: intoName });
   await write.getByRole('button', { name: /^(start test run|testlauf starten)$/i }).click();
   await page.getByRole('heading', { name: /^(result of the test run|ergebnis des testlaufs)$/i }).waitFor({ timeout: 30000 });
   await page.getByText(/^(nothing was refused\.|nichts wurde abgelehnt\.)$/i).waitFor();
