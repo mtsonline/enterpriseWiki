@@ -834,6 +834,7 @@ func TestImportProperties(t *testing.T) {
 			{Name: "Related", Key: "related", Value: `<a href="` + r + `ref/e-2">two</a>`},
 			{Name: "Secret", Key: "secret", Value: `<p>internal note</p>`, Hidden: true},
 			{Name: "Shown field", Key: "shown_field", Value: `<p>public</p>`, Hidden: true},
+			{Name: "State", Key: "state", Value: `<p><span data-macro="status" data-params='{"color":"green"}'>DONE</span></p>`},
 		}},
 		{Kind: "element", Ref: "e-2", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z", Properties: []importfile.Property{
 			{Name: "Owner", Key: "owner", Value: `<p>Bob, by phone</p>`},
@@ -861,7 +862,7 @@ func TestImportProperties(t *testing.T) {
 	p := fmt.Sprintf("/api/v1/admin/imports/%d", run.ID)
 	admin.must("PUT", p+"/answers", map[string]any{"target": 0, "show_fields": []string{"Shown field"}}, nil, 200)
 	_, res := runImport(t, e, admin, run.ID, "test")
-	want := map[string]string{"owner": "richtext", "due": "date", "notes": "richtext", "related": "element", "secret": "richtext", "shown_field": "richtext"}
+	want := map[string]string{"owner": "richtext", "due": "date", "notes": "richtext", "related": "element", "secret": "richtext", "shown_field": "richtext", "state": "richtext"}
 	for k, v := range want {
 		if res.PropertyTypes[k] != v {
 			t.Fatalf("test run, type of %s: %+v", k, res.PropertyTypes)
@@ -871,7 +872,7 @@ func TestImportProperties(t *testing.T) {
 		t.Fatalf("test run: %+v", res)
 	}
 	run, res = runImport(t, e, admin, run.ID, "write")
-	if run.State != "written" || res.Counts["property"] != 6 || res.Counts["property_hidden"] != 1 || len(res.Refused) != 0 {
+	if run.State != "written" || res.Counts["property"] != 7 || res.Counts["property_hidden"] != 1 || len(res.Refused) != 0 {
 		t.Fatalf("writing: %s %s %+v", run.State, run.Error, res)
 	}
 	ref := func(r string) int64 {
@@ -900,6 +901,9 @@ func TestImportProperties(t *testing.T) {
 	}
 	if got := value(e1, "notes"); !strings.Contains(got, fmt.Sprintf("(/e/%d)", e2)) || !strings.Contains(got, "**the plan**") {
 		t.Fatalf("notes: %s", got)
+	}
+	if got := value(e1, "state"); got != `richtext ":status[DONE]{color=green}"` {
+		t.Fatalf("a status keeps its colour: %s", got)
 	}
 	if got := value(e2, "owner"); got != `richtext "Bob, by phone"` {
 		t.Fatalf("owner of two: %s", got)

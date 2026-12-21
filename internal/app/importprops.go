@@ -19,8 +19,8 @@ import (
 // all lines, when every element and person is known. The type of a value
 // is found from its HTML: only a mention is a person, only a date a date,
 // only a link to a page an element, anything else formatted text (a status
-// stays formatted text with its block: a free property has no colours,
-// and the colour of the source would be lost). One key in one category
+// stays formatted text with its block and colour: a free property has no
+// choices, so the type status would lose the colour). One key in one category
 // has one type: where its values differ, all are formatted text. Values
 // the source did not show its readers are kept for the editors only,
 // unless the answer show_fields names them.
