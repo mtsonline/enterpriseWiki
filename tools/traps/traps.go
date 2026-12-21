@@ -9200,10 +9200,10 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
 	},
 	{
-		ID: "sources.all-without-rights", About: "the source of the whole site shows categories the reader may not see",
+		ID: "sources.all-ignored", About: "the source of the whole site shows nothing",
 		File: "internal/content/sources.go",
-		Old:  "\tif whole {\n\t\tset.Categories = set.Viewable\n\t}",
-		New:  "\tif whole {\n\t\tset.Categories, _ = pgx.CollectRows(func() pgx.Rows { r, _ := s.pool.Query(ctx, `SELECT id FROM categories WHERE deleted_at IS NULL`); return r }(), pgx.RowTo[int64])\n\t\tset.Viewable = set.Categories\n\t}",
+		Old:  "\t\t\twhole, needAll = reader, true\n",
+		New:  "\t\t\tneedAll = true\n",
 		Pkg:  "./internal/server/", Tests: "^TestFlexibleSources$",
 	},
 	{
