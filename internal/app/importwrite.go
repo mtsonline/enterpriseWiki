@@ -18,8 +18,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -307,8 +309,8 @@ func (a *App) writeImport(ctx context.Context, id int64, test bool) error {
 	var answers ImportAnswers
 	var by *int64
 	var server *string
-	var sum string
-	if err := a.DB.QueryRow(ctx, `SELECT answers, written_by, server_path, file_sha256 FROM import_runs WHERE id = $1`, id).Scan(&answers, &by, &server, &sum); err != nil {
+	var sum, fileName string
+	if err := a.DB.QueryRow(ctx, `SELECT answers, written_by, server_path, file_sha256, file_name FROM import_runs WHERE id = $1`, id).Scan(&answers, &by, &server, &sum, &fileName); err != nil {
 		return err
 	}
 	if by == nil {
@@ -339,6 +341,9 @@ func (a *App) writeImport(ctx context.Context, id int64, test bool) error {
 		return a.endImportWrite(ctx, id, failed, nil, err.Error())
 	}
 	w, err := a.newImportWriter(pctx, id, test, answers, p)
+	if w != nil {
+		w.fileName = fileName
+	}
 	if err != nil {
 		return a.endImportWrite(ctx, id, failed, nil, err.Error())
 	}
@@ -416,7 +421,11 @@ type importWriter struct {
 	// permissions: source), applied after all lines
 	rights map[string]*sourceRights
 	// kinds of the elements read (element, draft, trash) by ref
-	kinds map[string]string
+	kinds    map[string]string
+	fileName string // the name of the import file (descriptions of groups)
+	// groups of the file: ref -> group of the wiki (0 in the test run for a
+	// group that would be created)
+	groups map[string]int64
 	// the category ref of each element read
 	elemCat    map[string]string
 	rightsKeys []string
@@ -472,6 +481,8 @@ func (w *importWriter) line(n int, l *importfile.Line) error {
 	switch l.Kind {
 	case "user":
 		w.users = append(w.users, l)
+	case "group":
+		return w.group(n, l)
 	case "category":
 		return w.category(n, l)
 	case "element":
@@ -922,6 +933,11 @@ func (w *importWriter) permission(n int, l *importfile.Line) {
 		w.rights[target] = sr
 		w.rightsKeys = append(w.rightsKeys, target)
 	}
+	if id, ok := w.groups[l.Subject]; ok && id == 0 {
+		// the test run: the group would be created; its rights are checked
+		// when it exists
+		return
+	}
 	sub := sr.subjects[l.Subject]
 	if sub == nil {
 		typ, id, ok := w.subject(l.Subject)
@@ -948,6 +964,9 @@ func (w *importWriter) subject(ref string) (string, *int64, bool) {
 	}
 	if id, ok := w.people[ref]; ok {
 		return "user", &id, true
+	}
+	if id, ok := w.groups[ref]; ok && id > 0 {
+		return "group", &id, true
 	}
 	return "", nil, false
 }
@@ -1023,6 +1042,73 @@ func (w *importWriter) applyRights() error {
 			continue
 		}
 		w.res.Counts["rules"]++
+	}
+	return nil
+}
+
+// group matches a group of the file to a group of the wiki by its name
+// (one group of the site or of the category the import goes into), or
+// creates it with the members that have an account (decision of the project
+// owner of 21.12.2026): a group of the target category, valid below it too,
+// or on the top level a group of the site. A group an interrupted run
+// created is found by its description and finished.
+func (w *importWriter) group(n int, l *importfile.Line) error {
+	if w.groups == nil {
+		w.groups = map[string]int64{}
+	}
+	name := strings.TrimSpace(l.Name)
+	marker := fmt.Sprintf("Imported from %s (import %d)", previewText(w.fileName, 200), w.run)
+	var target int64
+	if w.target != nil {
+		target = *w.target
+	}
+	// acl: internal – groups the importing person may name (rules check them again)
+	rows, err := w.a.DB.Query(w.ctx, `SELECT id, description = $3 FROM groups WHERE (category_id IS NULL AND name = $1)
+		OR (category_site = current_schema() AND category_id = $2 AND lower(name) = lower($1))`, name, target, marker)
+	if err != nil {
+		return err
+	}
+	type found struct {
+		ID  int64
+		Own bool
+	}
+	matches, err := pgx.CollectRows(rows, pgx.RowToStructByPos[found])
+	if err != nil {
+		return err
+	}
+	if len(matches) == 1 && !matches[0].Own {
+		w.groups[l.Ref] = matches[0].ID
+		w.res.Counts["group_existing"]++
+		return nil
+	}
+	if len(matches) > 1 {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: name, Code: "ambiguous"})
+		return nil
+	}
+	var members []int64
+	for _, m := range l.Members {
+		if id, ok := w.people[m]; ok && !slices.Contains(members, id) {
+			members = append(members, id)
+		}
+	}
+	var id int64
+	var skipped []int64
+	if target > 0 {
+		id, skipped, err = w.a.Content.ImportCategoryGroup(w.ctx, target, name, marker, members, w.test)
+	} else {
+		id, skipped, err = w.a.Auth.ImportSiteGroup(w.ctx, name, marker, members, w.test)
+	}
+	if err != nil {
+		if isFatal(err) {
+			return err
+		}
+		w.refuse(n, l.Ref, l.Kind, name, err)
+		return nil
+	}
+	w.groups[l.Ref] = id
+	w.res.Counts["group"]++
+	if len(skipped) > 0 {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: name, Code: "members", Detail: fmt.Sprintf("%d", len(skipped))})
 	}
 	return nil
 }

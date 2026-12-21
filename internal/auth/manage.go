@@ -1743,3 +1743,41 @@ func checkQuotaMB(v *int64, min int64) error {
 func sameQuota(a, b *int64) bool {
 	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }
+
+// ImportSiteGroup creates a group of the site for the full import on the
+// top level (permission core.groups.manage, as SaveGroup), or finishes one
+// an interrupted run created: the description marks it as the run's own.
+// Members are added one by one where the caller may change them; skipped
+// returns the others. In the test run only the permissions are checked.
+func (s *Service) ImportSiteGroup(ctx context.Context, name, marker string, members []int64, test bool) (id int64, skipped []int64, err error) {
+	if err := perm.Require(ctx, "core.groups.manage"); err != nil {
+		return 0, nil, err
+	}
+	if err := s.requireShared(ctx); err != nil {
+		return 0, nil, err
+	}
+	name = strings.TrimSpace(name)
+	if name == "" || strings.Contains(name, CategorySeparator) {
+		return 0, nil, apperr.BadRequest("the name of a group may not be empty or contain %q", CategorySeparator)
+	}
+	if test {
+		return 0, nil, nil
+	}
+	err = s.pool.QueryRow(ctx, `SELECT id FROM groups WHERE name = $1 AND category_id IS NULL AND description = $2`, name, marker).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if id, err = s.SaveGroup(ctx, 0, name, marker, nil); err != nil {
+			return 0, nil, err
+		}
+	} else if err != nil {
+		return 0, nil, err
+	}
+	for _, uid := range members {
+		if _, err := s.SetGroupMember(ctx, id, uid, true); err != nil {
+			if st, _, _ := apperr.Status(err); st >= 500 {
+				return id, skipped, err
+			}
+			skipped = append(skipped, uid)
+		}
+	}
+	return id, skipped, nil
+}

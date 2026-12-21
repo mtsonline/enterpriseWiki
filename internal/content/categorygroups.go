@@ -538,3 +538,44 @@ func (s *Service) CategoryGroupsAmong(ctx context.Context, ids []int64) ([]int64
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
+
+// ImportCategoryGroup creates a group of a category for the full import
+// (decision of the project owner of 21.12.2026: a group of the source that
+// matches no group becomes a group of the category the import goes into,
+// valid below it too), or finishes one an interrupted run created: the
+// description marks it as the run's own. Members are added one by one where
+// they may be chosen there; skipped returns the others. In the test run
+// only the part core.categories.members is checked.
+func (s *Service) ImportCategoryGroup(ctx context.Context, categoryID int64, name, marker string, members []int64, test bool) (id int64, skipped []int64, err error) {
+	if err := s.requirePart(ctx, categoryID, "core.categories.members"); err != nil {
+		return 0, nil, err
+	}
+	in := CategoryGroupInput{Name: name, Description: marker, Scope: GroupScopeSubtree}
+	if err := checkGroupInput(&in); err != nil {
+		return 0, nil, err
+	}
+	if test {
+		return 0, nil, nil
+	}
+	// acl: checked above (requirePart) – a group this run created before
+	err = s.pool.QueryRow(ctx, `SELECT id FROM groups WHERE category_site = current_schema() AND category_id = $1 AND lower(name) = lower($2)
+		AND description = $3`, categoryID, in.Name, marker).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		var g *CategoryGroup
+		if g, err = s.CreateCategoryGroup(ctx, categoryID, in); err != nil {
+			return 0, nil, err
+		}
+		id = g.ID
+	} else if err != nil {
+		return 0, nil, err
+	}
+	for _, uid := range members {
+		if err := s.SetCategoryGroupMember(ctx, id, uid, true); err != nil {
+			if st, _, _ := apperr.Status(err); st >= 500 {
+				return id, skipped, err
+			}
+			skipped = append(skipped, uid)
+		}
+	}
+	return id, skipped, nil
+}

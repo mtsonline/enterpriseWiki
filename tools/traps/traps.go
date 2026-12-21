@@ -9193,6 +9193,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
 	},
 	{
+		ID: "import.group-match", About: "a group of the import file with the name of an existing group is not matched to it",
+		File: "internal/app/importwrite.go",
+		Old:  "\tif len(matches) == 1 && !matches[0].Own {",
+		New:  "\tif len(matches) == 1 && !matches[0].Own && false {",
+		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
+	},
+	{
 		ID: "import.body-changed", About: "a page that storing would change passes the dry run",
 		File: "internal/importer/check.go",
 		Old:  "\tcase errors.Is(err, ErrChanged):\n\t\tc.fail(ref, \"body_changed\", err.Error())",

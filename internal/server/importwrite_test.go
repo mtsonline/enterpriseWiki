@@ -222,6 +222,11 @@ func TestImportRights(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "anna", "password": pw, "display_name": "Anna", "email": "anna@example.com"}, &anna, 201)
+	// a group of the site with the name of a group of the file: used, not changed
+	var readers struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Readers"}, &readers, 201)
 
 	path := filepath.Join(t.TempDir(), "rights.ewikiimport")
 	w, err := importfile.Create(path)
@@ -232,6 +237,8 @@ func TestImportRights(t *testing.T) {
 	for _, l := range []importfile.Line{
 		{Kind: "user", Ref: "u-1", Username: "anna", DisplayName: "Anna"},
 		{Kind: "user", Ref: "u-2", Username: "bob", DisplayName: "Bob"},
+		{Kind: "group", Ref: "g-1", Name: "Editors", Members: []string{"u-1", "u-2"}},
+		{Kind: "group", Ref: "g-2", Name: "Readers"},
 		{Kind: "category", Ref: "c-1", Title: "Rights space"},
 		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
 		{Kind: "element", Ref: "e-2", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
@@ -240,6 +247,8 @@ func TestImportRights(t *testing.T) {
 		{Kind: "permission", Category: "c-1", Subject: "u-1", Rights: []string{"edit", "view"}},
 		{Kind: "permission", Category: "c-1", Subject: "authenticated", Rights: []string{"view"}},
 		{Kind: "permission", Category: "c-1", Subject: "u-2", Rights: []string{"view"}},
+		{Kind: "permission", Category: "c-1", Subject: "g-1", Rights: []string{"edit", "view"}},
+		{Kind: "permission", Category: "c-1", Subject: "g-2", Rights: []string{"view"}},
 		{Kind: "permission", Element: "e-1", Subject: "u-1", Rights: []string{"view"}, Restrict: true},
 		{Kind: "permission", Element: "e-2", Subject: "u-1", Rights: []string{"edit"}, Restrict: true},
 	} {
@@ -272,17 +281,31 @@ func TestImportRights(t *testing.T) {
 		t.Fatalf("dry run: %s %s", run.State, run.Report)
 	}
 	admin.must("PUT", fmt.Sprintf("/api/v1/admin/imports/%d/answers", run.ID), map[string]any{"target": 0}, nil, 200)
-	_, res := runImport(t, e, admin, run.ID, "test")
+	tested, res := runImport(t, e, admin, run.ID, "test")
+	if tested.State != "tested" {
+		t.Fatalf("test run: %s %s", tested.State, tested.Error)
+	}
 	left := 0
 	for _, it := range res.Skipped {
 		if it.Code == "answer_permissions" {
 			left++
 		}
 	}
-	if left != 5 || res.Counts["rules"] != 0 {
+	if left != 7 || res.Counts["rules"] != 0 || res.Counts["group"] != 1 || res.Counts["group_existing"] != 1 {
 		t.Fatalf("rights of the target: %d left out, %+v", left, res)
 	}
 	runImport(t, e, admin, run.ID, "write")
+	// the new group of the site, with the member who has an account
+	var editors int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM groups WHERE name = 'Editors' AND category_id IS NULL`).Scan(&editors); err != nil {
+		t.Fatalf("group created: %v", err)
+	}
+	if n := count(`SELECT count(*) FROM user_groups WHERE group_id = $1`, editors); n != 1 || count(`SELECT count(*) FROM user_groups WHERE group_id = $1 AND user_id = $2`, editors, anna.ID) != 1 {
+		t.Fatalf("members of the new group: %d", n)
+	}
+	if n := count(`SELECT count(*) FROM user_groups WHERE group_id = $1`, readers.ID); n != 0 {
+		t.Fatal("an existing group was changed")
+	}
 	if n := count(`SELECT count(*) FROM acl_rules r JOIN import_refs i ON i.target_id = r.category_id AND i.kind = 'category' WHERE i.run_id = $1
 		AND (r.subject_type = 'authenticated' OR r.subject_id = $2)`, run.ID, anna.ID); n != 0 {
 		t.Fatalf("rules of the source with the default answer: %d", n)
@@ -330,7 +353,8 @@ func TestImportRights(t *testing.T) {
 	}
 	const view, edit = 1, 2
 	// on the top level the importing person also keeps the rule of the creator
-	if n := count(`SELECT count(*) FROM acl_rules WHERE category_id = $1 AND created_by IS NOT NULL`, cat); n != 2 ||
+	if n := count(`SELECT count(*) FROM acl_rules WHERE category_id = $1 AND created_by IS NOT NULL`, cat); n != 4 ||
+		rule("acl_rules", "category_id", cat, "group", &editors) != view|edit || rule("acl_rules", "category_id", cat, "group", &readers.ID) != view ||
 		rule("acl_rules", "category_id", cat, "user", &anna.ID) != view|edit || rule("acl_rules", "category_id", cat, "authenticated", nil) != view {
 		t.Fatalf("rules of the space: %d", n)
 	}
@@ -347,8 +371,21 @@ func TestImportRights(t *testing.T) {
 	if again, _ := runImport(t, e, admin, run.ID, "write"); again.State != "written" {
 		t.Fatalf("written again: %s %s", again.State, again.Error)
 	}
-	if n := count(`SELECT count(*) FROM acl_rules WHERE category_id = $1 AND created_by IS NOT NULL`, cat); n != 2 {
+	if n := count(`SELECT count(*) FROM acl_rules WHERE category_id = $1 AND created_by IS NOT NULL`, cat); n != 4 {
 		t.Fatalf("rules written twice: %d", n)
 	}
 	admin.must("PUT", p+"/answers", map[string]any{"target": 0, "permissions": "everything"}, nil, 400)
+
+	// into a category: a new group is a group of that category, valid below it
+	admin.must("DELETE", fmt.Sprintf("/api/v1/admin/groups/%d", editors), nil, nil, 204)
+	third := uploadImport(t, e, admin, path, sum)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/imports/%d/answers", third.ID), map[string]any{"target": cat}, nil, 200)
+	runImport(t, e, admin, third.ID, "test")
+	if done, _ := runImport(t, e, admin, third.ID, "write"); done.State != "written" {
+		t.Fatalf("import into a category: %s %s", done.State, done.Error)
+	}
+	if n := count(`SELECT count(*) FROM groups g JOIN user_groups ug ON ug.group_id = g.id WHERE g.name = 'Editors' AND g.category_id = $1
+		AND g.scope = 'subtree' AND ug.user_id = $2`, cat, anna.ID); n != 1 {
+		t.Fatalf("group of the category: %d", n)
+	}
 }

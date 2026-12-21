@@ -1913,5 +1913,6 @@
  "the wiki lacks something the import file needs; allow the gaps to write the rest": "Dem Wiki fehlt etwas, das die Import-Datei braucht; erlauben Sie die Lücken, um den Rest zu schreiben",
  "imported rules need their run": "Importierte Regeln brauchen ihren Importlauf",
  "permissions must be target or source": "permissions muss target oder source sein",
- "none of the subjects the source named can be given the page": "Die Seite kann keiner der von der Quelle genannten Personen gegeben werden"
+ "none of the subjects the source named can be given the page": "Die Seite kann keiner der von der Quelle genannten Personen gegeben werden",
+ "the name of a group may not be empty or contain %q": "Der Name einer Gruppe darf nicht leer sein und %q nicht enthalten"
 }
