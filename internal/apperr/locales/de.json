@@ -1877,7 +1877,6 @@
  "the answered message id must look like <id@example.com>": "Die Kennung der beantworteten Nachricht muss so aussehen: <id@example.com>",
  "the plugin declares no address %q for e-mail (or it is named twice)": "Das Plugin meldet keine Adresse %q für E-Mails an (oder sie ist doppelt genannt)",
  "plugin to act for you not found": "Plugin, das für Sie handeln soll, nicht gefunden",
- "calendar not found": "Kalender nicht gefunden",
  "connect your account at the service first": "Verbinden Sie zuerst Ihr Konto bei dem Dienst",
  "failed calendar entry not found": "Fehlgeschlagener Kalendereintrag nicht gefunden",
  "plugin and provider are required": "plugin und provider sind erforderlich",
@@ -1898,5 +1897,6 @@
  "the part is larger than %d bytes or goes beyond the end of the file": "Der Teil ist größer als %d Byte oder reicht über das Ende der Datei hinaus",
  "the upload goes on at byte %d": "Das Hochladen geht bei Byte %d weiter",
  "the upload of this import file is complete": "Das Hochladen dieser Import-Datei ist abgeschlossen",
- "this import file cannot be checked again now": "Diese Import-Datei kann jetzt nicht erneut geprüft werden"
+ "this import file cannot be checked again now": "Diese Import-Datei kann jetzt nicht erneut geprüft werden",
+ "the plugin %s cannot sign e-mail (mail_signer with the grant mail.sign confirmed)": "Das Plugin %s kann keine E-Mails signieren (mail_signer mit bestätigter Freigabe mail.sign)"
 }

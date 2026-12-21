@@ -248,9 +248,13 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// MailSigner: signs (and if wanted encrypts) outgoing e-mail, e.g.
-// S/MIME. The host calls it for every message it sends, after the queue,
-// with the key reference of the sender's certificate.
+// MailSigner: signs outgoing e-mail with S/MIME (RFC 8551), e.g. with a
+// certificate of an outside key service. The host builds the message
+// itself; the plugin only returns a detached CMS signature over the part
+// the host signs, and the host checks it before it sends the message.
+// Only the signer the administration chose is called (manifest
+// mail_signer, serves MailSigner, provider grant mail.sign: the plugin
+// sees every outgoing message). Encrypting is not part of the contract.
 type MailSignerClient interface {
 	SignMail(ctx context.Context, in *SignMailRequest, opts ...grpc.CallOption) (*SignMailResponse, error)
 }
@@ -277,9 +281,13 @@ func (c *mailSignerClient) SignMail(ctx context.Context, in *SignMailRequest, op
 // All implementations must embed UnimplementedMailSignerServer
 // for forward compatibility.
 //
-// MailSigner: signs (and if wanted encrypts) outgoing e-mail, e.g.
-// S/MIME. The host calls it for every message it sends, after the queue,
-// with the key reference of the sender's certificate.
+// MailSigner: signs outgoing e-mail with S/MIME (RFC 8551), e.g. with a
+// certificate of an outside key service. The host builds the message
+// itself; the plugin only returns a detached CMS signature over the part
+// the host signs, and the host checks it before it sends the message.
+// Only the signer the administration chose is called (manifest
+// mail_signer, serves MailSigner, provider grant mail.sign: the plugin
+// sees every outgoing message). Encrypting is not part of the contract.
 type MailSignerServer interface {
 	SignMail(context.Context, *SignMailRequest) (*SignMailResponse, error)
 	mustEmbedUnimplementedMailSignerServer()

@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 )
@@ -44,6 +45,28 @@ func (s *Server) routesMail() {
 		}
 		s.auditSettings(r, "mail.test", in.To)
 		return map[string]string{"status": "sent"}, nil
+	})
+	// action: core.mail.signer (the signer of outgoing e-mail and the SDK plugins that can sign)
+	s.handle("GET /api/v1/admin/mail/signer", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		return s.app.MailSigner(), nil
+	})
+	// action: core.mail.signer.set (choose the signer: an SDK plugin or the S/MIME plugin of the wiki)
+	s.handle("PUT /api/v1/admin/mail/signer", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireAdmin(r); err != nil {
+			return nil, err
+		}
+		// the signer sees every outgoing message: only with a fresh sign-in
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		var in config.MailSignerChoice
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.SetMailSigner(r.Context(), in)
 	})
 	// action: core.mail.list
 	s.handle("GET /api/v1/admin/mail/outbox", func(w http.ResponseWriter, r *http.Request) (any, error) {

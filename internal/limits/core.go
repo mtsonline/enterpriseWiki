@@ -84,6 +84,7 @@ const (
 	SDKBulkPortion             = "core.plugins.sdk_bulk_portion"
 	SDKMacroSeconds            = "core.plugins.sdk_macro_seconds"
 	SDKScanSeconds             = "core.plugins.sdk_scan_seconds"
+	SDKSignSeconds             = "core.plugins.sdk_sign_seconds"
 	SDKViewSeconds             = "core.plugins.sdk_view_seconds"
 	SDKViewNodes               = "core.plugins.sdk_view_nodes"
 	SDKViewKB                  = "core.plugins.sdk_view_kb"
@@ -264,6 +265,8 @@ func init() {
 			Label: "Time for a block of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to render one of its blocks. After that the page shows a note instead of the block."},
 		Def{Key: SDKScanSeconds, Group: "plugins", Unit: "seconds", Default: 30, Min: 1, Max: 600,
 			Label: "Time for an upload scanner", Help: "How long the wiki waits for an upload scanner of an SDK plugin to check a file. After that its setting decides: refuse the file (the default) or store it."},
+		Def{Key: SDKSignSeconds, Group: "plugins", Unit: "seconds", Default: 20, Min: 1, Max: 300,
+			Label: "Time for a mail signer", Help: "How long the wiki waits for the mail signer of an SDK plugin to sign an e-mail. After that the e-mail stays in the queue and is tried again later."},
 		Def{Key: SDKPreviewSeconds, Group: "plugins", Unit: "seconds", Default: 30, Min: 1, Max: 600,
 			Label: "Time for a preview of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to make the preview picture and search text of a file. After that it tries again later, at most 5 times."},
 		Def{Key: SDKPreviewMB, Group: "plugins", Unit: "mb", Default: 100, Min: 1, Max: 4096,

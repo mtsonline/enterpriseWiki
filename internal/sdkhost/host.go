@@ -67,6 +67,7 @@ type Plugin struct {
 	files   pluginv1.FileHandlersClient        // the plugin's FileHandlers service (serves: FileHandlers)
 	inmail  pluginv1.InboundMailClient         // the plugin's InboundMail service (serves: InboundMail)
 	cal     pluginv1.CalendarProviderClient    // the plugin's CalendarProvider service (serves: CalendarProvider)
+	signer  pluginv1.MailSignerClient          // the plugin's MailSigner service (serves: MailSigner)
 	crashes []time.Time
 	tokens  map[string]caller // call tokens of running requests (http.go)
 
@@ -443,6 +444,19 @@ func (p *Plugin) RecordAnalytics(ctx context.Context, batch *pluginv1.AnalyticsB
 	defer cancel()
 	_, err := a.Record(ctx, batch)
 	return err
+}
+
+// SignMail asks the plugin (serves: MailSigner) for a detached signature
+// over the MIME entity of an outgoing message. The deadline of ctx applies;
+// the host checks the answer (internal/app/sdkmailsigner.go).
+func (p *Plugin) SignMail(ctx context.Context, req *pluginv1.SignMailRequest) (*pluginv1.SignMailResponse, error) {
+	p.mu.Lock()
+	sc := p.signer
+	p.mu.Unlock()
+	if sc == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	return sc.SignMail(ctx, req)
 }
 
 // ReceiveMail hands an e-mail to one of the plugin's addresses to it
@@ -1045,11 +1059,13 @@ func (p *Plugin) runOnce() error {
 	p.files = pluginv1.NewFileHandlersClient(conn)
 	p.inmail = pluginv1.NewInboundMailClient(conn)
 	p.cal = pluginv1.NewCalendarProviderClient(conn)
+	p.signer = pluginv1.NewMailSignerClient(conn)
 	p.status.State, p.status.Since, p.status.SDK, p.status.Reason = StateRunning, time.Now(), h.sdk, ""
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
 		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.thumbs, p.sources, p.audit, p.views, p.stats, p.export = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+		p.files, p.inmail, p.cal, p.signer = nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

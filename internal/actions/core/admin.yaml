@@ -842,6 +842,45 @@ actions:
     examples:
       - name: default
         as: member
+  - id: core.mail.signer
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/mail/signer
+    success_status: 200
+    summary:
+      text:
+        en: Show which signer signs outgoing e-mail and the SDK plugins that can sign
+        de: Anzeigen, welcher Signierer ausgehende E-Mails signiert, und die SDK-Plugins, die signieren können
+    permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [mail, signer]}
+    ui: {entry: /app/admin/mail}
+    examples:
+      - name: default
+        as: admin
+        expect_json: '{"plugin": "", "plugins": [], "available": true}'
+      - name: refused
+        as: member
+        status: 403
+  - id: core.mail.signer.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/mail/signer
+    body:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"plugin": {"type": "string", "maxLength": 200}, "send_unsigned": {"type": "boolean"}}}'
+    success_status: 200
+    summary:
+      text:
+        en: Choose the signer of outgoing e-mail (an SDK plugin, or empty for the S/MIME plugin of the wiki)
+        de: Den Signierer ausgehender E-Mails wählen (ein SDK-Plugin oder leer für das S/MIME-Plugin des Wikis)
+    permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true, recent_sign_in: true, audit_event: mail.signer}
+    cli: {command: [mail, signer, set]}
+    ui: {entry: /app/admin/mail, control: {text: {en: Save signer, de: Signierer speichern}}}
+    examples:
+      - name: not_a_signer
+        as: admin
+        body_json: '{"plugin": "example.hello"}'
+        status: 400
   - id: core.mail.list
     category: CATEGORY_ACTION
     method: GET

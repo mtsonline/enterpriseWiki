@@ -45,6 +45,7 @@ type Service struct {
 
 	signerMu sync.RWMutex
 	signer   Signer
+	choose   func() (Signer, bool) // the administration's choice of another signer (SetSignerChoice)
 }
 
 // New creates the service.
