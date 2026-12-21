@@ -9158,6 +9158,20 @@ var traps = []trap{
 		Pkg:  "./internal/importfile/", Tests: "^TestPageBody$",
 	},
 	{
+		ID: "mail-signer.sender", About: "a signature of an SDK plugin with the certificate of another address is sent",
+		File: "internal/app/sdkmailsigner.go",
+		Old:  "\tif !slices.ContainsFunc(cert.EmailAddresses, func(e string) bool { return strings.EqualFold(e, from) }) {",
+		New:  "\tif !slices.ContainsFunc(cert.EmailAddresses, func(e string) bool { return strings.EqualFold(e, from) }) && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKMailSigner$",
+	},
+	{
+		ID: "mail-signer.never-unsigned", About: "an e-mail is sent unsigned when the SDK mail signer cannot sign",
+		File: "internal/app/sdkmailsigner.go",
+		Old:  "\t\treturn nil, fmt.Errorf(\"the mail signer %s cannot sign now: %s\", s.plugin, previewText(res.GetMessage(), 200))",
+		New:  "\t\treturn nil, nil",
+		Pkg:  "./internal/server/", Tests: "^TestSDKMailSigner$",
+	},
+	{
 		ID: "import.body-changed", About: "a page that storing would change passes the dry run",
 		File: "internal/importer/check.go",
 		Old:  "\tcase errors.Is(err, ErrChanged):\n\t\tc.fail(ref, \"body_changed\", err.Error())",

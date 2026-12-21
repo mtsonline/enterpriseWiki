@@ -852,14 +852,14 @@ actions:
         en: Show which signer signs outgoing e-mail and the SDK plugins that can sign
         de: Anzeigen, welcher Signierer ausgehende E-Mails signiert, und die SDK-Plugins, die signieren können
     permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
-    cli: {command: [mail, signer]}
+    cli: {command: [mail, signer, show]}
     ui: {entry: /app/admin/mail}
     examples:
       - name: default
         as: admin
         expect_json: '{"plugin": "", "plugins": [], "available": true}'
       - name: refused
-        as: member
+        as: outsider
         status: 403
   - id: core.mail.signer.set
     category: CATEGORY_ACTION
