@@ -125,6 +125,44 @@ actions:
     examples:
       - name: default
         as: member
+  - id: core.me.calendar.busy_shared
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/me/calendar/busy
+    success_status: 204
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["share"], "properties": {"share": {"type": "boolean"}}}'
+    summary:
+      text:
+        en: Let others see when one is busy, from the chosen calendar, without anything about the events
+        de: Andere sehen lassen, wann man belegt ist, aus dem gewählten Kalender, ohne etwas über die Termine
+    signed_in: true
+    safety: {changes: true, idempotent: true, audit_event: calendar.busy_shared}
+    cli: {command: [me, calendar, busy]}
+    ui: {entry: /app/profile, control: {text: {en: "Others may see when I am busy", de: "Andere dürfen sehen, wann ich belegt bin"}}}
+    examples:
+      - name: no_calendar
+        as: member
+        body_json: '{"share": true}'
+        status: 400
+  - id: core.calendar.busy
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/calendar/busy
+    success_status: 200
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["people", "from", "to"], "properties": {"people": {"type": "array", "maxItems": 100, "items": {"type": "integer", "minimum": 1}}, "from": {"type": "string", "format": "date-time"}, "to": {"type": "string", "format": "date-time"}}}'
+    summary:
+      text:
+        en: When people are busy, as far as their calendars may tell (for finding a common free time)
+        de: Wann Personen belegt sind, soweit ihre Kalender es sagen dürfen (für die Suche nach einer gemeinsamen freien Zeit)
+    signed_in: true
+    cli: {command: [calendar, busy]}
+    ui: {entry: /app/events}
+    examples:
+      - name: default
+        as: member
+        body_json: '{"people": [1], "from": "2026-01-05T08:00:00Z", "to": "2026-01-05T18:00:00Z"}'
   - id: core.auth.login
     category: CATEGORY_PROTOCOL
     method: POST

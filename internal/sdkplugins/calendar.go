@@ -101,3 +101,12 @@ func (m *Manager) DeleteEvent(ctx context.Context, pluginID string, req *pluginv
 	}
 	return p.DeleteEvent(ctx, req, c)
 }
+
+// FreeBusy asks the calendar of the person of c when the person is busy.
+func (m *Manager) FreeBusy(ctx context.Context, pluginID string, req *pluginv1.FreeBusyRequest, c sdkhost.Call) (*pluginv1.FreeBusyResponse, error) {
+	p, err := m.running(ctx, pluginID)
+	if err != nil {
+		return nil, err
+	}
+	return p.FreeBusy(ctx, req, c)
+}

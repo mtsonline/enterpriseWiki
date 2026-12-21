@@ -36,6 +36,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
@@ -112,6 +113,8 @@ type hello struct {
 	// the memory of this process)
 	calMu    sync.Mutex
 	calendar map[string]map[string]string
+	// when the events of each person are (for FreeBusy)
+	calTimes map[string]map[string][2]time.Time
 	stop     context.CancelFunc
 }
 
@@ -776,6 +779,13 @@ func (h *hello) PutEvent(_ context.Context, req *pluginv1.PutEventRequest) (*plu
 		h.calendar[who] = map[string]string{}
 	}
 	h.calendar[who][req.GetUid()] = req.GetTitle()
+	if h.calTimes == nil {
+		h.calTimes = map[string]map[string][2]time.Time{}
+	}
+	if h.calTimes[who] == nil {
+		h.calTimes[who] = map[string][2]time.Time{}
+	}
+	h.calTimes[who][req.GetUid()] = [2]time.Time{req.GetStart().AsTime(), req.GetEnd().AsTime()}
 	return &pluginv1.PutEventResponse{ProviderId: "example-" + req.GetUid()}, nil
 }
 
@@ -788,7 +798,34 @@ func (h *hello) DeleteEvent(_ context.Context, req *pluginv1.DeleteEventRequest)
 	h.calMu.Lock()
 	defer h.calMu.Unlock()
 	delete(h.calendar[who], req.GetUid())
+	delete(h.calTimes[who], req.GetUid())
 	return &pluginv1.DeleteEventResponse{}, nil
+}
+
+// FreeBusy tells when the person of the call is busy: the times of the
+// events the wiki wrote into the example calendar, nothing else about them.
+func (h *hello) FreeBusy(_ context.Context, req *pluginv1.FreeBusyRequest) (*pluginv1.FreeBusyResponse, error) {
+	who := req.GetContext().GetPrincipal().GetPerson().GetUsername()
+	if who == "" || req.GetContext().GetCallToken() == "" {
+		return nil, status.Error(codes.PermissionDenied, "a calendar is read for its person")
+	}
+	from, to := req.GetFrom().AsTime(), req.GetTo().AsTime()
+	h.calMu.Lock()
+	defer h.calMu.Unlock()
+	out := &pluginv1.FreeBusyResponse{}
+	for _, p := range req.GetPeople() {
+		if p.GetUsername() != who && p.GetId() != req.GetContext().GetPrincipal().GetPerson().GetId() {
+			// another person's calendar is not this person's to read
+			out.Unknown = append(out.Unknown, p)
+			continue
+		}
+		for _, t := range h.calTimes[who] {
+			if t[1].After(from) && t[0].Before(to) {
+				out.Busy = append(out.Busy, &pluginv1.FreeBusyResponse_Busy{Person: p, Start: timestamppb.New(t[0]), End: timestamppb.New(t[1])})
+			}
+		}
+	}
+	return out, nil
 }
 
 // chatMessage acts on a message of the example chat (chat_integrations)
