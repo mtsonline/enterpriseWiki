@@ -227,7 +227,7 @@ func TestImportWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin.must("GET", tp, nil, &third, 200)
-	if third.State != "written" || count(`SELECT count(*) FROM import_refs WHERE run_id = $1`, third.ID) != 5 { // space, page, file, comment, the links of the page
+	if third.State != "written" || count(`SELECT count(*) FROM import_refs WHERE run_id = $1`, third.ID) != 6 { // space, page, file, comment, the links of the page and of the comment
 		t.Fatalf("writing left by a stopped node: %s", third.State)
 	}
 }
