@@ -1926,5 +1926,6 @@
  "at most %d people at once": "Höchstens %d Personen auf einmal",
  "choose a calendar first": "Wählen Sie zuerst einen Kalender",
  "from must be before to": "Der Beginn muss vor dem Ende liegen",
- "an imported mark needs its run": "Eine importierte Markierung braucht ihren Importlauf"
+ "an imported mark needs its run": "Eine importierte Markierung braucht ihren Importlauf",
+ "source %q: all:site, only to include": "Quelle %q: all:site, nur zum Einschließen"
 }
