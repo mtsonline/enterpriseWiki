@@ -13,6 +13,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/htmltidy"
 )
 
 // fakeResolver resolves every target, so that the test sees the addresses
@@ -120,7 +121,7 @@ func TestSanitizerKeepsConvertedBodies(t *testing.T) {
 		t.Errorf("the sanitizer changes the converted body\nconverted: %s\nsanitized: %s", out, got)
 	}
 	// and the page as Markdown, the way the wiki stores it, keeps all of it
-	if _, err := importfile.PageBody(out); err != nil {
+	if _, err := importfile.PageBody(htmltidy.Fragment(out)); err != nil {
 		t.Errorf("the page as Markdown: %v", err)
 	}
 

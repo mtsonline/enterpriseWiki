@@ -17,6 +17,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/htmltidy"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/report"
 )
 
@@ -734,7 +735,7 @@ func (b *builder) write(w *importfile.Writer) error {
 			continue
 		}
 		done[k.id] = true
-		body, err := importfile.CommentBody(k.body)
+		body, err := importfile.CommentBody(htmltidy.Fragment(k.body))
 		if body == nil {
 			return err
 		}
@@ -819,7 +820,7 @@ func (b *builder) write(w *importfile.Writer) error {
 // importfile.PageBody). What the wiki would change in it is counted as a
 // loss (the kind only, never the content).
 func (b *builder) page(html string) (*importfile.Body, error) {
-	body, err := importfile.PageBody(html)
+	body, err := importfile.PageBody(htmltidy.Fragment(html))
 	if body == nil {
 		return nil, err
 	}
