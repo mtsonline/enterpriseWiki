@@ -507,6 +507,21 @@ func (p *Plugin) PutEvent(ctx context.Context, req *pluginv1.PutEventRequest, c 
 	return cl.PutEvent(ctx, req)
 }
 
+// FreeBusy asks the calendar of the person of c (serves:
+// CalendarProvider) when that person is busy in a span of time, as PutEvent:
+// with the call token of the person. The answer carries only spans of time.
+func (p *Plugin) FreeBusy(ctx context.Context, req *pluginv1.FreeBusyRequest, c Call) (*pluginv1.FreeBusyResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	cl, cc, release, err := p.calendarCall(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	req.Context = cc
+	return cl.FreeBusy(ctx, req)
+}
+
 // DeleteEvent removes an event from the calendar of the person of c
 // (serves: CalendarProvider), as PutEvent.
 func (p *Plugin) DeleteEvent(ctx context.Context, req *pluginv1.DeleteEventRequest, c Call) error {

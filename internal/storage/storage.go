@@ -156,7 +156,13 @@ func (s *Store) PutLimited(ctx context.Context, r io.Reader, name string, limit 
 	}
 	defer func() { _ = os.Remove(tmp) }()
 	var uid *int64
-	if id := identity.From(ctx).ID(); id != 0 {
+	if owner, ok := ctx.Value(ownerKey{}).(int64); ok {
+		// the full import: the file counts for the person it belongs to in
+		// the source (0: nobody), not for who imports
+		if owner > 0 {
+			uid = &owner
+		}
+	} else if id := identity.From(ctx).ID(); id != 0 {
 		uid = &id
 	}
 	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -631,4 +637,14 @@ func CheckPixels(b []byte) error {
 			fmt.Sprintf("image too large: %d × %d pixels (at most %d million)", cfg.Width, cfg.Height, MaxPixels/1_000_000))
 	}
 	return nil
+}
+
+type ownerKey struct{}
+
+// ForOwner stores files under ctx for the account uid (0: no account): they
+// count against that account's upload quota instead of the caller's
+// (decision of the project owner of 21.12.2026, for the full import, where
+// the files belong to the people of the source).
+func ForOwner(ctx context.Context, uid int64) context.Context {
+	return context.WithValue(ctx, ownerKey{}, uid)
 }

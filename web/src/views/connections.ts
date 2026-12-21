@@ -101,7 +101,12 @@ export async function connectionsSection(): Promise<HTMLElement | null> {
     // calendars of the connected services: the events one is registered for
     // are written into the one chosen (at most one)
     let calendars: CalendarChoice[] = [];
-    try { calendars = (await api.get<{ calendars: CalendarChoice[] }>('me/calendar')).calendars.filter((x) => x.connected); } catch { /* shown without */ }
+    let shareBusy = false;
+    try {
+      const mine = await api.get<{ calendars: CalendarChoice[]; share_busy: boolean }>('me/calendar');
+      calendars = mine.calendars.filter((x) => x.connected);
+      shareBusy = mine.share_busy;
+    } catch { /* shown without */ }
     const lang = document.documentElement.lang || 'en';
     const calBoxes = calendars.map((x) => {
       const box = checkbox(t('connections.calendar', { name: x.labels[lang] || x.labels.en || x.provider }), x.chosen, { help: t('connections.calendar_help') });
@@ -118,6 +123,21 @@ export async function connectionsSection(): Promise<HTMLElement | null> {
       });
       return box.el;
     });
+    // with a calendar chosen: others may see when one is busy (never what), off by default
+    let busyBox: HTMLElement | null = null;
+    if (calendars.some((x) => x.chosen)) {
+      const box = checkbox(t('connections.share_busy'), shareBusy, { help: t('connections.share_busy_help') });
+      box.input.addEventListener('change', async () => {
+        try {
+          await api.put('me/calendar/busy', { share: box.input.checked });
+          toast(t('common.saved'));
+        } catch (e) {
+          box.input.checked = !box.input.checked;
+          toast(errorText(e), 'error');
+        }
+      });
+      busyBox = box.el;
+    }
     sec.hidden = false;
     // the routes written out (each route of the server is bound in the interface)
     const pl = (c: Connection) => encodeURIComponent(c.plugin);
@@ -140,7 +160,7 @@ export async function connectionsSection(): Promise<HTMLElement | null> {
           try { await api.del(`me/connections/${pl(c)}/${nm(c)}`); toast(t('connections.removed', { name: c.label })); await render(); } catch (e) { toast(errorText(e), 'error'); }
         },
       }))),
-      calBoxes.length ? h('fieldset', null, h('legend', null, t('connections.calendar_legend')), ...calBoxes) : null);
+      calBoxes.length ? h('fieldset', null, h('legend', null, t('connections.calendar_legend')), ...calBoxes, busyBox) : null);
   };
   await render();
   return sec;

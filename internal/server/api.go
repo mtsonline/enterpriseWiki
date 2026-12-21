@@ -38,6 +38,7 @@ var (
 		"PUT /api/v1/me/acting/{plugin}/{way}": true,
 		"PUT /api/v1/me/calendar":              true,
 		"DELETE /api/v1/me/calendar":           true,
+		"PUT /api/v1/me/calendar/busy":         true, // consent to share busy times
 		"PUT /api/v1/me/profile":               true,
 		"PUT /api/v1/me/alias":                 true,
 		"POST /api/v1/me/emails":               true,
