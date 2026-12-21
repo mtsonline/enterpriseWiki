@@ -9263,6 +9263,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestRichTextProperty$",
 	},
 	{
+		ID: "markdown.nbsp-in-marks", About: "a no-break space at the edge of formatting keeps a paragraph from becoming Markdown",
+		File: "internal/markdown/fromhtml.go",
+		Old:  "\t\t} else if strings.HasPrefix(t[i:], nbsp) {\n\t\t\ti += len(nbsp)\n",
+		New:  "",
+		Pkg:  "./plugins/core_html/", Tests: "^TestKeptMarkdownStaysMarkdown$",
+	},
+	{
 		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
 		File: "internal/content/importwrite.go",
 		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",

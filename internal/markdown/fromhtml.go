@@ -775,13 +775,20 @@ func macroParams(s string) map[string]string {
 // lineBreak is a line break inside a paragraph as inline writes it.
 const lineBreak = "\\\n"
 
+// nbsp is the no-break space.
+const nbsp = "\u00a0"
+
 // edges splits converted inline text into the spaces and line breaks at
 // its start, the text itself and the spaces and line breaks at its end.
+// A no-break space counts as a space (editors write one when a word is
+// typed after switching bold on); it keeps its character outside.
 func edges(t string) (lead, core, trail string) {
 	i := 0
 	for {
 		if strings.HasPrefix(t[i:], " ") {
 			i++
+		} else if strings.HasPrefix(t[i:], nbsp) {
+			i += len(nbsp)
 		} else if strings.HasPrefix(t[i:], lineBreak) {
 			i += len(lineBreak)
 		} else {
@@ -792,6 +799,8 @@ func edges(t string) (lead, core, trail string) {
 	for j > i {
 		if strings.HasSuffix(t[:j], " ") {
 			j--
+		} else if strings.HasSuffix(t[:j], nbsp) {
+			j -= len(nbsp)
 		} else if strings.HasSuffix(t[:j], lineBreak) {
 			j -= len(lineBreak)
 		} else {

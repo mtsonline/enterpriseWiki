@@ -64,6 +64,8 @@ b</pre></li><li>tight<ul><li>sub</li></ul><p>after the list</p></li></ul>`,
 		`<div data-macro="panel"><p>kept</p><ul><li data-checked="false"><pre>code</pre></li></ul><p>as Markdown</p></div>`,
 		`<p>word<span data-macro="date" data-params='{"value":"2000-01-01"}'></span> <code><a href="https://example.com/x">f()</a></code></p>`,
 		`<ul data-type="taskList"><li data-checked="false"><p>task</p><ul><li>sub</li></ul></li></ul>`,
+		// spaces at the edges of formatting (as the simple editor writes them)
+		`<p>Simple text koala<b> bold</b> and <em>it </em>after</p>`,
 		// a form the conversion has no Markdown for stays HTML (keptMarkdown)
 		`<ul><li>item<ul><li>sub</li></ul><p><br><br></p></li></ul><p>after</p>`,
 	}
@@ -104,6 +106,21 @@ func TestCheckKeptStillNames(t *testing.T) {
 	} {
 		if err := differs("changes", c[0], c[1]); err == nil {
 			t.Errorf("%s -> %s: not named", c[0], c[1])
+		}
+	}
+}
+
+// TestKeptMarkdownStaysMarkdown: forms that only look different stay
+// Markdown; the safety net (a block kept as HTML) is for real differences.
+func TestKeptMarkdownStaysMarkdown(t *testing.T) {
+	for in, want := range map[string]string{
+		`<p>Simple text koala<b> bold</b></p>`:           "Simple text koala **bold**\n",
+		"<p>Simple text koala<b>\u00a0bold</b></p>":      "Simple text koala\u00a0**bold**\n",
+		`<p><em>it </em>after <s>x</s></p>`:              "*it* after ~~x~~\n",
+		`<p><strong>Tit</strong><strong>le</strong></p>`: "**Title**\n",
+	} {
+		if got := keptMarkdown(in); got != want {
+			t.Errorf("%s\n got %q\nwant %q", in, got, want)
 		}
 	}
 }
