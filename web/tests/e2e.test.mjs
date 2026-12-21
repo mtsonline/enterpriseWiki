@@ -4202,11 +4202,6 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await a11y('import written');
   await page.getByRole('link', { name: /^(all import files|alle import-dateien)$/i }).click();
   await idle();
-  // checked again
-  const rechecked = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/admin/imports/${run.id}/check` && r.request().method() === 'POST');
-  await page.locator(`tr[data-run="${run.id}"]`).getByRole('button', { name: `${de ? 'Erneut prüfen' : 'Check again'}: space.ewikiimport` }).click();
-  assert.equal((await rechecked).status(), 200, 'checked again');
-  await page.locator(`tr[data-run="${run.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
   // the same file in the import folder of the server (set up by the test run)
   const server = page.locator('form[aria-labelledby="ew-import-path-h"]');
   await server.getByLabel(/^(path on the server|pfad auf dem server)/i).fill('space.ewikiimport');
@@ -4218,6 +4213,11 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal(answer.status(), 201, `the file on the server: ${await answer.text()}`);
   const onServer = await answer.json();
   assert.ok(!before.includes(onServer.id) && onServer.server_path === 'space.ewikiimport', 'the file on the server has a run');
+  await page.locator(`tr[data-run="${onServer.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // checked again (the imported run above is written: it is not checked again)
+  const rechecked = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/admin/imports/${onServer.id}/check` && r.request().method() === 'POST');
+  await page.locator(`tr[data-run="${onServer.id}"]`).getByRole('button', { name: `${de ? 'Erneut prüfen' : 'Check again'}: space.ewikiimport` }).click();
+  assert.equal((await rechecked).status(), 200, 'checked again');
   await page.locator(`tr[data-run="${onServer.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
   // an upload that stopped after its first part goes on with the same file
   const stopped = await call('POST', '/api/v1/admin/imports', { name: 'space.ewikiimport', bytes: data.length, sha256: sum });
