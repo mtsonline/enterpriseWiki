@@ -32,6 +32,7 @@ func Fragment(src string) string {
 		changed = preBreaks(body) || changed
 		changed = nestedMarks(body) || changed
 		changed = bareDivs(body) || changed
+		changed = emptyParagraphs(body) || changed
 		changed = looseLists(body) || changed
 		changed = liftBlocks(body) || changed
 		changed = breaksOut(body) || changed
@@ -190,6 +191,19 @@ func bareDivs(root *html.Node) bool {
 		}
 		replaceByChildren(n)
 		changed = true
+	})
+	return changed
+}
+
+// emptyParagraphs removes paragraphs without attributes and content:
+// they show nothing.
+func emptyParagraphs(root *html.Node) bool {
+	changed := false
+	walk(root, func(n *html.Node) {
+		if n.DataAtom == atom.P && len(n.Attr) == 0 && n.FirstChild == nil && n.Parent != nil {
+			n.Parent.RemoveChild(n)
+			changed = true
+		}
 	})
 	return changed
 }
