@@ -78,6 +78,14 @@ func TestParseFilters(t *testing.T) {
 	if strings.Join(got, "|") != want {
 		t.Fatalf("%s", strings.Join(got, "|"))
 	}
+	// words that look like numbers keep their text (tags "007", "1.0")
+	fs, err = ParseFilters("tags has 007,1.0,1e3,2026; budget > 1.50")
+	if err != nil || string(fs[0].Value) != `["007","1.0","1e3",2026]` || string(fs[1].Value) != `"1.50"` {
+		t.Fatalf("%+v %v", fs, err)
+	}
+	if n, ok := asNumber(fs[1].Value); !ok || n != 1.5 {
+		t.Fatalf("a number written as text: %v %v", n, ok)
+	}
 	if _, err := ParseFilters("nonsense"); err == nil {
 		t.Fatal("accepted")
 	}

@@ -9200,6 +9200,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
 	},
 	{
+		ID: "properties.words-as-numbers", About: "a word of a condition that looks like a number loses its text (tag 007 becomes 7)",
+		File: "plugins/core_properties/report.go",
+		Old:  " && strconv.FormatFloat(f, 'f', -1, 64) == s {",
+		New:  " {",
+		Pkg:  "./plugins/core_properties/", Tests: "^TestParseFilters$",
+	},
+	{
 		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
 		File: "internal/content/importwrite.go",
 		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",
