@@ -115,6 +115,7 @@ func TestCheckKeptStillNames(t *testing.T) {
 func TestKeptMarkdownStaysMarkdown(t *testing.T) {
 	for in, want := range map[string]string{
 		`<p>Simple text koala<b> bold</b></p>`:           "Simple text koala **bold**\n",
+		"<p>Simple text koala<b>\u00a0bold</b></p>":      "Simple text koala\u00a0**bold**\n",
 		`<p><em>it </em>after <s>x</s></p>`:              "*it* after ~~x~~\n",
 		`<p><strong>Tit</strong><strong>le</strong></p>`: "**Title**\n",
 	} {

@@ -440,8 +440,8 @@ func unwrapBare(n *html.Node) {
 // markTags are the inline formatting whose edge spaces edgeSpacesOut moves.
 var markTags = map[string]bool{"strong": true, "b": true, "em": true, "i": true, "del": true, "s": true, "strike": true, "u": true}
 
-// edgeSpacesOut moves the spaces at the start and the end of inline
-// formatting in front of and behind it.
+// edgeSpacesOut moves the spaces (also no-break spaces) at the start and
+// the end of inline formatting in front of and behind it.
 func edgeSpacesOut(n *html.Node) {
 	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
 		edgeSpacesOut(ch)
@@ -449,13 +449,13 @@ func edgeSpacesOut(n *html.Node) {
 			continue
 		}
 		if f := ch.FirstChild; f != nil && f.Type == html.TextNode {
-			if t := strings.TrimLeft(f.Data, " "); len(t) < len(f.Data) {
+			if t := strings.TrimLeft(f.Data, " \u00a0"); len(t) < len(f.Data) {
 				n.InsertBefore(&html.Node{Type: html.TextNode, Data: f.Data[:len(f.Data)-len(t)]}, ch)
 				f.Data = t
 			}
 		}
 		if l := ch.LastChild; l != nil && l.Type == html.TextNode {
-			if t := strings.TrimRight(l.Data, " "); len(t) < len(l.Data) {
+			if t := strings.TrimRight(l.Data, " \u00a0"); len(t) < len(l.Data) {
 				after := &html.Node{Type: html.TextNode, Data: l.Data[len(t):]}
 				if ch.NextSibling != nil {
 					n.InsertBefore(after, ch.NextSibling)
