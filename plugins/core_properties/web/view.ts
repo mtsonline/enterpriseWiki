@@ -36,7 +36,7 @@ export async function section(el: ElementView): Promise<Node | null> {
       actions);
   };
   const quickEdit = async () => {
-    const form = await propertiesForm(data, { compact: true });
+    const form = await propertiesForm(data, { compact: true, elementId: el.id });
     formDialog(t('props.edit_title', { title: el.title }), [form.el], t('common.save'), async () => {
       const e = form.validate();
       if (e) throw new Error(e);

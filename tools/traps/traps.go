@@ -9270,6 +9270,20 @@ var traps = []trap{
 		Pkg:  "./plugins/core_html/", Tests: "^TestKeptMarkdownStaysMarkdown$",
 	},
 	{
+		ID: "properties.hidden-for-readers", About: "values only for editors are shown to readers of the page",
+		File: "plugins/core_properties/hidden.go",
+		Old:  "\t\tcat, err := host.Content.ElementAccess(r.Context(), id, acl.Edit)\n",
+		New:  "\t\tcat, err := host.Content.ElementAccess(r.Context(), id, acl.View)\n",
+		Pkg:  "./internal/server/", Tests: "^TestHiddenPropertyValues$",
+	},
+	{
+		ID: "properties.hidden-overwrites", About: "showing a hidden value overwrites a property of the page with the same key",
+		File: "plugins/core_properties/hidden.go",
+		Old:  "\t\t\tif x.Key == key {\n",
+		New:  "\t\t\tif x.Key == key && false {\n",
+		Pkg:  "./internal/server/", Tests: "^TestHiddenPropertyValues$",
+	},
+	{
 		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
 		File: "internal/content/importwrite.go",
 		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",

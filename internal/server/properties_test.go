@@ -847,3 +847,81 @@ func mustJSONText(s string) json.RawMessage {
 	b, _ := json.Marshal(s)
 	return b
 }
+
+// TestHiddenPropertyValues: values only editors see (imported fields the
+// source did not show) reach nobody else: not in the properties, not in a
+// query; editors list them, show one to everybody (a free property, never
+// over an existing one) or remove it.
+func TestHiddenPropertyValues(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Posts"}}, &c, 201)
+	var ida struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ida", "password": "Passw0rd!Passw0rd", "display_name": "Ida", "email": "ida@example.com"}, &ida, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", c.ID), map[string]any{"subject_type": "user", "subject_id": ida.ID, "preset": "reader"}, nil, 201)
+	reader := e.client()
+	reader.login("ida", "Passw0rd!Passw0rd")
+	var el elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Post", "body": htmlBody("<p>p</p>")}, &el, 201)
+	for _, kv := range [][2]string{{"internal_note", `"call the author first"`}, {"room", `"B 1"`}} {
+		if _, err := e.app.DB.Exec(ctx, `INSERT INTO plugin_prop_hidden(element_id, key, label, type, raw, grp) VALUES ($1, $2, $2, 'text', $3, 'custom fields')`, el.ID, kv[0], kv[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/x/core.properties/elements/%d", el.ID), map[string]any{"values": map[string]any{"room": "A 2"},
+		"free": map[string]any{"room": map[string]any{"type": "text", "label": "Room"}}}, nil, 200)
+	base := fmt.Sprintf("/api/v1/x/core.properties/elements/%d", el.ID)
+	// a reader: nothing of them, anywhere
+	reader.must("GET", base+"/hidden", nil, nil, 403)
+	var shown struct {
+		Items []struct {
+			Key string `json:"key"`
+		} `json:"items"`
+	}
+	reader.must("GET", base, nil, &shown, 200)
+	for _, i := range shown.Items {
+		if i.Key == "internal_note" {
+			t.Fatal("a hidden value in the properties of a reader")
+		}
+	}
+	var r propResult
+	reader.must("POST", "/api/v1/x/core.properties/query", map[string]any{"sources": []map[string]any{{"kind": "category", "id": c.ID}},
+		"filters": []map[string]any{{"key": "internal_note", "op": "contains", "value": "author"}}}, &r, 200)
+	if len(r.Rows) != 0 {
+		t.Fatalf("a filter found a hidden value: %+v", r)
+	}
+	reader.must("POST", base+"/hidden/internal_note/show", nil, nil, 403)
+	reader.must("DELETE", base+"/hidden/internal_note", nil, nil, 403)
+	// an editor
+	var list struct {
+		Items []struct {
+			Key  string `json:"key"`
+			Text string `json:"text"`
+		} `json:"items"`
+	}
+	admin.must("GET", base+"/hidden", nil, &list, 200)
+	if len(list.Items) != 2 || list.Items[0].Key != "internal_note" || list.Items[0].Text != "call the author first" {
+		t.Fatalf("hidden values: %+v", list)
+	}
+	// never over a property of the page
+	admin.must("POST", base+"/hidden/room/show", nil, nil, 409)
+	admin.must("POST", base+"/hidden/internal_note/show", nil, nil, 200)
+	reader.must("GET", base, nil, &shown, 200)
+	found := false
+	for _, i := range shown.Items {
+		found = found || i.Key == "internal_note"
+	}
+	if !found {
+		t.Fatal("shown to everybody, but not there")
+	}
+	admin.must("DELETE", base+"/hidden/room", nil, nil, 204)
+	admin.must("GET", base+"/hidden", nil, &list, 200)
+	if len(list.Items) != 0 {
+		t.Fatalf("left: %+v", list)
+	}
+}
