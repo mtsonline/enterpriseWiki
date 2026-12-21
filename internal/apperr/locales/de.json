@@ -1929,5 +1929,8 @@
  "an imported mark needs its run": "Eine importierte Markierung braucht ihren Importlauf",
  "an imported element needs its run": "Ein importiertes Element braucht seinen Importlauf",
  "the addresses of version %d could not be put in place": "Die Adressen der Version %d ließen sich nicht einsetzen",
- "source %q: all:site, only to include": "Quelle %q: all:site, nur zum Einschließen"
+ "source %q: all:site, only to include": "Quelle %q: all:site, nur zum Einschließen",
+ "hidden value not found": "Verborgener Wert nicht gefunden",
+ "the page has a property %q already": "Die Seite hat schon eine Eigenschaft %q",
+ "the value changed meanwhile": "Der Wert wurde inzwischen geändert"
 }
