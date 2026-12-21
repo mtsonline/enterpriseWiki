@@ -659,6 +659,8 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `DELETE` | `/api/v1/admin/imports/{id}` |
 | `GET` | `/api/v1/admin/mail` |
 | `POST` | `/api/v1/admin/mail/test` |
+| `GET` | `/api/v1/admin/mail/signer` |
+| `PUT` | `/api/v1/admin/mail/signer` |
 | `GET` | `/api/v1/admin/mail/outbox` |
 | `GET` | `/api/v1/admin/mail/outbox/{id}` |
 | `POST` | `/api/v1/admin/mail/outbox/{id}/retry` |
