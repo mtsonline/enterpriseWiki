@@ -173,7 +173,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "properties": {"target": {"type": ["integer", "null"], "minimum": 0}, "drafts": {"type": "boolean"}, "trash": {"type": "boolean"}, "gaps": {"type": "boolean"}, "accept": {"type": "object", "maxProperties": 10000, "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"change": {"type": "boolean"}, "policy": {"type": "boolean"}}}}, "accept_all": {"type": "object", "additionalProperties": false, "properties": {"change": {"type": "boolean"}, "policy": {"type": "boolean"}}}, "override_reason": {"type": "string", "maxLength": 1000}}}'
+      json: '{"type": "object", "additionalProperties": false, "properties": {"target": {"type": ["integer", "null"], "minimum": 0}, "drafts": {"type": "boolean"}, "trash": {"type": "boolean"}, "gaps": {"type": "boolean"}, "permissions": {"type": "string", "enum": ["target", "source"]}, "accept": {"type": "object", "maxProperties": 10000, "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"change": {"type": "boolean"}, "policy": {"type": "boolean"}}}}, "accept_all": {"type": "object", "additionalProperties": false, "properties": {"change": {"type": "boolean"}, "policy": {"type": "boolean"}}}, "override_reason": {"type": "string", "maxLength": 1000}}}'
     safety: {changes: true, audit_event: import.answers}
     cli: {command: [import, answers], args: [id]}
     ui: {entry: /app/admin/import, control: {text: {en: Save answers, de: Antworten speichern}}}

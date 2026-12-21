@@ -9179,6 +9179,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportWrite$",
 	},
 	{
+		ID: "import.rules-test-writes", About: "the test run of an import writes the rights of the source",
+		File: "internal/content/importrules.go",
+		Old:  "\tif in.Test || len(rules) == 0 {\n\t\treturn nil\n\t}",
+		New:  "\tif len(rules) == 0 {\n\t\treturn nil\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
+	},
+	{
+		ID: "import.rules-twice", About: "an import started again gives the rights of the source a second time",
+		File: "internal/app/importwrite.go",
+		Old:  "\t\tif _, done := w.written[key]; done {",
+		New:  "\t\tif _, done := w.written[key]; done && false {",
+		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
+	},
+	{
 		ID: "import.body-changed", About: "a page that storing would change passes the dry run",
 		File: "internal/importer/check.go",
 		Old:  "\tcase errors.Is(err, ErrChanged):\n\t\tc.fail(ref, \"body_changed\", err.Error())",

@@ -5166,5 +5166,12 @@
  "import.item.changed": "Die Bereinigung des Wikis würde es ändern",
  "import.item.policy": "Eine Inhaltsrichtlinie lehnt es ab",
  "import.item.rights": "Fehlende Rechte",
- "import.item.invalid": "In diesem Wiki nicht erlaubt"
+ "import.item.invalid": "In diesem Wiki nicht erlaubt",
+ "import.answer.permissions": "Rechte",
+ "import.answer.permissions_help": "Sie können nur Rechte vergeben, die Sie selbst haben. Niemand bekommt mehr als in der Quelle. Was nicht vergeben werden kann, nennt der Bericht.",
+ "import.answer.permissions.target": "Es gelten die Rechte der Kategorie, in die der Import geht",
+ "import.answer.permissions.source": "Rechte der Quelle übernehmen",
+ "import.kind.rules": "Rechte von Kategorien und Seiten",
+ "import.item.answer_permissions": "Recht der Quelle (nicht übernommen)",
+ "import.item.subject": "Person ohne Konto (bekommt keine Rechte)"
 }

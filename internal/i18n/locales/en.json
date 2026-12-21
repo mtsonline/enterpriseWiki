@@ -5166,5 +5166,12 @@
  "import.item.changed": "The cleaning of the wiki would change it",
  "import.item.policy": "A content policy refuses it",
  "import.item.rights": "Missing rights",
- "import.item.invalid": "Not allowed in this wiki"
+ "import.item.invalid": "Not allowed in this wiki",
+ "import.answer.permissions": "Rights",
+ "import.answer.permissions_help": "You can only give the rights you have yourself. Nobody gets more than in the source. What cannot be given is named in the report.",
+ "import.answer.permissions.target": "The rights of the category the import goes into apply",
+ "import.answer.permissions.source": "Carry over the rights of the source",
+ "import.kind.rules": "Rights of categories and pages",
+ "import.item.answer_permissions": "Right of the source (not carried over)",
+ "import.item.subject": "Person without an account (gets no rights)"
 }
