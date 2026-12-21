@@ -177,7 +177,7 @@ func (a *anonymizer) cell(table, column, v string, rec map[string]string) string
 		return p.value(kToken, v)
 	case keyColumns[column], pluginKeyColumns[column]:
 		out := p.value(kPluginKey, v)
-		if out == v && column != "propertyname" && column != "translation_tag" { // #nosec G409 -- compares the replacement with the value it replaces to see whether it was replaced; no secret is checked
+		if out == v && column != "propertyname" && column != "translation_tag" { // #nosec G409 -- not the check of a secret: was the value kept?
 			a.names["plugin "+v] = true
 		}
 		return out

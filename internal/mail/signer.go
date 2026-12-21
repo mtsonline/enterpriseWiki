@@ -33,10 +33,25 @@ func (s *Service) SetSigner(x Signer) {
 	s.signerMu.Unlock()
 }
 
+// SetSignerChoice sets how the signer is chosen: choose returns the signer
+// the administration chose instead of the registered one, or ok false to
+// keep the registered one (internal/app/sdkmailsigner.go: an SDK plugin).
+func (s *Service) SetSignerChoice(choose func() (sg Signer, ok bool)) {
+	s.signerMu.Lock()
+	s.choose = choose
+	s.signerMu.Unlock()
+}
+
 func (s *Service) currentSigner() Signer {
 	s.signerMu.RLock()
-	defer s.signerMu.RUnlock()
-	return s.signer
+	choose, registered := s.choose, s.signer
+	s.signerMu.RUnlock()
+	if choose != nil {
+		if sg, ok := choose(); ok {
+			return sg
+		}
+	}
+	return registered
 }
 
 // render builds the message and signs it when a signer wants to.

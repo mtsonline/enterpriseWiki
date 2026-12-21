@@ -958,6 +958,9 @@ type Plugins struct {
 	// of SDK plugins, by plugin id (missing: a file is refused when the
 	// scanner does not answer or cannot tell).
 	SDKScanners map[string]ScanOptions `yaml:"sdk_scanners,omitempty" json:"sdk_scanners"`
+	// MailSigner is the administration's choice of the signer of outgoing
+	// e-mail (empty plugin: the S/MIME plugin of the wiki, signature.smime).
+	MailSigner MailSignerChoice `yaml:"mail_signer,omitempty" json:"mail_signer"`
 	// SDKSourceKeep: how long lists from the sources of each SDK plugin
 	// are kept for the person who read them, by plugin id (missing: not
 	// kept; decision of the project owner, 16.12.2026).
@@ -1020,6 +1023,17 @@ type PolicyOptions struct {
 	// defined for the page) or "create" (also define it in the category of
 	// the page); a property not listed is not set by the policy.
 	Properties map[string]string `yaml:"properties,omitempty" json:"properties,omitempty"`
+}
+
+// MailSignerChoice is the administration's choice of the signer of
+// outgoing e-mail. The zero value keeps signature.smime.
+type MailSignerChoice struct {
+	// Plugin is the id of the SDK plugin that signs outgoing e-mail
+	// (manifest mail_signer, grant mail.sign); empty: signature.smime.
+	Plugin string `yaml:"plugin,omitempty" json:"plugin"`
+	// SendUnsigned: a message is sent without a signature when the plugin
+	// has no certificate for its sender; otherwise it is held.
+	SendUnsigned bool `yaml:"send_unsigned,omitempty" json:"send_unsigned"`
 }
 
 // ScanOptions are the administrator's choices for the upload scanner of
