@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -269,8 +270,8 @@ func TestImportRights(t *testing.T) {
 		{Kind: "element", Ref: "e-2", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
 		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Secret", Body: body, Author: "u-1", At: "2025-01-02T03:04:05Z"},
 		{Kind: "revision", Element: "e-2", Number: 1, Lang: "en", Title: "Locked", Body: body, Author: "u-1", At: "2025-01-02T03:04:05Z"},
-		{Kind: "permission", Category: "c-1", Subject: "u-1", Rights: []string{"edit", "view"}},
-		{Kind: "permission", Category: "c-1", Subject: "authenticated", Rights: []string{"view"}},
+		{Kind: "permission", Category: "c-1", Subject: "u-1", Rights: []string{"edit", "view", "core.comments.write"}},
+		{Kind: "permission", Category: "c-1", Subject: "authenticated", Rights: []string{"view", "core.comments.read"}},
 		{Kind: "permission", Category: "c-1", Subject: "u-2", Rights: []string{"view"}},
 		{Kind: "permission", Category: "c-1", Subject: "g-1", Rights: []string{"edit", "view"}},
 		{Kind: "permission", Category: "c-1", Subject: "g-2", Rights: []string{"view"}},
@@ -281,7 +282,7 @@ func TestImportRights(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html", "right:view", "right:edit"},
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html", "right:view", "right:edit", "right:core.comments.read", "right:core.comments.write"},
 		Questions: []string{"permissions"}}, []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -382,6 +383,32 @@ func TestImportRights(t *testing.T) {
 		rule("acl_rules", "category_id", cat, "group", &editors) != view|edit || rule("acl_rules", "category_id", cat, "group", &readers.ID) != view ||
 		rule("acl_rules", "category_id", cat, "user", &anna.ID) != view|edit || rule("acl_rules", "category_id", cat, "authenticated", nil) != view {
 		t.Fatalf("rules of the space: %d", n)
+	}
+	// named permissions of the source come with the rules (they were left
+	// out before: readers of an imported space saw no comments)
+	actions := func(table, col string, id int64, typ string, uid *int64) []string {
+		t.Helper()
+		var a []string
+		q := `SELECT actions FROM ` + table + ` WHERE ` + col + ` = $1 AND subject_type = $2 AND subject_id IS NOT DISTINCT FROM $3`
+		if err := e.app.DB.QueryRow(ctx, q, id, typ, uid).Scan(&a); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(a)
+		return a
+	}
+	if a := actions("acl_rules", "category_id", cat, "authenticated", nil); !slices.Equal(a, []string{"core.comments.read"}) {
+		t.Fatalf("named permissions of everybody signed in: %v", a)
+	}
+	if a := actions("acl_rules", "category_id", cat, "user", &anna.ID); !slices.Equal(a, []string{"core.comments.write"}) {
+		t.Fatalf("named permissions of Anna: %v", a)
+	}
+	// on the restricted page Anna keeps what she had on the space, her own
+	// and that of everybody signed in
+	if a := actions("element_rules", "element_id", secret, "user", &anna.ID); !slices.Equal(a, []string{"core.comments.read", "core.comments.write"}) {
+		t.Fatalf("named permissions on the restricted page: %v", a)
+	}
+	if a := actions("element_rules", "element_id", locked, "authenticated", nil); !slices.Equal(a, []string{"core.comments.read"}) {
+		t.Fatalf("named permissions on the page restricted for editing: %v", a)
 	}
 	// restricted for viewing: only Anna, with editing from her rule on the space
 	if n := count(`SELECT count(*) FROM element_rules WHERE element_id = $1`, secret); n != 1 || rule("element_rules", "element_id", secret, "user", &anna.ID) != view|edit {
@@ -528,5 +555,122 @@ func TestImportFilesComments(t *testing.T) {
 	var notified int
 	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE created_at > now() - interval '1 hour'`).Scan(&notified); err != nil || notified != 0 {
 		t.Fatalf("notifications of the import: %d %v", notified, err)
+	}
+}
+
+// TestImportMarks: watches, favorites and likes of the people with an
+// account, as those people (only what they may see), without
+// notifications; the rest counted with its reason.
+func TestImportMarks(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	ids := map[string]int64{}
+	for _, n := range []string{"anna", "carl"} {
+		var u struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/users", map[string]any{"username": n, "password": "Passw0rd!Passw0rd", "display_name": n, "email": n + "@example.com"}, &u, 201)
+		ids[n] = u.ID
+	}
+	// the import goes into a category only Anna reads (Carl sees nothing of it)
+	var target cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Imports"}}, &target, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", target.ID), map[string]any{"subject_type": "user", "subject_id": ids["anna"], "preset": "reader"}, nil, 201)
+
+	path := filepath.Join(t.TempDir(), "marks.ewikiimport")
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := func(s string) *importfile.Body { return &importfile.Body{Format: importfile.FormatMarkdown, Source: s} }
+	for _, l := range []importfile.Line{
+		{Kind: "user", Ref: "u-1", Username: "anna", DisplayName: "Anna"},
+		{Kind: "user", Ref: "u-2", Username: "bob", DisplayName: "Bob"},
+		{Kind: "user", Ref: "u-3", Username: "carl", DisplayName: "Carl"},
+		{Kind: "category", Ref: "c-1", Title: "Marks space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedBy: "u-2", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Open", Body: md("text\n"), Author: "u-2", At: "2025-01-02T03:04:05Z"},
+		{Kind: "comment", Ref: "k-1", Element: "e-1", Author: "u-2", At: "2025-01-05T00:00:00Z", Body: md("A question\n")},
+		{Kind: "watch", Author: "u-1", Element: "e-1", At: "2025-02-01T00:00:00Z"},
+		{Kind: "watch", Author: "u-1", Category: "c-1", At: "2025-02-01T00:00:00Z"},
+		{Kind: "watch", Author: "u-2", Element: "e-1", At: "2025-02-01T00:00:00Z"},
+		{Kind: "favorite", Author: "u-1", Element: "e-1", At: "2025-02-02T00:00:00Z"},
+		{Kind: "favorite", Author: "u-1", Category: "c-1", At: "2025-02-02T00:00:00Z"},
+		{Kind: "like", Author: "u-1", Element: "e-1", At: "2025-02-03T00:00:00Z"},
+		{Kind: "like", Author: "u-1", OnComment: "k-1", At: "2025-02-03T00:00:00Z"},
+		{Kind: "like", Author: "u-3", Element: "e-1", At: "2025-02-03T00:00:00Z"},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	run := uploadImport(t, e, admin, path, hex.EncodeToString(h[:]))
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	p := fmt.Sprintf("/api/v1/admin/imports/%d", run.ID)
+	// left out by the answer: all of them counted
+	admin.must("PUT", p+"/answers", map[string]any{"target": target.ID, "skip_marks": true}, nil, 200)
+	_, res := runImport(t, e, admin, run.ID, "test")
+	if res.Left["watch.answer"] != 3 || res.Left["favorite.answer"] != 2 || res.Left["like.answer"] != 3 || res.Counts["watch"] != 0 {
+		t.Fatalf("test run without marks: %+v", res)
+	}
+	admin.must("PUT", p+"/answers", map[string]any{"target": target.ID}, nil, 200)
+	_, res = runImport(t, e, admin, run.ID, "test")
+	if res.Counts["watch"] != 2 || res.Counts["favorite"] != 2 || res.Counts["like"] != 3 || res.Left["watch.no_account"] != 1 {
+		t.Fatalf("test run: %+v", res)
+	}
+	run, res = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" || res.Counts["watch"] != 2 || res.Counts["favorite"] != 2 || res.Counts["like"] != 2 ||
+		res.Left["watch.no_account"] != 1 || res.Left["like.no_view"] != 1 {
+		t.Fatalf("writing: %s %s %+v", run.State, run.Error, res)
+	}
+	ref := func(r string) int64 {
+		var id int64
+		if err := e.app.DB.QueryRow(ctx, `SELECT target_id FROM import_refs WHERE run_id = $1 AND ref = $2`, run.ID, r).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	count := func(q string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := e.app.DB.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count(`SELECT count(*) FROM watches WHERE user_id = $1 AND ((target_type = 'element' AND target_id = $2) OR (target_type = 'category' AND target_id = $3))
+		AND created_at = '2025-02-01T00:00:00Z'`, ids["anna"], ref("e-1"), ref("c-1")); n != 2 {
+		t.Fatalf("watches of Anna: %d", n)
+	}
+	if n := count(`SELECT count(*) FROM plugin_favorites WHERE user_id = $1`, ids["anna"]); n != 2 {
+		t.Fatalf("favorites of Anna: %d", n)
+	}
+	if n := count(`SELECT count(*) FROM plugin_reactions WHERE user_id = $1 AND emoji = '👍' AND
+		((target_type = 'element' AND target_id = $2) OR (target_type = 'comment' AND target_id = $3))`, ids["anna"], ref("e-1"), ref("k-1")); n != 2 {
+		t.Fatalf("likes of Anna: %d", n)
+	}
+	// Carl may not see the page: no like of his
+	if n := count(`SELECT count(*) FROM plugin_reactions WHERE user_id = $1`, ids["carl"]); n != 0 {
+		t.Fatalf("like of Carl on a page he may not see: %d", n)
+	}
+	if n := count(`SELECT count(*) FROM notifications WHERE created_at > now() - interval '1 hour'`); n != 0 {
+		t.Fatalf("notifications of the import: %d", n)
+	}
+	// written again (as when it goes on): nothing twice
+	_, res = runImport(t, e, admin, run.ID, "write")
+	if n := count(`SELECT count(*) FROM plugin_favorites WHERE user_id = $1`, ids["anna"]); n != 2 || res.Counts["favorite"] != 2 {
+		t.Fatalf("favorites after writing again: %d %+v", n, res)
 	}
 }

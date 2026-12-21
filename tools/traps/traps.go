@@ -9186,6 +9186,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKMailSigner$",
 	},
 	{
+		ID: "import.named-rights-dropped", About: "the named permissions of the source (reading comments …) are left out of the imported rules",
+		File: "internal/content/importrules.go",
+		Old:  "Permissions: sub.Rights, Actions: slices.Clone(sub.Actions)}",
+		New:  "Permissions: sub.Rights, Actions: []string{}}",
+		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
+	},
+	{
+		ID: "import.page-loses-comments", About: "a restricted page of the import takes away reading the comments that everybody signed in had",
+		File: "internal/content/importrules.go",
+		Old:  "\t\t\t\tacts = pageActions(own, ownRule(\"authenticated\", nil))",
+		New:  "\t\t\t\tacts = pageActions(own)",
+		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
+	},
+	{
 		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
 		File: "internal/content/importwrite.go",
 		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",
@@ -9247,6 +9261,27 @@ var traps = []trap{
 		Old:  "\t\tif owner > 0 {\n\t\t\tuid = &owner\n\t\t}",
 		New:  "\t\tif owner > 0 && false {\n\t\t\tuid = &owner\n\t\t}",
 		Pkg:  "./internal/server/", Tests: "^TestImportFilesComments$",
+	},
+	{
+		ID: "import.marks-as-importer", About: "imported likes are written as the importing person instead of the person they belong to",
+		File: "internal/app/importwrite.go",
+		Old:  "\tctx := identity.With(w.ctx, p)\n\tat := importTime(l.at)",
+		New:  "\tctx := w.ctx\n\t_ = p\n\tat := importTime(l.at)",
+		Pkg:  "./internal/server/", Tests: "^TestImportMarks$",
+	},
+	{
+		ID: "import.marks-invisible", About: "an imported like is written on a page its person may not see",
+		File: "plugins/core_reactions/plugin.go",
+		Old:  "\tif _, err := p.resolve(ctx, in.TargetType, in.TargetID); err != nil {\n\t\treturn err\n\t}\n\treturn pgx.BeginFunc",
+		New:  "\treturn pgx.BeginFunc",
+		Pkg:  "./internal/server/", Tests: "^TestImportMarks$",
+	},
+	{
+		ID: "import.marks-without-account", About: "marks of people without an account go to the importing person",
+		File: "internal/app/importwrite.go",
+		Old:  "\tuid := w.people[l.author]\n\tif uid == 0 {\n\t\treturn left(\"no_account\")\n\t}",
+		New:  "\tuid := w.people[l.author]\n\tif uid == 0 {\n\t\tuid = identity.From(w.ctx).ID()\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestImportMarks$",
 	},
 	{
 		ID: "import.inline-resolved", About: "closed comments on a piece of text are carried over without the answer",

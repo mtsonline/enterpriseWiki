@@ -39,6 +39,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/media"
+	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
 // JobImportWrite is the job that runs test runs and writings.
@@ -65,6 +66,9 @@ type ImportAnswers struct {
 	// source are carried over too (marked as resolved); otherwise only the
 	// open ones (decision of the project owner of 21.12.2026).
 	InlineResolved bool `json:"inline_resolved,omitempty"`
+	// SkipMarks: leave out the watches, favorites and likes of the people
+	// (by default they are carried over for the people with an account)
+	SkipMarks bool `json:"skip_marks,omitempty"`
 	// Accept: per ref of an element, import it although the test run
 	// found a refusal that may be passed over; AcceptAll for all of a kind.
 	Accept    map[string]ImportAccept `json:"accept,omitempty"`
@@ -91,6 +95,10 @@ type ImportResult struct {
 	Counts map[string]int `json:"counts"`
 	// Later: lines of kinds this wiki does not write yet.
 	Later map[string]int `json:"later"`
+	// Left: watches, favorites and likes not carried over, counted by
+	// "kind.reason" (reasons: answer, no_account, no_view, no_target,
+	// refused); they are many and personal, so they are counted, not listed.
+	Left map[string]int `json:"left"`
 	// People: how the people of the file were matched.
 	People ImportPeople `json:"people"`
 	// Skipped: left out by an answer or because what it needs is missing.
@@ -436,11 +444,21 @@ type importWriter struct {
 	// the category ref of each element read
 	elemCat    map[string]string
 	rightsKeys []string
+	// watches, favorites and likes, written after all lines
+	marks []pendingMark
+	// principals of the people with marks, by account (nil: none to load)
+	principals map[int64]*identity.Principal
+}
+
+// pendingMark is a watch, a favorite or a like kept until all lines are
+// read; exactly one target is set (none: a file).
+type pendingMark struct {
+	kind, author, element, category, comment, at string
 }
 
 func (a *App) newImportWriter(ctx context.Context, run int64, test bool, answers ImportAnswers, p *identity.Principal) (*importWriter, error) {
 	w := &importWriter{a: a, ctx: ctx, run: run, test: test, answers: answers,
-		res:     &ImportResult{Test: test, Counts: map[string]int{}, Later: map[string]int{}, People: ImportPeople{Unmatched: []string{}}, Skipped: []ImportItem{}, Refused: []ImportItem{}},
+		res:     &ImportResult{Test: test, Counts: map[string]int{}, Later: map[string]int{}, Left: map[string]int{}, People: ImportPeople{Unmatched: []string{}}, Skipped: []ImportItem{}, Refused: []ImportItem{}},
 		written: map[string]int64{}, people: map[string]int64{}, names: map[string]string{}, standIn: p.ID()}
 	if answers.Target != nil && *answers.Target > 0 {
 		t := *answers.Target
@@ -522,6 +540,12 @@ func (w *importWriter) line(n int, l *importfile.Line) error {
 		return w.file(n, l)
 	case "comment":
 		return w.comment(n, l)
+	case "watch", "favorite", "like":
+		// after all lines: then the rights of the targets are those they
+		// keep (answer permissions: source), and the person keeps only a
+		// mark on what they may see
+		w.marks = append(w.marks, pendingMark{kind: l.Kind, author: l.Author, element: l.Element, category: l.Category,
+			comment: l.OnComment, at: l.At})
 	case "permission":
 		w.permission(n, l)
 	case "skipped":
@@ -827,6 +851,11 @@ func (w *importWriter) finish() error {
 	if err := w.applyRights(); err != nil {
 		return err
 	}
+	for _, m := range w.marks {
+		if err := w.mark(m); err != nil {
+			return err
+		}
+	}
 	if w.test {
 		return nil
 	}
@@ -923,15 +952,24 @@ func (w *importWriter) permission(n int, l *importfile.Line) {
 		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: target, Kind: l.Kind, Code: "answer_permissions"})
 		return
 	}
+	// the rights of the wiki: the six of a category and the named
+	// permissions of a category (for example core.comments.write); a name
+	// the wiki does not know is a need the check names already
 	var bits acl.Perm
+	var actions []string
 	for _, r := range l.Rights {
+		known := false
 		for b, name := range acl.Names {
 			if name == r {
 				bits |= b
+				known = true
 			}
 		}
+		if !known && perm.Validate(perm.Category, []string{r}) == nil && !slices.Contains(actions, r) {
+			actions = append(actions, r)
+		}
 	}
-	if bits == 0 {
+	if bits == 0 && len(actions) == 0 {
 		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: target, Kind: l.Kind, Code: "invalid", Detail: "no right of the wiki"})
 		return
 	}
@@ -961,6 +999,11 @@ func (w *importWriter) permission(n int, l *importfile.Line) {
 		sr.order = append(sr.order, l.Subject)
 	}
 	sub.Rights |= bits
+	for _, a := range actions {
+		if !slices.Contains(sub.Actions, a) {
+			sub.Actions = append(sub.Actions, a)
+		}
+	}
 }
 
 // subject is the subject of the wiki for a subject of the file: a person
@@ -1021,7 +1064,7 @@ func (w *importWriter) applyRights() error {
 			if c := w.rights[w.elemCat[ref]]; sr.element && c != nil && !c.element {
 				for _, s := range c.order {
 					sub := c.subjects[s]
-					in.CategoryRules = append(in.CategoryRules, acl.Rule{SubjectType: sub.Type, SubjectID: sub.ID, Permissions: sub.Rights})
+					in.CategoryRules = append(in.CategoryRules, acl.Rule{SubjectType: sub.Type, SubjectID: sub.ID, Permissions: sub.Rights, Actions: sub.Actions})
 				}
 			}
 		case !ok:
@@ -1264,4 +1307,108 @@ func (w *importWriter) comment(n int, l *importfile.Line) error {
 		w.written[l.Ref] = 0
 	}
 	return nil
+}
+
+// mark carries over a watch, a favorite or a like of a person with an
+// account, as that person (they keep only what they may see and do), with
+// no notification (decisions of the project owner of 21.12.2026). What is
+// left out is counted by kind and reason.
+func (w *importWriter) mark(l pendingMark) error {
+	left := func(reason string) error { w.res.Left[l.kind+"."+reason]++; return nil }
+	if w.answers.SkipMarks {
+		return left("answer")
+	}
+	uid := w.people[l.author]
+	if uid == 0 {
+		return left("no_account")
+	}
+	// what it is on, in this wiki
+	var typ string
+	var id int64
+	switch {
+	case l.element != "":
+		page, _, ok := w.pageOf(l.element)
+		if !ok {
+			return left("no_target")
+		}
+		typ, id = "element", page
+	case l.category != "":
+		cat, ok := w.written[l.category]
+		if !ok || w.kinds[l.category] != "" {
+			return left("no_target")
+		}
+		typ, id = "category", cat
+	case l.comment != "":
+		typ = "comment"
+		if !w.test {
+			// acl: internal – a comment this run wrote
+			if err := w.a.DB.QueryRow(w.ctx, `SELECT target_id FROM import_refs WHERE run_id = $1 AND ref = $2 AND kind = 'comment'`, w.run, l.comment).Scan(&id); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return left("no_target")
+				}
+				return err
+			}
+		}
+	default:
+		// a file: this wiki has no marks on files (the page of the file is
+		// not the same)
+		w.res.Later[l.kind+"_file"]++
+		return nil
+	}
+	p, err := w.principal(uid)
+	if err != nil {
+		return err
+	}
+	if p == nil {
+		return left("no_account")
+	}
+	ctx := identity.With(w.ctx, p)
+	at := importTime(l.at)
+	if typ == "comment" && l.kind != "like" {
+		// watches and favorites of comments: this wiki has none
+		w.res.Later[l.kind+"_comment"]++
+		return nil
+	}
+	switch l.kind {
+	case "watch":
+		err = w.a.Watch.Import(ctx, typ, id, at, w.test)
+	default:
+		err = w.a.Content.ImportMark(ctx, content.ImportedMark{Run: w.run, Kind: l.kind, TargetType: typ, TargetID: id, At: at, Test: w.test})
+	}
+	if err != nil {
+		if errors.Is(err, content.ErrNoMarks) {
+			w.res.Later[l.kind]++
+			return nil
+		}
+		if isFatal(err) {
+			return err
+		}
+		st, _, _ := apperr.Status(err)
+		if st == http.StatusForbidden || st == http.StatusUnauthorized || st == http.StatusNotFound {
+			return left("no_view")
+		}
+		return left("refused")
+	}
+	w.res.Counts[l.kind]++
+	return nil
+}
+
+// principal loads the person of a mark once (nil: the account is gone or
+// disabled).
+func (w *importWriter) principal(uid int64) (*identity.Principal, error) {
+	if p, ok := w.principals[uid]; ok {
+		return p, nil
+	}
+	if w.principals == nil {
+		w.principals = map[int64]*identity.Principal{}
+	}
+	p, err := w.a.Auth.LoadPrincipal(w.ctx, uid)
+	if err != nil {
+		if isFatal(err) {
+			return nil, err
+		}
+		p = nil
+	}
+	w.principals[uid] = p
+	return p, nil
 }

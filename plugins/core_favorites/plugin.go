@@ -13,6 +13,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -133,6 +134,7 @@ func (p *Plugin) items(ctx context.Context, uid int64) ([]Favorite, error) {
 func (p *Plugin) Setup(host *coreplugin.Host) error {
 	host.RegisterPersonalData("favorites", "plugin_favorites.user_id:own")
 	p.host = host
+	host.Content.SetMarkImporter("favorite", host.Manifest.ID, p.importFavorite)
 	// GET / – my favorites
 	// action: core.favorites.list
 	host.Handle("GET", "/", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -215,4 +217,41 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		return p.list(ctx, uid)
 	})
 	return nil
+}
+
+// importFavorite writes a favorite of the full import for the person of
+// the context, with the same checks as adding one (the permission, the
+// target visible to the person, the limit), at the end of the list.
+func (p *Plugin) importFavorite(ctx context.Context, in content.ImportedMark) error {
+	uid, err := me(ctx)
+	if err != nil {
+		return err
+	}
+	if in.TargetType != "element" && in.TargetType != "category" {
+		return apperr.BadRequest("type must be element or category")
+	}
+	if in.Test {
+		return nil
+	}
+	if err := p.visible(ctx, in.TargetType, in.TargetID); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, p.host.DB, func(tx pgx.Tx) error {
+		var n int
+		var there bool
+		if err := tx.QueryRow(ctx, `SELECT count(*), bool_or(target_type=$2 AND target_id=$3) IS TRUE FROM plugin_favorites WHERE user_id=$1`,
+			uid, in.TargetType, in.TargetID).Scan(&n, &there); err != nil {
+			return err
+		}
+		if there {
+			return nil // already a favorite (also when the import goes on)
+		}
+		if n >= Max {
+			return apperr.BadRequest("at most %d favorites", Max)
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO plugin_favorites(user_id, target_type, target_id, position, created_at)
+			VALUES ($1,$2,$3,(SELECT COALESCE(max(position)+1, 0) FROM plugin_favorites WHERE user_id=$1),$4) ON CONFLICT DO NOTHING`,
+			uid, in.TargetType, in.TargetID, in.At)
+		return err
+	})
 }
