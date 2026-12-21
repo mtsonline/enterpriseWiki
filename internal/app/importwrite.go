@@ -69,6 +69,10 @@ type ImportAnswers struct {
 	// SkipMarks: leave out the watches, favorites and likes of the people
 	// (by default they are carried over for the people with an account)
 	SkipMarks bool `json:"skip_marks,omitempty"`
+	// ShowFields: names of fields the source did not show its readers that
+	// everybody may see here (question custom_fields); the others are kept
+	// for the editors of their page only
+	ShowFields []string `json:"show_fields,omitempty"`
 	// Accept: per ref of an element, import it although the test run
 	// found a refusal that may be passed over; AcceptAll for all of a kind.
 	Accept    map[string]ImportAccept `json:"accept,omitempty"`
@@ -99,6 +103,11 @@ type ImportResult struct {
 	// "kind.reason" (reasons: answer, no_account, no_view, no_target,
 	// refused); they are many and personal, so they are counted, not listed.
 	Left map[string]int `json:"left"`
+	// PropertyTypes: the type found for each key of the properties;
+	// HiddenFields: the names of the fields the source did not show, with
+	// how many values each (the question custom_fields)
+	PropertyTypes map[string]string `json:"property_types"`
+	HiddenFields  map[string]int    `json:"hidden_fields"`
 	// People: how the people of the file were matched.
 	People ImportPeople `json:"people"`
 	// Skipped: left out by an answer or because what it needs is missing.
@@ -453,6 +462,8 @@ type importWriter struct {
 	rightsKeys []string
 	// watches, favorites and likes, written after all lines
 	marks []pendingMark
+	// properties of the elements written, written after all lines
+	props []pendingProps
 	// principals of the people with marks, by account (nil: none to load)
 	principals map[int64]*identity.Principal
 }
@@ -465,7 +476,7 @@ type pendingMark struct {
 
 func (a *App) newImportWriter(ctx context.Context, run int64, test bool, answers ImportAnswers, p *identity.Principal) (*importWriter, error) {
 	w := &importWriter{a: a, ctx: ctx, run: run, test: test, answers: answers,
-		res:     &ImportResult{Test: test, Counts: map[string]int{}, Later: map[string]int{}, Left: map[string]int{}, People: ImportPeople{Unmatched: []string{}}, Skipped: []ImportItem{}, Refused: []ImportItem{}, Review: []ImportItem{}},
+		res:     &ImportResult{Test: test, Counts: map[string]int{}, Later: map[string]int{}, Left: map[string]int{}, PropertyTypes: map[string]string{}, HiddenFields: map[string]int{}, People: ImportPeople{Unmatched: []string{}}, Skipped: []ImportItem{}, Refused: []ImportItem{}, Review: []ImportItem{}},
 		written: map[string]int64{}, people: map[string]int64{}, names: map[string]string{}, standIn: p.ID()}
 	if answers.Target != nil && *answers.Target > 0 {
 		t := *answers.Target
@@ -754,6 +765,7 @@ func (w *importWriter) flush() error {
 		return nil
 	}
 	if id, ok := w.written[l.Ref]; ok {
+		w.keepProps(l, id, cat)
 		w.res.Counts[elementKind(l)]++
 		if l.StartPage && l.State != "draft" {
 			w.startPages = append(w.startPages, [2]int64{cat, id})
@@ -806,6 +818,9 @@ func (w *importWriter) flush() error {
 	}
 	w.res.Counts[elementKind(l)]++
 	w.res.Counts["revision"] += len(revs)
+	if l.State != "draft" {
+		w.keepProps(l, id, cat)
+	}
 	if !w.test {
 		w.written[l.Ref] = id
 		if l.StartPage && (l.State == "" || l.State == "current") {
@@ -864,9 +879,12 @@ func (w *importWriter) finish() error {
 		}
 	}
 	if w.test {
-		return nil
+		return w.writeProperties()
 	}
 	if err := w.resolveLinks(); err != nil {
+		return err
+	}
+	if err := w.writeProperties(); err != nil {
 		return err
 	}
 	ctx := content.WithImporting(w.ctx, w.run)

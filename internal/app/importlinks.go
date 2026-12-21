@@ -46,6 +46,8 @@ type importLinker struct {
 	missing []string
 	review  []ImportItem
 	done    int
+	// boxes of page properties on the page being rewritten
+	boxes int
 }
 
 // resolveLinks runs the second pass over the elements the run wrote.
@@ -174,7 +176,9 @@ func (w *importWriter) linker() (*importLinker, error) {
 // body rewrites one version: Markdown with its blocks, or the settings of
 // an element type (strings with addresses).
 func (l *importLinker) body(_ string, raw json.RawMessage) json.RawMessage {
-	if !strings.Contains(string(raw), importfile.RefPrefix) {
+	// only what has addresses or blocks the pass looks at
+	if s := string(raw); !strings.Contains(s, importfile.RefPrefix) && !strings.Contains(s, "pageproperties") &&
+		!strings.Contains(s, "_import_query") && !strings.Contains(s, "import-missing") {
 		return nil
 	}
 	var md struct {
@@ -183,6 +187,13 @@ func (l *importLinker) body(_ string, raw json.RawMessage) json.RawMessage {
 	}
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) == nil && json.Unmarshal(raw, &md) == nil && md.Format == "markdown" {
+		l.boxes = 0
+		markdown.Rewrite(md.Source, func(s string) string { return s }, func(name string, p map[string]string) (string, map[string]string) {
+			if name == "pageproperties" {
+				l.boxes++
+			}
+			return name, p
+		})
 		src := markdown.Rewrite(md.Source, l.text, l.params)
 		if src == md.Source {
 			return nil
@@ -321,6 +332,16 @@ func (l *importLinker) params(name string, p map[string]string) (string, map[str
 		l.review = append(l.review, ImportItem{Kind: "block", Title: p["source"], Code: "placeholder"})
 	}
 	changed := false
+	// several boxes of page properties on a page: each shows the
+	// properties of its box (keys of the file, in their order)
+	if name == "pageproperties" && l.boxes > 1 && (p["show"] == "" || p["show"] == "all") {
+		var imp struct {
+			Keys []string `json:"keys"`
+		}
+		if json.Unmarshal([]byte(p["_import"]), &imp) == nil && len(imp.Keys) > 0 {
+			p["show"], p["keys"], changed = "selected", strings.Join(imp.Keys, ","), true
+		}
+	}
 	placeholder := false
 	for k, v := range p {
 		if strings.HasPrefix(k, "_import") || !strings.Contains(v, importfile.RefPrefix) {

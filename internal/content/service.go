@@ -31,6 +31,8 @@ type Hook func(ctx context.Context, event string, entityType string, id int64)
 type Service struct {
 	// commentImporter writes imported comments (the plugin of comments)
 	commentImporter atomic.Pointer[commentImporter]
+	// propertyImporter writes imported properties (the plugin of properties)
+	propertyImporter atomic.Pointer[propertyImporter]
 	// markImporters write imported favorites and likes (their plugins),
 	// by kind
 	markImporters sync.Map
