@@ -269,6 +269,13 @@ CREATE TABLE element_revisions (
     -- form targets): who last changed it, not who last saved (content.Definer)
     definer_id  bigint REFERENCES users(id) ON DELETE SET NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
+    -- imported by this run of the full import (author and time are those of
+    -- the source; thinned out no sooner than core.import.keep_days after)
+    import_run  bigint,
+    imported_at timestamptz,
+    -- the name of the author in the source when no account of the wiki
+    -- matched (created_by is then who owns the category above it)
+    imported_author text,
     UNIQUE (element_id, lang, rev)
 );
 CREATE INDEX element_revisions_time ON element_revisions(element_id, created_at);
@@ -1758,13 +1765,39 @@ CREATE TABLE import_runs (
     file_bytes  bigint NOT NULL CHECK (file_bytes > 0),
     received    bigint NOT NULL DEFAULT 0 CHECK (received BETWEEN 0 AND file_bytes),
     server_path text,                          -- a file below import.dir: never removed by the wiki
-    state       text NOT NULL CHECK (state IN ('uploading', 'queued', 'checking', 'checked', 'refused', 'failed')),
+    -- the test run (the writing without writing) and the writing: queued,
+    -- running, done; a writing stopped by an error goes on when started
+    -- again (import_refs)
+    state       text NOT NULL CHECK (state IN ('uploading', 'queued', 'checking', 'checked', 'refused', 'failed',
+                                               'test_queued', 'testing', 'tested',
+                                               'write_queued', 'writing', 'written', 'write_failed')),
     progress    int NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 1000),
     manifest    jsonb,
     report      jsonb,
     answers     jsonb NOT NULL DEFAULT '{}',
+    -- the person who started the test run or the writing: it runs with
+    -- their rights
+    written_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+    -- the report of the test run or of the writing (counts, how people
+    -- were matched, what was refused or left out and why)
+    result      jsonb,
     error       text NOT NULL DEFAULT '',
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX import_runs_queued ON import_runs (id) WHERE state IN ('queued', 'checking');
+CREATE INDEX import_runs_queued ON import_runs (id) WHERE state IN ('queued', 'checking', 'test_queued', 'testing', 'write_queued', 'writing');
+
+-- What a run created, per ref of the import file: a second writing of the
+-- same run creates nothing twice and goes on where it stopped; the whole
+-- import can be taken back from here.
+CREATE TABLE import_refs (
+    run_id     bigint NOT NULL REFERENCES import_runs(id) ON DELETE CASCADE,
+    ref        text NOT NULL,
+    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules')),
+    target_id  bigint NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (run_id, ref)
+);
+ALTER TABLE element_revisions ADD CONSTRAINT element_revisions_import_run
+    FOREIGN KEY (import_run) REFERENCES import_runs(id) ON DELETE SET NULL;
+CREATE INDEX element_revisions_import_run ON element_revisions(import_run) WHERE import_run IS NOT NULL;

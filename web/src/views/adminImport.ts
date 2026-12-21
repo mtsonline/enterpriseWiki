@@ -2,22 +2,45 @@
 // (.ewikiimport) in parts, name one on the server (administrators of the
 // instance), follow its check and read the report. The import helper
 // prints the SHA-256 of the file; the wiki compares it before it reads
-// anything. Writing the content follows in a later step.
+// anything. After the check the person answers the questions, starts a
+// test run (every check of the writing, nothing written), passes over
+// refusals one by one where that is allowed, and imports.
 import { api, humanSize, putRaw } from '../core/api';
 import { personName } from '../components/person';
 import { fmtDate, h, mount } from '../core/dom';
 import { t } from '../core/i18n';
 import { navigate } from '../core/router';
-import { isInstanceAdmin, state } from '../core/state';
+import { isAdmin, isInstanceAdmin, state } from '../core/state';
 import { announce, toast } from '../core/announce';
-import { button, confirmDialog, errorText, field, pageHeader, textInput } from '../components/ui';
+import { button, checkbox, confirmDialog, errorText, field, pageHeader, select, textInput } from '../components/ui';
+import { categoryPicker } from '../components/widgets';
 
 export interface ImportRun {
   id: number; created_by: number | null; created_by_name: string; file_name: string; sha256: string; bytes: number; received: number;
-  server_path?: string; state: 'uploading' | 'queued' | 'checking' | 'checked' | 'refused' | 'failed'; progress: number;
+  server_path?: string; progress: number;
+  state: 'uploading' | 'queued' | 'checking' | 'checked' | 'refused' | 'failed' | 'test_queued' | 'testing' | 'tested' | 'write_queued' | 'writing' | 'written' | 'write_failed';
   manifest?: { source?: Record<string, string>; counts?: Record<string, number> };
   report?: { counts: Record<string, number>; losses: { what: string; count: number }[]; problems: { line?: number; ref?: string; code: string; detail?: string }[]; more: number; questions: string[] };
+  answers?: ImportAnswers; result?: ImportResult;
   error?: string; created_at: string; updated_at: string; chunk_bytes: number;
+}
+
+/** ImportAccept passes over a refusal of the test run: change accepts what
+ * the cleaning of the wiki changes, policy a refusal by a content policy
+ * (administrators only, with a reason). */
+export interface ImportAccept { change?: boolean; policy?: boolean }
+
+export interface ImportAnswers {
+  target?: number | null; drafts?: boolean; trash?: boolean; gaps?: boolean; permissions?: 'target' | 'source';
+  accept?: Record<string, ImportAccept>; accept_all?: ImportAccept; override_reason?: string;
+}
+
+export interface ImportItem { line: number; ref?: string; kind: string; title?: string; code: string; detail?: string }
+
+export interface ImportResult {
+  test: boolean; counts: Record<string, number>; later: Record<string, number>;
+  people: { matched: number; unmatched: string[]; more: number };
+  skipped: ImportItem[]; refused: ImportItem[]; more: number;
 }
 
 /** importAdmin is the page /app/admin/import: the list, or one run with ?run=ID. */
@@ -30,18 +53,18 @@ export async function importAdmin(panel: HTMLElement, query: URLSearchParams): P
   poll(panel, runs);
 }
 
-const busy = (r: ImportRun) => r.state === 'queued' || r.state === 'checking';
+const busy = (r: ImportRun) => ['queued', 'checking', 'test_queued', 'testing', 'write_queued', 'writing'].includes(r.state);
 const reload = () => navigate(location.pathname + location.search, { replace: true });
 
 /** stateText is the state of a run in words, with the progress of a check or an upload. */
 function stateText(r: ImportRun): string {
-  if (r.state === 'checking') return t('import.state.checking_at', { percent: Math.floor(r.progress / 10) });
+  if (r.state === 'checking' || r.state === 'testing' || r.state === 'writing') return t(`import.state.${r.state}_at`, { percent: Math.floor(r.progress / 10) });
   if (r.state === 'uploading') return t('import.state.uploading_at', { done: humanSize(r.received), size: humanSize(r.bytes) });
   return t(`import.state.${r.state}`);
 }
 
 function stateBadge(r: ImportRun): HTMLElement {
-  const kind = r.state === 'checked' ? 'ok' : r.state === 'refused' || r.state === 'failed' ? 'warn' : 'info';
+  const kind = ['checked', 'tested', 'written'].includes(r.state) ? 'ok' : ['refused', 'failed', 'write_failed'].includes(r.state) ? 'warn' : 'info';
   return h('span', { class: `ew-badge ew-badge--${kind}` }, stateText(r));
 }
 
@@ -259,7 +282,9 @@ async function importReport(panel: HTMLElement, id: number): Promise<void> {
         h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('import.loss')), h('th', { scope: 'col' }, t('import.count')))),
         h('tbody', null, ...rep.losses.map((l) => h('tr', null, h('th', { scope: 'row', lang: 'en' }, l.what), h('td', null, String(l.count))))))) : null,
     rep?.questions.length ? [h('h2', null, t('import.questions')), h('p', null, t('import.questions_help')),
-      h('ul', null, ...rep.questions.map((q) => h('li', null, t(`import.question.${q}`))))] : null);
+      h('ul', null, ...rep.questions.map((q) => h('li', null, t(`import.question.${q}`))))] : null,
+    rep && rep.problems.every((p) => p.code !== 'structure') && r.state !== 'uploading' && r.state !== 'queued' && r.state !== 'checking' && r.state !== 'failed'
+      ? await writeSection(panel, r, rep) : null);
   if (busy(r)) follow(panel, id);
 }
 
@@ -290,4 +315,141 @@ function problems(rep: NonNullable<ImportRun['report']>): HTMLElement {
         h('td', null, p.line ? String(p.line) : '–'), h('td', null, p.ref ? h('code', null, p.ref) : '–'),
         h('td', null, t(`import.problem.${p.code}`)), h('td', null, p.detail ? h('code', { class: 'ew-break' }, p.detail) : '–'))))),
     rep.more ? h('p', null, t('import.more_problems', { n: rep.more })) : null);
+}
+
+// ---------------------------------------------------------------- writing
+
+/** Codes of refusals that may be passed over, and who may do it. */
+const passable = (code: string): keyof ImportAccept | null => code === 'changed' ? 'change' : code === 'policy' && isAdmin() ? 'policy' : null;
+
+/** writeSection holds the answers, the test run and the writing of a run:
+ * the answers are saved and tested together; what the test run refused
+ * can be passed over one by one or all of a kind, which asks for a new
+ * test run before the import. */
+async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<ImportRun['report']>): Promise<HTMLElement> {
+  const ans = r.answers ?? {};
+  const running = busy(r);
+  const target = await categoryPicker('create', ans.target ?? 0, { allowRoot: 'create' });
+  const drafts = checkbox(t('import.answer.drafts'), !!ans.drafts, { help: t('import.answer.drafts_help') });
+  const trash = checkbox(t('import.answer.trash'), !!ans.trash, { help: t('import.answer.trash_help') });
+  const needs = rep.problems.some((p) => p.code === 'need');
+  const gaps = checkbox(t('import.answer.gaps'), !!ans.gaps, { help: t('import.answer.gaps_help') });
+  const rights = select(['target', 'source'].map((v) => ({ value: v, label: t(`import.answer.permissions.${v}`) })), ans.permissions ?? 'target');
+  const res = r.result;
+  const status = h('div', { role: 'status', 'aria-live': 'polite' });
+  // the choices on the refusals of the last test run
+  const accept: Record<string, ImportAccept> = structuredClone(ans.accept ?? {});
+  const all: ImportAccept = { ...(ans.accept_all ?? {}) };
+  const reason = textInput({ value: ans.override_reason ?? '', maxlength: 1000 });
+  const answers = (): ImportAnswers => ({
+    target: Number(target.value), drafts: drafts.input.checked, trash: trash.input.checked, gaps: needs && gaps.input.checked, permissions: rights.value as 'target' | 'source',
+    accept, accept_all: all, override_reason: reason.value.trim(),
+  });
+  const saved = JSON.stringify(answers());
+  const importBtn = button(t('import.write_button'), async () => {
+    if (!(await confirmDialog(t('import.write_confirm', { name: r.file_name }), t('import.write_button')))) return;
+    try { await api.post<ImportRun>(`admin/imports/${r.id}/write`); await importReport(panel, r.id); } catch (e) { status.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e))); }
+  }, { variant: 'primary', disabled: r.state !== 'tested' && r.state !== 'write_failed' });
+  const changed = (): void => {
+    // the import goes with the answers of its test run only
+    const differ = JSON.stringify(answers()) !== saved;
+    importBtn.disabled = differ || (r.state !== 'tested' && r.state !== 'write_failed');
+    status.replaceChildren(differ ? h('p', null, t('import.answers_changed')) : '');
+  };
+  for (const c of [target, drafts.input, trash.input, gaps.input, rights, reason]) c.addEventListener('change', changed);
+  const testBtn = button(t('import.test_button'), async () => {
+    if (Object.values(answers().accept ?? {}).some((a) => a.policy) || all.policy) {
+      if (!reason.value.trim()) { reason.focus(); status.replaceChildren(h('p', { class: 'ew-form-alert' }, t('import.reason_needed'))); return; }
+    }
+    try {
+      await api.put<ImportRun>(`admin/imports/${r.id}/answers`, answers());
+      await api.post<ImportRun>(`admin/imports/${r.id}/test`);
+      await importReport(panel, r.id);
+    } catch (e) { status.replaceChildren(h('p', { class: 'ew-form-alert' }, errorText(e))); }
+  }, { variant: r.state === 'tested' ? 'secondary' : 'primary' });
+
+  const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'ew-import-write-h', onsubmit: (ev: Event) => ev.preventDefault() },
+    field(t('import.answer.target'), target, { help: t('import.answer.target_help'), required: true }),
+    drafts.el, trash.el, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null);
+  return h('section', { 'aria-labelledby': 'ew-import-write-h', class: 'ew-import-write' },
+    h('h2', { id: 'ew-import-write-h' }, t('import.write')),
+    h('p', null, t('import.write_help')),
+    form,
+    res ? resultView(r, res, accept, all, reason, changed) : null,
+    running ? null : h('div', { class: 'ew-form-actions' }, testBtn, importBtn), status);
+}
+
+/** resultView is the report of the test run or the writing. */
+function resultView(r: ImportRun, res: ImportResult, accept: Record<string, ImportAccept>, all: ImportAccept, reason: HTMLInputElement, changed: () => void): HTMLElement {
+  const kinds = Object.entries(res.counts).sort();
+  const later = Object.entries(res.later).sort();
+  const total = res.refused.length + res.skipped.length + res.more;
+  return h('section', { 'aria-labelledby': 'ew-import-result-h' },
+    h('h3', { id: 'ew-import-result-h' }, t(res.test ? 'import.result_test' : 'import.result_written')),
+    h('p', { class: `ew-notice ew-notice--${res.refused.length ? 'warning' : 'info'}` },
+      t(res.test ? 'import.result_test_summary' : 'import.result_written_summary', { n: kinds.reduce((a, [, n]) => a + n, 0), refused: res.refused.length, skipped: res.skipped.length + res.more })),
+    kinds.length ? h('table', { class: 'ew-table' }, h('caption', null, t(res.test ? 'import.would_write' : 'import.written_counts')),
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('import.kind')), h('th', { scope: 'col' }, t('import.count')))),
+      h('tbody', null, ...kinds.map(([k, n]) => h('tr', null, h('th', { scope: 'row' }, t(`import.kind.${k}`)), h('td', null, String(n)))))) : null,
+    later.length ? h('p', null, t('import.later', { kinds: later.map(([k, n]) => `${t(`import.kind.${k}`)} (${n})`).join(', ') })) : null,
+    h('p', null, t('import.people', { matched: res.people.matched, unmatched: res.people.unmatched.length + res.people.more })),
+    res.people.unmatched.length ? h('details', null, h('summary', null, t('import.people_unmatched')), h('p', null, t('import.people_unmatched_help')),
+      h('ul', null, ...res.people.unmatched.map((n) => h('li', null, n)))) : null,
+    res.refused.length ? refusedTable(r, res.refused, accept, all, reason, changed) : null,
+    res.skipped.length ? h('details', null, h('summary', null, t('import.skipped', { n: res.skipped.length })),
+      itemsTable(t('import.skipped', { n: res.skipped.length }), res.skipped, null)) : null,
+    res.more ? h('p', null, t('import.more_items', { n: res.more })) : null,
+    total === 0 && res.test ? h('p', null, t('import.nothing_refused')) : null);
+}
+
+/** refusedTable lists what the test run refused; a refusal that may be
+ * passed over has a box, and above the table one box passes over all of a
+ * kind. Passing over a content policy needs a reason. */
+function refusedTable(r: ImportRun, items: ImportItem[], accept: Record<string, ImportAccept>, all: ImportAccept, reason: HTMLInputElement, changed: () => void): HTMLElement {
+  const test = r.result?.test;
+  const kinds = (['change', 'policy'] as const).filter((k) => items.some((i) => passable(i.code) === k));
+  const boxes: Record<string, HTMLInputElement[]> = { change: [], policy: [] };
+  const allBoxes = test ? kinds.map((k) => {
+    const c = checkbox(t(`import.accept_all.${k}`), !!all[k]);
+    c.input.addEventListener('change', () => {
+      all[k] = c.input.checked;
+      for (const b of boxes[k]) { b.disabled = c.input.checked; }
+      changed();
+    });
+    return c.el;
+  }) : [];
+  const reasonField = test && kinds.includes('policy') ? field(t('import.override_reason'), reason, { help: t('import.override_reason_help') }) : null;
+  const choose = (it: ImportItem): HTMLElement | string => {
+    const k = passable(it.code);
+    if (!test || !k || !it.ref) return '–';
+    const ref = it.ref;
+    const c = checkbox(t(`import.accept.${k}`), !!accept[ref]?.[k]);
+    c.input.disabled = !!all[k];
+    c.input.setAttribute('aria-label', `${t(`import.accept.${k}`)}: ${it.title || ref}`);
+    boxes[k].push(c.input);
+    c.input.addEventListener('change', () => {
+      const a = { ...(accept[ref] ?? {}), [k]: c.input.checked };
+      if (a.change || a.policy) accept[ref] = a; else delete accept[ref];
+      changed();
+    });
+    return c.el;
+  };
+  return h('section', { 'aria-labelledby': 'ew-import-refused-h' },
+    h('h3', { id: 'ew-import-refused-h' }, t('import.refused', { n: items.length })),
+    test ? h('p', null, t('import.refused_help')) : null,
+    ...allBoxes, reasonField,
+    itemsTable(t('import.refused', { n: items.length }), items, test ? choose : null));
+}
+
+/** itemsTable lists entries of a result, with a column of choices. */
+function itemsTable(caption: string, items: ImportItem[], choose: ((it: ImportItem) => HTMLElement | string) | null): HTMLElement {
+  const cols = [t('import.line'), t('import.ref'), t('import.title_col'), t('import.problem'), t('import.detail')];
+  if (choose) cols.push(t('import.choice'));
+  return h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, caption),
+    h('thead', null, h('tr', null, ...cols.map((x) => h('th', { scope: 'col' }, x)))),
+    h('tbody', null, ...items.map((it) => h('tr', null,
+      h('td', null, it.line ? String(it.line) : '–'), h('td', null, it.ref ? h('code', null, it.ref) : '–'),
+      h('td', null, it.title || '–'), h('td', null, t(`import.item.${it.code}`)),
+      h('td', null, it.detail ? h('span', { class: 'ew-break', lang: 'en' }, it.detail) : '–'),
+      choose ? h('td', null, choose(it)) : null))));
 }

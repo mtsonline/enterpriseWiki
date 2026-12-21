@@ -75,6 +75,9 @@ type linkPreviewUse struct {
 // the transaction (a plugin may take seconds; no transaction waits for
 // it). nil: the type has no blocks, so nothing changes.
 func (s *Service) prepareLinkPreviews(ctx context.Context, typ string, body []byte) []linkPreviewUse {
+	if importRun(ctx) != 0 {
+		return nil // the full import asks no plugin about addresses outside
+	}
 	mh, ok := s.Type(typ).(MacroHTMLer)
 	if !ok {
 		return nil

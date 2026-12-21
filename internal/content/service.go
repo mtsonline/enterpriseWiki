@@ -155,6 +155,14 @@ func (s *Service) fireNoted(ctx context.Context, entry int64, event, etype strin
 // in its own transaction is noted now, before the caller gets the answer.
 func (s *Service) fireAfter(ctx context.Context, noted bool, entry int64, event, etype string, id int64) {
 	dctx := context.WithoutCancel(ctx) // a closed browser must not cancel what follows from a stored change
+	if importRun(ctx) != 0 {
+		// the full import: only what follows inside this process (caches,
+		// readable paths, the use of media), nothing outside (importwrite.go)
+		for _, h := range s.hooks {
+			h(ctx, event, etype, id)
+		}
+		return
+	}
 	if !noted && (len(s.durable) > 0 || len(s.inTx) > 0) {
 		var err error
 		for try := 0; try < 3; try++ { // the change is stored already: insist

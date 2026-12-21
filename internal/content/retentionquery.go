@@ -43,7 +43,8 @@ const thinBucket = `CASE
 	WHEN v.created_at >= now() - make_interval(days => p.w) THEN date_trunc('week', v.created_at)
 	ELSE date_trunc('month', v.created_at) END`
 
-// thinnedRevisions ($1–$3 see thinParams, $4 keep_min): the versions of
+// thinnedRevisions ($1–$3 see thinParams, $4 keep_min, $5 the days imported
+// versions are kept, limits.ImportKeepDays): the versions of
 // pages the thinning removes, with their category. Kept: the newest of
 // each period, the newest keep_min of each page language, a version a
 // translation is based on and one that was restored.
@@ -59,7 +60,8 @@ SELECT x.id, x.category_id FROM (
 	WHERE b IS NOT NULL) x
 WHERE x.nb > 1 AND x.n > $4
 AND NOT EXISTS (SELECT 1 FROM element_revisions t WHERE t.element_id = x.element_id AND t.lang <> x.lang AND t.source_rev = x.rev)
-AND NOT EXISTS (SELECT 1 FROM element_revisions t WHERE t.element_id = x.element_id AND t.lang = x.lang AND t.restored_from = x.rev)`
+AND NOT EXISTS (SELECT 1 FROM element_revisions t WHERE t.element_id = x.element_id AND t.lang = x.lang AND t.restored_from = x.rev)
+AND NOT EXISTS (SELECT 1 FROM element_revisions i WHERE i.id = x.id AND i.imported_at > now() - make_interval(days => $5::int))`
 
 // thinnedMediaVersions: the same for the versions of media (never the
 // current one), with their category.
@@ -76,7 +78,8 @@ SELECT x.media_id, x.version, x.category_id FROM (
 WHERE x.nb > 1 AND x.n > $4
 AND NOT EXISTS (SELECT 1 FROM media m WHERE m.id = x.media_id AND m.current = x.version)`
 
-// tooOldRevisions ($1 the site's maximum age, $2 keep_min): the versions
+// tooOldRevisions ($1 the site's maximum age, $2 keep_min, $3 the days
+// imported versions are kept, limits.ImportKeepDays): the versions
 // older than the maximum age of their category (the larger one; 0 in a
 // category keeps for ever), beyond the newest keep_min of each page
 // language, with their category.
@@ -90,7 +93,8 @@ SELECT x.id, x.category_id FROM (
 	SELECT v.id, v.created_at, e.category_id, p.k, row_number() OVER (PARTITION BY v.element_id, v.lang ORDER BY v.rev DESC) AS n
 	FROM element_revisions v JOIN elements e ON e.id = v.element_id JOIN kp p ON p.id = e.category_id
 	WHERE NOT p.held) x
-WHERE x.n > $2 AND x.k > 0 AND x.created_at < now() - make_interval(days => x.k)`
+WHERE x.n > $2 AND x.k > 0 AND x.created_at < now() - make_interval(days => x.k)
+AND NOT EXISTS (SELECT 1 FROM element_revisions i WHERE i.id = x.id AND i.imported_at > now() - make_interval(days => $3::int))`
 
 // trashDue ($1 days in the trash): what the run purges from the trash, with
 // its category. Never under a legal hold: not an element in a held
@@ -180,12 +184,12 @@ func (s *Service) PreviewRetention(ctx context.Context) (*RetentionPreview, erro
 		return rows.Err()
 	}
 	if cfg.RevisionsKeepDays > 0 {
-		if err := collect(tooOldRevisions, cfg.RevisionsKeepDays, cfg.RevisionsKeepMin); err != nil {
+		if err := collect(tooOldRevisions, cfg.RevisionsKeepDays, cfg.RevisionsKeepMin, importKeep(s.cfg.Get())); err != nil {
 			return nil, err
 		}
 	}
 	if cfg.RevisionsAllDays > 0 {
-		if err := collect(thinnedRevisions, cfg.RevisionsAllDays, cfg.RevisionsDailyDays, cfg.RevisionsWeeklyDays, cfg.RevisionsKeepMin); err != nil {
+		if err := collect(thinnedRevisions, cfg.RevisionsAllDays, cfg.RevisionsDailyDays, cfg.RevisionsWeeklyDays, cfg.RevisionsKeepMin, importKeep(s.cfg.Get())); err != nil {
 			return nil, err
 		}
 		if err := count(thinnedMediaVersions, []any{cfg.RevisionsAllDays, cfg.RevisionsDailyDays, cfg.RevisionsWeeklyDays, cfg.RevisionsKeepMin},

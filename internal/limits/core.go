@@ -11,6 +11,7 @@ const (
 	ImportLineKB               = "core.import.line_kb"
 	ImportEntries              = "core.import.entries"
 	ImportChunkMB              = "core.import.chunk_mb"
+	ImportKeepDays             = "core.import.keep_days"
 	RequestUpload              = "core.request.upload" // marker: the route streams an upload (storage.max_upload_mb)
 	LargeParallel              = "core.request.large_parallel"
 	LargeWaitSeconds           = "core.request.large_wait_s"
@@ -146,6 +147,8 @@ func init() {
 			Label: "Line of an import file", Help: "Largest object in an import file: an element or a version with its content."},
 		Def{Key: ImportEntries, Group: "import", Unit: "count", Default: 1000000, Min: 1000, Max: 100000000,
 			Label: "Entries of an import file", Help: "Most entries in an import file: the files it holds and three more."},
+		Def{Key: ImportKeepDays, Group: "import", Unit: "days", Default: 365, Min: 0, Max: 3650,
+			Label: "Keep imported versions", Help: "How many days after an import its versions are never thinned out or deleted by age, whatever their own date. 0: as all other versions."},
 		Def{Key: LargeParallel, Group: "requests", Unit: "count", Default: 4, Min: 1, Max: 256,
 			Label: "Large requests at the same time", Help: "How many requests larger than 1 MB are processed at once (uploads are streamed and do not count). Further ones wait."},
 		Def{Key: LargeWaitSeconds, Group: "requests", Unit: "seconds", Default: 30, Min: 1, Max: 600,

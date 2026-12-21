@@ -10,8 +10,11 @@ package importer
 
 import (
 	"archive/zip"
+	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash"
@@ -134,3 +137,38 @@ func (h *hashReader) Read(b []byte) (int, error) {
 
 // sum is the SHA-256 of what was read, in hex.
 func (h *hashReader) sum() string { return hex.EncodeToString(h.h.Sum(nil)) }
+
+// Lines reads content.jsonl line by line and hands each line with its
+// number to fn (fn may stop with an error). Open checked the form, order
+// and references of the lines before; a line that no longer reads is an
+// error (the file changed). progress is told how much was read (may be
+// nil).
+func (p *Package) Lines(ctx context.Context, progress func(done, total int64), fn func(n int, l *importfile.Line) error) error {
+	r, err := p.content.Open()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	cr := &countReader{r: r}
+	sc := bufio.NewScanner(cr)
+	sc.Buffer(make([]byte, 64<<10), p.limits.LineBytes)
+	total := entrySize(p.content)
+	n := 0
+	for sc.Scan() {
+		n++
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if progress != nil {
+			progress(cr.n, total)
+		}
+		var l importfile.Line
+		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
+			return fmt.Errorf("line %d changed after the check: %w", n, err)
+		}
+		if err := fn(n, &l); err != nil {
+			return err
+		}
+	}
+	return sc.Err()
+}

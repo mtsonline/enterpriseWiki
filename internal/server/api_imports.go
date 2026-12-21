@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
@@ -82,6 +83,34 @@ func (s *Server) routesImports() {
 			return nil, err
 		}
 		return s.app.RecheckImportRun(r.Context(), id)
+	})
+	// action: core.import.answers (the answers to the questions of an import file)
+	s.handle("PUT /api/v1/admin/imports/{id}/answers", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in app.ImportAnswers
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.SetImportAnswers(r.Context(), id, in)
+	})
+	// action: core.import.test (a test run: every check of the writing, nothing written)
+	s.handle("POST /api/v1/admin/imports/{id}/test", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.StartImportTest(r.Context(), id)
+	})
+	// action: core.import.write (write the import after its test run)
+	s.handle("POST /api/v1/admin/imports/{id}/write", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.StartImportWrite(r.Context(), id)
 	})
 	// action: core.import.delete (delete an import file and its report)
 	s.handle("DELETE /api/v1/admin/imports/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {

@@ -12,6 +12,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
@@ -704,7 +705,7 @@ func (s *Service) RunRetention(ctx context.Context) (*RetentionResult, error) {
 	res := &RetentionResult{}
 	ctx = identity.With(ctx, &identity.Principal{Username: "retention", Provider: "system", IsAdmin: true, Via: "cli"})
 	if cfg.RevisionsKeepDays > 0 {
-		tag, err := s.pool.Exec(ctx, `DELETE FROM element_revisions WHERE id IN (SELECT id FROM (`+tooOldRevisions+`) d)`, cfg.RevisionsKeepDays, cfg.RevisionsKeepMin)
+		tag, err := s.pool.Exec(ctx, `DELETE FROM element_revisions WHERE id IN (SELECT id FROM (`+tooOldRevisions+`) d)`, cfg.RevisionsKeepDays, cfg.RevisionsKeepMin, importKeep(s.cfg.Get()))
 		if err != nil {
 			return res, err
 		}
@@ -772,7 +773,7 @@ func (s *Service) RunRetention(ctx context.Context) (*RetentionResult, error) {
 // (retentionquery.go).
 func (s *Service) thinVersions(ctx context.Context, allDays, dailyDays, weeklyDays, keepMin int) (revisions, media int64, err error) {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM element_revisions WHERE id IN (SELECT id FROM (`+thinnedRevisions+`) d)`,
-		allDays, dailyDays, weeklyDays, keepMin)
+		allDays, dailyDays, weeklyDays, keepMin, importKeep(s.cfg.Get()))
 	if err != nil {
 		return 0, 0, err
 	}
@@ -787,6 +788,11 @@ func (s *Service) thinVersions(ctx context.Context, allDays, dailyDays, weeklyDa
 	}
 	return revisions, tag.RowsAffected(), nil
 }
+
+// importKeep is how many days after an import its versions are kept from
+// thinning and the maximum age (decision of the project owner of
+// 17.12.2026, limits.ImportKeepDays).
+func importKeep(cfg *config.Config) int { return int(limits.Value(cfg, limits.ImportKeepDays)) }
 
 // isNotFound reports whether err means that something does not exist.
 func isNotFound(err error) bool {

@@ -38,10 +38,14 @@ type Element struct {
 	// UpdatedByID is set only for readers who may open the person (menu on
 	// the name, person page).
 	UpdatedByID *int64 `json:"updated_by_id,omitempty"`
-	updatedByID *int64
-	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
-	ShortURL    string     `json:"short_url"`
-	ShortOnly   bool       `json:"short_only"` // only the short URL (no readable paths)
+	// UpdatedByImported: UpdatedBy is the name of the author in the source
+	// of the full import (the newest version came from it and no account
+	// matched)
+	UpdatedByImported bool `json:"updated_by_imported,omitempty"`
+	updatedByID       *int64
+	DeletedAt         *time.Time `json:"deleted_at,omitempty"`
+	ShortURL          string     `json:"short_url"`
+	ShortOnly         bool       `json:"short_only"` // only the short URL (no readable paths)
 	// PreviewImage is shown in link previews (Open Graph); "" = first image of the page.
 	PreviewImage string `json:"preview_image"`
 	CreatedByID  *int64 `json:"created_by_id"`
@@ -97,12 +101,20 @@ type ElementView struct {
 const elemCols = `e.id, e.category_id, e.type, e.position, e.original_lang, e.titles, e.tags, e.created_at, e.updated_at,
 	COALESCE((SELECT u.display_name FROM users u WHERE u.id = e.updated_by), ''),
 	e.deleted_at, COALESCE(e.short_url, ''), e.preview_image, e.created_by, e.short_only, e.owner_instance, e.hidden,
-	e.classification, EXISTS (SELECT 1 FROM element_rules er WHERE er.element_id = e.id), e.updated_by`
+	e.classification, EXISTS (SELECT 1 FROM element_rules er WHERE er.element_id = e.id), e.updated_by,
+	(SELECT r.imported_author FROM element_revisions r WHERE r.element_id = e.id ORDER BY r.created_at DESC, r.id DESC LIMIT 1)`
 
 func scanElement(r pgx.CollectableRow) (Element, error) {
 	var e Element
+	var imported *string
 	err := r.Scan(&e.ID, &e.CategoryID, &e.Type, &e.Position, &e.OriginalLang, &e.Titles, &e.Tags, &e.CreatedAt, &e.UpdatedAt,
-		&e.UpdatedBy, &e.DeletedAt, &e.ShortURL, &e.PreviewImage, &e.CreatedByID, &e.ShortOnly, &e.OwnerInstance, &e.Hidden, &e.Classification, &e.OwnRules, &e.updatedByID)
+		&e.UpdatedBy, &e.DeletedAt, &e.ShortURL, &e.PreviewImage, &e.CreatedByID, &e.ShortOnly, &e.OwnerInstance, &e.Hidden, &e.Classification, &e.OwnRules, &e.updatedByID,
+		&imported)
+	if imported != nil {
+		// the newest version is imported and its author has no account:
+		// the name of the source, never the person standing in
+		e.UpdatedBy, e.UpdatedByImported, e.updatedByID = *imported, true, nil
+	}
 	return e, err
 }
 
@@ -1189,6 +1201,10 @@ type Revision struct {
 	RestoredFrom *int   `json:"restored_from"`
 	Author       string `json:"author"`              // display name only (PeopleRefs)
 	AuthorID     *int64 `json:"author_id,omitempty"` // only for readers who may open the person
+	// Imported: Author is the name of the author in the source of the full
+	// import (no account matched; the person standing in is not named)
+	Imported     bool `json:"imported,omitempty"`
+	importedName *string
 	authorID     *int64
 	CreatedAt    time.Time       `json:"created_at"`
 	Body         json.RawMessage `json:"body,omitempty"`
@@ -1204,7 +1220,7 @@ func (s *Service) Revisions(ctx context.Context, id int64, lang string) ([]Revis
 	if err := s.requireElement(ctx, e, acl.View); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT r.lang, r.rev, r.source_rev, r.title, r.comment, r.restored_from, r.created_by, r.created_at
+	rows, err := s.pool.Query(ctx, `SELECT r.lang, r.rev, r.source_rev, r.title, r.comment, r.restored_from, r.created_by, r.created_at, r.imported_author
 		FROM element_revisions r
 		WHERE r.element_id=$1 AND ($2 = '' OR r.lang=$2) ORDER BY r.created_at DESC, r.rev DESC LIMIT 1000`, id, lang)
 	if err != nil {
@@ -1213,7 +1229,10 @@ func (s *Service) Revisions(ctx context.Context, id int64, lang string) ([]Revis
 	var authors []int64
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Revision, error) {
 		var x Revision
-		err := r.Scan(&x.Lang, &x.Rev, &x.SourceRev, &x.Title, &x.Comment, &x.RestoredFrom, &x.authorID, &x.CreatedAt)
+		err := r.Scan(&x.Lang, &x.Rev, &x.SourceRev, &x.Title, &x.Comment, &x.RestoredFrom, &x.authorID, &x.CreatedAt, &x.importedName)
+		if x.importedName != nil {
+			x.Author, x.Imported, x.authorID = *x.importedName, true, nil
+		}
 		if x.authorID != nil {
 			authors = append(authors, *x.authorID)
 		}

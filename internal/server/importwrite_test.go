@@ -1,0 +1,354 @@
+package server_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mtsonline/enterprisewiki/internal/app"
+	"github.com/mtsonline/enterprisewiki/internal/content"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
+)
+
+// uploadImport uploads an import file and runs its dry run.
+func uploadImport(t *testing.T, e *env, c *client, path, sum string) app.ImportRun {
+	t.Helper()
+	data, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run app.ImportRun
+	c.must("POST", "/api/v1/admin/imports", map[string]any{"name": filepath.Base(path), "bytes": len(data), "sha256": sum}, &run, 201)
+	if code, body := c.putPart(run.ID, 0, data); code != 200 {
+		t.Fatalf("upload: %d %s", code, body)
+	}
+	if err := e.app.Workers.RunOnce(context.Background(), app.JobImportCheck); err != nil {
+		t.Fatal(err)
+	}
+	c.must("GET", fmt.Sprintf("/api/v1/admin/imports/%d", run.ID), nil, &run, 200)
+	return run
+}
+
+// runImport starts a test run or a writing and runs the job.
+func runImport(t *testing.T, e *env, c *client, id int64, step string) (app.ImportRun, app.ImportResult) {
+	t.Helper()
+	c.must("POST", fmt.Sprintf("/api/v1/admin/imports/%d/%s", id, step), nil, nil, 200)
+	if err := e.app.Workers.RunOnce(context.Background(), app.JobImportWrite); err != nil {
+		t.Fatal(err)
+	}
+	var run app.ImportRun
+	c.must("GET", fmt.Sprintf("/api/v1/admin/imports/%d", id), nil, &run, 200)
+	var res app.ImportResult
+	if len(run.Result) > 0 {
+		if err := json.Unmarshal(run.Result, &res); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return run, res
+}
+
+// TestImportWrite: the writing of an import file needs where it goes and
+// a test run with the same answers. The test run names what would be
+// written and writes nothing; the writing creates the space with its page
+// and the whole history, keeps the time and the name of the source for a
+// person without an account, matches a person with one, sets the start
+// page, and written again creates nothing twice. A body the cleaning
+// changes is refused by the test run and written once accepted.
+func TestImportWrite(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.ewikiimport")
+	sum := writeImport(t, good, "## Second\n\nmore\n", []byte("notes\n"))
+	run := uploadImport(t, e, admin, good, sum)
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	path := fmt.Sprintf("/api/v1/admin/imports/%d", run.ID)
+
+	// without an answer where it goes, and without a test run: refused
+	admin.must("POST", path+"/test", nil, nil, 400)
+	top := int64(0)
+	admin.must("PUT", path+"/answers", map[string]any{"target": top}, &run, 200)
+	admin.must("POST", path+"/write", nil, nil, 409)
+
+	count := func(q string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := e.app.DB.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := count(`SELECT count(*) FROM categories`)
+	elements := count(`SELECT count(*) FROM elements`)
+
+	run, res := runImport(t, e, admin, run.ID, "test")
+	if run.State != "tested" || !res.Test || res.Counts["category"] != 1 || res.Counts["element"] != 1 || res.Counts["revision"] != 2 ||
+		len(res.Refused) != 0 || res.Later["file"] != 1 || res.Later["comment"] != 1 || len(res.People.Unmatched) != 1 {
+		t.Fatalf("test run: %s %s %+v", run.State, run.Error, res)
+	}
+	if count(`SELECT count(*) FROM categories`) != before || count(`SELECT count(*) FROM elements`) != elements {
+		t.Fatal("the test run wrote")
+	}
+	// a changed answer asks for a new test run
+	admin.must("PUT", path+"/answers", map[string]any{"target": top, "drafts": true}, &run, 200)
+	if run.State != "checked" {
+		t.Fatalf("answers after the test run: %s", run.State)
+	}
+	admin.must("POST", path+"/write", nil, nil, 409)
+	runImport(t, e, admin, run.ID, "test")
+
+	run, res = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" || res.Test || res.Counts["element"] != 1 || res.Counts["revision"] != 2 {
+		t.Fatalf("writing: %s %s %+v", run.State, run.Error, res)
+	}
+	var cat, el int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT c.id, e.id FROM categories c JOIN elements e ON e.category_id = c.id
+		JOIN import_refs r ON r.target_id = e.id AND r.run_id = $1 AND r.ref = 'e-1' WHERE c.titles->>'en' = 'Space'`, run.ID).Scan(&cat, &el); err != nil {
+		t.Fatal(err)
+	}
+	var revs []struct {
+		Rev      int    `json:"rev"`
+		Author   string `json:"author"`
+		Imported bool   `json:"imported"`
+		Created  string `json:"created_at"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d/revisions", el), nil, &revs, 200)
+	if len(revs) != 2 {
+		t.Fatalf("history: %+v", revs)
+	}
+	for _, r := range revs {
+		if r.Author != "Anna" || !r.Imported || !strings.HasPrefix(r.Created, "2025-01-0") {
+			t.Fatalf("version of a person without an account: %+v", r)
+		}
+	}
+	// Anna has no account: her versions stand with who imported
+	admin.must("GET", fmt.Sprintf("/api/v1/categories/%d", cat), nil, nil, 200)
+	if n := count(`SELECT count(*) FROM element_revisions WHERE element_id = $1 AND imported_author = 'Anna' AND import_run = $2 AND imported_at IS NOT NULL`, el, run.ID); n != 2 {
+		t.Fatalf("imported versions: %d", n)
+	}
+	if n := count(`SELECT count(*) FROM placements WHERE level = 'category' AND target = $1 AND block = $2`, fmt.Sprint(cat), fmt.Sprintf("%s%d", content.FeaturedBlockPrefix, el)); n != 1 {
+		t.Fatal("the start page was not set")
+	}
+	// the import sent nothing out
+	if n := count(`SELECT count(*) FROM notifications WHERE created_at > now() - interval '1 hour'`); n != 0 {
+		t.Fatalf("notifications of an import: %d", n)
+	}
+
+	// written again: nothing twice
+	runImport(t, e, admin, run.ID, "test")
+	run, _ = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" || count(`SELECT count(*) FROM categories WHERE titles->>'en' = 'Space'`) != 1 || count(`SELECT count(*) FROM elements WHERE category_id = $1`, cat) != 1 {
+		t.Fatalf("written twice: %s", run.State)
+	}
+	if n := count(`SELECT count(*) FROM placements WHERE level = 'category' AND target = $1 AND starts_with(block, $2)`, fmt.Sprint(cat), content.FeaturedBlockPrefix); n != 1 {
+		t.Fatalf("start page placed %d times", n)
+	}
+
+	// a person with an account (matched by the user name) keeps her
+	// versions
+	const pw = "Passw0rd!Passw0rd"
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "anna", "password": pw, "display_name": "Anna B.", "email": "anna@example.com", "roles": []int64{}}, nil, 201)
+	second := uploadImport(t, e, admin, good, sum)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/imports/%d/answers", second.ID), map[string]any{"target": cat}, nil, 200)
+	_, res = runImport(t, e, admin, second.ID, "test")
+	if res.People.Matched != 1 || len(res.People.Unmatched) != 0 {
+		t.Fatalf("matching: %+v", res.People)
+	}
+	runImport(t, e, admin, second.ID, "write")
+	if n := count(`SELECT count(*) FROM element_revisions r JOIN users u ON u.id = r.created_by
+		WHERE r.import_run = $1 AND u.username = 'anna' AND r.imported_author IS NULL`, second.ID); n != 2 {
+		t.Fatalf("versions of a matched person: %d", n)
+	}
+
+	// a body the cleaning changes: refused by the test run, written once
+	// accepted
+	changed := filepath.Join(dir, "changed.ewikiimport")
+	csum := writeImport(t, changed, "second <span onclick=\"x()\">here</span>\n", []byte("notes\n"))
+	third := uploadImport(t, e, admin, changed, csum)
+	tp := fmt.Sprintf("/api/v1/admin/imports/%d", third.ID)
+	admin.must("PUT", tp+"/answers", map[string]any{"target": top}, nil, 200)
+	_, res = runImport(t, e, admin, third.ID, "test")
+	if len(res.Refused) != 1 || res.Refused[0].Code != "changed" || res.Refused[0].Ref != "e-1" {
+		t.Fatalf("refusal: %+v", res.Refused)
+	}
+	admin.must("PUT", tp+"/answers", map[string]any{"target": top, "accept": map[string]any{"e-1": map[string]any{"change": true}}}, nil, 200)
+	_, res = runImport(t, e, admin, third.ID, "test")
+	if len(res.Refused) != 0 {
+		t.Fatalf("accepted: %+v", res.Refused)
+	}
+	_, res = runImport(t, e, admin, third.ID, "write")
+	if res.Counts["element"] != 1 {
+		t.Fatalf("accepted writing: %+v", res)
+	}
+
+	// a run being written is not deleted; a node that stopped in it: the
+	// next run of the job goes on
+	if _, err := e.app.DB.Exec(ctx, `UPDATE import_runs SET state = 'writing' WHERE id = $1`, third.ID); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("DELETE", tp, nil, nil, 409)
+	if err := e.app.Workers.RunOnce(ctx, app.JobImportWrite); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("GET", tp, nil, &third, 200)
+	if third.State != "written" || count(`SELECT count(*) FROM import_refs WHERE run_id = $1`, third.ID) != 2 {
+		t.Fatalf("writing left by a stopped node: %s", third.State)
+	}
+}
+
+// TestImportRights: with the answer "permissions: source" a space gets
+// exactly the rules of the source (the test run checks them first), a page
+// restricted for viewing only its viewers, a page restricted for editing
+// keeps its readers and edits only who the source named; a person without
+// an account gets nothing. With the default answer the rules of the target
+// apply and the lines are named as left out.
+func TestImportRights(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	const pw = "Passw0rd!Passw0rd"
+	var anna struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "anna", "password": pw, "display_name": "Anna", "email": "anna@example.com"}, &anna, 201)
+
+	path := filepath.Join(t.TempDir(), "rights.ewikiimport")
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := &importfile.Body{Format: importfile.FormatMarkdown, Source: "text\n"}
+	for _, l := range []importfile.Line{
+		{Kind: "user", Ref: "u-1", Username: "anna", DisplayName: "Anna"},
+		{Kind: "user", Ref: "u-2", Username: "bob", DisplayName: "Bob"},
+		{Kind: "category", Ref: "c-1", Title: "Rights space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "element", Ref: "e-2", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Secret", Body: body, Author: "u-1", At: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-2", Number: 1, Lang: "en", Title: "Locked", Body: body, Author: "u-1", At: "2025-01-02T03:04:05Z"},
+		{Kind: "permission", Category: "c-1", Subject: "u-1", Rights: []string{"edit", "view"}},
+		{Kind: "permission", Category: "c-1", Subject: "authenticated", Rights: []string{"view"}},
+		{Kind: "permission", Category: "c-1", Subject: "u-2", Rights: []string{"view"}},
+		{Kind: "permission", Element: "e-1", Subject: "u-1", Rights: []string{"view"}, Restrict: true},
+		{Kind: "permission", Element: "e-2", Subject: "u-1", Rights: []string{"edit"}, Restrict: true},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html", "right:view", "right:edit"},
+		Questions: []string{"permissions"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	sum := hex.EncodeToString(h[:])
+	count := func(q string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := e.app.DB.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// the default: the rules of the target, the lines named as left out
+	run := uploadImport(t, e, admin, path, sum)
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/imports/%d/answers", run.ID), map[string]any{"target": 0}, nil, 200)
+	_, res := runImport(t, e, admin, run.ID, "test")
+	left := 0
+	for _, it := range res.Skipped {
+		if it.Code == "answer_permissions" {
+			left++
+		}
+	}
+	if left != 5 || res.Counts["rules"] != 0 {
+		t.Fatalf("rights of the target: %d left out, %+v", left, res)
+	}
+	runImport(t, e, admin, run.ID, "write")
+	if n := count(`SELECT count(*) FROM acl_rules r JOIN import_refs i ON i.target_id = r.category_id AND i.kind = 'category' WHERE i.run_id = $1
+		AND (r.subject_type = 'authenticated' OR r.subject_id = $2)`, run.ID, anna.ID); n != 0 {
+		t.Fatalf("rules of the source with the default answer: %d", n)
+	}
+
+	// the rights of the source
+	run = uploadImport(t, e, admin, path, sum)
+	p := fmt.Sprintf("/api/v1/admin/imports/%d", run.ID)
+	admin.must("PUT", p+"/answers", map[string]any{"target": 0, "permissions": "source"}, nil, 200)
+	_, res = runImport(t, e, admin, run.ID, "test")
+	if res.Counts["rules"] != 3 || len(res.Refused) != 0 {
+		t.Fatalf("test run of the rights: %+v", res)
+	}
+	subjectLeft := false
+	for _, it := range res.Skipped {
+		subjectLeft = subjectLeft || it.Code == "subject" && it.Title == "u-2"
+	}
+	if !subjectLeft {
+		t.Fatalf("a person without an account is named: %+v", res.Skipped)
+	}
+	if n := count(`SELECT count(*) FROM acl_rules WHERE created_at > now() - interval '1 minute' AND subject_type = 'authenticated'`); n != 0 {
+		t.Fatal("the test run wrote rules")
+	}
+	run, res = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" || res.Counts["rules"] != 3 {
+		t.Fatalf("writing the rights: %s %s %+v", run.State, run.Error, res)
+	}
+	ref := func(r string) int64 {
+		t.Helper()
+		var id int64
+		if err := e.app.DB.QueryRow(ctx, `SELECT target_id FROM import_refs WHERE run_id = $1 AND ref = $2`, run.ID, r).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	cat, secret, locked := ref("c-1"), ref("e-1"), ref("e-2")
+	rule := func(table, col string, id int64, typ string, uid *int64) int {
+		t.Helper()
+		var perms int
+		q := `SELECT permissions FROM ` + table + ` WHERE ` + col + ` = $1 AND subject_type = $2 AND subject_id IS NOT DISTINCT FROM $3`
+		if err := e.app.DB.QueryRow(ctx, q, id, typ, uid).Scan(&perms); err != nil {
+			return -1
+		}
+		return perms
+	}
+	const view, edit = 1, 2
+	// on the top level the importing person also keeps the rule of the creator
+	if n := count(`SELECT count(*) FROM acl_rules WHERE category_id = $1 AND created_by IS NOT NULL`, cat); n != 2 ||
+		rule("acl_rules", "category_id", cat, "user", &anna.ID) != view|edit || rule("acl_rules", "category_id", cat, "authenticated", nil) != view {
+		t.Fatalf("rules of the space: %d", n)
+	}
+	// restricted for viewing: only Anna, with editing from her rule on the space
+	if n := count(`SELECT count(*) FROM element_rules WHERE element_id = $1`, secret); n != 1 || rule("element_rules", "element_id", secret, "user", &anna.ID) != view|edit {
+		t.Fatalf("rules of the restricted page: %d", n)
+	}
+	// restricted for editing: everybody signed in still reads, Anna edits
+	if rule("element_rules", "element_id", locked, "authenticated", nil) != view || rule("element_rules", "element_id", locked, "user", &anna.ID) != view|edit {
+		t.Fatal("rules of the page restricted for editing")
+	}
+	// written again: nothing twice
+	runImport(t, e, admin, run.ID, "test")
+	if again, _ := runImport(t, e, admin, run.ID, "write"); again.State != "written" {
+		t.Fatalf("written again: %s %s", again.State, again.Error)
+	}
+	if n := count(`SELECT count(*) FROM acl_rules WHERE category_id = $1 AND created_by IS NOT NULL`, cat); n != 2 {
+		t.Fatalf("rules written twice: %d", n)
+	}
+	admin.must("PUT", p+"/answers", map[string]any{"target": 0, "permissions": "everything"}, nil, 400)
+}
