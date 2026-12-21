@@ -619,19 +619,16 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
     assert.equal(await actFor.isChecked(), false, 'off until the person switches it on');
     await page.getByText(/wiki\+example\.hello\+\{page\}@example\.invalid/).waitFor();
     await a11y('e-mail to extensions in the profile');
-    await actFor.check();
-    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    // wait for the answer of the save itself: a toast of an earlier save may still show
+    await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/me/acting/') && r.request().method() === 'PUT' && r.ok()), actFor.check()]);
     assert.equal((await call('GET', '/api/v1/me/acting')).plugins.find((x) => x.way === 'mail').act, true);
-    await actFor.uncheck();
-    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/me/acting/') && r.request().method() === 'PUT' && r.ok()), actFor.uncheck()]);
     // the chat of the plugin: reading and searching for oneself, off until switched on
     const actInChat = page.getByRole('checkbox', { name: /(may act for me in a chat|darf im chat für mich handeln)/i });
     assert.equal(await actInChat.isChecked(), false);
-    await actInChat.check();
-    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/me/acting/') && r.request().method() === 'PUT' && r.ok()), actInChat.check()]);
     assert.equal((await call('GET', '/api/v1/me/acting')).plugins.find((x) => x.way === 'chat').act, true);
-    await actInChat.uncheck();
-    await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+    await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname.startsWith('/api/v1/me/acting/') && r.request().method() === 'PUT' && r.ok()), actInChat.uncheck()]);
   } finally {
     await call('PUT', '/api/v1/admin/settings', { mail: prevInbound.config.mail });
   }
