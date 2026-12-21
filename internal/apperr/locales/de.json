@@ -1925,5 +1925,6 @@
  "at most %d days at once": "Höchstens %d Tage auf einmal",
  "at most %d people at once": "Höchstens %d Personen auf einmal",
  "choose a calendar first": "Wählen Sie zuerst einen Kalender",
- "from must be before to": "Der Beginn muss vor dem Ende liegen"
+ "from must be before to": "Der Beginn muss vor dem Ende liegen",
+ "an imported mark needs its run": "Eine importierte Markierung braucht ihren Importlauf"
 }
