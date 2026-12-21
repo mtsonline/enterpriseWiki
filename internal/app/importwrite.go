@@ -225,23 +225,25 @@ func (a *App) startImportWriting(ctx context.Context, id int64, test bool) (*Imp
 	return a.importRun(ctx, id)
 }
 
-// writable says whether a run with its dry run may be written: a file
-// with problems only where the wiki lacks something, and the answer to
-// write anyway.
+// writable says whether a run may be tested and written after its dry
+// run. A file whose structure is broken is never written. What the dry run
+// refused element by element (a body the cleaning changes, a type or a
+// language the wiki lacks) the test run names again for that element, and
+// the rest can be written; what the wiki lacks as a whole needs the answer
+// to write the rest anyway.
 func writable(report *importer.Report, answers ImportAnswers) error {
 	if report == nil {
 		return apperr.Conflict("the import file is not checked yet")
 	}
 	for _, p := range report.Problems {
-		if p.Code != "need" {
-			return apperr.Conflict("the dry run found problems in the import file; it cannot be written")
+		switch p.Code {
+		case "structure":
+			return apperr.Conflict("the import file is not built as the format says; it cannot be written")
+		case "need":
+			if !answers.Gaps {
+				return apperr.Conflict("the wiki lacks something the import file needs; allow the gaps to write the rest")
+			}
 		}
-		if !answers.Gaps {
-			return apperr.Conflict("the wiki lacks something the import file needs; allow the gaps to write the rest")
-		}
-	}
-	if report.More > 0 && !answers.Gaps {
-		return apperr.Conflict("the dry run found problems in the import file; it cannot be written")
 	}
 	return nil
 }
