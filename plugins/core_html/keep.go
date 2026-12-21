@@ -39,11 +39,27 @@ func (t *Type) CheckKept(raw json.RawMessage) error {
 	if err := differs("the cleaning removes", b.Source, clean); err != nil {
 		return err
 	}
-	back, err := markdown.ToHTML(markdown.FromHTML(clean))
+	back, err := markdown.ToHTML(keptMarkdown(clean))
 	if err != nil {
 		return err
 	}
 	return differs("the conversion to Markdown changes", clean, policy.Sanitize(back))
+}
+
+// keptMarkdown converts cleaned HTML to Markdown. Where the Markdown of a
+// block would not show the same as the block (a form the conversion does
+// not know), the block stays HTML: storing never changes content. Most
+// pages convert as a whole; only when the whole differs is each block
+// checked.
+func keptMarkdown(clean string) string {
+	same := func(src, md string) bool {
+		back, err := markdown.ToHTML(md)
+		return err == nil && differs("", src, policy.Sanitize(back)) == nil
+	}
+	if md := markdown.FromHTML(clean); same(clean, md) {
+		return md
+	}
+	return markdown.FromHTMLKept(clean, same)
 }
 
 // differs compares two HTML fragments by their content and names the
@@ -88,6 +104,8 @@ func canonical(s string, keepIDs []string) (string, []string, error) {
 	for _, n := range nodes {
 		root.AppendChild(n)
 	}
+	// formatting that follows itself is one (Markdown has only this form)
+	markdown.JoinRuns(root)
 	unwrapBare(root)
 	wrapLoose(root)
 	for n := root.FirstChild; n != nil; n = n.NextSibling {
@@ -99,10 +117,32 @@ func canonical(s string, keepIDs []string) (string, []string, error) {
 // canon writes one fragment. ids are the anchors of its headings in
 // order ("" for none); with keepIDs, the anchor of the i-th heading is
 // left out where keepIDs[i] is "" (made from the title, not lost).
+// box is the box of a task that waits for the paragraph of its item.
 type canon struct {
 	w       strings.Builder
 	ids     []string
 	keepIDs []string
+	box     string
+}
+
+// firstElementOf is the first element below n.
+func firstElementOf(n *html.Node) *html.Node {
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		if ch.Type == html.ElementNode {
+			return ch
+		}
+	}
+	return nil
+}
+
+// leadsItem reports whether no text stands before p in its item.
+func leadsItem(p *html.Node) bool {
+	for s := p.PrevSibling; s != nil; s = s.PrevSibling {
+		if s.Type == html.TextNode && strings.TrimSpace(s.Data) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // onlyChild reports whether n is the only element below its parent, with
@@ -110,11 +150,20 @@ type canon struct {
 // makes a paragraph of the text of a block).
 func onlyChild(n *html.Node) bool {
 	for s := n.Parent.FirstChild; s != nil; s = s.NextSibling {
-		if s != n && (s.Type == html.ElementNode || s.Type == html.TextNode && strings.TrimSpace(s.Data) != "") {
+		if s == n || s.Type == html.ElementNode && emptyParagraph(s) {
+			continue // an empty paragraph shows nothing
+		}
+		if s.Type == html.ElementNode || s.Type == html.TextNode && strings.TrimSpace(s.Data) != "" {
 			return false
 		}
 	}
 	return true
+}
+
+// emptyParagraph reports whether n is a paragraph without attributes,
+// text and elements.
+func emptyParagraph(n *html.Node) bool {
+	return n.Data == "p" && len(n.Attr) == 0 && strings.TrimSpace(textOf(n)) == "" && !hasElement(n)
 }
 
 var sameTag = map[string]string{"b": "strong", "i": "em", "s": "del", "strike": "del"}
@@ -139,12 +188,14 @@ func (c *canon) write(n *html.Node, pre bool) {
 			tag = s
 		}
 		// an empty paragraph shows nothing
-		if tag == "p" && len(n.Attr) == 0 && strings.TrimSpace(textOf(n)) == "" && !hasElement(n) {
+		if emptyParagraph(n) {
 			return
 		}
 		// what carries nothing: a div without attributes, the code inside a
 		// code block, a paragraph that is all its parent holds
-		if tag == "div" && len(n.Attr) == 0 || tag == "code" && pre || tag == "p" && len(n.Attr) == 0 && onlyChild(n) {
+		// thead and tbody: the heading row of a table is its first row of
+		// heading cells, wherever it stands
+		if (tag == "div" || tag == "span" || tag == "thead" || tag == "tbody") && len(n.Attr) == 0 || tag == "code" && pre || tag == "p" && len(n.Attr) == 0 && onlyChild(n) {
 			for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
 				c.write(ch, pre)
 			}
@@ -187,15 +238,24 @@ func (c *canon) write(n *html.Node, pre bool) {
 			w.WriteString(" " + a)
 		}
 		w.WriteString(">")
+		box := ""
 		if tag == "li" {
 			// a task as the editor writes it: the box Markdown renders
 			switch v, _ := attrOf(n, "data-checked"); v {
 			case "true":
-				w.WriteString("<input checked= disabled= type=checkbox></input>")
+				box = "<input checked= disabled= type=checkbox></input>"
 			case "false":
-				w.WriteString("<input disabled= type=checkbox></input>")
+				box = "<input disabled= type=checkbox></input>"
 			}
 		}
+		if tag == "p" && c.box != "" {
+			// the text of the task is a paragraph: the box stands in it
+			box, c.box = c.box, ""
+		}
+		if first := firstElementOf(n); box != "" && tag == "li" && first != nil && first.Data == "p" && !onlyChild(first) && leadsItem(first) {
+			c.box, box = box, ""
+		}
+		w.WriteString(box)
 		w.WriteString(html.EscapeString(label))
 		for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
 			c.write(ch, pre || tag == "pre")
@@ -299,28 +359,34 @@ func wrapLoose(n *html.Node) {
 		}
 	}
 	if blocks && loose {
-		var run *html.Node
-		for ch := n.FirstChild; ch != nil; {
-			next := ch.NextSibling
-			if ch.Type == html.ElementNode && blockTags[ch.Data] {
-				run = nil
-			} else if ch.Type == html.ElementNode || ch.Type == html.TextNode {
-				if run == nil {
-					if ch.Type == html.TextNode && strings.TrimSpace(ch.Data) == "" {
-						ch = next
-						continue
-					}
-					run = &html.Node{Type: html.ElementNode, Data: "p", DataAtom: atom.P}
-					n.InsertBefore(run, ch)
-				}
-				n.RemoveChild(ch)
-				run.AppendChild(ch)
-			}
-			ch = next
-		}
+		wrapRuns(n)
 	}
 	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
 		wrapLoose(ch)
+	}
+}
+
+// wrapRuns makes a paragraph of each run of text and inline elements
+// directly below n.
+func wrapRuns(n *html.Node) {
+	var run *html.Node
+	for ch := n.FirstChild; ch != nil; {
+		next := ch.NextSibling
+		if ch.Type == html.ElementNode && blockTags[ch.Data] {
+			run = nil
+		} else if ch.Type == html.ElementNode || ch.Type == html.TextNode {
+			if run == nil {
+				if ch.Type == html.TextNode && strings.TrimSpace(ch.Data) == "" {
+					ch = next
+					continue
+				}
+				run = &html.Node{Type: html.ElementNode, Data: "p", DataAtom: atom.P}
+				n.InsertBefore(run, ch)
+			}
+			n.RemoveChild(ch)
+			run.AppendChild(ch)
+		}
+		ch = next
 	}
 }
 
@@ -353,6 +419,9 @@ func unwrapBare(n *html.Node) {
 		next := ch.NextSibling
 		unwrapBare(ch)
 		if ch.Type == html.ElementNode && ch.Data == "div" && len(ch.Attr) == 0 {
+			// the text of a div is a block of its own: two such divs are
+			// two paragraphs, as the conversion writes them
+			wrapRuns(ch)
 			for k := ch.FirstChild; k != nil; {
 				kn := k.NextSibling
 				ch.RemoveChild(k)

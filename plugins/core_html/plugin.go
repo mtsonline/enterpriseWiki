@@ -181,7 +181,7 @@ func (t *Type) Normalize(raw json.RawMessage) (json.RawMessage, error) {
 		return nil, err
 	}
 	if b.Format == "html" {
-		b.Source, b.Format = markdown.FromHTML(policy.Sanitize(b.Source)), "markdown"
+		b.Source, b.Format = keptMarkdown(policy.Sanitize(b.Source)), "markdown"
 		if len(b.Source) > MaxSize {
 			return nil, errors.New("content too large (max 2 MB)")
 		}

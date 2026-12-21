@@ -102,3 +102,78 @@ func TestAnchorsAndWidths(t *testing.T) {
 		}
 	}
 }
+
+// TestFormsOfOtherEditors: HTML as editors of other systems write it (an
+// import) keeps what it shows. Each of these was changed before: a line
+// break at the end of a block became a backslash, lists that follow each
+// other became one, formatting cut into pieces or next to a word lost its
+// marks, a block inside a word became text.
+func TestFormsOfOtherEditors(t *testing.T) {
+	cases := []struct{ in, md, html string }{
+		// an empty line of the source: a paragraph with a line break only
+		{`<p>a</p><p><br></p><p>b</p>`, "a\n\n<p><br/></p>\n\nb\n", "<p>a</p>\n<p><br/></p>\n<p>b</p>\n"},
+		{`<p>line<br></p><p>next</p>`, "line<br>\n\nnext\n", "<p>line<br></p>\n<p>next</p>\n"},
+		{`<p>a<br><br></p>`, "a<br><br>\n", "<p>a<br><br></p>\n"},
+		{`<ul><li>item<br></li><li>last</li></ul>`, "- item<br>\n- last\n", "<li>item<br></li>"},
+		// a line break inside formatting stands behind it
+		{`<p><strong>bold<br></strong>after</p>`, "**bold**\\\nafter\n", "<p><strong>bold</strong><br>\nafter</p>\n"},
+		// one line in Markdown: a heading, a cell
+		{`<h2>Two<br>lines</h2>`, "## Two<br>lines\n", "Two<br>lines</h2>"},
+		{`<table><thead><tr><th>A</th></tr></thead><tbody><tr><td>x<br>y</td></tr></tbody></table>`, "| A |\n| --- |\n| x<br>y |\n", "<td>x<br>y</td>"},
+		// lists that follow each other stay lists of their own
+		{`<ul><li>one</li></ul><ul><li>two</li></ul><ul><li>three</li></ul>`, "- one\n\n* two\n\n- three\n", "<ul>\n<li>one</li>\n</ul>\n<ul>\n<li>two</li>\n</ul>\n<ul>\n<li>three</li>\n</ul>\n"},
+		{`<ol><li>one</li></ol><ol><li>two</li></ol>`, "1. one\n\n1) two\n", "<ol>\n<li>one</li>\n</ol>\n<ol>\n<li>two</li>\n</ol>\n"},
+		// formatting cut into pieces is one
+		{`<p><strong>Tit</strong><strong>le</strong> <em>a</em><i>b</i></p>`, "**Title** *ab*\n", "<p><strong>Title</strong> <em>ab</em></p>\n"},
+		// marks Markdown would not read as marks stay HTML
+		{`<p>A <strong>note:</strong>text</p>`, "A <strong>note:</strong>text\n", "<p>A <strong>note:</strong>text</p>\n"},
+		{`<p>A <strong>note</strong>: text, <em>(x)</em> y</p>`, "A **note**: text, *(x)* y\n", "<p>A <strong>note</strong>: text, <em>(x)</em> y</p>\n"},
+		// a block inside a word, a block with elements inside
+		{`<p>word<span data-macro="date" data-params='{"value":"2000-01-01"}'></span></p>`,
+			"word<span data-macro=\"date\" data-params=\"{&#34;value&#34;:&#34;2000-01-01&#34;}\"></span>\n",
+			"<p>word<span data-macro=\"date\" data-params=\"{&#34;value&#34;:&#34;2000-01-01&#34;}\"></span></p>\n"},
+		{`<p>to <span data-macro="import-missing" data-params='{"source":"link"}'><strong>bold</strong> page</span></p>`,
+			"to <span data-macro=\"import-missing\" data-params=\"{&#34;source&#34;:&#34;link&#34;}\">**bold** page</span>\n",
+			"<strong>bold</strong> page</span>"},
+		// code is text only: a link inside stays HTML
+		{`<p>see <code><a href="/x">call()</a></code></p>`, "see <code>[call()](/x)</code>\n", `<code><a href="/x">call()</a></code>`},
+		// an item with more than its text and lists keeps its empty lines
+		{`<ul><li>a<ul><li>b</li></ul><p>c</p></li></ul>`, "- a\n\n  - b\n\n  c\n", "<p>c</p>\n</li>"},
+		{"<ol><li><p>a</p><pre>x\n\ny</pre></li></ol>", "1. a\n\n   ```\n   x\n\n   y\n   ```\n", "<pre><code>x\n\ny\n</code></pre>"},
+		// only a first row of heading cells is the heading row of Markdown
+		{`<table><tbody><tr><th>A</th></tr><tr><td>1</td></tr></tbody></table>`, "| A |\n| --- |\n| 1 |\n", "<th>A</th>"},
+		{`<table><tbody><tr><th>row</th><td>value</td></tr></tbody></table>`, `<table><tbody><tr><th>row</th><td>value</td></tr></tbody></table>`, `<th>row</th><td>value</td>`},
+		{`<table><tbody><tr><th>A</th></tr><tr><td><p>one</p><p>two</p></td></tr></tbody></table>`, `<td><p>one</p><p>two</p></td>`, `<td><p>one</p><p>two</p></td>`},
+		// an empty line inside HTML that stays HTML does not end it
+		{"<table><tbody><tr><td colspan=\"2\"><pre>a\n\nb</pre></td></tr></tbody></table>", "<pre>a\n&#10;b</pre>", "<pre>a\n&#10;b</pre></td></tr></tbody></table>\n"},
+	}
+	for _, c := range cases {
+		md := FromHTML(c.in)
+		if md != c.md && !strings.Contains(md, c.md) {
+			t.Errorf("%s\n got %q\nwant %q", c.in, md, c.md)
+		}
+		out, err := ToHTML(md)
+		if err != nil || !strings.Contains(out, c.html) {
+			t.Errorf("%s\nback %q (%v)\nwant %q", c.in, out, err, c.html)
+		}
+	}
+}
+
+// TestFromHTMLKept: a block whose Markdown does not show the same stays
+// HTML as a whole; the blocks around it are Markdown.
+func TestFromHTMLKept(t *testing.T) {
+	in := `<p>before</p><ul><li>item</li></ul><p>after</p>`
+	md := FromHTMLKept(in, func(src, md string) bool { return !strings.Contains(src, "<ul>") })
+	if want := "before\n\n<ul><li>item</li></ul>\n\nafter\n"; md != want {
+		t.Errorf("got %q\nwant %q", md, want)
+	}
+	if md := FromHTMLKept(in, func(string, string) bool { return true }); md != FromHTML(in) {
+		t.Errorf("a check that passes changed the result: %q", md)
+	}
+	// inside a block of the wiki the blocks are checked one by one
+	in = `<div data-macro="panel"><p>kept</p><ul><li>item</li></ul></div>`
+	md = FromHTMLKept(in, func(src, md string) bool { return !strings.HasPrefix(src, "<ul>") })
+	if want := ":::panel\nkept\n\n<ul><li>item</li></ul>\n:::\n"; md != want {
+		t.Errorf("got %q\nwant %q", md, want)
+	}
+}
