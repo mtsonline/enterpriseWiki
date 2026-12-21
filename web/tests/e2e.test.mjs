@@ -4241,6 +4241,27 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal((await call('GET', '/api/v1/admin/imports')).some((r) => !before.includes(r.id)), false, 'all deleted');
 });
 
+test('signing e-mail: an SDK plugin chosen as the signer, back to the S/MIME plugin of the wiki', async () => {
+  await page.goto(`${BASE}/app/admin/mail`);
+  await idle();
+  const form = page.locator('form[aria-labelledby="ew-signer-h"]');
+  const choice = form.getByLabel(/^(signer|signierer)$/i);
+  await choice.selectOption('example.hello');
+  const saved = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/admin/mail/signer' && r.request().method() === 'PUT');
+  await form.getByRole('button', { name: /^(save signer|signierer speichern)$/i }).click();
+  assert.equal((await saved).status(), 200, 'signer saved');
+  await idle();
+  assert.equal((await call('GET', '/api/v1/admin/mail/signer')).plugin, 'example.hello', 'the plugin signs');
+  assert.equal(await page.locator('form[aria-labelledby="ew-signer-h"]').getByLabel(/^(signer|signierer)$/i).inputValue(), 'example.hello', 'the choice is shown');
+  await a11y('signing e-mail');
+  // back to the S/MIME plugin of the wiki (the other tests send e-mail)
+  await page.locator('form[aria-labelledby="ew-signer-h"]').getByLabel(/^(signer|signierer)$/i).selectOption('');
+  const back = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/admin/mail/signer' && r.request().method() === 'PUT');
+  await page.locator('form[aria-labelledby="ew-signer-h"]').getByRole('button', { name: /^(save signer|signierer speichern)$/i }).click();
+  assert.equal((await back).status(), 200, 'back to S/MIME');
+  assert.equal((await call('GET', '/api/v1/admin/mail/signer')).plugin, '', 'the S/MIME plugin signs again');
+});
+
 test('share a page, notification bell, assigned watches', async () => {
   const cat = await m6Category();
   // the test user is a member of the group hr (also when the workflow test did not get that far)

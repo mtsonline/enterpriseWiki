@@ -44,6 +44,12 @@ grants:
   - key: files.inspect
     optional: true
     reason: {text: {en: "Checks uploaded files for a test marker and makes previews of gzip files (example).", de: "Prüft hochgeladene Dateien auf eine Testmarke und macht Vorschauen von gzip-Dateien (Beispiel)."}}
+  # a provider grant: the plugin signs every outgoing e-mail when the
+  # administration chooses it as the signer (mail_signer); without the
+  # confirmation it sees none
+  - key: mail.sign
+    optional: true
+    reason: {text: {en: "Signs outgoing e-mail with a test certificate (example).", de: "Signiert ausgehende E-Mails mit einem Testzertifikat (Beispiel)."}}
   # places outside the plugin's own pages (ui): tiles of the dashboard
   - key: "ui.slot:dashboard.tile"
     optional: true
@@ -348,7 +354,7 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider, MailSigner]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -432,6 +438,9 @@ workflow_triggers:
     poll_seconds: 60
 # a check of every file before it is stored, as a virus scanner does it
 upload_scanner: true
+# signs outgoing e-mail (serves MailSigner, the provider grant mail.sign),
+# when the administration chooses it as the signer
+mail_signer: true
 # previews (picture and search text) of a file type the wiki does not
 # show itself; the wiki asks after the upload, in a job
 thumbnails:

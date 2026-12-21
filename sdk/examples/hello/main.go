@@ -71,6 +71,7 @@ type hello struct {
 	pluginv1.UnimplementedFileHandlersServer
 	pluginv1.UnimplementedInboundMailServer
 	pluginv1.UnimplementedCalendarProviderServer
+	pluginv1.UnimplementedMailSignerServer
 	// the hits of the analytics (serves: Analytics): views per page, named
 	// hits, searches; the first batch is refused once (the wiki sends it
 	// again)
@@ -108,6 +109,8 @@ type hello struct {
 	// (the person, if the wiki checked one) and subject
 	mails    atomic.Int64
 	lastMail atomic.Value
+	// e-mails signed (mail_signer, mailsigner.go)
+	signed atomic.Int64
 	// the calendar of the example service: events per person (only in
 	// the memory of this process)
 	calMu    sync.Mutex
