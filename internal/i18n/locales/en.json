@@ -5223,5 +5223,17 @@
  "import.kind.favorite_comment": "Favorite comments",
  "import.kind.file_version": "Versions of files",
  "import.kind.comment_on_file": "Comments on files",
- "import.item.answer_inline": "Closed comment on a piece of text (not carried over)"
+ "import.item.answer_inline": "Closed comment on a piece of text (not carried over)",
+ "import.kind.property": "Properties",
+ "import.kind.property_hidden": "Values of fields not shown (for the editors of their page)",
+ "import.kind.properties": "Properties",
+ "import.left.empty": "{kind}: {n} without a value",
+ "import.property_types": "Types of the properties ({n})",
+ "import.property_types_help": "The import found the type of each property from its values: a date, a person, a page, else formatted text. When the values of a key differ in a category, it becomes formatted text.",
+ "import.property_key": "Key",
+ "import.property_type": "Type",
+ "import.answer.show_fields": "Fields the source did not show",
+ "import.answer.show_fields_help": "The source did not show these fields to its readers. A field you do not check is kept for the editors of its page: they can show or delete it there. Check a field to show it to everybody who may see the page.",
+ "import.answer.show_field_one": "{name} (1 value)",
+ "import.answer.show_field_other": "{name} ({n} values)"
 }

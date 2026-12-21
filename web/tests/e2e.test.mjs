@@ -4223,6 +4223,12 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   const tested = await call('GET', `/api/v1/admin/imports/${run.id}`);
   assert.equal(tested.state, 'tested', 'the test run is done');
   assert.equal(tested.result.counts.element, 1, 'the test run counts the page');
+  // the types found for the properties, and a field the source did not
+  // show: left unchecked, it stays for the editors of the page
+  await write.getByText(/^(types of the properties|typen der eigenschaften) \(2\)$/i).click();
+  await write.getByRole('row', { name: /^internal_note (formatted text|formatierter text)$/i }).waitFor();
+  const hiddenField = write.getByRole('checkbox', { name: /^internal note \(1 (value|wert)\)$/i });
+  assert.equal(await hiddenField.isChecked(), false, 'a field the source did not show stays hidden unless chosen');
   const below = async () => (await call('GET', '/api/v1/categories/tree')).filter((n) => n.parent_id === into.id).length;
   assert.equal(await below(), 0, 'the test run wrote nothing');
   await a11y('import test run');
@@ -4233,7 +4239,32 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal(written.state, 'written', 'imported');
   assert.equal(written.result.counts.revision, 2, 'both versions imported');
   assert.equal(await below(), 1, 'the space is a category below the target');
+  assert.equal(written.result.counts.property, 1, 'the shown property imported');
+  assert.equal(written.result.counts.property_hidden, 1, 'the hidden field kept for the editors');
   await a11y('import written');
+  // the imported page: the property for everybody, the hidden field only
+  // in the properties of the editors, shown to everybody from there
+  const space = (await call('GET', '/api/v1/categories/tree')).find((n) => n.parent_id === into.id);
+  const home = (await call('GET', `/api/v1/categories/${space.id}`)).elements[0];
+  await page.goto(`${BASE}/e/${home.id}`);
+  await idle();
+  await page.locator('.ewprop-list', { hasText: 'Owner' }).waitFor();
+  assert.equal(await page.locator('.ewprop-list', { hasText: 'for the team' }).count(), 0, 'the hidden field is not shown to readers');
+  const editMode = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  const wasEditing = (await editMode.getAttribute('aria-pressed')) === 'true';
+  if (!wasEditing) { await editMode.click(); await idle(); }
+  await page.getByRole('button', { name: /^(edit properties|eigenschaften bearbeiten)/i }).click();
+  const propsDlg = page.locator('dialog[open]');
+  await propsDlg.getByRole('heading', { name: /^(only for editors|nur für bearbeitende)$/i }).waitFor();
+  await a11y('properties with a hidden imported field');
+  await propsDlg.getByRole('button', { name: /^(show to everybody|für alle anzeigen): internal note$/i }).click();
+  await page.locator('.ew-toast', { hasText: /internal note/i }).first().waitFor();
+  await page.keyboard.press('Escape');
+  await propsDlg.waitFor({ state: 'detached' });
+  await page.reload();
+  await idle();
+  await page.locator('.ewprop-list', { hasText: 'for the team' }).waitFor();
+  if (!wasEditing && (await editMode.getAttribute('aria-pressed')) === 'true') { await editMode.click(); await idle(); }
   await page.getByRole('link', { name: /^(all import files|alle import-dateien)$/i }).click();
   await idle();
   // the same file in the import folder of the server (set up by the test run)

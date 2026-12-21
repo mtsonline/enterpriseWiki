@@ -9221,6 +9221,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportLinks$",
 	},
 	{
+		ID: "import.hidden-field-shown", About: "a field the source did not show becomes a property everybody sees",
+		File: "internal/app/importprops.go",
+		Old:  "hidden := x.Hidden && !slices.Contains(w.answers.ShowFields, x.Name)",
+		New:  "hidden := false && !slices.Contains(w.answers.ShowFields, x.Name)",
+		Pkg:  "./internal/server/", Tests: "^TestImportProperties$",
+	},
+	{
+		ID: "import.property-types-mixed", About: "a key whose values differ in a category keeps the type of its first value",
+		File: "internal/app/importprops.go",
+		Old:  "\t\t\tif prev, ok := types[k]; ok && prev != t {\n\t\t\t\tt = \"richtext\"\n\t\t\t}",
+		New:  "\t\t\tif prev, ok := types[k]; ok && prev != t {\n\t\t\t\tt = prev\n\t\t\t}",
+		Pkg:  "./internal/server/", Tests: "^TestImportProperties$",
+	},
+	{
+		ID: "import.boxes-show-all", About: "several boxes of page properties on a page each show all properties",
+		File: "internal/app/importlinks.go",
+		Old:  "p[\"show\"], p[\"keys\"], changed = \"selected\", strings.Join(imp.Keys, \",\"), true",
+		New:  "changed = true",
+		Pkg:  "./internal/server/", Tests: "^TestImportProperties$",
+	},
+	{
 		ID: "properties.richtext-unclean", About: "a formatted text is shown without the cleaning of a page",
 		File: "plugins/core_properties/richtext.go",
 		Old:  "\tout, err := (&core_html.Type{}).Render(ctx, rc, richBody(md))\n",
