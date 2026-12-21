@@ -9221,6 +9221,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportFilesComments$",
 	},
 	{
+		ID: "import.marks-as-importer", About: "imported likes are written as the importing person instead of the person they belong to",
+		File: "internal/app/importwrite.go",
+		Old:  "\tctx := identity.With(w.ctx, p)\n\tat := importTime(l.at)",
+		New:  "\tctx := w.ctx\n\t_ = p\n\tat := importTime(l.at)",
+		Pkg:  "./internal/server/", Tests: "^TestImportMarks$",
+	},
+	{
+		ID: "import.marks-invisible", About: "an imported like is written on a page its person may not see",
+		File: "plugins/core_reactions/plugin.go",
+		Old:  "\tif _, err := p.resolve(ctx, in.TargetType, in.TargetID); err != nil {\n\t\treturn err\n\t}\n\treturn pgx.BeginFunc",
+		New:  "\treturn pgx.BeginFunc",
+		Pkg:  "./internal/server/", Tests: "^TestImportMarks$",
+	},
+	{
+		ID: "import.marks-without-account", About: "marks of people without an account go to the importing person",
+		File: "internal/app/importwrite.go",
+		Old:  "\tuid := w.people[l.author]\n\tif uid == 0 {\n\t\treturn left(\"no_account\")\n\t}",
+		New:  "\tuid := w.people[l.author]\n\tif uid == 0 {\n\t\tuid = identity.From(w.ctx).ID()\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestImportMarks$",
+	},
+	{
 		ID: "import.inline-resolved", About: "closed comments on a piece of text are carried over without the answer",
 		File: "internal/app/importwrite.go",
 		Old:  "\tif l.Resolved && !w.answers.InlineResolved {",

@@ -23,6 +23,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -92,6 +93,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	host.RegisterPersonalData("reactions", "plugin_reactions.user_id:own")
 	p.host = host
 	notify.RegisterKindOff("reaction", "core.reactions.kind")
+	host.Content.SetMarkImporter("like", host.Manifest.ID, p.importLike)
 
 	// GET /{type}/{id} – the reactions of one target
 	// action: core.reactions.get
@@ -425,6 +427,52 @@ func (p *Plugin) react(ctx context.Context, typ string, id int64, emoji string, 
 		return nil, err
 	}
 	return &list[0], nil
+}
+
+// LikeEmoji is the reaction a like of the full import becomes.
+const LikeEmoji = "👍"
+
+// importLike writes a like of the full import as the reaction LikeEmoji of
+// the person of the context, with the same checks as reacting (the
+// permission, the target and its comments visible to the person, blocked
+// emojis, the limit per person), without telling the author.
+func (p *Plugin) importLike(ctx context.Context, in content.ImportedMark) error {
+	me := identity.From(ctx)
+	if me == nil || me.ID() == 0 {
+		return apperr.ErrUnauthorized
+	}
+	if err := perm.Require(ctx, "core.reactions.use"); err != nil {
+		return err
+	}
+	if in.TargetType != "element" && in.TargetType != "category" && in.TargetType != "comment" {
+		return apperr.BadRequest("type must be element, category or comment")
+	}
+	if p.isBlocked(LikeEmoji) {
+		return apperr.BadRequest("this emoji is not allowed")
+	}
+	if in.Test {
+		return nil
+	}
+	if _, err := p.resolve(ctx, in.TargetType, in.TargetID); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, p.host.DB, func(tx pgx.Tx) error {
+		var n int
+		var there bool
+		if err := tx.QueryRow(ctx, `SELECT count(*), bool_or(emoji=$4) IS TRUE FROM plugin_reactions WHERE target_type=$1 AND target_id=$2 AND user_id=$3`,
+			in.TargetType, in.TargetID, me.ID(), LikeEmoji).Scan(&n, &there); err != nil {
+			return err
+		}
+		if there {
+			return nil // already there (also when the import goes on)
+		}
+		if max := int(p.host.Limit(LimitPerPerson)); n >= max {
+			return apperr.BadRequest("at most %d reactions per person", max)
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO plugin_reactions(target_type, target_id, user_id, emoji, created_at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+			in.TargetType, in.TargetID, me.ID(), LikeEmoji, in.At)
+		return err
+	})
 }
 
 // ValidEmoji reports whether s is one emoji (a single grapheme of emoji

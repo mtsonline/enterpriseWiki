@@ -1920,5 +1920,6 @@
  "the file is attached to a page of its category: detach it first": "Die Datei ist an eine Seite ihrer Kategorie angehängt: Lösen Sie sie zuerst",
  "an imported comment needs its run": "Ein importierter Kommentar braucht seinen Importlauf",
  "an imported file needs a version": "Eine importierte Datei braucht eine Version",
- "writing comments on this page is not allowed": "Auf dieser Seite dürfen Sie keine Kommentare schreiben"
+ "writing comments on this page is not allowed": "Auf dieser Seite dürfen Sie keine Kommentare schreiben",
+ "an imported mark needs its run": "Eine importierte Markierung braucht ihren Importlauf"
 }

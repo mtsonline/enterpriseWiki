@@ -31,6 +31,9 @@ type Hook func(ctx context.Context, event string, entityType string, id int64)
 type Service struct {
 	// commentImporter writes imported comments (the plugin of comments)
 	commentImporter atomic.Pointer[commentImporter]
+	// markImporters write imported favorites and likes (their plugins),
+	// by kind
+	markImporters sync.Map
 	// status is the provider of status properties (RegisterStatusProvider)
 	status statusProviders
 	pool   *pgxpool.Pool

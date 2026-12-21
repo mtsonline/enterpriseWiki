@@ -31,14 +31,14 @@ export interface ImportRun {
 export interface ImportAccept { change?: boolean; policy?: boolean }
 
 export interface ImportAnswers {
-  target?: number | null; drafts?: boolean; trash?: boolean; gaps?: boolean; permissions?: 'target' | 'source'; inline_resolved?: boolean;
+  target?: number | null; drafts?: boolean; trash?: boolean; gaps?: boolean; permissions?: 'target' | 'source'; inline_resolved?: boolean; skip_marks?: boolean;
   accept?: Record<string, ImportAccept>; accept_all?: ImportAccept; override_reason?: string;
 }
 
 export interface ImportItem { line: number; ref?: string; kind: string; title?: string; code: string; detail?: string }
 
 export interface ImportResult {
-  test: boolean; counts: Record<string, number>; later: Record<string, number>;
+  test: boolean; counts: Record<string, number>; later: Record<string, number>; left?: Record<string, number>;
   people: { matched: number; unmatched: string[]; more: number };
   skipped: ImportItem[]; refused: ImportItem[]; more: number;
 }
@@ -335,6 +335,9 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   const needs = rep.problems.some((p) => p.code === 'need');
   const gaps = checkbox(t('import.answer.gaps'), !!ans.gaps, { help: t('import.answer.gaps_help') });
   const inline = checkbox(t('import.answer.inline_resolved'), !!ans.inline_resolved, { help: t('import.answer.inline_resolved_help') });
+  // watches, favorites and likes of the people: carried over unless left out
+  const hasMarks = ['watch', 'favorite', 'like'].some((k) => (rep.counts[k] ?? 0) > 0);
+  const marks = checkbox(t('import.answer.marks'), !ans.skip_marks, { help: t('import.answer.marks_help') });
   const rights = select(['target', 'source'].map((v) => ({ value: v, label: t(`import.answer.permissions.${v}`) })), ans.permissions ?? 'target');
   const res = r.result;
   const status = h('div', { role: 'status', 'aria-live': 'polite' });
@@ -344,7 +347,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   const reason = textInput({ value: ans.override_reason ?? '', maxlength: 1000 });
   const answers = (): ImportAnswers => ({
     target: Number(target.value), drafts: drafts.input.checked, trash: trash.input.checked, gaps: needs && gaps.input.checked, permissions: rights.value as 'target' | 'source', inline_resolved: inline.input.checked,
-    accept, accept_all: all, override_reason: reason.value.trim(),
+    skip_marks: hasMarks && !marks.input.checked, accept, accept_all: all, override_reason: reason.value.trim(),
   });
   const saved = JSON.stringify(answers());
   const importBtn = button(t('import.write_button'), async () => {
@@ -357,7 +360,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
     importBtn.disabled = differ || (r.state !== 'tested' && r.state !== 'write_failed');
     status.replaceChildren(differ ? h('p', null, t('import.answers_changed')) : '');
   };
-  for (const c of [target, drafts.input, trash.input, gaps.input, rights, inline.input, reason]) c.addEventListener('change', changed);
+  for (const c of [target, drafts.input, trash.input, gaps.input, rights, inline.input, marks.input, reason]) c.addEventListener('change', changed);
   const testBtn = button(t('import.test_button'), async () => {
     if (Object.values(answers().accept ?? {}).some((a) => a.policy) || all.policy) {
       if (!reason.value.trim()) { reason.focus(); status.replaceChildren(h('p', { class: 'ew-form-alert' }, t('import.reason_needed'))); return; }
@@ -371,7 +374,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
 
   const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'ew-import-write-h', onsubmit: (ev: Event) => ev.preventDefault() },
     field(t('import.answer.target'), target, { help: t('import.answer.target_help'), required: true }),
-    drafts.el, trash.el, rep.questions.includes('inline_comments') ? inline.el : null, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null);
+    drafts.el, trash.el, rep.questions.includes('inline_comments') ? inline.el : null, hasMarks ? marks.el : null, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null);
   return h('section', { 'aria-labelledby': 'ew-import-write-h', class: 'ew-import-write' },
     h('h2', { id: 'ew-import-write-h' }, t('import.write')),
     h('p', null, t('import.write_help')),
@@ -392,6 +395,7 @@ function resultView(r: ImportRun, res: ImportResult, accept: Record<string, Impo
     kinds.length ? h('table', { class: 'ew-table' }, h('caption', null, t(res.test ? 'import.would_write' : 'import.written_counts')),
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('import.kind')), h('th', { scope: 'col' }, t('import.count')))),
       h('tbody', null, ...kinds.map(([k, n]) => h('tr', null, h('th', { scope: 'row' }, t(`import.kind.${k}`)), h('td', null, String(n)))))) : null,
+    leftView(res.left ?? {}),
     later.length ? h('p', null, t('import.later', { kinds: later.map(([k, n]) => `${t(`import.kind.${k}`)} (${n})`).join(', ') })) : null,
     h('p', null, t('import.people', { matched: res.people.matched, unmatched: res.people.unmatched.length + res.people.more })),
     res.people.unmatched.length ? h('details', null, h('summary', null, t('import.people_unmatched')), h('p', null, t('import.people_unmatched_help')),
@@ -401,6 +405,18 @@ function resultView(r: ImportRun, res: ImportResult, accept: Record<string, Impo
       itemsTable(t('import.skipped', { n: res.skipped.length }), res.skipped, null)) : null,
     res.more ? h('p', null, t('import.more_items', { n: res.more })) : null,
     total === 0 && res.test ? h('p', null, t('import.nothing_refused')) : null);
+}
+
+/** leftView names the watches, favorites and likes not carried over,
+ * counted by kind and reason (they are personal and many, so not listed). */
+function leftView(left: Record<string, number>): HTMLElement | null {
+  const entries = Object.entries(left).filter(([, n]) => n > 0).sort();
+  if (!entries.length) return null;
+  return h('div', null, h('p', null, t('import.left')),
+    h('ul', null, ...entries.map(([key, n]) => {
+      const [kind, reason] = key.split('.');
+      return h('li', null, t(`import.left.${reason}`, { kind: t(`import.kind.${kind}`), n }));
+    })));
 }
 
 /** refusedTable lists what the test run refused; a refusal that may be

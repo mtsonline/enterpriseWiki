@@ -171,6 +171,31 @@ func (s *Service) Set(ctx context.Context, in Input) (*Watch, error) {
 	return s.Get(ctx, in.TargetType, in.TargetID)
 }
 
+// Import adds a watch of the full import for the person of the context,
+// with the same check as Set (the target visible to the person) and the
+// defaults of a new watch (a link to the change, at once, a category with
+// its subcategories). A watch the person already has stays as it is. No
+// notification goes out (decision of the project owner of 21.12.2026).
+// test: checks only the person (the target may not exist yet).
+func (s *Service) Import(ctx context.Context, typ string, id int64, at time.Time, test bool) error {
+	uid, err := me(ctx)
+	if err != nil {
+		return err
+	}
+	if typ != "element" && typ != "category" {
+		return apperr.BadRequest("target_type must be category or element")
+	}
+	if test {
+		return nil
+	}
+	if _, err := s.category(ctx, typ, id); err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `INSERT INTO watches(user_id, target_type, target_id, created_at) VALUES ($1,$2,$3,$4)
+		ON CONFLICT (user_id, target_type, target_id) DO NOTHING`, uid, typ, id, at)
+	return err
+}
+
 // Delete removes a watch of the current user.
 func (s *Service) Delete(ctx context.Context, id int64) error {
 	uid, err := me(ctx)
