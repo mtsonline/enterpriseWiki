@@ -1926,5 +1926,8 @@
  "at most %d people at once": "Höchstens %d Personen auf einmal",
  "choose a calendar first": "Wählen Sie zuerst einen Kalender",
  "from must be before to": "Der Beginn muss vor dem Ende liegen",
- "an imported mark needs its run": "Eine importierte Markierung braucht ihren Importlauf"
+ "an imported mark needs its run": "Eine importierte Markierung braucht ihren Importlauf",
+ "hidden value not found": "Verborgener Wert nicht gefunden",
+ "the page has a property %q already": "Die Seite hat schon eine Eigenschaft %q",
+ "the value changed meanwhile": "Der Wert wurde inzwischen geändert"
 }
