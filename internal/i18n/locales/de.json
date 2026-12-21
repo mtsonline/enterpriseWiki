@@ -2943,6 +2943,8 @@
  "sources.elements": "Elemente (IDs)",
  "sources.feed": "Externer Feed (RSS/Atom)",
  "sources.kind": "Art der Quelle",
+ "sources.all": "Ganze Site",
+ "sources.all_help": "Alle Elemente der Site, die die lesende Person sehen darf, auch in später angelegten Kategorien.",
  "sources.add": "Quelle hinzufügen",
  "sources.remove": "Quelle entfernen",
  "sources.help": "Die Elemente der Quellen werden gemeinsam gezeigt, jedes einmal und nur Lesenden, die sie sehen dürfen. Ohne Quelle: diese Kategorie mit Unterkategorien.",

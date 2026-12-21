@@ -9200,6 +9200,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
 	},
 	{
+		ID: "sources.all-without-rights", About: "the source of the whole site shows categories the reader may not see",
+		File: "internal/content/sources.go",
+		Old:  "\tif whole {\n\t\tset.Categories = set.Viewable\n\t}",
+		New:  "\tif whole {\n\t\tset.Categories, _ = pgx.CollectRows(func() pgx.Rows { r, _ := s.pool.Query(ctx, `SELECT id FROM categories WHERE deleted_at IS NULL`); return r }(), pgx.RowTo[int64])\n\t\tset.Viewable = set.Categories\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestFlexibleSources$",
+	},
+	{
 		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
 		File: "internal/content/importwrite.go",
 		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",

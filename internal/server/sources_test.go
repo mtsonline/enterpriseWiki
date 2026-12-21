@@ -75,6 +75,27 @@ func TestFlexibleSources(t *testing.T) {
 	if html := viewHTML(t, admin, nid); !strings.Contains(html, "Merger plans") {
 		t.Fatalf("admin misses the tagged board page: %s", html)
 	}
+	// ------------------------------------------------------------ the whole site, with the reader's rights
+	for _, bad := range []string{"all:", "all:x", "-all:site", "+all:site"} {
+		if code := admin.do("POST", "/api/v1/elements", map[string]any{"category_id": news.ID, "type": "content.blog", "title": "B",
+			"body": map[string]any{"category_id": news.ID, "more_sources": bad}}, nil); code != 400 {
+			t.Fatalf("more_sources %q accepted: %d", bad, code)
+		}
+	}
+	aid := macroPage(t, admin, site.ID, "news", map[string]string{"source": "all:site; -tag:hr", "layout": "list", "limit": "10", "title": "All of it"})
+	if html := viewHTML(t, guest, aid); !strings.Contains(html, "Canteen reopens") || strings.Contains(html, "New holiday rules") || strings.Contains(html, "Merger plans") {
+		t.Fatalf("guest, whole site: %s", html)
+	}
+	// a category created afterwards is part of it
+	var later cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Later"}}, &later, 201)
+	post(later.ID, "Arrived later")
+	if html := viewHTML(t, admin, aid); !strings.Contains(html, "Arrived later") || !strings.Contains(html, "Canteen reopens") {
+		t.Fatalf("admin, whole site: %s", html)
+	}
+	if html := viewHTML(t, guest, aid); strings.Contains(html, "Arrived later") {
+		t.Fatalf("guest sees a category without rights: %s", html)
+	}
 	if err := e.app.Feeds.Refresh(context.Background(), "rss", feed.URL+"/rss"); err != nil {
 		t.Fatal(err)
 	}

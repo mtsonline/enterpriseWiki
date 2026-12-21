@@ -21,6 +21,9 @@ import (
 //
 //	category:12+sub; category:7; tag:hr; type:core.html; elements:1,2
 //
+// all:site is every element of the site the reader may view (also in
+// categories created later; decision of the project owner of 21.12.2026).
+//
 // Any of them is enough ("include"); a leading "-" excludes (-tag:intern)
 // and a leading "+" requires a source as well (+props:status = open).
 //
@@ -29,7 +32,7 @@ import (
 
 // Source is one source of elements.
 type Source struct {
-	Kind string  `json:"kind"` // category | tag | type | elements (or a kind of a plugin)
+	Kind string  `json:"kind"` // all | category | tag | type | elements (or a kind of a plugin)
 	ID   int64   `json:"id,omitempty"`
 	Sub  bool    `json:"sub,omitempty"` // category: with subcategories
 	Tag  string  `json:"tag,omitempty"`
@@ -72,7 +75,7 @@ func WithDefault(list []Source, cat int64) []Source {
 const MaxSources = 50
 
 // ElementKinds are the kinds the core resolves to elements.
-var ElementKinds = []string{"category", "tag", "type", "elements", "search"}
+var ElementKinds = []string{"all", "category", "tag", "type", "elements", "search"}
 
 // resolvedKinds are kinds whose text value is turned into elements by a
 // resolver: "search" (full-text search) and those plugins register
@@ -152,6 +155,12 @@ func ParseSourcesKinds(s string, extra []string) ([]Source, error) {
 		}
 		n := len(out)
 		switch kind {
+		case "all":
+			// only to include: excluding or requiring the whole site says nothing
+			if val != "site" || mode != "" {
+				return nil, apperr.BadRequest("source %q: all:site, only to include", part)
+			}
+			out = append(out, Source{Kind: "all"})
 		case "category":
 			sub := strings.HasSuffix(val, "+sub")
 			id, err := strconv.ParseInt(strings.TrimSuffix(val, "+sub"), 10, 64)
@@ -217,6 +226,8 @@ func FormatSources(list []Source) string {
 			pre = "+"
 		}
 		switch s.Kind {
+		case "all":
+			parts = append(parts, pre+"all:site")
 		case "category":
 			p := "category:" + strconv.FormatInt(s.ID, 10)
 			if s.Sub {
@@ -319,9 +330,12 @@ func (s *Service) resolveSet(ctx context.Context, list []Source, reader bool) (*
 	set := &SourceSet{}
 	limit := s.MaxListItems()
 	var flat, sub []int64
-	needAll := false
+	needAll, whole := false, false
 	for _, src := range list {
 		switch src.Kind {
+		case "all":
+			// every category the reader may view (below: Viewable)
+			whole, needAll = reader, true
 		case "category":
 			if src.Sub {
 				sub = append(sub, src.ID)
@@ -396,6 +410,9 @@ func (s *Service) resolveSet(ctx context.Context, list []Source, reader bool) (*
 		}
 	} else {
 		set.Viewable = set.Categories
+	}
+	if whole {
+		set.Categories = set.Viewable
 	}
 	if set.Categories == nil {
 		set.Categories = []int64{}

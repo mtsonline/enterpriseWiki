@@ -22,6 +22,11 @@ export interface SourceKind {
 
 const kinds: SourceKind[] = [
   {
+    // every element of the site the reader may view, also in categories created later
+    kind: 'all', element: true, label: () => t('sources.all'),
+    render: () => ({ el: h('span', { class: 'ew-help' }, t('sources.all_help')), get: () => 'site' }),
+  },
+  {
     kind: 'category', element: true, label: () => t('sources.category'),
     render: async (v, ctx) => {
       const c = await categorySelect({ selected: Number(v.replace('+sub', '')) || ctx.categoryId || undefined });
