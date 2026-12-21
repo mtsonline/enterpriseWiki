@@ -144,7 +144,7 @@ A block can carry the parameter `_import`, as its JSON text: `{"source":"<macro 
 
 `_import_query` carries the filters of a list that the source stores as a query text (parameter `cql`): `{"complete":true,"filters":[{"filter":"tag","op":"=","values":["a"],"not":false}]}`. Filters are `tag`, `category` (space key or `currentSpace()`), `type`, `author`, `contributor`, `title`, `query`, `below` and `parent` (old page number; the `redirect` lines name the element for it), `created`, `updated`, `mention`, `page`. `complete: false` means: the query holds more than the filters say (for example “or” or an order); the text of the query stays in the parameter `cql`. On a block `import-missing` the same field is called `query`.
 
-The wiki must keep every parameter whose name starts with `_import` unchanged when saving and editing and may ignore it. A later version can evaluate them (catching up without a new import).
+When none of the sources of a list was imported, the block becomes `import-missing` with `source` the name of the block, its sources in `_import_sources` and all other parameters. The wiki must keep every parameter whose name starts with `_import` unchanged when saving and editing and may ignore it. A later version can evaluate them (catching up without a new import).
 
 ### Blocks that only exist in the import file
 

@@ -9228,6 +9228,27 @@ var traps = []trap{
 		Pkg:  "./plugins/core_properties/", Tests: "^TestParseFilters$",
 	},
 	{
+		ID: "import.link-missing-dropped", About: "a link to something not imported loses its address instead of keeping it for review",
+		File: "internal/app/importlinks.go",
+		Old:  "\t\tl.missing = append(l.missing, m)\n\t\treturn m\n",
+		New:  "\t\treturn \"\"\n",
+		Pkg:  "./internal/server/", Tests: "^TestImportLinks$",
+	},
+	{
+		ID: "import.links-in-code", About: "addresses inside code spans are rewritten",
+		File: "internal/markdown/rewrite.go",
+		Old:  "\t\t\tflush()\n\t\t\tout.WriteString(line[i : i+n+end+n])",
+		New:  "\t\t\tpending.WriteString(line[i : i+n+end+n])",
+		Pkg:  "./internal/markdown/", Tests: "^TestRewrite$",
+	},
+	{
+		ID: "import.list-without-sources", About: "a list none of whose sources was imported stays a list instead of a placeholder",
+		File: "internal/app/importlinks.go",
+		Old:  "\t\t\t\tplaceholder = true\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestImportLinks$",
+	},
+	{
 		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
 		File: "internal/content/importwrite.go",
 		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",

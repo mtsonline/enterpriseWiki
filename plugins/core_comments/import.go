@@ -102,6 +102,35 @@ func (p *Plugin) importComment(ctx context.Context, in content.ImportedComment) 
 	return id, err
 }
 
+// relinkComment puts the addresses of the wiki in a comment of the full
+// import (the second pass, after all lines; the import names only comments
+// its run wrote, from import_refs). Its time stays that of the source, and
+// nobody is told.
+func (p *Plugin) relinkComment(ctx context.Context, run, id int64, rewrite func(string) string) (bool, error) {
+	changed := false
+	err := pgx.BeginFunc(ctx, p.host.DB, func(tx pgx.Tx) error {
+		var body string
+		// acl: internal – a comment the run wrote (named by the import)
+		err := tx.QueryRow(ctx, `SELECT body FROM plugin_comments WHERE id = $1 FOR UPDATE`, id).Scan(&body)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		next := rewrite(body)
+		if next == body {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `UPDATE plugin_comments SET body = $2 WHERE id = $1`, id, next); err != nil {
+			return err
+		}
+		changed = true
+		return audit.Log(ctx, tx, "comment.import_links", "comment", id, nil, map[string]any{"run": run})
+	})
+	return changed, err
+}
+
 // quoteMarkdown makes text a Markdown quote, line by line.
 func quoteMarkdown(s string) string {
 	lines := strings.Split(strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")), "\n")

@@ -252,7 +252,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		// the import checks its comments as saving them would
 		host.Content.SetCommentCheck(host.Manifest.ID, CheckImported)
 		// and writes them (without notifications)
-		host.Content.SetCommentImporter(host.Manifest.ID, p.importComment)
+		host.Content.SetCommentImporter(host.Manifest.ID, p.importComment, p.relinkComment)
 	}
 
 	// GET /elements/{id}/comments lists the comments of a page (oldest first).

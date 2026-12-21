@@ -35,12 +35,12 @@ export interface ImportAnswers {
   accept?: Record<string, ImportAccept>; accept_all?: ImportAccept; override_reason?: string;
 }
 
-export interface ImportItem { line: number; ref?: string; kind: string; title?: string; code: string; detail?: string }
+export interface ImportItem { line: number; ref?: string; kind: string; title?: string; code: string; detail?: string; target?: number }
 
 export interface ImportResult {
   test: boolean; counts: Record<string, number>; later: Record<string, number>; left?: Record<string, number>;
   people: { matched: number; unmatched: string[]; more: number };
-  skipped: ImportItem[]; refused: ImportItem[]; more: number;
+  skipped: ImportItem[]; refused: ImportItem[]; review?: ImportItem[]; more: number;
 }
 
 /** importAdmin is the page /app/admin/import: the list, or one run with ?run=ID. */
@@ -401,6 +401,8 @@ function resultView(r: ImportRun, res: ImportResult, accept: Record<string, Impo
     res.people.unmatched.length ? h('details', null, h('summary', null, t('import.people_unmatched')), h('p', null, t('import.people_unmatched_help')),
       h('ul', null, ...res.people.unmatched.map((n) => h('li', null, n)))) : null,
     res.refused.length ? refusedTable(r, res.refused, accept, all, reason, changed) : null,
+    res.review?.length ? h('details', null, h('summary', null, t('import.review', { n: res.review.length })), h('p', null, t('import.review_help')),
+      itemsTable(t('import.review', { n: res.review.length }), res.review, null)) : null,
     res.skipped.length ? h('details', null, h('summary', null, t('import.skipped', { n: res.skipped.length })),
       itemsTable(t('import.skipped', { n: res.skipped.length }), res.skipped, null)) : null,
     res.more ? h('p', null, t('import.more_items', { n: res.more })) : null,
@@ -465,7 +467,8 @@ function itemsTable(caption: string, items: ImportItem[], choose: ((it: ImportIt
   return h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, caption),
     h('thead', null, h('tr', null, ...cols.map((x) => h('th', { scope: 'col' }, x)))),
     h('tbody', null, ...items.map((it) => h('tr', null,
-      h('td', null, it.line ? String(it.line) : '–'), h('td', null, it.ref ? h('code', null, it.ref) : '–'),
+      h('td', null, it.line ? String(it.line) : '–'),
+      h('td', null, it.target ? h('a', { href: `/e/${it.target}` }, h('code', null, it.ref ?? String(it.target))) : it.ref ? h('code', null, it.ref) : '–'),
       h('td', null, it.title || '–'), h('td', null, t(`import.item.${it.code}`)),
       h('td', null, it.detail ? h('span', { class: 'ew-break', lang: 'en' }, it.detail) : '–'),
       choose ? h('td', null, choose(it)) : null))));
