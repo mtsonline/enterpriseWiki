@@ -214,7 +214,7 @@ Alles außerhalb des Kerns ist ein Plugin. Die Beschreibung jedes Plugins steht 
 | [`core_megamenu`](../../../plugins/core_megamenu/) | `core.megamenu` | Mega menu |
 | [`core_mentions`](../../../plugins/core_mentions/) | `core.mentions` | Mentions |
 | [`core_menu`](../../../plugins/core_menu/) | `core.menu` | Menüs: der Elementtyp und seine Ablage in [`element.go`](../../../plugins/core_menu/element.go), die API, das Auflösen für die lesende Person und Untermenüs in [`plugin.go`](../../../plugins/core_menu/plugin.go) |
-| [`core_properties`](../../../plugins/core_properties/) | `core.properties` | Properties |
+| [`core_properties`](../../../plugins/core_properties/) | `core.properties` | Properties (Typen in `types.go`; formatierter Text, gerendert und bereinigt wie eine Seite, in [`richtext.go`](../../../plugins/core_properties/richtext.go)) |
 | [`core_reactions`](../../../plugins/core_reactions/) | `core.reactions` | Reactions |
 | [`core_share`](../../../plugins/core_share/) | `core.share` | Share |
 | [`core_tasks`](../../../plugins/core_tasks/) | `core.tasks` | Aufgaben |

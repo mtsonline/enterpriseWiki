@@ -16,6 +16,16 @@
   ],
   "limits": [
     {
+      "key": "core.properties.richtext_chars",
+      "group": "properties",
+      "unit": "count",
+      "default": 2000,
+      "min": 100,
+      "max": 4000,
+      "label": "Characters of a formatted text",
+      "help": "How long the value of a property of the type formatted text may be, with its marks."
+    },
+    {
       "key": "core.properties.personal_defs",
       "group": "properties",
       "unit": "count",

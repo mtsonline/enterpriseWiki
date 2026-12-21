@@ -49,6 +49,12 @@ func (p *Plugin) typeExists(id string) bool {
 // SDK plugin is checked by the plugin (with ctx, before the transaction).
 func (p *Plugin) checkValue(ctx context.Context, key string, t TypeDef, o Options, raw json.RawMessage) (*Typed, error) {
 	if t.Group != GroupPlugin {
+		if t.ID == "richtext" {
+			// the expert setting bounds every formatted text
+			if lim := int(p.host.Limit(limitRichText)); o.MaxLen == 0 || o.MaxLen > lim {
+				o.MaxLen = lim
+			}
+		}
 		return CheckValue(key, t, o, raw)
 	}
 	if len(raw) == 0 || string(raw) == "null" {

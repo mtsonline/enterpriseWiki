@@ -1,5 +1,5 @@
 // Types of the properties API and the display of values.
-import { api, fmtDate, h, state, t, textOn } from '@ewiki/coreplugin';
+import { api, fmtDate, h, state, t, textOn, trustedHTML } from '@ewiki/coreplugin';
 
 export const BASE = 'x/core.properties';
 
@@ -16,7 +16,7 @@ export interface Def {
   view_subjects: Subject[]; edit_subjects: Subject[]; own?: boolean; inherited_from?: string; owner_id?: number;
 }
 export interface Shown {
-  key: string; label: string; type: string; def_id: number | null; value: unknown; options?: Options; group?: string; help?: string;
+  key: string; label: string; type: string; def_id: number | null; value: unknown; html?: string; options?: Options; group?: string; help?: string;
   required?: boolean; show_on_page: boolean; can_edit: boolean;
 }
 export interface Ref { name: string; link?: string }
@@ -82,10 +82,24 @@ export function formatDate(s: string, withTime = false): string {
 const refList = (kind: string, v: unknown): number[] => (Array.isArray(v) ? v : typeof v === 'number' ? [v] : []).filter((x): x is number => typeof x === 'number');
 
 /** A value as plain text (sorting, summaries, screen readers). */
+/** The text of a formatted text without its marks, in one line (reports,
+ * sorting hints); the page shows it rendered by the server. */
+export function markdownText(md: string): string {
+  return md
+    .replace(/:+[a-z][a-z0-9_.-]*(\[([^\]]*)\])?(\{[^}]*\})?/g, (_m, _l, label: string | undefined) => label ?? '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[*_~`#>|]+/g, '')
+    .replace(/^\s*[-+]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function plainValue(type: string, v: unknown, o: Options | undefined, refs: Record<string, Ref>): string {
   if (v === null || v === undefined || v === '') return '';
   if (type.includes('.')) return pluginText(v);
   switch (type) {
+    case 'richtext': return markdownText(String(v));
     case 'boolean': return v ? t('common.yes') : t('common.no');
     case 'date': return formatDate(String(v));
     case 'datetime': return formatDate(String(v), true);
@@ -120,8 +134,9 @@ export function statusBadge(color: string | undefined, label: string): HTMLEleme
   return el;
 }
 
-/** A value as shown on pages and in reports. */
-export function formatValue(type: string, v: unknown, o: Options | undefined, refs: Record<string, Ref>): Node {
+/** A value as shown on pages and in reports; html: a formatted text as
+ * the server rendered and cleaned it for the reader (reports show its text). */
+export function formatValue(type: string, v: unknown, o: Options | undefined, refs: Record<string, Ref>, html?: string): Node {
   if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return h('span', { class: 'ewprop-empty' }, '—');
   if (type.includes('.')) return h('span', {}, pluginText(v));
   switch (type) {
@@ -166,6 +181,7 @@ export function formatValue(type: string, v: unknown, o: Options | undefined, re
       return h('a', { href: `https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lng}#map=16/${l.lat}/${l.lng}`, rel: 'noopener noreferrer', target: '_blank' }, text);
     }
     case 'textarea': return h('span', { class: 'ewprop-multiline' }, String(v));
+    case 'richtext': return html ? trustedHTML(html, 'ew-content ewprop-richtext') : h('span', { class: 'ewprop-multiline' }, plainValue(type, v, o, refs));
   }
   return document.createTextNode(plainValue(type, v, o, refs));
 }

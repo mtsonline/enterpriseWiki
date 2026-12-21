@@ -10511,9 +10511,17 @@ test('reactions, favorites and page properties', async () => {
   await a11y('add a free property');
   await add.locator('button[type=submit]').click();
   await dlg.getByLabel(/^owner/i).fill(`Ada ${run}`);
+  // a formatted text: Markdown, shown formatted
+  await dlg.getByRole('button', { name: /^(add property|eigenschaft hinzufügen)$/i }).click();
+  const addRich = page.locator('dialog[open]').last();
+  await addRich.getByLabel(/^(name)/i).fill('Plan');
+  await addRich.getByLabel(/^(type|typ)$/i).selectOption('richtext');
+  await addRich.locator('button[type=submit]').click();
+  await dlg.getByLabel(/^plan/i).fill(`**Step one** of ${run}`);
   await a11y('properties dialog');
   await dlg.locator('button[type=submit]').click();
   await page.locator('.ewprop-list', { hasText: `Ada ${run}` }).waitFor();
+  await page.locator('.ewprop-list .ewprop-richtext strong', { hasText: 'Step one' }).waitFor();
   await a11y('page with reactions, favorites and properties');
   // definitions in the category settings: the dialog to define one
   await page.goto(`${BASE}/c/${cat}/settings?tab=properties`);

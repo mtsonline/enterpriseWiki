@@ -518,17 +518,19 @@ func numbers(ctx context.Context, q db.Querier, elementID int64) (map[string]flo
 
 // Shown is a property as shown for an element.
 type Shown struct {
-	Key        string          `json:"key"`
-	Label      string          `json:"label"`
-	Type       string          `json:"type"`
-	DefID      *int64          `json:"def_id"`
-	Value      json.RawMessage `json:"value"`
-	Options    *Options        `json:"options,omitempty"`
-	Group      string          `json:"group,omitempty"`
-	Help       string          `json:"help,omitempty"`
-	Required   bool            `json:"required,omitempty"`
-	ShowOnPage bool            `json:"show_on_page"`
-	CanEdit    bool            `json:"can_edit"`
+	Key   string          `json:"key"`
+	Label string          `json:"label"`
+	Type  string          `json:"type"`
+	DefID *int64          `json:"def_id"`
+	Value json.RawMessage `json:"value"`
+	// HTML: a formatted text rendered for the reader (cleaned as a page)
+	HTML       string   `json:"html,omitempty"`
+	Options    *Options `json:"options,omitempty"`
+	Group      string   `json:"group,omitempty"`
+	Help       string   `json:"help,omitempty"`
+	Required   bool     `json:"required,omitempty"`
+	ShowOnPage bool     `json:"show_on_page"`
+	CanEdit    bool     `json:"can_edit"`
 }
 
 // Ref is the name of a referenced user, group, element or category.
@@ -582,6 +584,14 @@ func (p *Plugin) visible(ctx context.Context, elementID, categoryID int64, typ, 
 			continue // a definition that does not apply any more or is hidden
 		}
 		out = append(out, Shown{Key: v.Key, Label: v.Label, Type: v.Type, Value: v.Value, ShowOnPage: true, CanEdit: canEditElement})
+	}
+	// formatted texts: rendered for this reader (blocks with their rights)
+	rc := content.RenderContext{ElementID: elementID, CategoryID: categoryID, Lang: lang, Principal: pr, Service: p.host.Content}
+	for i := range out {
+		var md string
+		if out[i].Type == "richtext" && json.Unmarshal(out[i].Value, &md) == nil {
+			out[i].HTML = p.richHTML(ctx, rc, md)
+		}
 	}
 	return out, nil
 }
