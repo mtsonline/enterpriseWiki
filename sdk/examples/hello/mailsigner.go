@@ -3,7 +3,8 @@ package main
 // The mail signer of the example (manifest mail_signer, serves MailSigner,
 // provider grant mail.sign): it signs the part of an outgoing e-mail the
 // wiki hands over and returns a detached CMS signature (RFC 5652) with
-// SHA-256 and ECDSA P-256. A real signer would use a certificate of a key
+// SHA-256 and RSA (mail programs such as Outlook do not accept every other
+// kind of key for S/MIME). A real signer would use a certificate of a key
 // service; the example makes a self-signed certificate for each sender,
 // so a receiver sees the signature but does not trust it. It is written
 // with the Go standard library only, to show what the wiki expects.
@@ -15,9 +16,9 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -38,13 +39,13 @@ var (
 	oidMessageDigest = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 4}
 	oidSigningTime   = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 5}
 	oidSHA256        = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 1}
-	oidECDSASHA256   = asn1.ObjectIdentifier{1, 2, 840, 10045, 4, 3, 2}
+	oidRSAEncryption = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 1}
 )
 
 // signerCert is the certificate and key of one sender address.
 type signerCert struct {
 	cert *x509.Certificate
-	key  *ecdsa.PrivateKey
+	key  *rsa.PrivateKey
 }
 
 // certs are made once per address while the plugin runs.
@@ -60,7 +61,7 @@ func certFor(addr string) (*signerCert, error) {
 	if c, ok := certs[addr]; ok && time.Now().Before(c.cert.NotAfter) {
 		return c, nil
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +71,7 @@ func certFor(addr string) (*signerCert, error) {
 	}
 	tpl := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: addr + " (example plugin)"},
 		NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(24 * time.Hour),
-		EmailAddresses: []string{addr}, KeyUsage: x509.KeyUsageDigitalSignature,
+		EmailAddresses: []string{addr}, KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageEmailProtection}}
 	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
 	if err != nil {
@@ -144,11 +145,16 @@ func detachedSignature(content []byte, c *signerCert, now time.Time) ([]byte, er
 		return nil, err
 	}
 	sum := sha256.Sum256(set)
-	signature, err := ecdsa.SignASN1(rand.Reader, c.key, sum[:])
+	signature, err := rsa.SignPKCS1v15(rand.Reader, c.key, crypto.SHA256, sum[:])
 	if err != nil {
 		return nil, err
 	}
 	type algorithm struct{ Algorithm asn1.ObjectIdentifier }
+	// RSA names its parameters as NULL (RFC 3370)
+	type algorithmNull struct {
+		Algorithm  asn1.ObjectIdentifier
+		Parameters asn1.RawValue
+	}
 	type issuerAndSerial struct {
 		Issuer asn1.RawValue
 		Serial *big.Int
@@ -158,11 +164,11 @@ func detachedSignature(content []byte, c *signerCert, now time.Time) ([]byte, er
 		SID             issuerAndSerial
 		DigestAlgorithm algorithm
 		SignedAttrs     asn1.RawValue
-		SignatureAlg    algorithm
+		SignatureAlg    algorithmNull
 		Signature       []byte
 	}{1, issuerAndSerial{asn1.RawValue{FullBytes: c.cert.RawIssuer}, c.cert.SerialNumber}, algorithm{oidSHA256},
 		asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 0, IsCompound: true, Bytes: signedAttrs},
-		algorithm{oidECDSASHA256}, signature})
+		algorithmNull{oidRSAEncryption, asn1.NullRawValue}, signature})
 	if err != nil {
 		return nil, err
 	}
