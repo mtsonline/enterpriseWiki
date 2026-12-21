@@ -146,7 +146,7 @@ async function rightsFields(own: boolean, rules: MediaRule[]): Promise<{ el: HTM
 // ---------------------------------------------------------------- file sources and medium actions of plugins
 
 /** What the upload dialog sends with a file (the fields of the medium). */
-export interface UploadMeta { category_id: number; title: string; alt: string; description: string; download: boolean; watermark: unknown; acl: unknown }
+export interface UploadMeta { category_id: number; title: string; alt: string; description: string; download: boolean; watermark: unknown; acl: unknown; element_id?: number }
 
 /** A place files come from besides this computer (a plugin, e.g. a cloud
  * drive of the person): the upload dialog offers it as a choice. */
@@ -193,7 +193,7 @@ async function allowed<T>(items: T[], check: (x: T) => boolean | Promise<boolean
   return items.filter((_, i) => ok[i]);
 }
 
-export function uploadDialog(opts: { categoryId?: number; accept?: string } = {}): Promise<Medium | null> {
+export function uploadDialog(opts: { categoryId?: number; accept?: string; elementId?: number } = {}): Promise<Medium | null> {
   return new Promise((resolve) => {
     void (async () => {
       let done = false;
@@ -206,6 +206,8 @@ export function uploadDialog(opts: { categoryId?: number; accept?: string } = {}
       const wm = watermarkFields({ mode: 'none', user: true, date: true, comment: '' }, true);
       const rights = await rightsFields(false, []);
       const altField = field(t('media.alt'), alt, { help: t('media.alt_help') });
+      // uploaded from a page: attached to it, while the category stays that of the page
+      const attach = opts.elementId ? checkbox(t('media.attach'), true, { help: t('media.attach_help') }) : null;
       file.addEventListener('change', () => {
         const f = file.files?.[0];
         if (f && !title.value) title.value = f.name.replace(/\.[^.]+$/, '');
@@ -226,7 +228,7 @@ export function uploadDialog(opts: { categoryId?: number; accept?: string } = {}
           if (!title.value) title.value = c.name.replace(/\.[^.]+$/, '');
         }, { variant: 'secondary' }))), pickedName) : null;
       file.addEventListener('change', () => { picked = null; pickedName.textContent = ''; });
-      formDialog(t('media.upload'), [fileField, from, cat.field(t('media.category'), { required: true, help: t('media.category_help') }),
+      formDialog(t('media.upload'), [fileField, from, cat.field(t('media.category'), { required: true, help: t('media.category_help') }), attach?.el ?? null,
         field(t('common.title'), title), altField, field(t('common.description'), desc), download.el, wm.el, rights.el], t('media.upload'), async () => {
         const f = file.files?.[0];
         if (!f && !picked) throw new Error(t('media.file'));
@@ -234,6 +236,10 @@ export function uploadDialog(opts: { categoryId?: number; accept?: string } = {}
         if (!catId) throw new Error(t('media.category'));
         const meta: UploadMeta = { category_id: catId, title: title.value.trim(), alt: alt.value.trim(), description: desc.value.trim(),
           download: download.input.checked, watermark: wm.value(), acl: rights.value() };
+        if (attach?.input.checked) {
+          if (catId !== opts.categoryId) throw new Error(t('media.attach_category'));
+          meta.element_id = opts.elementId;
+        }
         const m = f ? await uploadMedium(f, meta as unknown as Record<string, unknown>) : await picked!.src.importTo(picked!.ref, meta);
         done = true;
         toast(t('media.uploaded'));
@@ -512,7 +518,12 @@ export async function mediaDetails(id: number, changed: () => void): Promise<voi
       h('dt', null, t('media.version')), h('dd', null, String(m.version)),
       h('dt', null, t('media.changed')), h('dd', null, fmtDate(m.updated_at, state.lang)),
       h('dt', null, t('media.wm.title')), h('dd', null, t(`media.wm.${m.watermark.mode}`)),
-      h('dt', null, t('media.access')), h('dd', null, m.view_only ? t('media.view_only') : t('media.downloadable')));
+      h('dt', null, t('media.access')), h('dd', null, m.view_only ? t('media.view_only') : t('media.downloadable')),
+      m.element_id ? [h('dt', null, t('media.attached_to')), h('dd', null, h('a', { href: `/e/${m.element_id}` }, `#${m.element_id}`), ' ',
+        has(m, 'edit') ? button(t('media.detach'), async () => {
+          // detaching needs the right to edit the page (checked by the server)
+          try { m = await api.patch<Medium>(`media/${m.id}`, { element_id: 0 }); toast(t('media.detached')); await draw(); } catch (e) { toast(errorText(e), 'error'); }
+        }, { variant: 'link' }) : null)] : null);
     parts.push(meta);
     const actions = h('div', { class: 'ew-form-actions' });
     actions.append(...await officeButtons(m));

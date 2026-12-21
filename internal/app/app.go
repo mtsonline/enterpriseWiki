@@ -47,6 +47,8 @@ import (
 
 // App holds all services.
 type App struct {
+	// busy keeps the answers of calendars about busy times (sdkfreebusy.go)
+	busy busyCache
 	// Filters are the request filters of the plugins (for example the web
 	// application firewall), checked by the server for every request.
 	Filters *coreplugin.RequestFilters

@@ -739,8 +739,45 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   }
   await page.goto(BASE + '/app/profile');
   await idle();
+  // busy times: only with the person's consent, off by default
+  const shareBox = mine.getByRole('checkbox', { name: /^(others may see when i am busy|andere dürfen sehen, wann ich belegt bin)/i });
+  assert.equal(await shareBox.isChecked(), false, 'busy times are not shared by default');
+  await shareBox.check();
+  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
+  assert.equal((await call('GET', '/api/v1/me/calendar')).share_busy, true);
   await a11y('connected services in the profile', page);
   assert.ok(!(await page.content()).includes(`my-key-${run}`), 'the key is never shown');
+  // "find a time" in the event form: the event one is registered for is busy
+  // in the calendar of the example service; a proposal sets start and end
+  const busyEv = await call('POST', `/api/v1/x/content.events/calendars/${evCal.id}/events`, { title: `Busy ${run}`, starts_at: evStart.toISOString(),
+    ends_at: new Date(evStart.getTime() + 3600000).toISOString(), tz: 'UTC', registration: true });
+  await call('POST', `/api/v1/x/content.events/events/${busyEv.id}/registrations`, { occurrence: evStart.toISOString().slice(0, 10) });
+  await call('POST', '/api/v1/admin/jobs/plugin.calendar.deliver/run', {});
+  const meNow = (await call('GET', '/api/v1/auth/me')).user;
+  await page.goto(`${BASE}/e/${evCal.id}`);
+  await idle();
+  await page.getByRole('button', { name: /^(new event|neuer termin)$/i }).click();
+  const evForm = page.locator('dialog[open]');
+  const localDay = await page.evaluate((iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, evStart.toISOString());
+  await evForm.getByLabel(/^(date|datum)/i).first().fill(localDay);
+  await evForm.getByText(/^(find a time|zeit finden)$/i).click();
+  await pickPerson(evForm, meNow.display_name || meNow.username);
+  const busyAsked = page.waitForResponse((r) => r.url().endsWith('/api/v1/calendar/busy') && r.request().method() === 'POST');
+  await evForm.getByRole('button', { name: /^(show busy times|belegte zeiten zeigen)$/i }).click();
+  const busyAnswer = await (await busyAsked).json();
+  assert.equal(busyAnswer.people.length, 1);
+  assert.ok(busyAnswer.people[0].known && busyAnswer.people[0].busy.some((b) => new Date(b.start).getTime() === evStart.getTime()), JSON.stringify(busyAnswer));
+  const take = evForm.getByRole('button', { name: /^(take |.* übernehmen$)/i }).first();
+  await take.waitFor();
+  await a11y('find a time in the event form');
+  const before = await evForm.getByLabel(/^(start|beginn)$/i).first().inputValue();
+  await take.click();
+  assert.notEqual(await evForm.getByLabel(/^(start|beginn)$/i).first().inputValue(), '', `a proposal sets the start (was ${before})`);
+  await evForm.getByRole('button', { name: /^(cancel|abbrechen)$/i }).last().click();
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  await call('DELETE', `/api/v1/x/content.events/events/${busyEv.id}/registrations?occurrence=${evStart.toISOString().slice(0, 10)}`);
+  await page.goto(BASE + '/app/profile');
+  await idle();
   await mine.getByRole('button', { name: /^(disconnect key of a service \(example\)|schlüssel eines dienstes \(beispiel\) trennen)$/i }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^(disconnect|trennen)$/i }).click();
   await page.locator('.ew-toasts', { hasText: /(is disconnected|ist getrennt)/i }).last().waitFor();
@@ -6978,6 +7015,28 @@ test('wiki blocks: include a page chosen by title, a date, page tree with filter
   assert.equal(await page.getByLabel(/^(title|titel)/i).first().inputValue(), 'Minutes');
   await a11y('new page from a template');
   await page.getByRole('link', { name: /^(cancel|abbrechen)$/i }).click();
+});
+
+test('files of a page: a file uploaded from the page is attached to it and listed, although the page does not show it; detached again', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Attach ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Attach ${run}`, body: { format: 'markdown', source: 'Text only.\n\n::attachments\n' } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const list = page.locator('.ew-attachments');
+  await list.getByText(/^(no files\.|keine dateien\.)$/i).waitFor();
+  await list.getByRole('button', { name: /^(upload a file|datei hochladen)$/i }).click();
+  const dlg = page.locator('dialog[open]').last();
+  assert.equal(await dlg.getByRole('checkbox', { name: /^(attach to this page|an diese seite anhängen)$/i }).isChecked(), true, 'attached by default');
+  await dlg.locator('input[type=file]').setInputFiles({ name: `beside-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('a list') });
+  await a11y('upload attached to a page');
+  await dlg.locator('button[type=submit]').click();
+  await list.getByRole('link', { name: `beside-${run}` }).first().waitFor();
+  const files = await call('GET', `/api/v1/media?used_by=${el.id}`);
+  assert.equal(files.length, 1, 'one of the files of the page');
+  assert.equal(files[0].element_id, el.id, 'attached to the page');
+  // detached in the details of the file
+  await call('PATCH', `/api/v1/media/${files[0].id}`, { element_id: 0 });
+  assert.equal((await call('GET', `/api/v1/media?used_by=${el.id}`)).length, 0, 'detached');
 });
 
 test('code blocks and attachments: colours, line numbers, copy, language in the editor; list of files with upload', async () => {

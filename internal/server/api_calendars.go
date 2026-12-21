@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -25,7 +26,46 @@ func (s *Server) routesCalendars() {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"calendars": list}, nil
+		share, err := s.app.MyBusyShared(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"calendars": list, "share_busy": share}, nil
+	})
+	// action: core.me.calendar.busy_shared (let others see when one is busy, without anything about the events)
+	s.handle("PUT /api/v1/me/calendar/busy", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if _, err := requireUser(r); err != nil {
+			return nil, err
+		}
+		var in struct {
+			Share bool `json:"share"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		if err := s.app.SetMyBusyShared(r.Context(), in.Share); err != nil {
+			return nil, err
+		}
+		return h.NoContent{}, nil
+	})
+	// action: core.calendar.busy (when people are busy, for finding a common free time)
+	s.handle("POST /api/v1/calendar/busy", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if _, err := requireUser(r); err != nil {
+			return nil, err
+		}
+		var in struct {
+			People []int64   `json:"people"`
+			From   time.Time `json:"from"`
+			To     time.Time `json:"to"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		list, err := s.app.Busy(r.Context(), in.People, in.From, in.To)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"people": list}, nil
 	})
 	// action: core.me.calendar.set (write the events one is registered for into this calendar)
 	s.handle("PUT /api/v1/me/calendar", func(w http.ResponseWriter, r *http.Request) (any, error) {

@@ -115,6 +115,8 @@ type Medium struct {
 	CreatedBy   *int64        `json:"created_by,omitempty"`
 	CreatedAt   time.Time     `json:"created_at"`
 	UpdatedAt   time.Time     `json:"updated_at"`
+	// ElementID is the page the file is attached to (nil: none).
+	ElementID *int64 `json:"element_id,omitempty"`
 	// Permissions of the caller; ViewOnly: the file cannot be downloaded.
 	Permissions []string `json:"permissions"`
 	ViewOnly    bool     `json:"view_only"`
@@ -158,15 +160,21 @@ func New(pool *pgxpool.Pool, a *acl.Service, files *storage.Store, log *slog.Log
 }
 
 const cols = `m.id, m.category_id, m.name, m.title, m.alt, m.description, m.current, v.mime, v.size, v.width, v.height,
-	m.download, m.own_acl, m.watermark, m.created_by, m.created_at, m.updated_at, v.hash`
+	m.download, m.own_acl, m.watermark, m.created_by, m.created_at, m.updated_at, m.element_id, v.hash`
 
 const from = ` FROM media m JOIN media_versions v ON v.media_id = m.id AND v.version = m.current`
+
+// mediaUses are the pages that use a medium: those that embed it
+// (media_usage) and the one it is attached to (media.element_id). Both give
+// the readers of the page the right to see it and list it among the files
+// of the page.
+const mediaUses = `(SELECT media_id, element_id FROM media_usage UNION SELECT id, element_id FROM media WHERE element_id IS NOT NULL AND deleted_at IS NULL)`
 
 func scan(row pgx.Row) (*Medium, error) {
 	m := &Medium{}
 	var wm []byte
 	err := row.Scan(&m.ID, &m.CategoryID, &m.Name, &m.Title, &m.Alt, &m.Description, &m.Version, &m.Mime, &m.Size, &m.Width, &m.Height,
-		&m.Download, &m.OwnACL, &wm, &m.CreatedBy, &m.CreatedAt, &m.UpdatedAt, &m.hash)
+		&m.Download, &m.OwnACL, &wm, &m.CreatedBy, &m.CreatedAt, &m.UpdatedAt, &m.ElementID, &m.hash)
 	if err != nil {
 		return nil, err
 	}
@@ -323,7 +331,7 @@ func (s *Service) VisibleNames(ctx context.Context, ids []int64) (map[int64]stri
 	}
 	if len(other) > 0 {
 		// acl: checked per element in permsFrom (CanElement)
-		rows, err := s.pool.Query(ctx, `SELECT u.media_id, e.id, e.category_id FROM media_usage u JOIN elements e ON e.id = u.element_id
+		rows, err := s.pool.Query(ctx, `SELECT u.media_id, e.id, e.category_id FROM `+mediaUses+` u JOIN elements e ON e.id = u.element_id
 			WHERE u.media_id = ANY($1) AND e.deleted_at IS NULL`, other)
 		if err != nil {
 			return nil, err
@@ -410,7 +418,7 @@ func (l liveRules) own(ctx context.Context, p *identity.Principal, id int64) (Pe
 
 func (l liveRules) uses(ctx context.Context, id int64) ([]mediumUse, error) {
 	// acl: checked per element by the caller (CanElement)
-	rows, err := l.s.pool.Query(ctx, `SELECT e.id, e.category_id FROM media_usage u JOIN elements e ON e.id = u.element_id
+	rows, err := l.s.pool.Query(ctx, `SELECT e.id, e.category_id FROM `+mediaUses+` u JOIN elements e ON e.id = u.element_id
 		WHERE u.media_id=$1 AND e.deleted_at IS NULL`, id)
 	if err != nil {
 		return nil, err
@@ -529,7 +537,7 @@ func (s *Service) require(ctx context.Context, id int64, want Perm) (*Medium, Pe
 type ListInput struct {
 	CategoryID int64
 	Recursive  bool
-	// UsedBy: only media that this element embeds (media_usage)
+	// UsedBy: only media that this element embeds or that are attached to it
 	UsedBy int64
 	// Sort: "updated" (newest first, default), "name", "size", "type"
 	Sort   string
@@ -558,7 +566,7 @@ func (s *Service) List(ctx context.Context, in ListInput) ([]*Medium, error) {
 		}
 	}
 	if in.UsedBy > 0 {
-		add(`m.id IN (SELECT media_id FROM media_usage WHERE element_id=$?)`, in.UsedBy)
+		add(`m.id IN (SELECT media_id FROM `+mediaUses+` x WHERE x.element_id=$?)`, in.UsedBy)
 	}
 	if q := strings.TrimSpace(in.Query); q != "" {
 		add(`(m.name ILIKE $? OR m.title ILIKE $? OR m.description ILIKE $?)`, "%"+escapeLike(q)+"%")
@@ -636,6 +644,9 @@ type UploadInput struct {
 	Watermark   WatermarkSpec
 	// ACL: own rights (nil: rights of the category and embedding elements)
 	ACL []Rule
+	// ElementID attaches the file to a page of the same category (editing
+	// the page needed).
+	ElementID *int64
 }
 
 // Upload stores a new medium (right "create" or "edit" in the category).
@@ -657,6 +668,11 @@ func (s *Service) Upload(ctx context.Context, in UploadInput, r io.Reader) (*Med
 	rules, err := s.checkRules(ctx, in.CategoryID, in.ACL)
 	if err != nil {
 		return nil, err
+	}
+	if in.ElementID != nil {
+		if err := s.checkAttach(ctx, in.CategoryID, *in.ElementID); err != nil {
+			return nil, err
+		}
 	}
 	data, err := io.ReadAll(io.LimitReader(r, s.files.MaxBytes()+1))
 	if err != nil {
@@ -697,9 +713,9 @@ func (s *Service) Upload(ctx context.Context, in UploadInput, r io.Reader) (*Med
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var id int64
-	if err := tx.QueryRow(ctx, `INSERT INTO media(category_id, name, title, alt, description, download, own_acl, watermark, created_by)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, in.CategoryID, name, strings.TrimSpace(in.Title), strings.TrimSpace(in.Alt),
-		strings.TrimSpace(in.Description), download, rules != nil, wm, uid).Scan(&id); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO media(category_id, name, title, alt, description, download, own_acl, watermark, created_by, element_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, in.CategoryID, name, strings.TrimSpace(in.Title), strings.TrimSpace(in.Alt),
+		strings.TrimSpace(in.Description), download, rules != nil, wm, uid, in.ElementID).Scan(&id); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO media_versions(media_id, version, hash, mime, size, width, height, created_by) VALUES ($1,1,$2,$3,$4,$5,$6,$7)`,
@@ -709,7 +725,7 @@ func (s *Service) Upload(ctx context.Context, in UploadInput, r io.Reader) (*Med
 	if err := writeRules(ctx, tx, id, rules); err != nil {
 		return nil, err
 	}
-	if err := audit.Log(ctx, tx, "media.upload", "media", id, nil, map[string]any{"name": name, "category": in.CategoryID, "own_acl": rules != nil, "watermark": in.Watermark.Mode, "download": download}); err != nil {
+	if err := audit.Log(ctx, tx, "media.upload", "media", id, nil, map[string]any{"name": name, "category": in.CategoryID, "own_acl": rules != nil, "watermark": in.Watermark.Mode, "download": download, "element": in.ElementID}); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -836,6 +852,8 @@ type UpdateInput struct {
 	// ACL replaces the own rights; an empty list with OwnACL false removes them.
 	ACL    *[]Rule `json:"acl"`
 	OwnACL *bool   `json:"own_acl"`
+	// ElementID attaches the file to a page of its category (0: detaches it).
+	ElementID *int64 `json:"element_id"`
 }
 
 // Update changes texts (edit), category, download, watermark and rights (manage).
@@ -852,7 +870,28 @@ func (s *Service) Update(ctx context.Context, id int64, in UpdateInput) (*Medium
 		if !s.mayAdd(ctx, identity.From(ctx), *in.CategoryID) {
 			return nil, apperr.Forbidden("no right to add media to the target category")
 		}
+		if m.ElementID != nil && (in.ElementID == nil || *in.ElementID != 0) {
+			return nil, apperr.Conflict("the file is attached to a page of its category: detach it first")
+		}
 		m.CategoryID = *in.CategoryID
+	}
+	if in.ElementID != nil {
+		switch {
+		case *in.ElementID == 0:
+			// detaching changes the files of the page: editing the page needed
+			if m.ElementID != nil {
+				if err := s.checkAttach(ctx, m.CategoryID, *m.ElementID); err != nil {
+					return nil, err
+				}
+			}
+			m.ElementID = nil
+		default:
+			if err := s.checkAttach(ctx, m.CategoryID, *in.ElementID); err != nil {
+				return nil, err
+			}
+			el := *in.ElementID
+			m.ElementID = &el
+		}
 	}
 	set := func(dst *string, v *string) {
 		if v != nil {
@@ -901,8 +940,8 @@ func (s *Service) Update(ctx context.Context, id int64, in UpdateInput) (*Medium
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `UPDATE media SET name=$2, title=$3, alt=$4, description=$5, category_id=$6, download=$7, watermark=$8, own_acl=$9, updated_at=now() WHERE id=$1`,
-		id, m.Name, m.Title, m.Alt, m.Description, m.CategoryID, m.Download, wm, m.OwnACL); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE media SET name=$2, title=$3, alt=$4, description=$5, category_id=$6, download=$7, watermark=$8, own_acl=$9,
+		element_id=$10, updated_at=now() WHERE id=$1`, id, m.Name, m.Title, m.Alt, m.Description, m.CategoryID, m.Download, wm, m.OwnACL, m.ElementID); err != nil {
 		return nil, err
 	}
 	if replaceRules {
@@ -1182,7 +1221,7 @@ func (s *Service) Usage(ctx context.Context, id int64) ([]int64, error) {
 		return nil, err
 	}
 	// acl: checked per element below (CanElement)
-	rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id FROM media_usage u JOIN elements e ON e.id = u.element_id
+	rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id FROM `+mediaUses+` u JOIN elements e ON e.id = u.element_id
 		WHERE u.media_id=$1 AND e.deleted_at IS NULL ORDER BY e.id`, id)
 	if err != nil {
 		return nil, err
@@ -1438,4 +1477,27 @@ func nonNil(l []int64) []int64 {
 		return []int64{}
 	}
 	return l
+}
+
+// checkAttach: a file is attached only to a page in its own category (the
+// readers of the page then see it, decision of the project owner of
+// 21.12.2026) that the caller may edit, because it changes the files of the
+// page.
+func (s *Service) checkAttach(ctx context.Context, categoryID, elementID int64) error {
+	var cat int64
+	// acl: checked below (CanElement)
+	err := s.pool.QueryRow(ctx, `SELECT category_id FROM elements WHERE id=$1 AND deleted_at IS NULL`, elementID).Scan(&cat)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !s.acl.CanElement(ctx, identity.From(ctx), elementID, cat, acl.View) {
+		return apperr.NotFound("page")
+	}
+	if err != nil {
+		return err
+	}
+	if cat != categoryID {
+		return apperr.BadRequest("a file is attached only to a page of its own category")
+	}
+	if !s.acl.CanElement(ctx, identity.From(ctx), elementID, cat, acl.Edit) {
+		return apperr.Forbidden("attaching a file to a page needs the right to edit the page")
+	}
+	return nil
 }

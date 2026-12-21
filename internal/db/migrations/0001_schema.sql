@@ -701,8 +701,13 @@ CREATE TABLE media (
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now(),
     deleted_at  timestamptz,
-    deleted_by  bigint REFERENCES users(id) ON DELETE SET NULL
+    deleted_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+    -- the page the file is attached to (decision of the project owner of
+    -- 21.12.2026): one of the "files of this page" also when the page does
+    -- not show it; in the category of the file
+    element_id  bigint REFERENCES elements(id) ON DELETE SET NULL
 );
+CREATE INDEX media_element ON media(element_id) WHERE element_id IS NOT NULL;
 CREATE INDEX media_category ON media(category_id) WHERE deleted_at IS NULL;
 
 CREATE TABLE media_versions (
@@ -1654,7 +1659,10 @@ CREATE TABLE calendar_choices (
     user_id   bigint PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     plugin    text NOT NULL,
     provider  text NOT NULL,
-    chosen_at timestamptz NOT NULL DEFAULT now()
+    chosen_at timestamptz NOT NULL DEFAULT now(),
+    -- others may see when the person is busy, without anything about the
+    -- events (decision of the project owner of 21.12.2026; off by default)
+    share_busy boolean NOT NULL DEFAULT false
 );
 -- Events waiting for the calendar of a person, written in the transaction
 -- of the change; a later entry for the same event replaces a waiting one.
@@ -1793,7 +1801,7 @@ CREATE INDEX import_runs_queued ON import_runs (id) WHERE state IN ('queued', 'c
 CREATE TABLE import_refs (
     run_id     bigint NOT NULL REFERENCES import_runs(id) ON DELETE CASCADE,
     ref        text NOT NULL,
-    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules')),
+    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules', 'file', 'comment')),
     target_id  bigint NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (run_id, ref)
