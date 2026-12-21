@@ -32,11 +32,11 @@ export async function section(el: ElementView): Promise<Node | null> {
       shown.length ? button(t('props.history'), () => void history(el, data), { variant: 'subtle', ariaLabel: `${t('props.history')}: ${el.title}` }) : null);
     root.replaceChildren(
       h('h2', { id: `ewprop-${el.id}`, class: 'sr-only' }, t('props.title')),
-      shown.length ? h('dl', { class: 'ewprop-list' }, ...shown.flatMap((x) => [h('dt', null, x.label), h('dd', null, formatValue(x.type, x.value, x.options, data.refs))])) : h('p', { class: 'ew-muted' }, t('props.none_yet')),
+      shown.length ? h('dl', { class: 'ewprop-list' }, ...shown.flatMap((x) => [h('dt', null, x.label), h('dd', null, formatValue(x.type, x.value, x.options, data.refs, x.html))])) : h('p', { class: 'ew-muted' }, t('props.none_yet')),
       actions);
   };
   const quickEdit = async () => {
-    const form = await propertiesForm(data, { compact: true });
+    const form = await propertiesForm(data, { compact: true, elementId: el.id });
     formDialog(t('props.edit_title', { title: el.title }), [form.el], t('common.save'), async () => {
       const e = form.validate();
       if (e) throw new Error(e);

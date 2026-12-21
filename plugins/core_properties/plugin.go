@@ -112,6 +112,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	p.routesPersonal()
 	p.routesBlocks()
 	p.routesValues()
+	p.routesHidden()
 	p.routesQuery()
 	return nil
 }

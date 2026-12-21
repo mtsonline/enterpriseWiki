@@ -46,6 +46,12 @@ export async function valueInput(s: Spec, value: unknown, refs: Record<string, R
     return simple(i, () => orNull(i.value));
   }
   switch (s.type) {
+    case 'richtext': {
+      // Markdown as in a page (links, **bold**, lists, @mentions)
+      const ta = textArea({ value: str(value), rows: 4 });
+      ta.maxLength = o.max_len || 4000;
+      return simple(ta, () => orNull(ta.value));
+    }
     case 'textarea': {
       const ta = textArea({ value: str(value), rows: 3 });
       ta.maxLength = o.max_len || 4000;

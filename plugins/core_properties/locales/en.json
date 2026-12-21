@@ -2,6 +2,7 @@
  "props.type.text": "Text (one line)",
  "props.type_help.text": "Any text on one line, optionally with a format (regular expression).",
  "props.type.textarea": "Text (several lines)",
+ "props.type.richtext": "Formatted text",
  "props.type_help.textarea": "Longer text with line breaks.",
  "props.type.email": "E-mail address",
  "props.type_help.email": "An e-mail address, shown as a link.",
@@ -359,6 +360,8 @@
  "props.personal_delete_confirm": "Delete the status {name}? Its values on pages stay, as free properties with its name.",
  "limit.core.properties.personal_defs": "Personal properties of a person",
  "limit.core.properties.personal_defs.help": "How many personal status properties one person may define in the profile.",
+ "limit.core.properties.richtext_chars": "Characters of a formatted text",
+ "limit.core.properties.richtext_chars.help": "How long the value of a property of the type formatted text may be, with its marks.",
  "limits.group.properties": "Properties",
  "props.color.custom": "Own colour",
  "props.choice_own_color": "Own colour of the choice",
@@ -371,5 +374,14 @@
  "props.status_own_value": "Own value for this place",
  "props.status_own_value_help": "For a status in a table row, for example: each place keeps its own value of the property.",
  "props.row_place": "{title} (place {n})",
- "props.group.plugin": "Extensions"
+ "props.group.plugin": "Extensions",
+ "props.hidden_title": "Only for editors",
+ "props.hidden_help": "Values from fields the old system did not show its readers. Only people who may edit this page see them; they are in no report or list.",
+ "props.hidden_show": "Show to everybody",
+ "props.hidden_show_named": "Show to everybody: {name}",
+ "props.hidden_shown": "{name} is now a property everybody sees.",
+ "props.hidden_remove": "Remove",
+ "props.hidden_remove_named": "Remove: {name}",
+ "props.hidden_remove_confirm": "Remove the value {name}? It cannot be restored.",
+ "props.hidden_removed": "{name} was removed."
 }
