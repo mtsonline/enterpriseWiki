@@ -6962,6 +6962,28 @@ test('wiki blocks: include a page chosen by title, a date, page tree with filter
   await page.getByRole('link', { name: /^(cancel|abbrechen)$/i }).click();
 });
 
+test('files of a page: a file uploaded from the page is attached to it and listed, although the page does not show it; detached again', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Attach ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Attach ${run}`, body: { format: 'markdown', source: 'Text only.\n\n::attachments\n' } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const list = page.locator('.ew-attachments');
+  await list.getByText(/^(no files\.|keine dateien\.)$/i).waitFor();
+  await list.getByRole('button', { name: /^(upload a file|datei hochladen)$/i }).click();
+  const dlg = page.locator('dialog[open]').last();
+  assert.equal(await dlg.getByRole('checkbox', { name: /^(attach to this page|an diese seite anhängen)$/i }).isChecked(), true, 'attached by default');
+  await dlg.locator('input[type=file]').setInputFiles({ name: `beside-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('a list') });
+  await a11y('upload attached to a page');
+  await dlg.locator('button[type=submit]').click();
+  await list.getByRole('link', { name: `beside-${run}` }).first().waitFor();
+  const files = await call('GET', `/api/v1/media?used_by=${el.id}`);
+  assert.equal(files.length, 1, 'one of the files of the page');
+  assert.equal(files[0].element_id, el.id, 'attached to the page');
+  // detached in the details of the file
+  await call('PATCH', `/api/v1/media/${files[0].id}`, { element_id: 0 });
+  assert.equal((await call('GET', `/api/v1/media?used_by=${el.id}`)).length, 0, 'detached');
+});
+
 test('code blocks and attachments: colours, line numbers, copy, language in the editor; list of files with upload', async () => {
   const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Code ${run}` } })).id;
   const md = (source) => ({ format: 'markdown', source });

@@ -40,6 +40,8 @@ type mediaMeta struct {
 	Watermark   media.WatermarkSpec `json:"watermark"`
 	ACL         []media.Rule        `json:"acl"`
 	Note        string              `json:"note"`
+	// ElementID attaches the new file to a page of the same category.
+	ElementID *int64 `json:"element_id"`
 }
 
 // readUpload reads a multipart upload: an optional field "meta" (JSON)
@@ -108,7 +110,7 @@ func (s *Server) routesMedia() {
 				return nil, apperr.BadRequest("meta.category_id is required (send the field \"meta\" before \"file\")")
 			}
 			md, err := m().Upload(r.Context(), media.UploadInput{CategoryID: meta.CategoryID, Name: name, Title: meta.Title, Alt: meta.Alt,
-				Description: meta.Description, Download: meta.Download, Watermark: meta.Watermark, ACL: meta.ACL}, body)
+				Description: meta.Description, Download: meta.Download, Watermark: meta.Watermark, ACL: meta.ACL, ElementID: meta.ElementID}, body)
 			if err != nil {
 				return nil, err
 			}

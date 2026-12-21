@@ -9200,6 +9200,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
 	},
 	{
+		ID: "media.attach-category", About: "a file is attached to a page of another category",
+		File: "internal/media/service.go",
+		Old:  "\tif cat != categoryID {\n\t\treturn apperr.BadRequest(\"a file is attached only to a page of its own category\")",
+		New:  "\tif cat != categoryID && false {\n\t\treturn apperr.BadRequest(\"a file is attached only to a page of its own category\")",
+		Pkg:  "./internal/server/", Tests: "^TestMediaAttach$",
+	},
+	{
+		ID: "media.attach-edit", About: "a file is attached to a page by someone who may not edit it",
+		File: "internal/media/service.go",
+		Old:  "\tif !s.acl.CanElement(ctx, identity.From(ctx), elementID, cat, acl.Edit) {",
+		New:  "\tif !s.acl.CanElement(ctx, identity.From(ctx), elementID, cat, acl.Edit) && false {",
+		Pkg:  "./internal/server/", Tests: "^TestMediaAttach$",
+	},
+	{
 		ID: "import.body-changed", About: "a page that storing would change passes the dry run",
 		File: "internal/importer/check.go",
 		Old:  "\tcase errors.Is(err, ErrChanged):\n\t\tc.fail(ref, \"body_changed\", err.Error())",

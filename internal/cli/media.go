@@ -18,9 +18,9 @@ import (
 const mediaUsage = `usage: ewiki media list [--category ID] [--recursive] [--q TEXT] [--type image|pdf|document|video|audio]
        ewiki media upload FILE --category ID [--title T] [--alt A] [--description D] [--no-download]
                          [--watermark none|uploader_only|uploader_view|viewer_view|viewer_all]
-                         [--wm-user] [--wm-date] [--wm-comment TEXT] [--acl JSON]
+                         [--wm-user] [--wm-date] [--wm-comment TEXT] [--acl JSON] [--attach PAGE-ID]
        ewiki media info ID | versions ID | usage ID | acl ID | delete ID
-       ewiki media update ID JSON           (e.g. {"title":"…","download":false})
+       ewiki media update ID JSON           (e.g. {"title":"…","download":false}; {"element_id":0} detaches it)
        ewiki media replace ID FILE [--note TEXT]
        ewiki media edit ID OPS [--note TEXT] (OPS: JSON list, e.g. [{"type":"rotate","deg":90}])
        ewiki media restore ID VERSION
@@ -52,6 +52,7 @@ func (e *env) media(args []string) error {
 	wmDate := fs.Bool("wm-date", false, "watermark: date")
 	wmComment := fs.String("wm-comment", "", "watermark: comment")
 	aclJSON := fs.String("acl", "", "own rights (JSON list of {subject_type, subject_id, perms})")
+	attachTo := fs.Int64("attach", 0, "attach the file to this page (of the same category)")
 	note := fs.String("note", "", "note on the new version")
 	version := fs.Int("version", 0, "version")
 	out := fs.String("o", "", "output file")
@@ -170,6 +171,9 @@ func (e *env) media(args []string) error {
 					return fmt.Errorf("--acl: %w", err)
 				}
 				meta["acl"] = rules
+			}
+			if *attachTo > 0 {
+				meta["element_id"] = *attachTo
 			}
 		} else {
 			i, err := id()

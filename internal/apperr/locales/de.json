@@ -1914,5 +1914,8 @@
  "imported rules need their run": "Importierte Regeln brauchen ihren Importlauf",
  "permissions must be target or source": "permissions muss target oder source sein",
  "none of the subjects the source named can be given the page": "Die Seite kann keiner der von der Quelle genannten Personen gegeben werden",
- "the name of a group may not be empty or contain %q": "Der Name einer Gruppe darf nicht leer sein und %q nicht enthalten"
+ "the name of a group may not be empty or contain %q": "Der Name einer Gruppe darf nicht leer sein und %q nicht enthalten",
+ "a file is attached only to a page of its own category": "Eine Datei wird nur an eine Seite ihrer eigenen Kategorie angehängt",
+ "attaching a file to a page needs the right to edit the page": "Um eine Datei an eine Seite anzuhängen, brauchen Sie das Recht, die Seite zu bearbeiten",
+ "the file is attached to a page of its category: detach it first": "Die Datei ist an eine Seite ihrer Kategorie angehängt: Lösen Sie sie zuerst"
 }

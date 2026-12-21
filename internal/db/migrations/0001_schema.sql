@@ -701,8 +701,13 @@ CREATE TABLE media (
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now(),
     deleted_at  timestamptz,
-    deleted_by  bigint REFERENCES users(id) ON DELETE SET NULL
+    deleted_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+    -- the page the file is attached to (decision of the project owner of
+    -- 21.12.2026): one of the "files of this page" also when the page does
+    -- not show it; in the category of the file
+    element_id  bigint REFERENCES elements(id) ON DELETE SET NULL
 );
+CREATE INDEX media_element ON media(element_id) WHERE element_id IS NOT NULL;
 CREATE INDEX media_category ON media(category_id) WHERE deleted_at IS NULL;
 
 CREATE TABLE media_versions (

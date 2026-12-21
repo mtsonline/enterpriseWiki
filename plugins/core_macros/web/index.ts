@@ -267,8 +267,9 @@ export function register(): void {
   // the button only to people who may add files there and checks it again)
   registerWidget('core.macros.upload', (box) => {
     const cat = Number(box.dataset.category) || 0;
+    const element = Number(box.dataset.element) || 0;
     box.append(button(t('attachments.upload'), async () => {
-      if (await uploadDialog({ categoryId: cat })) rerender();
+      if (await uploadDialog({ categoryId: cat, elementId: element || undefined })) rerender();
     }, { variant: 'secondary' }));
   });
   document.addEventListener('click', (ev) => {
