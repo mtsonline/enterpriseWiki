@@ -81,8 +81,13 @@ func (s *Service) FindElements(ctx context.Context, o FindOptions) ([]FoundEleme
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (FoundElement, error) {
 		var f FoundElement
 		e := &f.Element
+		var imported *string
 		err := r.Scan(&e.ID, &e.CategoryID, &e.Type, &e.Position, &e.OriginalLang, &e.Titles, &e.Tags, &e.CreatedAt, &e.UpdatedAt,
-			&e.UpdatedBy, &e.DeletedAt, &e.ShortURL, &e.PreviewImage, &e.CreatedByID, &e.ShortOnly, &e.OwnerInstance, &e.Hidden, &e.Classification, &e.OwnRules, &e.updatedByID, &f.Title)
+			&e.UpdatedBy, &e.DeletedAt, &e.ShortURL, &e.PreviewImage, &e.CreatedByID, &e.ShortOnly, &e.OwnerInstance, &e.Hidden, &e.Classification, &e.OwnRules, &e.updatedByID,
+			&imported, &f.Title)
+		if imported != nil { // as scanElement
+			e.UpdatedBy, e.UpdatedByImported, e.updatedByID = *imported, true, nil
+		}
 		return f, err
 	})
 	if err != nil {
