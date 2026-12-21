@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/content"
@@ -93,7 +94,7 @@ func TestImportWrite(t *testing.T) {
 
 	run, res := runImport(t, e, admin, run.ID, "test")
 	if run.State != "tested" || !res.Test || res.Counts["category"] != 1 || res.Counts["element"] != 1 || res.Counts["revision"] != 2 ||
-		len(res.Refused) != 0 || res.Later["file"] != 1 || res.Later["comment"] != 1 || len(res.People.Unmatched) != 1 {
+		len(res.Refused) != 0 || res.Counts["file"] != 1 || res.Counts["comment"] != 1 || len(res.People.Unmatched) != 1 {
 		t.Fatalf("test run: %s %s %+v", run.State, run.Error, res)
 	}
 	if count(`SELECT count(*) FROM categories`) != before || count(`SELECT count(*) FROM elements`) != elements {
@@ -139,6 +140,29 @@ func TestImportWrite(t *testing.T) {
 	if n := count(`SELECT count(*) FROM placements WHERE level = 'category' AND target = $1 AND block = $2`, fmt.Sprint(cat), fmt.Sprintf("%s%d", content.FeaturedBlockPrefix, el)); n != 1 {
 		t.Fatal("the start page was not set")
 	}
+	// the file: attached to the page with its version, author and time from the source
+	var file struct {
+		ID        int64
+		Versions  int
+		CreatedAt time.Time
+	}
+	if err := e.app.DB.QueryRow(ctx, `SELECT m.id, (SELECT count(*) FROM media_versions v WHERE v.media_id = m.id), m.created_at FROM media m WHERE m.element_id = $1`, el).
+		Scan(&file.ID, &file.Versions, &file.CreatedAt); err != nil || file.Versions != 1 {
+		t.Fatalf("imported file: %+v %v", file, err)
+	}
+	var listed []struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/media?used_by=%d", el), nil, &listed, 200)
+	if len(listed) != 1 || listed[0].ID != file.ID {
+		t.Fatalf("files of the imported page: %+v", listed)
+	}
+	// the comment: the name from the source, its time, no notification
+	var author string
+	var at time.Time
+	if err := e.app.DB.QueryRow(ctx, `SELECT author, created_at FROM plugin_comments WHERE element_id = $1`, el).Scan(&author, &at); err != nil || author != "Anna" || at.Year() != 2025 {
+		t.Fatalf("imported comment: %q %v %v", author, at, err)
+	}
 	// the import sent nothing out
 	if n := count(`SELECT count(*) FROM notifications WHERE created_at > now() - interval '1 hour'`); n != 0 {
 		t.Fatalf("notifications of an import: %d", n)
@@ -178,10 +202,11 @@ func TestImportWrite(t *testing.T) {
 	tp := fmt.Sprintf("/api/v1/admin/imports/%d", third.ID)
 	admin.must("PUT", tp+"/answers", map[string]any{"target": top}, nil, 200)
 	_, res = runImport(t, e, admin, third.ID, "test")
-	if len(res.Refused) != 1 || res.Refused[0].Code != "changed" || res.Refused[0].Ref != "e-1" {
+	// the page and the comment that repeats its text
+	if len(res.Refused) != 2 || res.Refused[0].Code != "changed" || res.Refused[0].Ref != "e-1" || res.Refused[1].Code != "changed" || res.Refused[1].Ref != "k-1" {
 		t.Fatalf("refusal: %+v", res.Refused)
 	}
-	admin.must("PUT", tp+"/answers", map[string]any{"target": top, "accept": map[string]any{"e-1": map[string]any{"change": true}}}, nil, 200)
+	admin.must("PUT", tp+"/answers", map[string]any{"target": top, "accept": map[string]any{"e-1": map[string]any{"change": true}, "k-1": map[string]any{"change": true}}}, nil, 200)
 	_, res = runImport(t, e, admin, third.ID, "test")
 	if len(res.Refused) != 0 {
 		t.Fatalf("accepted: %+v", res.Refused)
@@ -201,7 +226,7 @@ func TestImportWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin.must("GET", tp, nil, &third, 200)
-	if third.State != "written" || count(`SELECT count(*) FROM import_refs WHERE run_id = $1`, third.ID) != 2 {
+	if third.State != "written" || count(`SELECT count(*) FROM import_refs WHERE run_id = $1`, third.ID) != 4 { // space, page, file, comment
 		t.Fatalf("writing left by a stopped node: %s", third.State)
 	}
 }
@@ -387,5 +412,121 @@ func TestImportRights(t *testing.T) {
 	if n := count(`SELECT count(*) FROM groups g JOIN user_groups ug ON ug.group_id = g.id WHERE g.name = 'Editors' AND g.category_id = $1
 		AND g.scope = 'subtree' AND ug.user_id = $2`, cat, anna.ID); n != 1 {
 		t.Fatalf("group of the category: %d", n)
+	}
+}
+
+// TestImportFilesComments: a file with two versions is attached to its
+// page and counts for the person it belongs to in the source; comments keep
+// their thread; a comment on a piece of text gets its text as a quote, a
+// closed one is taken only with the answer to take them, then marked.
+func TestImportFilesComments(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var anna struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "anna", "password": "Passw0rd!Passw0rd", "display_name": "Anna", "email": "anna@example.com"}, &anna, 201)
+
+	path := filepath.Join(t.TempDir(), "files.ewikiimport")
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(s string) (string, int64) {
+		sum, size, err := w.AddFile(strings.NewReader(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sum, size
+	}
+	s1, n1 := put("first version\n")
+	s2, n2 := put("second version\n")
+	md := func(s string) *importfile.Body { return &importfile.Body{Format: importfile.FormatMarkdown, Source: s} }
+	for _, l := range []importfile.Line{
+		{Kind: "user", Ref: "u-1", Username: "anna", DisplayName: "Anna"},
+		{Kind: "category", Ref: "c-1", Title: "Files space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Notes", Body: md("Some text.\n"), Author: "u-1", At: "2025-01-02T03:04:05Z"},
+		{Kind: "file", Ref: "f-1", Element: "e-1", Name: "notes.txt", MediaType: "text/plain", Versions: []importfile.FileVersion{
+			{Number: 1, SHA256: s1, Bytes: n1, Author: "u-1", At: "2025-01-03T00:00:00Z"},
+			{Number: 2, SHA256: s2, Bytes: n2, Author: "u-1", At: "2025-01-04T00:00:00Z", Comment: "updated"}}},
+		{Kind: "comment", Ref: "k-1", Element: "e-1", Author: "u-1", At: "2025-01-05T00:00:00Z", Body: md("A question\n")},
+		{Kind: "comment", Ref: "k-2", Element: "e-1", Parent: "k-1", AuthorName: "Visitor", At: "2025-01-06T00:00:00Z", Body: md("An answer\n")},
+		{Kind: "comment", Ref: "k-3", Element: "e-1", Author: "u-1", At: "2025-01-07T00:00:00Z", Body: md("Check this\n"), Anchor: "a-1", Quote: "Some text."},
+		{Kind: "comment", Ref: "k-4", Element: "e-1", Author: "u-1", At: "2025-01-08T00:00:00Z", Body: md("Done\n"), Anchor: "a-2", Quote: "Some text.", Resolved: true},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html"}, Questions: []string{"inline_comments"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	run := uploadImport(t, e, admin, path, hex.EncodeToString(h[:]))
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	p := fmt.Sprintf("/api/v1/admin/imports/%d", run.ID)
+	admin.must("PUT", p+"/answers", map[string]any{"target": 0}, nil, 200)
+	_, res := runImport(t, e, admin, run.ID, "test")
+	if res.Counts["file"] != 1 || res.Counts["file_version"] != 2 || res.Counts["comment"] != 3 || len(res.Refused) != 0 {
+		t.Fatalf("test run: %+v", res)
+	}
+	// closed comments on a piece of text too
+	admin.must("PUT", p+"/answers", map[string]any{"target": 0, "inline_resolved": true}, nil, 200)
+	runImport(t, e, admin, run.ID, "test")
+	run, res = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" || res.Counts["comment"] != 4 {
+		t.Fatalf("writing: %s %s %+v", run.State, run.Error, res)
+	}
+	var page int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT target_id FROM import_refs WHERE run_id = $1 AND ref = 'e-1'`, run.ID).Scan(&page); err != nil {
+		t.Fatal(err)
+	}
+	// the file: two versions, attached, counting for Anna
+	var versions int
+	var note string
+	var owner *int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM media_versions v WHERE v.media_id = m.id),
+		(SELECT note FROM media_versions v WHERE v.media_id = m.id AND v.version = 2),
+		(SELECT f.created_by FROM media_versions v JOIN files f ON f.hash = v.hash WHERE v.media_id = m.id AND v.version = 2)
+		FROM media m WHERE m.element_id = $1`, page).Scan(&versions, &note, &owner); err != nil {
+		t.Fatal(err)
+	}
+	if versions != 2 || note != "updated" || owner == nil || *owner != anna.ID {
+		t.Fatalf("file: %d versions, note %q, counts for %v", versions, note, owner)
+	}
+	// the thread, the quote, the closed one marked
+	rows, err := e.app.DB.Query(ctx, `SELECT author, body, parent_id IS NOT NULL FROM plugin_comments WHERE element_id = $1 ORDER BY created_at`, page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type c struct {
+		author, body string
+		reply        bool
+	}
+	var got []c
+	for rows.Next() {
+		var x c
+		if err := rows.Scan(&x.author, &x.body, &x.reply); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, x)
+	}
+	rows.Close()
+	if len(got) != 4 || got[0].author != "Anna" || got[1].author != "Visitor" || !got[1].reply ||
+		!strings.HasPrefix(got[2].body, "> Some text.") || !strings.Contains(got[3].body, "*Resolved in the source.*") && !strings.Contains(got[3].body, "*In der Quelle erledigt.*") {
+		t.Fatalf("comments: %+v", got)
+	}
+	var notified int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE created_at > now() - interval '1 hour'`).Scan(&notified); err != nil || notified != 0 {
+		t.Fatalf("notifications of the import: %d %v", notified, err)
 	}
 }

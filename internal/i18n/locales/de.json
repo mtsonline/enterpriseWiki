@@ -4611,6 +4611,12 @@
  "media.rotate_by": "Um den Winkel drehen",
  "media.angle_range": "Bitte einen Winkel von -180 bis 180 Grad.",
  "media.ratio_original": "Original",
+ "media.attach": "An diese Seite anhängen",
+ "media.attach_help": "Die Datei gehört zu den Dateien dieser Seite, auch wenn die Seite sie nicht anzeigt.",
+ "media.attach_category": "Eine Datei wird nur an eine Seite ihrer eigenen Kategorie angehängt: Behalten Sie die Kategorie der Seite.",
+ "media.attached_to": "An die Seite angehängt",
+ "media.detach": "Lösen",
+ "media.detached": "Die Datei ist nicht mehr an die Seite angehängt.",
  "category.tabs": "Neue Kategorie",
  "category.tab_general": "Allgemein",
  "category.tab_rights": "Rechte",
@@ -5187,5 +5193,10 @@
  "import.item.subject": "Person ohne Konto (bekommt keine Rechte)",
  "import.kind.group_existing": "Gruppen, die es schon gab (verwendet, nicht geändert)",
  "import.item.ambiguous": "Mehr als eine Gruppe mit diesem Namen",
- "import.item.members": "Mitglieder nicht hinzugefügt (kein Konto oder nicht erlaubt)"
+ "import.item.members": "Mitglieder nicht hinzugefügt (kein Konto oder nicht erlaubt)",
+ "import.answer.inline_resolved": "Auch erledigte Kommentare zu einer Textstelle übernehmen",
+ "import.answer.inline_resolved_help": "Kommentare zu einer Textstelle werden Kommentare der Seite mit der Textstelle als Zitat. Erledigte werden als erledigt markiert.",
+ "import.kind.file_version": "Versionen von Dateien",
+ "import.kind.comment_on_file": "Kommentare zu Dateien",
+ "import.item.answer_inline": "Erledigter Kommentar zu einer Textstelle (nicht übernommen)"
 }

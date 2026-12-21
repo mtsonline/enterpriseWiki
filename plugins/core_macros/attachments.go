@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/media"
@@ -119,6 +120,16 @@ func (a attachments) Render(ctx context.Context, mc content.MacroContext) (strin
 	if cat > 0 && mc.Params["upload"] != "false" {
 		if c, err := mc.Service.GetCategory(ctx, cat); err == nil && (slices.Contains(c.Permissions, "manage") || mc.Service.CanAction(ctx, cat, perm.FilesAdd)) {
 			fmt.Fprintf(&b, `<div data-ew-widget="core.macros.upload" data-category="%d"></div>`, cat)
+		}
+	}
+	// the files of this page: a file uploaded here is attached to the page
+	// (adding files in its category and editing the page; checked again on
+	// the upload)
+	if mc.Params["source"] != "category" && mc.ElementID > 0 && mc.Params["upload"] != "false" {
+		if pc, err := mc.Service.ElementCategory(ctx, mc.ElementID, acl.Edit); err == nil {
+			if c, err := mc.Service.GetCategory(ctx, pc); err == nil && (slices.Contains(c.Permissions, "manage") || mc.Service.CanAction(ctx, pc, perm.FilesAdd)) {
+				fmt.Fprintf(&b, `<div data-ew-widget="core.macros.upload" data-category="%d" data-element="%d"></div>`, pc, mc.ElementID)
+			}
 		}
 	}
 	b.WriteString(`</div>`)

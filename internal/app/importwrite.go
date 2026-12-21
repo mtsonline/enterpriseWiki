@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"slices"
@@ -37,6 +38,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/importer"
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/media"
 )
 
 // JobImportWrite is the job that runs test runs and writings.
@@ -59,6 +61,10 @@ type ImportAnswers struct {
 	// rights of the source, never more, only what the importing person may
 	// give; importrules.go).
 	Permissions string `json:"permissions,omitempty"`
+	// InlineResolved: comments on a piece of text that were closed in the
+	// source are carried over too (marked as resolved); otherwise only the
+	// open ones (decision of the project owner of 21.12.2026).
+	InlineResolved bool `json:"inline_resolved,omitempty"`
 	// Accept: per ref of an element, import it although the test run
 	// found a refusal that may be passed over; AcceptAll for all of a kind.
 	Accept    map[string]ImportAccept `json:"accept,omitempty"`
@@ -342,7 +348,7 @@ func (a *App) writeImport(ctx context.Context, id int64, test bool) error {
 	}
 	w, err := a.newImportWriter(pctx, id, test, answers, p)
 	if w != nil {
-		w.fileName = fileName
+		w.fileName, w.pkg = fileName, pkg
 	}
 	if err != nil {
 		return a.endImportWrite(ctx, id, failed, nil, err.Error())
@@ -423,6 +429,7 @@ type importWriter struct {
 	// kinds of the elements read (element, draft, trash) by ref
 	kinds    map[string]string
 	fileName string // the name of the import file (descriptions of groups)
+	pkg      *importer.Package
 	// groups of the file: ref -> group of the wiki (0 in the test run for a
 	// group that would be created)
 	groups map[string]int64
@@ -511,6 +518,10 @@ func (w *importWriter) line(n int, l *importfile.Line) error {
 		uid, name := w.author(l.Author)
 		w.revisions = append(w.revisions, content.ImportedRevision{Lang: l.Lang, Title: l.Title, Comment: l.Comment, Body: bodyJSON(l.Body),
 			Author: &uid, AuthorName: name, At: at})
+	case "file":
+		return w.file(n, l)
+	case "comment":
+		return w.comment(n, l)
 	case "permission":
 		w.permission(n, l)
 	case "skipped":
@@ -1109,6 +1120,148 @@ func (w *importWriter) group(n int, l *importfile.Line) error {
 	w.res.Counts["group"]++
 	if len(skipped) > 0 {
 		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: name, Code: "members", Detail: fmt.Sprintf("%d", len(skipped))})
+	}
+	return nil
+}
+
+// importTime is a time of the source; without one the time of the run.
+func importTime(s string) time.Time {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t
+	}
+	return time.Now()
+}
+
+// pageOf is the page of the run a line belongs to, with its category: in
+// the test run the page does not exist yet (0) and its category is the one
+// the import goes into. ok is false when the page was left out or is a
+// draft or in the trash.
+func (w *importWriter) pageOf(ref string) (page, category int64, ok bool) {
+	if w.kinds[ref] != "element" {
+		return 0, 0, false
+	}
+	if w.test {
+		if w.target != nil {
+			category = *w.target
+		}
+		return 0, category, true
+	}
+	page, ok = w.written[ref]
+	if !ok {
+		return 0, 0, false
+	}
+	// acl: internal – the category of a page this run wrote
+	if err := w.a.DB.QueryRow(w.ctx, `SELECT category_id FROM elements WHERE id = $1`, page).Scan(&category); err != nil {
+		return 0, 0, false
+	}
+	return page, category, true
+}
+
+// file writes a file of a page with all its versions, attached to the page
+// (decisions of the project owner of 21.12.2026): it counts for the person
+// it belongs to in the source.
+func (w *importWriter) file(n int, l *importfile.Line) error {
+	if _, done := w.written[l.Ref]; done {
+		w.res.Counts["file"]++
+		return nil
+	}
+	page, cat, ok := w.pageOf(l.Element)
+	if !ok {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Name, Code: "parent"})
+		return nil
+	}
+	in := media.ImportedMedium{CategoryID: cat, Name: l.Name, Test: w.test}
+	if !w.test {
+		in.ElementID = &page
+		in.InTx = w.keepRef(l.Ref, "file")
+	}
+	for _, v := range l.Versions {
+		sum := v.SHA256
+		var author *int64
+		if id, ok := w.people[v.Author]; ok {
+			author = &id
+		}
+		in.Versions = append(in.Versions, media.ImportedVersion{Author: author, At: importTime(v.At), Note: v.Comment,
+			Open: func() (io.ReadCloser, error) { rc, _, err := w.pkg.OpenFile(sum); return rc, err }})
+	}
+	if len(l.Versions) > 0 {
+		in.Owner = w.people[l.Versions[0].Author]
+	}
+	if _, err := w.a.Media.ImportMedium(w.ctx, in); err != nil {
+		if isFatal(err) {
+			return err
+		}
+		w.refuse(n, l.Ref, l.Kind, l.Name, err)
+		return nil
+	}
+	w.res.Counts["file"]++
+	w.res.Counts["file_version"] += len(l.Versions)
+	if !w.test {
+		w.written[l.Ref] = 0 // the id is in import_refs; a later line names it by ref
+	}
+	return nil
+}
+
+// comment writes a comment of a page with its author and time, a reply to
+// its comment. A comment on a piece of text becomes a comment of the page
+// with the text as a quote; closed ones only with the answer to take them.
+// Comments on files are not carried over: the wiki has none.
+func (w *importWriter) comment(n int, l *importfile.Line) error {
+	if _, done := w.written[l.Ref]; done {
+		w.res.Counts["comment"]++
+		return nil
+	}
+	if l.Element == "" {
+		w.res.Later["comment_on_file"]++
+		return nil
+	}
+	if l.Resolved && !w.answers.InlineResolved {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Code: "answer_inline"})
+		return nil
+	}
+	page, cat, ok := w.pageOf(l.Element)
+	if !ok {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Code: "parent"})
+		return nil
+	}
+	in := content.ImportedComment{Run: w.run, ElementID: page, CategoryID: cat, At: importTime(l.At), Quote: l.Quote, Resolved: l.Resolved,
+		Test: w.test, AcceptChange: w.choice(l.Ref).AcceptChange}
+	if l.Body != nil {
+		in.Body = l.Body.Source
+	}
+	if id, ok := w.people[l.Author]; ok {
+		in.Author = &id
+	} else if name, ok := w.names[l.Author]; ok {
+		in.AuthorName = name
+	} else {
+		in.AuthorName = l.AuthorName
+	}
+	if l.Parent != "" && !w.test {
+		var parent int64
+		// acl: internal – a comment this run wrote
+		if err := w.a.DB.QueryRow(w.ctx, `SELECT target_id FROM import_refs WHERE run_id = $1 AND ref = $2`, w.run, l.Parent).Scan(&parent); err != nil {
+			w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Code: "parent"})
+			return nil
+		}
+		in.ParentID = &parent
+	}
+	if !w.test {
+		in.InTx = w.keepRef(l.Ref, "comment")
+	}
+	if _, err := w.a.Content.ImportComment(w.ctx, in); err != nil {
+		if errors.Is(err, content.ErrNoComments) {
+			w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Code: "invalid", Detail: err.Error()})
+			return nil
+		}
+		if isFatal(err) {
+			return err
+		}
+		w.refuse(n, l.Ref, l.Kind, "", err)
+		return nil
+	}
+	w.res.Counts["comment"]++
+	if !w.test {
+		w.written[l.Ref] = 0
 	}
 	return nil
 }

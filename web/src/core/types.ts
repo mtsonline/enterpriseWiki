@@ -250,6 +250,8 @@ export interface MediaViewers {
 export interface Medium {
   id: number;
   category_id: number;
+  /** the page the file is attached to */
+  element_id?: number;
   name: string;
   title: string;
   alt: string;
