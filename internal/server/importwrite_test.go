@@ -344,7 +344,9 @@ func TestImportRights(t *testing.T) {
 	}
 	// written again: nothing twice
 	runImport(t, e, admin, run.ID, "test")
-	runImport(t, e, admin, run.ID, "write")
+	if again, _ := runImport(t, e, admin, run.ID, "write"); again.State != "written" {
+		t.Fatalf("written again: %s %s", again.State, again.Error)
+	}
 	if n := count(`SELECT count(*) FROM acl_rules WHERE category_id = $1 AND created_by IS NOT NULL`, cat); n != 2 {
 		t.Fatalf("rules written twice: %d", n)
 	}
