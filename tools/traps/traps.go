@@ -9158,6 +9158,27 @@ var traps = []trap{
 		Pkg:  "./internal/importfile/", Tests: "^TestPageBody$",
 	},
 	{
+		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
+		File: "internal/content/importwrite.go",
+		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",
+		New:  "\tuid := nullID(ctx)",
+		Pkg:  "./internal/server/", Tests: "^TestImportWrite$",
+	},
+	{
+		ID: "import.written-twice", About: "an import started again writes an element a second time",
+		File: "internal/app/importwrite.go",
+		Old:  "\tif id, ok := w.written[l.Ref]; ok {\n\t\tw.res.Counts[elementKind(l)]++",
+		New:  "\tif id, ok := w.written[l.Ref]; ok && false {\n\t\tw.res.Counts[elementKind(l)]++",
+		Pkg:  "./internal/server/", Tests: "^TestImportWrite$",
+	},
+	{
+		ID: "import.changed-accepted", About: "a page the cleaning changes is imported without being accepted",
+		File: "internal/content/importwrite.go",
+		Old:  "\t\t\treturn fmt.Errorf(\"%w: %v\", ErrImportChanged, err)",
+		New:  "\t\t\treturn nil",
+		Pkg:  "./internal/server/", Tests: "^TestImportWrite$",
+	},
+	{
 		ID: "import.body-changed", About: "a page that storing would change passes the dry run",
 		File: "internal/importer/check.go",
 		Old:  "\tcase errors.Is(err, ErrChanged):\n\t\tc.fail(ref, \"body_changed\", err.Error())",

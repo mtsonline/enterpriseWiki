@@ -4150,7 +4150,7 @@ test('audit log: export, settings saved, a destination added, tested and removed
   await a11y('plugins that receive the audit log');
 });
 
-test('import from other systems: an import file uploaded in parts, checked, its report read, checked again, one named on the server, an interrupted upload resumed, deleted', async () => {
+test('import from other systems: an import file uploaded in parts, checked, its report read, tested and imported, checked again, one named on the server, an interrupted upload resumed, deleted', async () => {
   const fixture = new URL('./fixtures/space.ewikiimport', import.meta.url).pathname;
   const data = readFileSync(fixture);
   const sum = createHash('sha256').update(data).digest('hex');
@@ -4177,6 +4177,27 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await page.getByText(/^(the check found no problems\.|die prüfung hat keine probleme gefunden\.)$/i).waitFor();
   assert.equal(await page.getByRole('row', { name: de ? /^Versionen 2$/ : /^Versions 2$/ }).count(), 1, 'two versions counted');
   await a11y('import report');
+  // the import: where it goes, a test run that writes nothing, then the import
+  const into = await call('POST', '/api/v1/categories', { titles: { en: `Import ${run}` } });
+  const write = page.locator('section[aria-labelledby="ew-import-write-h"]');
+  await write.getByLabel(/^(import into|importieren nach)/i).selectOption({ label: `Import ${run}` });
+  await write.getByRole('button', { name: /^(start test run|testlauf starten)$/i }).click();
+  await page.getByRole('heading', { name: /^(result of the test run|ergebnis des testlaufs)$/i }).waitFor({ timeout: 30000 });
+  await page.getByText(/^(nothing was refused\.|nichts wurde abgelehnt\.)$/i).waitFor();
+  const tested = await call('GET', `/api/v1/admin/imports/${run.id}`);
+  assert.equal(tested.state, 'tested', 'the test run is done');
+  assert.equal(tested.result.counts.element, 1, 'the test run counts the page');
+  const below = async () => (await call('GET', '/api/v1/categories/tree')).filter((n) => n.parent_id === into.id).length;
+  assert.equal(await below(), 0, 'the test run wrote nothing');
+  await a11y('import test run');
+  await write.getByRole('button', { name: /^(import|importieren)$/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(import|importieren)$/i }).click();
+  await page.getByRole('heading', { name: /^(result of the import|ergebnis des imports)$/i }).waitFor({ timeout: 30000 });
+  const written = await call('GET', `/api/v1/admin/imports/${run.id}`);
+  assert.equal(written.state, 'written', 'imported');
+  assert.equal(written.result.counts.revision, 2, 'both versions imported');
+  assert.equal(await below(), 1, 'the space is a category below the target');
+  await a11y('import written');
   await page.getByRole('link', { name: /^(all import files|alle import-dateien)$/i }).click();
   await idle();
   // checked again

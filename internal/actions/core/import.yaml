@@ -160,3 +160,69 @@ actions:
         as: admin
         path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
         status: 204
+  - id: core.import.answers
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/imports/{id}/answers
+    success_status: 200
+    summary:
+      text:
+        en: Answer the questions of an import file (where it goes, drafts, trash, refusals to pass over)
+        de: Die Fragen einer Import-Datei beantworten (wohin, Entwürfe, Papierkorb, zu übergehende Ablehnungen)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"target": {"type": ["integer", "null"], "minimum": 0}, "drafts": {"type": "boolean"}, "trash": {"type": "boolean"}, "gaps": {"type": "boolean"}, "accept": {"type": "object", "maxProperties": 10000, "additionalProperties": {"type": "object", "additionalProperties": false, "properties": {"change": {"type": "boolean"}, "policy": {"type": "boolean"}}}}, "accept_all": {"type": "object", "additionalProperties": false, "properties": {"change": {"type": "boolean"}, "policy": {"type": "boolean"}}}, "override_reason": {"type": "string", "maxLength": 1000}}}'
+    safety: {changes: true, audit_event: import.answers}
+    cli: {command: [import, answers], args: [id]}
+    ui: {entry: /app/admin/import, control: {text: {en: Save answers, de: Antworten speichern}}}
+    examples:
+      - name: still_uploading
+        given: ['core.import.upload#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
+        body_json: '{"target": 0}'
+        status: 409
+  - id: core.import.test
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/imports/{id}/test
+    success_status: 200
+    summary:
+      text:
+        en: Start the test run of an import file (every check of the writing, nothing written)
+        de: Den Testlauf einer Import-Datei starten (alle Prüfungen des Schreibens, nichts wird geschrieben)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    safety: {changes: true, audit_event: import.test}
+    cli: {command: [import, test], args: [id]}
+    ui: {entry: /app/admin/import, control: {text: {en: Start test run, de: Testlauf starten}}}
+    examples:
+      - name: no_answers
+        given: ['core.import.upload#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
+        status: 400
+  - id: core.import.write
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/imports/{id}/write
+    success_status: 200
+    summary:
+      text:
+        en: Write an import file after its test run (started again, it goes on and writes nothing twice)
+        de: Eine Import-Datei nach ihrem Testlauf schreiben (erneut gestartet, geht es weiter, nichts wird doppelt geschrieben)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    safety: {changes: true, audit_event: import.write}
+    cli: {command: [import, write], args: [id]}
+    ui: {entry: /app/admin/import, control: {text: {en: Import, de: Importieren}}}
+    examples:
+      - name: no_answers
+        given: ['core.import.upload#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
+        status: 400

@@ -147,6 +147,9 @@ func TestImportWrite(t *testing.T) {
 	if run.State != "written" || count(`SELECT count(*) FROM categories WHERE titles->>'en' = 'Space'`) != 1 || count(`SELECT count(*) FROM elements WHERE category_id = $1`, cat) != 1 {
 		t.Fatalf("written twice: %s", run.State)
 	}
+	if n := count(`SELECT count(*) FROM placements WHERE level = 'category' AND target = $1 AND starts_with(block, $2)`, fmt.Sprint(cat), content.FeaturedBlockPrefix); n != 1 {
+		t.Fatalf("start page placed %d times", n)
+	}
 
 	// a person with an account (matched by the user name) keeps her
 	// versions
