@@ -799,3 +799,51 @@ func TestPropertiesBlockReports(t *testing.T) {
 		t.Fatalf("row-3 is stored: %d %v", n, err)
 	}
 }
+
+// TestRichTextProperty: a formatted text keeps its Markdown, is shown
+// rendered and cleaned as a page (no script, a link stays a link), is
+// found by its words without marks and keeps to its length.
+func TestRichTextProperty(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var c cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Notes"}}, &c, 201)
+	var el elem
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Page", "body": htmlBody("<p>p</p>")}, &el, 201)
+	md := "See **the plan** and [the page](/e/1)<script>alert(1)</script>\n\n- one\n- two"
+	path := fmt.Sprintf("/api/v1/x/core.properties/elements/%d", el.ID)
+	admin.must("PUT", path, map[string]any{"values": map[string]any{"notes": md}, "free": map[string]any{"notes": map[string]any{"type": "richtext", "label": "Notes"}}}, nil, 200)
+	var got struct {
+		Items []struct {
+			Key   string          `json:"key"`
+			Value json.RawMessage `json:"value"`
+			HTML  string          `json:"html"`
+		} `json:"items"`
+	}
+	admin.must("GET", path, nil, &got, 200)
+	if len(got.Items) != 1 || string(got.Items[0].Value) != string(mustJSONText(md)) {
+		t.Fatalf("value: %+v", got.Items)
+	}
+	h := got.Items[0].HTML
+	if !strings.Contains(h, "<strong>the plan</strong>") || !strings.Contains(h, `<a href="/e/1"`) || strings.Contains(h, "<script") || !strings.Contains(h, "<li>two</li>") {
+		t.Fatalf("html: %s", h)
+	}
+	// filters read the text without marks
+	var r propResult
+	admin.must("POST", "/api/v1/x/core.properties/query", map[string]any{"sources": []map[string]any{{"kind": "category", "id": c.ID}},
+		"filters": []map[string]any{{"key": "notes", "op": "contains", "value": "the plan and the page"}}}, &r, 200)
+	if len(r.Rows) != 1 {
+		t.Fatalf("filter on the text: %+v", r)
+	}
+	// the expert setting bounds the length
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.properties.richtext_chars": 100}}, nil, 200)
+	if code := admin.do("PUT", path, map[string]any{"values": map[string]any{"notes": strings.Repeat("x", 101)}}, nil); code != 400 {
+		t.Fatalf("too long: %d", code)
+	}
+}
+
+func mustJSONText(s string) json.RawMessage {
+	b, _ := json.Marshal(s)
+	return b
+}

@@ -9200,6 +9200,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportRights$",
 	},
 	{
+		ID: "properties.richtext-unclean", About: "a formatted text is shown without the cleaning of a page",
+		File: "plugins/core_properties/richtext.go",
+		Old:  "\tout, err := (&core_html.Type{}).Render(ctx, rc, richBody(md))\n",
+		New:  "\tout, err := md, error(nil)\n",
+		Pkg:  "./internal/server/", Tests: "^TestRichTextProperty$",
+	},
+	{
 		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
 		File: "internal/content/importwrite.go",
 		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",
