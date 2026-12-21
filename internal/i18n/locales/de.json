@@ -1157,6 +1157,8 @@
  "connections.calendar_legend": "Kalender für meine Termine",
  "connections.calendar": "Meine Termine in diesen Kalender schreiben: {name}",
  "connections.calendar_help": "Termine, zu denen Sie angemeldet sind, werden dort eingetragen. Ihre E-Mails kommen dann ohne Kalendereinladung.",
+ "connections.share_busy": "Andere dürfen sehen, wann ich belegt bin (ohne Inhalte)",
+ "connections.share_busy_help": "Sucht jemand eine gemeinsame freie Zeit, sieht er aus diesem Kalender, wann Sie belegt sind. Titel, Orte und Personen werden nie gezeigt. Nur wer Sie im Wiki sehen darf, kann fragen.",
  "plugins.sdk.calendar.title": "Termine für die Kalender von {name}",
  "plugins.sdk.calendar.help": "Termine, die darauf warten, in die Kalender von Personen eingetragen zu werden, oder dort fehlschlugen. Ohne Inhalt.",
  "plugins.sdk.calendar.none": "Nichts wartet.",

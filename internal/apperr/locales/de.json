@@ -1914,5 +1914,9 @@
  "imported rules need their run": "Importierte Regeln brauchen ihren Importlauf",
  "permissions must be target or source": "permissions muss target oder source sein",
  "none of the subjects the source named can be given the page": "Die Seite kann keiner der von der Quelle genannten Personen gegeben werden",
- "the name of a group may not be empty or contain %q": "Der Name einer Gruppe darf nicht leer sein und %q nicht enthalten"
+ "the name of a group may not be empty or contain %q": "Der Name einer Gruppe darf nicht leer sein und %q nicht enthalten",
+ "at most %d days at once": "Höchstens %d Tage auf einmal",
+ "at most %d people at once": "Höchstens %d Personen auf einmal",
+ "choose a calendar first": "Wählen Sie zuerst einen Kalender",
+ "from must be before to": "Der Beginn muss vor dem Ende liegen"
 }
