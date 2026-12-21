@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-21.1",
+ "version": "2026-12-21.2",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -211,8 +211,10 @@
    "source": "children",
    "state": "design",
    "target": "children",
-   "params": {},
-   "note": "Decided 2026-12-03: a page with children becomes a category with the page as its start page, so the root is that category. Missing: depth, excerpts, heading style, sorting, first n, another root."
+   "params": {
+    "page": "-"
+   },
+   "note": "Decided 2026-12-03: a page with children becomes a category with the page as its start page, so the root is that category (also for another page than the one the block is on). Missing: depth, excerpts, heading style, sorting, first n."
   },
   {
    "source": "pagetree",
@@ -220,15 +222,18 @@
    "target": "pagetree",
    "params": {
     "startDepth": "depth",
-    "searchBox": "search"
+    "searchBox": "search",
+    "root": "-"
    },
-   "note": "Decided 2026-12-03: the root page becomes a category (see children). Missing: excerpts, expand and collapse all, sorting, depth above 4."
+   "note": "Decided 2026-12-03: the root page becomes a category (see children); @self, @parent, @home and @none are read. Missing: excerpts, expand and collapse all, sorting, depth above 4."
   },
   {
    "source": "pagetreesearch",
-   "state": "design",
+   "state": "mapped",
    "target": "searchbox",
-   "params": {},
+   "params": {
+    "rootPage": "-"
+   },
    "set": {
     "scope": "category"
    },
@@ -258,9 +263,13 @@
    "state": "partial",
    "target": "recent",
    "params": {
-    "max": "count"
+    "max": "count",
+    "spaces": "-",
+    "labels": "-",
+    "types": "-",
+    "author": "-"
    },
-   "note": "Missing: filter by author, label, type and several spaces, heading, width, look (theme), profile pictures."
+   "note": "Spaces, labels and the kind of content become the sources of the list. Missing: filter by author, comments and files in the list, heading, width, look (theme), profile pictures."
   },
   {
    "source": "recently-updated-dashboard",
@@ -293,15 +302,38 @@
    "state": "partial",
    "target": "blog",
    "params": {
-    "max": "limit"
+    "max": "limit",
+    "spaces": "-",
+    "labels": "-",
+    "label": "-",
+    "sort": "-",
+    "reverse": "-",
+    "author": "-",
+    "type": "-"
    },
-   "note": "Missing: what to show of each post (content), filter by author, label, time and spaces, sorting."
+   "note": "Spaces and labels become the sources of the list, the order its order. Missing: what to show of each post (content), filter by author and time, oldest first, order by title."
   },
   {
    "source": "contentbylabel",
    "state": "design",
-   "params": {},
-   "note": "Decided 2026-12-03: a new block of the wiki (an extended copy of recent) with all filters of an advanced search and several layouts shows it. Waits for the wiki."
+   "target": "properties",
+   "params": {
+    "cql": "-",
+    "label": "-",
+    "labels": "-",
+    "operator": "-",
+    "spaces": "-",
+    "type": "-",
+    "author": "-",
+    "sort": "-",
+    "reverse": "-",
+    "max": "-",
+    "maxResults": "-",
+    "showLabels": "-",
+    "showSpace": "-",
+    "title": "-"
+   },
+   "note": "Decided 2026-12-03: a new block of the wiki (an extended copy of recent) with all filters of an advanced search and several layouts shows it. Until the wiki has it, the list is the properties report of the wiki as a list of pages with the same question (labels, spaces, kind, author, order, number, labels and space next to each page); all parameters travel with the block. Missing: excerpts."
   },
   {
    "source": "content-by-user",
@@ -311,9 +343,14 @@
   },
   {
    "source": "content-report-table",
-   "state": "missing",
-   "params": {},
-   "note": "Decided 2026-12-03: covered by the new search block of the wiki (see contentbylabel) once it exists."
+   "state": "design",
+   "target": "properties",
+   "params": {
+    "labels": "-",
+    "spaces": "-",
+    "maxResults": "-"
+   },
+   "note": "Decided 2026-12-03: covered by the new search block of the wiki (see contentbylabel) once it exists. Until then the properties report of the wiki as a table of the pages with the labels, with creator and last change; all parameters travel with the block. Missing: the button and the texts of a blueprint around the table."
   },
   {
    "source": "details",
@@ -324,10 +361,21 @@
   },
   {
    "source": "detailssummary",
-   "state": "design",
+   "state": "partial",
    "target": "properties",
-   "params": {},
-   "note": "Decided 2026-12-03: becomes the properties report of the wiki. Missing there: columns for comment count, reaction count, creator, last change and tags, title of the first column, page size; filters given as a query (cql) have to be split into filters."
+   "params": {
+    "cql": "-",
+    "label": "-",
+    "labels": "-",
+    "spaces": "-",
+    "headings": "-",
+    "sortBy": "-",
+    "reverseSort": "-",
+    "showLastModified": "-",
+    "showCreator": "-",
+    "showPageLabels": "-"
+   },
+   "note": "Becomes the properties report of the wiki: where it looks (spaces, labels, pages below a page) as sources, the other filters of the query as conditions, the columns by the keys of the properties (importfile.PropertyKey), the order, and creator, last change and tags as columns. Missing in the wiki: title of the first column, only the boxes with one id, pages of some rows, columns for the number of comments and reactions; parts of a query no source or condition says (or, brackets, contributor, mention, times of day)."
   },
   {
    "source": "chart",

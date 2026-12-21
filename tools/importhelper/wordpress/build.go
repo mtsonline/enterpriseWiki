@@ -589,6 +589,8 @@ func (b *builder) write(w *importfile.Writer) error {
 		}
 		l.Properties = append(l.Properties, b.properties(it)...)
 		l.Properties = append(l.Properties, b.fieldProperties(it)...)
+		// the keys the properties get in the wiki
+		importfile.SetPropertyKeys(l.Properties)
 		switch {
 		case it.restricted != "":
 			b.conv.lose("limit of a plugin on who may see a post (the post arrives as a draft; the rule is not carried over)")

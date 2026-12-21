@@ -689,6 +689,50 @@ func (b *builder) categoryOf(space, title string) string {
 	return b.pageCat[id]
 }
 
+func (b *builder) ownCategory(pageRef string) string {
+	id := b.curPage
+	if pageRef != "" {
+		id = strings.TrimPrefix(pageRef, "e-")
+	}
+	return b.ownCat[id]
+}
+
+func (b *builder) categoryIn(pageRef string) string {
+	return b.pageCat[strings.TrimPrefix(pageRef, "e-")]
+}
+
+func (b *builder) parentCategory() string {
+	c := b.content[b.curPage]
+	if c == nil {
+		return ""
+	}
+	if own := b.ownCat[b.stable(c.parent)]; c.parent != "" && own != "" {
+		return own
+	}
+	if b.spaces[c.space] != nil {
+		return "c-s" + c.space
+	}
+	return ""
+}
+
+func (b *builder) current() string {
+	if b.pageCat[b.curPage] == "" {
+		return ""
+	}
+	return "e-" + b.curPage
+}
+
+func (b *builder) currentSpace() string { return b.curSpace }
+
+func (b *builder) spaceKeys() []string {
+	keys := make([]string, 0, len(b.spaces))
+	for _, s := range b.spaces {
+		keys = append(keys, s.key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
 // convertBody converts the body of a page version or a comment and keeps
 // it in the temporary file.
 func (b *builder) convertBody(n *Node) error {

@@ -71,13 +71,28 @@ Der Blog eines Bereichs wird ein Blog-Element des Wikis an der Stelle, an der de
 
 In Parametern, die Quellen in der Textform des Wikis nennen (zum Beispiel `source` am Baustein `blog`), steht dieselbe Adresse an der Stelle der Nummer: `category:/.ewiki-import/ref/<ref>`.
 
+### Listen von Seiten
+
+Makros der Quelle, die Seiten zu einer Frage auflisten (Bericht der Seiteneigenschaften, Inhalt nach Schlagwort, Tabelle einer Vorlage, zuletzt geändert, Blog-Beiträge), kommen als Bausteine `properties`, `recent` und `blog` an. Wo die Liste sucht, steht in `source` in der Textform der Quellen, beim Baustein `properties` dazu in `conditions`:
+
+```
+source="category:/.ewiki-import/ref/c-s12+sub; +tag:risiko; -tag:entwurf; -elements:/.ewiki-import/ref/e-77"
+conditions="tags has a,b; title contains Plan; created_at >= today-4w; created_by has /.ewiki-import/user/u-1"
+```
+
+- An der Stelle jeder Nummer steht die Adresse aus der Import-Datei: nach `category:` (auch mit `+sub` dahinter), in der Liste nach `elements:` und als Wert einer Bedingung auf eine Person. **Der Import ersetzt jede solche Adresse in `source` und `conditions` durch die Nummer** der Kategorie, des Elements oder des Kontos. Für eine Person ohne zugeordnetes Konto entfällt die Bedingung; der Import nennt das im Bericht.
+- Ein Bereich der Quelle ist seine Kategorie mit allem darunter. „Nur Seiten“ lässt die Kategorie mit den Blog-Beiträgen des Bereichs aus, „nur Beiträge“ nimmt nur sie. „Unterhalb einer Seite“ ist die Kategorie, die für die Seite steht, ohne die Seite selbst (`-elements:`).
+- `columns` und `sorting` am Baustein `properties` nennen Eigenschaften mit ihren Schlüsseln (siehe „Eigenschaften eines Elements“). `_import_columns` nennt zu jedem Schlüssel den Namen der Spalte in der Quelle.
+- Kann der Baustein nicht alles fragen, was die Quelle fragte (zum Beispiel „oder“ zwischen Bedingungen, Mitwirkende, Uhrzeiten, Gruppen von Bereichen), trägt er `_import_query` mit `"complete":false` und, wenn die Quelle eine Abfrage hatte, den verstandenen Filtern. Eine solche Liste kann mehr Seiten zeigen als in der Quelle. Sie zeigt niemandem eine Seite, die er nicht sehen darf: Das Wiki löst jede Quelle mit den Rechten der lesenden Person auf. Der Import nennt diese Bausteine im Bericht. Ohne `_import_query` ist die Frage vollständig übertragen.
+- Wurde von einer Frage gar nichts verstanden, steht an der Stelle ein Block `import-missing` mit den Parametern der Quelle, keine Liste aller Seiten.
+
 ### Formulare
 
 Ein Formular, das in der Quelle in einer Seite stand, wird ein Formular-Element des Wikis: eine Zeile `element` mit `type` `content.forms` in der Kategorie der Seite, dazu eine Zeile `revision` mit `format` `config`. Die Einstellungen nennen `fields` (je `id`, `type`, `label`, dazu `required`, `default`, `prefill`, `help`, `rows` und bei Feldern mit Auswahl `options` mit `value` und `label`) und `targets` (`store`, und bei einer E-Mail-Adresse als Ziel `email` mit `to`, `subject`, `body`). In der Seite steht an der Stelle des Formulars ein Block `import-missing` mit einem Link auf das Element, dem Feld `form` (dieselbe Adresse) und `complete` (ob alle Felder und Ziele umgewandelt wurden).
 
 ### Eigenschaften eines Elements
 
-`properties` an einer Zeile `element` ist eine Liste aus `name`, `value`, `group` und `hidden`. Sie stammt aus den Kästen „Seiteneigenschaften“ im Inhalt der aktuellen Version. `value` ist HTML wie ein Inhalt, mit denselben Adressen für Links, Personen und Dateien. `group` nennt den Kasten, wenn die Seite mehrere hat. `hidden` sagt, dass die Quelle den Kasten Lesern nicht zeigt. Der Kasten selbst bleibt zusätzlich im Inhalt stehen, bis das Wiki einen Baustein dafür hat.
+`properties` an einer Zeile `element` ist eine Liste aus `name`, `key`, `value`, `group` und `hidden`. `key` ist der Schlüssel, den die Eigenschaft im Wiki bekommt: Kleinbuchstaben, Ziffern und `_`, mit einem Buchstaben am Anfang, höchstens 63 Zeichen. Die Regel steht in `importfile.PropertyKey` (aus „Zuständige Abteilung“ wird `zustaendige_abteilung`; ein Name, den das Wiki selbst führt, etwa `title` oder `type`, bekommt `p_` davor); innerhalb eines Elements ist jeder Schlüssel einmalig (`importfile.SetPropertyKeys`). Der Import legt die Eigenschaften mit genau diesen Schlüsseln an, weil Berichte in den Inhalten derselben Datei ihre Spalten damit nennen. Die Liste stammt aus den Kästen „Seiteneigenschaften“ im Inhalt der aktuellen Version. `value` ist HTML wie ein Inhalt, mit denselben Adressen für Links, Personen und Dateien. `group` nennt den Kasten, wenn die Seite mehrere hat. `hidden` sagt, dass die Quelle den Kasten Lesern nicht zeigt. Der Kasten selbst bleibt zusätzlich im Inhalt stehen, bis das Wiki einen Baustein dafür hat.
 
 Bei einem Export aus WordPress stammen die Eigenschaften aus den Einstellungen des Beitrags und haben feste Namen: `featured_image` (Adresse einer Datei), `sticky`, `seo_title`, `seo_description`, `noindex` (die alte Site bat Suchmaschinen, die Seite nicht aufzulisten: Das Wiki muss das beachten oder fragen), `links_to` (die Seite führte nur auf diese Adresse), `translation_group` (Elemente mit demselben Wert sind Übersetzungen voneinander; die Sprache steht als `lang` an der Version), `event_start`, `event_end` (UTC), `event_all_day`, `event_url`. Der Wert ist Text, als HTML geschrieben.
 
@@ -119,7 +134,7 @@ Dieselben Adressen stehen in Parametern von Blöcken (zum Beispiel `page`, `cate
 
 Was der Import an Blöcken aus der Quelle nachzieht:
 
-- **`pageproperties`** steht an der Stelle einer Eigenschaften-Box der Quelle, mit `show: all`. `_import.names` nennt die Namen der Zeilen dieser Box, `_import.group` ihre Kennung. Hat eine Seite mehrere solche Boxen, stellt der Import jeden Block auf `show: selected` und trägt in `keys` die Schlüssel der Eigenschaften ein, die er für diese Namen angelegt hat.
+- **`pageproperties`** steht an der Stelle einer Eigenschaften-Box der Quelle, mit `show: all`. `_import.names` nennt die Namen der Zeilen dieser Box, `_import.keys` in derselben Reihenfolge ihre Schlüssel, `_import.group` ihre Kennung. Hat eine Seite mehrere solche Boxen, stellt der Import jeden Block auf `show: selected` und trägt in `keys` die Schlüssel der Eigenschaften ein, die er für diese Namen angelegt hat.
 - **Farbige Tabellenzellen** kommen in den zwei Formen des Wikis an: eine Farbe der Palette als Klasse `ew-cell--<name>`, eine freie Farbe als `data-ew-bg="#rrggbb"`.
 - **`panel` mit Farben** kommt als Typ `neutral` an. Hintergrund und Rahmen stehen in `options` (Textform der Block-Optionen), immer mit `text_color` Schwarz oder Weiß, je nachdem, was mehr Kontrast hat; die Titelzeile trägt in `title_color` das nächste Farbpaar.
 
