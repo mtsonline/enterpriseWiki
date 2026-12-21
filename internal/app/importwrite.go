@@ -1,0 +1,803 @@
+package app
+
+// Writing the full import (plan-import-technik.md, steps 2 and 3 together,
+// decisions of the project owner of 21.12.2026): after the dry run the
+// person answers the questions (where to, drafts, trash), a test run goes
+// through everything the writing would do without writing and names every
+// refusal, then the writing creates categories, elements with their whole
+// history and drafts. It runs as a job with the rights of the person who
+// started it, element by element, each in one transaction with its ref
+// (import_refs): started again, it goes on and creates nothing twice.
+//
+// People of the import file are matched to accounts by user name or by a
+// confirmed e-mail address; a version whose author matches no account
+// shows the name of the source and stands with the person who created
+// the category the import goes into (on the top level: who imports).
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/content"
+	"github.com/mtsonline/enterprisewiki/internal/db"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/importer"
+	"github.com/mtsonline/enterprisewiki/internal/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
+)
+
+// JobImportWrite is the job that runs test runs and writings.
+const JobImportWrite = "core.import.write"
+
+// ImportAnswers are the answers of the person to the questions of an
+// import file.
+type ImportAnswers struct {
+	// Target is the category the import goes into (0: the top level).
+	// The writing needs it to be given.
+	Target *int64 `json:"target"`
+	// Drafts and Trash: carry over the drafts and the trash of the source.
+	Drafts bool `json:"drafts"`
+	Trash  bool `json:"trash"`
+	// Gaps: write although the wiki lacks something the file needs (what
+	// needs it is left out and named).
+	Gaps bool `json:"gaps"`
+	// Accept: per ref of an element, import it although the test run
+	// found a refusal that may be passed over; AcceptAll for all of a kind.
+	Accept    map[string]ImportAccept `json:"accept,omitempty"`
+	AcceptAll ImportAccept            `json:"accept_all"`
+	// OverrideReason is the reason for passing over a refusal by a content
+	// policy (administrators only, as when saving).
+	OverrideReason string `json:"override_reason,omitempty"`
+}
+
+// ImportAccept passes over a refusal: Change accepts what the cleaning of
+// the wiki changes, Policy a refusal by a content policy.
+type ImportAccept struct {
+	Change bool `json:"change"`
+	Policy bool `json:"policy"`
+}
+
+// maxAccepted bounds the refs answered one by one.
+const maxAccepted = 10000
+
+// ImportResult is the report of a test run or of a writing.
+type ImportResult struct {
+	Test bool `json:"test"`
+	// Counts: what was (or would be) written, per kind of line.
+	Counts map[string]int `json:"counts"`
+	// Later: lines of kinds this wiki does not write yet.
+	Later map[string]int `json:"later"`
+	// People: how the people of the file were matched.
+	People ImportPeople `json:"people"`
+	// Skipped: left out by an answer or because what it needs is missing.
+	Skipped []ImportItem `json:"skipped"`
+	// Refused: what the checks of the wiki refused, with the reason.
+	Refused []ImportItem `json:"refused"`
+	// More counts the entries beyond the lists.
+	More int `json:"more"`
+}
+
+// ImportPeople says how the people of the file were matched.
+type ImportPeople struct {
+	Matched int `json:"matched"`
+	// Unmatched names the people without an account (their versions show
+	// the name of the source).
+	Unmatched []string `json:"unmatched"`
+	More      int      `json:"more"`
+}
+
+// ImportItem is one element or line left out or refused. Code is the
+// reason: answer_drafts, answer_trash, needs (something the wiki lacks),
+// parent (its category was not written), changed (the cleaning changes it:
+// may be accepted), policy (a content policy refuses: may be passed over
+// by administrators), rights, invalid.
+type ImportItem struct {
+	Line   int    `json:"line"`
+	Ref    string `json:"ref,omitempty"`
+	Kind   string `json:"kind"`
+	Title  string `json:"title,omitempty"`
+	Code   string `json:"code"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// maxImportItems bounds the lists of a result.
+const maxImportItems = 2000
+
+// writableStates are the states a test run or a writing may start from.
+var writableStates = []string{"checked", "refused", "tested", "written", "write_failed"}
+
+// SetImportAnswers keeps the answers of a run. A changed answer asks for a
+// new test run before the writing.
+func (a *App) SetImportAnswers(ctx context.Context, id int64, in ImportAnswers) (*ImportRun, error) {
+	if err := requireImport(ctx); err != nil {
+		return nil, err
+	}
+	if in.Target != nil && *in.Target < 0 {
+		return nil, apperr.BadRequest("choose a category or the top level")
+	}
+	if in.Target != nil && *in.Target > 0 {
+		// the person must see it; the rights to create there are checked
+		// by the test run and by every write
+		if _, err := a.Content.GetCategory(ctx, *in.Target); err != nil {
+			return nil, err
+		}
+	}
+	if len(in.Accept) > maxAccepted {
+		return nil, apperr.BadRequest("at most %d refusals can be passed over one by one; pass over all of a kind", maxAccepted)
+	}
+	in.OverrideReason = strings.TrimSpace(in.OverrideReason)
+	err := db.Tx(ctx, a.DB, func(tx pgx.Tx) error {
+		var state string
+		var before json.RawMessage
+		if err := tx.QueryRow(ctx, `SELECT state, answers FROM import_runs WHERE id = $1 FOR UPDATE`, id).Scan(&state, &before); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return apperr.NotFound("import run")
+			}
+			return err
+		}
+		if !contains(writableStates, state) {
+			return apperr.Conflict("the answers can be given once the import file is checked and while nothing runs")
+		}
+		// a changed answer needs a new test run (a writing goes on)
+		next := state
+		if state == "tested" {
+			next = "checked"
+		}
+		if _, err := tx.Exec(ctx, `UPDATE import_runs SET answers = $2, state = $3, updated_at = now() WHERE id = $1`, id, in, next); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "import.answers", "import", id, before, in)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return a.importRun(ctx, id)
+}
+
+// StartImportTest queues the test run of a run.
+func (a *App) StartImportTest(ctx context.Context, id int64) (*ImportRun, error) {
+	return a.startImportWriting(ctx, id, true)
+}
+
+// StartImportWrite queues the writing of a run: after a test run with the
+// same answers, or to go on with a writing.
+func (a *App) StartImportWrite(ctx context.Context, id int64) (*ImportRun, error) {
+	return a.startImportWriting(ctx, id, false)
+}
+
+func (a *App) startImportWriting(ctx context.Context, id int64, test bool) (*ImportRun, error) {
+	if err := requireImport(ctx); err != nil {
+		return nil, err
+	}
+	uid := identity.From(ctx).ID()
+	if uid <= 0 {
+		return nil, apperr.Forbidden("an import runs with the rights of a person")
+	}
+	err := db.Tx(ctx, a.DB, func(tx pgx.Tx) error {
+		var state string
+		var answers ImportAnswers
+		var report *importer.Report
+		if err := tx.QueryRow(ctx, `SELECT state, answers, report FROM import_runs WHERE id = $1 FOR UPDATE`, id).Scan(&state, &answers, &report); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return apperr.NotFound("import run")
+			}
+			return err
+		}
+		if answers.Target == nil {
+			return apperr.BadRequest("choose where the import goes first")
+		}
+		if err := writable(report, answers); err != nil {
+			return err
+		}
+		switch {
+		case test && !contains(writableStates, state):
+			return apperr.Conflict("a test run can start once the import file is checked and while nothing runs")
+		case !test && state != "tested" && state != "written" && state != "write_failed":
+			return apperr.Conflict("run the test with these answers first")
+		}
+		next := "write_queued"
+		if test {
+			next = "test_queued"
+		}
+		if _, err := tx.Exec(ctx, `UPDATE import_runs SET state = $2, progress = 0, error = '', written_by = $3, updated_at = now() WHERE id = $1`, id, next, uid); err != nil {
+			return err
+		}
+		action := "import.write"
+		if test {
+			action = "import.test"
+		}
+		return audit.Log(ctx, tx, action, "import", id, map[string]any{"state": state}, map[string]any{"state": next})
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.Workers.Trigger(JobImportWrite)
+	return a.importRun(ctx, id)
+}
+
+// writable says whether a run with its dry run may be written: a file
+// with problems only where the wiki lacks something, and the answer to
+// write anyway.
+func writable(report *importer.Report, answers ImportAnswers) error {
+	if report == nil {
+		return apperr.Conflict("the import file is not checked yet")
+	}
+	for _, p := range report.Problems {
+		if p.Code != "need" {
+			return apperr.Conflict("the dry run found problems in the import file; it cannot be written")
+		}
+		if !answers.Gaps {
+			return apperr.Conflict("the wiki lacks something the import file needs; allow the gaps to write the rest")
+		}
+	}
+	if report.More > 0 && !answers.Gaps {
+		return apperr.Conflict("the dry run found problems in the import file; it cannot be written")
+	}
+	return nil
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// WriteImports runs the queued test runs and writings one after the other
+// (job core.import.write; one run in the cluster at a time).
+func (a *App) WriteImports(ctx context.Context) error {
+	// the job holds its lock: a run still running was left by a node that
+	// stopped; started again, it goes on
+	if _, err := a.DB.Exec(ctx, `UPDATE import_runs SET state = CASE state WHEN 'testing' THEN 'test_queued' ELSE 'write_queued' END, updated_at = now()
+		WHERE state IN ('testing', 'writing')`); err != nil {
+		return err
+	}
+	for ctx.Err() == nil {
+		var id int64
+		var state string
+		err := a.DB.QueryRow(ctx, `UPDATE import_runs SET state = CASE state WHEN 'test_queued' THEN 'testing' ELSE 'writing' END, progress = 0, updated_at = now()
+			WHERE id = (SELECT id FROM import_runs WHERE state IN ('test_queued', 'write_queued') ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+			RETURNING id, state`).Scan(&id, &state)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := a.writeImport(ctx, id, state == "testing"); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
+}
+
+// writeImport runs the test run or the writing of one run.
+func (a *App) writeImport(ctx context.Context, id int64, test bool) error {
+	failed, done := "write_failed", "written"
+	if test {
+		failed, done = "checked", "tested"
+	}
+	var answers ImportAnswers
+	var by *int64
+	var server *string
+	var sum string
+	if err := a.DB.QueryRow(ctx, `SELECT answers, written_by, server_path, file_sha256 FROM import_runs WHERE id = $1`, id).Scan(&answers, &by, &server, &sum); err != nil {
+		return err
+	}
+	if by == nil {
+		return a.endImportWrite(ctx, id, failed, nil, "the person who started the import no longer exists")
+	}
+	p, err := a.Auth.LoadPrincipal(ctx, *by)
+	if err != nil || p == nil {
+		return a.endImportWrite(ctx, id, failed, nil, "the person who started the import cannot sign in any more")
+	}
+	pctx := identity.With(ctx, p)
+	if err := requireImport(pctx); err != nil {
+		return a.endImportWrite(ctx, id, failed, nil, "the person who started the import no longer has the permission to import")
+	}
+	var f *os.File
+	if server != nil {
+		f, err = a.openServerImport(*server)
+	} else {
+		f, err = os.Open(a.importPath(id)) // #nosec G304 -- the file of the run in the storage
+	}
+	if err != nil {
+		return a.endImportWrite(ctx, id, failed, nil, err.Error())
+	}
+	defer f.Close()
+	cfg := a.Config.Get()
+	pkg, err := importer.Open(f, sum, importer.Limits{FileBytes: a.Files.MaxBytes(),
+		LineBytes: int(limits.Bytes(cfg, limits.ImportLineKB)), Entries: int(limits.Value(cfg, limits.ImportEntries))})
+	if err != nil {
+		return a.endImportWrite(ctx, id, failed, nil, err.Error())
+	}
+	w, err := a.newImportWriter(pctx, id, test, answers, p)
+	if err != nil {
+		return a.endImportWrite(ctx, id, failed, nil, err.Error())
+	}
+	last := time.Now()
+	progress := func(n, total int64) {
+		if time.Since(last) < 2*time.Second || total <= 0 {
+			return
+		}
+		last = time.Now()
+		_, _ = a.DB.Exec(ctx, `UPDATE import_runs SET progress = $2, updated_at = now() WHERE id = $1`, id, n*1000/total)
+	}
+	err = pkg.Lines(pctx, progress, w.line)
+	if err == nil {
+		err = w.flush()
+	}
+	if err == nil {
+		err = w.finish()
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err() // stopped: the next run of the job goes on
+		}
+		return a.endImportWrite(ctx, id, failed, w.res, err.Error())
+	}
+	return a.endImportWrite(ctx, id, done, w.res, "")
+}
+
+// endImportWrite keeps the result of a test run or a writing.
+func (a *App) endImportWrite(ctx context.Context, id int64, state string, res *ImportResult, msg string) error {
+	return db.Tx(ctx, a.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE import_runs SET state = $2, progress = 1000, result = COALESCE($3, result), error = $4, updated_at = now()
+			WHERE id = $1`, id, state, res, msg); err != nil {
+			return err
+		}
+		after := map[string]any{"state": state}
+		if res != nil {
+			after["counts"] = res.Counts
+			after["refused"] = len(res.Refused) + res.More
+		}
+		if msg != "" {
+			after["error"] = msg
+		}
+		return audit.Log(ctx, tx, "import.written", "import", id, nil, after)
+	})
+}
+
+// importWriter writes the lines of one run in their order.
+type importWriter struct {
+	a       *App
+	ctx     context.Context
+	run     int64
+	test    bool
+	answers ImportAnswers
+	res     *ImportResult
+	// target is the category the import goes into (nil: the top level);
+	// standIn is who stands in for an author without an account
+	target  *int64
+	standIn int64
+	// written: ref -> id of what this run created (also in earlier
+	// writings of the run)
+	written map[string]int64
+	// people: user ref -> account (0: none, then names holds the name)
+	people map[string]int64
+	names  map[string]string
+	users  []*importfile.Line
+	// the element whose versions are being read
+	elem      *importfile.Line
+	elemLine  int
+	revisions []content.ImportedRevision
+	// after all lines: categories to archive, start pages
+	archive    []int64
+	startPages [][2]int64
+	lineNo     int
+}
+
+func (a *App) newImportWriter(ctx context.Context, run int64, test bool, answers ImportAnswers, p *identity.Principal) (*importWriter, error) {
+	w := &importWriter{a: a, ctx: ctx, run: run, test: test, answers: answers,
+		res:     &ImportResult{Test: test, Counts: map[string]int{}, Later: map[string]int{}, People: ImportPeople{Unmatched: []string{}}, Skipped: []ImportItem{}, Refused: []ImportItem{}},
+		written: map[string]int64{}, people: map[string]int64{}, names: map[string]string{}, standIn: p.ID()}
+	if answers.Target != nil && *answers.Target > 0 {
+		t := *answers.Target
+		w.target = &t
+		// who stands in: the creator of the category the import goes into
+		// (decision of the project owner of 21.12.2026)
+		var creator *int64
+		// acl: internal – the creator of the target the person chose (visible to them)
+		if err := a.DB.QueryRow(ctx, `SELECT created_by FROM categories WHERE id = $1`, t).Scan(&creator); err != nil {
+			return nil, err
+		}
+		if creator != nil {
+			w.standIn = *creator
+		}
+	}
+	rows, err := a.DB.Query(ctx, `SELECT ref, target_id FROM import_refs WHERE run_id = $1`, run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ref string
+		var tid int64
+		if err := rows.Scan(&ref, &tid); err != nil {
+			return nil, err
+		}
+		w.written[ref] = tid
+	}
+	return w, rows.Err()
+}
+
+// line handles one line of the import file.
+func (w *importWriter) line(n int, l *importfile.Line) error {
+	w.lineNo = n
+	if l.Kind != "user" && len(w.users) > 0 {
+		if err := w.matchPeople(); err != nil {
+			return err
+		}
+	}
+	if l.Kind != "revision" && w.elem != nil {
+		if err := w.flush(); err != nil {
+			return err
+		}
+	}
+	switch l.Kind {
+	case "user":
+		w.users = append(w.users, l)
+	case "category":
+		return w.category(n, l)
+	case "element":
+		w.elem, w.elemLine, w.revisions = l, n, nil
+	case "revision":
+		if w.elem == nil || l.Element != w.elem.Ref {
+			// versions of an element that was not written stand after a
+			// line that was left out: nothing to do (the element is named)
+			return nil
+		}
+		at, _ := time.Parse(time.RFC3339, l.At)
+		uid, name := w.author(l.Author)
+		w.revisions = append(w.revisions, content.ImportedRevision{Lang: l.Lang, Title: l.Title, Comment: l.Comment, Body: bodyJSON(l.Body),
+			Author: &uid, AuthorName: name, At: at})
+	case "skipped":
+		// named in the report of the dry run already
+	default:
+		w.res.Later[l.Kind]++
+	}
+	return nil
+}
+
+// matchPeople matches the people of the file to accounts: by user name
+// or by a confirmed e-mail address, one is enough; a name that fits more
+// than one account matches none. One query for all.
+func (w *importWriter) matchPeople() error {
+	users := w.users
+	w.users = nil
+	refs := make([]string, len(users))
+	names := make([]string, len(users))
+	mails := make([]string, len(users))
+	for i, u := range users {
+		refs[i], names[i], mails[i] = u.Ref, strings.ToLower(strings.TrimSpace(u.Username)), strings.ToLower(strings.TrimSpace(u.Email))
+	}
+	// acl: internal – matching names of the import file to accounts (only ids are kept)
+	rows, err := w.a.DB.Query(w.ctx, `SELECT q.ref,
+			(SELECT CASE WHEN count(*) = 1 THEN min(u.id) END FROM users u WHERE u.kind <> 'plugin' AND q.name <> '' AND lower(u.username) = q.name),
+			(SELECT e.user_id FROM user_emails e JOIN users u ON u.id = e.user_id WHERE u.kind <> 'plugin' AND q.mail <> '' AND e.verified AND lower(e.email) = q.mail)
+		FROM unnest($1::text[], $2::text[], $3::text[]) AS q(ref, name, mail)`, refs, names, mails)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	found := map[string]int64{}
+	for rows.Next() {
+		var ref string
+		var byName, byMail *int64
+		if err := rows.Scan(&ref, &byName, &byMail); err != nil {
+			return err
+		}
+		switch {
+		case byName != nil && byMail != nil && *byName != *byMail:
+			// the name and the address name two accounts: none of them
+		case byName != nil:
+			found[ref] = *byName
+		case byMail != nil:
+			found[ref] = *byMail
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, u := range users {
+		if id, ok := found[u.Ref]; ok {
+			w.people[u.Ref] = id
+			w.res.People.Matched++
+			continue
+		}
+		name := strings.TrimSpace(u.DisplayName)
+		if name == "" {
+			name = strings.TrimSpace(u.Username)
+		}
+		if name == "" {
+			name = u.Ref
+		}
+		w.names[u.Ref] = name
+		if len(w.res.People.Unmatched) < maxImportItems {
+			w.res.People.Unmatched = append(w.res.People.Unmatched, name)
+		} else {
+			w.res.People.More++
+		}
+	}
+	return nil
+}
+
+// author is the account of a person of the file and, without one, the
+// person standing in with the name of the source.
+func (w *importWriter) author(ref string) (int64, string) {
+	if id, ok := w.people[ref]; ok {
+		return id, ""
+	}
+	if name, ok := w.names[ref]; ok {
+		return w.standIn, name
+	}
+	return w.standIn, "" // nobody named in the source
+}
+
+// category writes a category line.
+func (w *importWriter) category(n int, l *importfile.Line) error {
+	parent := w.target
+	if l.Parent != "" {
+		pid, ok := w.written[l.Parent]
+		if !ok {
+			w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Title, Code: "parent"})
+			return nil
+		}
+		parent = &pid
+	}
+	if l.Personal {
+		// personal spaces belong to people: carried over with the
+		// people, not as categories of the import
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Title, Code: "personal"})
+		return nil
+	}
+	if id, ok := w.written[l.Ref]; ok {
+		w.res.Counts["category"]++
+		w.remember(l, id)
+		return nil
+	}
+	var pos *int
+	if l.Position != 0 {
+		p := l.Position
+		pos = &p
+	}
+	if w.test {
+		// the test run writes no category: what follows is checked in the
+		// category the import goes into (its rights and settings are
+		// those the new categories inherit)
+		if _, err := w.a.Content.ImportCategory(w.ctx, content.ImportedCategory{Run: w.run, ParentID: w.target, Title: l.Title, Position: pos, Test: true}); err != nil {
+			w.refuse(n, l.Ref, l.Kind, l.Title, err)
+			return nil
+		}
+		var at int64
+		if w.target != nil {
+			at = *w.target
+		}
+		w.written[l.Ref] = at
+		w.res.Counts["category"]++
+		return nil
+	}
+	id, err := w.a.Content.ImportCategory(w.ctx, content.ImportedCategory{Run: w.run, ParentID: parent, Title: l.Title, Position: pos,
+		InTx: w.keepRef(l.Ref, "category")})
+	if err != nil {
+		if isFatal(err) {
+			return err
+		}
+		w.refuse(n, l.Ref, l.Kind, l.Title, err)
+		return nil
+	}
+	w.written[l.Ref] = id
+	w.res.Counts["category"]++
+	w.remember(l, id)
+	return nil
+}
+
+// remember notes what follows after all lines for a written category.
+func (w *importWriter) remember(l *importfile.Line, id int64) {
+	if l.Archived {
+		w.archive = append(w.archive, id)
+	}
+}
+
+// flush writes the element read last with its versions.
+func (w *importWriter) flush() error {
+	l, n, revs := w.elem, w.elemLine, w.revisions
+	w.elem, w.revisions = nil, nil
+	if l == nil {
+		return nil
+	}
+	title := ""
+	if len(revs) > 0 {
+		title = revs[len(revs)-1].Title
+	}
+	cat, ok := w.written[l.Category]
+	if !ok {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: title, Code: "parent"})
+		return nil
+	}
+	if id, ok := w.written[l.Ref]; ok {
+		w.res.Counts[elementKind(l)]++
+		if l.StartPage && l.State != "draft" {
+			w.startPages = append(w.startPages, [2]int64{cat, id})
+		}
+		return nil
+	}
+	switch {
+	case l.State == "draft" && !w.answers.Drafts:
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: title, Code: "answer_drafts"})
+		return nil
+	case l.State == "trash" && !w.answers.Trash:
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: title, Code: "answer_trash"})
+		return nil
+	case len(revs) == 0:
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Code: "invalid", Detail: "no version"})
+		return nil
+	}
+	choice := w.choice(l.Ref)
+	createdAt, _ := time.Parse(time.RFC3339, l.CreatedAt)
+	creator, _ := w.author(l.CreatedBy)
+	var err error
+	var id int64
+	if l.State == "draft" {
+		// the wiki keeps one unpublished state: the newest version of the
+		// original language
+		var last content.ImportedRevision
+		for _, r := range revs {
+			if r.Lang == revs[0].Lang {
+				last = r
+			}
+		}
+		id, err = w.a.Content.ImportDraft(w.ctx, content.ImportedDraft{Run: w.run, CategoryID: cat, Type: l.Type, Tags: l.Tags, Revision: last,
+			CreatedBy: &creator, CreatedAt: createdAt, Choice: choice, Test: w.test, InTx: w.keepRef(l.Ref, "draft")})
+	} else {
+		var pos *int
+		if l.Position != 0 {
+			p := l.Position
+			pos = &p
+		}
+		id, err = w.a.Content.ImportElement(w.ctx, content.ImportedElement{Run: w.run, CategoryID: cat, Type: l.Type, Tags: l.Tags, Position: pos,
+			CreatedBy: &creator, CreatedAt: createdAt, Trash: l.State == "trash", Revisions: revs, Choice: choice, Test: w.test,
+			InTx: w.keepRef(l.Ref, "element")})
+	}
+	if err != nil {
+		if isFatal(err) {
+			return err
+		}
+		w.refuse(n, l.Ref, l.Kind, title, err)
+		return nil
+	}
+	w.res.Counts[elementKind(l)]++
+	w.res.Counts["revision"] += len(revs)
+	if !w.test {
+		w.written[l.Ref] = id
+		if l.StartPage && (l.State == "" || l.State == "current") {
+			w.startPages = append(w.startPages, [2]int64{cat, id})
+		}
+	}
+	return nil
+}
+
+// elementKind counts drafts and elements in the trash apart.
+func elementKind(l *importfile.Line) string {
+	switch l.State {
+	case "draft":
+		return "draft"
+	case "trash":
+		return "trash"
+	}
+	return "element"
+}
+
+// choice is what the person decided for the element ref after the test run.
+func (w *importWriter) choice(ref string) content.ImportChoice {
+	acc := w.answers.Accept[ref]
+	c := content.ImportChoice{AcceptChange: acc.Change || w.answers.AcceptAll.Change}
+	if acc.Policy || w.answers.AcceptAll.Policy {
+		c.OverrideReason = w.answers.OverrideReason
+	}
+	return c
+}
+
+// keepRef remembers in the transaction of a write what the run created.
+func (w *importWriter) keepRef(ref, kind string) func(context.Context, pgx.Tx, int64) error {
+	return func(ctx context.Context, tx pgx.Tx, id int64) error {
+		_, err := tx.Exec(ctx, `INSERT INTO import_refs (run_id, ref, kind, target_id) VALUES ($1, $2, $3, $4)`, w.run, ref, kind, id)
+		return err
+	}
+}
+
+// finish does what follows after all lines: start pages, then archiving
+// (an archived category takes nothing more).
+func (w *importWriter) finish() error {
+	if err := w.flush(); err != nil {
+		return err
+	}
+	if len(w.users) > 0 {
+		if err := w.matchPeople(); err != nil {
+			return err
+		}
+	}
+	if w.test {
+		return nil
+	}
+	ctx := content.WithImporting(w.ctx, w.run)
+	shown := true
+	for _, sp := range w.startPages {
+		if _, err := w.a.Content.SetStartPage(ctx, sp[0], sp[1], &shown); err != nil {
+			if isFatal(err) {
+				return err
+			}
+			w.refuse(0, "", "start_page", "", err)
+		}
+	}
+	sort.Slice(w.archive, func(i, j int) bool { return w.archive[i] > w.archive[j] }) // below first
+	for _, id := range w.archive {
+		if _, err := w.a.Content.SetArchived(ctx, id, true); err != nil {
+			if isFatal(err) {
+				return err
+			}
+			w.refuse(0, "", "archive", "", err)
+		}
+	}
+	return nil
+}
+
+// refuse notes what the checks of the wiki refused, with the reason.
+func (w *importWriter) refuse(n int, ref, kind, title string, err error) {
+	code := "invalid"
+	st, c, _ := apperr.Status(err)
+	switch {
+	case errors.Is(err, content.ErrImportChanged):
+		code = "changed"
+	case c == "policy_refused":
+		code = "policy"
+	case st == http.StatusForbidden || st == http.StatusUnauthorized || st == http.StatusNotFound:
+		code = "rights"
+	}
+	w.item(&w.res.Refused, ImportItem{Line: n, Ref: ref, Kind: kind, Title: title, Code: code, Detail: apperr.Localized(err, "en")})
+}
+
+// item adds an entry to a list of the result (bounded).
+func (w *importWriter) item(list *[]ImportItem, it ImportItem) {
+	if len(*list) >= maxImportItems {
+		w.res.More++
+		return
+	}
+	*list = append(*list, it)
+}
+
+// isFatal: an error of the database or of the run, not of one line.
+func isFatal(err error) bool {
+	if errors.Is(err, content.ErrImportChanged) {
+		return false
+	}
+	st, _, _ := apperr.Status(err)
+	return st >= 500 || st == 0
+}
+
+// bodyJSON is a body of the file as the element types take it.
+func bodyJSON(b *importfile.Body) json.RawMessage {
+	if b == nil {
+		return nil
+	}
+	if b.Format == importfile.FormatConfig {
+		return json.RawMessage(b.Source)
+	}
+	raw, err := json.Marshal(map[string]string{"format": b.Format, "source": b.Source})
+	if err != nil {
+		return nil
+	}
+	return raw
+}

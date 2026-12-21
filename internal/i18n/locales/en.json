@@ -5092,6 +5092,8 @@
  "limit.core.import.line_kb.help": "Largest object in an import file: an element or a version with its content.",
  "limit.core.import.entries": "Entries of an import file",
  "limit.core.import.entries.help": "Most entries in an import file: the files it holds and three more.",
+ "limit.core.import.keep_days": "Keep imported versions",
+ "limit.core.import.keep_days.help": "How many days after an import its versions are never thinned out or deleted by age, whatever their own date. 0: as all other versions.",
  "perm.core.import.run": "Import content from other systems",
  "perm.core.import.run_help": "Upload import files (.ewikiimport), check them and import their content. Every element is still checked with the own rights.",
  "editor.image_width": "Width in pixels",

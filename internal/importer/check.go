@@ -1,11 +1,9 @@
 package importer
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"strings"
 
@@ -121,30 +119,11 @@ func (c *checker) fail(ref, code, detail string) {
 // lines reads content.jsonl line by line (Verify checked form, order and
 // references before).
 func (c *checker) lines() error {
-	r, err := c.p.content.Open()
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	cr := &countReader{r: r}
-	sc := bufio.NewScanner(cr)
-	sc.Buffer(make([]byte, 64<<10), c.p.limits.LineBytes)
-	total := entrySize(c.p.content)
-	for sc.Scan() {
-		c.line++
-		if err := c.ctx.Err(); err != nil {
-			return err
-		}
-		if c.progress != nil {
-			c.progress(cr.n, total)
-		}
-		var l importfile.Line
-		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
-			return fmt.Errorf("line %d changed after the check: %w", c.line, err)
-		}
-		c.check(&l)
-	}
-	return sc.Err()
+	return c.p.Lines(c.ctx, c.progress, func(n int, l *importfile.Line) error {
+		c.line = n
+		c.check(l)
+		return nil
+	})
 }
 
 // check runs the checks of the wiki on one line.

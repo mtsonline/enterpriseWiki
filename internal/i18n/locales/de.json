@@ -5092,6 +5092,8 @@
  "limit.core.import.line_kb.help": "Größtes Objekt in einer Import-Datei: ein Element oder eine Version mit ihrem Inhalt.",
  "limit.core.import.entries": "Einträge einer Import-Datei",
  "limit.core.import.entries.help": "Höchstzahl der Einträge einer Import-Datei: ihre Dateien und drei weitere.",
+ "limit.core.import.keep_days": "Importierte Versionen behalten",
+ "limit.core.import.keep_days.help": "So viele Tage nach einem Import werden seine Versionen nie ausgedünnt oder wegen ihres Alters gelöscht, egal wie alt sie selbst sind. 0: wie alle anderen Versionen.",
  "perm.core.import.run": "Inhalte aus anderen Systemen importieren",
  "perm.core.import.run_help": "Import-Dateien (.ewikiimport) hochladen, prüfen und ihren Inhalt importieren. Jedes Element wird trotzdem mit den eigenen Rechten geprüft.",
  "editor.image_width": "Breite in Pixeln",

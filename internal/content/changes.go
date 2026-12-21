@@ -57,6 +57,11 @@ func (s *Service) SetActorContext(f func(ctx context.Context, uid int64) context
 // queue with q (the transaction of the change); it returns the queue's
 // entry, 0 without durable hooks.
 func (s *Service) note(ctx context.Context, q db.Querier, event, etype string, id int64) (int64, error) {
+	if importRun(ctx) != 0 {
+		// the full import reaches nothing outside the wiki: no events to
+		// plugins, no webhooks, no mentions (importwrite.go)
+		return 0, nil
+	}
 	for _, h := range s.inTx {
 		if err := h(ctx, q, event, etype, id); err != nil {
 			return 0, err

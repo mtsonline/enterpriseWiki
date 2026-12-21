@@ -326,6 +326,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	// events into the calendars people chose at other services
 	a.Workers.Register(worker.Job{Name: "plugin.calendar.deliver", Interval: time.Minute, Run: a.DeliverCalendars})
 	a.Workers.Register(worker.Job{Name: JobImportCheck, Interval: time.Minute, Run: a.CheckImports})
+	a.Workers.Register(worker.Job{Name: JobImportWrite, Interval: time.Minute, Run: a.WriteImports})
 	a.Workers.Register(worker.Job{Name: "plugin.sources.cleanup", Interval: time.Hour, Run: func(ctx context.Context) error {
 		return errors.Join(a.cleanKeptSources(ctx), a.cleanGuestCounts(ctx))
 	}})

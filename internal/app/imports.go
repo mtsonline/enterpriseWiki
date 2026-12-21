@@ -69,9 +69,13 @@ type ImportRun struct {
 	Progress      int             `json:"progress"`
 	Manifest      json.RawMessage `json:"manifest,omitempty"`
 	Report        json.RawMessage `json:"report,omitempty"`
-	Error         string          `json:"error,omitempty"`
-	CreatedAt     time.Time       `json:"created_at"`
-	UpdatedAt     time.Time       `json:"updated_at"`
+	// Answers to the questions of the file (ImportAnswers) and the report
+	// of the test run or the writing (ImportResult).
+	Answers   json.RawMessage `json:"answers"`
+	Result    json.RawMessage `json:"result,omitempty"`
+	Error     string          `json:"error,omitempty"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
 	// ChunkBytes is the largest part of an upload.
 	ChunkBytes int64 `json:"chunk_bytes"`
 }
@@ -85,14 +89,14 @@ func (a *App) importPath(id int64) string {
 }
 
 const importColumns = `r.id, r.created_by, COALESCE(u.display_name, ''), r.file_name, r.file_sha256, r.file_bytes, r.received,
-	COALESCE(r.server_path, ''), r.state, r.progress, r.manifest, r.error, r.created_at, r.updated_at`
+	COALESCE(r.server_path, ''), r.state, r.progress, r.manifest, r.answers, r.error, r.created_at, r.updated_at`
 
 func scanImportRun(row pgx.Row, withReport bool) (*ImportRun, error) {
 	var r ImportRun
 	dest := []any{&r.ID, &r.CreatedBy, &r.CreatedByName, &r.FileName, &r.SHA256, &r.Bytes, &r.Received, &r.ServerPath,
-		&r.State, &r.Progress, &r.Manifest, &r.Error, &r.CreatedAt, &r.UpdatedAt}
+		&r.State, &r.Progress, &r.Manifest, &r.Answers, &r.Error, &r.CreatedAt, &r.UpdatedAt}
 	if withReport {
-		dest = append(dest, &r.Report)
+		dest = append(dest, &r.Report, &r.Result)
 	}
 	if err := row.Scan(dest...); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -139,7 +143,7 @@ func (a *App) ImportRun(ctx context.Context, id int64) (*ImportRun, error) {
 }
 
 func (a *App) importRun(ctx context.Context, id int64) (*ImportRun, error) {
-	r, err := scanImportRun(a.DB.QueryRow(ctx, `SELECT `+importColumns+`, r.report FROM import_runs r
+	r, err := scanImportRun(a.DB.QueryRow(ctx, `SELECT `+importColumns+`, r.report, r.result FROM import_runs r
 		LEFT JOIN users u ON u.id = r.created_by WHERE r.id = $1`, id), true)
 	if err != nil {
 		return nil, err
@@ -394,8 +398,8 @@ func (a *App) DeleteImportRun(ctx context.Context, id int64) error {
 			}
 			return err
 		}
-		if state == "checking" {
-			return apperr.Conflict("the import file is being checked; delete it when the check is done")
+		if state == "checking" || state == "testing" || state == "writing" || state == "test_queued" || state == "write_queued" {
+			return apperr.Conflict("the import file is being checked or written; delete it when that is done")
 		}
 		if server == nil {
 			path = a.importPath(id)
