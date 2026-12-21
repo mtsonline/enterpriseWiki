@@ -97,7 +97,7 @@ func (e *env) setup(args []string) error {
 			}
 			c.Mail.SMTP.Username = os.Getenv("EWIKI_SMTP_USER")
 			if os.Getenv("EWIKI_SMTP_PASSWORD") != "" {
-				c.Mail.SMTP.Password = "${EWIKI_SMTP_PASSWORD}"
+				c.Mail.SMTP.Password = "${EWIKI_SMTP_PASSWORD}" // #nosec G101 -- a placeholder for the environment variable, not a password
 			}
 		}
 		if err := config.Validate(c); err != nil {

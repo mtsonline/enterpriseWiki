@@ -242,7 +242,8 @@ func Read(r io.Reader, lim Limits, sink Sink) (*Package, error) {
 			if h.Size > maxSmall {
 				return nil, invalid("%s is too large", ManifestSums)
 			}
-			b, err := io.ReadAll(tr)
+			// the header's size is checked above; the limit holds whatever it says
+			b, err := io.ReadAll(io.LimitReader(tr, maxSmall))
 			if err != nil {
 				return nil, fmt.Errorf("%w: %s: %w", ErrInvalid, ManifestSums, err)
 			}
@@ -260,7 +261,7 @@ func Read(r io.Reader, lim Limits, sink Sink) (*Package, error) {
 			if h.Size > maxSig {
 				return nil, invalid("%s is too large", ManifestSig)
 			}
-			if p.SigFile, err = io.ReadAll(tr); err != nil {
+			if p.SigFile, err = io.ReadAll(io.LimitReader(tr, maxSig)); err != nil {
 				return nil, fmt.Errorf("%w: %s: %w", ErrInvalid, ManifestSig, err)
 			}
 			continue

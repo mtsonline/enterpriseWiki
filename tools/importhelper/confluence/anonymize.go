@@ -325,7 +325,7 @@ func (a *anonymizer) leaf(obj, n *Node, v string, cdata bool) string {
 		k = kToken
 	}
 	out := a.p.value(k, v)
-	if k == kPluginKey && out == v {
+	if k == kPluginKey && out == v { // #nosec G409 -- not the check of a secret: was the value kept?
 		a.names["plugin "+v] = true
 	}
 	return out
