@@ -9249,6 +9249,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportLinks$",
 	},
 	{
+		ID: "sources.all-ignored", About: "the source of the whole site shows nothing",
+		File: "internal/content/sources.go",
+		Old:  "\t\t\twhole, needAll = reader, true\n",
+		New:  "\t\t\tneedAll = true\n",
+		Pkg:  "./internal/server/", Tests: "^TestFlexibleSources$",
+	},
+	{
 		ID: "import.test-run-writes", About: "the test run of an import writes the elements",
 		File: "internal/content/importwrite.go",
 		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tuid := nullID(ctx)",
