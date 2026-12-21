@@ -9221,9 +9221,9 @@ var traps = []trap{
 		Pkg:  "./plugins/core_html/", Tests: "^TestCheckKept$",
 	},
 	{
-		ID: "html.edge-spaces-in-marks", About: "spaces at the edges of formatting keep a paragraph from becoming Markdown",
-		File: "plugins/core_html/keep.go",
-		Old:  "\tedgeSpacesOut(root)\n",
+		ID: "markdown.nbsp-in-marks", About: "a no-break space at the edge of formatting keeps a paragraph from becoming Markdown",
+		File: "internal/markdown/fromhtml.go",
+		Old:  "\t\t} else if strings.HasPrefix(t[i:], nbsp) {\n\t\t\ti += len(nbsp)\n",
 		New:  "",
 		Pkg:  "./plugins/core_html/", Tests: "^TestKeptMarkdownStaysMarkdown$",
 	},
