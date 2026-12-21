@@ -19,7 +19,7 @@ import (
 // files, whichever system an export comes from.
 const (
 	ToolName    = "ewiki-import-helper"
-	ToolVersion = "0.29.0"
+	ToolVersion = "0.33.0"
 )
 
 // Report is the result of the analysis of one export.
@@ -220,10 +220,13 @@ type Macro struct {
 	BodiesCurrent int `json:"bodies_current"`
 	// Legacy counts occurrences written with the element of the first
 	// version of the storage format.
-	Legacy     int              `json:"legacy,omitempty"`
-	BodyKinds  map[string]int   `json:"body_kinds"`
-	Schema     map[string]int   `json:"schema_versions,omitempty"`
-	Parents    map[string]int   `json:"parents,omitempty"`
+	Legacy    int            `json:"legacy,omitempty"`
+	BodyKinds map[string]int `json:"body_kinds"`
+	Schema    map[string]int `json:"schema_versions,omitempty"`
+	Parents   map[string]int `json:"parents,omitempty"`
+	// Queries counts the queries of a list macro by their build: fields,
+	// operators and functions, with "x" at the place of every value.
+	Queries    map[string]int   `json:"queries,omitempty"`
 	Parameters []MacroParameter `json:"parameters"`
 	// Undocumented lists used parameters the catalog does not know.
 	Undocumented []string `json:"undocumented_parameters,omitempty"`

@@ -12,7 +12,9 @@ import (
 // the common form only: conditions joined by "and", each a field, one of
 // = != ~ in "not in", and one value or a list. Everything else ("or",
 // brackets around conditions, functions with arguments, ordering) makes
-// the result incomplete; the text of the query always travels along.
+// the result incomplete; the text of the query always travels along. The
+// order at the end of a query ("order by created desc") is returned on its
+// own, because a list of the wiki has a parameter for it.
 
 // cqlFields are the fields the conversion knows, with the name of the
 // filter each becomes.
@@ -24,10 +26,20 @@ var cqlFields = map[string]string{
 
 var (
 	cqlCondition = regexp.MustCompile(`(?i)^\s*([a-z.]+)\s*(=|!=|~|!~|>=|<=|>|<|not\s+in|in)\s*(.+?)\s*$`)
-	cqlValue     = regexp.MustCompile(`^(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^\s,()"']+(?:\(\))?))$`)
-	cqlAnd       = regexp.MustCompile(`(?i)\s+and\s+`)
-	cqlOrderBy   = regexp.MustCompile(`(?i)\s+order\s+by\s+.*$`)
+	// a value: a text in quotes, a word, or a function with at most one
+	// text ("currentSpace()", now("-4w"))
+	cqlValue   = regexp.MustCompile(`^(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^\s,()"']+(?:\((?:"[^"\\]*"|'[^'\\]*')?\))?))$`)
+	cqlAnd     = regexp.MustCompile(`(?i)\s+and\s+`)
+	cqlOrderBy = regexp.MustCompile(`(?i)\s+order\s+by\s+(.*?)\s*$`)
+	cqlOrder   = regexp.MustCompile(`(?i)^([a-z.]+)(?:\s+(asc|desc))?$`)
 )
+
+// cqlSort is the order a query asks for: the field as the source names
+// it ("created", "title", "lastmodified") and the direction.
+type cqlSort struct {
+	Field string
+	Desc  bool
+}
 
 // cqlFilter is one condition of a query. Not says that the values are
 // excluded; Op is the comparison for dates and titles ("=", "~", ">" …).
@@ -38,12 +50,17 @@ type cqlFilter struct {
 	Not    bool     `json:"not,omitempty"`
 }
 
-// parseCQL returns the filters of a query and whether they say all of it.
-func parseCQL(query string) (filters []cqlFilter, complete bool) {
+// parseCQL returns the filters of a query, the order it asks for (nil:
+// none) and whether filters and order say all of it.
+func parseCQL(query string) (filters []cqlFilter, order *cqlSort, complete bool) {
 	complete = true
-	if cqlOrderBy.MatchString(query) {
+	if m := cqlOrderBy.FindStringSubmatch(query); m != nil {
 		query = cqlOrderBy.ReplaceAllString(query, "")
-		complete = false // the order is a parameter of the block of its own
+		if o := cqlOrder.FindStringSubmatch(m[1]); o != nil {
+			order = &cqlSort{Field: strings.ToLower(o[1]), Desc: strings.EqualFold(o[2], "desc")}
+		} else {
+			complete = false // several fields: the wiki sorts by what it understands
+		}
 	}
 	for _, part := range splitOutsideQuotes(query, cqlAnd) {
 		m := cqlCondition.FindStringSubmatch(part)
@@ -83,7 +100,7 @@ func parseCQL(query string) (filters []cqlFilter, complete bool) {
 		}
 		filters = append(filters, f)
 	}
-	return filters, complete
+	return filters, order, complete
 }
 
 // splitOutsideQuotes splits s at the matches of sep that are not inside
@@ -115,4 +132,79 @@ func splitOutsideQuotes(s string, sep *regexp.Regexp) []string {
 		}
 	}
 	return append(out, s[start:])
+}
+
+// Shape of a query. The values of a query are content of the site (names
+// of labels, keys of spaces, titles); how a query is built is not. The
+// report and the anonymized copy keep the build only: fields, operators,
+// functions and the words between them, with "x" at the place of every
+// value. Only words of the lists below are kept; anything else is a
+// value, also a field this tool does not know (it becomes "field").
+
+var (
+	cqlShapeWords  = setOf(`and or not in order by asc desc`)
+	cqlShapeFields = setOf(`label space space.key space.title space.type type title text creator contributor ancestor parent
+		created lastmodified mention id content favourite favorite watcher macro user user.fullname container sitesearch`)
+	cqlShapeFuncs = setOf(`currentuser currentspace currentcontent now startofday startofweek startofmonth startofyear
+		endofday endofweek endofmonth endofyear favouritespaces favoritespaces recentlyviewedcontent recentlyviewedspaces`)
+	cqlShapeToken = regexp.MustCompile(`^(?:"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|!=|!~|>=|<=|[=~<>(),]|[^\s"'=~<>!(),]+|.)`)
+	cqlShapeOp    = regexp.MustCompile(`^(?:!=|!~|>=|<=|[=~<>])$`)
+)
+
+// maxQueryTokens cuts very long queries; the shape of the start is enough
+// to see what the conversion has to read.
+const maxQueryTokens = 120
+
+// cqlShape returns the build of a query without its values.
+func cqlShape(query string) string {
+	var tokens []string
+	for rest := strings.TrimSpace(query); rest != ""; rest = strings.TrimSpace(rest) {
+		tok := cqlShapeToken.FindString(rest)
+		rest = rest[len(tok):]
+		tokens = append(tokens, tok)
+	}
+	var out []string
+	ordering, afterFunc := false, false
+	for i, tok := range tokens {
+		low := strings.ToLower(tok)
+		next, prev := "", ""
+		if i+1 < len(tokens) {
+			next = strings.ToLower(tokens[i+1])
+		}
+		if i > 0 {
+			prev = strings.ToLower(tokens[i-1])
+		}
+		// what follows a field: an operator, "in" or "not in"
+		compared := cqlShapeOp.MatchString(next) || next == "in" || next == "not" && i+2 < len(tokens) && strings.EqualFold(tokens[i+2], "in")
+		wasFunc := afterFunc
+		afterFunc = false
+		switch {
+		case tok == "(" && wasFunc:
+			out[len(out)-1] += "("
+		case cqlShapeOp.MatchString(tok) || tok == "(" || tok == ")" || tok == ",":
+			out = append(out, tok)
+		case cqlShapeWords[low]:
+			out = append(out, low)
+			ordering = ordering || low == "by" && prev == "order"
+		case cqlShapeFuncs[low] && next == "(":
+			out = append(out, low)
+			afterFunc = true
+		case cqlShapeFields[low] && (compared || ordering):
+			out = append(out, low)
+		case compared:
+			out = append(out, "field") // a field this tool does not know
+		default:
+			out = append(out, "x")
+		}
+	}
+	// a long query is cut after a value, so that the shape of a shape is
+	// the shape itself (the copy of an export gives the same report)
+	if len(out) > maxQueryTokens {
+		out = out[:maxQueryTokens]
+		for len(out) > 0 && out[len(out)-1] != "x" && out[len(out)-1] != ")" {
+			out = out[:len(out)-1]
+		}
+	}
+	shape := strings.Join(out, " ")
+	return strings.NewReplacer("( ", "(", " )", ")", " ,", ",").Replace(shape)
 }

@@ -25,10 +25,25 @@ type macroUse struct {
 	Schema  map[string]int
 	Parents map[string]int
 	Params  map[string]map[string]int // parameter name -> shape of value -> count
+	// Queries counts the queries of the macro by their build (see
+	// cqlShape): fields, operators and functions without any value.
+	Queries map[string]int
 }
 
+// queryParam is the parameter that holds the query of a list.
+const queryParam = "cql"
+
+// maxQueryShapes limits the different builds of queries listed per
+// macro; further ones are counted under moreShapes. maxQueryText is what
+// is read of one query.
+const (
+	maxQueryShapes = 200
+	moreShapes     = "(more shapes)"
+	maxQueryText   = 4000
+)
+
 func newMacroUse() *macroUse {
-	return &macroUse{Body: map[string]int{}, Schema: map[string]int{}, Parents: map[string]int{}, Params: map[string]map[string]int{}}
+	return &macroUse{Body: map[string]int{}, Schema: map[string]int{}, Parents: map[string]int{}, Params: map[string]map[string]int{}, Queries: map[string]int{}}
 }
 
 // bodyFacts is the structure found in one body.
@@ -144,6 +159,8 @@ type bodyFrame struct {
 	pname string
 	ptext []byte
 	pelem bool
+	// query is the text of a parameter that holds a query
+	query []byte
 }
 
 type pendingMacro struct {
@@ -214,6 +231,13 @@ func walkBody(body string, val valuer, facts *bodyFacts) (string, error) {
 			u.Params[f.pname] = map[string]int{}
 		}
 		u.Params[f.pname][shape]++
+		if f.pname == queryParam && !f.pelem {
+			q := cqlShape(html.UnescapeString(string(f.query)))
+			if _, known := u.Queries[q]; !known && len(u.Queries) >= maxQueryShapes {
+				q = moreShapes
+			}
+			u.Queries[q]++
+		}
 		if facts.ValuesOf == m.name && facts.Values != nil && !f.pelem {
 			v := strings.TrimSpace(html.UnescapeString(string(f.ptext)))
 			if facts.Values[f.pname] == nil {
@@ -226,11 +250,21 @@ func walkBody(body string, val valuer, facts *bodyFacts) (string, error) {
 			}
 		}
 	}
-	text := func(raw []byte) string {
+	text := func(raw []byte, cdata bool) string {
 		if len(stack) > 0 && stack[len(stack)-1].param {
 			top := &stack[len(stack)-1]
 			if len(top.ptext) < 64 {
 				top.ptext = append(top.ptext, raw...)
+			}
+			if top.pname == queryParam && !top.pelem {
+				// a query keeps its build in the copy, never a value
+				if len(top.query) < maxQueryText {
+					top.query = append(top.query, raw...)
+				}
+				if cdata {
+					return cqlShape(string(raw))
+				}
+				return xmlscan.Escape(cqlShape(html.UnescapeString(string(raw))))
 			}
 			return val.value(kParamValue, string(raw))
 		}
@@ -250,9 +284,9 @@ func walkBody(body string, val valuer, facts *bodyFacts) (string, error) {
 		}
 		switch tok.Kind {
 		case xmlscan.Text:
-			out.WriteString(text(tok.Raw))
+			out.WriteString(text(tok.Raw, false))
 		case xmlscan.CDATA:
-			out.WriteString("<![CDATA[" + text(tok.Data) + "]]>")
+			out.WriteString("<![CDATA[" + text(tok.Data, true) + "]]>")
 		case xmlscan.Other:
 			out.WriteString("<!---->") // comments can hold anything
 		case xmlscan.StartTag:

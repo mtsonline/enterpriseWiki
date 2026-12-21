@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-04.2",
+ "version": "2026-12-21.1",
  "sources": [
   {
    "id": "storage-5.4",
@@ -131,6 +131,21 @@
    "id": "handy-migration-docs",
    "title": "Migration between Servers (vendor documentation of Handy Macros: its database tables; app data is not part of an XML export)",
    "url": "https://docs.stiltsoft.com/hmfc/server-dc/security-migration-and-faq/migration-between-servers"
+  },
+  {
+   "id": "projectdoc-macros",
+   "title": "Project Documentation Macros (listing of the app: definition list, section, hide from viewer)",
+   "url": "https://marketplace.atlassian.com/apps/1212262/project-documentation-macros"
+  },
+  {
+   "id": "panelboxes-listing",
+   "title": "Advanced Panelboxes for Confluence (listing of the app: panels whose look an administrator defines in the configuration of the app)",
+   "url": "https://marketplace.atlassian.com/apps/28553/advanced-panelboxes-for-confluence"
+  },
+  {
+   "id": "handy-tip-docs",
+   "title": "Handy Tip (vendor documentation of Handy Macros: a tooltip on text, images or emoticons)",
+   "url": "https://docs.stiltsoft.com/display/HMFC/Handy+Tip"
   }
  ],
  "macros": [
@@ -3602,13 +3617,14 @@
   {
    "name": "cite-summary",
    "title": "",
-   "origin": "observed",
+   "origin": "app",
    "body": "none",
    "params": [],
    "params_seen": [],
-   "does": "Seen in public sample exports or handled by the open-source importer of XWiki; vendor and function not researched yet.",
+   "does": "Lists the sources cited on the page (see single-cite).",
    "listed": false,
-   "source": "xwiki-samples"
+   "source": "atlassian-app-usage",
+   "app": "Simple Cite"
   },
   {
    "name": "conditionalcontent",
@@ -4840,6 +4856,282 @@
    "does": "Tabs that show chosen pages (Handpicked Tabs).",
    "listed": false,
    "source": "navitabs-listing"
+  },
+  {
+   "name": "projectdoc-definition-list-macro",
+   "title": "",
+   "origin": "app",
+   "app": "Project Documentation Macros",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Shows the two-column table in its body as a definition list (term and definition).",
+   "listed": false,
+   "source": "projectdoc-macros"
+  },
+  {
+   "name": "projectdoc-section",
+   "title": "",
+   "origin": "app",
+   "app": "Project Documentation Macros",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Section of a document with a title; left out when it has no content.",
+   "listed": false,
+   "source": "projectdoc-macros"
+  },
+  {
+   "name": "custom-user-profile",
+   "title": "",
+   "origin": "app",
+   "app": "Custom User Profile Macro",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Shows chosen fields of the profile of a person.",
+   "listed": false,
+   "source": "atlassian-app-usage"
+  },
+  {
+   "name": "handy-tip",
+   "title": "",
+   "origin": "app",
+   "app": "Handy Macros for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Tooltip on text, images or emoticons (Handy Tip).",
+   "listed": false,
+   "source": "handy-tip-docs"
+  },
+  {
+   "name": "handy-carousel",
+   "title": "",
+   "origin": "app",
+   "app": "Handy Macros for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Carousel of content or images (Handy Carousel).",
+   "listed": false,
+   "source": "atlassian-app-usage"
+  },
+  {
+   "name": "handy-reminder",
+   "title": "",
+   "origin": "app",
+   "app": "Handy Macros for Confluence",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Reminder that notifies people on a date, once or repeated (Handy Reminder).",
+   "listed": false,
+   "source": "atlassian-app-usage"
+  },
+  {
+   "name": "timestamp",
+   "title": "",
+   "origin": "app",
+   "app": "Handy Macros for Confluence",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Date of the last change of a status in the same row (Handy Timestamp).",
+   "listed": false,
+   "source": "atlassian-app-usage"
+  },
+  {
+   "name": "panelbox",
+   "title": "",
+   "origin": "app",
+   "app": "Advanced Panelboxes for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Panel in one of the looks an administrator defined in the configuration of the app.",
+   "listed": false,
+   "source": "panelboxes-listing"
+  },
+  {
+   "name": "include-shared-block",
+   "title": "",
+   "origin": "app",
+   "app": "Include Content (Keysight plugins)",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Shows a named shared block of another page.",
+   "listed": false,
+   "source": "keysight-include-content"
+  },
+  {
+   "name": "include-shared-block-inline",
+   "title": "",
+   "origin": "app",
+   "app": "Include Content (Keysight plugins)",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Shows a named shared block of another page inside a line of text.",
+   "listed": false,
+   "source": "keysight-include-content"
+  },
+  {
+   "name": "single-cite",
+   "title": "",
+   "origin": "app",
+   "app": "Simple Cite",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Marks a citation of a source in the text.",
+   "listed": false,
+   "source": "atlassian-app-usage"
+  },
+  {
+   "name": "single-cite-short",
+   "title": "",
+   "origin": "app",
+   "app": "Simple Cite",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Marks a short citation of a source in the text.",
+   "listed": false,
+   "source": "atlassian-app-usage"
+  },
+  {
+   "name": "html5-multimedia",
+   "title": "",
+   "origin": "app",
+   "app": "HTML Elements (Keysight plugins)",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Plays an attached or linked audio or video file with the player of the browser.",
+   "listed": false,
+   "source": "keysight-html-elements"
+  },
+  {
+   "name": "download-attachment-button",
+   "title": "",
+   "origin": "app",
+   "app": "HTML Elements (Keysight plugins)",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Button that downloads a file attached to the page.",
+   "listed": false,
+   "source": "keysight-html-elements"
+  },
+  {
+   "name": "childtabs",
+   "title": "",
+   "origin": "app",
+   "app": "Navitabs",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "One tab per child page that shows the content of the child.",
+   "listed": false,
+   "source": "navitabs-listing"
+  },
+  {
+   "name": "navitabs",
+   "title": "",
+   "origin": "app",
+   "app": "Navitabs",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Tabs for navigation between pages.",
+   "listed": false,
+   "source": "navitabs-listing"
+  },
+  {
+   "name": "content-slider",
+   "title": "",
+   "origin": "app",
+   "app": "Image Slider for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Slides with free content (newer name of the content slider).",
+   "listed": false,
+   "source": "image-slider-docs"
+  },
+  {
+   "name": "galleryslider",
+   "title": "",
+   "origin": "app",
+   "app": "Image Slider for Confluence",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Slides made of the images attached to a page.",
+   "listed": false,
+   "source": "image-slider-docs"
+  },
+  {
+   "name": "run",
+   "title": "",
+   "origin": "app",
+   "app": "Run Self-Service Reports for Confluence",
+   "body": "rich-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Form whose values fill placeholders in its body; the body is shown after the reader runs it.",
+   "listed": false,
+   "source": "atlassian-app-usage"
+  },
+  {
+   "name": "groovy",
+   "title": "",
+   "origin": "app",
+   "app": "Scripting for Confluence",
+   "body": "plain-text",
+   "params": [],
+   "params_seen": [],
+   "does": "Runs a script on the server and shows what it returns.",
+   "listed": false,
+   "source": "atlassian-app-usage"
+  },
+  {
+   "name": "sharelinks-urlmacro",
+   "title": "",
+   "origin": "app",
+   "app": "Confluence Business Blueprints",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "The link of a page made with the blueprint for shared links.",
+   "listed": false,
+   "source": "atlassian-app-usage"
+  },
+  {
+   "name": "dilbert",
+   "title": "",
+   "origin": "app",
+   "app": "Custom Dashboards for Confluence",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Shows a comic strip loaded from another site.",
+   "listed": false,
+   "source": "atlassian-app-usage"
+  },
+  {
+   "name": "forecast",
+   "title": "",
+   "origin": "app",
+   "app": "Custom Dashboards for Confluence",
+   "body": "none",
+   "params": [],
+   "params_seen": [],
+   "does": "Shows a weather forecast loaded from another site.",
+   "listed": false,
+   "source": "atlassian-app-usage"
   }
  ],
  "unresolved": [
@@ -4860,7 +5152,7 @@
    "note": "Documented in the public wiki of the plugin without names in the storage format."
   },
   {
-   "title": "AUI Button Group, AUI Pages By Label Tabs, HTML5 Multimedia, Compact Form, Author's Only Block (HTML Elements plugin)",
+   "title": "AUI Button Group, AUI Pages By Label Tabs, Compact Form, Author's Only Block (HTML Elements plugin)",
    "note": "Documented in the public wiki of the plugin without names in the storage format. Author's Only Block limits who sees its content: it has to become content for editors only once its name is known."
   }
  ]
