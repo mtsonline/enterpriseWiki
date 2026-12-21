@@ -105,6 +105,11 @@ type ImportResult struct {
 	Skipped []ImportItem `json:"skipped"`
 	// Refused: what the checks of the wiki refused, with the reason.
 	Refused []ImportItem `json:"refused"`
+	// Review: what somebody should look at after the import: links to
+	// something not imported (link_missing, the address in Detail), lists
+	// whose question the wiki could not ask in full (query_incomplete),
+	// placeholders of the source (placeholder).
+	Review []ImportItem `json:"review"`
 	// More counts the entries beyond the lists.
 	More int `json:"more"`
 }
@@ -130,6 +135,8 @@ type ImportItem struct {
 	Title  string `json:"title,omitempty"`
 	Code   string `json:"code"`
 	Detail string `json:"detail,omitempty"`
+	// Target: the element of the wiki an entry of the review is on
+	Target int64 `json:"target,omitempty"`
 }
 
 // maxImportItems bounds the lists of a result.
@@ -458,7 +465,7 @@ type pendingMark struct {
 
 func (a *App) newImportWriter(ctx context.Context, run int64, test bool, answers ImportAnswers, p *identity.Principal) (*importWriter, error) {
 	w := &importWriter{a: a, ctx: ctx, run: run, test: test, answers: answers,
-		res:     &ImportResult{Test: test, Counts: map[string]int{}, Later: map[string]int{}, Left: map[string]int{}, People: ImportPeople{Unmatched: []string{}}, Skipped: []ImportItem{}, Refused: []ImportItem{}},
+		res:     &ImportResult{Test: test, Counts: map[string]int{}, Later: map[string]int{}, Left: map[string]int{}, People: ImportPeople{Unmatched: []string{}}, Skipped: []ImportItem{}, Refused: []ImportItem{}, Review: []ImportItem{}},
 		written: map[string]int64{}, people: map[string]int64{}, names: map[string]string{}, standIn: p.ID()}
 	if answers.Target != nil && *answers.Target > 0 {
 		t := *answers.Target
@@ -858,6 +865,9 @@ func (w *importWriter) finish() error {
 	}
 	if w.test {
 		return nil
+	}
+	if err := w.resolveLinks(); err != nil {
+		return err
 	}
 	ctx := content.WithImporting(w.ctx, w.run)
 	shown := true

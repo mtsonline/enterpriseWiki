@@ -129,7 +129,7 @@ Ein Block kann den Parameter `_import` tragen, als seinen JSON-Text: `{"source":
 
 `_import_query` trägt die Filter einer Liste, die die Quelle als Abfrage-Text speichert (Parameter `cql`): `{"complete":true,"filters":[{"filter":"tag","op":"=","values":["a"],"not":false}]}`. Filter sind `tag`, `category` (Bereichsschlüssel oder `currentSpace()`), `type`, `author`, `contributor`, `title`, `query`, `below` und `parent` (alte Seitennummer; die Zeilen `redirect` nennen dazu das Element), `created`, `updated`, `mention`, `page`. `complete: false` heißt: Die Abfrage enthält mehr, als die Filter sagen (zum Beispiel „oder“ oder eine Sortierung); der Text der Abfrage steht weiter im Parameter `cql`. An einem Block `import-missing` heißt dasselbe Feld `query`.
 
-Das Wiki muss jeden Parameter, dessen Name mit `_import` beginnt, beim Speichern und Bearbeiten unverändert erhalten und darf ihn ignorieren. Eine spätere Version kann sie auswerten (Nachziehen ohne neuen Import).
+Wurde keine der Quellen einer Liste importiert, wird der Baustein `import-missing` mit `source` gleich dem Namen des Bausteins, seinen Quellen in `_import_sources` und allen anderen Parametern. Das Wiki muss jeden Parameter, dessen Name mit `_import` beginnt, beim Speichern und Bearbeiten unverändert erhalten und darf ihn ignorieren. Eine spätere Version kann sie auswerten (Nachziehen ohne neuen Import).
 
 ### Blöcke, die es nur in der Import-Datei gibt
 

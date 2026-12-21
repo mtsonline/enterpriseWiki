@@ -227,7 +227,7 @@ func TestImportWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin.must("GET", tp, nil, &third, 200)
-	if third.State != "written" || count(`SELECT count(*) FROM import_refs WHERE run_id = $1`, third.ID) != 4 { // space, page, file, comment
+	if third.State != "written" || count(`SELECT count(*) FROM import_refs WHERE run_id = $1`, third.ID) != 5 { // space, page, file, comment, the links of the page
 		t.Fatalf("writing left by a stopped node: %s", third.State)
 	}
 }
@@ -672,5 +672,129 @@ func TestImportMarks(t *testing.T) {
 	_, res = runImport(t, e, admin, run.ID, "write")
 	if n := count(`SELECT count(*) FROM plugin_favorites WHERE user_id = $1`, ids["anna"]); n != 2 || res.Counts["favorite"] != 2 {
 		t.Fatalf("favorites after writing again: %d %+v", n, res)
+	}
+}
+
+// TestImportLinks: after all lines the addresses of the import file become
+// those of the wiki in every version the run wrote: links to pages and
+// categories, files, people (a mention with an account, the name without),
+// the parameters of blocks and their sources part by part. What was not
+// imported keeps its address and is named for review; a list left without
+// anything to show becomes a placeholder.
+func TestImportLinks(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var anna struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "anna", "password": "Passw0rd!Passw0rd", "display_name": "Anna", "email": "anna@example.com"}, &anna, 201)
+	path := filepath.Join(t.TempDir(), "links.ewikiimport")
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum, size, err := w.AddFile(strings.NewReader("a file\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := func(s string) *importfile.Body { return &importfile.Body{Format: importfile.FormatMarkdown, Source: s} }
+	const r = importfile.RefPrefix
+	first := "See [the other](" + r + "ref/e-2#part), [the space](" + r + "ref/c-1), [a file](" + r + "file/f-1), " +
+		"[@Anna](" + r + "user/u-1), [@Bob](" + r + "user/u-2) and [gone](" + r + "ref/e-9). `" + r + "ref/e-2`\n"
+	second := "::pageproperties{page=" + r + "ref/e-1}\n\n" +
+		"::properties{source=\"category:" + r + "ref/c-1+sub; -elements:" + r + "ref/e-9\" conditions=\"created_by has " + r + "user/u-1," + r + "user/u-2\"}\n\n" +
+		"::properties{source=\"category:" + r + "ref/c-9+sub\" _import_query=\"{&quot;complete&quot;:false}\"}\n"
+	for _, l := range []importfile.Line{
+		{Kind: "user", Ref: "u-1", Username: "anna", DisplayName: "Anna"},
+		{Kind: "user", Ref: "u-2", Username: "bob", DisplayName: "Bob"},
+		{Kind: "category", Ref: "c-1", Title: "Links space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "element", Ref: "e-2", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "First", Body: md("Old [link](" + r + "ref/e-2).\n"), Author: "u-1", At: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 2, Lang: "en", Title: "First", Body: md(first), Author: "u-1", At: "2025-01-03T03:04:05Z"},
+		{Kind: "revision", Element: "e-2", Number: 1, Lang: "en", Title: "Second", Body: md(second), Author: "u-1", At: "2025-01-02T03:04:05Z"},
+		{Kind: "file", Ref: "f-1", Element: "e-1", Name: "a.txt", MediaType: "text/plain", Versions: []importfile.FileVersion{
+			{Number: 1, SHA256: sum, Bytes: size, Author: "u-1", At: "2025-01-03T00:00:00Z"}}},
+		{Kind: "comment", Ref: "k-1", Element: "e-2", Author: "u-1", At: "2025-01-05T00:00:00Z", Body: md("See [first](" + r + "ref/e-1) and [@Anna](" + r + "user/u-1)\n")},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	run := uploadImport(t, e, admin, path, hex.EncodeToString(h[:]))
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/imports/%d/answers", run.ID), map[string]any{"target": 0}, nil, 200)
+	runImport(t, e, admin, run.ID, "test")
+	run, res := runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" {
+		t.Fatalf("writing: %s %s %+v", run.State, run.Error, res)
+	}
+	ref := func(r string) int64 {
+		var id int64
+		if err := e.app.DB.QueryRow(ctx, `SELECT target_id FROM import_refs WHERE run_id = $1 AND ref = $2`, run.ID, r).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	body := func(id int64, rev int) string {
+		var s string
+		if err := e.app.DB.QueryRow(ctx, `SELECT body->>'source' FROM element_revisions WHERE element_id = $1 AND rev = $2`, id, rev).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	e1, e2, c1, f1 := ref("e-1"), ref("e-2"), ref("c-1"), ref("f-1")
+	want := fmt.Sprintf("See [the other](/e/%d#part), [the space](/c/%d), [a file](/api/v1/media/%d/view), @anna, Bob and [gone](%sref/e-9). `%sref/e-2`\n", e2, c1, f1, r, r)
+	if got := body(e1, 2); got != want {
+		t.Fatalf("links:\n got %q\nwant %q", got, want)
+	}
+	if got := body(e1, 1); got != fmt.Sprintf("Old [link](/e/%d).\n", e2) {
+		t.Fatalf("older version: %q", got)
+	}
+	got := body(e2, 1)
+	if !strings.Contains(got, fmt.Sprintf("::pageproperties{page=%d}", e1)) ||
+		!strings.Contains(got, fmt.Sprintf(`conditions="created_by has %d" source=category:%d+sub`, anna.ID, c1)) ||
+		!strings.Contains(got, `::import-missing{_import_query=`) || !strings.Contains(got, "source=properties") ||
+		!strings.Contains(got, `_import_sources=category:`+r+`ref/c-9+sub`) {
+		t.Fatalf("blocks:\n%s", got)
+	}
+	codes := map[string]int{}
+	for _, it := range res.Review {
+		codes[it.Code]++
+	}
+	if codes["link_missing"] < 2 || codes["query_incomplete"] != 1 || codes["placeholder"] != 1 || res.Counts["link"] < 7 {
+		t.Fatalf("result: %+v", res)
+	}
+	var comment string
+	if err := e.app.DB.QueryRow(ctx, `SELECT body FROM plugin_comments WHERE id = $1`, ref("k-1")).Scan(&comment); err != nil ||
+		comment != fmt.Sprintf("See [first](/e/%d) and @anna", e1) {
+		t.Fatalf("comment: %q %v", comment, err)
+	}
+	// the use of the file is known again
+	var used int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM media_usage WHERE media_id = $1 AND element_id = $2`, f1, e1).Scan(&used); err != nil || used != 1 {
+		t.Fatalf("use of the file: %d %v", used, err)
+	}
+	// no address of a page that was imported is left
+	var text string
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*)::text FROM element_revisions WHERE body::text LIKE '%' || $1 || 'ref/e-2)%'`, r).Scan(&text); err != nil || text != "0" {
+		t.Fatalf("an address left: %s %v", text, err)
+	}
+	// written again: nothing twice, nothing changed
+	_, again := runImport(t, e, admin, run.ID, "write")
+	if body(e1, 2) != want || again.Counts["link"] != 0 {
+		t.Fatalf("written again: %+v", again)
 	}
 }
