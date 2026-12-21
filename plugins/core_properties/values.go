@@ -897,6 +897,12 @@ func (p *Plugin) hiddenKeys(ctx context.Context, categoryID int64, typ string) (
 // their audit entry and webhooks in one transaction. The caller checked
 // the right to change the element.
 func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.RawMessage) (*content.PolicyProperties, error) {
+	return p.applyWith(ctx, id, cat, typ, raw, nil)
+}
+
+// applyWith is apply with inTx run in the same transaction (a hidden
+// value that becomes visible leaves plugin_prop_hidden there).
+func (p *Plugin) applyWith(ctx context.Context, id, cat int64, typ string, raw json.RawMessage, inTx func(tx pgx.Tx) error) (*content.PolicyProperties, error) {
 	host := p.host
 	// content policies that set properties keep their values here too
 	// (else a classification could be changed back past them)
@@ -927,6 +933,11 @@ func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.
 		}
 		if err := note.Log(ctx, tx, "element", id); err != nil {
 			return err
+		}
+		if inTx != nil {
+			if err := inTx(tx); err != nil {
+				return err
+			}
 		}
 		// a switched status reaches the watchers of the page (as a change
 		// of the page, in this transaction; their own watch settings apply)

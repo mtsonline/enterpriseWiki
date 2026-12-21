@@ -114,3 +114,20 @@ CREATE TABLE plugin_prop_subs (
 );
 CREATE INDEX plugin_prop_subs_due ON plugin_prop_subs(next_at);
 CREATE INDEX plugin_prop_subs_user ON plugin_prop_subs(user_id);
+
+-- Values only those who may edit the page see (fields of an imported page
+-- the source did not show readers; decision of the project owner of
+-- 21.12.2026). They are kept apart from plugin_prop_values on purpose: no
+-- report, filter, formula, history, list or block reads this table, so
+-- nothing of them reaches a reader. Made visible, a value moves into
+-- plugin_prop_values through the checks of a free property.
+CREATE TABLE plugin_prop_hidden (
+    element_id bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
+    key        text NOT NULL CHECK (key ~ '^[a-z][a-z0-9_]{0,62}$'),
+    label      text NOT NULL DEFAULT '',
+    type       text NOT NULL,
+    raw        jsonb NOT NULL,
+    grp        text NOT NULL DEFAULT '',   -- the group of the source (custom fields …)
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (element_id, key)
+);

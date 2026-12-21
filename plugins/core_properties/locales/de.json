@@ -374,5 +374,14 @@
  "props.status_own_value": "Eigener Wert für diese Stelle",
  "props.status_own_value_help": "Zum Beispiel für einen Status in einer Tabellenzeile: Jede Stelle behält ihren eigenen Wert der Eigenschaft.",
  "props.row_place": "{title} (Stelle {n})",
- "props.group.plugin": "Erweiterungen"
+ "props.group.plugin": "Erweiterungen",
+ "props.hidden_title": "Nur für Bearbeitende",
+ "props.hidden_help": "Werte aus Feldern, die das alte System seinen Lesern nicht gezeigt hat. Nur wer diese Seite bearbeiten darf, sieht sie; sie stehen in keinem Bericht und keiner Liste.",
+ "props.hidden_show": "Für alle anzeigen",
+ "props.hidden_show_named": "Für alle anzeigen: {name}",
+ "props.hidden_shown": "{name} ist jetzt eine Eigenschaft, die alle sehen.",
+ "props.hidden_remove": "Entfernen",
+ "props.hidden_remove_named": "Entfernen: {name}",
+ "props.hidden_remove_confirm": "Den Wert {name} entfernen? Er lässt sich nicht wiederherstellen.",
+ "props.hidden_removed": "{name} wurde entfernt."
 }
