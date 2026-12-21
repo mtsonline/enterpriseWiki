@@ -13,6 +13,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/htmltidy"
 )
 
 // fakeResolver resolves every target, so that the test sees the addresses
@@ -38,16 +39,43 @@ func (fakeResolver) byID(id string) string {
 	}
 	return ""
 }
-func (fakeResolver) blog(_ string) string { return "c-b1" }
+func (fakeResolver) blog(space string) string {
+	switch space {
+	case "OTHER":
+		return "c-b2"
+	case "GONE":
+		return ""
+	}
+	return "c-b1"
+}
 func (fakeResolver) file(page, _ string) string {
 	if page != "" {
 		return "f-other"
 	}
 	return "f-1"
 }
-func (fakeResolver) user(_, _ string) string       { return "u-1" }
-func (fakeResolver) space(_ string) string         { return "c-s1" }
+func (fakeResolver) user(_, _ string) string { return "u-1" }
+func (fakeResolver) space(key string) string {
+	switch key {
+	case "OTHER":
+		return "c-s2"
+	case "GONE":
+		return ""
+	}
+	return "c-s1"
+}
 func (fakeResolver) categoryOf(_, _ string) string { return "c-p1" }
+func (fakeResolver) ownCategory(ref string) string {
+	if ref == "e-77" {
+		return "c-p77"
+	}
+	return ""
+}
+func (fakeResolver) categoryIn(_ string) string { return "c-p9" }
+func (fakeResolver) parentCategory() string     { return "c-p0" }
+func (fakeResolver) current() string            { return "e-1" }
+func (fakeResolver) currentSpace() string       { return "KEY" }
+func (fakeResolver) spaceKeys() []string        { return []string{"KEY", "OTHER"} }
 
 func testConverter(t *testing.T) *converter {
 	t.Helper()
@@ -120,7 +148,7 @@ func TestSanitizerKeepsConvertedBodies(t *testing.T) {
 		t.Errorf("the sanitizer changes the converted body\nconverted: %s\nsanitized: %s", out, got)
 	}
 	// and the page as Markdown, the way the wiki stores it, keeps all of it
-	if _, err := importfile.PageBody(out); err != nil {
+	if _, err := importfile.PageBody(htmltidy.Fragment(out)); err != nil {
 		t.Errorf("the page as Markdown: %v", err)
 	}
 

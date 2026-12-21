@@ -83,7 +83,7 @@ func TestConvertMacrosOfApps(t *testing.T) {
 		{"unknown macro without such a name", mac("fancy-frame", "", `<p>for all</p>`), []string{`data-macro="import-missing"`, `<p>for all</p>`}, []string{`restricted`}},
 		{"parameter without a value loses nothing", mac("expand", par("title", "T")+par("unknown-setting", ""), `<p>x</p>`), []string{`data-macro="expand"`}, []string{`_import`}},
 		{"column without a body", mac("section", "", mac("column", "", "")+mac("column", "", `<p>b</p>`)), []string{`data-macro="grid"`, `<hr><p>b</p>`}, nil},
-		{"query of a list", mac("contentbylabel", par("cql", `label = "a" and space = "KEY"`)+par("max", "5"), ""),
+		{"query of a list the wiki has no block for", mac("team-pages", par("cql", `label = "a" and space = "KEY"`)+par("max", "5"), ""),
 			[]string{`data-macro="import-missing"`, q(`"query":{"complete":true,"filters":[{"filter":"tag","op":"=","values":["a"]},{"filter":"category","op":"=","values":["KEY"]}]}`)}, nil},
 		{"link that creates a page", mac("add-page", par("template", "Minutes")+par("parent", "@home"), `<p>New <strong>minutes</strong></p>`),
 			[]string{`data-macro="newpage"`, q(`"text":"New minutes"`), q(`"template":"Minutes"`), q(`"params":{"parent":"@home"}`)}, nil},

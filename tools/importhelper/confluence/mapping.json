@@ -1,6 +1,6 @@
 {
  "system": "confluence",
- "version": "2026-12-13.2",
+ "version": "2026-12-21.2",
  "states": {
   "mapped": "a macro of the wiki exists and every documented parameter has a place",
   "partial": "a macro of the wiki exists, parameters or values are missing",
@@ -211,8 +211,10 @@
    "source": "children",
    "state": "design",
    "target": "children",
-   "params": {},
-   "note": "Decided 2026-12-03: a page with children becomes a category with the page as its start page, so the root is that category. Missing: depth, excerpts, heading style, sorting, first n, another root."
+   "params": {
+    "page": "-"
+   },
+   "note": "Decided 2026-12-03: a page with children becomes a category with the page as its start page, so the root is that category (also for another page than the one the block is on). Missing: depth, excerpts, heading style, sorting, first n."
   },
   {
    "source": "pagetree",
@@ -220,15 +222,18 @@
    "target": "pagetree",
    "params": {
     "startDepth": "depth",
-    "searchBox": "search"
+    "searchBox": "search",
+    "root": "-"
    },
-   "note": "Decided 2026-12-03: the root page becomes a category (see children). Missing: excerpts, expand and collapse all, sorting, depth above 4."
+   "note": "Decided 2026-12-03: the root page becomes a category (see children); @self, @parent, @home and @none are read. Missing: excerpts, expand and collapse all, sorting, depth above 4."
   },
   {
    "source": "pagetreesearch",
-   "state": "design",
+   "state": "mapped",
    "target": "searchbox",
-   "params": {},
+   "params": {
+    "rootPage": "-"
+   },
    "set": {
     "scope": "category"
    },
@@ -258,9 +263,13 @@
    "state": "partial",
    "target": "recent",
    "params": {
-    "max": "count"
+    "max": "count",
+    "spaces": "-",
+    "labels": "-",
+    "types": "-",
+    "author": "-"
    },
-   "note": "Missing: filter by author, label, type and several spaces, heading, width, look (theme), profile pictures."
+   "note": "Spaces, labels and the kind of content become the sources of the list. Missing: filter by author, comments and files in the list, heading, width, look (theme), profile pictures."
   },
   {
    "source": "recently-updated-dashboard",
@@ -293,15 +302,38 @@
    "state": "partial",
    "target": "blog",
    "params": {
-    "max": "limit"
+    "max": "limit",
+    "spaces": "-",
+    "labels": "-",
+    "label": "-",
+    "sort": "-",
+    "reverse": "-",
+    "author": "-",
+    "type": "-"
    },
-   "note": "Missing: what to show of each post (content), filter by author, label, time and spaces, sorting."
+   "note": "Spaces and labels become the sources of the list, the order its order. Missing: what to show of each post (content), filter by author and time, oldest first, order by title."
   },
   {
    "source": "contentbylabel",
    "state": "design",
-   "params": {},
-   "note": "Decided 2026-12-03: a new block of the wiki (an extended copy of recent) with all filters of an advanced search and several layouts shows it. Waits for the wiki."
+   "target": "properties",
+   "params": {
+    "cql": "-",
+    "label": "-",
+    "labels": "-",
+    "operator": "-",
+    "spaces": "-",
+    "type": "-",
+    "author": "-",
+    "sort": "-",
+    "reverse": "-",
+    "max": "-",
+    "maxResults": "-",
+    "showLabels": "-",
+    "showSpace": "-",
+    "title": "-"
+   },
+   "note": "Decided 2026-12-03: a new block of the wiki (an extended copy of recent) with all filters of an advanced search and several layouts shows it. Until the wiki has it, the list is the properties report of the wiki as a list of pages with the same question (labels, spaces, kind, author, order, number, labels and space next to each page); all parameters travel with the block. Missing: excerpts."
   },
   {
    "source": "content-by-user",
@@ -311,9 +343,14 @@
   },
   {
    "source": "content-report-table",
-   "state": "missing",
-   "params": {},
-   "note": "Decided 2026-12-03: covered by the new search block of the wiki (see contentbylabel) once it exists."
+   "state": "design",
+   "target": "properties",
+   "params": {
+    "labels": "-",
+    "spaces": "-",
+    "maxResults": "-"
+   },
+   "note": "Decided 2026-12-03: covered by the new search block of the wiki (see contentbylabel) once it exists. Until then the properties report of the wiki as a table of the pages with the labels, with creator and last change; all parameters travel with the block. Missing: the button and the texts of a blueprint around the table."
   },
   {
    "source": "details",
@@ -324,10 +361,21 @@
   },
   {
    "source": "detailssummary",
-   "state": "design",
+   "state": "partial",
    "target": "properties",
-   "params": {},
-   "note": "Decided 2026-12-03: becomes the properties report of the wiki. Missing there: columns for comment count, reaction count, creator, last change and tags, title of the first column, page size; filters given as a query (cql) have to be split into filters."
+   "params": {
+    "cql": "-",
+    "label": "-",
+    "labels": "-",
+    "spaces": "-",
+    "headings": "-",
+    "sortBy": "-",
+    "reverseSort": "-",
+    "showLastModified": "-",
+    "showCreator": "-",
+    "showPageLabels": "-"
+   },
+   "note": "Becomes the properties report of the wiki: where it looks (spaces, labels, pages below a page) as sources, the other filters of the query as conditions, the columns by the keys of the properties (importfile.PropertyKey), the order, and creator, last change and tags as columns. Missing in the wiki: title of the first column, only the boxes with one id, pages of some rows, columns for the number of comments and reactions; parts of a query no source or condition says (or, brackets, contributor, mention, times of day)."
   },
   {
    "source": "chart",
@@ -1526,7 +1574,7 @@
    "target": null,
    "params": {},
    "set": null,
-   "note": "Not attributed to an app yet."
+   "note": "Lists the sources cited on the page (app Simple Cite), see single-cite. Missing in the wiki: citations or footnotes with a list of sources."
   },
   {
    "source": "convertedtoblock",
@@ -2913,6 +2961,205 @@
    "params": {},
    "set": null,
    "note": "Tabs that show chosen pages (app Navitabs): pageIds lists the pages by their ids, onlyexcerpt shows only their excerpts. Not converted yet: the ids have to be resolved to pages; then it becomes tabs that include the pages, like aui-pages-tab."
+  },
+  {
+   "source": "projectdoc-definition-list-macro",
+   "state": "partial",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows the two-column table in its body as a definition list (app Project Documentation Macros). The table is kept and shown as a table. Not converted to a definition list yet: no export with this macro was available to see the body and the parameters. Missing in the wiki: a definition list as a block (the HTML elements dl, dt and dd are kept).",
+   "as": "unwrap"
+  },
+  {
+   "source": "projectdoc-section",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Section with a title that is left out when empty (app Project Documentation Macros). Kept with its parameters until an export shows them; then it becomes a heading and the content."
+  },
+  {
+   "source": "custom-user-profile",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows chosen fields of the profile of a person (app Custom User Profile Macro). Meant to become profilecard; the parameters (person, fields) are not known yet. Missing in the wiki: choosing the fields of a profile card one by one."
+  },
+  {
+   "source": "handy-tip",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Tooltip on text, an image or an emoticon (app Handy Macros, Handy Tip). Meant to become tooltip; which part is the text and which the tip is not known yet (no export with this macro). Missing in the wiki: a tooltip on an image."
+  },
+  {
+   "source": "handy-carousel",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Carousel that shows one piece of content after the other (app Handy Macros). Meant to become slider; the form of the body is not known yet. Missing in the wiki: time per slide, random start."
+  },
+  {
+   "source": "handy-reminder",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Reminder that notifies chosen people on a date, once or repeated (app Handy Macros). Its data lives in tables of the app. Missing in the wiki: a reminder in a page."
+  },
+  {
+   "source": "timestamp",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows when a switchable status was last changed (app Handy Macros, Handy Timestamp); the dates live in tables of the app. Missing in the wiki: the date of the last change of a status."
+  },
+  {
+   "source": "panelbox",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Panel in a look that an administrator defined once for the site (app Advanced Panelboxes); the page only names the look. Meant to become panel; the looks (colours, icon) are in the configuration of the app, not in the export, so the import has to ask for them or read them from the database."
+  },
+  {
+   "source": "include-shared-block",
+   "state": "partial",
+   "target": "include",
+   "params": {
+    "page": "page",
+    "shared-block-key": "name"
+   },
+   "set": {
+    "excerpt": "true"
+   },
+   "note": "Shows a named part (shared-block) of another page (app Include Content, an open-source plugin); without a key the first one of the page. Becomes include of the named excerpt. The names of the parameters follow the sibling macros of the plugin; another name is reported as a lost parameter. Missing: saying nothing when the reader may not read the page (suppress errors)."
+  },
+  {
+   "source": "include-shared-block-inline",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows a named part of another page inside a line of text (app Include Content). Missing in the wiki: including an excerpt inside a paragraph; include is a block of its own."
+  },
+  {
+   "source": "single-cite",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Citation of a source in the text (app Simple Cite); cite-summary lists the sources of the page. Missing in the wiki: citations or footnotes with a list of sources."
+  },
+  {
+   "source": "single-cite-short",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Short form of a citation (app Simple Cite), see single-cite."
+  },
+  {
+   "source": "html5-multimedia",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Plays an audio or video file, attached or from an address (app HTML Elements, an open-source plugin): size or a preset, poster image, autoplay, loop, audio only, link to download. Missing in the wiki: a block that plays audio and video (see multimedia)."
+  },
+  {
+   "source": "download-attachment-button",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Button that downloads a file attached to the page (app HTML Elements): file, text (the name of the file when empty), style. Meant to become button with the file as its target; the names of the parameters are not known yet."
+  },
+  {
+   "source": "childtabs",
+   "state": "design",
+   "target": "children",
+   "params": {},
+   "set": null,
+   "note": "One tab per child page (app Navitabs). Becomes the list of child pages until the wiki can do more, see aui-child-tab."
+  },
+  {
+   "source": "navitabs",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Tabs for navigation between pages (app Navitabs). Not researched further: one use on the site that named it."
+  },
+  {
+   "source": "content-slider",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Slides with free content (app Image Slider; contentslider is the same macro under its other name). Meant to become slider; the form of its slides is not known yet (no export with this name)."
+  },
+  {
+   "source": "galleryslider",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Slides made of the images attached to a page (app Image Slider). Meant to become gallery or slider once the parameters are known."
+  },
+  {
+   "source": "run",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Shows a form and, after the reader runs it, its body with the values filled in (app Run Self-Service Reports). Missing in the wiki: content with values a reader enters."
+  },
+  {
+   "source": "groovy",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Runs a script on the server and shows its result (app Scripting). The script is never run and never shown to readers, because scripts can hold addresses and access data; it is kept in the page for editors. The result has to be written again as content.",
+   "as": "hidden"
+  },
+  {
+   "source": "sharelinks-urlmacro",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Link with its preview on a page of the blueprint for shared links. Meant to become link-preview or a plain link once the parameters are known."
+  },
+  {
+   "source": "dilbert",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Comic strip loaded from another site (app Custom Dashboards). Not carried over: content of others loaded from outside."
+  },
+  {
+   "source": "forecast",
+   "state": "missing",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Weather forecast loaded from another site (app Custom Dashboards). Missing in the wiki: a weather block."
+  },
+  {
+   "source": "attachment-table",
+   "state": "design",
+   "target": null,
+   "params": {},
+   "set": null,
+   "note": "Table of the files attached to a page with sorting and chosen columns (app Advanced Tables). Meant to become attachments; the parameters are not known yet."
   }
  ]
 }

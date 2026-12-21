@@ -71,13 +71,28 @@ The blog of a space becomes a blog element of the wiki at the place where the bl
 
 In parameters that name sources in the text form of the wiki (for example `source` of the block `blog`), the same address stands in the place of the number: `category:/.ewiki-import/ref/<ref>`.
 
+### Lists of pages
+
+Macros of the source that list the pages matching a question (report of page properties, content by label, table of a blueprint, recently updated, blog posts) arrive as the blocks `properties`, `recent` and `blog`. Where the list looks is in `source` in the text form of sources, for the block `properties` also in `conditions`:
+
+```
+source="category:/.ewiki-import/ref/c-s12+sub; +tag:risk; -tag:draft; -elements:/.ewiki-import/ref/e-77"
+conditions="tags has a,b; title contains plan; created_at >= today-4w; created_by has /.ewiki-import/user/u-1"
+```
+
+- At the place of every number stands the address from the import file: after `category:` (also with `+sub` behind it), in the list after `elements:` and as the value of a condition on a person. **The import replaces every such address in `source` and `conditions` by the number** of the category, the element or the account. For a person without a matched account the condition is dropped; the import says so in its report.
+- A space of the source is its category with everything below it. “Only pages” leaves out the category with the blog posts of the space, “only posts” takes only that one. “Below a page” is the category the page stands for, without the page itself (`-elements:`).
+- `columns` and `sorting` of the block `properties` name properties by their keys (see “Properties of an element”). `_import_columns` gives for every key the name of the column in the source.
+- When the block cannot ask everything the source asked (for example “or” between conditions, contributors, times of day, groups of spaces), it carries `_import_query` with `"complete":false` and, when the source had a query, the filters that were understood. Such a list can show more pages than in the source. It shows nobody a page they may not see: the wiki resolves every source with the rights of the reader. The import lists these blocks in its report. Without `_import_query` the question is carried over in full.
+- When nothing of a question was understood, a block `import-missing` with the parameters of the source stands at the place, not a list of every page.
+
 ### Forms
 
 A form that stood inside a page of the source becomes a form element of the wiki: an `element` line with `type` `content.forms` in the category of the page, and a `revision` line with `format` `config`. The settings name `fields` (each `id`, `type`, `label`, and `required`, `default`, `prefill`, `help`, `rows`, and for fields with choices `options` with `value` and `label`) and `targets` (`store`, and for an e-mail address as destination `email` with `to`, `subject`, `body`). In the page a block `import-missing` stands in the place of the form, with a link to the element, the field `form` (the same address) and `complete` (whether all fields and targets were converted).
 
 ### Properties of an element
 
-`properties` on an `element` line is a list of `name`, `value`, `group` and `hidden`. It comes from the “page properties” boxes in the body of the current version. `value` is HTML like a body, with the same addresses for links, people and files. `group` names the box when the page has several. `hidden` says that the source does not show the box to readers. The box itself also stays in the body until the wiki has a block for it.
+`properties` on an `element` line is a list of `name`, `key`, `value`, `group` and `hidden`. `key` is the key the property gets in the wiki: lower-case letters, digits and `_`, starting with a letter, at most 63 characters. The rule is `importfile.PropertyKey` (“Zuständige Abteilung” becomes `zustaendige_abteilung`; a name the wiki keeps for itself, such as `title` or `type`, gets `p_` in front); within one element every key is unique (`importfile.SetPropertyKeys`). The import creates the properties with exactly these keys, because reports in the bodies of the same file name their columns by them. The list comes from the “page properties” boxes in the body of the current version. `value` is HTML like a body, with the same addresses for links, people and files. `group` names the box when the page has several. `hidden` says that the source does not show the box to readers. The box itself also stays in the body until the wiki has a block for it.
 
 For an export from WordPress the properties come from the settings of the post and have fixed names: `featured_image` (address of a file), `sticky`, `seo_title`, `seo_description`, `noindex` (the old site asked search engines not to list the page: the wiki must respect that or ask), `links_to` (the page only led to this address), `translation_group` (elements with the same value are translations of each other; the language is `lang` on the revision), `event_start`, `event_end` (UTC), `event_all_day`, `event_url`. The value is text, written as HTML.
 
@@ -119,7 +134,7 @@ The same addresses occur in parameters of blocks (for example `page`, `category`
 
 What the import completes at blocks from the source:
 
-- **`pageproperties`** stands at the place of a properties box of the source, with `show: all`. `_import.names` lists the names of the rows of this box, `_import.group` its id. When a page has several such boxes, the import sets every block to `show: selected` and writes into `keys` the keys of the properties it created for these names.
+- **`pageproperties`** stands at the place of a properties box of the source, with `show: all`. `_import.names` lists the names of the rows of this box, `_import.keys` their keys in the same order, `_import.group` its id. When a page has several such boxes, the import sets every block to `show: selected` and writes into `keys` the keys of the properties it created for these names.
 - **Coloured table cells** arrive in the two forms of the wiki: a colour of the palette as the class `ew-cell--<name>`, a free colour as `data-ew-bg="#rrggbb"`.
 - **`panel` with colours** arrives as the type `neutral`. Background and border are in `options` (text form of the block options), always with `text_color` black or white, whichever has more contrast; the title bar carries the nearest colour pair in `title_color`.
 
