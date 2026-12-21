@@ -5173,5 +5173,8 @@
  "import.answer.permissions.source": "Rechte der Quelle übernehmen",
  "import.kind.rules": "Rechte von Kategorien und Seiten",
  "import.item.answer_permissions": "Recht der Quelle (nicht übernommen)",
- "import.item.subject": "Person ohne Konto (bekommt keine Rechte)"
+ "import.item.subject": "Person ohne Konto (bekommt keine Rechte)",
+ "import.kind.group_existing": "Gruppen, die es schon gab (verwendet, nicht geändert)",
+ "import.item.ambiguous": "Mehr als eine Gruppe mit diesem Namen",
+ "import.item.members": "Mitglieder nicht hinzugefügt (kein Konto oder nicht erlaubt)"
 }

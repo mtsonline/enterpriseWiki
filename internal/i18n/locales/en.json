@@ -5173,5 +5173,8 @@
  "import.answer.permissions.source": "Carry over the rights of the source",
  "import.kind.rules": "Rights of categories and pages",
  "import.item.answer_permissions": "Right of the source (not carried over)",
- "import.item.subject": "Person without an account (gets no rights)"
+ "import.item.subject": "Person without an account (gets no rights)",
+ "import.kind.group_existing": "Groups that already existed (used, not changed)",
+ "import.item.ambiguous": "More than one group with this name",
+ "import.item.members": "Members not added (no account or not allowed)"
 }
