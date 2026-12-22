@@ -1937,5 +1937,7 @@
  "an imported template needs its run": "Eine importierte Vorlage braucht ihren Importlauf",
  "an imported template needs its category": "Eine importierte Vorlage braucht ihre Kategorie",
  "at most %d variables per template": "Höchstens %d Variablen je Vorlage",
- "variable %q: the type must be text, textarea or list": "Variable %q: Der Typ muss text, textarea oder list sein"
+ "variable %q: the type must be text, textarea or list": "Variable %q: Der Typ muss text, textarea oder list sein",
+ "an imported redirect needs its run": "Eine importierte Weiterleitung braucht ihren Importlauf",
+ "redirect: %q has no target": "Weiterleitung: %q hat kein Ziel"
 }

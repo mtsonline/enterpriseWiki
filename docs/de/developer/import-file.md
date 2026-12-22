@@ -102,6 +102,10 @@ Bei einem Export aus WordPress stammen die Eigenschaften aus den Einstellungen d
 
 Eine Zeile `template` wird eine Seitenvorlage des Wikis: mit `category` eine Vorlage dieser Kategorie und allem darunter (braucht das Recht, ihre Vorlagen zu verwalten), ohne eine Vorlage für alle (braucht das Recht, Vorlagen für alle zu speichern). Der Import schreibt Vorlagen, nachdem die Adressen des Wikis eingesetzt sind; Links darin führen so zu den importierten Seiten. Die Variablen bleiben bei der Vorlage; ihre Stellen bleiben Bausteine `import-missing`, bis das Wiki nach Variablen fragt. Eine Vorlage, deren Inhalt das Format `config` hat, wird als noch nicht importiert genannt, weil die Zeile ihren Elementtyp nicht nennt.
 
+### Alte Adressen
+
+Eine Zeile `redirect`, deren `source` einen `path` hat, wird eine Weiterleitung des Plugins *Suchmaschinen* (`site.seo`) von diesem Pfad zum Element oder zur Kategorie in `to` (301; braucht das Recht, Weiterleitungen zu verwalten). Der Pfad darf keine Adresse des Wikis oder einer Seite sein. Ein Entwurf oder eine Seite im Papierkorb ist kein Ziel (`no_target`). Ohne das Plugin und für alte Kennungen, Titel und Bereichsschlüssel ohne Pfad wird die Zeile als noch nicht importiert genannt.
+
 ### Kommentare zu einer Textstelle
 
 `anchor` nennt den `ref` des Blocks `import-comment-anchor` im Inhalt der Seite. `quote` ist der markierte Text. `resolved` sagt, dass der Kommentar erledigt ist. Antworten hängen über `parent` am Kommentar.

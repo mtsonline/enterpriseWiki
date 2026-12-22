@@ -61,6 +61,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	s.metaRoutes()
 	s.redirectRoutes()
 	host.Content.RegisterRedirector(id, s.redirect)
+	host.Content.SetRedirectImporter(id, s.importRedirect)
 	if host.OnClose != nil {
 		host.OnClose(func() { _ = s.flushHits(context.Background()) })
 	}

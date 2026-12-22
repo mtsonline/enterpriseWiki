@@ -5236,5 +5236,6 @@
  "import.answer.show_fields_help": "The source did not show these fields to its readers. A field you do not check is kept for the editors of its page: they can show or delete it there. Check a field to show it to everybody who may see the page.",
  "import.answer.show_field_one": "{name} (1 value)",
  "import.answer.show_field_other": "{name} ({n} values)",
- "import.kind.template_config": "Templates of settings (their element type is not named in the file yet)"
+ "import.kind.template_config": "Templates of settings (their element type is not named in the file yet)",
+ "import.item.no_target": "The target was not imported or is not shown (a draft, the trash)"
 }

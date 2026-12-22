@@ -5236,5 +5236,6 @@
  "import.answer.show_fields_help": "Die Quelle hat diese Felder ihren Lesenden nicht angezeigt. Ein Feld, das Sie nicht ankreuzen, bleibt für die Bearbeitenden seiner Seite erhalten: Diese können es dort anzeigen oder löschen. Kreuzen Sie ein Feld an, um es allen zu zeigen, die die Seite sehen dürfen.",
  "import.answer.show_field_one": "{name} (1 Wert)",
  "import.answer.show_field_other": "{name} ({n} Werte)",
- "import.kind.template_config": "Vorlagen mit Einstellungen (ihr Elementtyp steht noch nicht in der Datei)"
+ "import.kind.template_config": "Vorlagen mit Einstellungen (ihr Elementtyp steht noch nicht in der Datei)",
+ "import.item.no_target": "Das Ziel wurde nicht importiert oder wird nicht gezeigt (ein Entwurf, der Papierkorb)"
 }

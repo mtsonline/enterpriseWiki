@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1008,6 +1009,85 @@ func TestImportTemplates(t *testing.T) {
 	}
 	_, again := runImport(t, e, admin, run.ID, "write")
 	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM element_templates`).Scan(&n); err != nil || n != 2 || len(again.Refused) != 0 {
+		t.Fatalf("written again: %d %+v", n, again)
+	}
+}
+
+// TestImportRedirects: old paths of the source lead to the imported page
+// and category; a draft is no target, an old identifier without a path
+// waits for later, the address of a page is refused; written again,
+// nothing twice.
+func TestImportRedirects(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	path := filepath.Join(t.TempDir(), "redirects.ewikiimport")
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := func(s string) *importfile.Body { return &importfile.Body{Format: importfile.FormatMarkdown, Source: s} }
+	for _, l := range []importfile.Line{
+		{Kind: "category", Ref: "c-1", Title: "Moved space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "element", Ref: "d-1", Category: "c-1", Type: "core.html", State: "draft", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Moved page", Body: md("text\n"), At: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "d-1", Number: 1, Lang: "en", Title: "Draft", Body: md("text\n"), At: "2025-01-02T03:04:05Z"},
+		{Kind: "redirect", To: "e-1", Source: &importfile.Source{Kind: "post", Path: "/2024/05/moved-page/"}},
+		{Kind: "redirect", To: "c-1", Source: &importfile.Source{Kind: "category", Path: "/category/moved"}},
+		{Kind: "redirect", To: "d-1", Source: &importfile.Source{Kind: "post", Path: "/2024/06/draft/"}},
+		{Kind: "redirect", To: "e-1", Source: &importfile.Source{Kind: "page", ID: "123"}},
+		{Kind: "redirect", To: "e-1", Source: &importfile.Source{Kind: "post", Path: "/app/admin"}},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	run := uploadImport(t, e, admin, path, hex.EncodeToString(h[:]))
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/imports/%d/answers", run.ID), map[string]any{"target": 0, "drafts": true}, nil, 200)
+	_, res := runImport(t, e, admin, run.ID, "test")
+	if res.Counts["redirect"] != 2 || res.Later["redirect"] != 1 || len(res.Refused) != 1 || res.Refused[0].Title != "/app/admin" {
+		t.Fatalf("test run: %+v", res)
+	}
+	run, res = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" || res.Counts["redirect"] != 2 || len(res.Skipped) != 1 || res.Skipped[0].Code != "no_target" {
+		t.Fatalf("writing: %s %+v", run.State, res)
+	}
+	var page, cat int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT e.id, e.category_id FROM import_refs r JOIN elements e ON e.id = r.target_id WHERE r.run_id = $1 AND r.ref = 'e-1'`, run.ID).Scan(&page, &cat); err != nil {
+		t.Fatal(err)
+	}
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	visit := func(p string) (int, string) {
+		t.Helper()
+		res, err := noFollow.Get(e.srv.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode, res.Header.Get("Location")
+	}
+	if code, loc := visit("/2024/05/moved-page"); code != 301 || loc != fmt.Sprintf("/e/%d", page) {
+		t.Fatalf("old address of the page: %d %q", code, loc)
+	}
+	if code, loc := visit("/category/moved"); code != 301 || loc != fmt.Sprintf("/c/%d", cat) {
+		t.Fatalf("old address of the category: %d %q", code, loc)
+	}
+	_, again := runImport(t, e, admin, run.ID, "write")
+	var n int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_seo_redirects`).Scan(&n); err != nil || n != 2 || len(again.Refused) != 1 {
 		t.Fatalf("written again: %d %+v", n, again)
 	}
 }

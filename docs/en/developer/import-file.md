@@ -102,6 +102,10 @@ For an export from WordPress the properties come from the settings of the post a
 
 A `template` line becomes a page template of the wiki: with `category` a template of that category and everything below (it needs the permission to manage its templates), without it a template for everybody (it needs the permission to save templates for everybody). The import writes templates after the addresses of the wiki are in place, so links in them lead to the imported pages. The variables are kept with the template; their places stay blocks `import-missing` until the wiki asks for variables. A template whose body has the format `config` is named as not imported yet, because the line does not name its element type.
 
+### Old addresses
+
+A `redirect` line whose `source` has a `path` becomes a redirect of the plugin *search engines* (`site.seo`) from that path to the element or category in `to` (301; it needs the permission to manage redirects). The path must be no address of the wiki or of a page. A draft or a page in the trash is no target (`no_target`). Without the plugin, and for old identifiers, titles and space keys without a path, the line is named as not imported yet.
+
 ### Comments on a piece of text
 
 `anchor` names the `ref` of the block `import-comment-anchor` in the body of the page. `quote` is the marked text. `resolved` says that the comment is closed. Replies hang on the comment through `parent`.

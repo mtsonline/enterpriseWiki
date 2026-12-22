@@ -9256,6 +9256,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportTemplates$",
 	},
 	{
+		ID: "import.redirect-test-writes", About: "the test run of an import adds redirects",
+		File: "plugins/site_seo/importredirects.go",
+		Old:  "\tif in.Test {\n\t\treturn nil // the targets are written by the import only\n\t}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestImportRedirects$",
+	},
+	{
+		ID: "import.redirect-to-draft", About: "an old address leads to a draft of the import",
+		File: "internal/app/importredirects.go",
+		Old:  "if !ok || (kind != \"\" && kind != \"element\") {",
+		New:  "if !ok {",
+		Pkg:  "./internal/server/", Tests: "^TestImportRedirects$",
+	},
+	{
 		ID: "properties.richtext-unclean", About: "a formatted text is shown without the cleaning of a page",
 		File: "plugins/core_properties/richtext.go",
 		Old:  "\tout, err := (&core_html.Type{}).Render(ctx, rc, richBody(md))\n",

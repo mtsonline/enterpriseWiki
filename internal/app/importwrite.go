@@ -570,6 +570,8 @@ func (w *importWriter) line(n int, l *importfile.Line) error {
 		w.permission(n, l)
 	case "template":
 		w.templates = append(w.templates, pendingTemplate{n: n, line: l})
+	case "redirect":
+		return w.redirect(n, l)
 	case "skipped":
 		// named in the report of the dry run already
 	default:
