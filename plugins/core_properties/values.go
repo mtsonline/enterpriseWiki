@@ -518,17 +518,19 @@ func numbers(ctx context.Context, q db.Querier, elementID int64) (map[string]flo
 
 // Shown is a property as shown for an element.
 type Shown struct {
-	Key        string          `json:"key"`
-	Label      string          `json:"label"`
-	Type       string          `json:"type"`
-	DefID      *int64          `json:"def_id"`
-	Value      json.RawMessage `json:"value"`
-	Options    *Options        `json:"options,omitempty"`
-	Group      string          `json:"group,omitempty"`
-	Help       string          `json:"help,omitempty"`
-	Required   bool            `json:"required,omitempty"`
-	ShowOnPage bool            `json:"show_on_page"`
-	CanEdit    bool            `json:"can_edit"`
+	Key   string          `json:"key"`
+	Label string          `json:"label"`
+	Type  string          `json:"type"`
+	DefID *int64          `json:"def_id"`
+	Value json.RawMessage `json:"value"`
+	// HTML: a formatted text rendered for the reader (cleaned as a page)
+	HTML       string   `json:"html,omitempty"`
+	Options    *Options `json:"options,omitempty"`
+	Group      string   `json:"group,omitempty"`
+	Help       string   `json:"help,omitempty"`
+	Required   bool     `json:"required,omitempty"`
+	ShowOnPage bool     `json:"show_on_page"`
+	CanEdit    bool     `json:"can_edit"`
 }
 
 // Ref is the name of a referenced user, group, element or category.
@@ -582,6 +584,14 @@ func (p *Plugin) visible(ctx context.Context, elementID, categoryID int64, typ, 
 			continue // a definition that does not apply any more or is hidden
 		}
 		out = append(out, Shown{Key: v.Key, Label: v.Label, Type: v.Type, Value: v.Value, ShowOnPage: true, CanEdit: canEditElement})
+	}
+	// formatted texts: rendered for this reader (blocks with their rights)
+	rc := content.RenderContext{ElementID: elementID, CategoryID: categoryID, Lang: lang, Principal: pr, Service: p.host.Content}
+	for i := range out {
+		var md string
+		if out[i].Type == "richtext" && json.Unmarshal(out[i].Value, &md) == nil {
+			out[i].HTML = p.richHTML(ctx, rc, md)
+		}
 	}
 	return out, nil
 }
@@ -887,6 +897,12 @@ func (p *Plugin) hiddenKeys(ctx context.Context, categoryID int64, typ string) (
 // their audit entry and webhooks in one transaction. The caller checked
 // the right to change the element.
 func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.RawMessage) (*content.PolicyProperties, error) {
+	return p.applyWith(ctx, id, cat, typ, raw, nil)
+}
+
+// applyWith is apply with inTx run in the same transaction (a hidden
+// value that becomes visible leaves plugin_prop_hidden there).
+func (p *Plugin) applyWith(ctx context.Context, id, cat int64, typ string, raw json.RawMessage, inTx func(tx pgx.Tx) error) (*content.PolicyProperties, error) {
 	host := p.host
 	// content policies that set properties keep their values here too
 	// (else a classification could be changed back past them)
@@ -917,6 +933,11 @@ func (p *Plugin) apply(ctx context.Context, id, cat int64, typ string, raw json.
 		}
 		if err := note.Log(ctx, tx, "element", id); err != nil {
 			return err
+		}
+		if inTx != nil {
+			if err := inTx(tx); err != nil {
+				return err
+			}
 		}
 		// a switched status reaches the watchers of the page (as a change
 		// of the page, in this transaction; their own watch settings apply)

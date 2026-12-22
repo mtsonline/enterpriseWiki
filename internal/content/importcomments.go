@@ -41,16 +41,36 @@ type ImportedComment struct {
 // it (core.comments).
 type CommentImporter func(ctx context.Context, in ImportedComment) (int64, error)
 
+// CommentRelinker puts the addresses of the wiki in place of those of the
+// import file in a comment the run wrote (rewrite returns the new body);
+// it reports whether the comment changed.
+type CommentRelinker func(ctx context.Context, run, id int64, rewrite func(body string) string) (bool, error)
+
 // commentImporter is the writer of imported comments and its plugin.
 type commentImporter struct {
 	pluginID string
 	write    CommentImporter
+	relink   CommentRelinker
 }
 
 // SetCommentImporter sets the writer of imported comments (the plugin of
 // comments, when it starts); it is used only while that plugin is on.
-func (s *Service) SetCommentImporter(pluginID string, f CommentImporter) {
-	s.commentImporter.Store(&commentImporter{pluginID: pluginID, write: f})
+func (s *Service) SetCommentImporter(pluginID string, f CommentImporter, relink CommentRelinker) {
+	s.commentImporter.Store(&commentImporter{pluginID: pluginID, write: f, relink: relink})
+}
+
+// ImportRelinkComment puts the addresses of the wiki in place in a comment
+// the run wrote, through the plugin of comments (the second pass of the
+// import, importlinks.go).
+func (s *Service) ImportRelinkComment(ctx context.Context, run, id int64, rewrite func(string) string) (bool, error) {
+	ci := s.commentImporter.Load()
+	if ci == nil || ci.relink == nil || !s.pluginOn(ci.pluginID) {
+		return false, ErrNoComments
+	}
+	if run == 0 {
+		return false, apperr.BadRequest("an imported comment needs its run")
+	}
+	return ci.relink(WithImporting(ctx, run), run, id, rewrite)
 }
 
 // ImportComment writes a comment of the full import through the plugin of

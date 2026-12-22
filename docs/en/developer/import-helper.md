@@ -44,6 +44,8 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 | `-catalog` | Prints the catalog of known macros as JSON. |
 | `-site-mapping` | Mapping for the macros of the own site (see [Macros of the own site](#macros-of-the-own-site)). |
 | `-plugin-tables` | Folder with tables of plugins exported from the database of the source as CSV (one file `AO_….csv` per table, column names in the first line). For data an export of a space does not hold, see [Data that apps keep outside the page](#data-that-apps-keep-outside-the-page). |
+| `-sql-dump` | Dump of the database of the source as SQL text (PostgreSQL, MySQL or MariaDB, SQL Server, Oracle). For data an export of a space does not hold. Only the tables the program names are read; nothing is executed. See "Dump of the database". |
+| `-sql-tables` | Writes the names of the tables of `-sql-dump` with their columns and counts of rows as JSON to this file and exits. The file holds no value of the dump and may be passed on. |
 | `-values` | Lists the values the parameters of one macro have in the current pages, with counts, and exits. This is content of the export: the list appears on the screen only and is part of no report. |
 
 The program is a single file without dependencies. It reads the export piece by piece; the memory it needs depends on the largest single object, not on the size of the export.
@@ -52,7 +54,7 @@ The program is a single file without dependencies. It reads the export piece by 
 
 - **Objects:** every class with its count and its properties (name, kind of values). The report shows values only for enumerations, media types and keys of plugins.
 - **Content:** pages, posts, comments and attachments by state, split into current and old versions.
-- **Macros:** name, count (in current content and in total), kind of body, parameters with the kind of their values, surrounding macros. Every macro is checked against the catalog: `builtin` or `app` (documented), `observed` (seen in public samples, not researched yet) or `unknown`.
+- **Macros:** name, count (in current content and in total), kind of body, parameters with the kind of their values, surrounding macros. For macros with a query (parameter `cql`), `queries` says how the queries are built: fields, operators and functions, with `x` at the place of every value (`label = x and space = currentspace()`), with a count per shape. A field the program does not know is called `field` there. Every macro is checked against the catalog: `builtin` or `app` (documented), `observed` (seen in public samples, not researched yet) or `unknown`.
 - **Structure and permissions:** spaces, pages and how many of them have child pages (they become categories), depth of the page tree, versions, comments and replies, labels, users, groups, templates, restrictions of pages; and every kind of permission with its count and the rights of the wiki that cover it.
 - **Attachments:** objects, files, matching, file extensions and media types.
 - **Findings:** what a developer has to look at, for example macros outside the catalog or content in the old wiki syntax.
@@ -119,6 +121,7 @@ The rule is: only what a rule explicitly knows as structure is kept. Everything 
 | Dates and times | the same day, unless `-keep-dates` is set |
 | Addresses in links | `https://example.com/x` |
 | Values of macro parameters | filler text; only `true`, `false` and short numbers stay |
+| Queries of lists (parameter `cql`) | the shape stays: fields, operators and functions, with `x` at the place of every value |
 | Markup, names of macros and parameters, numbers, states, media types, keys of plugins | stay |
 
 In exports made of tables the name of the column decides. Ids, states and keys of plugins stay. Every other cell is replaced and keeps its shape: a number becomes another number with as many digits, a date the same day, text becomes filler text. A person gets the same pseudonym in all tables, also when one table names the person by key and another by account id. Tables of plugins are treated the same way.
@@ -238,13 +241,40 @@ The values on the left are in lower case; `*` stands for all others.
 Some apps do not store in the page what the page shows. Example: the app Handy Macros keeps the colours of its statuses in tables of its own (`AO_9437C1_STATUS_ENTITY`, `AO_9437C1_STATUS_MACRO_ENTITY`). An export of a space does not hold these tables; the vendor of the app says so explicitly. The program reads them when
 
 - the export holds them (backup of the plugin tables in a site backup), or
-- they lie as CSV files in a folder: `-plugin-tables folder`.
+- they lie as CSV files in a folder: `-plugin-tables folder`, or
+- a dump of the database holds them: `-sql-dump file` (see below).
 
 Then every status gets the colour of the wiki nearest to its background colour; the exact colours travel in `_import` at the block (`background`, `colour`). The match is made by the id of the macro in the page, else by the text when every status with this text has the same colours. Without the tables the colour is grey, unless the mapping of the site derives it.
 
 The public documentation of the app names the tables and their keys, not the columns with name and colours. The program recognises these columns by their names. When a table does not fit, it does not guess: the list of losses names the table with the names of its columns.
 
 **Icons:** Name and size of an icon are in the page. The name is brought into the form of the names of the wiki, the size becomes one of the sizes of the wiki; the wiki looks up the matching icon at import (question `icons` in [`import-file.md`](import-file.md)).
+
+## Dump of the database
+
+A dump of the database of the source can stand beside the export (`-sql-dump file`). The export stays the base: it decides what is imported. The dump only adds what the export refers to. Without it everything works as before.
+
+The program reads the forms the usual tools write:
+
+| Database | Form |
+| --- | --- |
+| PostgreSQL | `pg_dump` in plain format: blocks `COPY … FROM stdin;` and `INSERT` statements |
+| MySQL, MariaDB | `mysqldump`: `INSERT` statements with many rows, names in backticks |
+| SQL Server | script with data: `INSERT [dbo].[table] (…) VALUES (…)`, batches with `GO` |
+| Oracle | export as `INSERT` statements, also with `to_date(…)`, `to_clob(…)` and texts joined by `\|\|` |
+
+It does not read binary backups (for example the format `custom` of `pg_dump`, `.bak` of SQL Server, Data Pump of Oracle); such backups have to be written as SQL text first.
+
+A dump of a whole system holds far more than is imported: password hashes, keys, access data of services, licences and the content of every area. So:
+
+- **Named tables only.** The tables named in the program are read (`sqlTables` in `confluence/sqlsource.go`). Every other table is passed over without a value being kept in memory.
+- **No secrets.** Of a table that is read, a column whose name points to a secret is passed over (the same rule as for settings of blocks).
+- **Only what belongs to the export.** A table is in the list only when nothing of it reaches the import file but what belongs to the export. These are the two tables of the statuses of Handy Macros (a status is found by the id of its macro in a page), the tables of the calendars and the links of the navigation. Of the calendars of a whole system only what belongs to a space of the export is carried over, with events, rights and people. A calendar of another space or a personal calendar is dropped before anything is written: no name, no event, no person, no group of it reaches the import file (`settlePlugins` in `confluence/plugindata.go`). When such a calendar is shown in a space of the export, the program counts that as a loss, so that someone can decide to export its space as well. The same holds for tables from a folder (`-plugin-tables`).
+- **Nothing is executed.** The dump is read like a text. No database is started and no connection is opened. What the program does not understand it skips and counts.
+- **No values in outputs.** The screen and the file of `-sql-tables` show only names of tables and columns and counts of rows.
+- **Where it stays.** The dump never belongs in a repository and is never uploaded to the wiki. It stays on the host the program runs on.
+
+New readers need the names of tables and columns, not the data: `-sql-dump file -sql-tables tables.json` writes exactly that.
 
 ## Security
 
@@ -306,4 +336,7 @@ Sources:
 - [`tools/importhelper/confluence/forms.go`](../../../tools/importhelper/confluence/forms.go), [`forms_matrix.go`](../../../tools/importhelper/confluence/forms_matrix.go), [`forms_conditions.go`](../../../tools/importhelper/confluence/forms_conditions.go), [`cql.go`](../../../tools/importhelper/confluence/cql.go), [`markdown.go`](../../../tools/importhelper/confluence/markdown.go): forms (also matrix fields: one field per row; conditional fields: the condition `show_if` of the target field), list queries, Markdown.
 - [`tools/importhelper/confluence/wikimarkup.go`](../../../tools/importhelper/confluence/wikimarkup.go): converts the old wiki markup into the storage format.
 - [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): converts bodies from the storage format into the HTML of the wiki (then into Markdown, see `pagebody.go`).
+- [`tools/importhelper/confluence/lists.go`](../../../tools/importhelper/confluence/lists.go) and [`cql.go`](../../../tools/importhelper/confluence/cql.go): macros that list the pages matching a question. `cql.go` splits the query text into filters and order and builds the shape without values for report and copy (`cqlShape`). `lists.go` reads the question from the query or from the older parameters (labels, spaces, kind, order) and writes it as sources and conditions of the wiki; what cannot be said is counted as a loss and travels with the block.
+- [`tools/importhelper/htmltidy/htmltidy.go`](../../../tools/importhelper/htmltidy/htmltidy.go): brings the converted HTML into the form the wiki stores without a change: wrappers without attributes go, formatting cut into pieces becomes one, line breaks stand outside the formatting, blocks do not stand inside formatting, lists directly in lists go into an item. The content stays the same. Both adapters call it before `pagebody.go`.
+- [`tools/importhelper/sqldump/sqldump.go`](../../../tools/importhelper/sqldump/sqldump.go): reads rows from a dump of a database as SQL text (four dialects) without executing anything; values of tables and columns that are not asked for are not kept. [`confluence/sqlsource.go`](../../../tools/importhelper/confluence/sqlsource.go): the list of the tables read from a dump and the security rules for it.
 - [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): the adapter for WordPress: `wxr.go` (reads the export), `site.go` (items without content), `content.go` and `shortcodes.go` (conversion of content), `mapping.json` (blocks and shortcodes), `analyze.go` (report), `build.go` (import file), `anonymize.go` (anonymized copy), `plugins.go` and `plugins.json` (catalogue of plugins and their traces), `shortcode_ways.go` (ways of the conversion for shortcodes of page builders and plugins), `plugindata.go` (settings of plugins as properties, tables), `forms.go` (forms of form plugins), `fields.go` (custom fields). The form of the settings of a form element for all source systems is in [`tools/importhelper/formdef/`](../../../tools/importhelper/formdef/).

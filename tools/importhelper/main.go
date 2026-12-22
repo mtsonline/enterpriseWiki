@@ -18,6 +18,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -52,6 +53,8 @@ func run(args []string) error {
 	verify := fs.String("verify", "", "check an import file completely and exit")
 	siteMapping := fs.String("site-mapping", "", "mapping for the macros of this site (user macros), in the form of the built-in mapping; kept outside the program")
 	pluginTables := fs.String("plugin-tables", "", "folder with tables of plugins exported from the database as CSV files (AO_….csv, column names in the first line), for data an export of a space does not hold")
+	sqlDump := fs.String("sql-dump", "", "dump of the database of the source as SQL text (PostgreSQL, MySQL or MariaDB, SQL Server, Oracle), for data an export of a space does not hold; only the tables the program names are read, nothing is executed")
+	sqlTables := fs.String("sql-tables", "", "write the names of the tables of -sql-dump with their columns and counts of rows as JSON to this file (must not exist) and exit; holds no value of the dump")
 	values := fs.String("values", "", "print the values the parameters of this macro have in the current pages and exit; this is content of the export, shown on the screen only")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -75,6 +78,9 @@ func run(args []string) error {
 			}
 		}
 		return nil
+	}
+	if *sqlTables != "" {
+		return writeSQLTables(*sqlDump, *sqlTables)
 	}
 	if *in == "" {
 		fs.Usage()
@@ -145,6 +151,11 @@ func run(args []string) error {
 			return err
 		}
 	}
+	if *sqlDump != "" {
+		if err := exp.UseSQLDump(*sqlDump); err != nil {
+			return err
+		}
+	}
 	if *values != "" {
 		return printValues(exp, *values)
 	}
@@ -158,6 +169,18 @@ func run(args []string) error {
 	if *build != "" {
 		if err := buildFile(exp, *build, *allowGaps, *lang); err != nil {
 			return err
+		}
+		if *sqlDump != "" {
+			// names and counts only, never a value of the dump
+			read, skipped := exp.SQLDumpRead()
+			fmt.Printf("  sql dump: %d tables read, %d passed over\n", len(read), skipped)
+			for _, t := range read {
+				fmt.Printf("    %-40s %d rows", t.Name, t.Rows)
+				if t.Unreadable > 0 {
+					fmt.Printf(" (%d not readable)", t.Unreadable)
+				}
+				fmt.Println()
+			}
 		}
 	}
 	if *anonymize == "" {
@@ -178,6 +201,31 @@ func run(args []string) error {
 		fmt.Println("    " + n)
 	}
 	return nil
+}
+
+// writeSQLTables writes what a dump of the database holds by name: its
+// tables, their columns and counts of rows. No value of the dump is kept
+// or written, so the file can be passed on.
+func writeSQLTables(dump, out string) error {
+	if dump == "" {
+		return errors.New("-sql-tables needs -sql-dump")
+	}
+	tables, err := confluence.SQLDumpTables(dump)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- the file the operator named
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(f)
+	enc.SetIndent("", " ")
+	if err := enc.Encode(map[string]any{"tool": report.ToolName, "version": report.ToolVersion, "tables": tables}); err != nil {
+		_ = f.Close()
+		return err
+	}
+	fmt.Printf("%d tables written to %s (names, columns and counts of rows only)\n", len(tables), out)
+	return f.Close()
 }
 
 // printValues lists the values of the parameters of one macro, most

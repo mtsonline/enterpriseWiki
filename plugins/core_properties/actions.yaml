@@ -231,6 +231,66 @@ actions:
         given: ['core.elements.create#default', 'core.properties.set#default']
         as: member
         path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+  - id: core.properties.hidden.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: "elements/{id}/hidden"
+    success_status: 200
+    summary:
+      text:
+        en: Show the values of an element only editors see
+        de: Werte eines Elements anzeigen, die nur Bearbeitende sehen
+    permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    cli: {command: [properties, hidden, list], args: [id]}
+    ui: {entry: /e/:id/edit}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+      - name: refused
+        given: ['core.elements.create#default']
+        as: outsider
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        status: 404
+  - id: core.properties.hidden.show
+    category: CATEGORY_ACTION
+    method: POST
+    path: "elements/{id}/hidden/{key}/show"
+    success_status: 200
+    summary:
+      text:
+        en: Make a value only editors see a free property everybody sees
+        de: Einen Wert, den nur Bearbeitende sehen, zu einer freien Eigenschaft für alle machen
+    permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    safety: {changes: true, audit_event: element.property_shown}
+    cli: {command: [properties, hidden, show], args: [id, key]}
+    ui: {entry: /e/:id/edit}
+    examples:
+      - name: unknown
+        given: ['core.elements.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}", "key": "notes"}'
+        status: 404
+  - id: core.properties.hidden.delete
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: "elements/{id}/hidden/{key}"
+    success_status: 204
+    summary:
+      text:
+        en: Remove a value only editors see
+        de: Einen Wert entfernen, den nur Bearbeitende sehen
+    permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    safety: {changes: true, audit_event: element.property_hidden_deleted}
+    cli: {command: [properties, hidden, delete], args: [id, key]}
+    ui: {entry: /e/:id/edit}
+    examples:
+      - name: unknown
+        given: ['core.elements.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}", "key": "notes"}'
+        status: 404
   - id: core.properties.set
     category: CATEGORY_ACTION
     method: PUT

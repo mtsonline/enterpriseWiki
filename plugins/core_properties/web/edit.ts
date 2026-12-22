@@ -1,7 +1,7 @@
 // The properties in the editing of an element (every type) and the quick
 // editing on the page: inputs for the definitions, free properties.
-import { button, field, formDialog, h, select, t, textInput, uid } from '@ewiki/coreplugin';
-import { loadTypes, typeLabel, type Props, type Shown } from './model';
+import { announce, api, button, confirmDialog, errorText, field, formDialog, h, select, t, textInput, toast, uid } from '@ewiki/coreplugin';
+import { BASE, loadTypes, typeLabel, type Props, type Shown } from './model';
 import { valueInput, type ValueInput } from './inputs';
 
 export interface PropsInput { values: Record<string, unknown>; free: Record<string, { type: string; label: string }> }
@@ -12,7 +12,7 @@ const keyOf = (label: string): string => {
 };
 
 /** The form of the properties; value() returns what changed for the API. */
-export async function propertiesForm(data: Props, opts: { compact?: boolean } = {}): Promise<{ el: HTMLElement; value: () => PropsInput; validate: () => string | null; empty: boolean }> {
+export async function propertiesForm(data: Props, opts: { compact?: boolean; elementId?: number } = {}): Promise<{ el: HTMLElement; value: () => PropsInput; validate: () => string | null; empty: boolean }> {
   const inputs = new Map<string, { item: Shown; input: ValueInput; initial: string }>();
   const removed = new Set<string>();
   const added: Record<string, { type: string; label: string }> = {};
@@ -64,11 +64,12 @@ export async function propertiesForm(data: Props, opts: { compact?: boolean } = 
       queueMicrotask(() => (freeList.lastElementChild?.querySelector('input, select, textarea') as HTMLElement | null)?.focus());
     });
   }, { variant: 'secondary' }) : null;
-  const empty = !inputs.size && !addFree;
+  const hidden = opts.elementId && data.can_edit ? await hiddenSection(opts.elementId) : null;
+  const empty = !inputs.size && !addFree && !hidden;
   const headId = uid('ewprop-h');
   const el = h('section', { class: 'ewprop-edit', 'aria-labelledby': headId },
     h('h2', { id: headId, class: opts.compact ? 'sr-only' : 'ewprop-edit-title' }, t('props.title')),
-    body, freeList, addFree);
+    body, freeList, addFree, hidden);
   return {
     el, empty,
     value: () => {
@@ -92,4 +93,40 @@ export async function propertiesForm(data: Props, opts: { compact?: boolean } = 
       return null;
     },
   };
+}
+
+interface HiddenValue { key: string; label: string; type: string; group?: string; text: string }
+
+/** The values only editors see (fields the source did not show): each can
+ * be shown to everybody (it becomes a free property) or removed; both act
+ * at once. null when there are none. */
+async function hiddenSection(elementId: number): Promise<HTMLElement | null> {
+  let items: HiddenValue[];
+  try { items = (await api.get<{ items: HiddenValue[] }>(`${BASE}/elements/${elementId}/hidden`)).items; } catch { return null; }
+  if (!items.length) return null;
+  const id = uid('ewprop-hidden');
+  const list = h('ul', { class: 'ewprop-hidden-list' });
+  const box = h('section', { class: 'ewprop-hidden', 'aria-labelledby': id },
+    h('h3', { id }, t('props.hidden_title')), h('p', { class: 'ew-help' }, t('props.hidden_help')), list);
+  for (const x of items) {
+    const name = x.label || x.key;
+    const row: HTMLElement = h('li', null, h('strong', null, `${name}: `), x.text,
+      ' ', button(t('props.hidden_show'), async () => {
+        try {
+          await api.post(`${BASE}/elements/${elementId}/hidden/${encodeURIComponent(x.key)}/show`);
+          row.remove();
+          toast(t('props.hidden_shown', { name }));
+        } catch (e) { toast(errorText(e), 'error'); }
+      }, { variant: 'secondary', ariaLabel: t('props.hidden_show_named', { name }) }),
+      ' ', button(t('props.hidden_remove'), async () => {
+        if (!(await confirmDialog(t('props.hidden_remove_confirm', { name }), t('props.hidden_remove')))) return;
+        try {
+          await api.del(`${BASE}/elements/${elementId}/hidden/${encodeURIComponent(x.key)}`);
+          row.remove();
+          announce(t('props.hidden_removed', { name }));
+        } catch (e) { toast(errorText(e), 'error'); }
+      }, { variant: 'subtle', ariaLabel: t('props.hidden_remove_named', { name }) }));
+    list.append(row);
+  }
+  return box;
 }

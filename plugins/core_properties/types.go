@@ -62,6 +62,10 @@ func pluginType(id string) TypeDef {
 var Types = []TypeDef{
 	{ID: "text", Group: "text", Storage: StoreText, Options: []string{"max_len", "pattern"}},
 	{ID: "textarea", Group: "text", Storage: StoreText, Options: []string{"max_len"}},
+	// formatted text: Markdown as a page holds it (links, mentions, status,
+	// lists), shown rendered and cleaned; the text without marks is kept
+	// for sorting and filters (decision of the project owner of 21.12.2026)
+	{ID: "richtext", Group: "text", Storage: StoreText, Options: []string{"max_len"}},
 	{ID: "email", Group: "text", Storage: StoreText},
 	{ID: "phone", Group: "text", Storage: StoreText},
 	{ID: "url", Group: "text", Storage: StoreText},
@@ -367,6 +371,17 @@ func CheckValue(key string, t TypeDef, o Options, raw json.RawMessage) (*Typed, 
 		return &Typed{Raw: mustJSON(f), Num: ptr(f)}, nil
 	}
 	switch t.ID {
+	case "richtext":
+		maxLen := o.MaxLen
+		if maxLen == 0 || maxLen > RichTextMax {
+			maxLen = RichTextMax
+		}
+		s, err := text(maxLen)
+		if err != nil || strings.TrimSpace(s) == "" {
+			return nil, err
+		}
+		plain := RichTextPlain(s)
+		return &Typed{Raw: mustJSON(s), Txt: &plain}, nil
 	case "text", "textarea", "code":
 		maxLen := o.MaxLen
 		if t.ID == "code" && maxLen == 0 {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/htmltidy"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/xmlscan"
 )
 
@@ -180,9 +181,20 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	if err := each(false, b.collect); err != nil {
 		return nil, err
 	}
-	if err := e.pluginRows(b.pluginRow); err != nil {
+	// the tables of plugins: those of the export itself, then those the
+	// operator put next to it, which hold data of the whole system
+	if err := e.exportRows(b.pluginRow); err != nil {
 		return nil, err
 	}
+	b.plugins.outside = true
+	if err := e.extraRows(b.pluginRow); err != nil {
+		return nil, err
+	}
+	if err := e.sqlRows(b.pluginRow); err != nil {
+		return nil, err
+	}
+	b.plugins.outside = false
+	b.settlePlugins()
 	for table := range b.plugins.statuses.unread {
 		// the table is there, but not in the form this program knows:
 		// say so with the names of its columns instead of guessing
@@ -688,6 +700,50 @@ func (b *builder) categoryOf(space, title string) string {
 	return b.pageCat[id]
 }
 
+func (b *builder) ownCategory(pageRef string) string {
+	id := b.curPage
+	if pageRef != "" {
+		id = strings.TrimPrefix(pageRef, "e-")
+	}
+	return b.ownCat[id]
+}
+
+func (b *builder) categoryIn(pageRef string) string {
+	return b.pageCat[strings.TrimPrefix(pageRef, "e-")]
+}
+
+func (b *builder) parentCategory() string {
+	c := b.content[b.curPage]
+	if c == nil {
+		return ""
+	}
+	if own := b.ownCat[b.stable(c.parent)]; c.parent != "" && own != "" {
+		return own
+	}
+	if b.spaces[c.space] != nil {
+		return "c-s" + c.space
+	}
+	return ""
+}
+
+func (b *builder) current() string {
+	if b.pageCat[b.curPage] == "" {
+		return ""
+	}
+	return "e-" + b.curPage
+}
+
+func (b *builder) currentSpace() string { return b.curSpace }
+
+func (b *builder) spaceKeys() []string {
+	keys := make([]string, 0, len(b.spaces))
+	for _, s := range b.spaces {
+		keys = append(keys, s.key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
 // convertBody converts the body of a page version or a comment and keeps
 // it in the temporary file.
 func (b *builder) convertBody(n *Node) error {
@@ -778,7 +834,7 @@ func (b *builder) body(id string) (*importfile.Body, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, err := importfile.CommentBody(bodies[0].html)
+	body, err := importfile.CommentBody(htmltidy.Fragment(bodies[0].html))
 	if body == nil {
 		return nil, err
 	}
@@ -1422,7 +1478,7 @@ func (b *builder) write(w *importfile.Writer) error {
 // importfile.PageBody). What the wiki would change in it is counted as a
 // loss (the kind only, never the content).
 func (b *builder) pageBody(html string) (*importfile.Body, error) {
-	body, err := importfile.PageBody(html)
+	body, err := importfile.PageBody(htmltidy.Fragment(html))
 	if body == nil {
 		return nil, err
 	}

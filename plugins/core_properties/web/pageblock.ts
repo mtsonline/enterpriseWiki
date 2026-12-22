@@ -28,7 +28,7 @@ export async function pageBlockWidget(root: HTMLElement): Promise<void> {
   const old = root.querySelector('.ewprop-block-body');
   if (!old || !items.length) return; // the text of the server stays
   const labels = cfg.labels !== 'false';
-  const val = (x: Shown) => formatValue(x.type, x.value, x.options, data.refs);
+  const val = (x: Shown) => formatValue(x.type, x.value, x.options, data.refs, x.html);
   const layout = cfg.layout === 'inline' || cfg.layout === 'list' ? cfg.layout : 'table';
   let body: Node;
   if (layout === 'inline') {

@@ -44,6 +44,8 @@ CGO_ENABLED=0 go build -o ewiki-import-helper ./tools/importhelper
 | `-catalog` | Gibt den Katalog der bekannten Makros als JSON aus. |
 | `-site-mapping` | Zuordnung für die Makros der eigenen Site (siehe [Makros der eigenen Site](#makros-der-eigenen-site)). |
 | `-plugin-tables` | Ordner mit Tabellen von Plugins, die aus der Datenbank der Quelle als CSV exportiert wurden (je Tabelle eine Datei `AO_….csv`, Spaltennamen in der ersten Zeile). Für Daten, die ein Export eines Bereichs nicht enthält, siehe [Daten, die Apps außerhalb der Seite führen](#daten-die-apps-außerhalb-der-seite-führen). |
+| `-sql-dump` | Auszug der Datenbank der Quelle als SQL-Text (PostgreSQL, MySQL oder MariaDB, SQL Server, Oracle). Für Daten, die ein Export eines Bereichs nicht enthält. Gelesen werden nur die Tabellen, die das Programm nennt; nichts wird ausgeführt. Siehe „Auszug der Datenbank“. |
+| `-sql-tables` | Schreibt die Namen der Tabellen von `-sql-dump` mit ihren Spalten und Zeilenzahlen als JSON in diese Datei und endet. Die Datei enthält keinen Wert des Auszugs und darf weitergegeben werden. |
 | `-values` | Listet für ein Makro die Werte seiner Parameter in den aktuellen Seiten, mit Anzahl, und endet. Das sind Inhalte des Exports: Die Liste erscheint nur am Bildschirm und steht in keinem Bericht. |
 
 Das Programm ist eine einzelne Datei ohne Abhängigkeiten. Es liest den Export stückweise; der Speicherbedarf hängt vom größten einzelnen Objekt ab, nicht von der Größe des Exports.
@@ -52,7 +54,7 @@ Das Programm ist eine einzelne Datei ohne Abhängigkeiten. Es liest den Export s
 
 - **Objekte:** jede Klasse mit Anzahl und ihren Eigenschaften (Name, Art der Werte). Werte zeigt der Bericht nur bei Aufzählungen, Medientypen und Schlüsseln von Plugins.
 - **Inhalte:** Seiten, Beiträge, Kommentare und Anhänge nach Zustand, getrennt nach aktuell und alten Versionen.
-- **Makros:** Name, Anzahl (in aktuellen Inhalten und insgesamt), Art des Körpers, Parameter mit der Art ihrer Werte, umgebende Makros. Jedes Makro ist gegen den Katalog geprüft: `builtin` oder `app` (dokumentiert), `observed` (in öffentlichen Beispielen gesehen, noch nicht recherchiert) oder `unknown`.
+- **Makros:** Name, Anzahl (in aktuellen Inhalten und insgesamt), Art des Körpers, Parameter mit der Art ihrer Werte, umgebende Makros. Bei Makros mit einer Abfrage (Parameter `cql`) steht unter `queries`, wie die Abfragen gebaut sind: Felder, Operatoren und Funktionen, mit `x` an der Stelle jedes Werts (`label = x and space = currentspace()`), je Bauform mit Anzahl. Ein Feld, das das Programm nicht kennt, heißt darin `field`. Jedes Makro ist gegen den Katalog geprüft: `builtin` oder `app` (dokumentiert), `observed` (in öffentlichen Beispielen gesehen, noch nicht recherchiert) oder `unknown`.
 - **Aufbau und Rechte:** Bereiche, Seiten und wie viele davon Unterseiten haben (sie werden Kategorien), Tiefe des Seitenbaums, Versionen, Kommentare und Antworten, Schlagwörter, Benutzer, Gruppen, Vorlagen, Einschränkungen an Seiten; dazu jede Art von Recht mit Anzahl und den Rechten des Wikis, die sie abbilden.
 - **Anhänge:** Objekte, Dateien, Zuordnung, Dateiendungen und Medientypen.
 - **Befunde:** was eine Entwicklerin oder ein Entwickler ansehen muss, zum Beispiel Makros außerhalb des Katalogs oder Inhalte in der alten Wiki-Syntax.
@@ -119,6 +121,7 @@ Die Regel lautet: Erhalten bleibt nur, was eine Regel ausdrücklich als Struktur
 | Datum und Uhrzeit | derselbe Tag, außer mit `-keep-dates` |
 | Adressen in Links | `https://example.com/x` |
 | Werte von Makro-Parametern | Fülltext; nur `true`, `false` und kurze Zahlen bleiben |
+| Abfragen von Listen (Parameter `cql`) | die Bauform bleibt: Felder, Operatoren und Funktionen, mit `x` an der Stelle jedes Werts |
 | Markup, Namen von Makros und Parametern, Nummern, Zustände, Medientypen, Schlüssel von Plugins | bleiben |
 
 In Exporten aus Tabellen entscheidet der Name der Spalte. Kennungen, Zustände und Schlüssel von Plugins bleiben. Jede andere Zelle wird ersetzt und behält dabei ihre Form: Eine Zahl wird eine andere Zahl mit gleich vielen Stellen, ein Datum derselbe Tag, Text wird Fülltext. Eine Person bekommt in allen Tabellen dasselbe Pseudonym, auch wenn eine Tabelle sie mit ihrem Schlüssel und eine andere mit ihrer Konto-Kennung nennt. Tabellen von Plugins werden genauso behandelt.
@@ -238,13 +241,40 @@ Die Werte links stehen in Kleinbuchstaben; `*` gilt für alle übrigen.
 Manche Apps speichern, was eine Seite zeigt, nicht in der Seite. Beispiel: Die App Handy Macros führt die Farben ihrer Status in eigenen Tabellen (`AO_9437C1_STATUS_ENTITY`, `AO_9437C1_STATUS_MACRO_ENTITY`). Ein Export eines Bereichs enthält diese Tabellen nicht; der Hersteller der App sagt das ausdrücklich. Das Programm liest sie, wenn
 
 - der Export sie enthält (Sicherung der Plugin-Tabellen in einer Site-Sicherung), oder
-- sie als CSV-Dateien in einem Ordner liegen: `-plugin-tables ordner`.
+- sie als CSV-Dateien in einem Ordner liegen: `-plugin-tables ordner`, oder
+- ein Auszug der Datenbank sie enthält: `-sql-dump datei` (siehe unten).
 
 Dann bekommt jeder Status die Farbe des Wikis, die seiner Hintergrundfarbe am nächsten kommt; die genauen Farben reisen in `_import` am Block mit (`background`, `colour`). Zugeordnet wird über die Nummer des Makros in der Seite, sonst über den Text, wenn alle Status mit diesem Text dieselben Farben haben. Ohne die Tabellen ist die Farbe grau, außer die Zuordnung der Site leitet sie ab.
 
 Die öffentliche Dokumentation der App nennt die Tabellen und ihre Schlüssel, nicht die Spalten mit Name und Farben. Das Programm erkennt diese Spalten an ihren Namen. Passt eine Tabelle nicht, rät es nicht: Die Liste der Verluste nennt die Tabelle mit den Namen ihrer Spalten.
 
 **Symbole:** Name und Größe eines Symbols stehen in der Seite. Der Name wird in die Form der Namen des Wikis gebracht, die Größe wird eine der Größen des Wikis; das Wiki sucht beim Import das passende Symbol (Frage `icons` in [`import-file.md`](import-file.md)).
+
+## Auszug der Datenbank
+
+Neben dem Export kann ein Auszug der Datenbank der Quelle stehen (`-sql-dump datei`). Der Export bleibt die Grundlage: Er bestimmt, was importiert wird. Der Auszug ergänzt nur, worauf der Export verweist. Ohne ihn läuft alles wie bisher.
+
+Das Programm liest die Formen, die die üblichen Werkzeuge schreiben:
+
+| Datenbank | Form |
+| --- | --- |
+| PostgreSQL | `pg_dump` im Textformat: Blöcke `COPY … FROM stdin;` und `INSERT`-Anweisungen |
+| MySQL, MariaDB | `mysqldump`: `INSERT`-Anweisungen mit vielen Zeilen, Namen in Backticks |
+| SQL Server | Skript mit Daten: `INSERT [dbo].[tabelle] (…) VALUES (…)`, Stapel mit `GO` |
+| Oracle | Export als `INSERT`-Anweisungen, auch mit `to_date(…)`, `to_clob(…)` und mit `\|\|` verbundenen Texten |
+
+Binäre Sicherungen (zum Beispiel das Format `custom` von `pg_dump`, `.bak` von SQL Server, Data Pump von Oracle) liest es nicht; solche Sicherungen müssen zuerst als SQL-Text ausgegeben werden.
+
+Ein Auszug eines ganzen Systems enthält weit mehr, als importiert wird: Passwort-Hashes, Schlüssel, Zugangsdaten zu Diensten, Lizenzen und die Inhalte aller Bereiche. Deshalb gilt:
+
+- **Nur benannte Tabellen.** Gelesen werden die Tabellen, die im Programm stehen (`sqlTables` in `confluence/sqlsource.go`). Jede andere Tabelle wird überlesen, ohne dass ein Wert im Speicher gehalten wird.
+- **Keine Geheimnisse.** Aus einer gelesenen Tabelle wird eine Spalte übergangen, deren Name auf ein Geheimnis hinweist (dieselbe Regel wie für Einstellungen von Bausteinen).
+- **Nur was zum Export gehört.** Eine Tabelle steht nur dann in der Liste, wenn aus ihr nichts in die Import-Datei kommt außer dem, was zum Export gehört. Das sind die zwei Tabellen der Status von Handy Macros (ein Status wird über die Nummer seines Makros in einer Seite gefunden), die Tabellen der Kalender und die Links der Navigation. Von den Kalendern eines ganzen Systems wird nur übernommen, was zu einem Bereich des Exports gehört, mit Terminen, Rechten und Personen. Ein Kalender eines anderen Bereichs oder ein persönlicher Kalender fällt weg, bevor etwas geschrieben wird: kein Name, kein Termin, keine Person, keine Gruppe davon erreicht die Import-Datei (`settlePlugins` in `confluence/plugindata.go`). Wird ein solcher Kalender in einem Bereich des Exports angezeigt, zählt das Programm das als Verlust, damit jemand entscheiden kann, seinen Bereich auch zu exportieren. Dasselbe gilt für Tabellen aus einem Ordner (`-plugin-tables`).
+- **Nichts wird ausgeführt.** Der Auszug wird gelesen wie ein Text. Es wird keine Datenbank gestartet und keine Verbindung geöffnet. Was das Programm nicht versteht, überspringt es und zählt es.
+- **Keine Werte in Ausgaben.** Am Bildschirm und in der Datei von `-sql-tables` stehen nur Namen von Tabellen und Spalten und Zeilenzahlen.
+- **Ablage.** Der Auszug gehört nie in ein Repository und wird nie in das Wiki geladen. Er bleibt auf dem Host, auf dem das Programm läuft.
+
+Für neue Leser braucht es die Namen der Tabellen und Spalten, nicht die Daten: `-sql-dump datei -sql-tables tabellen.json` schreibt genau das.
 
 ## Sicherheit
 
@@ -306,4 +336,7 @@ Quellen:
 - [`tools/importhelper/confluence/forms.go`](../../../tools/importhelper/confluence/forms.go), [`forms_matrix.go`](../../../tools/importhelper/confluence/forms_matrix.go), [`forms_conditions.go`](../../../tools/importhelper/confluence/forms_conditions.go), [`cql.go`](../../../tools/importhelper/confluence/cql.go), [`markdown.go`](../../../tools/importhelper/confluence/markdown.go): Formulare (auch Matrix-Felder: je Zeile ein Feld; bedingte Felder: Bedingung `show_if` am Zielfeld), Abfragen von Listen, Markdown.
 - [`tools/importhelper/confluence/wikimarkup.go`](../../../tools/importhelper/confluence/wikimarkup.go): wandelt die alte Wiki-Auszeichnung in das Speicherformat um.
 - [`tools/importhelper/confluence/convert.go`](../../../tools/importhelper/confluence/convert.go): wandelt Inhalte aus dem Speicherformat in das HTML des Wikis um (danach in Markdown, siehe `pagebody.go`).
+- [`tools/importhelper/confluence/lists.go`](../../../tools/importhelper/confluence/lists.go) und [`cql.go`](../../../tools/importhelper/confluence/cql.go): Makros, die Seiten zu einer Frage auflisten. `cql.go` zerlegt den Abfragetext in Filter und Sortierung und bildet die Bauform ohne Werte für Bericht und Kopie (`cqlShape`). `lists.go` liest die Frage aus der Abfrage oder aus den älteren Parametern (Schlagwörter, Bereiche, Art, Sortierung) und schreibt sie als Quellen und Bedingungen des Wikis; was sich nicht sagen lässt, wird als Verlust gezählt und reist mit dem Baustein.
+- [`tools/importhelper/htmltidy/htmltidy.go`](../../../tools/importhelper/htmltidy/htmltidy.go): bringt das umgewandelte HTML in die Form, die das Wiki ohne Änderung speichert: Hüllen ohne Attribute entfallen, zerstückelte Formatierung wird eine, Zeilenumbrüche stehen außerhalb der Formatierung, Blöcke stehen nicht in Formatierung, Listen direkt in Listen kommen in einen Listenpunkt. Der Inhalt bleibt gleich. Beide Adapter rufen es vor `pagebody.go` auf.
+- [`tools/importhelper/sqldump/sqldump.go`](../../../tools/importhelper/sqldump/sqldump.go): liest Zeilen aus einem Auszug einer Datenbank als SQL-Text (vier Dialekte), ohne etwas auszuführen; Werte von Tabellen und Spalten, die nicht verlangt sind, werden nicht gehalten. [`confluence/sqlsource.go`](../../../tools/importhelper/confluence/sqlsource.go): die Liste der Tabellen, die aus einem Auszug gelesen werden, und die Sicherheitsregeln dazu.
 - [`tools/importhelper/wordpress/`](../../../tools/importhelper/wordpress/): der Adapter für WordPress: `wxr.go` (liest den Export), `site.go` (Einträge ohne Inhalt), `content.go` und `shortcodes.go` (Umwandlung der Inhalte), `mapping.json` (Blöcke und Shortcodes), `analyze.go` (Bericht), `build.go` (Import-Datei), `anonymize.go` (anonymisierte Kopie), `plugins.go` und `plugins.json` (Katalog der Plugins und ihrer Spuren), `shortcode_ways.go` (Wege der Umwandlung für Shortcodes von Page-Buildern und Plugins), `plugindata.go` (Einstellungen von Plugins als Eigenschaften, Tabellen), `forms.go` (Formulare von Formular-Plugins), `fields.go` (eigene Felder). Die Form der Formular-Einstellungen für alle Quellsysteme steht in [`tools/importhelper/formdef/`](../../../tools/importhelper/formdef/).

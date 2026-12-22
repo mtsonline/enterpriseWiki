@@ -59,6 +59,22 @@ type resolver interface {
 	// own category when it has child pages, else the one it lies in.
 	// title "" is the page that is converted.
 	categoryOf(space, title string) string
+	// ownCategory returns the ref of the category the page with this ref
+	// stands for ("" = the page that is converted), or "" when the page
+	// has no pages below it.
+	ownCategory(pageRef string) string
+	// parentCategory returns the ref of the category the parent of the
+	// page that is converted stands for (the space for a page at the top).
+	parentCategory() string
+	// current returns the ref of the page that is converted and
+	// currentSpace the key of its space.
+	// categoryIn returns the ref of the category the page with this ref
+	// lies in.
+	categoryIn(pageRef string) string
+	current() string
+	currentSpace() string
+	// spaceKeys returns the keys of all spaces of the export, sorted.
+	spaceKeys() []string
 }
 
 // converter converts bodies; it collects what the result needs and loses.
@@ -1023,13 +1039,13 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		c.block(b, "grid", grid, strings.Join(cells, "<hr>"), false)
 		return
 	case "details":
-		names := c.details(n, params)
+		names, keys := c.details(n, params)
 		if c.wiki.Macro("pageproperties") != nil && len(names) > 0 {
 			// the rows are properties of the element now; at their place
 			// the block of the wiki shows them (hidden: nothing is shown)
 			if params["hidden"] != "true" {
 				c.block(b, "pageproperties", map[string]any{"show": "all", "layout": "table",
-					"_import": map[string]any{"source": "details", "group": params["id"], "names": names}}, "", false)
+					"_import": map[string]any{"source": "details", "group": params["id"], "names": names, "keys": keys}}, "", false)
 			}
 			return
 		}
@@ -1049,14 +1065,20 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 
 	// a query that holds the filters of a list is split into filters
 	var filters map[string]any
+	var cqlFilters []cqlFilter
+	var cqlOrder *cqlSort
+	cqlComplete := true
+	mm := c.macros[name]
+	_, isList := listMacros[name]
+	isList = isList && mm != nil && mm.Target != "" && c.wiki.Macro(mm.Target) != nil && mm.State != StateMissing
 	if q := params["cql"]; q != "" {
-		list, complete := parseCQL(q)
-		filters = map[string]any{"filters": list, "complete": complete}
-		if !complete {
+		cqlFilters, cqlOrder, cqlComplete = parseCQL(q)
+		// without a block that sorts, the order is a part that is lost
+		filters = map[string]any{"filters": cqlFilters, "complete": cqlComplete && (cqlOrder == nil || isList)}
+		if !cqlComplete && !isList {
 			c.lose("query of a list that is not understood in full (kept as text)")
 		}
 	}
-	mm := c.macros[name]
 	if mm != nil && mm.As != "" && c.special(b, n, mm, params, body, plainBody, inline) {
 		return
 	}
@@ -1151,11 +1173,7 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 	// blocks that show a part of the page tree: the page they start at
 	// became a category
 	if target.Param("category") != nil && out["category"] == nil && treeMacros[name] {
-		root := params["root"] + params["page"] + params[""]
-		if strings.HasPrefix(root, "@") || strings.HasPrefix(root, importfile.RefPrefix) {
-			root = ""
-		}
-		if ref := c.res.categoryOf("", root); ref != "" {
+		if ref := c.treeRoot(params["root"] + params["rootPage"] + params["page"] + params[""]); ref != "" {
 			out["category"] = importfile.RefPrefix + "ref/" + ref
 		}
 	}
@@ -1164,6 +1182,32 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 	if name == "blog-posts" && target.Param("source") != nil && out["source"] == nil {
 		if ref := c.res.blog(""); ref != "" {
 			out["source"] = "category:" + importfile.RefPrefix + "ref/" + ref
+		}
+	}
+	// a list of pages: where it looks and what it asks, in the text forms
+	// of the wiki
+	if isList {
+		complete, usable := c.list(name, target, params, cqlFilters, cqlOrder, cqlComplete, out)
+		switch {
+		case !usable:
+			// nothing of the question was understood: a list of every
+			// page would stand where the source showed a few
+			c.lose("list " + identifier(kMacroName, name) + " whose question is not understood (kept as " + importfile.BlockMissing + ")")
+			missing := map[string]any{"source": "macro " + name, "params": params}
+			if filters != nil {
+				filters["complete"] = false
+				missing["query"] = filters
+			}
+			c.block(b, importfile.BlockMissing, missing, "", false)
+			return
+		case !complete:
+			c.lose("list " + identifier(kMacroName, name) + " whose question the wiki cannot ask in full (it can show more pages than in the source; the question travels with the block)")
+			if filters == nil {
+				filters = map[string]any{}
+			}
+			filters["complete"] = false
+		default:
+			filters = nil // everything is said in the parameters of the block
 		}
 	}
 	if mm.State == StateDesign {
@@ -1500,10 +1544,10 @@ func (c *converter) special(b *strings.Builder, n *node, mm *MacroMapping, param
 // in the first cell of a row and the value in the second, or a row of
 // names above a row of values. They become properties of the element; the
 // box itself is converted like every other macro.
-func (c *converter) details(n *node, params map[string]string) (names []string) {
+func (c *converter) details(n *node, params map[string]string) (names, keys []string) {
 	table := findElement(n.child("ac:rich-text-body"), "table", 0)
 	if table == nil {
-		return nil
+		return nil, nil
 	}
 	var rows [][]*node
 	var collect func(*node)
@@ -1531,7 +1575,11 @@ func (c *converter) details(n *node, params map[string]string) (names []string) 
 	add := func(name, value *node) {
 		if key := strings.Join(strings.Fields(name.plain()), " "); key != "" {
 			c.props = append(c.props, importfile.Property{Group: params["id"], Name: key, Value: strings.TrimSpace(c.inner(value, true)), Hidden: params["hidden"] == "true"})
+			// the key the property gets in the wiki; reports name their
+			// columns by it
+			importfile.SetPropertyKeys(c.props)
 			names = append(names, key)
+			keys = append(keys, c.props[len(c.props)-1].Key)
 		}
 	}
 	across := len(rows) >= 2 && len(rows[0]) > 0
@@ -1546,14 +1594,14 @@ func (c *converter) details(n *node, params map[string]string) (names []string) 
 				add(name, rows[1][i])
 			}
 		}
-		return names
+		return names, keys
 	}
 	for _, cells := range rows {
 		if len(cells) >= 2 {
 			add(cells[0], cells[1])
 		}
 	}
-	return names
+	return names, keys
 }
 
 func findElement(n *node, name string, depth int) *node {
@@ -1573,6 +1621,39 @@ func findElement(n *node, name string, depth int) *node {
 
 // treeMacros show pages below a page.
 var treeMacros = setOf(`children pagetree pagetreesearch`)
+
+// treeRoot returns the ref of the category a block that shows a part of
+// the page tree starts at. The source names a page: by title ("Page" or
+// "KEY:Page"), by a link, or by a word: "@self" (the page itself),
+// "@parent", "@home" (the home page of the space) and "@none" (all pages
+// of the space).
+func (c *converter) treeRoot(root string) string {
+	root = strings.TrimSpace(root)
+	switch strings.ToLower(root) {
+	case "", "@self":
+		return c.res.categoryOf("", "")
+	case "@parent":
+		return c.res.parentCategory()
+	case "@home", "@none":
+		return c.res.space(c.res.currentSpace())
+	}
+	if page, ok := strings.CutPrefix(root, importfile.RefPrefix+"ref/"); ok {
+		// a link to a page: the category the page stands for, or the one
+		// it lies in when nothing is below it (as for a page by title)
+		if own := c.res.ownCategory(page); own != "" {
+			return own
+		}
+		return c.res.categoryIn(page)
+	}
+	if strings.HasPrefix(root, "@") || strings.HasPrefix(root, importfile.RefPrefix) {
+		return c.res.categoryOf("", "")
+	}
+	space, title := "", root
+	if i := strings.Index(root, ":"); i > 0 && c.res.space(root[:i]) != "" {
+		space, title = root[:i], root[i+1:]
+	}
+	return c.res.categoryOf(space, title)
+}
 
 // paramValue fits a value to a parameter of the wiki: options are matched
 // without regard to case; a parameter that names a person, a page or a

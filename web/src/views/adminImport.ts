@@ -32,15 +32,16 @@ export interface ImportAccept { change?: boolean; policy?: boolean }
 
 export interface ImportAnswers {
   target?: number | null; drafts?: boolean; trash?: boolean; gaps?: boolean; permissions?: 'target' | 'source'; inline_resolved?: boolean; skip_marks?: boolean;
-  accept?: Record<string, ImportAccept>; accept_all?: ImportAccept; override_reason?: string;
+  show_fields?: string[]; accept?: Record<string, ImportAccept>; accept_all?: ImportAccept; override_reason?: string;
 }
 
-export interface ImportItem { line: number; ref?: string; kind: string; title?: string; code: string; detail?: string }
+export interface ImportItem { line: number; ref?: string; kind: string; title?: string; code: string; detail?: string; target?: number }
 
 export interface ImportResult {
   test: boolean; counts: Record<string, number>; later: Record<string, number>; left?: Record<string, number>;
   people: { matched: number; unmatched: string[]; more: number };
-  skipped: ImportItem[]; refused: ImportItem[]; more: number;
+  skipped: ImportItem[]; refused: ImportItem[]; review?: ImportItem[]; more: number;
+  property_types?: Record<string, string>; hidden_fields?: Record<string, number>;
 }
 
 /** importAdmin is the page /app/admin/import: the list, or one run with ?run=ID. */
@@ -338,6 +339,13 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   // watches, favorites and likes of the people: carried over unless left out
   const hasMarks = ['watch', 'favorite', 'like'].some((k) => (rep.counts[k] ?? 0) > 0);
   const marks = checkbox(t('import.answer.marks'), !ans.skip_marks, { help: t('import.answer.marks_help') });
+  // fields the source did not show (from the last test run): kept for the
+  // editors of their page unless shown here
+  const hidden = Object.entries(r.result?.hidden_fields ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  const shown = new Set(ans.show_fields ?? []);
+  const fields = hidden.map(([name, n]) => ({ name, cb: checkbox(t('import.answer.show_field', { name, n }), shown.has(name)) }));
+  // names chosen earlier keep their answer until the test run names the field again
+  const showFields = (): string[] => [...new Set([...[...shown].filter((n) => !hidden.some(([x]) => x === n)), ...fields.filter((f) => f.cb.input.checked).map((f) => f.name)])].sort();
   const rights = select(['target', 'source'].map((v) => ({ value: v, label: t(`import.answer.permissions.${v}`) })), ans.permissions ?? 'target');
   const res = r.result;
   const status = h('div', { role: 'status', 'aria-live': 'polite' });
@@ -347,7 +355,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   const reason = textInput({ value: ans.override_reason ?? '', maxlength: 1000 });
   const answers = (): ImportAnswers => ({
     target: Number(target.value), drafts: drafts.input.checked, trash: trash.input.checked, gaps: needs && gaps.input.checked, permissions: rights.value as 'target' | 'source', inline_resolved: inline.input.checked,
-    skip_marks: hasMarks && !marks.input.checked, accept, accept_all: all, override_reason: reason.value.trim(),
+    skip_marks: hasMarks && !marks.input.checked, show_fields: showFields(), accept, accept_all: all, override_reason: reason.value.trim(),
   });
   const saved = JSON.stringify(answers());
   const importBtn = button(t('import.write_button'), async () => {
@@ -360,7 +368,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
     importBtn.disabled = differ || (r.state !== 'tested' && r.state !== 'write_failed');
     status.replaceChildren(differ ? h('p', null, t('import.answers_changed')) : '');
   };
-  for (const c of [target, drafts.input, trash.input, gaps.input, rights, inline.input, marks.input, reason]) c.addEventListener('change', changed);
+  for (const c of [target, drafts.input, trash.input, gaps.input, rights, inline.input, marks.input, reason, ...fields.map((f) => f.cb.input)]) c.addEventListener('change', changed);
   const testBtn = button(t('import.test_button'), async () => {
     if (Object.values(answers().accept ?? {}).some((a) => a.policy) || all.policy) {
       if (!reason.value.trim()) { reason.focus(); status.replaceChildren(h('p', { class: 'ew-form-alert' }, t('import.reason_needed'))); return; }
@@ -374,7 +382,8 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
 
   const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'ew-import-write-h', onsubmit: (ev: Event) => ev.preventDefault() },
     field(t('import.answer.target'), target, { help: t('import.answer.target_help'), required: true }),
-    drafts.el, trash.el, rep.questions.includes('inline_comments') ? inline.el : null, hasMarks ? marks.el : null, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null);
+    drafts.el, trash.el, rep.questions.includes('inline_comments') ? inline.el : null, hasMarks ? marks.el : null, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null,
+    fields.length ? h('fieldset', null, h('legend', null, t('import.answer.show_fields')), h('p', { class: 'ew-help' }, t('import.answer.show_fields_help')), ...fields.map((f) => f.cb.el)) : null);
   return h('section', { 'aria-labelledby': 'ew-import-write-h', class: 'ew-import-write' },
     h('h2', { id: 'ew-import-write-h' }, t('import.write')),
     h('p', null, t('import.write_help')),
@@ -396,15 +405,30 @@ function resultView(r: ImportRun, res: ImportResult, accept: Record<string, Impo
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('import.kind')), h('th', { scope: 'col' }, t('import.count')))),
       h('tbody', null, ...kinds.map(([k, n]) => h('tr', null, h('th', { scope: 'row' }, t(`import.kind.${k}`)), h('td', null, String(n)))))) : null,
     leftView(res.left ?? {}),
+    typesView(res.property_types ?? {}),
     later.length ? h('p', null, t('import.later', { kinds: later.map(([k, n]) => `${t(`import.kind.${k}`)} (${n})`).join(', ') })) : null,
     h('p', null, t('import.people', { matched: res.people.matched, unmatched: res.people.unmatched.length + res.people.more })),
     res.people.unmatched.length ? h('details', null, h('summary', null, t('import.people_unmatched')), h('p', null, t('import.people_unmatched_help')),
       h('ul', null, ...res.people.unmatched.map((n) => h('li', null, n)))) : null,
     res.refused.length ? refusedTable(r, res.refused, accept, all, reason, changed) : null,
+    res.review?.length ? h('details', null, h('summary', null, t('import.review', { n: res.review.length })), h('p', null, t('import.review_help')),
+      itemsTable(t('import.review', { n: res.review.length }), res.review, null)) : null,
     res.skipped.length ? h('details', null, h('summary', null, t('import.skipped', { n: res.skipped.length })),
       itemsTable(t('import.skipped', { n: res.skipped.length }), res.skipped, null)) : null,
     res.more ? h('p', null, t('import.more_items', { n: res.more })) : null,
     total === 0 && res.test ? h('p', null, t('import.nothing_refused')) : null);
+}
+
+/** typesView lists the type the import found for each key of the
+ * properties (a date, a person, a page, else formatted text). */
+function typesView(types: Record<string, string>): HTMLElement | null {
+  const entries = Object.entries(types).sort(([a], [b]) => a.localeCompare(b));
+  if (!entries.length) return null;
+  const label = (type: string): string => { const k = `props.type.${type}`; const v = t(k); return v === k ? type : v; };
+  return h('details', null, h('summary', null, t('import.property_types', { n: entries.length })), h('p', null, t('import.property_types_help')),
+    h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('import.property_types', { n: entries.length })),
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('import.property_key')), h('th', { scope: 'col' }, t('import.property_type')))),
+      h('tbody', null, ...entries.map(([k, v]) => h('tr', null, h('th', { scope: 'row' }, h('code', null, k)), h('td', null, label(v)))))));
 }
 
 /** leftView names the watches, favorites and likes not carried over,
@@ -465,7 +489,8 @@ function itemsTable(caption: string, items: ImportItem[], choose: ((it: ImportIt
   return h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, caption),
     h('thead', null, h('tr', null, ...cols.map((x) => h('th', { scope: 'col' }, x)))),
     h('tbody', null, ...items.map((it) => h('tr', null,
-      h('td', null, it.line ? String(it.line) : '–'), h('td', null, it.ref ? h('code', null, it.ref) : '–'),
+      h('td', null, it.line ? String(it.line) : '–'),
+      h('td', null, it.target ? h('a', { href: `/e/${it.target}` }, h('code', null, it.ref ?? String(it.target))) : it.ref ? h('code', null, it.ref) : '–'),
       h('td', null, it.title || '–'), h('td', null, t(`import.item.${it.code}`)),
       h('td', null, it.detail ? h('span', { class: 'ew-break', lang: 'en' }, it.detail) : '–'),
       choose ? h('td', null, choose(it)) : null))));

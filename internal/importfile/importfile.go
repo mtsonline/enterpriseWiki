@@ -130,10 +130,13 @@ type FileVersion struct {
 // Property is a named value of an element. Value is HTML like a body
 // (links, people and dates inside it use the same addresses). Group names
 // the box of the source the property stood in, when the page has several;
-// Hidden says that the source did not show the box to readers.
+// Hidden says that the source did not show the box to readers. Key is
+// the key the property gets in the wiki (see PropertyKey); reports in
+// the bodies of the same file name their columns by these keys.
 type Property struct {
 	Group  string `json:"group,omitempty"`
 	Name   string `json:"name"`
+	Key    string `json:"key,omitempty"`
 	Value  string `json:"value"`
 	Hidden bool   `json:"hidden,omitempty"`
 }

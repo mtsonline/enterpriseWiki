@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	gast "github.com/yuin/goldmark/v2/ast"
 	"golang.org/x/net/html"
@@ -18,15 +20,27 @@ import (
 // underline, figures with captions ...) stays as inline HTML, which GFM
 // allows and the renderer sanitizes.
 func FromHTML(src string) string {
+	return FromHTMLKept(src, nil)
+}
+
+// FromHTMLKept converts like FromHTML and makes sure nothing changes on
+// the way: same gets each block at the top of the fragment as HTML and as
+// the Markdown written for it and reports whether the Markdown shows the
+// same. A block for which it does not stays HTML as a whole. So a form
+// this conversion does not know yet costs the form of one block, never
+// its content. With same == nil nothing is checked.
+func FromHTMLKept(src string, same func(html, md string) bool) string {
 	nodes, err := html.ParseFragment(strings.NewReader(src), &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body})
 	if err != nil {
 		return src
 	}
-	c := &conv{}
+	c := &conv{same: same}
 	root := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
 	for _, n := range nodes {
 		root.AppendChild(n)
 	}
+	JoinRuns(root)
+	c.root = root
 	out := strings.TrimSpace(collapseBlank.ReplaceAllString(c.blocks(root, 3), "\n\n")) + "\n"
 	return c.anchors(out)
 }
@@ -36,7 +50,52 @@ var collapseBlank = regexp.MustCompile(`\n{3,}`)
 // conv converts one fragment. ids are the anchors of the headings written
 // as Markdown, in their order, each behind a mark in the text until
 // anchors decides which ones need {#anchor}.
-type conv struct{ ids []string }
+//
+// otherMarker tells list to write the other marker ("*" for "-", "1)" for
+// "1."): a list that follows a list of the same kind is a list of its own
+// only then, with one marker Markdown reads the two as one list.
+//
+// same and root are those of FromHTMLKept: the check of each block at the
+// top of the fragment.
+type conv struct {
+	ids         []string
+	otherMarker bool
+	same        func(html, md string) bool
+	root        *html.Node
+}
+
+// kept returns md, the Markdown written for nodes, or the nodes as HTML
+// when the check of FromHTMLKept says that md does not show the same.
+func (c *conv) kept(n *html.Node, md string, nodes ...*html.Node) string {
+	// checked: the blocks at the top and the blocks directly in a block of
+	// the wiki (a panel, a grid), so one of them stays HTML, not the whole
+	if c.same == nil || n != c.root && (n.DataAtom != atom.Div || attr(n, "data-macro") == "") {
+		return md
+	}
+	var src strings.Builder
+	for _, x := range nodes {
+		_ = html.Render(&src, x)
+	}
+	// the anchors are decided at the end (anchors); the check sees each
+	// heading with its own
+	shown := headingMarkRe.ReplaceAllStringFunc(md, func(m string) string {
+		i, _ := strconv.Atoi(m[2 : len(m)-1])
+		if i < len(c.ids) && c.ids[i] != "" {
+			return " {#" + c.ids[i] + "}"
+		}
+		return ""
+	})
+	if c.same(src.String(), shown) {
+		return md
+	}
+	raw := src.String()
+	if len(nodes) > 0 && !isBlock(nodes[0]) {
+		raw = "<p>" + raw + "</p>"
+	}
+	return noEmptyLines(raw) + "\n\n"
+}
+
+var emptyLine = regexp.MustCompile(`\n([ \t]*)\n`)
 
 // headingMark stands at the end of the n-th heading until anchors.
 func headingMark(n int) string { return "\x00h" + strconv.Itoa(n) + "\x00" }
@@ -126,19 +185,31 @@ func (c *conv) blocks(n *html.Node, colons int) string {
 		if len(inline) == 0 {
 			return
 		}
-		txt := strings.TrimSpace(c.inlines(inline))
+		txt := lastBreaks(strings.TrimSpace(c.inlines(inline)))
 		if txt != "" {
-			b.WriteString(txt + "\n\n")
+			b.WriteString(c.kept(n, txt+"\n\n", inline...))
 		}
 		inline = nil
 	}
+	var before *html.Node // the list written last, with nothing after it
+	other := false
 	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
 		if !isBlock(ch) {
+			if ch.Type != html.TextNode || strings.TrimSpace(ch.Data) != "" {
+				before = nil
+			}
 			inline = append(inline, ch)
 			continue
 		}
 		flush()
-		b.WriteString(c.block(ch, colons))
+		isList := ch.DataAtom == atom.Ul || ch.DataAtom == atom.Ol
+		other = isList && before != nil && before.DataAtom == ch.DataAtom && !other
+		c.otherMarker = other
+		b.WriteString(c.kept(n, c.block(ch, colons), ch))
+		before = nil
+		if isList {
+			before = ch
+		}
 	}
 	flush()
 	return b.String()
@@ -151,7 +222,7 @@ func (c *conv) block(n *html.Node, colons int) string {
 	}
 	switch n.DataAtom {
 	case atom.P:
-		t := strings.TrimSpace(c.inlines(children(n)))
+		t := lastBreaks(strings.TrimSpace(c.inlines(children(n))))
 		if t == "" {
 			return ""
 		}
@@ -163,7 +234,7 @@ func (c *conv) block(n *html.Node, colons int) string {
 		return t + "\n\n"
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 		lvl := int(n.Data[1] - '0')
-		title := strings.TrimSpace(strings.ReplaceAll(c.inlines(children(n)), "\n", " "))
+		title := strings.TrimSpace(strings.ReplaceAll(oneLine(c.inlines(children(n))), "\n", " "))
 		// a title that ends like an anchor stays text
 		if m := headingAnchor.FindStringIndex(title); m != nil {
 			i := strings.Index(title[m[0]:], "{") + m[0]
@@ -234,6 +305,7 @@ func (c *conv) directive(n *html.Node, name string, colons int) string {
 
 func (c *conv) list(n *html.Node, colons int) string {
 	var b strings.Builder
+	other := c.otherMarker
 	i := 1
 	if s, err := strconv.Atoi(attr(n, "start")); err == nil && s > 0 {
 		i = s
@@ -243,16 +315,59 @@ func (c *conv) list(n *html.Node, colons int) string {
 			continue
 		}
 		marker := "- "
+		if other {
+			marker = "* "
+		}
 		if n.DataAtom == atom.Ol {
 			marker = strconv.Itoa(i) + ". "
+			if other {
+				marker = strconv.Itoa(i) + ") "
+			}
 			i++
 		}
 		task := taskMarker(li)
 		body := strings.TrimSpace(c.blocks(li, colons))
-		body = strings.ReplaceAll(body, "\n\n", "\n")
+		if tightItem(li) {
+			body = strings.ReplaceAll(body, "\n\n", "\n")
+		}
 		b.WriteString(marker + task + indentRest(body, strings.Repeat(" ", len(marker))) + "\n")
 	}
 	return b.String()
+}
+
+// tightItem reports whether the blocks of an item can follow each other
+// without empty lines: its text (or one paragraph) and then only lists.
+// Anything else needs the empty lines: a paragraph after a list would
+// become part of the last item of that list, a second paragraph part of
+// the first, and the empty lines of a code block would be lost.
+func tightItem(li *html.Node) bool {
+	text, lists := 0, false
+	for ch := li.FirstChild; ch != nil; ch = ch.NextSibling {
+		switch {
+		case ch.Type == html.TextNode && strings.TrimSpace(ch.Data) == "":
+		case ch.Type == html.ElementNode && (ch.DataAtom == atom.Ul || ch.DataAtom == atom.Ol):
+			lists = true
+			// the empty lines of an item further down count as well
+			for _, sub := range elements(ch) {
+				if sub.DataAtom == atom.Li && !tightItem(sub) {
+					return false
+				}
+			}
+		case lists:
+			return false // something after a list
+		case isBlock(ch):
+			if ch.DataAtom != atom.P || text > 0 {
+				return false
+			}
+			text = 2 // a paragraph: nothing more before the lists
+		default:
+			if text == 2 {
+				return false
+			}
+			text = 1
+		}
+	}
+	return true
 }
 
 // taskMarker returns "[ ] " or "[x] " for items of task lists: data-checked
@@ -298,7 +413,7 @@ func attrOK(n *html.Node, k string) (string, bool) {
 // table converts a simple table to GFM (no merged cells, no blocks inside).
 func (c *conv) table(n *html.Node) (string, bool) {
 	var rows [][]string
-	header := false
+	var heads []int // cells of each row that are heading cells
 	var walk func(*html.Node) bool
 	walk = func(x *html.Node) bool {
 		for ch := x.FirstChild; ch != nil; ch = ch.NextSibling {
@@ -327,14 +442,19 @@ func (c *conv) table(n *html.Node) (string, bool) {
 						return false
 					}
 					for k := td.FirstChild; k != nil; k = k.NextSibling {
-						if isBlock(k) && k.DataAtom != atom.P {
+						// one paragraph is the text of the cell; more blocks
+						// have no place in one line
+						if isBlock(k) && (k.DataAtom != atom.P || firstElement(td) != k || len(elements(td)) > 1 || strings.TrimSpace(ownText(td)) != "") {
 							return false
 						}
 					}
-					if len(rows) == 0 && td.DataAtom == atom.Th {
-						header = true
+					if len(row) == 0 {
+						heads = append(heads, 0)
 					}
-					cell := strings.TrimSpace(c.inlines(children(td)))
+					if td.DataAtom == atom.Th {
+						heads[len(heads)-1]++
+					}
+					cell := strings.TrimSpace(oneLine(c.inlines(children(td))))
 					cell = strings.ReplaceAll(cell, "\n", " ") // "|" is escaped in the text already
 					row = append(row, cell)
 				}
@@ -361,10 +481,16 @@ func (c *conv) table(n *html.Node) (string, bool) {
 		}
 		return "| " + strings.Join(r, " | ") + " |\n"
 	}
-	if !header {
-		// Markdown has no table without a heading row: it stays HTML
-		// instead of getting an empty one
+	// Markdown has a heading row and nothing else: a table without one, a
+	// first row that is only partly headings and heading cells further
+	// down (headings of rows) stay HTML
+	if len(heads) != len(rows) || heads[0] != len(rows[0]) {
 		return "", false
+	}
+	for _, h := range heads[1:] {
+		if h > 0 {
+			return "", false
+		}
 	}
 	var b strings.Builder
 	start := 1
@@ -410,12 +536,19 @@ func (c *conv) inline(n *html.Node) string {
 	in := func() string { return c.inlines(children(n)) }
 	wrap := func(m string) string {
 		t := in()
-		trim := strings.TrimSpace(t)
-		if trim == "" {
+		// spaces and line breaks at the edges stay outside the marks: a
+		// mark does not open before a space or close after one, and a
+		// backslash before the closing mark would make it text
+		lead, core, trail := edges(t)
+		if core == "" {
 			return t
 		}
-		lead, trail := t[:len(t)-len(strings.TrimLeft(t, " "))], t[len(strings.TrimRight(t, " ")):]
-		return lead + m + trim + m + trail
+		if !flanks(n, core) {
+			// marks Markdown would not read as marks here (a word that
+			// goes on after "**note:**"): the element stays HTML
+			return lead + "<" + n.Data + ">" + core + "</" + n.Data + ">" + trail
+		}
+		return lead + m + core + m + trail
 	}
 	switch n.DataAtom {
 	case atom.Strong, atom.B:
@@ -425,6 +558,10 @@ func (c *conv) inline(n *html.Node) string {
 	case atom.S, atom.Del, atom.Strike:
 		return wrap("~~")
 	case atom.Code:
+		if firstElement(n) != nil {
+			// a link or formatting inside code: Markdown code is text only
+			return c.inlineHTML(n)
+		}
 		t := textContent(n)
 		fence := "`"
 		for strings.Contains(t, fence) {
@@ -452,6 +589,12 @@ func (c *conv) inline(n *html.Node) string {
 			FormatImageSize(ImageSize(attr(n, "width")), ImageSize(attr(n, "height")))
 	case atom.Span:
 		if name := attr(n, "data-macro"); name != "" && nameRe.FindString(name) == name {
+			// a directive begins only after a space or punctuation, and its
+			// label is text: a block inside a word or with elements inside
+			// stays HTML
+			if firstElement(n) != nil || wordChar(neighbour(n, false)) {
+				return c.inlineHTML(n)
+			}
 			params := macroParams(attr(n, "data-params"))
 			label := textContent(n)
 			if t, ok := params["text"]; ok && strings.TrimSpace(label) == "" {
@@ -518,7 +661,17 @@ func firstElement(n *html.Node) *html.Node {
 func rawHTML(n *html.Node) string {
 	var b strings.Builder
 	_ = html.Render(&b, n)
-	return b.String()
+	return noEmptyLines(b.String())
+}
+
+// noEmptyLines writes the empty lines of HTML (in preformatted text, for
+// example) with a character reference: in Markdown an empty line ends an
+// HTML block, and what follows would be read as Markdown.
+func noEmptyLines(raw string) string {
+	for emptyLine.MatchString(raw) {
+		raw = emptyLine.ReplaceAllString(raw, "\n$1&#10;")
+	}
+	return raw
 }
 
 func prefixLines(s, p string) string {
@@ -617,4 +770,201 @@ func macroParams(s string) map[string]string {
 		}
 	}
 	return params
+}
+
+// lineBreak is a line break inside a paragraph as inline writes it.
+const lineBreak = "\\\n"
+
+// nbsp is the no-break space.
+const nbsp = "\u00a0"
+
+// edges splits converted inline text into the spaces and line breaks at
+// its start, the text itself and the spaces and line breaks at its end.
+// A no-break space counts as a space (editors write one when a word is
+// typed after switching bold on); it keeps its character outside.
+func edges(t string) (lead, core, trail string) {
+	i := 0
+	for {
+		if strings.HasPrefix(t[i:], " ") {
+			i++
+		} else if strings.HasPrefix(t[i:], nbsp) {
+			i += len(nbsp)
+		} else if strings.HasPrefix(t[i:], lineBreak) {
+			i += len(lineBreak)
+		} else {
+			break
+		}
+	}
+	j := len(t)
+	for j > i {
+		if strings.HasSuffix(t[:j], " ") {
+			j--
+		} else if strings.HasSuffix(t[:j], nbsp) {
+			j -= len(nbsp)
+		} else if strings.HasSuffix(t[:j], lineBreak) {
+			j -= len(lineBreak)
+		} else {
+			break
+		}
+	}
+	return t[:i], t[i:j], t[j:]
+}
+
+// lastBreaks writes the line breaks at the end of a block as <br>: a
+// backslash is a line break only before more text of the same paragraph,
+// at the end Markdown shows it as a backslash. t is trimmed, so a line
+// break there has lost its newline.
+func lastBreaks(t string) string {
+	n := 0
+	for {
+		rest := strings.TrimRight(t, " \n")
+		// an odd number of backslashes: the last one is the line break,
+		// an even number is text
+		k := len(rest) - len(strings.TrimRight(rest, `\`))
+		if k%2 == 0 {
+			break
+		}
+		t = rest[:len(rest)-1]
+		n++
+	}
+	if n == 0 {
+		return t
+	}
+	return strings.TrimRight(t, " \n") + strings.Repeat("<br>", n)
+}
+
+// oneLine writes every line break as <br>, for what Markdown holds in one
+// line (a heading, a cell of a table).
+func oneLine(t string) string {
+	return strings.ReplaceAll(t, lineBreak, "<br>")
+}
+
+// flanks reports whether Markdown reads marks around core as marks where
+// n stands (CommonMark, left- and right-flanking delimiter runs): a mark
+// before punctuation opens only after a space or punctuation, a mark
+// after punctuation closes only before a space or punctuation.
+func flanks(n *html.Node, core string) bool {
+	first, _ := utf8.DecodeRuneInString(core)
+	last, _ := utf8.DecodeLastRuneInString(core)
+	open := !isPunct(first) || isEdge(neighbour(n, false))
+	closes := !isPunct(last) || isEdge(neighbour(n, true))
+	return open && closes
+}
+
+func isPunct(r rune) bool { return unicode.IsPunct(r) || unicode.IsSymbol(r) }
+
+// isEdge reports whether r is nothing, a space or punctuation.
+func isEdge(r rune) bool { return r == 0 || unicode.IsSpace(r) || isPunct(r) }
+
+// neighbour is the character of the text directly after (or before) n in
+// its block, 0 at the edge of the block. A line break counts as a space.
+func neighbour(n *html.Node, after bool) rune {
+	for x := n; x != nil && !isBlock(x) && x.DataAtom != atom.Li && x.DataAtom != atom.Td && x.DataAtom != atom.Th && x.DataAtom != atom.Body; x = x.Parent {
+		for s := sibling(x, after); s != nil; s = sibling(s, after) {
+			if s.Type == html.ElementNode && (s.DataAtom == atom.Br || isBlock(s)) {
+				return ' '
+			}
+			t := textContent(s)
+			if s.Type == html.ElementNode && t == "" {
+				return '*' // an image, an empty block: written with punctuation
+			}
+			if t == "" {
+				continue
+			}
+			if after {
+				r, _ := utf8.DecodeRuneInString(t)
+				return r
+			}
+			r, _ := utf8.DecodeLastRuneInString(t)
+			return r
+		}
+	}
+	return 0
+}
+
+func sibling(n *html.Node, after bool) *html.Node {
+	if after {
+		return n.NextSibling
+	}
+	return n.PrevSibling
+}
+
+// sameMark are the elements that mean the same in two spellings.
+var sameMark = map[atom.Atom]atom.Atom{atom.B: atom.Strong, atom.I: atom.Em, atom.S: atom.Del, atom.Strike: atom.Del}
+
+// joinable are the inline elements two of which, one directly after the
+// other, show the same as one around both texts.
+var joinable = map[atom.Atom]bool{atom.Strong: true, atom.Em: true, atom.Del: true, atom.U: true, atom.Sub: true, atom.Sup: true}
+
+// JoinRuns joins inline formatting that follows itself without anything
+// between (<strong>Tit</strong><strong>le</strong>, as editors of other
+// systems write it) into one element. Markdown has no form for the two:
+// "**Tit****le**" is not bold. Only elements without attributes are joined.
+func JoinRuns(n *html.Node) {
+	for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+		if ch.Type != html.ElementNode {
+			continue
+		}
+		for mark(ch) != 0 && ch.NextSibling != nil && ch.NextSibling.Type == html.ElementNode && mark(ch.NextSibling) == mark(ch) {
+			next := ch.NextSibling
+			for k := next.FirstChild; k != nil; k = next.FirstChild {
+				next.RemoveChild(k)
+				ch.AppendChild(k)
+			}
+			n.RemoveChild(next)
+		}
+		JoinRuns(ch)
+	}
+}
+
+// mark is the kind of inline formatting of n that JoinRuns joins, or 0.
+func mark(n *html.Node) atom.Atom {
+	a := n.DataAtom
+	if s, ok := sameMark[a]; ok {
+		a = s
+	}
+	if !joinable[a] || len(n.Attr) != 0 {
+		return 0
+	}
+	return a
+}
+
+// wordChar reports whether an inline directive cannot begin after r (the
+// characters inlineDir names).
+func wordChar(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || r == '_' || r == ':' || r == '/'
+}
+
+// inlineHTML writes n as an HTML element around its content as Markdown,
+// for what Markdown has no own form.
+func (c *conv) inlineHTML(n *html.Node) string {
+	var b strings.Builder
+	b.WriteString("<" + n.Data)
+	for _, a := range n.Attr {
+		b.WriteString(" " + a.Key + `="` + html.EscapeString(a.Val) + `"`)
+	}
+	b.WriteString(">" + oneLine(c.inlines(children(n))) + "</" + n.Data + ">")
+	return b.String()
+}
+
+// elements are the elements directly below n.
+func elements(n *html.Node) []*html.Node {
+	var out []*html.Node
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// ownText is the text directly below n, without the text of its elements.
+func ownText(n *html.Node) string {
+	var b strings.Builder
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.TextNode {
+			b.WriteString(c.Data)
+		}
+	}
+	return b.String()
 }

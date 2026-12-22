@@ -1926,5 +1926,19 @@
  "at most %d people at once": "Höchstens %d Personen auf einmal",
  "choose a calendar first": "Wählen Sie zuerst einen Kalender",
  "from must be before to": "Der Beginn muss vor dem Ende liegen",
- "an imported mark needs its run": "Eine importierte Markierung braucht ihren Importlauf"
+ "an imported mark needs its run": "Eine importierte Markierung braucht ihren Importlauf",
+ "an imported element needs its run": "Ein importiertes Element braucht seinen Importlauf",
+ "the addresses of version %d could not be put in place": "Die Adressen der Version %d ließen sich nicht einsetzen",
+ "source %q: all:site, only to include": "Quelle %q: all:site, nur zum Einschließen",
+ "hidden value not found": "Verborgener Wert nicht gefunden",
+ "the page has a property %q already": "Die Seite hat schon eine Eigenschaft %q",
+ "the value changed meanwhile": "Der Wert wurde inzwischen geändert",
+ "imported properties need their run": "Importierte Eigenschaften brauchen ihren Importlauf",
+ "%s: unknown type %q": "%s: unbekannter Typ %q",
+ "an imported template needs its run": "Eine importierte Vorlage braucht ihren Importlauf",
+ "an imported template needs its category": "Eine importierte Vorlage braucht ihre Kategorie",
+ "at most %d variables per template": "Höchstens %d Variablen je Vorlage",
+ "variable %q: the type must be text, textarea or list": "Variable %q: Der Typ muss text, textarea oder list sein",
+ "an imported redirect needs its run": "Eine importierte Weiterleitung braucht ihren Importlauf",
+ "redirect: %q has no target": "Weiterleitung: %q hat kein Ziel"
 }

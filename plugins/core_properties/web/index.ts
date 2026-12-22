@@ -57,7 +57,7 @@ export function register(): void {
           else if (init.free?.[k]) data.items.push({ key: k, label: init.free[k].label, type: init.free[k].type, def_id: null, value: v, show_on_page: true, can_edit: true });
         }
       }
-      const form = await propertiesForm(data);
+      const form = await propertiesForm(data, { elementId: ctx.elementId || undefined });
       if (form.empty) return null;
       return { el: form.el, value: () => form.value(), validate: () => form.validate() };
     },

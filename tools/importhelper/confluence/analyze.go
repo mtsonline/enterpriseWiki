@@ -393,6 +393,12 @@ func (a *analysis) addBody(owner, ownerID, bodyType, text string) error {
 		addCounts(t.use.Body, u.Body)
 		addCounts(t.use.Schema, u.Schema)
 		addCounts(t.use.Parents, u.Parents)
+		for q, n := range u.Queries {
+			if _, known := t.use.Queries[q]; !known && len(t.use.Queries) >= maxQueryShapes {
+				q = moreShapes
+			}
+			t.use.Queries[q] += n
+		}
 		for pn, shapes := range u.Params {
 			if t.use.Params[pn] == nil {
 				t.use.Params[pn] = map[string]int{}
@@ -643,7 +649,7 @@ func (a *analysis) report(cat *Catalog, size int64) (*report.Report, error) {
 	for name, t := range a.macros {
 		m := report.Macro{
 			Name: name, Catalog: "unknown", Parameters: []report.MacroParameter{}, Uses: t.use.Uses, UsesCurrent: t.usesCurrent, Bodies: t.bodies,
-			BodiesCurrent: t.bodiesCurent, Legacy: t.use.Legacy, BodyKinds: t.use.Body, Schema: t.use.Schema, Parents: t.use.Parents,
+			BodiesCurrent: t.bodiesCurent, Legacy: t.use.Legacy, BodyKinds: t.use.Body, Schema: t.use.Schema, Parents: t.use.Parents, Queries: t.use.Queries,
 		}
 		if siteMacro(name) {
 			m.Catalog = "site" // a macro of this site, mapped by the mapping of the site
