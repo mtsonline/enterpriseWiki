@@ -62,7 +62,10 @@ export function register(): void {
       return { el: form.el, value: () => form.value(), validate: () => form.validate() };
     },
   });
-  registerElementExtension({ id: 'core.properties', order: 5, label: () => t('core.properties.block'), placement: 'top', render: section });
+  // above the content only while the page is edited, unless its placement
+  // shows it always (decision of 22.12.2026); the block "page properties"
+  // shows chosen properties in the content
+  registerElementExtension({ id: 'core.properties', order: 5, label: () => t('core.properties.block'), placement: 'top', defaultOptions: { edit_only: true }, render: section });
   registerWidget('core.properties.report', reportWidget);
   registerWidget('core.properties.database', databaseWidget);
   registerWidget('core.properties.page', (root) => void pageBlockWidget(root));

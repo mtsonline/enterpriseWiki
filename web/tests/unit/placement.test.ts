@@ -62,6 +62,8 @@ test('reading or editing: the parts of the editing only while editing, other blo
   // only while editing (e.g. the properties above the content)
   assert.equal(showsWhile({}, { edit_only: true }, false), false);
   assert.equal(showsWhile({}, { edit_only: true }, true), true);
+  assert.equal(showsWhile({}, { edit_only: true }, false, true), true, 'only while editing: also in the edit mode of the page read');
+  assert.equal(showsWhile({}, undefined, false, true), true, 'other blocks: the edit mode changes nothing');
   assert.equal(showsWhile({ editing: 'also' }, { edit_only: true }, false), true, 'the info bar stays');
 });
 
@@ -82,4 +84,12 @@ test('a category arranges its start page at the positions of a page', () => {
   assert.deepEqual(r.get('core.search'), []);
   assert.equal(kindOf('element-content'), 'element');
   assert.equal(kindOf('dashboard-1'), 'dashboard');
+});
+
+test('the default placement keeps the default options of a block (properties only while editing)', () => {
+  const blocks: BlockDefault[] = [{ id: 'core.properties', position: 'element-header', order: 105, kind: 'element', options: { edit_only: true } }];
+  assert.deepEqual(resolvePlacements([], blocks).get('core.properties'), [{ position: 'element-header', sort: 105, options: { edit_only: true } }]);
+  // a level that places the block decides itself: without the option, always
+  const placed = resolvePlacements([{ level: 'instance', target: '7', placements: [{ block: 'core.properties', position: 'element-header', sort: 105 }] }], blocks);
+  assert.deepEqual(placed.get('core.properties'), [{ position: 'element-header', sort: 105 }]);
 });

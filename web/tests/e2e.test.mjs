@@ -2270,19 +2270,23 @@ test('page properties: a block in the content shows chosen properties formatted,
   const block = page.locator('.ew-content .ewprop-block');
   await block.locator('.ew-status', { hasText: 'Build' }).waitFor();
   assert.deepEqual(await block.locator('th[scope=row]').allTextContents(), ['Budget', 'Phase']);
-  await page.locator('section.ewprop').waitFor();
+  // the properties above the content: by default only while editing (or
+  // in the edit mode of the page read)
+  const modeBtn = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await modeBtn.getAttribute('aria-pressed')) === 'true') { await modeBtn.click(); await idle(); }
+  assert.equal(await page.locator('section.ewprop').count(), 0, 'not shown while reading by default');
   await a11y('block of page properties');
-  // the properties above the content only while editing (option of the placement)
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  await idle();
+  await page.locator('section.ewprop').waitFor();
+  // shown always when the placement says so (without "only while editing")
   try {
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [
-      { block: 'core.properties', position: 'element-header', sort: 105, options: { edit_only: true }, include_pages: true },
+      { block: 'core.properties', position: 'element-header', sort: 105, include_pages: true },
     ] });
     await page.goto(`${BASE}/e/${el.id}`);
     await idle();
     await block.locator('.ew-status', { hasText: 'Build' }).waitFor();
-    assert.equal(await page.locator('section.ewprop').count(), 0, 'not shown while reading');
-    await page.goto(`${BASE}/e/${el.id}/edit`);
-    await idle();
     await page.locator('section.ewprop').waitFor();
   } finally {
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [] });
@@ -4248,11 +4252,12 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   const home = (await call('GET', `/api/v1/categories/${space.id}`)).elements[0];
   await page.goto(`${BASE}/e/${home.id}`);
   await idle();
-  await page.locator('.ewprop-list', { hasText: 'Owner' }).waitFor();
-  assert.equal(await page.locator('.ewprop-list', { hasText: 'for the team' }).count(), 0, 'the hidden field is not shown to readers');
+  // the properties above the content in the edit mode (by default only while editing)
   const editMode = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
   const wasEditing = (await editMode.getAttribute('aria-pressed')) === 'true';
   if (!wasEditing) { await editMode.click(); await idle(); }
+  await page.locator('.ewprop-list', { hasText: 'Owner' }).waitFor();
+  assert.equal(await page.locator('.ewprop-list', { hasText: 'for the team' }).count(), 0, 'the hidden field is not among the properties');
   await page.getByRole('button', { name: /^(edit properties|eigenschaften bearbeiten)/i }).click();
   const propsDlg = page.locator('dialog[open]');
   await propsDlg.getByRole('heading', { name: /^(only for editors|nur für bearbeitende)$/i }).waitFor();
