@@ -639,6 +639,9 @@ CREATE TABLE element_templates (
     tags        text[] NOT NULL DEFAULT '{}',
     owner_id    bigint REFERENCES users(id) ON DELETE CASCADE,
     space_id    bigint REFERENCES categories(id) ON DELETE CASCADE, -- template of a space (top-level category; owner_id NULL)
+    -- variables of an imported template (name, type text|textarea|list, options);
+    -- their places in the body are blocks import-missing (source "template variable")
+    variables   jsonb NOT NULL DEFAULT '[]',
     created_by  bigint REFERENCES users(id) ON DELETE SET NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now()
@@ -1801,7 +1804,7 @@ CREATE INDEX import_runs_queued ON import_runs (id) WHERE state IN ('queued', 'c
 CREATE TABLE import_refs (
     run_id     bigint NOT NULL REFERENCES import_runs(id) ON DELETE CASCADE,
     ref        text NOT NULL,
-    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules', 'file', 'comment', 'links')),
+    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules', 'file', 'comment', 'links', 'template', 'redirect')),
     target_id  bigint NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (run_id, ref)

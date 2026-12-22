@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/markdown"
 )
 
 // uploadImport uploads an import file and runs its dry run.
@@ -796,5 +798,296 @@ func TestImportLinks(t *testing.T) {
 	_, again := runImport(t, e, admin, run.ID, "write")
 	if body(e1, 2) != want || again.Counts["link"] != 0 {
 		t.Fatalf("written again: %+v", again)
+	}
+}
+
+// TestImportProperties: the properties of the file become properties of
+// the elements with the keys of the file and a type found from the value
+// (person, date, element, else formatted text; one type per key in a
+// category); fields the source did not show stay for the editors, unless
+// the answer shows them; a box of page properties shows its keys.
+func TestImportProperties(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var anna struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "anna", "password": "Passw0rd!Passw0rd", "display_name": "Anna", "email": "anna@example.com"}, &anna, 201)
+	path := filepath.Join(t.TempDir(), "props.ewikiimport")
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const r = importfile.RefPrefix
+	box := func(imp string) string {
+		return "::pageproperties" + markdown.FormatAttrs(map[string]string{"_import": imp, "show": "all"}) + "\n\n"
+	}
+	md := func(s string) *importfile.Body { return &importfile.Body{Format: importfile.FormatMarkdown, Source: s} }
+	for _, l := range []importfile.Line{
+		{Kind: "user", Ref: "u-1", Username: "anna", DisplayName: "Anna"},
+		{Kind: "category", Ref: "c-1", Title: "Props space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z", Properties: []importfile.Property{
+			{Name: "Owner", Key: "owner", Value: `<p><a href="` + r + `user/u-1">@Anna</a></p>`},
+			{Name: "Due", Key: "due", Value: `<p><time datetime="2026-03-01">1 March 2026</time></p>`},
+			{Name: "Notes", Key: "notes", Value: `<p>See <strong>the plan</strong> on <a href="` + r + `ref/e-2">two</a></p>`},
+			{Name: "Related", Key: "related", Value: `<a href="` + r + `ref/e-2">two</a>`},
+			{Name: "Secret", Key: "secret", Value: `<p>internal note</p>`, Hidden: true},
+			{Name: "Shown field", Key: "shown_field", Value: `<p>public</p>`, Hidden: true},
+			{Name: "State", Key: "state", Value: `<p><span data-macro="status" data-params='{"color":"green"}'>DONE</span></p>`},
+		}},
+		{Kind: "element", Ref: "e-2", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z", Properties: []importfile.Property{
+			{Name: "Owner", Key: "owner", Value: `<p>Bob, by phone</p>`},
+		}},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "One", Author: "u-1", At: "2025-01-02T03:04:05Z",
+			Body: md(box(`{"keys":["owner","due"]}`) + "text\n\n" + box(`{"keys":["notes"]}`))},
+		{Kind: "revision", Element: "e-2", Number: 1, Lang: "en", Title: "Two", Body: md("text\n"), Author: "u-1", At: "2025-01-02T03:04:05Z"},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	run := uploadImport(t, e, admin, path, hex.EncodeToString(h[:]))
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	p := fmt.Sprintf("/api/v1/admin/imports/%d", run.ID)
+	admin.must("PUT", p+"/answers", map[string]any{"target": 0, "show_fields": []string{"Shown field"}}, nil, 200)
+	_, res := runImport(t, e, admin, run.ID, "test")
+	want := map[string]string{"owner": "richtext", "due": "date", "notes": "richtext", "related": "element", "secret": "richtext", "shown_field": "richtext", "state": "richtext"}
+	for k, v := range want {
+		if res.PropertyTypes[k] != v {
+			t.Fatalf("test run, type of %s: %+v", k, res.PropertyTypes)
+		}
+	}
+	if res.HiddenFields["Secret"] != 1 || res.HiddenFields["Shown field"] != 1 || len(res.Refused) != 0 {
+		t.Fatalf("test run: %+v", res)
+	}
+	run, res = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" || res.Counts["property"] != 7 || res.Counts["property_hidden"] != 1 || len(res.Refused) != 0 {
+		t.Fatalf("writing: %s %s %+v", run.State, run.Error, res)
+	}
+	ref := func(r string) int64 {
+		var id int64
+		if err := e.app.DB.QueryRow(ctx, `SELECT target_id FROM import_refs WHERE run_id = $1 AND ref = $2`, run.ID, r).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	e1, e2 := ref("e-1"), ref("e-2")
+	value := func(id int64, key string) string {
+		var v string
+		if err := e.app.DB.QueryRow(ctx, `SELECT type || ' ' || raw::text FROM plugin_prop_values WHERE element_id = $1 AND key = $2 AND block = ''`, id, key).Scan(&v); err != nil {
+			return "none"
+		}
+		return v
+	}
+	if got := value(e1, "due"); got != `date "2026-03-01"` {
+		t.Fatalf("due: %s", got)
+	}
+	if got := value(e1, "related"); got != fmt.Sprintf("element [%d]", e2) {
+		t.Fatalf("related: %s", got)
+	}
+	if got := value(e1, "owner"); got != `richtext "@anna"` {
+		t.Fatalf("owner: %s", got)
+	}
+	if got := value(e1, "notes"); !strings.Contains(got, fmt.Sprintf("(/e/%d)", e2)) || !strings.Contains(got, "**the plan**") {
+		t.Fatalf("notes: %s", got)
+	}
+	if got := value(e1, "state"); got != `richtext ":status[DONE]{color=green}"` {
+		t.Fatalf("a status keeps its colour: %s", got)
+	}
+	if got := value(e2, "owner"); got != `richtext "Bob, by phone"` {
+		t.Fatalf("owner of two: %s", got)
+	}
+	if got := value(e1, "shown_field"); got != `richtext "public"` {
+		t.Fatalf("a field shown by the answer: %s", got)
+	}
+	if got := value(e1, "secret"); got != "none" {
+		t.Fatalf("a hidden field among the properties: %s", got)
+	}
+	var hidden string
+	if err := e.app.DB.QueryRow(ctx, `SELECT raw::text FROM plugin_prop_hidden WHERE element_id = $1 AND key = 'secret'`, e1).Scan(&hidden); err != nil || hidden != `"internal note"` {
+		t.Fatalf("hidden field: %q %v", hidden, err)
+	}
+	var src string
+	if err := e.app.DB.QueryRow(ctx, `SELECT body->>'source' FROM element_revisions WHERE element_id = $1`, e1).Scan(&src); err != nil ||
+		!strings.Contains(src, "keys=owner,due") || !strings.Contains(src, "keys=notes") || strings.Contains(src, "show=all") {
+		t.Fatalf("box of page properties: %q %v", src, err)
+	}
+	// written again: nothing twice
+	_, again := runImport(t, e, admin, run.ID, "write")
+	if len(again.Refused) != 0 {
+		t.Fatalf("written again: %+v", again)
+	}
+}
+
+// TestImportTemplates: templates of a category the run created and of the
+// whole site, with the addresses of the wiki and their variables; written
+// again, nothing twice.
+func TestImportTemplates(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	path := filepath.Join(t.TempDir(), "templates.ewikiimport")
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const r = importfile.RefPrefix
+	md := func(s string) *importfile.Body { return &importfile.Body{Format: importfile.FormatMarkdown, Source: s} }
+	for _, l := range []importfile.Line{
+		{Kind: "category", Ref: "c-1", Title: "Templates space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Guide", Body: md("text\n"), At: "2025-01-02T03:04:05Z"},
+		{Kind: "template", Ref: "t-1", Category: "c-1", Name: "Meeting notes", Description: "For meetings", Title: "Meeting",
+			Body:      md("See the [guide](" + r + "ref/e-1).\n\n::import-missing{name=date source=\"template variable\"}\n"),
+			Variables: []importfile.Variable{{Name: "date", Type: "text"}, {Name: "kind", Type: "list", Options: []string{"weekly", "monthly"}}}},
+		{Kind: "template", Ref: "t-2", Name: "Site wide", Body: md("Hello\n")},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	run := uploadImport(t, e, admin, path, hex.EncodeToString(h[:]))
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/imports/%d/answers", run.ID), map[string]any{"target": 0}, nil, 200)
+	_, res := runImport(t, e, admin, run.ID, "test")
+	if res.Counts["template"] != 2 || len(res.Refused) != 0 {
+		t.Fatalf("test run: %+v", res)
+	}
+	var n int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM element_templates`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the test run wrote templates: %d %v", n, err)
+	}
+	run, res = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" || res.Counts["template"] != 2 || len(res.Refused) != 0 {
+		t.Fatalf("writing: %s %+v", run.State, res)
+	}
+	var page, cat int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT e.id, e.category_id FROM import_refs r JOIN elements e ON e.id = r.target_id WHERE r.run_id = $1 AND r.ref = 'e-1'`, run.ID).Scan(&page, &cat); err != nil {
+		t.Fatal(err)
+	}
+	var src, vars string
+	var space *int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT body->>'source', variables::text, space_id FROM element_templates WHERE name = 'Meeting notes'`).Scan(&src, &vars, &space); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(src, fmt.Sprintf("(/e/%d)", page)) || space == nil || *space != cat ||
+		!strings.Contains(vars, `"options": ["weekly", "monthly"]`) {
+		t.Fatalf("template of the category: %q %s %v", src, vars, space)
+	}
+	var global bool
+	if err := e.app.DB.QueryRow(ctx, `SELECT owner_id IS NULL AND space_id IS NULL FROM element_templates WHERE name = 'Site wide'`).Scan(&global); err != nil || !global {
+		t.Fatalf("template of the site: %v %v", global, err)
+	}
+	// offered when a page is created in the category
+	var list []map[string]any
+	admin.must("GET", fmt.Sprintf("/api/v1/templates?category=%d", cat), nil, &list, 200)
+	if len(list) != 2 {
+		t.Fatalf("templates offered: %+v", list)
+	}
+	_, again := runImport(t, e, admin, run.ID, "write")
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM element_templates`).Scan(&n); err != nil || n != 2 || len(again.Refused) != 0 {
+		t.Fatalf("written again: %d %+v", n, again)
+	}
+}
+
+// TestImportRedirects: old paths of the source lead to the imported page
+// and category; a draft is no target, an old identifier without a path
+// waits for later, the address of a page is refused; written again,
+// nothing twice.
+func TestImportRedirects(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	path := filepath.Join(t.TempDir(), "redirects.ewikiimport")
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	md := func(s string) *importfile.Body { return &importfile.Body{Format: importfile.FormatMarkdown, Source: s} }
+	for _, l := range []importfile.Line{
+		{Kind: "category", Ref: "c-1", Title: "Moved space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "element", Ref: "d-1", Category: "c-1", Type: "core.html", State: "draft", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Moved page", Body: md("text\n"), At: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "d-1", Number: 1, Lang: "en", Title: "Draft", Body: md("text\n"), At: "2025-01-02T03:04:05Z"},
+		{Kind: "redirect", To: "e-1", Source: &importfile.Source{Kind: "post", Path: "/2024/05/moved-page/"}},
+		{Kind: "redirect", To: "c-1", Source: &importfile.Source{Kind: "category", Path: "/category/moved"}},
+		{Kind: "redirect", To: "d-1", Source: &importfile.Source{Kind: "post", Path: "/2024/06/draft/"}},
+		{Kind: "redirect", To: "e-1", Source: &importfile.Source{Kind: "page", ID: "123"}},
+		{Kind: "redirect", To: "e-1", Source: &importfile.Source{Kind: "post", Path: "/app/admin"}},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	run := uploadImport(t, e, admin, path, hex.EncodeToString(h[:]))
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/imports/%d/answers", run.ID), map[string]any{"target": 0, "drafts": true}, nil, 200)
+	_, res := runImport(t, e, admin, run.ID, "test")
+	if res.Counts["redirect"] != 2 || res.Later["redirect"] != 1 || len(res.Refused) != 1 || res.Refused[0].Title != "/app/admin" {
+		t.Fatalf("test run: %+v", res)
+	}
+	run, res = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" || res.Counts["redirect"] != 2 || len(res.Skipped) != 1 || res.Skipped[0].Code != "no_target" {
+		t.Fatalf("writing: %s %+v", run.State, res)
+	}
+	var page, cat int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT e.id, e.category_id FROM import_refs r JOIN elements e ON e.id = r.target_id WHERE r.run_id = $1 AND r.ref = 'e-1'`, run.ID).Scan(&page, &cat); err != nil {
+		t.Fatal(err)
+	}
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	visit := func(p string) (int, string) {
+		t.Helper()
+		res, err := noFollow.Get(e.srv.URL + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode, res.Header.Get("Location")
+	}
+	if code, loc := visit("/2024/05/moved-page"); code != 301 || loc != fmt.Sprintf("/e/%d", page) {
+		t.Fatalf("old address of the page: %d %q", code, loc)
+	}
+	if code, loc := visit("/category/moved"); code != 301 || loc != fmt.Sprintf("/c/%d", cat) {
+		t.Fatalf("old address of the category: %d %q", code, loc)
+	}
+	_, again := runImport(t, e, admin, run.ID, "write")
+	var n int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_seo_redirects`).Scan(&n); err != nil || n != 2 || len(again.Refused) != 1 {
+		t.Fatalf("written again: %d %+v", n, again)
 	}
 }

@@ -113,6 +113,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	p.routesBlocks()
 	p.routesValues()
 	p.routesHidden()
+	host.Content.SetPropertyImporter(host.Manifest.ID, p.importProperties)
 	p.routesQuery()
 	return nil
 }
