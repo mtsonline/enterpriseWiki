@@ -4270,6 +4270,9 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await idle();
   await page.locator('.ewprop-list', { hasText: 'for the team' }).waitFor();
   if (!wasEditing && (await editMode.getAttribute('aria-pressed')) === 'true') { await editMode.click(); await idle(); }
+  // back to the report of the run
+  await page.goto(`${BASE}/app/admin/import?run=${run.id}`);
+  await idle();
   await page.getByRole('link', { name: /^(all import files|alle import-dateien)$/i }).click();
   await idle();
   // the same file in the import folder of the server (set up by the test run)
