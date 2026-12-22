@@ -5231,7 +5231,7 @@
  "import.kind.properties": "Properties",
  "import.left.empty": "{kind}: {n} without a value",
  "import.property_types": "Types of the properties ({n})",
- "import.property_types_help": "The import found the type of each property from its values: a date, a person, a page, else formatted text. When the values of a key differ in a category, it becomes formatted text.",
+ "import.property_types_help": "The import found the type of each property from its values: a date, a person, a page, a status (defined in its category with all values and colours), else formatted text. When the values of a key differ in a category, it becomes formatted text.",
  "import.property_key": "Key",
  "import.property_type": "Type",
  "import.answer.show_fields": "Fields the source did not show",

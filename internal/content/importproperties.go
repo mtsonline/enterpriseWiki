@@ -24,6 +24,17 @@ type ImportedProperty struct {
 	// Hidden: the source did not show it to readers; it is kept for the
 	// editors of the page only (plugin_prop_hidden)
 	Hidden bool
+	// Choices of a status (Type "status"): all values of the key in the
+	// category with their colours; the import defines the status there
+	// with them (decision of 22.12.2026)
+	Choices []ImportedChoice
+}
+
+// ImportedChoice is a value of an imported status with its colour (a
+// colour of the palette or #rrggbb).
+type ImportedChoice struct {
+	Value string
+	Color string
 }
 
 // ImportedProperties are the properties of one element of the import.

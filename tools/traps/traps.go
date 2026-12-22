@@ -9256,6 +9256,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestFlexibleSources$",
 	},
 	{
+		ID: "import.status-as-text", About: "a value that is only a status becomes formatted text instead of a status of a definition",
+		File: "internal/app/importprops.go",
+		Old:  "\t\tif text, _ := statusOf(src); text != \"\" {\n\t\t\treturn \"status\"\n\t\t}",
+		New:  "\t\tif text, _ := statusOf(src); text != \"\" {\n\t\t\treturn \"richtext\"\n\t\t}",
+		Pkg:  "./internal/server/", Tests: "^TestImportProperties$",
+	},
+	{
+		ID: "import.status-colour-lost", About: "the colour of an imported status is not kept in its definition",
+		File: "internal/app/importprops.go",
+		Old:  "choices[k] = append(choices[k], content.ImportedChoice{Value: text, Color: color})",
+		New:  "choices[k] = append(choices[k], content.ImportedChoice{Value: text, Color: strings.Repeat(color, 0) + \"grey\"})",
+		Pkg:  "./internal/server/", Tests: "^TestImportProperties$",
+	},
+	{
 		ID: "import.hidden-field-shown", About: "a field the source did not show becomes a property everybody sees",
 		File: "internal/app/importprops.go",
 		Old:  "hidden := x.Hidden && !slices.Contains(w.answers.ShowFields, x.Name)",

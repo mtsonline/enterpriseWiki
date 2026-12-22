@@ -668,6 +668,11 @@ func EnsureDefs(ctx context.Context, categoryID int64, defs []Def) error {
 	if p == nil {
 		return apperr.NotFound("plugin core.properties")
 	}
+	return p.ensureDefs(ctx, categoryID, defs)
+}
+
+// ensureDefs is EnsureDefs for this instance of the plugin.
+func (p *Plugin) ensureDefs(ctx context.Context, categoryID int64, defs []Def) error {
 	have, err := p.defsFor(ctx, p.host.DB, categoryID, "")
 	if err != nil {
 		return err
