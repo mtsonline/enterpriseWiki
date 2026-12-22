@@ -110,6 +110,10 @@ func TestImportUndo(t *testing.T) {
 		t.Fatalf("the new version is not named: %+v", plan.Changed)
 	}
 	admin.must("POST", fmt.Sprintf("/api/v1/admin/imports/%d/undo", edited.ID), nil, nil, 409)
+	var editedState string
+	if err := e.app.DB.QueryRow(ctx, `SELECT state FROM import_runs WHERE id = $1`, edited.ID).Scan(&editedState); err != nil || editedState != "written" {
+		t.Fatalf("a refused undo changed the state: %q %v", editedState, err)
+	}
 	var deleted *string
 	if err := e.app.DB.QueryRow(ctx, `SELECT deleted_at::text FROM categories WHERE id = $1`, ref(edited.ID, "c-1")).Scan(&deleted); err != nil || deleted != nil {
 		t.Fatalf("an edited run went to the trash: %v %v", deleted, err)
