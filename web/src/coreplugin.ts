@@ -1030,8 +1030,8 @@ export interface ElementExtension {
   order?: number;
   /** Name in the placement administration. */
   label?: () => string;
-  /** Rendered below the content of an element page (e.g. comments), or above it with placement "top" (e.g. page properties). */
-  render: (el: import('./core/types').ElementView) => Node | null | Promise<Node | null>;
+  /** Rendered below the content of an element page (e.g. comments), or above it with placement "top" (e.g. page properties); editing: on the page of the editor. */
+  render: (el: import('./core/types').ElementView, ctx: { editing: boolean }) => Node | null | Promise<Node | null>;
   placement?: 'top' | 'bottom';
   /** Options of its default placement (see SlotDef.defaultOptions). */
   defaultOptions?: BlockOptions;
@@ -1056,7 +1056,7 @@ export function registerWidgetControl(c: { id: string; type: string; key: string
 export function registerElementExtension(x: ElementExtension): void {
   elementExtensions.push(x);
   elementExtensions.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
-  registerSlot({ id: x.id, kind: 'element', position: x.placement === 'top' ? 'element-header' : 'element-footer', order: 100 + (x.order ?? 50), label: x.label ?? (() => x.id), defaultOptions: x.defaultOptions, render: (_p, _k, ctx) => (ctx?.view ? extensionOnce(x, ctx.view) : null) });
+  registerSlot({ id: x.id, kind: 'element', position: x.placement === 'top' ? 'element-header' : 'element-footer', order: 100 + (x.order ?? 50), label: x.label ?? (() => x.id), defaultOptions: x.defaultOptions, render: (_p, _k, ctx) => (ctx?.view ? extensionOnce(x, ctx.view, !!ctx.editing) : null) });
 }
 
 /** The sections of the page shown, per page view: the positions of a page
@@ -1065,13 +1065,13 @@ export function registerElementExtension(x: ElementExtension): void {
  * A new language or another person draws it anew. */
 const extensionSections = new WeakMap<object, Map<string, Promise<Node | null>>>();
 
-function extensionOnce(x: ElementExtension, view: import('./core/types').ElementView): Promise<Node | null> {
+function extensionOnce(x: ElementExtension, view: import('./core/types').ElementView, editing: boolean): Promise<Node | null> {
   const m = extensionSections.get(view) ?? new Map<string, Promise<Node | null>>();
   extensionSections.set(view, m);
-  const key = `${x.id}|${state.lang}|${state.user?.id ?? 0}`;
+  const key = `${x.id}|${state.lang}|${state.user?.id ?? 0}|${editing}`;
   let p = m.get(key);
   if (!p) {
-    p = Promise.resolve(x.render(view));
+    p = Promise.resolve(x.render(view, { editing }));
     // a failed section may be tried again with the next filling
     p.catch(() => m.delete(key));
     m.set(key, p);
@@ -1083,7 +1083,7 @@ function extensionOnce(x: ElementExtension, view: import('./core/types').Element
 export async function renderElementExtensions(container: HTMLElement, el: import('./core/types').ElementView, top?: HTMLElement): Promise<void> {
   for (const x of elementExtensions) {
     try {
-      const n = await x.render(el);
+      const n = await x.render(el, { editing: false });
       const target = x.placement === 'top' && top ? top : container;
       if (n && target.isConnected) target.append(n);
     } catch (e) {

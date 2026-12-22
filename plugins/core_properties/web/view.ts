@@ -19,13 +19,16 @@ async function history(el: ElementView, data: Props): Promise<void> {
     : h('p', null, t('props.no_history')), [], { wide: true });
 }
 
-export async function section(el: ElementView): Promise<Node | null> {
+/** The properties above the content. On the page of the editor they are
+ * shown only, without quick editing: the form of the editor edits them
+ * there, and two ways at once could overwrite each other. */
+export async function section(el: ElementView, ctx: { editing: boolean } = { editing: false }): Promise<Node | null> {
   let data: Props;
   try { data = await api.get<Props>(`${BASE}/elements/${el.id}${qs({ lang: state.lang })}`); } catch { return null; }
   const root = h('section', { class: 'ewprop', 'aria-labelledby': `ewprop-${el.id}` });
   const draw = () => {
     const shown = data.items.filter((x) => x.show_on_page && x.value !== null && x.value !== undefined && !(Array.isArray(x.value) && !x.value.length));
-    const editable = data.can_edit && (data.items.some((x) => x.can_edit) || data.can_add_free);
+    const editable = !ctx.editing && data.can_edit && (data.items.some((x) => x.can_edit) || data.can_add_free);
     root.hidden = !shown.length && !(editable && state.editMode);
     const actions = h('div', { class: 'ewprop-actions' },
       editable && state.editMode ? (() => { const l = shown.length ? t('props.edit') : t('props.add_first'); return button(l, () => void quickEdit(), { variant: 'secondary', ariaLabel: `${l}: ${el.title}` }); })() : null,

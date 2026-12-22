@@ -2279,6 +2279,9 @@ test('page properties: a block in the content shows chosen properties formatted,
   await page.goto(`${BASE}/e/${el.id}/edit`);
   await idle();
   await page.locator('section.ewprop').waitFor();
+  // in the editor shown only: its form edits them (two ways at once could
+  // overwrite each other), also with the edit mode on
+  assert.equal(await page.locator('section.ewprop .ewprop-actions button', { hasText: /^((edit|add) properties|eigenschaften (bearbeiten|hinzufügen))$/i }).count(), 0, 'no quick editing in the editor');
   // shown always when the placement says so (without "only while editing")
   try {
     await call('PUT', `/api/v1/placements/category?target=${cat}`, { placements: [
