@@ -20,6 +20,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
@@ -1121,6 +1122,11 @@ func (p *Plugin) routesQuery() {
 				if host.ACL.ElementClassification(r.Context(), row.ID, row.CategoryID) < acl.StrictConfidential {
 					rows = append(rows, row)
 				}
+			}
+			// data leaves the wiki: noted with its size, before it is sent
+			if err := audit.Log(r.Context(), host.DB, "properties.export", "query", 0, nil, map[string]any{"format": format, "rows": len(rows), "original": original}); err != nil {
+				h.WriteError(w, r, err)
+				return
 			}
 			head := []string{"id", "title", "link"}
 			for _, c := range res.Columns {

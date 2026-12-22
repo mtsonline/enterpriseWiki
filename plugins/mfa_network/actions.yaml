@@ -25,7 +25,7 @@ actions:
         en: Change the networks you may sign in from
         de: "Netze ändern, aus denen Sie sich anmelden dürfen"
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.networks}
     ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI
@@ -61,7 +61,7 @@ actions:
         en: Set the allowed networks of a person
         de: Erlaubte Netze einer Person festlegen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.networks}
     cli: {command: [user, networks], builtin: true}
     ui: {entry: /app/admin/users}
     examples:

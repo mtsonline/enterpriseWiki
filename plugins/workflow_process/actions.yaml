@@ -42,7 +42,7 @@ actions:
         en: Start a case (test runs need the right to change the workflow)
         de: "Fall starten (Testläufe brauchen das Recht, den Workflow zu ändern)"
     permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: workflow.start}
     cli: {command: [workflow, start], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -111,7 +111,7 @@ actions:
         en: Create a new secret for a webhook trigger (permission to manage the workflow)
         de: "Neues Geheimnis für einen Webhook-Auslöser erzeugen (Recht, den Workflow zu verwalten)"
     permission: {key: workflow.process.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: workflow.hook_secret}
     cli: {command: [workflow, trigger-secret], args: [id, trigger]}
     ui: {entry: /e/:id/edit}
     examples:
@@ -170,7 +170,7 @@ actions:
         en: "Decide a step of a case (approve, reject, delegate …)"
         de: "Schritt eines Falls entscheiden (genehmigen, ablehnen, weitergeben …)"
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: workflow.action}
     cli: {command: [workflow, act], args: [id]}
     ui: {entry: /app/tasks}
     examples:
@@ -199,7 +199,7 @@ actions:
         en: Cancel an open case
         de: Offenen Fall abbrechen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: workflow.cancel}
     cli: {command: [workflow, cancel], args: [id]}
     ui: {entry: /app/tasks}
     examples:
@@ -268,7 +268,7 @@ actions:
         en: Decide with a link of a task e-mail (with the link token)
         de: Mit einem Link aus einer Aufgaben-E-Mail entscheiden (mit dem Link-Token)
     public: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: workflow.link_action}
     cli: {command: [workflow, link-act]}
     ui: {entry: /app/workflow/link}
     examples:
@@ -306,7 +306,7 @@ actions:
         en: Set your deputy for a time
         de: Eigene Vertretung für einen Zeitraum festlegen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: workflow.deputy}
     cli: {command: [workflow, deputy-set]}
     ui: {entry: /app/tasks}
     examples:
@@ -323,7 +323,7 @@ actions:
         en: Remove your deputy
         de: Eigene Vertretung entfernen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: workflow.deputy}
     cli: {command: [workflow, deputy-remove]}
     ui: {entry: /app/tasks}
     examples:

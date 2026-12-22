@@ -45,7 +45,7 @@ actions:
         de: Eine Aufgabe einer Seite abhaken (oder wieder öffnen)
     # edit the page – or, for the people of the task, core.html.task_done_own
     permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.save}
     cli: {command: [tasks, done], args: [id, n]}
     ui: {entry: /app/tasks}
     examples:

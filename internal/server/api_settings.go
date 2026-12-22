@@ -47,7 +47,15 @@ func (s *Server) routesSettings() {
 			return nil, err
 		}
 		files, err := s.app.Files.GC(r.Context())
-		return map[string]any{"revisions": res.Revisions, "media_versions": res.MediaVersions, "trash": res.Trash, "audit": res.Audit, "files": files}, err
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{"revisions": res.Revisions, "media_versions": res.MediaVersions, "trash": res.Trash, "audit": res.Audit, "files": files}
+		// started by hand: noted with what it removed
+		if err := audit.Log(r.Context(), s.app.DB, "retention.run", "settings", 0, nil, out); err != nil {
+			return nil, err
+		}
+		return out, nil
 	})
 }
 

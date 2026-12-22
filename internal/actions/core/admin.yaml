@@ -25,7 +25,7 @@ actions:
         en: Change the settings of the wiki
         de: Einstellungen des Wikis ändern
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: settings.update}
     cli: {command: [settings, update]}
     ui: {entry: /app/admin/settings}
     examples:
@@ -102,7 +102,7 @@ actions:
         en: "Import a settings file: shows what changes, and with apply changes it (values of config.yaml and other settings are left out)"
         de: "Einstellungsdatei importieren: zeigt, was sich ändert, und ändert es mit apply (Werte aus config.yaml und andere Einstellungen bleiben außen vor)"
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: settings.import}
     cli: {command: [config, import], builtin: true}
     ui: {entry: /app/admin/settings}
     examples:
@@ -135,7 +135,7 @@ actions:
         en: "Apply the retention rules now (versions, trash, audit log)"
         de: "Aufbewahrungsregeln jetzt anwenden (Versionen, Papierkorb, Protokoll)"
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: retention.run}
     cli: {command: [retention, run], builtin: true}
     ui: {entry: /app/admin/settings}
     examples:
@@ -266,7 +266,7 @@ actions:
         en: Create the default blocks of a template (empty instances, placements on the level site of the template; nothing is overwritten)
         de: Die Standard-Bausteine eines Templates anlegen (leere Instanzen, Platzierungen auf der Ebene Website des Templates; nichts wird überschrieben)
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: template.wishes}
     cli: {command: [templates, wishes-apply]}
     ui: {entry: /app/admin/templates}
     examples:
@@ -308,7 +308,7 @@ actions:
         en: Change settings of a template (null sets a value back to its default)
         de: Einstellungen eines Templates ändern (null setzt einen Wert auf die Vorgabe zurück)
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: settings.template}
     cli: {command: [templates, settings, set]}
     ui: {entry: /app/admin/templates}
     examples:
@@ -348,7 +348,7 @@ actions:
         en: Set all settings of a template back to their defaults
         de: Alle Einstellungen eines Templates auf die Vorgaben zurücksetzen
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: settings.template}
     cli: {command: [templates, settings, reset]}
     ui: {entry: /app/admin/templates}
     examples:
@@ -382,7 +382,7 @@ actions:
         en: Change the limits (expert settings)
         de: Grenzwerte ändern (Experteneinstellungen)
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: settings.limits}
     cli: {command: [limits, update]}
     ui: {entry: /app/admin/limits}
     examples:
@@ -626,7 +626,7 @@ actions:
         en: Change the policy of a critical key action; a stronger one applies at once, a weaker one becomes a request (202)
         de: Die Richtlinie einer kritischen Schlüssel-Aktion ändern; eine strengere gilt sofort, eine schwächere wird ein Antrag (202)
     permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: keys.policy}
     cli: {command: [keys, policy]}
     ui: {entry: /app/admin/keys}
     examples:
@@ -662,7 +662,7 @@ actions:
         en: Ask for a critical key action, e.g. renewing a key; it runs after the signed confirmation and the approvals of its policy
         de: Eine kritische Schlüssel-Aktion beantragen, z. B. einen Schlüssel erneuern; sie läuft nach der signierten Bestätigung und den Freigaben ihrer Richtlinie
     permission: {key: core.keys.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: keys.request}
     cli: {command: [keys, request]}
     ui: {entry: /app/admin/keys}
     examples:
@@ -787,7 +787,7 @@ actions:
         en: Store all secrets again in the chosen mode
         de: Alle Geheimnisse erneut in der gewählten Art speichern
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: settings.secrets_rewrap}
     cli: {command: [secrets, rewrap]}
     ui: {entry: /app/admin/limits}
     examples:
@@ -820,7 +820,7 @@ actions:
         en: Clear the caches
         de: Zwischenspeicher leeren
     permission: {key: core.system.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: cache.clear}
     cli: {command: [cache, clear], builtin: true}
     ui: {entry: /app/admin/cache}
     examples:
@@ -926,7 +926,7 @@ actions:
         en: Send a message again
         de: Nachricht erneut senden
     permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: mail.retry}
     cli: {command: [mail, retry], builtin: true}
     ui: {entry: /app/admin/mail}
     examples:
@@ -945,7 +945,7 @@ actions:
         en: Delete a message from the queue
         de: Nachricht aus der Warteschlange löschen
     permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: mail.delete}
     cli: {command: [mail, delete], builtin: true}
     ui: {entry: /app/admin/mail}
     examples:
@@ -964,7 +964,7 @@ actions:
         en: Send a test message now
         de: Testnachricht jetzt senden
     permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: mail.test}
     cli: {command: [mail, test], builtin: true}
     ui: {entry: /app/admin/mail}
     examples:
@@ -1019,7 +1019,7 @@ actions:
         en: Confirm a request to delete data (the guided deletion carries it out)
         de: Antrag auf Löschung von Daten bestätigen (das geführte Löschen führt ihn aus)
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: privacy.erase.confirm}
     cli: {command: [privacy, erase-confirm], args: [id]}
     ui: {entry: /app/admin/erasure}
     examples:
@@ -1039,7 +1039,7 @@ actions:
         en: Reject a request to delete data, with a reason for the person
         de: Antrag auf Löschung von Daten ablehnen, mit einem Grund für die Person
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: privacy.erase.reject}
     cli: {command: [privacy, erase-reject], args: [id]}
     ui: {entry: /app/admin/erasure}
     examples:
@@ -1128,7 +1128,7 @@ actions:
         en: Run a background job now
         de: Hintergrundaufgabe jetzt ausführen
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: job.run}
     cli: {command: [jobs, run], builtin: true}
     ui: {entry: /app/admin/mail}
     examples:
@@ -1178,7 +1178,7 @@ actions:
         en: Create a webhook
         de: Webhook anlegen
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: webhook.create}
     cli: {command: [webhook, create]}
     ui: {entry: /app/admin/webhooks}
     examples:
@@ -1196,7 +1196,7 @@ actions:
         en: Change a webhook
         de: Webhook ändern
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: webhook.update}
     cli: {command: [webhook, update], args: [id]}
     ui: {entry: /app/admin/webhooks}
     examples:
@@ -1215,7 +1215,7 @@ actions:
         en: Delete a webhook
         de: Webhook löschen
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: webhook.delete}
     cli: {command: [webhook, delete], args: [id]}
     ui: {entry: /app/admin/webhooks}
     examples:
@@ -1234,7 +1234,7 @@ actions:
         en: Send a test event to a webhook
         de: Testereignis an einen Webhook senden
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: webhook.test}
     cli: {command: [webhook, test], args: [id]}
     ui: {entry: /app/admin/webhooks}
     examples:
@@ -1253,7 +1253,7 @@ actions:
         en: Deliver an event to a webhook again
         de: Ereignis erneut an einen Webhook zustellen
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: webhook.redeliver}
     cli: {command: [webhook, retry], args: [id, did]}
     ui: {entry: /app/admin/webhooks}
     examples:
@@ -1272,7 +1272,7 @@ actions:
         en: Change the options of all webhooks
         de: Optionen aller Webhooks ändern
     permission: {key: core.webhooks.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: webhooks.options}
     cli: {command: [webhook, options]}
     ui: {entry: /app/admin/webhooks}
     examples:
@@ -1305,7 +1305,7 @@ actions:
         en: Switch a plugin on
         de: Plugin einschalten
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: plugin.enable}
     cli: {command: [plugin, enable], builtin: true}
     ui: {entry: /app/admin/plugins}
     examples:
@@ -1327,7 +1327,7 @@ actions:
         en: Switch a plugin off
         de: Plugin ausschalten
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: plugin.disable}
     cli: {command: [plugin, disable], builtin: true}
     ui: {entry: /app/admin/plugins}
     examples:
@@ -1346,7 +1346,7 @@ actions:
         en: Install a plugin from a source
         de: Plugin aus einer Quelle installieren
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: plugin.install}
     cli: {command: [plugin, install], builtin: true}
     ui: {entry: /app/admin/plugins}
     examples:
@@ -1372,7 +1372,7 @@ actions:
         en: Remove an installed plugin
         de: Installiertes Plugin entfernen
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: plugin.remove}
     cli: {command: [plugin, remove], builtin: true}
     ui: {entry: /app/admin/plugins}
     examples:
@@ -1414,7 +1414,7 @@ actions:
         en: Change the options for plugins (restart after a dropped plugin)
         de: Optionen für Plugins ändern (Neustart nach weggefallenem Plugin)
     permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: plugin.options}
     cli: {command: [plugin, options]}
     ui: {entry: /app/admin/plugins}
     examples:
@@ -1535,7 +1535,7 @@ actions:
         en: Change the settings of the audit log (forwarding)
         de: Einstellungen des Protokolls ändern (Weiterleitung)
     permission: {key: core.audit.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: audit.settings}
     cli: {command: [audit, settings, set], builtin: true}
     ui: {entry: /app/admin/audit}
     examples:
@@ -1553,7 +1553,7 @@ actions:
         en: Send a test entry to a forwarding target
         de: Testeintrag an ein Weiterleitungsziel senden
     permission: {key: core.audit.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: audit.forward_test}
     cli: {command: [audit, forward-test], builtin: true}
     ui: {entry: /app/admin/audit}
     examples:
@@ -1574,7 +1574,7 @@ actions:
         en: Add a language
         de: Sprache hinzufügen
     permission: {key: core.i18n.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: settings.language_add}
     cli: {command: [i18n, add], builtin: true}
     ui: {entry: /app/admin/languages}
     examples:
@@ -1592,7 +1592,7 @@ actions:
         en: Remove a language
         de: Sprache entfernen
     permission: {key: core.i18n.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: settings.language_remove}
     cli: {command: [i18n, remove], builtin: true}
     ui: {entry: /app/admin/languages}
     examples:
@@ -1626,7 +1626,7 @@ actions:
         en: Change texts of a language (needs language administration or translating this language)
         de: Texte einer Sprache ändern (braucht Sprachverwaltung oder Übersetzen dieser Sprache)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: i18n.translate}
     cli: {command: [i18n, set], builtin: true}
     ui: {entry: /app/admin/languages}
     examples:
@@ -1659,7 +1659,7 @@ actions:
         en: "Import texts of a language (JSON, XLIFF, PO)"
         de: "Texte einer Sprache importieren (JSON, XLIFF, PO)"
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: i18n.import}
     cli: {command: [i18n, import], builtin: true}
     ui: {entry: /app/admin/languages}
     examples:
@@ -1692,7 +1692,7 @@ actions:
         en: Install a license key (checked first)
         de: Lizenzschlüssel installieren (wird vorher geprüft)
     permission: {key: core.license.manage, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: license.install}
     cli: {command: [license, install], builtin: true}
     ui: {entry: /app/admin/license}
     examples:
@@ -1716,7 +1716,7 @@ actions:
         en: Remove the license key
         de: Lizenzschlüssel entfernen
     permission: {key: core.license.manage, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: license.remove}
     cli: {command: [license, remove], builtin: true}
     ui: {entry: /app/admin/license}
     examples:
@@ -1748,7 +1748,7 @@ actions:
         en: "Assign a watch to a user, group or role"
         de: "Beobachtung einem Benutzer, einer Gruppe oder Rolle zuweisen"
     permission: {key: core.watches.assign, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: watch.assign}
     cli: {command: [watch, assign, add], builtin: true}
     ui: {entry: /app/admin/watches}
     examples:
@@ -1771,7 +1771,7 @@ actions:
         en: Change an assigned watch
         de: Zugewiesene Beobachtung ändern
     permission: {key: core.watches.assign, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: watch.assign}
     cli: {command: [watch, assign, update], args: [id]}
     ui: {entry: /app/admin/watches}
     examples:
@@ -1791,7 +1791,7 @@ actions:
         en: Remove an assigned watch
         de: Zugewiesene Beobachtung entfernen
     permission: {key: core.watches.assign, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: watch.unassign}
     cli: {command: [watch, assign, remove], builtin: true}
     ui: {entry: /app/admin/watches}
     examples:
@@ -1838,7 +1838,7 @@ actions:
         en: Create the demo content of all features
         de: Demo-Inhalt aller Funktionen anlegen
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: demo.create}
     cli: {command: [demo, create], builtin: true}
     ui: {entry: /app/admin/demo}
     examples:
@@ -1854,7 +1854,7 @@ actions:
         en: Remove the demo content
         de: Demo-Inhalt entfernen
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: demo.remove}
     cli: {command: [demo, remove], builtin: true}
     ui: {entry: /app/admin/demo}
     examples:
@@ -1871,7 +1871,7 @@ actions:
         en: Build the demo anew (removed and created again with the rights of the administrator who created it; with the visitor account if it had one)
         de: Demo neu aufbauen (entfernt und neu angelegt mit den Rechten der Administratorin oder des Administrators, die sie angelegt haben; mit Besucher-Konto, wenn sie eines hatte)
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: demo.rebuild}
     cli: {command: [demo, rebuild], builtin: true}
     ui: {entry: /app/admin/demo}
     examples:
@@ -1890,7 +1890,7 @@ actions:
         en: Set the daily rebuild of the demo (rebuild_at "HH:MM", time of the server; "" = never)
         de: Tägliches Neuaufbauen der Demo einstellen (rebuild_at „HH:MM“, Uhrzeit des Servers; "" = nie)
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: demo.settings}
     cli: {command: [demo, settings], builtin: true}
     ui: {entry: /app/admin/demo}
     examples:
@@ -1965,7 +1965,7 @@ actions:
         en: "Switch the maintenance mode on (mode read_only or closed, message per language, expected end) or off (mode empty)"
         de: "Wartungsmodus einschalten (mode read_only oder closed, Text je Sprache, erwartetes Ende) oder ausschalten (mode leer)"
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: maintenance.update}
     cli: {command: [maintenance, set]}
     ui: {entry: /app/admin/maintenance}
     examples:
@@ -2016,7 +2016,7 @@ actions:
         en: "Change the asking for consent (cookies: banner, required, text, policy page; privacy: page, guests, text; a higher version asks everybody again)"
         de: "Die Frage nach der Zustimmung ändern (Cookies: Banner, zwingend, Text, Richtlinie; Datenschutz: Seite, Gäste, Text; eine höhere Version fragt alle neu)"
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: consent.update}
     cli: {command: [consent, set]}
     ui: {entry: /app/admin/consent}
     examples:

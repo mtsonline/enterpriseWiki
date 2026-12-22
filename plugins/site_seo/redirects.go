@@ -19,6 +19,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/db"
@@ -288,7 +289,7 @@ func (s *site) checkRedirect(ctx context.Context, from, to string, status int) (
 // insert stores redirects in one transaction: no chains (a target that is
 // the start of another redirect, or a start that is the target of one),
 // at most site.seo.redirects_max in all.
-func (s *site) insert(ctx context.Context, q db.Querier, list []newRedirect) error {
+func (s *site) insert(ctx context.Context, q db.Querier, list []newRedirect) ([]int64, error) {
 	uid := identity.From(ctx).ID()
 	var by *int64
 	if uid > 0 {
@@ -305,10 +306,10 @@ func (s *site) insert(ctx context.Context, q db.Querier, list []newRedirect) err
 			var n int
 			// acl: internal – checking for chains among the redirects
 			if err := q.QueryRow(ctx, `SELECT count(*) FROM plugin_seo_redirects WHERE from_path = $1`, p).Scan(&n); err != nil {
-				return err
+				return nil, err
 			}
 			if n > 0 || contains(froms, p) {
-				return apperr.BadRequest("redirect: %q leads to another redirect (%q); let it lead to the end", r.from, p)
+				return nil, apperr.BadRequest("redirect: %q leads to another redirect (%q); let it lead to the end", r.from, p)
 			}
 		}
 	}
@@ -316,10 +317,11 @@ func (s *site) insert(ctx context.Context, q db.Querier, list []newRedirect) err
 	// acl: internal – as above
 	err := q.QueryRow(ctx, `SELECT from_path FROM plugin_seo_redirects WHERE split_part(target_url, '?', 1) = ANY($1) LIMIT 1`, froms).Scan(&chained)
 	if err == nil {
-		return apperr.BadRequest("redirect: the redirect from %q leads to an address that would become another redirect", chained)
+		return nil, apperr.BadRequest("redirect: the redirect from %q leads to an address that would become another redirect", chained)
 	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return err
+		return nil, err
 	}
+	ids := make([]int64, 0, len(list))
 	for _, r := range list {
 		var el, cat *int64
 		var u *string
@@ -332,24 +334,44 @@ func (s *site) insert(ctx context.Context, q db.Querier, list []newRedirect) err
 			u = &r.to.url
 		}
 		// acl: internal – the caller holds site.seo.manage (checked by the route)
-		tag, err := q.Exec(ctx, `INSERT INTO plugin_seo_redirects(from_path, target_element, target_category, target_url, status, created_by)
-			VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (from_path) DO NOTHING`, r.from, el, cat, u, r.status, by)
+		var rid int64
+		err := q.QueryRow(ctx, `INSERT INTO plugin_seo_redirects(from_path, target_element, target_category, target_url, status, created_by)
+			VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (from_path) DO NOTHING RETURNING id`, r.from, el, cat, u, r.status, by).Scan(&rid)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, apperr.Conflict("redirect: %q exists already", r.from)
+		}
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if tag.RowsAffected() == 0 {
-			return apperr.Conflict("redirect: %q exists already", r.from)
-		}
+		ids = append(ids, rid)
 	}
 	var total int64
 	// acl: internal – as above
 	if err := q.QueryRow(ctx, `SELECT count(*) FROM plugin_seo_redirects`).Scan(&total); err != nil {
-		return err
+		return nil, err
 	}
 	if most := s.host.Limit(id + ".redirects_max"); total > most {
-		return apperr.Conflict("redirect: at most %d redirects (site.seo.redirects_max)", most)
+		return nil, apperr.Conflict("redirect: at most %d redirects (site.seo.redirects_max)", most)
 	}
-	return nil
+	return ids, nil
+}
+
+// auditRedirect writes the audit entry of an added redirect (event:
+// redirect.create, redirect.import_csv or redirect.import).
+func auditRedirect(ctx context.Context, q db.Querier, event string, rid int64, r newRedirect, extra map[string]any) error {
+	after := map[string]any{"from": r.from, "status": r.status}
+	switch {
+	case r.to.element > 0:
+		after["element"] = r.to.element
+	case r.to.category > 0:
+		after["category"] = r.to.category
+	default:
+		after["url"] = r.to.url
+	}
+	for k, v := range extra {
+		after[k] = v
+	}
+	return audit.Log(ctx, q, event, "redirect", rid, nil, after)
 }
 
 // importCSV reads lines "from,to[,status]" (a first line "from,to,…" is
@@ -467,7 +489,7 @@ func (s *site) redirectRoutes() {
 		if err != nil {
 			return nil, err
 		}
-		if err := s.inTx(r.Context(), []newRedirect{nr}); err != nil {
+		if err := s.inTx(r.Context(), []newRedirect{nr}, "redirect.create"); err != nil {
 			return nil, err
 		}
 		return httpx.Created{V: map[string]string{"from": nr.from}}, nil
@@ -493,7 +515,7 @@ func (s *site) redirectRoutes() {
 		if len(errs) > 0 {
 			return map[string]any{"added": 0, "errors": errs}, nil
 		}
-		if err := s.inTx(r.Context(), list); err != nil {
+		if err := s.inTx(r.Context(), list, "redirect.import_csv"); err != nil {
 			return nil, err
 		}
 		return map[string]any{"added": len(list), "errors": []any{}}, nil
@@ -508,27 +530,48 @@ func (s *site) redirectRoutes() {
 		if err != nil {
 			return nil, err
 		}
-		// acl: internal – site.seo.manage checked
-		tag, err := s.host.DB.Exec(r.Context(), `DELETE FROM plugin_seo_redirects WHERE id = $1`, rid)
+		ctx := r.Context()
+		// the redirect and its audit entry together
+		err = db.Tx(ctx, s.host.DB, func(tx pgx.Tx) error {
+			var from string
+			var el, cat *int64
+			var u *string
+			var status int
+			// acl: internal – site.seo.manage checked
+			err := tx.QueryRow(ctx, `DELETE FROM plugin_seo_redirects WHERE id = $1 RETURNING from_path, target_element, target_category, target_url, status`, rid).
+				Scan(&from, &el, &cat, &u, &status)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return apperr.NotFound("redirect")
+			}
+			if err != nil {
+				return err
+			}
+			return audit.Log(ctx, tx, "redirect.delete", "redirect", rid,
+				map[string]any{"from": from, "element": el, "category": cat, "url": u, "status": status}, nil)
+		})
 		if err != nil {
 			return nil, err
-		}
-		if tag.RowsAffected() == 0 {
-			return nil, apperr.NotFound("redirect")
 		}
 		return httpx.NoContent{}, nil
 	})
 }
 
-// inTx adds checked redirects in one transaction.
-func (s *site) inTx(ctx context.Context, list []newRedirect) error {
+// inTx adds checked redirects in one transaction, each with its audit
+// entry (event).
+func (s *site) inTx(ctx context.Context, list []newRedirect, event string) error {
 	tx, err := s.host.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := s.insert(ctx, tx, list); err != nil {
+	ids, err := s.insert(ctx, tx, list)
+	if err != nil {
 		return err
+	}
+	for i, rid := range ids {
+		if err := auditRedirect(ctx, tx, event, rid, list[i], nil); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }

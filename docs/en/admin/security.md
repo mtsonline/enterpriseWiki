@@ -297,6 +297,8 @@ The upper bounds are limits of the expert settings (*Administration → Expert s
 
 *Administration → Log* (permission *View log*) lists all changes with time, person, IP address, browser and channel (interface, API, CLI, background job). Filters: free text, area, action, person, IP, period, object; details show the state before and after. Export as CSV or JSON Lines.
 
+Every action that changes something writes its entry, in the same transaction as the change where it changes data; a test of the CI checks this for every action of the register (`safety.audit_event`). Not logged on purpose: requests that only read or convert (previews, queries, reports on the page, conversions in the editor) and personal marks and settings of the own account (favorites, reactions, read notifications, own watches, own notification settings, light or dark). Exports of reports are logged (`properties.export`), with their size, not their content; so are form submissions (`form.submit`, without the content), requests for a new password and registrations (`user.password_reset_request`, `user.register_request`, with the domain of the address only).
+
 With *Configure log* you decide what is logged:
 
 - Areas can be switched off – except security-relevant ones (permissions, roles, users, sign-in, log settings), which are always logged.

@@ -30,7 +30,7 @@ actions:
     permission: {key: core.tasks.write, scope: SCOPE_CATEGORY, category_param: "element:id"}
     body:
       json: '{"type": "object", "required": ["title"], "properties": {"title": {"type": "string", "maxLength": 250}, "lang": {"type": "string"}, "category_id": {"type": "integer", "description": "A category of the list (0: its own)"}, "status": {"type": "string"}, "priority": {"type": "string"}, "due": {"type": "string", "format": "date"}, "assignees": {"type": "array", "items": {"type": "integer"}}}}'
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.create}
     cli: {command: [tasks, add], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -51,7 +51,7 @@ actions:
     permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
     body:
       json: '{"type": "object", "required": ["status"], "properties": {"status": {"type": "string", "maxLength": 100}}}'
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.properties}
     cli: {command: [tasks, status], args: [id]}
     ui: {entry: /e/:id}
     examples:

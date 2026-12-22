@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -70,7 +71,15 @@ func (s *Server) routesOffice() {
 		if p := identity.From(r.Context()); p != nil && p.Language != "" {
 			in.Lang = p.Language
 		}
-		return s.app.Media.Open(r.Context(), id, in)
+		out, err := s.app.Media.Open(r.Context(), id, in)
+		if err != nil {
+			return nil, err
+		}
+		// an access token for the office program: noted with its viewer and mode
+		if err := audit.Log(r.Context(), s.app.DB, "media.open", "media", id, nil, map[string]any{"viewer": out.Viewer, "mode": out.Mode, "restricted": out.Restricted}); err != nil {
+			return nil, err
+		}
+		return out, nil
 	})
 
 	// WOPI host: called by the office server, authenticated by access_token

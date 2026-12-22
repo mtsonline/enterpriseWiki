@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
@@ -399,6 +400,9 @@ func (s *Server) routesCache() {
 			return nil, err
 		}
 		s.app.Cache.Invalidate(r.Context(), "admin")
+		if err := audit.Log(r.Context(), s.app.DB, "cache.clear", "settings", 0, nil, nil); err != nil {
+			return nil, err
+		}
 		return h.NoContent{}, nil
 	})
 }

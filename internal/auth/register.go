@@ -129,13 +129,18 @@ func (s *Service) Register(ctx context.Context, in Registration, ip string) erro
 			if _, err := tx.Exec(ctx, `DELETE FROM registrations_pending WHERE email=$1`, addr); err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, `INSERT INTO registrations_pending(token_hash, email, display_name, language, password_hash, expires_at)
-				VALUES ($1,$2,$3,$4,$5,$6)`, HashToken(tok), addr, name, lang, hash, time.Now().Add(emailTokenTTL))
-			return err
+			if _, err := tx.Exec(ctx, `INSERT INTO registrations_pending(token_hash, email, display_name, language, password_hash, expires_at)
+				VALUES ($1,$2,$3,$4,$5,$6)`, HashToken(tok), addr, name, lang, hash, time.Now().Add(emailTokenTTL)); err != nil {
+				return err
+			}
+			return audit.Log(ctx, tx, "user.register_request", "request", 0, nil, map[string]any{"domain": emailDomain(addr), "known": false})
 		}); err != nil {
 			return err
 		}
 		link = strings.TrimRight(c.Server.BaseURL, "/") + "/app/register/confirm?token=" + tok
+	} else if err := audit.Log(ctx, s.pool, "user.register_request", "request", 0, nil, map[string]any{"domain": emailDomain(addr), "known": true}); err != nil {
+		// the address has an account already: it gets a hint, no link
+		return err
 	}
 	if lang == "" {
 		lang = c.I18n.DefaultLanguage
@@ -239,4 +244,13 @@ func freeUsername(ctx context.Context, tx pgx.Tx, addr string) (string, error) {
 		}
 	}
 	return "", apperr.Conflict("no free user name for %s", addr)
+}
+
+// emailDomain is the part of an address after the @ (the audit log names
+// the domain of a registration, not the whole address).
+func emailDomain(addr string) string {
+	if i := strings.LastIndexByte(addr, '@'); i >= 0 {
+		return addr[i+1:]
+	}
+	return ""
 }

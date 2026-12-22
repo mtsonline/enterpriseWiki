@@ -266,6 +266,9 @@ func (s *Server) routesAudit() {
 		if err := s.app.AuditForward.Test(r.Context(), list[0], identity.From(r.Context()).Handle()); err != nil {
 			return nil, apperr.BadRequest("test failed: %s", err.Error())
 		}
+		if err := audit.Log(r.Context(), s.app.DB, "audit.forward_test", "settings", 0, nil, map[string]any{"name": in.Name, "type": in.Type}); err != nil {
+			return nil, err
+		}
 		return map[string]string{"status": "sent"}, nil
 	})
 }

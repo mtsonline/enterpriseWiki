@@ -1,0 +1,3 @@
+# Changing actions that write no audit entry yet (decision of 22.12.2026:
+# every change is in the audit log). The list may only shrink.
+# Rewritten with EWIKI_ACTIONS_UPDATE=1.

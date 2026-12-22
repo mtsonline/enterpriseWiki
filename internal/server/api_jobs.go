@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 )
 
@@ -21,7 +22,11 @@ func (s *Server) routesJobs() {
 		if err := requireAdmin(r); err != nil {
 			return nil, err
 		}
-		if err := s.app.Workers.RunOnce(r.Context(), r.PathValue("name")); err != nil {
+		name := r.PathValue("name")
+		if err := s.app.Workers.RunOnce(r.Context(), name); err != nil {
+			return nil, err
+		}
+		if err := audit.Log(r.Context(), s.app.DB, "job.run", "job", 0, nil, map[string]any{"job": name}); err != nil {
 			return nil, err
 		}
 		return h.NoContent{}, nil

@@ -12,7 +12,9 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/coreplugin"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
@@ -136,8 +138,14 @@ func viewRoutes(host *coreplugin.Host) {
 		}
 		state, _ := json.Marshal(in.State)
 		v := SavedView{Name: in.Name, Shared: in.Shared, Mine: !in.Shared, State: in.State}
-		if err := host.DB.QueryRow(ctx, `INSERT INTO plugin_prop_views(element_id, owner_id, name, state, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-			id, owner, in.Name, state, me.ID()).Scan(&v.ID); err != nil {
+		err = db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx, `INSERT INTO plugin_prop_views(element_id, owner_id, name, state, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+				id, owner, in.Name, state, me.ID()).Scan(&v.ID); err != nil {
+				return err
+			}
+			return audit.Log(ctx, tx, "database.view_create", "element", id, nil, map[string]any{"view": v.ID, "name": in.Name, "shared": in.Shared})
+		})
+		if err != nil {
 			return nil, err
 		}
 		return h.Created{V: v}, nil
@@ -165,7 +173,16 @@ func viewRoutes(host *coreplugin.Host) {
 		if _, err := dbCategory(ctx, el, want); err != nil {
 			return nil, err
 		}
-		_, err = host.DB.Exec(ctx, `DELETE FROM plugin_prop_views WHERE id=$1`, id)
-		return h.NoContent{}, err
+		err = db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
+			var name string
+			if err := tx.QueryRow(ctx, `DELETE FROM plugin_prop_views WHERE id=$1 RETURNING name`, id).Scan(&name); err != nil {
+				return err
+			}
+			return audit.Log(ctx, tx, "database.view_delete", "element", el, map[string]any{"view": id, "name": name, "shared": owner == nil}, nil)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return h.NoContent{}, nil
 	})
 }

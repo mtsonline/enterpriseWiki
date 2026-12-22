@@ -31,7 +31,7 @@ actions:
         en: Remove a passkey or security key
         de: Passkey oder Sicherheitsschlüssel entfernen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: webauthn.remove}
     ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI

@@ -28,7 +28,7 @@ actions:
         en: Create an event in a calendar (permission to write in the calendar)
         de: Termin in einem Kalender anlegen (Recht, Termine anzulegen)
     permission: {key: content.events.write, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: event.create}
     cli: {command: [event, create], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -86,7 +86,7 @@ actions:
         en: Change an event (own ones with edit_own, all with edit)
         de: Termin ändern (eigene mit edit_own, alle mit edit)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: event.update}
     cli: {command: [event, update], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -104,7 +104,7 @@ actions:
         en: Delete an event (own ones with delete_own, all with delete)
         de: Termin löschen (eigene mit delete_own, alle mit delete)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: event.delete}
     cli: {command: [event, delete], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -138,7 +138,7 @@ actions:
         en: Change one occurrence of a series
         de: Einen Termin einer Serie ändern
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: event.occurrence}
     cli: {command: [event, occurrence-update], args: [id, date]}
     ui: {entry: /e/:id}
     examples:
@@ -156,7 +156,7 @@ actions:
         en: Reset one occurrence to the series
         de: Einen Termin einer Serie zurücksetzen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: event.occurrence}
     cli: {command: [event, occurrence-reset], args: [id, date]}
     ui: {entry: /e/:id}
     examples:
@@ -193,7 +193,7 @@ actions:
         en: Register for an event
         de: Zu einem Termin anmelden
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: event.register}
     cli: {command: [event, register], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -216,7 +216,7 @@ actions:
         en: Cancel your registration for an event
         de: Eigene Anmeldung zu einem Termin zurückziehen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: event.unregister}
     cli: {command: [event, unregister], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -236,7 +236,7 @@ actions:
         en: Remove a registration (managers of the event)
         de: Anmeldung entfernen (Verwalter des Termins)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: event.unregister}
     cli: {command: [event, registration-remove], args: [id, rid]}
     ui: {entry: /e/:id}
     examples:

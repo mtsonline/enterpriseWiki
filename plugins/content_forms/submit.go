@@ -435,6 +435,10 @@ func (p *Plugin) submit(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := policy.Log(ctx, tx, "form_submission", sid); err != nil {
 			return err
 		}
+		// the submission is noted, not its content (that stays in the form)
+		if err := audit.Log(ctx, tx, "form.submit", "element", id, nil, map[string]any{"submission": sid, "files": len(files) > 0}); err != nil {
+			return err
+		}
 		// e-mails go into the queue with the submission (same transaction)
 		return p.queueMails(ctx, tx, f, cat, id, sid, title, shown, values, files)
 	})

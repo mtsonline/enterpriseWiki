@@ -261,7 +261,7 @@ actions:
         en: Confirm an e-mail address with the link from the e-mail
         de: E-Mail-Adresse mit dem Link aus der E-Mail bestätigen
     public: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_verified}
     cli: {command: [auth, verify-email]}
     ui: {entry: /app/verify-email}
     examples:
@@ -406,7 +406,7 @@ actions:
         en: "Change your own name, e-mail address, language and personal settings"
         de: "Eigenen Namen, E-Mail-Adresse, Sprache und persönliche Einstellungen ändern"
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.update_self}
     cli: {command: [me, update]}
     ui: {entry: /app/profile}
     examples:
@@ -473,7 +473,7 @@ actions:
         en: Change your own password (other sessions end)
         de: Eigenes Passwort ändern (andere Sitzungen enden)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.password}
     cli: {command: [me, password]}
     ui: {entry: /app/profile}
     examples:
@@ -495,7 +495,7 @@ actions:
         en: Set or remove your own user name (alias)
         de: Eigenen Benutzernamen (Alias) festlegen oder entfernen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.alias}
     cli: {command: [me, alias]}
     ui: {entry: /app/profile}
     examples:
@@ -527,7 +527,7 @@ actions:
         en: Create an API key (the key is shown once)
         de: API-Schlüssel anlegen (der Schlüssel wird einmal gezeigt)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: apikey.create}
     cli: {command: [me, api-keys, create]}
     ui: {entry: /app/profile}
     examples:
@@ -548,7 +548,7 @@ actions:
         en: Delete one of your API keys
         de: Eigenen API-Schlüssel löschen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: apikey.revoke}
     cli: {command: [me, api-keys, delete], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -567,7 +567,7 @@ actions:
         en: Limit the requests per second of one of your API keys
         de: Anfragen je Sekunde eines eigenen API-Schlüssels begrenzen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: apikey.rate}
     cli: {command: [me, api-keys, rate], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -602,7 +602,7 @@ actions:
         en: Add an SSH key for signing in
         de: SSH-Schlüssel für die Anmeldung hinzufügen
     signed_in: true
-    safety: {changes: true, recent_sign_in: true}
+    safety: {changes: true, recent_sign_in: true, audit_event: sshkey.add}
     cli: {command: [me, ssh-keys, add]}
     ui: {entry: /app/profile}
     examples:
@@ -620,7 +620,7 @@ actions:
         en: Remove one of your SSH keys
         de: Eigenen SSH-Schlüssel entfernen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: sshkey.delete}
     cli: {command: [me, ssh-keys, delete], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -654,7 +654,7 @@ actions:
         en: Add an e-mail address (sends a confirmation link)
         de: E-Mail-Adresse hinzufügen (schickt einen Bestätigungslink)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_add}
     cli: {command: [me, emails, add]}
     ui: {entry: /app/profile}
     examples:
@@ -673,7 +673,7 @@ actions:
         en: Send the confirmation link of an address again
         de: Bestätigungslink einer Adresse erneut senden
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_confirmation_sent}
     cli: {command: [me, emails, resend], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -692,7 +692,7 @@ actions:
         en: Make a confirmed address your main address
         de: Bestätigte Adresse zur Hauptadresse machen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_primary}
     cli: {command: [me, emails, primary], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -710,7 +710,7 @@ actions:
         en: Remove one of your e-mail addresses
         de: Eigene E-Mail-Adresse entfernen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_remove}
     cli: {command: [me, emails, remove], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -798,7 +798,7 @@ actions:
         en: Create a feed key for personal feed links (the key is shown once)
         de: Feed-Schlüssel für persönliche Feed-Links anlegen (der Schlüssel wird einmal gezeigt)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: feedkey.create}
     cli: {command: [me, feed-keys, create]}
     ui: {entry: /app/profile}
     examples:
@@ -820,7 +820,7 @@ actions:
         en: Delete one of your feed keys (links with it stop working)
         de: Eigenen Feed-Schlüssel löschen (Links damit gelten nicht mehr)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: feedkey.delete}
     cli: {command: [me, feed-keys, delete], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -841,7 +841,7 @@ actions:
         en: Delete all your feed keys (no personal feed link works any more)
         de: Alle eigenen Feed-Schlüssel löschen (kein persönlicher Feed-Link gilt mehr)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: feedkey.delete_all}
     cli: {command: [me, feed-keys, delete-all]}
     ui: {entry: /app/profile}
     examples:
@@ -926,7 +926,7 @@ actions:
         en: Pause or resume an assigned watch
         de: Zugewiesene Beobachtung pausieren oder fortsetzen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: watch.subscribe}
     cli: {command: [me, watch-assignments, set], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -1063,7 +1063,7 @@ actions:
         en: Change your profile
         de: Eigenes Profil ändern
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.profile}
     cli: {command: [me, profile, set]}
     ui: {entry: /app/profile}
     examples:
@@ -1098,7 +1098,7 @@ actions:
         en: Ask for a copy of your personal data (built in the background, ready for 7 days)
         de: Kopie Ihrer persönlichen Daten anfordern (wird im Hintergrund erstellt, 7 Tage abrufbar)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: privacy.export.request}
     cli: {command: [me, privacy-export, request]}
     ui: {entry: /app/profile}
     examples:
@@ -1160,7 +1160,7 @@ actions:
         en: Ask for your data to be deleted (an administrator decides)
         de: Löschung Ihrer Daten beantragen (ein Administrator entscheidet)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: privacy.erase.request}
     cli: {command: [me, privacy-erase, request]}
     ui: {entry: /app/profile}
     examples:
@@ -1199,7 +1199,7 @@ actions:
         en: Withdraw your open request to delete your data
         de: Ihren offenen Antrag auf Löschung Ihrer Daten zurückziehen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: privacy.erase.withdraw}
     cli: {command: [me, privacy-erase, withdraw], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -1313,7 +1313,7 @@ actions:
         en: Sign out everywhere else (end all other sessions)
         de: Überall sonst abmelden (alle anderen Sitzungen beenden)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: session.end_others}
     cli: {command: [me, sessions, end-others]}
     ui: {entry: /app/profile}
     examples:
@@ -1330,7 +1330,7 @@ actions:
         en: End one of your sessions
         de: Eine eigene Sitzung beenden
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: session.end}
     cli: {command: [me, sessions, end], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -1393,7 +1393,7 @@ actions:
         en: "Set up a sign-in factor, step 2"
         de: "Anmeldefaktor einrichten, Schritt 2"
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: mfa.enroll}
     ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI
