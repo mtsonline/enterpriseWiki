@@ -9605,4 +9605,11 @@ var traps = []trap{
 		New:  "|| generatedID.MatchString(s) {",
 		Pkg:  "./internal/server/", Tests: "^TestWikiBlocks$",
 	},
+	{
+		ID: "template.heading-default", About: "a heading colour equal to its default is left out of the CSS (the headings take the text colour)",
+		File: "internal/tplsettings/tplsettings.go",
+		Old:  "if err != nil || (s.DefaultFrom == \"\" && (c == s.Default",
+		New:  "if err != nil || (true && (c == s.Default",
+		Pkg:  "./internal/server/", Tests: "^TestHeadingColourFollowsText$",
+	},
 }
