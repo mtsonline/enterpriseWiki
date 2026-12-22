@@ -1940,5 +1940,10 @@
  "at most %d variables per template": "Höchstens %d Variablen je Vorlage",
  "variable %q: the type must be text, textarea or list": "Variable %q: Der Typ muss text, textarea oder list sein",
  "an imported redirect needs its run": "Eine importierte Weiterleitung braucht ihren Importlauf",
- "redirect: %q has no target": "Weiterleitung: %q hat kein Ziel"
+ "redirect: %q has no target": "Weiterleitung: %q hat kein Ziel",
+ "at most %d settings of sources": "Höchstens %d Einstellungen von Quellen",
+ "source setting %d: %q is no calendar or subscription among the further sources": "Einstellung der Quelle %d: %q ist kein Kalender und kein Abonnement unter den weiteren Quellen",
+ "source setting %d: %q twice": "Einstellung der Quelle %d: %q doppelt",
+ "source setting %d: a name of at most 60 characters on one line": "Einstellung der Quelle %d: ein Name mit höchstens 60 Zeichen in einer Zeile",
+ "source setting %d: the colour is #rrggbb": "Einstellung der Quelle %d: Die Farbe hat die Form #rrggbb"
 }

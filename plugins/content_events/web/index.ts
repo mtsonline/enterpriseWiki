@@ -10,7 +10,10 @@ import './style.css';
 const BASE = '/api/v1/x/content.events';
 
 interface Cat { id: string; label: string; color: string }
-interface Config { intro: { format: string; source: string }; view: View; week_start: number; categories: Cat[]; ical: boolean; list_days: number; no_invitations?: boolean; more_sources?: string; page_tasks?: boolean }
+interface SourceSetting { source: string; name?: string; color?: string; hidden?: boolean }
+interface Config { intro: { format: string; source: string }; view: View; week_start: number; categories: Cat[]; ical: boolean; list_days: number; no_invitations?: boolean; more_sources?: string; page_tasks?: boolean; source_settings?: SourceSetting[] }
+/** A further source as the reader sees it (calendars the reader may not view are left out). */
+interface SourceView { key: string; name: string; color?: string; hidden: boolean }
 type View = 'month' | 'week' | 'list';
 interface Ev {
   id: number; calendar_id: number; title: string; description: string; description_html: string; location: string; url: string; category: string;
@@ -25,11 +28,26 @@ interface Occ {
   changed?: boolean; title?: string; location?: string; description_html?: string; original_start?: string;
 }
 interface Override { title?: string; description?: string; location?: string; starts_at?: string; ends_at?: string }
-interface Data { calendar: { id: number; title: string; config: Config; can_create: boolean; signed_in: boolean }; events: Ev[]; occurrences: Occ[]; calendars?: Record<string, string> }
+interface Data { calendar: { id: number; title: string; config: Config; can_create: boolean; signed_in: boolean }; events: Ev[]; occurrences: Occ[]; calendars?: Record<string, string>; sources?: SourceView[] }
 
 // names of the further sources of the calendar shown (other calendars)
 let sourceNames: Record<string, string> = {};
 const hostOf = (u: string) => { try { return new URL(u).host.replace(/^www\./, ''); } catch { return u; } };
+// how the further sources are shown in each calendar on the page (its
+// settings object, as loaded): the calendar and its sources by key
+// (calendar:ID, ical:URL)
+const shownSources = new WeakMap<Config, { own: number; views: Map<string, SourceView> }>();
+/** sourceKey names the source an event comes from ('' for the calendar itself). */
+const sourceKey = (e: Ev, own: number) => e.external ? `ical:${e.source ?? ''}` : e.calendar_id !== own ? `calendar:${e.calendar_id}` : '';
+/** sourceOf is how the source of an event is shown in the calendar of cfg. */
+const sourceOf = (e: Ev, cfg: Config) => {
+  const s = shownSources.get(cfg);
+  return s ? s.views.get(sourceKey(e, s.own)) : undefined;
+};
+/** sourceName is the name of a further source shown to the reader. */
+const sourceName = (key: string, v?: SourceView) => v?.name || (key.startsWith('ical:') ? hostOf(key.slice(5)) : key);
+/** The calendars and subscriptions among the sources text (the keys settings can have). */
+const settingKeys = (more: string) => more.split(';').map((x) => x.trim()).filter((x) => /^calendar:\d+$/.test(x) || /^ical:https?:\/\//.test(x));
 
 const L = () => state.lang;
 const browserTZ = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -55,6 +73,32 @@ function createEditor(container: HTMLElement, raw: unknown): EditorInstance {
   const noInv = checkbox(t('content.events.no_invitations'), !!c.no_invitations);
   const more = sourcesEditor(t('content.events.more_sources'), c.more_sources ?? '', { kinds: ['calendar', 'ical', 'category', 'elements'], zones: false, help: t('content.events.more_sources_help') });
   const pageTasks = checkbox(t('content.events.page_tasks'), !!c.page_tasks);
+  // how each further calendar is shown here: name, colour, shown on opening
+  const settings = new Map((c.source_settings ?? []).map((x) => [x.source, { ...x }]));
+  const srcRows = h('div', { class: 'ewe-src-rows' });
+  let srcKeys = '';
+  const drawSources = () => {
+    const keys = settingKeys(more.get());
+    if (keys.join('\n') === srcKeys) return;
+    srcKeys = keys.join('\n');
+    mount(srcRows, keys.length ? keys.map((k) => {
+      const st = settings.get(k) ?? { source: k };
+      settings.set(k, st);
+      const label = k.startsWith('ical:') ? hostOf(k.slice(5)) : k;
+      const name = textInput({ value: st.name ?? '', maxlength: 60 });
+      name.addEventListener('input', () => { st.name = name.value; });
+      const color = h('input', { type: 'color', value: st.color || '#6b778c', class: 'ewe-color' }) as HTMLInputElement;
+      color.addEventListener('input', () => { st.color = color.value; });
+      const shown = checkbox(t('content.events.source_shown'), !st.hidden);
+      shown.input.addEventListener('change', () => { st.hidden = !shown.input.checked; });
+      return h('fieldset', { class: 'ewe-src-row' }, h('legend', null, label),
+        field(t('content.events.source_name'), name, { help: t('content.events.source_name_help') }), field(t('content.events.color'), color), shown.el);
+    }) : h('p', { class: 'ew-help' }, t('content.events.source_none')));
+  };
+  let srcPending = 0;
+  const later = () => { cancelAnimationFrame(srcPending); srcPending = requestAnimationFrame(drawSources); };
+  for (const ev of ['input', 'change', 'click']) more.el.addEventListener(ev, later);
+  drawSources();
   const list = h('div', { class: 'ewe-cat-rows' });
   const draw = () => {
     mount(list, ...cats.map((k, i) => {
@@ -71,13 +115,18 @@ function createEditor(container: HTMLElement, raw: unknown): EditorInstance {
     h('fieldset', null, h('legend', null, t('content.events.intro')), field(t('content.events.intro_format'), fmtSel), field(t('content.events.intro_text'), intro)),
     h('fieldset', null, h('legend', null, t('content.events.display')), field(t('content.events.default_view'), view), field(t('content.events.week_start'), ws),
       field(t('content.events.list_days'), days, { help: t('content.events.list_days_help') }), ical.el, noInv.el),
-    more.el, pageTasks.el,
+    more.el,
+    h('fieldset', null, h('legend', null, t('content.events.source_settings')), h('p', { class: 'ew-help' }, t('content.events.source_settings_help')), srcRows),
+    pageTasks.el,
     h('fieldset', null, h('legend', null, t('content.events.categories')), h('p', { class: 'ew-help' }, t('content.events.categories_help')), list,
       button(t('content.events.add_category'), () => { cats.push({ id: '', label: '', color: '#0c66e4' }); draw(); list.querySelector<HTMLInputElement>('.ewe-cat-row:last-child input')?.focus(); }, { variant: 'secondary' }))));
   return {
     getBody: () => ({
       intro: { format: fmtSel.value, source: intro.value }, view: view.value, week_start: Number(ws.value), list_days: Number(days.value) || 90,
       ical: ical.input.checked, no_invitations: noInv.input.checked, categories: cats.filter((k) => k.label.trim()), more_sources: more.get(), page_tasks: pageTasks.input.checked,
+      // only settings of sources the calendar has, and only what differs from the defaults
+      source_settings: settingKeys(more.get()).map((k) => settings.get(k)).filter((x): x is SourceSetting => !!x && (!!x.name?.trim() || !!x.color || !!x.hidden))
+        .map((x) => ({ source: x.source, name: x.name?.trim() || undefined, color: x.color || undefined, hidden: x.hidden || undefined })),
     }),
   };
 }
@@ -220,7 +269,7 @@ async function showEvent(series: Ev, o: Occ, cfg: Config, reload: () => Promise<
       e.author ? [h('dt', null, t('content.events.organizer')), h('dd', null, personName(e.author, e.author_id))] : null,
       e.page_kind === 'task' ? [h('dt', null, t('content.events.kind')), h('dd', null, t('content.events.page_task'))] : null,
       e.page_id ? [h('dt', null, t('content.events.from_page')), h('dd', null, h('a', { href: `/e/${e.page_id}` }, e.page_title || `#${e.page_id}`))]
-        : e.external || sourceNames[String(e.calendar_id)] ? [h('dt', null, t('content.events.from_source')), h('dd', null, e.external ? hostOf(e.source ?? '') : sourceNames[String(e.calendar_id)])] : null),
+        : e.external || sourceNames[String(e.calendar_id)] ? [h('dt', null, t('content.events.from_source')), h('dd', null, e.external ? sourceName(`ical:${e.source ?? ''}`, sourceOf(e, cfg)) : sourceOf(e, cfg)?.name || sourceNames[String(e.calendar_id)])] : null),
     o.changed ? h('p', { class: 'ewe-changed', role: 'note' }, t('content.events.occurrence_changed_note')) : null,
     myStatus,
     e.description_html ? h('div', { class: 'ewe-desc' }, trustedHTML(e.description_html)) : null,
@@ -532,10 +581,15 @@ function chip(series: Ev, o: Occ, cfg: Config, open: () => void, withTime = true
   b.classList.add('ewe-chip');
   if (e.all_day) b.classList.add('ewe-chip--allday');
   if (o.my_status === 'registered') b.classList.add('ewe-chip--mine');
-  b.style.setProperty('--ewe-color', cat?.color ?? 'var(--ew-primary)');
+  b.style.setProperty('--ewe-color', colorOf(e, cat, cfg));
   // the chip is cut off in a narrow day: its full text with date and place on hover
   b.title = `${label} · ${whenText(e, o)}${e.location ? ` · ${e.location}` : ''}`;
   return b;
+}
+
+/** colorOf is the colour of an event: its category, else the colour of its source here. */
+function colorOf(e: Ev, cat: Cat | undefined, cfg: Config): string {
+  return cat?.color ?? sourceOf(e, cfg)?.color ?? 'var(--ew-primary)';
 }
 
 /** Occurrences that touch a day (multi-day events appear on each day). */
@@ -557,6 +611,12 @@ async function eventsWidget(root: HTMLElement): Promise<void> {
   let category = '';
   let q = '';
   let data: Data | null = null;
+  // further sources hidden by the reader (on opening: those set so)
+  let hiddenSources: Set<string> | null = null;
+  const visible = (o: Occ, byId: Map<number, Ev>) => {
+    const e = byId.get(o.event_id);
+    return !e || !hiddenSources?.has(sourceKey(e, id));
+  };
   const hash = /^#ew-event-(\d+)-(\d{4}-\d{2}-\d{2})$/.exec(location.hash);
   if (hash) cursor = new Date(`${hash[2]}T00:00`);
 
@@ -602,6 +662,7 @@ async function eventsWidget(root: HTMLElement): Promise<void> {
     if (!data) return;
     const cfg = data.calendar.config;
     const byId = new Map(data.events.map((e) => [e.id, e]));
+    const occurrences = data.occurrences.filter((o) => visible(o, byId));
     const [from, to] = range(cfg);
     const open = (o: Occ) => () => void showEvent(byId.get(o.event_id)!, o, cfg, load);
     viewBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
@@ -616,7 +677,7 @@ async function eventsWidget(root: HTMLElement): Promise<void> {
       for (let w = 0; w < 6; w++) {
         rows.push(h('tr', null, ...Array.from({ length: 7 }, (_, i) => {
           const d = addDays(from, w * 7 + i);
-          const list = sortDay(onDay(data!.occurrences, d), byId);
+          const list = sortDay(onDay(occurrences, d), byId);
           const shown = list.slice(0, 4);
           const label = fmt(d, { weekday: 'long', day: 'numeric', month: 'long' });
           return h('td', { class: ['ewe-day', d.getMonth() !== cursor.getMonth() && 'ewe-day--other', sameDay(d, now) && 'ewe-day--today'] },
@@ -637,7 +698,7 @@ async function eventsWidget(root: HTMLElement): Promise<void> {
       title.textContent = `${fmt(from, { day: 'numeric', month: 'short' })} – ${fmt(last, { day: 'numeric', month: 'short', year: 'numeric' })}`;
       mount(body, h('ol', { class: 'ewe-week' }, ...Array.from({ length: 7 }, (_, i) => {
         const d = addDays(from, i);
-        const list = sortDay(onDay(data!.occurrences, d), byId);
+        const list = sortDay(onDay(occurrences, d), byId);
         const hid = uid('wd');
         return h('li', { class: ['ewe-wday', sameDay(d, now) && 'ewe-day--today'], 'aria-labelledby': hid },
           h('h3', { id: hid }, fmt(d, { weekday: 'short' }), ' ', h('span', null, fmt(d, { day: 'numeric', month: 'numeric' }))),
@@ -647,7 +708,7 @@ async function eventsWidget(root: HTMLElement): Promise<void> {
     } else {
       title.textContent = t('content.events.from_date', { date: fmt(from, { day: 'numeric', month: 'long', year: 'numeric' }) });
       const groups = new Map<string, Occ[]>();
-      for (const o of data.occurrences) {
+      for (const o of occurrences) {
         if (new Date(o.end) < from) continue;
         const k = ymd(new Date(o.start) < from ? from : new Date(o.start));
         groups.set(k, [...(groups.get(k) ?? []), o]);
@@ -659,7 +720,7 @@ async function eventsWidget(root: HTMLElement): Promise<void> {
             const e = eff(byId.get(o.event_id)!, o);
             const cat = catOf(cfg, e.category);
             const s = new Date(o.start);
-            return h('li', { class: 'ewe-list-item', style: `--ewe-color:${cat?.color ?? 'var(--ew-primary)'}` },
+            return h('li', { class: 'ewe-list-item', style: `--ewe-color:${colorOf(e, cat, cfg)}` },
               h('span', { class: 'ewe-list-time' }, e.all_day ? t('content.events.all_day') : `${fmt(s, { hour: '2-digit', minute: '2-digit' })}–${fmt(new Date(o.end), { hour: '2-digit', minute: '2-digit' })}`),
               h('span', { class: 'ewe-list-main' }, button(e.title, open(o), { variant: 'link' }),
                 e.location ? h('span', { class: 'ewe-list-loc' }, e.location) : null,
@@ -693,6 +754,8 @@ async function eventsWidget(root: HTMLElement): Promise<void> {
     if (!current()) return; // a newer request (search, other month) has started meanwhile
     data = got;
     sourceNames = data.calendars ?? {};
+    shownSources.set(data.calendar.config, { own: id, views: new Map((data.sources ?? []).map((x) => [x.key, x])) });
+    hiddenSources ??= new Set((data.sources ?? []).filter((x) => x.hidden).map((x) => x.key));
     render();
     announce(title.textContent ?? '');
   };
@@ -706,6 +769,22 @@ async function eventsWidget(root: HTMLElement): Promise<void> {
     sel.setAttribute('aria-label', t('content.events.filter_category'));
     sel.addEventListener('change', () => { category = sel.value; void load(); });
     filters.append(sel);
+  }
+  if (d0.sources?.length) {
+    // the further calendars: shown or not, each with its colour
+    const box = h('fieldset', { class: 'ewe-sources' }, h('legend', null, t('content.events.sources')),
+      ...d0.sources.map((x) => {
+        const cb = checkbox(sourceName(x.key, x), !hiddenSources?.has(x.key));
+        cb.el.style.setProperty('--ewe-color', x.color || 'var(--ew-primary)');
+        cb.el.classList.add('ewe-source');
+        cb.input.addEventListener('change', () => {
+          if (cb.input.checked) hiddenSources?.delete(x.key);
+          else hiddenSources?.add(x.key);
+          render();
+        });
+        return cb.el;
+      }));
+    filters.append(box);
   }
   filters.append(search);
   mount(actions,

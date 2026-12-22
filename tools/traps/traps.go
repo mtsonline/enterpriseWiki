@@ -9605,4 +9605,18 @@ var traps = []trap{
 		New:  "|| generatedID.MatchString(s) {",
 		Pkg:  "./internal/server/", Tests: "^TestWikiBlocks$",
 	},
+	{
+		ID: "events.source-name-hidden-calendar", About: "a calendar names a source calendar the reader may not view",
+		File: "plugins/content_events/plugin.go",
+		Old:  "\t\ttitle, ok := visible[id]\n\t\tif !ok {\n\t\t\tcontinue\n\t\t}\n",
+		New:  "\t\ttitle := visible[id]\n",
+		Pkg:  "./internal/server/", Tests: "^TestEventSourceSettings$",
+	},
+	{
+		ID: "events.source-setting-unknown", About: "a calendar keeps settings of sources it does not have",
+		File: "plugins/content_events/plugin.go",
+		Old:  "\t\tif !have[s.Source] {",
+		New:  "\t\tif false && !have[s.Source] {",
+		Pkg:  "./internal/server/", Tests: "^TestEventSourceSettings$",
+	},
 }
