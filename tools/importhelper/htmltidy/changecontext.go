@@ -24,6 +24,9 @@ const (
 	maxContext = 900
 	// maxContexts limits the different descriptions in one import file.
 	maxContexts = 60
+	// maxGap is how many tags the check may have left out between two
+	// tags of its piece.
+	maxGap = 4
 )
 
 // tagOf is one tag of a page: its name ("/ul" for an end tag) and how it
@@ -126,20 +129,36 @@ func ChangeContext(page string, err error) string {
 			at = append(at, i)
 		}
 	}
+	// The check of the wiki leaves out what changes nothing for a reader
+	// (an empty paragraph, a container without attributes), so the tags of
+	// the piece need not follow each other directly in the page: up to
+	// maxGap other tags may stand between two of them. Exact places come
+	// first.
 	found, count := -1, 0
-	for i := 0; i+len(want) <= len(names); i++ {
-		same := true
-		for j := range want {
-			if names[i+j] != want[j] {
-				same = false
-				break
+	for _, gap := range []int{0, maxGap} {
+		for i := 0; i < len(names) && found < 0 || i < len(names) && gap == 0; i++ {
+			if names[i] != want[0] {
+				continue
+			}
+			k, ok := i, true
+			for j := 1; j < len(want) && ok; j++ {
+				ok = false
+				for step := 1; step <= gap+1 && k+step < len(names); step++ {
+					if names[k+step] == want[j] {
+						k, ok = k+step, true
+						break
+					}
+				}
+			}
+			if ok {
+				if found < 0 {
+					found = at[i]
+				}
+				count++
 			}
 		}
-		if same {
-			if found < 0 {
-				found = at[i]
-			}
-			count++
+		if found >= 0 {
+			break
 		}
 	}
 	if found < 0 {

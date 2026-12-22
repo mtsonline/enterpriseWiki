@@ -9,6 +9,9 @@ import (
 // keeps; what carries content stays as it is.
 func TestFragment(t *testing.T) {
 	cases := []struct{ name, in, want string }{
+		{"the empty line of some editors is a line break",
+			"<ul><li>a</li></ul><p>\u00a0</p><ul><li>b</li></ul><p> \u00a0 </p><p>c\u00a0</p><p class=\"x\">\u00a0</p>",
+			"<ul><li>a</li></ul><p><br/></p><ul><li>b</li></ul><p><br/></p><p>c\u00a0</p><p class=\"x\">\u00a0</p>"},
 		{"a span without attributes carries nothing",
 			`<p><span>a <span>b</span></span> <span class="x">c</span></p>`,
 			`<p>a b <span class="x">c</span></p>`},

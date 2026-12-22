@@ -74,6 +74,11 @@ func TestChangeContext(t *testing.T) {
 	if len(losses) != 1 || losses[ContextPrefix+want] != 2 {
 		t.Errorf("losses %v", losses)
 	}
+	// what the check leaves out stands between the tags of its piece
+	gap := ChangeContext(`<ul><li>a<ul><li>b</li></ul></li></ul><p></p><div><ul data-type="taskList"><li data-checked="true"><p>c</p></li></ul></div>`, err)
+	if want := `inside ul>li>ul>li | <ul><li><ul><li> [place] </li></ul></li></ul><p></p><div><ul data-type=taskList><li data-checked=true><p></p></li></ul></div>`; gap != want {
+		t.Errorf("\n got %s\nwant %s", gap, want)
+	}
 	if ChangeContext(page, errors.New(`the conversion to Markdown changes: "<table><tr><td>" becomes ""`)) != "" || ChangeContext(page, errors.New("x")) != "" {
 		t.Error("a place that is not in the page gives surroundings")
 	}
