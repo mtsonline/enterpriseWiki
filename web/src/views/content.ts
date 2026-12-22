@@ -24,7 +24,7 @@ import { placementEditor, type DeferredPlacement } from '../components/placement
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
 import { withPolicies } from '../components/policies';
 import { extensionTemplatesButton } from '../components/extensiontemplates';
-import { draftNotice, publishDialog, publishVia, saveDraft, saveTemplateDialog, showPreview, templatePicker, type Draft, type EditorState, type Template } from '../components/publishing';
+import { draftNotice, fillTemplate, publishDialog, publishVia, saveDraft, saveTemplateDialog, showPreview, templatePicker, type Draft, type EditorState, type Template } from '../components/publishing';
 import { tagInput } from '../components/tags';
 import { editFields } from '../components/editfields';
 import { personName, tParts } from '../components/person';
@@ -1390,8 +1390,9 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
     const tplId = query.get('template') ?? '';
     if (/^[1-9][0-9]{0,17}$/.test(tplId)) {
       try {
-        const tpl = await api.get<Template>(`templates/${tplId}`);
-        if (tpl.type === typeId && (tpl.kind ?? 'page') === 'page') { applyTemplate(tpl); toast(t('template.applied', { name: tpl.name })); }
+        const got = await api.get<Template>(`templates/${tplId}`);
+        const tpl = got.type === typeId && (got.kind ?? 'page') === 'page' ? await fillTemplate(got) : null;
+        if (tpl) { applyTemplate(tpl); toast(t('template.applied', { name: tpl.name })); }
       } catch (e) { alert.textContent = errorText(e); }
     }
   }

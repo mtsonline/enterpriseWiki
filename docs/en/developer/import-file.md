@@ -100,7 +100,7 @@ For an export from WordPress the properties come from the settings of the post a
 
 ### Templates
 
-A `template` line becomes a page template of the wiki: with `category` a template of that category and everything below (it needs the permission to manage its templates), without it a template for everybody (it needs the permission to save templates for everybody). The import writes templates after the addresses of the wiki are in place, so links in them lead to the imported pages. The variables are kept with the template; their places stay blocks `import-missing` until the wiki asks for variables. A template whose body has the format `config` is named as not imported yet, because the line does not name its element type.
+A `template` line becomes a page template of the wiki: with `category` a template of that category and everything below (it needs the permission to manage its templates), without it a template for everybody (it needs the permission to save templates for everybody). The import writes templates after the addresses of the wiki are in place, so links in them lead to the imported pages. The variables are kept with the template; their places become blocks `variable`, and creating a page from the template asks for their values. A template whose body has the format `config` is named as not imported yet, because the line does not name its element type.
 
 ### Old addresses
 

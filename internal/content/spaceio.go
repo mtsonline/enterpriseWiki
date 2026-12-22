@@ -68,6 +68,10 @@ type ioLine struct {
 	Lang        string          `json:"lang,omitempty"`
 	Title       string          `json:"title,omitempty"`
 	Body        json.RawMessage `json:"body,omitempty"`
+	// TemplateKind: page or block (packages of older versions: page);
+	// Variables: those of a page template
+	TemplateKind string             `json:"template_kind,omitempty"`
+	Variables    []TemplateVariable `json:"variables,omitempty"`
 }
 
 // ExportTree writes a category with everything below it (Manage on it; only
@@ -142,14 +146,18 @@ func (s *Service) ExportTree(ctx context.Context, id int64, w io.Writer) error {
 		}
 	}
 	// the page templates of the exported category
-	trows, err := s.pool.Query(ctx, `SELECT name, description, type, lang, title, body FROM element_templates WHERE space_id=$1 ORDER BY id`, src.ID)
+	trows, err := s.pool.Query(ctx, `SELECT name, description, type, lang, title, body, kind, variables FROM element_templates WHERE space_id=$1 ORDER BY id`, src.ID)
 	if err != nil {
 		return err
 	}
 	defer trows.Close()
 	for trows.Next() {
 		l := ioLine{Kind: "template"}
-		if err := trows.Scan(&l.Name, &l.Description, &l.Type, &l.Lang, &l.Title, &l.Body); err != nil {
+		var vars []byte
+		if err := trows.Scan(&l.Name, &l.Description, &l.Type, &l.Lang, &l.Title, &l.Body, &l.TemplateKind, &vars); err != nil {
+			return err
+		}
+		if err := json.Unmarshal(vars, &l.Variables); err != nil {
 			return err
 		}
 		if err := enc.Encode(l); err != nil {
@@ -330,7 +338,7 @@ func (s *Service) ImportTree(ctx context.Context, parent int64, r io.Reader) (*I
 			if res.CategoryID == 0 {
 				continue // page templates belong to the imported category
 			}
-			if _, err := s.SaveTemplate(ctx, 0, TemplateInput{Name: l.Name, Description: l.Description, Type: l.Type, Lang: l.Lang, Title: l.Title, Body: l.Body, SpaceID: res.CategoryID}); err != nil {
+			if _, err := s.SaveTemplate(ctx, 0, TemplateInput{Name: l.Name, Description: l.Description, Kind: l.TemplateKind, Type: l.Type, Lang: l.Lang, Title: l.Title, Body: l.Body, Variables: l.Variables, SpaceID: res.CategoryID}); err != nil {
 				skip("line %d: template %q: %v", line, l.Name, err)
 				continue
 			}

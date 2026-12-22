@@ -4097,6 +4097,46 @@ test('drafts, preview, templates and publishing with options', async () => {
   await mgr.getByRole('button', { name: /close|schließen/i }).first().click();
 });
 
+test('template variables: asked for when a page is created from the template, put in as plain text; their kind set when editing the template', async () => {
+  const cat = await m6Category();
+  const made = await call('POST', '/api/v1/templates', { name: `Offer ${run}`, type: 'core.html', lang: 'en', title: 'Offer',
+    body: { format: 'markdown', source: 'Dear :variable{name=Customer}, plan :variable{name=Plan}.' },
+    variables: [{ name: 'Customer', type: 'text', required: true }] });
+  await page.goto(`${BASE}/c/${cat}/new`);
+  await idle();
+  await page.getByLabel(/^(template|vorlage)$/i).selectOption({ label: `Offer ${run}` });
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^Customer/).waitFor();
+  await a11y('values of template variables');
+  // a required value is asked for; nothing is applied without it
+  await dlg.locator('button[type=submit]').click();
+  await dlg.locator('.ew-form-alert', { hasText: /Customer/ }).waitFor();
+  await dlg.getByLabel(/^Customer/).fill(`<b>ACME</b> ${run}`);
+  await dlg.getByLabel(/^Plan/).fill('Basic');
+  await dlg.locator('button[type=submit]').click();
+  await dlg.waitFor({ state: 'detached' });
+  await page.waitForFunction((n) => document.querySelector('.ewe-prose')?.textContent?.includes(n), `<b>ACME</b> ${run}`);
+  const prose = await page.locator('.ewe-prose').first().innerText();
+  assert.match(prose, /plan Basic\./, 'the second value is in');
+  assert.equal(await page.locator('.ewe-prose b').count(), 0, 'a value is text, never markup');
+  // the kind of a variable is set under "Manage templates"
+  await page.getByRole('button', { name: /^(manage templates|vorlagen verwalten)$/i }).click();
+  const mgr = page.locator('dialog[open]').first();
+  await mgr.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): Offer ${run}$`, 'i') }).click();
+  const ed = page.locator('dialog[open]').last();
+  const plan = ed.getByRole('group', { name: 'Plan' });
+  await plan.getByLabel(/^(kind|art)$/i).selectOption('list');
+  await plan.getByLabel(/^(options|auswahl)$/i).fill('Basic\nPlus');
+  await plan.getByRole('checkbox', { name: /required|pflicht/i }).check();
+  await a11y('variables of a template');
+  await ed.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /template saved|vorlage gespeichert/i }).first().waitFor();
+  const vars = (await call('GET', `/api/v1/templates/${made.id}`)).variables;
+  assert.deepEqual(vars.map((v) => `${v.name}:${v.type}:${!!v.required}:${(v.options ?? []).join('|')}`), ['Customer:text:true:', 'Plan:list:true:Basic|Plus']);
+  await mgr.getByRole('button', { name: /close|schließen/i }).first().click();
+  await call('DELETE', `/api/v1/templates/${made.id}`);
+});
+
 test('a scheduled draft: its schedule cancelled in the editor, then the draft discarded', async () => {
   const cat = await m6Category();
   const d = await call('POST', '/api/v1/drafts', { category_id: cat, type: 'core.html', lang: 'en', title: `Later ${run}`, body: { format: 'html', source: '<p>later</p>' } });

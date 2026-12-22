@@ -2,16 +2,19 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/markdown"
 )
 
 // Templates of the full import (plan of step 4, approved 21.12.2026): a
 // template of a category the run created, or of the whole site, written
 // after the addresses of the wiki are in place, so their bodies link to
 // the imported pages. Their variables are kept with them; the places in
-// the body stay blocks import-missing until the wiki asks for them.
+// the body become blocks variable, which the wiki asks for when a page is
+// created from the template (decision of 22.12.2026).
 
 // pendingTemplate is a template line kept for the end of the run.
 type pendingTemplate struct {
@@ -62,7 +65,7 @@ func (w *importWriter) writeTemplates() error {
 			w.res.Later["template_config"]++
 			continue
 		}
-		in.Body = bodyJSON(t.Body)
+		in.Body = bodyJSON(&importfile.Body{Format: t.Body.Format, Source: variablePlaces(t.Body.Source)})
 		if l != nil {
 			l.missing, l.review = nil, nil
 			if b := l.body("", in.Body); b != nil {
@@ -94,4 +97,21 @@ func (w *importWriter) writeTemplates() error {
 		w.res.Counts["template"]++
 	}
 	return nil
+}
+
+// variablePlaces makes the places of template variables, which the file
+// marks as blocks import-missing with the source "template variable",
+// blocks variable of the wiki (the label of the placeholder goes; the
+// name stays).
+func variablePlaces(src string) string {
+	return markdown.ReplaceBlocks(src, func(name string, p map[string]string, inline, _ bool) (string, bool) {
+		if name != importfile.BlockMissing || p["source"] != "template variable" || strings.TrimSpace(p["name"]) == "" {
+			return "", false
+		}
+		block := markdown.FormatAttrs(map[string]string{"name": strings.TrimSpace(p["name"])})
+		if inline {
+			return ":" + content.VariableBlock + block, true
+		}
+		return "::" + content.VariableBlock + block, true
+	})
 }

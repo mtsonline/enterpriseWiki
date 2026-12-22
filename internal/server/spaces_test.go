@@ -339,7 +339,11 @@ func TestSpaceFromTemplate(t *testing.T) {
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": tpl.ID, "titles": map[string]string{"en": "Meetings"}}, &sub, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Projects"}}, &parent, 201)
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": sub.ID, "type": "core.html", "title": "Kick-off", "body": htmlBody("<p>Agenda</p>")}, nil, 201)
-	admin.must("POST", "/api/v1/templates", map[string]any{"name": "Minutes", "type": "core.html", "lang": "en", "title": "Minutes", "body": htmlBody("<p>…</p>"), "space_id": tpl.ID}, nil, 201)
+	admin.must("POST", "/api/v1/templates", map[string]any{"name": "Minutes", "type": "core.html", "lang": "en", "title": "Minutes", "space_id": tpl.ID,
+		"body": map[string]any{"format": "markdown", "source": "Chair: :variable{name=Chair}"}, "variables": []map[string]any{{"name": "Chair", "type": "list", "options": []string{"Ann", "Bo"}}}}, nil, 201)
+	// a block template of the category stays one in the copy (fixed: the
+	// copy made it a page template)
+	admin.must("POST", "/api/v1/templates", map[string]any{"kind": "block", "name": "Box", "type": "core.html", "space_id": tpl.ID, "body": map[string]any{"format": "markdown", "source": "Box"}}, nil, 201)
 	newCat := map[string]any{"template_id": tpl.ID, "parent_id": 0, "titles": map[string]string{"en": "Project Apollo"}}
 	if code := admin.do("POST", "/api/v1/categories/from-template", newCat, nil); code != 404 {
 		t.Fatalf("category that is no template used: %d", code)
@@ -387,6 +391,13 @@ func TestSpaceFromTemplate(t *testing.T) {
 	admin.must("GET", fmt.Sprintf("/api/v1/templates?category=%d", subs[0].ID), nil, &tl, 200)
 	if len(tl) != 1 || tl[0].Name != "Minutes" {
 		t.Fatalf("page templates of the new category: %+v", tl)
+	}
+	var kinds, vars string
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT string_agg(kind, ',' ORDER BY kind), string_agg(variables::text, '' ORDER BY kind) FROM element_templates WHERE space_id = $1`, c.ID).Scan(&kinds, &vars); err != nil {
+		t.Fatal(err)
+	}
+	if kinds != "block,page" || !strings.Contains(vars, `"options": ["Ann", "Bo"]`) {
+		t.Fatalf("templates copied with their kind and variables: %s %s", kinds, vars)
 	}
 	// any category can be the place, with the pages if asked
 	newCat["parent_id"], newCat["with_pages"] = parent.ID, true

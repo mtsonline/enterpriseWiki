@@ -639,8 +639,8 @@ CREATE TABLE element_templates (
     tags        text[] NOT NULL DEFAULT '{}',
     owner_id    bigint REFERENCES users(id) ON DELETE CASCADE,
     space_id    bigint REFERENCES categories(id) ON DELETE CASCADE, -- template of a space (top-level category; owner_id NULL)
-    -- variables of an imported template (name, type text|textarea|list, options);
-    -- their places in the body are blocks import-missing (source "template variable")
+    -- variables of a page template (name, type text|textarea|list, options, required);
+    -- their places in the body are blocks variable
     variables   jsonb NOT NULL DEFAULT '[]',
     created_by  bigint REFERENCES users(id) ON DELETE SET NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),

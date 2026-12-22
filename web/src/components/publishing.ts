@@ -13,7 +13,9 @@ import { listPublishOptions } from '../coreplugin';
 import { personName, tParts } from './person';
 
 export interface Draft { id: number; element_id: number | null; category_id: number; type: string; lang: string; title: string; body?: unknown; tags: string[] | null; comment: string; base_rev: number; created_by: string; updated_by: string; updated_by_id?: number; updated_at: string; publish_at: string | null; fields?: Record<string, unknown> | null; via?: number | null }
-export interface Template { id: number; name: string; description: string; kind?: 'page' | 'block'; type: string; lang: string; title: string; body?: unknown; tags: string[]; global: boolean; mine: boolean; space_id?: number }
+/** A variable of a page template (asked for when a page is created from it). */
+export interface TemplateVariable { name: string; type: 'text' | 'textarea' | 'list'; options?: string[]; required?: boolean }
+export interface Template { id: number; name: string; description: string; kind?: 'page' | 'block'; type: string; lang: string; title: string; body?: unknown; tags: string[]; global: boolean; mine: boolean; space_id?: number; variables?: TemplateVariable[] }
 
 export interface EditorState { type: string; lang: string; title: string; body: unknown; tags?: string[]; comment?: string; baseRev?: number; elementId?: number; categoryId: number; fields?: Record<string, unknown>; via?: number }
 
@@ -57,12 +59,66 @@ export function saveTemplateDialog(s: EditorState): void {
     ...(hasPerm('core.templates.global') ? [{ value: 'global', label: t('template.scope_all') }] : [])];
   const scope = scopes.length > 1 ? select(scopes, 'mine') : null;
   formDialog(t('template.save_title'), [field(t('common.name'), name, { required: true }), field(t('common.description'), desc),
-    scope ? field(t('template.scope'), scope) : null], t('common.save'), async () => {
+    scope ? field(t('template.scope'), scope) : null, h('p', { class: 'ew-help' }, t('template.var_hint'))], t('common.save'), async () => {
     if (!name.value.trim()) throw new Error(t('error.title_required'));
     await api.post('templates', { name: name.value.trim(), description: desc.value, type: s.type, lang: s.lang, title: s.title, body: s.body, tags: s.tags ?? [],
       global: scope?.value === 'global', space_id: scope?.value === 'space' && sp ? sp.id : scope?.value === 'category' ? s.categoryId : 0 });
     toast(t('template.saved'));
   });
+}
+
+/**
+ * fillTemplate asks for the values of the variables of a page template
+ * and gives the template with them put in (by the server, as plain text);
+ * null when the person cancels. A template without variables comes back
+ * as it is.
+ */
+export function fillTemplate(tpl: Template): Promise<Template | null> {
+  const vars = tpl.variables ?? [];
+  if (!vars.length) return Promise.resolve(tpl);
+  const controls = vars.map((v) => {
+    let c: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+    if (v.type === 'textarea') c = textArea({ rows: 4 });
+    else if (v.type === 'list') c = select([...(v.required ? [] : [{ value: '', label: t('template.var_none') }]), ...(v.options ?? []).map((o) => ({ value: o, label: o }))], '');
+    else c = textInput({ maxlength: 1000, required: v.required });
+    if (v.required) c.setAttribute('aria-required', 'true');
+    return { v, c };
+  });
+  return new Promise((resolve) => {
+    let done = false;
+    const dlg = formDialog(t('template.var_title', { name: tpl.name }), [
+      h('p', null, t('template.var_intro')),
+      ...controls.map(({ v, c }) => field(v.name, c, { required: v.required })),
+    ], t('template.var_apply'), async () => {
+      const values: Record<string, string> = {};
+      for (const { v, c } of controls) {
+        if (v.required && !c.value.trim()) { c.focus(); throw new Error(t('template.var_required', { name: v.name })); }
+        values[v.name] = c.value;
+      }
+      const filled = await api.post<Template>(`templates/${tpl.id}/fill`, { values });
+      done = true;
+      resolve(filled);
+    });
+    dlg.dialog.addEventListener('close', () => { if (!done) resolve(null); });
+  });
+}
+
+/** variablesEditor edits the settings of the variables of a template (the
+ * names come from its content): type, the options of a list, required. */
+function variablesEditor(vars: TemplateVariable[]): { el: HTMLElement | null; value: () => TemplateVariable[] } {
+  if (!vars.length) return { el: null, value: () => [] };
+  const rows = vars.map((v) => {
+    const type = select([{ value: 'text', label: t('template.var_text') }, { value: 'textarea', label: t('template.var_textarea') }, { value: 'list', label: t('template.var_list') }], v.type);
+    const options = textArea({ rows: 3, value: (v.options ?? []).join('\n') });
+    const optField = field(t('template.var_options'), options, { help: t('template.var_options_help') });
+    optField.hidden = v.type !== 'list';
+    type.addEventListener('change', () => { optField.hidden = type.value !== 'list'; });
+    const req = checkbox(t('template.var_required_label'), !!v.required);
+    const box = h('fieldset', { class: 'ew-fieldset' }, h('legend', null, v.name), field(t('template.var_type'), type), optField, req.el);
+    return { box, value: (): TemplateVariable => ({ name: v.name, type: type.value as TemplateVariable['type'], required: req.input.checked || undefined,
+      options: type.value === 'list' ? options.value.split('\n').map((o) => o.trim()).filter(Boolean) : undefined }) };
+  });
+  return { el: h('div', null, h('h3', null, t('template.variables')), ...rows.map((r) => r.box)), value: () => rows.map((r) => r.value()) };
 }
 
 /** templatePicker offers the templates of a type; onPick receives the full template.
@@ -75,7 +131,8 @@ export async function templatePicker(type: string, onPick: (tpl: Template) => vo
   sel.addEventListener('change', async () => {
     if (!sel.value) return;
     try {
-      const tpl = await api.get<Template>(`templates/${sel.value}`);
+      const tpl = await fillTemplate(await api.get<Template>(`templates/${sel.value}`));
+      if (!tpl) { sel.value = ''; return; }
       onPick(tpl);
       toast(t('template.applied', { name: tpl.name }));
     } catch (e) { toast(errorText(e), 'error'); }
@@ -98,13 +155,14 @@ export async function manageTemplates(type: string, categoryId = 0, current?: ()
     const desc = textArea({ rows: 2 });
     desc.value = full.description ?? '';
     const replace = current ? checkbox(t('template.replace_content'), false, { help: t('template.replace_content_help') }) : null;
-    formDialog(t('template.edit_title', { name: full.name }), [field(t('common.name'), name, { required: true }), field(t('common.description'), desc), replace?.el ?? null], t('common.save'), async () => {
+    const vars = variablesEditor(full.variables ?? []);
+    formDialog(t('template.edit_title', { name: full.name }), [field(t('common.name'), name, { required: true }), field(t('common.description'), desc), replace?.el ?? null, vars.el], t('common.save'), async () => {
       if (!name.value.trim()) throw new Error(t('error.title_required'));
       const now = replace?.input.checked && current ? current() : null;
       const saved = await api.put<Template>(`templates/${x.id}`, {
         name: name.value.trim(), description: desc.value, kind: full.kind ?? 'page', type: full.type, lang: now?.lang ?? full.lang,
         title: now ? now.title : full.title, body: now ? now.body : full.body, tags: now ? (now.tags ?? []) : full.tags,
-        global: full.global, space_id: full.space_id ?? 0 });
+        variables: vars.value(), global: full.global, space_id: full.space_id ?? 0 });
       draw(items.map((y) => (y.id === x.id ? { ...y, name: saved.name, description: saved.description } : y)));
       toast(t('template.saved'));
     });

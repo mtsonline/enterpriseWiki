@@ -124,6 +124,22 @@ func (s *Server) routesDrafts() {
 		}
 		return s.app.Content.SaveTemplate(r.Context(), id, in)
 	})
+	// action: core.templates.fill
+	// The body of a page template with the values of its variables put in,
+	// to create a page from it (nothing is stored).
+	s.handle("POST /api/v1/templates/{id}/fill", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Values map[string]string `json:"values"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.Content.FillTemplate(r.Context(), id, in.Values)
+	})
 	// action: core.templates.delete
 	s.handle("DELETE /api/v1/templates/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := h.PathID(r, "id")

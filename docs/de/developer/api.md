@@ -1014,6 +1014,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/templates/{id}` |
 | `POST` | `/api/v1/templates` |
 | `PUT` | `/api/v1/templates/{id}` |
+| `POST` | `/api/v1/templates/{id}/fill` |
 | `DELETE` | `/api/v1/templates/{id}` |
 | `GET` | `/api/v1/permissions` |
 | `GET` | `/api/v1/permissions/overview` |

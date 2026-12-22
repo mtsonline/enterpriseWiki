@@ -13,14 +13,15 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
-// TemplateVariable is a variable of an imported template: a value the
-// person is asked for when creating a page from it (type text, textarea or
-// list with its options). The body marks its places with a block
-// import-missing (source "template variable").
+// TemplateVariable is a variable of a page template: a value the person
+// is asked for when creating a page from it (type text, textarea or list
+// with its options; Required: the page cannot be created without it). The
+// body marks its places with the block variable (see templatevars.go).
 type TemplateVariable struct {
-	Name    string   `json:"name"`
-	Type    string   `json:"type"`
-	Options []string `json:"options,omitempty"`
+	Name     string   `json:"name"`
+	Type     string   `json:"type"`
+	Options  []string `json:"options,omitempty"`
+	Required bool     `json:"required,omitempty"`
 }
 
 // ImportedTemplate is a template of the full import: of a category the
@@ -86,13 +87,9 @@ func (s *Service) ImportTemplate(ctx context.Context, in ImportedTemplate) (int6
 	if err := s.importUnchanged(t, in.Body, body, in.Choice); err != nil {
 		return 0, err
 	}
-	if len(in.Variables) > maxTemplateVariables {
-		return 0, apperr.BadRequest("at most %d variables per template", maxTemplateVariables)
-	}
-	for _, v := range in.Variables {
-		if v.Name == "" || (v.Type != "text" && v.Type != "textarea" && v.Type != "list") {
-			return 0, apperr.BadRequest("variable %q: the type must be text, textarea or list", v.Name)
-		}
+	variables, err := templateVariables(t, body, in.Variables)
+	if err != nil {
+		return 0, err
 	}
 	lang := in.Lang
 	if lang == "" || !s.validLang(lang) {
@@ -107,12 +104,9 @@ func (s *Service) ImportTemplate(ctx context.Context, in ImportedTemplate) (int6
 	if in.Test {
 		return 0, nil
 	}
-	vars, err := json.Marshal(in.Variables)
+	vars, err := json.Marshal(variables)
 	if err != nil {
 		return 0, err
-	}
-	if in.Variables == nil {
-		vars = []byte("[]")
 	}
 	var space *int64
 	if !in.Global {
@@ -125,7 +119,7 @@ func (s *Service) ImportTemplate(ctx context.Context, in ImportedTemplate) (int6
 			in.Name, in.Description, in.Type, lang, title, body, space, nullID(ctx), vars).Scan(&id); err != nil {
 			return err
 		}
-		if err := audit.Log(ctx, tx, "template.import", "template", id, nil, map[string]any{"run": in.Run, "name": in.Name, "space": in.CategoryID, "variables": len(in.Variables)}); err != nil {
+		if err := audit.Log(ctx, tx, "template.import", "template", id, nil, map[string]any{"run": in.Run, "name": in.Name, "space": in.CategoryID, "variables": len(variables)}); err != nil {
 			return err
 		}
 		if in.InTx != nil {
