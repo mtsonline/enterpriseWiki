@@ -79,14 +79,17 @@ type resolver interface {
 
 // converter converts bodies; it collects what the result needs and loses.
 type converter struct {
-	wiki    *capabilities.List
-	macros  map[string]*MacroMapping
-	res     resolver
-	needs   map[string]bool
-	losses  map[string]int
-	rawHTML bool
-	anchors bool
-	icons   bool // a name of an icon of another set was carried over
+	// foreignList is set by list when a list was not converted because
+	// it looks into spaces outside the export
+	foreignList bool
+	wiki        *capabilities.List
+	macros      map[string]*MacroMapping
+	res         resolver
+	needs       map[string]bool
+	losses      map[string]int
+	rawHTML     bool
+	anchors     bool
+	icons       bool // a name of an icon of another set was carried over
 	// props are the page properties found in the body that is converted
 	props []importfile.Property
 	// forms are the forms found in the body; formPrefix makes their refs
@@ -1192,8 +1195,14 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		case !usable:
 			// nothing of the question was understood: a list of every
 			// page would stand where the source showed a few
-			c.lose("list " + identifier(kMacroName, name) + " whose question is not understood (kept as " + importfile.BlockMissing + ")")
 			missing := map[string]any{"source": "macro " + name, "params": params}
+			if c.foreignList {
+				c.foreignList = false
+				c.lose("list " + identifier(kMacroName, name) + " of pages in a space outside the export (kept as " + importfile.BlockMissing + " until that space is imported as well)")
+				missing["reason"] = "space outside the export"
+			} else {
+				c.lose("list " + identifier(kMacroName, name) + " whose question is not understood (kept as " + importfile.BlockMissing + ")")
+			}
 			if filters != nil {
 				filters["complete"] = false
 				missing["query"] = filters

@@ -120,7 +120,7 @@ Die Regel lautet: Erhalten bleibt nur, was eine Regel ausdrücklich als Struktur
 | Tabellen von Plugins | Aufbau bleibt, Werte werden wie die Zellen von Tabellen ersetzt |
 | Datum und Uhrzeit | derselbe Tag, außer mit `-keep-dates` |
 | Adressen in Links | `https://example.com/x` |
-| Werte von Makro-Parametern | Fülltext; nur `true`, `false` und kurze Zahlen bleiben |
+| Werte von Makro-Parametern | Fülltext; nur `true`, `false` und kurze Zahlen bleiben, dazu die Wörter einer festen Auswahl bei `sort` (`title`, `creation`, `modified`) und `operator` (`AND`, `OR`) |
 | Abfragen von Listen (Parameter `cql`) | die Bauform bleibt: Felder, Operatoren und Funktionen. Schlagwörter, Bereiche und Titel bekommen dieselben Ersatzwerte wie überall in der Kopie, Nummern von Seiten bleiben; jeder andere Wert wird `x`. Die Listen der Kopie fragen damit dasselbe wie die des Exports. |
 | Markup, Namen von Makros und Parametern, Nummern, Zustände, Medientypen, Schlüssel von Plugins | bleiben |
 

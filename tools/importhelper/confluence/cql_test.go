@@ -171,3 +171,20 @@ func TestAnonymizedCopyKeepsTheBuildOfQueries(t *testing.T) {
 		}
 	}
 }
+
+// The words of a fixed choice that the conversion of lists reads stay in
+// the copy; any other value of the same parameters is replaced.
+func TestCopyKeepsWordsOfAFixedChoice(t *testing.T) {
+	body := `<ac:structured-macro ac:name="contentbylabel"><ac:parameter ac:name="sort">modified</ac:parameter><ac:parameter ac:name="operator">AND</ac:parameter><ac:parameter ac:name="title">modified</ac:parameter></ac:structured-macro>` +
+		`<ac:structured-macro ac:name="other"><ac:parameter ac:name="sort">Geheim</ac:parameter></ac:structured-macro>`
+	out, err := walkBody(body, testValuer{}, newBodyFacts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `ac:name="sort">modified<`) || !strings.Contains(out, `ac:name="operator">AND<`) {
+		t.Errorf("the words of a fixed choice are gone: %s", out)
+	}
+	if strings.Contains(out, "Geheim") || strings.Contains(out, `ac:name="title">modified<`) {
+		t.Errorf("another value stayed: %s", out)
+	}
+}

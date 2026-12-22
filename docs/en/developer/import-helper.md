@@ -120,7 +120,7 @@ The rule is: only what a rule explicitly knows as structure is kept. Everything 
 | Tables of plugins | the structure stays, values are replaced like the cells of tables |
 | Dates and times | the same day, unless `-keep-dates` is set |
 | Addresses in links | `https://example.com/x` |
-| Values of macro parameters | filler text; only `true`, `false` and short numbers stay |
+| Values of macro parameters | filler text; only `true`, `false` and short numbers stay, and the words of a fixed choice for `sort` (`title`, `creation`, `modified`) and `operator` (`AND`, `OR`) |
 | Queries of lists (parameter `cql`) | the shape stays: fields, operators and functions. Labels, spaces and titles get the same pseudonyms as everywhere in the copy, numbers of pages stay; every other value becomes `x`. The lists of the copy so ask what the lists of the export ask. |
 | Markup, names of macros and parameters, numbers, states, media types, keys of plugins | stay |
 
