@@ -446,7 +446,15 @@ func (p *Plugin) routes() {
 		if err := p.checkRevocationOf(ctx, id); err != nil {
 			return nil, err
 		}
-		return p.get(ctx, id)
+		after, err := p.get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		// checked by hand: noted with the result
+		if err := audit.Log(ctx, host.DB, "smime.revocation_check", "certificate", id, nil, map[string]any{"revocation": after.Revocation, "revoked_at": after.RevokedAt}); err != nil {
+			return nil, err
+		}
+		return after, nil
 	})
 	// action: signature.smime.cert.delete
 	host.Handle("DELETE", "/certs/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {

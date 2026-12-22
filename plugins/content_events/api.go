@@ -735,6 +735,9 @@ func (p *Plugin) register(ctx context.Context, id int64, occurrence, note string
 		if err := policy.Log(ctx, tx, "event_registration", id); err != nil {
 			return err
 		}
+		if err := audit.Log(ctx, tx, "event.register", "event", id, nil, map[string]any{"occurrence": occurrence, "user": uid, "status": status}); err != nil {
+			return err
+		}
 		if status != "interested" {
 			return p.mailUser(ctx, tx, uid, e, cal, start, "mail_"+status)
 		}
@@ -807,6 +810,10 @@ func (p *Plugin) cancel(ctx context.Context, id int64, occurrence string, uid in
 		}
 		if _, err := tx.Exec(ctx, `UPDATE plugin_event_registrations SET status='cancelled', updated_at=now()
 			WHERE event_id=$1 AND occurrence=$2 AND user_id=$3`, id, occurrence, uid); err != nil {
+			return err
+		}
+		// by the person or by a manager of the event (the actor of the entry)
+		if err := audit.Log(ctx, tx, "event.unregister", "event", id, map[string]any{"occurrence": occurrence, "user": uid, "status": was}, nil); err != nil {
 			return err
 		}
 		if start, ok := e.OccurrenceAt(occurrence); ok && start.After(time.Now()) && was == "registered" {

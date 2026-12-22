@@ -169,7 +169,7 @@ actions:
         en: Delete all feed keys of an account (e.g. after a feed link got out)
         de: Alle Feed-Schlüssel eines Kontos löschen (z. B. wenn ein Feed-Link nach außen gelangt ist)
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: feedkey.delete_all}
     cli: {command: [user, feed-keys-delete], args: [id]}
     ui: {entry: /app/admin/users}
     examples:
@@ -226,7 +226,7 @@ actions:
         en: Make an address the main address of an account
         de: Adresse zur Hauptadresse eines Kontos machen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_primary}
     cli: {command: [user, email-primary], builtin: true}
     ui: {entry: /app/admin/users}
     examples:
@@ -244,7 +244,7 @@ actions:
         en: Remove an e-mail address from an account
         de: E-Mail-Adresse von einem Konto entfernen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_remove}
     cli: {command: [user, email-remove], builtin: true}
     ui: {entry: /app/admin/users}
     examples:
@@ -320,7 +320,7 @@ actions:
         en: Change the profile of an account
         de: Profil eines Kontos ändern
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.profile}
     cli: {command: [user, profile, set], args: [id]}
     ui: {entry: /app/admin/users}
     examples:

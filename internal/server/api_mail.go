@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
@@ -96,7 +97,10 @@ func (s *Server) routesMail() {
 		if err != nil {
 			return nil, err
 		}
-		return h.NoContent{}, s.app.Mail.Retry(r.Context(), id)
+		if err := s.app.Mail.Retry(r.Context(), id); err != nil {
+			return nil, err
+		}
+		return h.NoContent{}, audit.Log(r.Context(), s.app.DB, "mail.retry", "mail", id, nil, nil)
 	})
 	// action: core.mail.delete
 	s.handle("DELETE /api/v1/admin/mail/outbox/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {

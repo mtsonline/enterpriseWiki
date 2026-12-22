@@ -1801,7 +1801,7 @@ actions:
         en: Cancel the planned publication of a draft
         de: Geplante Veröffentlichung eines Entwurfs aufheben
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: draft.unschedule}
     cli: {command: [draft, unschedule], args: [id]}
     ui: {entry: /app/d/:id/edit}
     examples:
@@ -2208,7 +2208,7 @@ actions:
         en: Upload a file for an element
         de: Datei für ein Element hochladen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: file.upload}
     cli: {command: [file, upload]}
     ui: {entry: /e/:id/edit}
     examples:
@@ -2586,7 +2586,7 @@ actions:
         en: Open a file in an office program (view or edit)
         de: Datei in einem Office-Programm öffnen (ansehen oder bearbeiten)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: media.open}
     cli: {command: [media, open], builtin: true}
     ui: {entry: /app/office/:id}
     examples:
@@ -2802,7 +2802,7 @@ actions:
         en: "Build the data for reports again from the latest versions (one kind, or all without kind)"
         de: "Daten für Berichte aus den neuesten Fassungen neu aufbauen (eine Art, oder ohne Art alle)"
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: data.rebuild}
     cli: {command: [data, rebuild]}
     ui: {entry: /app/admin/data}
     examples:

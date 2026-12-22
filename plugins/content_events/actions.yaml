@@ -193,7 +193,7 @@ actions:
         en: Register for an event
         de: Zu einem Termin anmelden
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: event.register}
     cli: {command: [event, register], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -216,7 +216,7 @@ actions:
         en: Cancel your registration for an event
         de: Eigene Anmeldung zu einem Termin zurückziehen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: event.unregister}
     cli: {command: [event, unregister], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -236,7 +236,7 @@ actions:
         en: Remove a registration (managers of the event)
         de: Anmeldung entfernen (Verwalter des Termins)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: event.unregister}
     cli: {command: [event, registration-remove], args: [id, rid]}
     ui: {entry: /e/:id}
     examples:

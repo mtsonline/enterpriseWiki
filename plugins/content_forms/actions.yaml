@@ -49,7 +49,7 @@ actions:
         en: Submit a form
         de: Formular absenden
     permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: form.submit}
     cli: {command: [form, submit], args: [id]}
     ui: {entry: /e/:id}
     examples:

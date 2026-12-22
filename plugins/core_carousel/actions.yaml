@@ -202,7 +202,7 @@ actions:
         en: Change the order of the slides
         de: Reihenfolge der Folien ändern
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: carousel.order}
     cli: {command: [carousel, order], args: [id]}
     ui: {entry: "/app/admin/elements?type=core.carousel"}
     # (examples as the administration: core.carousel.manage and the
@@ -222,7 +222,7 @@ actions:
         en: Fill a carousel again from its source
         de: Karussell erneut aus seiner Quelle füllen
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: carousel.refresh}
     cli: {command: [carousel, refresh], args: [id]}
     ui: {entry: "/app/admin/elements?type=core.carousel"}
     # (examples as the administration: core.carousel.manage and the

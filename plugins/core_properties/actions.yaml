@@ -452,7 +452,7 @@ actions:
         en: Export a query or report as CSV (only what you may see)
         de: "Abfrage oder Bericht als CSV exportieren (nur, was Sie sehen dürfen)"
     public: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: properties.export}
     cli: {command: [properties, export-csv]}
     ui: {entry: /e/:id}
     examples:
@@ -469,7 +469,7 @@ actions:
         en: Export a query or report as Excel file (only what you may see)
         de: "Abfrage oder Bericht als Excel-Datei exportieren (nur, was Sie sehen dürfen)"
     public: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: properties.export}
     cli: {command: [properties, export-xlsx]}
     ui: {entry: /e/:id}
     examples:
@@ -503,7 +503,7 @@ actions:
         en: Save a view of a database (shared views need edit)
         de: Ansicht einer Datenbank speichern (gemeinsame Ansichten brauchen Bearbeiten)
     permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: database.view_create}
     cli: {command: [properties, view-save], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -523,7 +523,7 @@ actions:
         en: Delete a saved view (own ones; shared ones need edit)
         de: Gespeicherte Ansicht löschen (eigene; gemeinsame brauchen Bearbeiten)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: database.view_delete}
     cli: {command: [properties, view-delete], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -558,7 +558,7 @@ actions:
         en: Subscribe to a report by e-mail
         de: Bericht per E-Mail abonnieren
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: report.subscribe}
     cli: {command: [properties, subscribe]}
     ui: {entry: /e/:id}
     examples:
@@ -577,7 +577,7 @@ actions:
         en: End a report subscription
         de: Bericht-Abo beenden
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: report.unsubscribe}
     cli: {command: [properties, unsubscribe], args: [id]}
     ui: {entry: /e/:id}
     examples:

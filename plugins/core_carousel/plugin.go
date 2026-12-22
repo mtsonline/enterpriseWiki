@@ -508,7 +508,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 					return err
 				}
 			}
-			return nil
+			return audit.Log(ctx, tx, "carousel.order", "element", id, nil, map[string]any{"slides": in.Slides})
 		})
 		return h.NoContent{}, err
 	})
@@ -530,7 +530,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if err := p.fetchCarousel(ctx, *c); err != nil {
 			return nil, apperr.BadRequest("%v", err) // the error is also shown in the feed state
 		}
-		return h.NoContent{}, nil
+		return h.NoContent{}, audit.Log(ctx, host.DB, "carousel.refresh", "element", id, nil, nil)
 	})
 	return nil
 }

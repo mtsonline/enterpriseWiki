@@ -46,7 +46,7 @@ actions:
     body:
       json: '{"type": "object", "required": ["email", "display_name", "password"], "properties": {"email": {"type": "string"}, "display_name": {"type": "string", "maxLength": 100}, "password": {"type": "string", "maxLength": 1024}, "language": {"type": "string"}}}'
     success_status: 202
-    safety: {changes: true, secret_fields: [password]}
+    safety: {changes: true, secret_fields: [password], audit_event: user.register_request}
     cli: {command: [auth, registration, request]}
     ui: {entry: /app/register, control: {text: {en: Create account, de: Konto anlegen}}}
     examples:
@@ -87,7 +87,7 @@ actions:
     body:
       json: '{"type": "object", "required": ["email"], "properties": {"email": {"type": "string"}}}'
     success_status: 202
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.password_reset_request}
     cli: {command: [auth, password-reset, request]}
     ui: {entry: /app/password-reset, control: {text: {en: Send link, de: Link senden}}}
     examples:

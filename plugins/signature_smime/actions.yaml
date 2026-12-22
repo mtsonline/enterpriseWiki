@@ -131,7 +131,7 @@ actions:
         de: Jetzt prüfen, ob die Zertifizierungsstelle ein S/MIME-Zertifikat widerrufen hat
     signed_in: true
     success_status: 200
-    safety: {changes: true, idempotent: true}
+    safety: {changes: true, idempotent: true, audit_event: smime.revocation_check}
     cli: {command: [smime, revocation], builtin: true}
     ui: {entry: /app/admin/smime}
     examples:

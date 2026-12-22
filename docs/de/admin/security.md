@@ -298,6 +298,8 @@ Die Obergrenzen sind Grenzwerte der Experteneinstellungen (*Administration → E
 
 *Administration → Protokoll* (Recht *Protokoll ansehen*) listet alle Änderungen mit Zeitpunkt, Person, IP-Adresse, Browser und Kanal (Oberfläche, API, CLI, Hintergrundjob). Filter: Freitext, Bereich, Aktion, Person, IP, Zeitraum, Objekt; Details zeigen den Zustand vorher und nachher. Export als CSV oder JSON Lines.
 
+Jede Aktion, die etwas ändert, schreibt ihren Eintrag; ändert sie Daten, in derselben Transaktion wie die Änderung. Ein Test der CI prüft das für jede Aktion des Registers (`safety.audit_event`). Bewusst nicht protokolliert werden Anfragen, die nur lesen oder umwandeln (Vorschauen, Abfragen, Berichte auf der Seite, Umwandlungen im Editor), und persönliche Markierungen und Einstellungen des eigenen Kontos (Favoriten, Reaktionen, gelesene Benachrichtigungen, eigene Beobachtungen, eigene Benachrichtigungs-Einstellungen, hell oder dunkel). Exporte von Berichten werden protokolliert (`properties.export`), mit ihrer Größe, nicht mit ihrem Inhalt; ebenso Einsendungen von Formularen (`form.submit`, ohne Inhalt), Anfragen nach einem neuen Passwort und Registrierungen (`user.password_reset_request`, `user.register_request`, nur mit der Domain der Adresse).
+
 Mit *Protokoll konfigurieren* legen Sie fest, was protokolliert wird:
 
 - Bereiche lassen sich abschalten – außer sicherheitsrelevanten (Rechte, Rollen, Benutzer, Anmeldung, Protokoll-Einstellungen), die immer protokolliert werden.

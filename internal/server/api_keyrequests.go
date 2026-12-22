@@ -88,15 +88,22 @@ func (s *Server) routesKeyRequests() {
 				if err := s.app.Keys.Strengthen(ctx, tx, p); err != nil {
 					return err
 				}
-				out, err = keys.PolicyOf(ctx, tx, p.Action)
-				return err
+				if out, err = keys.PolicyOf(ctx, tx, p.Action); err != nil {
+					return err
+				}
+				return audit.Log(ctx, tx, "keys.policy", "key_action", 0, map[string]any{"action": p.Action, "policy": old}, map[string]any{"action": p.Action, "policy": out})
 			}
 			params, err := json.Marshal(map[string]any{"action": p.Action, "policy": p})
 			if err != nil {
 				return err
 			}
-			out, err = s.app.Keys.NewRequest(ctx, tx, keys.ActionPolicy, params)
-			return err
+			req, err := s.app.Keys.NewRequest(ctx, tx, keys.ActionPolicy, params)
+			if err != nil {
+				return err
+			}
+			out = req
+			// weaker: a request that runs after the approvals of the current policy
+			return audit.Log(ctx, tx, "keys.request", "key_request", req.ID, nil, map[string]any{"action": keys.ActionPolicy, "params": json.RawMessage(params)})
 		})
 		if err != nil {
 			return nil, err
@@ -140,8 +147,10 @@ func (s *Server) routesKeyRequests() {
 		var req *keys.Request
 		err := db.Tx(r.Context(), s.app.DB, func(tx pgx.Tx) error {
 			var err error
-			req, err = s.app.Keys.NewRequest(r.Context(), tx, in.Action, in.Params)
-			return err
+			if req, err = s.app.Keys.NewRequest(r.Context(), tx, in.Action, in.Params); err != nil {
+				return err
+			}
+			return audit.Log(r.Context(), tx, "keys.request", "key_request", req.ID, nil, map[string]any{"action": in.Action, "params": in.Params})
 		})
 		if err != nil {
 			return nil, err

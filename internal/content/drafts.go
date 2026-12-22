@@ -570,8 +570,15 @@ func (s *Service) Unschedule(ctx context.Context, id int64) error {
 	if _, err := s.GetDraft(ctx, id); err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `UPDATE element_drafts SET publish_at=NULL, publish_by=NULL WHERE id=$1`, id)
-	return err
+	// the cancelled publication and its audit entry together
+	return db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		var at *time.Time
+		if err := tx.QueryRow(ctx, `UPDATE element_drafts d SET publish_at=NULL, publish_by=NULL FROM element_drafts o
+			WHERE d.id=$1 AND o.id=d.id RETURNING o.publish_at`, id).Scan(&at); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "draft.unschedule", "draft", id, map[string]any{"publish_at": at}, nil)
+	})
 }
 
 func (s *Service) publish(ctx context.Context, d *Draft, target int64, in PublishInput) (*PublishResult, error) {

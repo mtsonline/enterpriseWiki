@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
@@ -96,6 +97,9 @@ func (s *Server) routesData() {
 			return nil, err
 		}
 		if err := s.app.Content.ResetData(r.Context(), in.Kind); err != nil {
+			return nil, err
+		}
+		if err := audit.Log(r.Context(), s.app.DB, "data.rebuild", "settings", 0, nil, map[string]any{"kind": in.Kind}); err != nil {
 			return nil, err
 		}
 		s.app.Workers.Trigger("data.rebuild")

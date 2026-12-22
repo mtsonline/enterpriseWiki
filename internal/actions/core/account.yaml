@@ -406,7 +406,7 @@ actions:
         en: "Change your own name, e-mail address, language and personal settings"
         de: "Eigenen Namen, E-Mail-Adresse, Sprache und persönliche Einstellungen ändern"
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.update_self}
     cli: {command: [me, update]}
     ui: {entry: /app/profile}
     examples:
@@ -654,7 +654,7 @@ actions:
         en: Add an e-mail address (sends a confirmation link)
         de: E-Mail-Adresse hinzufügen (schickt einen Bestätigungslink)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_add}
     cli: {command: [me, emails, add]}
     ui: {entry: /app/profile}
     examples:
@@ -673,7 +673,7 @@ actions:
         en: Send the confirmation link of an address again
         de: Bestätigungslink einer Adresse erneut senden
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_confirmation_sent}
     cli: {command: [me, emails, resend], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -692,7 +692,7 @@ actions:
         en: Make a confirmed address your main address
         de: Bestätigte Adresse zur Hauptadresse machen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_primary}
     cli: {command: [me, emails, primary], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -710,7 +710,7 @@ actions:
         en: Remove one of your e-mail addresses
         de: Eigene E-Mail-Adresse entfernen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_remove}
     cli: {command: [me, emails, remove], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -1063,7 +1063,7 @@ actions:
         en: Change your profile
         de: Eigenes Profil ändern
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.profile}
     cli: {command: [me, profile, set]}
     ui: {entry: /app/profile}
     examples:
