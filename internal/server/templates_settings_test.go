@@ -3,9 +3,11 @@ package server_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"strings"
 	"testing"
 )
 
@@ -54,6 +56,19 @@ func TestTemplateSettings(t *testing.T) {
 		{"logo": "0000000000000000000000000000000000000000000000000000000000000000"},
 	} {
 		admin.must("PUT", url, map[string]any{"values": bad}, nil, 400)
+	}
+	// too little contrast is refused, naming a colour that passes (decision
+	// of 22.12.2026); the preview says the same without storing
+	if code, refused := admin.rawJSON("PUT", url, map[string]any{"values": map[string]any{"primary_color": "#ffee00"}}); code != 400 ||
+		!strings.Contains(fmt.Sprint(refused["error"]), "primary_color on page_bg") || !strings.Contains(fmt.Sprint(refused["error"]), "would pass") {
+		t.Fatalf("low contrast: %d %v", code, refused)
+	}
+	var prev struct {
+		Problem string `json:"problem"`
+	}
+	admin.must("POST", url+"/preview", map[string]any{"values": map[string]any{"primary_color": "#ffee00"}}, &prev, 200)
+	if !strings.Contains(prev.Problem, "would pass") {
+		t.Fatalf("preview of low contrast: %+v", prev)
 	}
 	// an SVG is not an image a template may use, even when uploaded
 	code, svg := admin.upload(t, "logo.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))

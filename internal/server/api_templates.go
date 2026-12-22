@@ -202,9 +202,20 @@ type tplInfo struct {
 }
 
 // checkValues tests the effective values of stored (the defaults and the
-// values changed) with the check of the template, if it has one.
+// values changed) with the check of the template, if it has one, else the
+// contrast of the colours changed.
 func (t tplInfo) checkValues(ctx context.Context, stored map[string]any) error {
 	if t.check == nil {
+		// a template of code: every colour changed needs 4.5:1 on the
+		// colours it is shown on (its own check does this for a template
+		// of data; decision of 22.12.2026)
+		if list := tplsettings.ContrastProblems(t.settings, tplsettings.Effective(t.settings, stored), stored); len(list) > 0 {
+			p := list[0]
+			if p.Suggestion == "" {
+				return apperr.BadRequest("%s on %s has a contrast of %.2f:1, at least %.1f:1 is needed", p.Key, p.On, p.Ratio, tplsettings.MinTextContrast)
+			}
+			return apperr.BadRequest("%s on %s has a contrast of %.2f:1, at least %.1f:1 is needed; %s would pass", p.Key, p.On, p.Ratio, tplsettings.MinTextContrast, p.Suggestion)
+		}
 		return nil
 	}
 	if err := t.check(ctx, tplsettings.Effective(t.settings, stored)); err != nil {

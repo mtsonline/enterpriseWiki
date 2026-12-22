@@ -4,7 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"math"
+	"github.com/mtsonline/enterprisewiki/internal/tplsettings"
 	"regexp"
 	"slices"
 	"strconv"
@@ -913,26 +913,6 @@ func (p ContrastPair) Min() float64 {
 // limits.json, so the designer checks the same pairs).
 var ContrastPairs = limits.ContrastPairs
 
-// Contrast is the contrast ratio of two colors #rrggbb (WCAG 2.2).
-func Contrast(a, b string) float64 {
-	la, lb := luminance(a), luminance(b)
-	if la < lb {
-		la, lb = lb, la
-	}
-	return (la + 0.05) / (lb + 0.05)
-}
-
-func luminance(hex string) float64 {
-	var r, g, b int
-	if _, err := fmt.Sscanf(hex, "#%02x%02x%02x", &r, &g, &b); err != nil {
-		return 0
-	}
-	ch := func(v int) float64 {
-		c := float64(v) / 255
-		if c <= 0.04045 {
-			return c / 12.92
-		}
-		return math.Pow((c+0.055)/1.055, 2.4)
-	}
-	return 0.2126*ch(r) + 0.7152*ch(g) + 0.0722*ch(b)
-}
+// Contrast is the contrast ratio of two colors #rrggbb (WCAG 2.2), the
+// same as for the settings of templates of code.
+func Contrast(a, b string) float64 { return tplsettings.Contrast(a, b) }
