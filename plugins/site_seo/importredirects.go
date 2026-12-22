@@ -45,11 +45,11 @@ func (s *site) importRedirect(ctx context.Context, in content.ImportedRedirect) 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	nr := newRedirect{from: from, to: t, status: http.StatusMovedPermanently}
-	ids, err := s.insert(ctx, tx, []newRedirect{nr})
+	done, err := s.insert(ctx, tx, []newRedirect{nr})
 	if err != nil {
 		return err
 	}
-	rid := ids[0]
+	rid := done[0].id
 	if err := auditRedirect(ctx, tx, "redirect.import", rid, nr, map[string]any{"run": in.Run}); err != nil {
 		return err
 	}
