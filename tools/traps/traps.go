@@ -9609,7 +9609,7 @@ var traps = []trap{
 		ID: "import.old-id-title", About: "an old address tells the title of a page the caller may not see",
 		File: "internal/app/importoldids.go",
 		Old:  "\tif !visible {\n\t\treturn lasting\n\t}\n",
-		New:  "",
+		New:  "\t_ = visible\n",
 		Pkg:  "./internal/server/", Tests: "^TestImportOldIDs$",
 	},
 	{
