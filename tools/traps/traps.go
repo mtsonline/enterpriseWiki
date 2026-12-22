@@ -9608,8 +9608,8 @@ var traps = []trap{
 	{
 		ID: "markdown.code-empty-lines", About: "empty lines in a code block are collapsed with those between blocks",
 		File: "internal/markdown/fromhtml.go",
-		Old:  "\t\t\tif l == \"\" {\n\t\t\t\tlines[i] = keptLine\n\t\t\t}",
-		New:  "\t\t\t_ = l",
+		Old:  "\t\t\t\tlines[i] = keptLine\n",
+		New:  "\t\t\t\tlines[i] = \"\"\n",
 		Pkg:  "./internal/markdown/", Tests: "^TestEmptyLinesInCodeStay$",
 	},
 }
