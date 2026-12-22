@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -95,7 +96,26 @@ type Config struct {
 	More string `json:"more_sources"`
 	// PageTasks: pages as sources also give their open tasks with a due day
 	PageTasks bool `json:"page_tasks"`
+	// SourceSettings: how the further calendars are shown here (decision
+	// of the project owner of 22.12.2026): colour, name, shown on opening.
+	// The rights are always those of the source calendar.
+	SourceSettings []SourceSetting `json:"source_settings,omitempty"`
 }
+
+// SourceSetting is how one further source (calendar:ID or ical:URL of
+// More) is shown in this calendar.
+type SourceSetting struct {
+	Source string `json:"source"`
+	// Name replaces the title of the source here (empty: its title)
+	Name  string `json:"name,omitempty"`
+	Color string `json:"color,omitempty"`
+	// Hidden: not shown when the calendar opens; the reader can show it
+	Hidden bool `json:"hidden,omitempty"`
+}
+
+// maxSourceSettings bounds the settings of further sources (10 subscribed
+// calendars and the other calendars of one calendar).
+const maxSourceSettings = 30
 
 var (
 	colorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -110,7 +130,11 @@ func decodeConfig(raw []byte) (*Config, error) {
 	if c.View != "week" && c.View != "list" {
 		c.View = "month"
 	}
-	if _, err := parseEventSources(c.More); err != nil {
+	more, err := parseEventSources(c.More)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkSourceSettings(c, more); err != nil {
 		return nil, err
 	}
 	if c.WeekStart != 0 || !strings.Contains(string(raw), `"week_start"`) {
@@ -1043,4 +1067,86 @@ func (UpcomingMacro) Render(ctx context.Context, mc content.MacroContext) (strin
 		return "", err
 	}
 	return `<div class="ewe-macro">` + renderUpcoming(list, mc.Lang, len(cals) != 1 || len(ical) > 0 || len(pages) > 0) + `</div>`, nil
+}
+
+// calendarKey and icalKey name a calendar or a subscribed address among
+// the sources of a calendar (as in More).
+func calendarKey(id int64) string { return "calendar:" + strconv.FormatInt(id, 10) }
+func icalKey(u string) string     { return "ical:" + u }
+
+// checkSourceSettings keeps the settings of sources the calendar has, each
+// once, with a name of at most 60 characters and a colour #rrggbb.
+func checkSourceSettings(c *Config, more *eventSources) error {
+	if len(c.SourceSettings) > maxSourceSettings {
+		return apperr.BadRequest("at most %d settings of sources", maxSourceSettings)
+	}
+	have := map[string]bool{}
+	for _, id := range more.Calendars {
+		have[calendarKey(id)] = true
+	}
+	for _, u := range more.ICal {
+		have[icalKey(u)] = true
+	}
+	seen := map[string]bool{}
+	for i := range c.SourceSettings {
+		s := &c.SourceSettings[i]
+		s.Source = strings.TrimSpace(s.Source)
+		s.Name = strings.TrimSpace(s.Name)
+		if !have[s.Source] {
+			return apperr.BadRequest("source setting %d: %q is no calendar or subscription among the further sources", i+1, s.Source)
+		}
+		if seen[s.Source] {
+			return apperr.BadRequest("source setting %d: %q twice", i+1, s.Source)
+		}
+		seen[s.Source] = true
+		if utf8.RuneCountInString(s.Name) > 60 || strings.ContainsAny(s.Name, "\r\n") {
+			return apperr.BadRequest("source setting %d: a name of at most 60 characters on one line", i+1)
+		}
+		if s.Color != "" && !colorRe.MatchString(s.Color) {
+			return apperr.BadRequest("source setting %d: the colour is #rrggbb", i+1)
+		}
+	}
+	return nil
+}
+
+// sourceSetting is the setting of a source (zero if none).
+func (c *Config) sourceSetting(key string) SourceSetting {
+	for _, s := range c.SourceSettings {
+		if s.Source == key {
+			return s
+		}
+	}
+	return SourceSetting{Source: key}
+}
+
+// sourceView is a further source as the reader sees it: its key, its name
+// (the name set here, else the title of the calendar; for a subscription
+// the name set here or empty), colour and whether it shows on opening.
+type sourceView struct {
+	Key    string `json:"key"`
+	Name   string `json:"name"`
+	Color  string `json:"color,omitempty"`
+	Hidden bool   `json:"hidden"`
+}
+
+// sourceViews lists the calendars the reader may view (visible: their
+// titles) and the subscriptions, in the order of More.
+func (c *Config) sourceViews(more *eventSources, visible map[int64]string) []sourceView {
+	out := []sourceView{}
+	for _, id := range more.Calendars {
+		title, ok := visible[id]
+		if !ok {
+			continue
+		}
+		s := c.sourceSetting(calendarKey(id))
+		if s.Name != "" {
+			title = s.Name
+		}
+		out = append(out, sourceView{Key: s.Source, Name: title, Color: s.Color, Hidden: s.Hidden})
+	}
+	for _, u := range more.ICal {
+		s := c.sourceSetting(icalKey(u))
+		out = append(out, sourceView{Key: s.Source, Name: s.Name, Color: s.Color, Hidden: s.Hidden})
+	}
+	return out
 }

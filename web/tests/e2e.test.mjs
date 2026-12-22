@@ -9611,6 +9611,39 @@ test('dates in pages: an appointment with the date block, the report of dates, a
   await sources.getByRole('button', { name: /^(remove elements|elemente \(ids\) entfernen)/i }).click();
 });
 
+test('a calendar with another calendar as a source: its name and colour here, hidden on opening, shown by the reader, set in the settings', async () => {
+  const cat = await m6Category();
+  const other = await call('POST', '/api/v1/elements', { category_id: cat, type: 'content.events', title: `Holidays ${run}`, body: { view: 'list' } });
+  const start = new Date(Date.now() + 26 * 3600 * 1000);
+  start.setMinutes(0, 0, 0);
+  await call('POST', `/api/v1/x/content.events/calendars/${other.id}/events`, { title: `Day off ${run}`, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + 3600 * 1000).toISOString(), tz: 'UTC' });
+  const key = `calendar:${other.id}`;
+  const cal = await call('POST', '/api/v1/elements', { category_id: cat, type: 'content.events', title: `Team ${run}`,
+    body: { view: 'list', more_sources: key, source_settings: [{ source: key, name: `Days off ${run}`, color: '#1f845a', hidden: true }] } });
+  await page.goto(`${BASE}/e/${cal.id}`);
+  await idle();
+  await page.getByRole('button', { name: /^(list|liste)$/i }).click();
+  await page.locator('.ewe-app').waitFor();
+  const shown = page.getByRole('group', { name: /^(calendars|kalender)$/i }).getByRole('checkbox', { name: `Days off ${run}` });
+  assert.equal(await shown.isChecked(), false, 'hidden on opening');
+  assert.equal(await page.getByRole('button', { name: `Day off ${run}` }).count(), 0, 'its events are hidden');
+  await shown.check();
+  await page.getByRole('button', { name: `Day off ${run}` }).first().waitFor();
+  await a11y('a calendar with another calendar shown');
+  // the settings: name, colour and shown on opening per source
+  await page.goto(`${BASE}/e/${cal.id}/edit`);
+  await idle();
+  const row = page.locator('fieldset.ewe-src-row', { hasText: key });
+  assert.equal(await row.getByLabel(/^(name here|name hier)/i).inputValue(), `Days off ${run}`);
+  await row.getByRole('checkbox', { name: /^(shown when the calendar opens|beim öffnen des kalenders angezeigt)$/i }).check();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await a11y('calendar settings with the display of further calendars');
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen|save|speichern)$/i }).first().click(), page);
+  await idle();
+  const saved = await call('GET', `/api/v1/elements/${cal.id}?edit=1`);
+  assert.deepEqual(saved.body?.source_settings, [{ source: key, name: `Days off ${run}`, color: '#1f845a' }], 'shown on opening now');
+});
+
 test('a block readers may close (notice bar): closed it stays closed in this browser until its text changes', async () => {
   const cat = await m6Category();
   const body = (text) => ({ format: 'markdown', source: `:::panel{type=info options="closable:true"}\n### Move notice ${run}\n\n${text}\n:::\n\nAfter the notice: [the start page](/).\n` });
