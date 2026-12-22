@@ -840,6 +840,7 @@ func (b *builder) body(id string) (*importfile.Body, error) {
 	}
 	if err != nil {
 		b.conv.losses[importfile.LossCommentChanged]++
+		htmltidy.CountChange(b.conv.losses, err)
 	}
 	return body, nil
 }
@@ -1484,6 +1485,7 @@ func (b *builder) pageBody(html string) (*importfile.Body, error) {
 	}
 	if err != nil {
 		b.conv.losses[importfile.LossPageChanged]++
+		htmltidy.CountChange(b.conv.losses, err)
 	}
 	return body, nil
 }

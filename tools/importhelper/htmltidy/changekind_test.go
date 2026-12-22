@@ -1,0 +1,42 @@
+package htmltidy
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+func TestChangeKind(t *testing.T) {
+	err := fmt.Errorf("the content would change: %w", fmt.Errorf("%s: %q becomes %q", "the conversion to Markdown changes",
+		`eheim</p><ul><li><p class="x" title="Geheimer Titel">Geheimer Text <strong>sehr geheim</strong></p><div data-macro="panel" data-params="{&quot;t&quot;:&quot;Geheim&quot;}">Geh`,
+		`eheim</p><ul><li>Geheimer Text <strong>sehr "geheim"</strong><div data-macro="Geheim Name">Geh`))
+	got := ChangeKind(err)
+	want := `the conversion to Markdown changes: …</p><ul><li><p class title>…<strong>…</strong></p><div data-macro=panel data-params>… becomes …</p><ul><li>…<strong>…</strong><div data-macro>…`
+	if got != want {
+		t.Errorf("\n got %s\nwant %s", got, want)
+	}
+	if strings.Contains(strings.ToLower(got), "geheim") {
+		t.Errorf("the kind holds content: %s", got)
+	}
+	// nothing but markup ever comes out, whatever the message holds
+	for _, msg := range []string{
+		`the cleaning removes: "Geheim <a href=\"https://geheim.example.com/Geheim\" onclick=\"Geheim()\">Geheim" becomes "Geheim Geheim"`,
+		`the cleaning removes: "<Geheim" becomes "< Geheim > <b Geheim"`,
+		`the cleaning removes: "<span style=\"Geheim\" Geheim>" becomes ""`,
+		`the cleaning removes: "<geheim geheim=\"1\">x</geheim>" becomes "x"`,
+	} {
+		if k := ChangeKind(errors.New(msg)); strings.Contains(strings.ToLower(k), "geheim") || k == "" {
+			t.Errorf("%s -> %q", msg, k)
+		}
+	}
+	for _, other := range []error{nil, errors.New("Geheim"), errors.New(`x: "a" becomes b`)} {
+		if k := ChangeKind(other); k != "" {
+			t.Errorf("an error of another form gives %q", k)
+		}
+	}
+	long := ChangeKind(fmt.Errorf("w: %q becomes %q", strings.Repeat("<p><em>", 80), ""))
+	if len(long) > maxChangeKind {
+		t.Errorf("a long kind is not cut: %d", len(long))
+	}
+}

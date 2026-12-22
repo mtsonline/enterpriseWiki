@@ -1,0 +1,142 @@
+package htmltidy
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// The kind of a change. When the wiki would change a page, its check
+// names the first difference with a little of the text around it. That
+// text is content and never leaves the program. To find the cause one
+// needs the markup only: which elements and attributes stand at the
+// place before and after. ChangeKind keeps exactly that.
+
+var (
+	// the message of the check: what happens, the text before, the text after
+	changeMessage = regexp.MustCompile(`(?s)([a-zA-Z ]+): ("(?:[^"\\]|\\.)*") becomes ("(?:[^"\\]|\\.)*")$`)
+	// a tag with its attributes
+	changeTag  = regexp.MustCompile(`</?[A-Za-z][A-Za-z0-9:-]{0,30}(?:\s+[a-zA-Z:-]{1,30}(?:="[^"<>]{0,200}")?)*\s*/?>`)
+	changeAttr = regexp.MustCompile(`\s([a-zA-Z:-]{1,30})(?:="([^"<>]{0,200})")?`)
+	changeName = regexp.MustCompile(`^</?[A-Za-z][A-Za-z0-9:-]{0,30}`)
+	// the name of a block of the wiki or of a macro of the source
+	changeBlock = regexp.MustCompile(`^[a-z][a-z0-9-]{0,40}$`)
+)
+
+// Only names of these lists are written; an element or attribute with
+// another name (a page can hold any) becomes "x" or "attr".
+var (
+	changeElements = words(`a abbr b blockquote br caption cite code col colgroup dd del details div dl dt em figcaption
+		figure h1 h2 h3 h4 h5 h6 hr i img input ins kbd label li mark ol p pre q s small span strike strong sub summary sup
+		table tbody td tfoot th thead time tr u ul`)
+	changeAttributes = words(`align alt checked class colspan data-align data-colour data-macro data-params data-task
+		data-type datetime disabled height href id lang name open rel rowspan scope src start style target title type
+		width`)
+)
+
+func words(list string) map[string]bool {
+	set := map[string]bool{}
+	for _, w := range strings.Fields(list) {
+		set[w] = true
+	}
+	return set
+}
+
+// maxChangeKind limits the length of a kind.
+const maxChangeKind = 200
+
+// ChangeKind returns what the check of the wiki says about a change
+// without any content: what happens and the elements with the names of
+// their attributes around the place, before and after. Text between the
+// elements is written as "…". The value of an attribute is kept only
+// for the name of a block (data-macro). An error of another form gives
+// "" (the caller counts the change without a kind).
+func ChangeKind(err error) string {
+	if err == nil {
+		return ""
+	}
+	m := changeMessage.FindStringSubmatch(err.Error())
+	if m == nil {
+		return ""
+	}
+	before, err1 := strconv.Unquote(m[2])
+	after, err2 := strconv.Unquote(m[3])
+	if err1 != nil || err2 != nil {
+		return ""
+	}
+	what := m[1]
+	if i := strings.LastIndex(what, ": "); i >= 0 {
+		what = what[i+2:]
+	}
+	kind := strings.TrimSpace(what) + ": " + markupOnly(before) + " becomes " + markupOnly(after)
+	if len(kind) > maxChangeKind {
+		kind = kind[:maxChangeKind]
+	}
+	return kind
+}
+
+// markupOnly writes the tags of a piece of markup with the names of their
+// attributes and "…" for everything between them.
+func markupOnly(s string) string {
+	var b strings.Builder
+	text := func(t string) {
+		if strings.TrimSpace(t) != "" && !strings.HasSuffix(b.String(), "…") {
+			b.WriteString("…")
+		}
+	}
+	last := 0
+	for _, loc := range changeTag.FindAllStringIndex(s, -1) {
+		text(s[last:loc[0]])
+		tag := s[loc[0]:loc[1]]
+		name := changeName.FindString(tag)
+		open := name[:strings.IndexFunc(name, func(r rune) bool { return r != '<' && r != '/' })]
+		if el := strings.ToLower(name[len(open):]); changeElements[el] {
+			b.WriteString(open + el)
+		} else {
+			b.WriteString(open + "x")
+		}
+		for _, a := range changeAttr.FindAllStringSubmatch(tag[len(name):], -1) {
+			attr := strings.ToLower(a[1])
+			if !changeAttributes[attr] {
+				attr = "attr"
+			}
+			b.WriteString(" " + attr)
+			if attr == "data-macro" && changeBlock.MatchString(a[2]) {
+				b.WriteString("=" + a[2])
+			}
+		}
+		b.WriteString(">")
+		last = loc[1]
+	}
+	text(s[last:])
+	return b.String()
+}
+
+// ChangePrefix starts the losses that name the kind of a change.
+const ChangePrefix = "kind of change (markup only, no content): "
+
+// maxChangeKinds limits the different kinds counted in one import file.
+const maxChangeKinds = 150
+
+// CountChange counts the kind of a change among the losses of an import
+// file, next to the count of changed pages or comments. Beyond a number
+// of different kinds the rest is counted together.
+func CountChange(losses map[string]int, err error) {
+	kind := ChangeKind(err)
+	if kind == "" {
+		kind = "not named by the check"
+	}
+	key := ChangePrefix + kind
+	if _, known := losses[key]; !known {
+		n := 0
+		for k := range losses {
+			if strings.HasPrefix(k, ChangePrefix) {
+				n++
+			}
+		}
+		if n >= maxChangeKinds {
+			key = ChangePrefix + "(further kinds)"
+		}
+	}
+	losses[key]++
+}
