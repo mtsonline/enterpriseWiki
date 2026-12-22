@@ -4225,7 +4225,7 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal(tested.result.counts.element, 1, 'the test run counts the page');
   // the types found for the properties, and a field the source did not
   // show: left unchecked, it stays for the editors of the page
-  await write.getByText(/^(types of the properties|typen der eigenschaften) \(2\)$/i).click();
+  await write.getByText(/^(types of the properties|typen der eigenschaften) \(3\)$/i).click();
   await write.getByRole('row', { name: /^internal_note (formatted text|formatierter text)$/i }).waitFor();
   const hiddenField = write.getByRole('checkbox', { name: /^internal note \(1 (value|wert)\)$/i });
   assert.equal(await hiddenField.isChecked(), false, 'a field the source did not show stays hidden unless chosen');
@@ -4240,7 +4240,7 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal(written.result.counts.revision, 2, 'both versions imported');
   assert.equal(await below(), 1, 'the space is a category below the target');
   assert.equal(written.result.counts.property, 1, 'the shown property imported');
-  assert.equal(written.result.counts.property_hidden, 1, 'the hidden field kept for the editors');
+  assert.equal(written.result.counts.property_hidden, 2, 'the hidden fields kept for the editors');
   await a11y('import written');
   // the imported page: the property for everybody, the hidden field only
   // in the properties of the editors, shown to everybody from there
@@ -4259,6 +4259,11 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await a11y('properties with a hidden imported field');
   await propsDlg.getByRole('button', { name: /^(show to everybody|für alle anzeigen): internal note$/i }).click();
   await page.locator('.ew-toast', { hasText: /internal note/i }).first().waitFor();
+  // the other one removed for good, after a confirmation
+  await propsDlg.getByRole('button', { name: /^(remove|entfernen): old note$/i }).click();
+  await page.locator('dialog[open]').last().getByRole('button', { name: /^(remove|entfernen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /old note/i }).first().waitFor();
+  assert.deepEqual((await call('GET', `/api/v1/x/core.properties/elements/${home.id}/hidden`)).items, [], 'no hidden value left');
   await page.keyboard.press('Escape');
   await propsDlg.waitFor({ state: 'detached' });
   await page.reload();
