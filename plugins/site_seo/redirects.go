@@ -256,6 +256,12 @@ type newRedirect struct {
 	status int
 }
 
+// insertedRedirect is a redirect with the id it got.
+type insertedRedirect struct {
+	id int64
+	newRedirect
+}
+
 // checkRedirect validates one redirect with the permissions of the caller.
 func (s *site) checkRedirect(ctx context.Context, from, to string, status int) (newRedirect, error) {
 	f, err := cleanFrom(from)
@@ -289,7 +295,7 @@ func (s *site) checkRedirect(ctx context.Context, from, to string, status int) (
 // insert stores redirects in one transaction: no chains (a target that is
 // the start of another redirect, or a start that is the target of one),
 // at most site.seo.redirects_max in all.
-func (s *site) insert(ctx context.Context, q db.Querier, list []newRedirect) ([]int64, error) {
+func (s *site) insert(ctx context.Context, q db.Querier, list []newRedirect) ([]insertedRedirect, error) {
 	uid := identity.From(ctx).ID()
 	var by *int64
 	if uid > 0 {
@@ -321,7 +327,7 @@ func (s *site) insert(ctx context.Context, q db.Querier, list []newRedirect) ([]
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
-	ids := make([]int64, 0, len(list))
+	done := make([]insertedRedirect, 0, len(list))
 	for _, r := range list {
 		var el, cat *int64
 		var u *string
@@ -343,7 +349,7 @@ func (s *site) insert(ctx context.Context, q db.Querier, list []newRedirect) ([]
 		if err != nil {
 			return nil, err
 		}
-		ids = append(ids, rid)
+		done = append(done, insertedRedirect{id: rid, newRedirect: r})
 	}
 	var total int64
 	// acl: internal – as above
@@ -353,7 +359,7 @@ func (s *site) insert(ctx context.Context, q db.Querier, list []newRedirect) ([]
 	if most := s.host.Limit(id + ".redirects_max"); total > most {
 		return nil, apperr.Conflict("redirect: at most %d redirects (site.seo.redirects_max)", most)
 	}
-	return ids, nil
+	return done, nil
 }
 
 // auditRedirect writes the audit entry of an added redirect (event:
@@ -564,12 +570,12 @@ func (s *site) inTx(ctx context.Context, list []newRedirect, event string) error
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	ids, err := s.insert(ctx, tx, list)
+	done, err := s.insert(ctx, tx, list)
 	if err != nil {
 		return err
 	}
-	for i, rid := range ids {
-		if err := auditRedirect(ctx, tx, event, rid, list[i], nil); err != nil {
+	for _, d := range done {
+		if err := auditRedirect(ctx, tx, event, d.id, d.newRedirect, nil); err != nil {
 			return err
 		}
 	}
