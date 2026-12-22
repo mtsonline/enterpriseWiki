@@ -839,6 +839,8 @@ func TestImportProperties(t *testing.T) {
 		}},
 		{Kind: "element", Ref: "e-2", Category: "c-1", Type: "core.html", CreatedBy: "u-1", CreatedAt: "2025-01-02T03:04:05Z", Properties: []importfile.Property{
 			{Name: "Owner", Key: "owner", Value: `<p>Bob, by phone</p>`},
+			{Name: "State", Key: "state", Value: `<p><span data-macro="status" data-params='{"color":"magenta"}'>IN PROGRESS</span></p>`},
+			{Name: "Old state", Key: "old_state", Value: `<p><span data-macro="status" data-params='{"color":"red"}'>STOPPED</span></p>`, Hidden: true},
 		}},
 		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "One", Author: "u-1", At: "2025-01-02T03:04:05Z",
 			Body: md(box(`{"keys":["owner","due"]}`) + "text\n\n" + box(`{"keys":["notes"]}`))},
@@ -863,7 +865,7 @@ func TestImportProperties(t *testing.T) {
 	p := fmt.Sprintf("/api/v1/admin/imports/%d", run.ID)
 	admin.must("PUT", p+"/answers", map[string]any{"target": 0, "show_fields": []string{"Shown field"}}, nil, 200)
 	_, res := runImport(t, e, admin, run.ID, "test")
-	want := map[string]string{"owner": "richtext", "due": "date", "notes": "richtext", "related": "element", "secret": "richtext", "shown_field": "richtext", "state": "richtext"}
+	want := map[string]string{"owner": "richtext", "due": "date", "notes": "richtext", "related": "element", "secret": "richtext", "shown_field": "richtext", "state": "status", "old_state": "richtext"}
 	for k, v := range want {
 		if res.PropertyTypes[k] != v {
 			t.Fatalf("test run, type of %s: %+v", k, res.PropertyTypes)
@@ -873,7 +875,7 @@ func TestImportProperties(t *testing.T) {
 		t.Fatalf("test run: %+v", res)
 	}
 	run, res = runImport(t, e, admin, run.ID, "write")
-	if run.State != "written" || res.Counts["property"] != 7 || res.Counts["property_hidden"] != 1 || len(res.Refused) != 0 {
+	if run.State != "written" || res.Counts["property"] != 8 || res.Counts["property_hidden"] != 2 || len(res.Refused) != 0 {
 		t.Fatalf("writing: %s %s %+v", run.State, run.Error, res)
 	}
 	ref := func(r string) int64 {
@@ -903,8 +905,36 @@ func TestImportProperties(t *testing.T) {
 	if got := value(e1, "notes"); !strings.Contains(got, fmt.Sprintf("(/e/%d)", e2)) || !strings.Contains(got, "**the plan**") {
 		t.Fatalf("notes: %s", got)
 	}
-	if got := value(e1, "state"); got != `richtext ":status[DONE]{color=green}"` {
-		t.Fatalf("a status keeps its colour: %s", got)
+	// a status: a definition in the category with all values and colours
+	// (an unknown colour becomes grey); the values belong to it
+	if got := value(e1, "state"); got != `status "DONE"` {
+		t.Fatalf("a status: %s", got)
+	}
+	if got := value(e2, "state"); got != `status "IN PROGRESS"` {
+		t.Fatalf("a second status: %s", got)
+	}
+	var def struct {
+		Type    string `json:"type"`
+		Options struct {
+			Choices []struct {
+				Value string `json:"value"`
+				Color string `json:"color"`
+			} `json:"choices"`
+		} `json:"options"`
+	}
+	var defType string
+	var defOpts []byte
+	if err := e.app.DB.QueryRow(ctx, `SELECT d.type, d.options FROM plugin_prop_defs d JOIN elements el ON el.category_id = d.category_id WHERE el.id = $1 AND d.key = 'state'`, e1).Scan(&defType, &defOpts); err != nil {
+		t.Fatalf("definition of the status: %v", err)
+	}
+	if err := json.Unmarshal(defOpts, &def.Options); err != nil || defType != "status" || len(def.Options.Choices) != 2 ||
+		def.Options.Choices[0].Value != "DONE" || def.Options.Choices[0].Color != "green" || def.Options.Choices[1].Value != "IN PROGRESS" || def.Options.Choices[1].Color != "grey" {
+		t.Fatalf("definition of the status: %s %s", defType, defOpts)
+	}
+	// a hidden status stays formatted text with its block
+	var hiddenState string
+	if err := e.app.DB.QueryRow(ctx, `SELECT type || ' ' || raw::text FROM plugin_prop_hidden WHERE element_id = $1 AND key = 'old_state'`, e2).Scan(&hiddenState); err != nil || hiddenState != `richtext ":status[STOPPED]{color=red}"` {
+		t.Fatalf("hidden status: %q %v", hiddenState, err)
 	}
 	if got := value(e2, "owner"); got != `richtext "Bob, by phone"` {
 		t.Fatalf("owner of two: %s", got)

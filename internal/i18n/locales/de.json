@@ -5231,7 +5231,7 @@
  "import.kind.properties": "Eigenschaften",
  "import.left.empty": "{kind}: {n} ohne Wert",
  "import.property_types": "Typen der Eigenschaften ({n})",
- "import.property_types_help": "Der Import hat den Typ jeder Eigenschaft aus ihren Werten bestimmt: ein Datum, eine Person, eine Seite, sonst formatierter Text. Unterscheiden sich die Werte eines Schlüssels in einem Bereich, wird er formatierter Text.",
+ "import.property_types_help": "Der Import hat den Typ jeder Eigenschaft aus ihren Werten bestimmt: ein Datum, eine Person, eine Seite, ein Status (in seiner Kategorie mit allen Werten und Farben definiert), sonst formatierter Text. Unterscheiden sich die Werte eines Schlüssels in einem Bereich, wird er formatierter Text.",
  "import.property_key": "Schlüssel",
  "import.property_type": "Typ",
  "import.answer.show_fields": "Felder, die die Quelle nicht angezeigt hat",

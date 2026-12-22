@@ -22,12 +22,24 @@ import (
 func (p *Plugin) importProperties(ctx context.Context, in content.ImportedProperties) error {
 	visible := Input{Values: map[string]json.RawMessage{}, Free: map[string]FreeMeta{}}
 	var hidden []content.ImportedProperty
+	// a status is defined in the category with all its values and colours
+	// (decision of 22.12.2026); its values are values of that definition
+	var defs []Def
+	lang := p.host.Content.DefaultLanguage()
 	for _, x := range in.Props {
 		if x.Hidden {
 			hidden = append(hidden, x)
 			continue
 		}
 		visible.Values[x.Key] = x.Value
+		if x.Type == "status" {
+			d := Def{Key: x.Key, Labels: map[string]string{lang: x.Label}, Type: "status", Group: x.Group}
+			for _, c := range x.Choices {
+				d.Options.Choices = append(d.Options.Choices, Choice{Value: c.Value, Color: c.Color})
+			}
+			defs = append(defs, d)
+			continue
+		}
 		visible.Free[x.Key] = FreeMeta{Type: x.Type, Label: x.Label}
 	}
 	raw, err := json.Marshal(visible)
@@ -43,7 +55,17 @@ func (p *Plugin) importProperties(ctx context.Context, in content.ImportedProper
 			if t.Storage == StoreRefs {
 				continue // its elements get their numbers only when written
 			}
+			if x.Type == "status" {
+				continue // its definition is made from its values when written
+			}
 			if _, err := p.checkValue(ctx, x.Key, t, Options{Multiple: true}, x.Value); err != nil {
+				return err
+			}
+		}
+		for i := range defs {
+			c := in.CategoryID
+			defs[i].CategoryID = &c
+			if err := p.check(&defs[i]); err != nil {
 				return err
 			}
 		}
@@ -56,6 +78,12 @@ func (p *Plugin) importProperties(ctx context.Context, in content.ImportedProper
 	if in.OwnCategory {
 		// acl: internal – a category the run created (who imports manages it)
 		if _, err := p.host.DB.Exec(ctx, `INSERT INTO plugin_prop_settings(category_id, free) VALUES ($1, 'allow') ON CONFLICT (category_id) DO NOTHING`, in.CategoryID); err != nil {
+			return err
+		}
+	}
+	if len(defs) > 0 {
+		// with the rights of who imports (who manages the category of the run)
+		if err := p.ensureDefs(ctx, in.CategoryID, defs); err != nil {
 			return err
 		}
 	}
