@@ -4225,7 +4225,7 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal(tested.result.counts.element, 1, 'the test run counts the page');
   // the types found for the properties, and a field the source did not
   // show: left unchecked, it stays for the editors of the page
-  await write.getByText(/^(types of the properties|typen der eigenschaften) \(3\)$/i).click();
+  await write.locator('summary', { hasText: /^(types of the properties|typen der eigenschaften) \(3\)$/i }).click();
   await write.getByRole('row', { name: /^internal_note (formatted text|formatierter text)$/i }).waitFor();
   const hiddenField = write.getByRole('checkbox', { name: /^internal note \(1 (value|wert)\)$/i });
   assert.equal(await hiddenField.isChecked(), false, 'a field the source did not show stays hidden unless chosen');
