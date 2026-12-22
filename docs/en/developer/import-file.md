@@ -98,6 +98,10 @@ The import makes them free properties of the element with exactly these keys (th
 
 For an export from WordPress the properties come from the settings of the post and have fixed names: `featured_image` (address of a file), `sticky`, `seo_title`, `seo_description`, `noindex` (the old site asked search engines not to list the page: the wiki must respect that or ask), `links_to` (the page only led to this address), `translation_group` (elements with the same value are translations of each other; the language is `lang` on the revision), `event_start`, `event_end` (UTC), `event_all_day`, `event_url`. The value is text, written as HTML.
 
+### Templates
+
+A `template` line becomes a page template of the wiki: with `category` a template of that category and everything below (it needs the permission to manage its templates), without it a template for everybody (it needs the permission to save templates for everybody). The import writes templates after the addresses of the wiki are in place, so links in them lead to the imported pages. The variables are kept with the template; their places stay blocks `import-missing` until the wiki asks for variables. A template whose body has the format `config` is named as not imported yet, because the line does not name its element type.
+
 ### Comments on a piece of text
 
 `anchor` names the `ref` of the block `import-comment-anchor` in the body of the page. `quote` is the marked text. `resolved` says that the comment is closed. Replies hang on the comment through `parent`.

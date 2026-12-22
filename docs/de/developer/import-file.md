@@ -98,6 +98,10 @@ Der Import legt sie als freie Eigenschaften des Elements mit genau diesen Schlü
 
 Bei einem Export aus WordPress stammen die Eigenschaften aus den Einstellungen des Beitrags und haben feste Namen: `featured_image` (Adresse einer Datei), `sticky`, `seo_title`, `seo_description`, `noindex` (die alte Site bat Suchmaschinen, die Seite nicht aufzulisten: Das Wiki muss das beachten oder fragen), `links_to` (die Seite führte nur auf diese Adresse), `translation_group` (Elemente mit demselben Wert sind Übersetzungen voneinander; die Sprache steht als `lang` an der Version), `event_start`, `event_end` (UTC), `event_all_day`, `event_url`. Der Wert ist Text, als HTML geschrieben.
 
+### Vorlagen
+
+Eine Zeile `template` wird eine Seitenvorlage des Wikis: mit `category` eine Vorlage dieser Kategorie und allem darunter (braucht das Recht, ihre Vorlagen zu verwalten), ohne eine Vorlage für alle (braucht das Recht, Vorlagen für alle zu speichern). Der Import schreibt Vorlagen, nachdem die Adressen des Wikis eingesetzt sind; Links darin führen so zu den importierten Seiten. Die Variablen bleiben bei der Vorlage; ihre Stellen bleiben Bausteine `import-missing`, bis das Wiki nach Variablen fragt. Eine Vorlage, deren Inhalt das Format `config` hat, wird als noch nicht importiert genannt, weil die Zeile ihren Elementtyp nicht nennt.
+
 ### Kommentare zu einer Textstelle
 
 `anchor` nennt den `ref` des Blocks `import-comment-anchor` im Inhalt der Seite. `quote` ist der markierte Text. `resolved` sagt, dass der Kommentar erledigt ist. Antworten hängen über `parent` am Kommentar.

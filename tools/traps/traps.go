@@ -9242,6 +9242,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportProperties$",
 	},
 	{
+		ID: "import.template-links-kept", About: "an imported template keeps the addresses of the import file",
+		File: "internal/app/importtemplates.go",
+		Old:  "\t\t\tif b := l.body(\"\", in.Body); b != nil {\n\t\t\t\tin.Body = b\n\t\t\t}",
+		New:  "\t\t\t_ = l.body(\"\", in.Body)",
+		Pkg:  "./internal/server/", Tests: "^TestImportTemplates$",
+	},
+	{
+		ID: "import.template-test-writes", About: "the test run writes the templates",
+		File: "internal/content/importtemplates.go",
+		Old:  "\tif in.Test {\n\t\treturn 0, nil\n\t}\n\tvars",
+		New:  "\tvars",
+		Pkg:  "./internal/server/", Tests: "^TestImportTemplates$",
+	},
+	{
 		ID: "properties.richtext-unclean", About: "a formatted text is shown without the cleaning of a page",
 		File: "plugins/core_properties/richtext.go",
 		Old:  "\tout, err := (&core_html.Type{}).Render(ctx, rc, richBody(md))\n",

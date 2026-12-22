@@ -929,3 +929,85 @@ func TestImportProperties(t *testing.T) {
 		t.Fatalf("written again: %+v", again)
 	}
 }
+
+// TestImportTemplates: templates of a category the run created and of the
+// whole site, with the addresses of the wiki and their variables; written
+// again, nothing twice.
+func TestImportTemplates(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	path := filepath.Join(t.TempDir(), "templates.ewikiimport")
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const r = importfile.RefPrefix
+	md := func(s string) *importfile.Body { return &importfile.Body{Format: importfile.FormatMarkdown, Source: s} }
+	for _, l := range []importfile.Line{
+		{Kind: "category", Ref: "c-1", Title: "Templates space"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedAt: "2025-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Guide", Body: md("text\n"), At: "2025-01-02T03:04:05Z"},
+		{Kind: "template", Ref: "t-1", Category: "c-1", Name: "Meeting notes", Description: "For meetings", Title: "Meeting",
+			Body:      md("See the [guide](" + r + "ref/e-1).\n\n::import-missing{name=date source=\"template variable\"}\n"),
+			Variables: []importfile.Variable{{Name: "date", Type: "text"}, {Name: "kind", Type: "list", Options: []string{"weekly", "monthly"}}}},
+		{Kind: "template", Ref: "t-2", Name: "Site wide", Body: md("Hello\n")},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	run := uploadImport(t, e, admin, path, hex.EncodeToString(h[:]))
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/imports/%d/answers", run.ID), map[string]any{"target": 0}, nil, 200)
+	_, res := runImport(t, e, admin, run.ID, "test")
+	if res.Counts["template"] != 2 || len(res.Refused) != 0 {
+		t.Fatalf("test run: %+v", res)
+	}
+	var n int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM element_templates`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the test run wrote templates: %d %v", n, err)
+	}
+	run, res = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" || res.Counts["template"] != 2 || len(res.Refused) != 0 {
+		t.Fatalf("writing: %s %+v", run.State, res)
+	}
+	var page, cat int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT e.id, e.category_id FROM import_refs r JOIN elements e ON e.id = r.target_id WHERE r.run_id = $1 AND r.ref = 'e-1'`, run.ID).Scan(&page, &cat); err != nil {
+		t.Fatal(err)
+	}
+	var src, vars string
+	var space *int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT body->>'source', variables::text, space_id FROM element_templates WHERE name = 'Meeting notes'`).Scan(&src, &vars, &space); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(src, fmt.Sprintf("(/e/%d)", page)) || space == nil || *space != cat ||
+		!strings.Contains(vars, `"options": ["weekly", "monthly"]`) {
+		t.Fatalf("template of the category: %q %s %v", src, vars, space)
+	}
+	var global bool
+	if err := e.app.DB.QueryRow(ctx, `SELECT owner_id IS NULL AND space_id IS NULL FROM element_templates WHERE name = 'Site wide'`).Scan(&global); err != nil || !global {
+		t.Fatalf("template of the site: %v %v", global, err)
+	}
+	// offered when a page is created in the category
+	var list []map[string]any
+	admin.must("GET", fmt.Sprintf("/api/v1/templates?category=%d", cat), nil, &list, 200)
+	if len(list) != 2 {
+		t.Fatalf("templates offered: %+v", list)
+	}
+	_, again := runImport(t, e, admin, run.ID, "write")
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM element_templates`).Scan(&n); err != nil || n != 2 || len(again.Refused) != 0 {
+		t.Fatalf("written again: %d %+v", n, again)
+	}
+}

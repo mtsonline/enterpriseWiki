@@ -464,6 +464,8 @@ type importWriter struct {
 	marks []pendingMark
 	// properties of the elements written, written after all lines
 	props []pendingProps
+	// templates, written after the addresses of the wiki are in place
+	templates []pendingTemplate
 	// principals of the people with marks, by account (nil: none to load)
 	principals map[int64]*identity.Principal
 }
@@ -566,6 +568,8 @@ func (w *importWriter) line(n int, l *importfile.Line) error {
 			comment: l.OnComment, at: l.At})
 	case "permission":
 		w.permission(n, l)
+	case "template":
+		w.templates = append(w.templates, pendingTemplate{n: n, line: l})
 	case "skipped":
 		// named in the report of the dry run already
 	default:
@@ -879,12 +883,18 @@ func (w *importWriter) finish() error {
 		}
 	}
 	if w.test {
-		return w.writeProperties()
+		if err := w.writeProperties(); err != nil {
+			return err
+		}
+		return w.writeTemplates()
 	}
 	if err := w.resolveLinks(); err != nil {
 		return err
 	}
 	if err := w.writeProperties(); err != nil {
+		return err
+	}
+	if err := w.writeTemplates(); err != nil {
 		return err
 	}
 	ctx := content.WithImporting(w.ctx, w.run)
