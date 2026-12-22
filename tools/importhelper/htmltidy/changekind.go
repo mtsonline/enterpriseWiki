@@ -1,9 +1,11 @@
 package htmltidy
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // The kind of a change. When the wiki would change a page, its check
@@ -71,7 +73,50 @@ func ChangeKind(err error) string {
 	if len(kind) > maxChangeKind {
 		kind = kind[:maxChangeKind]
 	}
-	return kind
+	return kind + " [first difference: " + runeKind(before, after) + "]"
+}
+
+// runeKind names the first place two pieces differ without showing text:
+// a letter is "letter", a digit "digit"; any other character is named by
+// its code point (U+00A0), because which sign or invisible character it
+// is tells the cause and says nothing about the page. "end" is the end
+// of the piece. With "…" in front the pieces were cut by the check and
+// differ before what it shows.
+func runeKind(before, after string) string {
+	a, b := []rune(before), []rune(after)
+	i := 0
+	for i < len(a) && i < len(b) && a[i] == b[i] {
+		i++
+	}
+	name := func(r []rune) string {
+		if i >= len(r) {
+			return "end"
+		}
+		switch c := r[i]; {
+		case unicode.IsLetter(c):
+			return "letter"
+		case unicode.IsDigit(c):
+			return "digit"
+		default:
+			return fmt.Sprintf("U+%04X", c)
+		}
+	}
+	// the characters before the place, by their kind, help to tell an
+	// entity from a sign: at most three
+	lead := ""
+	for j := max(0, i-3); j < i; j++ {
+		switch c := a[j]; {
+		case unicode.IsLetter(c):
+			lead += "L"
+		case unicode.IsDigit(c):
+			lead += "9"
+		case c == ' ':
+			lead += "_"
+		default:
+			lead += fmt.Sprintf("(U+%04X)", c)
+		}
+	}
+	return name(a) + " becomes " + name(b) + ", after " + lead
 }
 
 // markupOnly writes the tags of a piece of markup with the names of their

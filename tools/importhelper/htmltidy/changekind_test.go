@@ -12,7 +12,7 @@ func TestChangeKind(t *testing.T) {
 		`eheim</p><ul><li><p class="x" title="Geheimer Titel">Geheimer Text <strong>sehr geheim</strong></p><div data-macro="panel" data-params="{&quot;t&quot;:&quot;Geheim&quot;}">Geh`,
 		`eheim</p><ul><li>Geheimer Text <strong>sehr "geheim"</strong><div data-macro="Geheim Name">Geh`))
 	got := ChangeKind(err)
-	want := `the conversion to Markdown changes: …</p><ul><li><p class title>…<strong>…</strong></p><div data-macro=panel data-params>… becomes …</p><ul><li>…<strong>…</strong><div data-macro>…`
+	want := `the conversion to Markdown changes: …</p><ul><li><p class title>…<strong>…</strong></p><div data-macro=panel data-params>… becomes …</p><ul><li>…<strong>…</strong><div data-macro>… [first difference: U+003C becomes letter, after LL(U+003E)]`
 	if got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
 	}
@@ -35,8 +35,12 @@ func TestChangeKind(t *testing.T) {
 	cut := ChangeKind(fmt.Errorf("the cleaning removes: %q becomes %q",
 		`Geheim</td><td class=highlight-#f4f5f7 confluenceTd colspan=2>Geheim<br></br></td><td data-ew-bg=#ffffff geheim=Geh`,
 		`Geheim</td><td colspan=2>Geheim<br></br></td><td data-ew-bg=#ffffff>Geheim</td><td clas`))
-	if want := `the cleaning removes: …</td><td class colspan>…<br></br></td><td data-ew-bg attr (cut) becomes …</td><td colspan>…<br></br></td><td data-ew-bg>…</td><td (cut)`; cut != want {
+	if want := `the cleaning removes: …</td><td class colspan>…<br></br></td><td data-ew-bg attr (cut) becomes …</td><td colspan>…<br></br></td><td data-ew-bg>…</td><td (cut) [first difference: letter becomes letter, after L_L]`; cut != want {
 		t.Errorf("\n got %s\nwant %s", cut, want)
+	}
+	// which character differs, never the text around it
+	if k := ChangeKind(fmt.Errorf("the cleaning removes: %q becomes %q", "Geheim\u00a0Wort", "Geheim Wort")); !strings.HasSuffix(k, "[first difference: U+00A0 becomes U+0020, after LLL]") {
+		t.Errorf("%s", k)
 	}
 	for _, other := range []error{nil, errors.New("Geheim"), errors.New(`x: "a" becomes b`)} {
 		if k := ChangeKind(other); k != "" {
@@ -44,7 +48,7 @@ func TestChangeKind(t *testing.T) {
 		}
 	}
 	long := ChangeKind(fmt.Errorf("w: %q becomes %q", strings.Repeat("<p><em>", 80), ""))
-	if len(long) > maxChangeKind {
+	if len(long) > maxChangeKind+80 {
 		t.Errorf("a long kind is not cut: %d", len(long))
 	}
 }
