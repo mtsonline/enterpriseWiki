@@ -9681,6 +9681,8 @@ var traps = []trap{
 		Old:  "func (a *App) ImportUndoPreview(ctx context.Context, id int64) (*ImportUndoPlan, error) {\n\tif err := requireImport(ctx); err != nil {\n\t\treturn nil, err\n\t}\n",
 		New:  "func (a *App) ImportUndoPreview(ctx context.Context, id int64) (*ImportUndoPlan, error) {\n",
 		Pkg:  "./internal/server/", Tests: "^TestImportUndo$",
+	},
+	{
 		ID: "events.source-name-hidden-calendar", About: "a calendar names a source calendar the reader may not view",
 		File: "plugins/content_events/plugin.go",
 		Old:  "\t\ttitle, ok := visible[id]\n\t\tif !ok {\n\t\t\tcontinue\n\t\t}\n",
