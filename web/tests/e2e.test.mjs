@@ -4262,7 +4262,7 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   // the other one removed for good, after a confirmation
   await propsDlg.getByRole('button', { name: /^(remove|entfernen): old note$/i }).click();
   await page.locator('dialog[open]').last().getByRole('button', { name: /^(remove|entfernen)$/i }).click();
-  await page.locator('.ew-toast', { hasText: /old note/i }).first().waitFor();
+  await propsDlg.getByRole('button', { name: /^(remove|entfernen): old note$/i }).waitFor({ state: 'detached' });
   assert.deepEqual((await call('GET', `/api/v1/x/core.properties/elements/${home.id}/hidden`)).items, [], 'no hidden value left');
   await page.keyboard.press('Escape');
   await propsDlg.waitFor({ state: 'detached' });
