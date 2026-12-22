@@ -136,4 +136,20 @@ func (s *Server) routesImports() {
 		}
 		return map[string]any{"deleted": n}, nil
 	})
+	// action: core.import.undo_preview (what undoing a written import removes, or what changed after it)
+	s.handle("GET /api/v1/admin/imports/{id}/undo", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.ImportUndoPreview(r.Context(), id)
+	})
+	// action: core.import.undo (undo a written import that was not edited)
+	s.handle("POST /api/v1/admin/imports/{id}/undo", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.UndoImport(r.Context(), id)
+	})
 }

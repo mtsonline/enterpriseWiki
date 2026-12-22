@@ -1781,7 +1781,7 @@ CREATE TABLE import_runs (
     -- again (import_refs)
     state       text NOT NULL CHECK (state IN ('uploading', 'queued', 'checking', 'checked', 'refused', 'failed',
                                                'test_queued', 'testing', 'tested',
-                                               'write_queued', 'writing', 'written', 'write_failed')),
+                                               'write_queued', 'writing', 'written', 'write_failed', 'undoing', 'undone')),
     progress    int NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 1000),
     manifest    jsonb,
     report      jsonb,
@@ -1793,6 +1793,9 @@ CREATE TABLE import_runs (
     -- were matched, what was refused or left out and why)
     result      jsonb,
     error       text NOT NULL DEFAULT '',
+    -- the end of the last writing: what changed after it counts as edited,
+    -- and the run is not undone (decision of 22.12.2026)
+    written_at  timestamptz,
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
@@ -1804,7 +1807,7 @@ CREATE INDEX import_runs_queued ON import_runs (id) WHERE state IN ('queued', 'c
 CREATE TABLE import_refs (
     run_id     bigint NOT NULL REFERENCES import_runs(id) ON DELETE CASCADE,
     ref        text NOT NULL,
-    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules', 'file', 'comment', 'links', 'template', 'redirect', 'old_id')),
+    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules', 'file', 'comment', 'links', 'template', 'redirect', 'old_id', 'group')),
     target_id  bigint NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (run_id, ref)

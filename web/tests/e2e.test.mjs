@@ -4321,6 +4321,45 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await a11y('import resume');
   await resume.getByRole('button', { name: /^(go on with the upload|hochladen fortsetzen)$/i }).click();
   await page.locator(`tr[data-run="${stopped.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // undo: the first run was edited (its properties), so the dialog names
+  // that and removes nothing; the file on the server, written as well, is
+  // undone as a whole, its category goes to the trash
+  await page.goto(`${BASE}/app/admin/import?run=${run.id}`);
+  await idle();
+  await page.getByRole('button', { name: `${de ? 'Import rückgängig machen …' : 'Undo the import …'}: space.ewikiimport` }).click();
+  const refusedUndo = page.locator('dialog[open]');
+  await refusedUndo.getByText(/cannot be undone|lässt sich nicht rückgängig machen/i).waitFor();
+  await refusedUndo.getByRole('listitem').filter({ hasText: /properties of the page|eigenschaften der seite/i }).first().waitFor();
+  await a11y('import undo refused');
+  await refusedUndo.getByRole('button', { name: /^(close|schließen)$/i }).last().click();
+  await refusedUndo.waitFor({ state: 'detached' });
+  assert.equal((await call('GET', `/api/v1/admin/imports/${run.id}`)).state, 'written', 'the edited import stays');
+  await call('PUT', `/api/v1/admin/imports/${onServer.id}/answers`, { target: into.id });
+  const settle = async (id, step, want) => {
+    await call('POST', `/api/v1/admin/imports/${id}/${step}`);
+    for (const deadline = Date.now() + 30000; Date.now() < deadline; await page.waitForTimeout(200)) {
+      const now = await call('GET', `/api/v1/admin/imports/${id}`);
+      if (now.state === want) return now;
+    }
+    assert.fail(`${step} did not end in ${want}`);
+  };
+  await settle(onServer.id, 'test', 'tested');
+  await settle(onServer.id, 'write', 'written');
+  const spaces = async () => (await call('GET', '/api/v1/categories/tree')).filter((n) => n.parent_id === into.id).length;
+  assert.equal(await spaces(), 2, 'the second import wrote its space');
+  await page.goto(`${BASE}/app/admin/import?run=${onServer.id}`);
+  await idle();
+  await page.getByRole('button', { name: `${de ? 'Import rückgängig machen …' : 'Undo the import …'}: space.ewikiimport` }).click();
+  const undo = page.locator('dialog[open]');
+  await undo.getByRole('heading', { name: /^(categories|kategorien)/i }).waitFor();
+  await a11y('import undo');
+  await undo.getByRole('button', { name: /^(undo|rückgängig machen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /undone|rückgängig gemacht/i }).first().waitFor();
+  await idle();
+  assert.equal((await call('GET', `/api/v1/admin/imports/${onServer.id}`)).state, 'undone', 'undone');
+  assert.equal(await spaces(), 1, 'its space is in the trash');
+  await page.goto(`${BASE}/app/admin/import`);
+  await idle();
   // deleted: the uploaded ones with their file, the one on the server only its report
   for (const id of [stopped.id, onServer.id, run.id]) {
     await page.locator(`tr[data-run="${id}"]`).getByRole('button', { name: `${de ? 'Löschen' : 'Delete'}: space.ewikiimport` }).click();
