@@ -26,7 +26,7 @@ actions:
         de: S/MIME-Einstellungen ändern
     permission: {key: signature.smime.manage, scope: SCOPE_GLOBAL}
     success_status: 200
-    safety: {changes: true, idempotent: true}
+    safety: {changes: true, idempotent: true, audit_event: signature.smime.settings}
     cli: {command: [smime, settings], builtin: true}
     ui: {entry: /app/admin/smime, control: {text: {en: Save, de: Speichern}}}
     examples:
@@ -62,7 +62,7 @@ actions:
         de: S/MIME-Zertifikat mit Schlüssel hinzufügen (PKCS#12)
     signed_in: true
     success_status: 201
-    safety: {changes: true, secret_fields: [password, file]}
+    safety: {changes: true, secret_fields: [password, file], audit_event: signature.smime.cert_add}
     cli: {command: [smime, add], builtin: true}
     ui: {entry: /app/admin/smime, control: {text: {en: Add certificate, de: Zertifikat hinzufügen}}}
     examples:
@@ -95,7 +95,7 @@ actions:
         de: Bezeichnung und Verwendung eines S/MIME-Zertifikats ändern
     signed_in: true
     success_status: 200
-    safety: {changes: true, idempotent: true}
+    safety: {changes: true, idempotent: true, audit_event: signature.smime.cert_change}
     cli: {command: [smime, set], builtin: true}
     ui: {entry: /app/admin/smime}
     examples:
@@ -113,7 +113,7 @@ actions:
         de: S/MIME-Zertifikat entfernen
     signed_in: true
     success_status: 204
-    safety: {changes: true, idempotent: true}
+    safety: {changes: true, idempotent: true, audit_event: signature.smime.cert_delete}
     cli: {command: [smime, remove], builtin: true}
     ui: {entry: /app/admin/smime}
     examples:

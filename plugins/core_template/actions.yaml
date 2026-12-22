@@ -90,7 +90,7 @@ actions:
         en: Create a template (a copy of copy_of, or with a design)
         de: Template anlegen (Kopie von copy_of oder mit Design)
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: core.template.create}
     cli: {command: [site-template, create]}
     ui: {entry: /app/admin/templates}
     examples:
@@ -107,7 +107,7 @@ actions:
         en: Change a template (a new version; version must be the one you loaded)
         de: Template ändern (neue Version; version muss die geladene sein)
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: core.template.update}
     cli: {command: [site-template, update], args: [key]}
     ui: {entry: /app/admin/templates}
     examples:
@@ -126,7 +126,7 @@ actions:
         en: Move a template to the trash (not while in use); purge=1 removes it from the trash for good
         de: Template in den Papierkorb (nicht, solange es verwendet wird); purge=1 entfernt es endgültig aus dem Papierkorb
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: core.template.delete}
     cli: {command: [site-template, delete], args: [key]}
     ui: {entry: /app/admin/templates}
     examples:
@@ -144,7 +144,7 @@ actions:
         en: Restore a template from the trash
         de: Template aus dem Papierkorb wiederherstellen
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: core.template.restore}
     cli: {command: [site-template, restore], args: [key]}
     ui: {entry: /app/admin/templates}
     examples:
@@ -162,7 +162,7 @@ actions:
         en: Who may change (edit_subjects) and manage (manage_subjects) a template; empty lists mean everybody with core.template.design
         de: Wer ein Template ändern (edit_subjects) und verwalten (manage_subjects) darf; leere Listen heißen alle mit core.template.design
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: core.template.rights}
     cli: {command: [site-template, rights], args: [key]}
     ui: {entry: /app/admin/templates}
     examples:
@@ -196,7 +196,7 @@ actions:
         en: Upload a font (1 to 8 files WOFF2, WOFF, TTF or OTF as base64 in files[].data with weight and style, with license and confirm=true that it may be used on this website)
         de: Schrift hochladen (1 bis 8 Dateien WOFF2, WOFF, TTF oder OTF als base64 in files[].data mit Stärke und Stil, mit Lizenz und confirm=true, dass sie auf dieser Website verwendet werden darf)
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: core.template.font.add}
     cli: {command: [site-template, font-add]}
     ui: {entry: /app/admin/templates}
     examples:
@@ -214,7 +214,7 @@ actions:
         en: Remove an uploaded font (not while a template uses it, also in the trash)
         de: Hochgeladene Schrift entfernen (nicht, solange ein Template sie verwendet, auch im Papierkorb)
     permission: {key: core.template.design, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: core.template.font.delete}
     cli: {command: [site-template, font-delete], args: [id]}
     ui: {entry: /app/admin/templates}
     examples:

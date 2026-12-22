@@ -76,7 +76,7 @@ actions:
         en: Create a category (needs manage on the parent as well; with via the manage permission of the instance instead)
         de: Kategorie anlegen (braucht zusätzlich Verwalten der übergeordneten; mit via stattdessen das Verwalten-Recht der Instanz)
     permission: {key: core.categories.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.create}
     cli: {command: [category, create]}
     ui: {entry: /}
     examples:
@@ -157,7 +157,7 @@ actions:
         en: Show an element of a category on its start page or not (the box "Show on the category start page"; it places the element in the content for the category itself)
         de: Element einer Kategorie auf ihrer Startseite anzeigen oder nicht (das Kästchen „Auf der Kategorie-Startseite anzeigen“; es platziert das Element im Inhalt, nur für die Kategorie selbst)
     permission: {key: core.categories.look, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: placements.set}
     cli: {command: [category, start-page, set], args: [id, element]}
     ui: {entry: /e/:id}
     examples:
@@ -182,7 +182,7 @@ actions:
         en: Change the settings of a category, inherited by its subcategories (allowed types and macros can only be narrowed below; navigation, logo, colour and display need the part look, types, macros and language the part policy)
         de: Einstellungen einer Kategorie ändern, vererbt an die Unterkategorien (erlaubte Typen und Makros lassen sich darunter nur einschränken; Navigation, Logo, Farbe und Darstellung brauchen den Teil Aussehen, Typen, Makros und Sprache den Teil Regeln)
     permission: {key: core.categories.look, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.settings}
     cli: {command: [category, settings, set], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -217,7 +217,7 @@ actions:
         en: Offer a category as a template for new categories, or take the offer back
         de: Kategorie als Vorlage für neue Kategorien anbieten oder das Angebot zurücknehmen
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.template}
     cli: {command: [category, template], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -239,7 +239,7 @@ actions:
         en: "Change a category (texts, settings, display)"
         de: "Kategorie ändern (Texte, Einstellungen, Darstellung)"
     permission: {key: core.categories.settings, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.update}
     cli: {command: [category, update], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -277,7 +277,7 @@ actions:
         en: Move a category to the trash (needs manage on it as well)
         de: Kategorie in den Papierkorb legen (braucht zusätzlich Verwalten)
     permission: {key: core.categories.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.trash}
     cli: {command: [category, delete], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -296,7 +296,7 @@ actions:
         en: Move a category to another parent or position
         de: Kategorie unter eine andere Kategorie oder an eine andere Stelle verschieben
     permission: {key: core.categories.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.move}
     cli: {command: [category, move], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -315,7 +315,7 @@ actions:
         en: Duplicate a category with its elements
         de: Kategorie mit ihren Elementen duplizieren
     permission: {key: core.categories.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.duplicate}
     cli: {command: [category, duplicate], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -334,7 +334,7 @@ actions:
         en: Change the order of the subcategories and elements
         de: Reihenfolge von Unterkategorien und Elementen ändern
     permission: {key: core.categories.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.reorder}
     cli: {command: [category, reorder], args: [id]}
     ui: {entry: /c/:id}
     examples:
@@ -354,7 +354,7 @@ actions:
         en: Archive a space or take it out of the archive
         de: Bereich archivieren oder aus dem Archiv holen
     permission: {key: core.categories.archive, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.archive}
     cli: {command: [category, archive], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -373,7 +373,7 @@ actions:
         en: Translate the texts of a category
         de: Texte einer Kategorie übersetzen
     permission: {key: core.categories.settings, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.translate}
     cli: {command: [category, translate], builtin: true}
     ui: {entry: /c/:id/settings}
     examples:
@@ -414,7 +414,7 @@ actions:
         en: Take over the rules that apply to a category from above as its own rules, to restrict them there (only while it has none; they replace the inherited ones)
         de: Die Regeln, die von oben für eine Kategorie gelten, als ihre eigenen übernehmen, um sie dort einzuschränken (nur solange sie keine hat; eigene Regeln ersetzen die geerbten)
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: acl.adopt}
     cli: {command: [category, acl, adopt], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -436,7 +436,7 @@ actions:
         en: Add a permission rule to a category
         de: Rechte-Regel zu einer Kategorie hinzufügen
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: acl.add}
     cli: {command: [category, acl, add], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -483,7 +483,7 @@ actions:
         en: Set the retention of versions of a category (it only ever keeps more than the site; inherit removes it) or set or lift its legal hold (with a note; both in the audit log)
         de: Die Aufbewahrung der Versionen einer Kategorie setzen (sie behält immer nur mehr als die Website; inherit entfernt sie) oder ihre rechtliche Sperre setzen oder lösen (mit Notiz; beides im Protokoll)
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.retention}
     cli: {command: [category, retention, set], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -517,7 +517,7 @@ actions:
         en: Save the own permission rules of a category at once (own rules by id, rules taken over from above by from, new ones without either; missing own rules are removed; one transaction)
         de: Die eigenen Rechte-Regeln einer Kategorie auf einmal speichern (eigene Regeln mit id, von oben übernommene mit from, neue ohne beides; fehlende eigene Regeln werden entfernt; eine Transaktion)
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: "acl.add,acl.delete"}
     cli: {command: [category, acl, set], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -586,7 +586,7 @@ actions:
         en: Change the texts of an instance per language (stored as UI texts "<key>@<plugin>/<id>"; empty = the plugin's text; needs the manage permission of the instance)
         de: Texte einer Instanz je Sprache ändern (gespeichert als Oberflächentexte „<key>@<plugin>/<id>“; leer = Text des Plugins; braucht das Verwalten-Recht der Instanz)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: instance.labels}
     cli: {command: [instance, labels, set], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -617,7 +617,7 @@ actions:
         en: Replace the permission rules of an instance (needs its manage permission; nobody grants more than they have)
         de: Rechte-Regeln einer Instanz ersetzen (braucht ihr Verwalten-Recht; niemand vergibt mehr, als er hat)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: instance.rights}
     cli: {command: [instance, rights, set], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -670,7 +670,7 @@ actions:
         en: Set the classification of a page (the stricter classification of the page and its categories applies) and, with rules, replace its rules in the same transaction (own rules by id, rules of the category taken over by from, new ones without either)
         de: Die Einstufung einer Seite setzen (es gilt die strengere Einstufung von Seite und Kategorien) und mit rules ihre Regeln in derselben Transaktion ersetzen (eigene Regeln mit id, übernommene der Kategorie mit from, neue ohne beides)
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.rights}
     cli: {command: [element, acl, set], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -705,7 +705,7 @@ actions:
         en: Take over the rules of the category that apply to a page as rules of the page, to restrict them there (only while the page has none)
         de: Die Regeln der Kategorie, die für eine Seite gelten, als Regeln der Seite übernehmen, um sie dort einzuschränken (nur solange die Seite keine hat)
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.acl.adopt}
     cli: {command: [element, acl, adopt], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -727,7 +727,7 @@ actions:
         en: Give permissions on one page (view, edit, delete, give rights; nobody gives more than they have)
         de: Rechte auf eine Seite vergeben (ansehen, bearbeiten, löschen, Rechte vergeben; niemand vergibt mehr, als er hat)
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.acl.add}
     cli: {command: [element, acl, add], args: [id]}
     exceptions:
       - way: WAY_UI
@@ -773,7 +773,7 @@ actions:
         en: Change a permission rule of a page (needs the permission to give rights on the page)
         de: Rechte-Regel einer Seite ändern (braucht das Recht, Rechte auf die Seite zu vergeben)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.acl.update}
     cli: {command: [element, acl, update], args: [id]}
     exceptions:
       - way: WAY_UI
@@ -802,7 +802,7 @@ actions:
         en: Transfer management of a page – give a rule of the page with the same permissions to another person, group or role (needs the permission to give rights on the page; nobody locks themselves out)
         de: Verwaltungsrechte einer Seite übertragen – eine Regel der Seite mit denselben Rechten einer anderen Person, Gruppe oder Rolle geben (braucht das Recht, Rechte auf die Seite zu vergeben; niemand sperrt sich selbst aus)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.acl.transfer}
     cli: {command: [element, acl, transfer], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -828,7 +828,7 @@ actions:
         en: Remove a permission rule of a page (needs the permission to give rights on the page)
         de: Rechte-Regel einer Seite entfernen (braucht das Recht, Rechte auf die Seite zu vergeben)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.acl.delete}
     cli: {command: [element, acl, remove], args: [id]}
     exceptions:
       - way: WAY_UI
@@ -849,7 +849,7 @@ actions:
         en: Change a permission rule (needs manage on its category)
         de: Rechte-Regel ändern (braucht Verwalten ihrer Kategorie)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: acl.update}
     cli: {command: [category, acl, update], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -868,7 +868,7 @@ actions:
         en: Transfer management – give a rule of a category with the same permissions to another person, group or role (needs manage on the category; only to people, groups and roles you may list)
         de: Verwaltungsrechte übertragen – eine Regel einer Kategorie mit denselben Rechten einer anderen Person, Gruppe oder Rolle geben (braucht Verwalten der Kategorie; nur an Personen, Gruppen und Rollen, die man auflisten darf)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: acl.transfer}
     cli: {command: [category, acl, transfer], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -894,7 +894,7 @@ actions:
         en: Remove a permission rule (needs manage on its category)
         de: Rechte-Regel entfernen (braucht Verwalten ihrer Kategorie)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: acl.delete}
     cli: {command: [category, acl, remove], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -930,7 +930,7 @@ actions:
         en: Set a category with its elements back to an earlier point in time (needs edit and delete)
         de: Kategorie mit ihren Elementen auf einen früheren Zeitpunkt zurücksetzen (braucht Bearbeiten und Löschen)
     permission: {key: core.category.delete, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.rollback}
     body:
       json: '{"type": "object", "required": ["at"], "properties": {"at": {"type": "string"}, "recursive": {"type": "boolean"}, "structure": {"type": "boolean"}}}'
     cli: {command: [category, rollback], args: [id]}
@@ -981,7 +981,7 @@ actions:
         en: Import an exported category
         de: Exportierte Kategorie importieren
     permission: {key: core.categories.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.import}
     cli: {command: [category, import]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -1073,7 +1073,7 @@ actions:
         en: Create a group of a category (scope category, subtree or – with core.groups.publish – global)
         de: Eine Gruppe einer Kategorie anlegen (Geltung Kategorie, darunter oder – mit core.groups.publish – global)
     permission: {key: core.categories.members, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.group.create}
     cli: {command: [category, groups, create], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -1104,7 +1104,7 @@ actions:
         en: Change name, description and scope of a group of a category (part members of its category; global needs core.groups.publish)
         de: Name, Beschreibung und Geltung einer Gruppe einer Kategorie ändern (Teil Mitglieder ihrer Kategorie; global braucht core.groups.publish)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.group.update}
     cli: {command: [category, groups, update], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -1123,7 +1123,7 @@ actions:
         en: Add a person to a group of a category
         de: Eine Person zu einer Gruppe einer Kategorie hinzufügen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.group.member_add}
     cli: {command: [category, groups, add-member], args: [id, user]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -1140,7 +1140,7 @@ actions:
         en: Remove a person from a group of a category
         de: Eine Person aus einer Gruppe einer Kategorie entfernen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.group.member_remove}
     cli: {command: [category, groups, remove-member], args: [id, user]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -1157,7 +1157,7 @@ actions:
         en: Delete a group of a category and every rule that names it
         de: Eine Gruppe einer Kategorie löschen, mit allen Regeln, die sie nennen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.group.delete}
     cli: {command: [category, groups, delete], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -1245,7 +1245,7 @@ actions:
         en: Create an element in a category (with via on behalf of an instance such as a blog, with its permissions)
         de: Element in einer Kategorie anlegen (mit via im Auftrag einer Instanz wie eines Blogs, mit deren Rechten)
     permission: {key: core.category.create, scope: SCOPE_CATEGORY, category_param: "category_id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.create}
     cli: {command: [element, create]}
     ui: {entry: /c/:id/new}
     examples:
@@ -1369,7 +1369,7 @@ actions:
         en: Save an element (new version)
         de: Element speichern (neue Version)
     permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.save}
     cli: {command: [element, update], args: [id]}
     ui: {entry: /e/:id/edit}
     examples:
@@ -1389,7 +1389,7 @@ actions:
         en: "Change single fields of an element (title, tags, properties)"
         de: "Einzelne Felder eines Elements ändern (Titel, Schlagwörter, Eigenschaften)"
     permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.meta}
     cli: {command: [element, patch], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -1415,7 +1415,7 @@ actions:
         en: Move an element to the trash
         de: Element in den Papierkorb legen
     permission: {key: core.category.delete, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.trash}
     cli: {command: [element, delete], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -1434,7 +1434,7 @@ actions:
         en: Move an element to another category
         de: Element in eine andere Kategorie verschieben
     permission: {key: core.category.delete, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.move}
     cli: {command: [element, move], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -1453,7 +1453,7 @@ actions:
         en: Duplicate an element (classification and hidden flag are copied; own rules only with with_rights)
         de: Element duplizieren (Einstufung und Unsichtbarkeit werden übernommen; eigene Regeln nur mit with_rights)
     permission: {key: core.category.create, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.duplicate}
     cli: {command: [element, duplicate], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -1496,7 +1496,7 @@ actions:
         en: Set the expiry date of an element (hide, move, tag or trash it then)
         de: "Das Ablaufdatum eines Elements setzen (dann ausblenden, verschieben, verschlagworten oder in den Papierkorb)"
     permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.lifecycle}
     cli: {command: [element, expiry, set], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -1521,7 +1521,7 @@ actions:
         en: Remove the expiry date of an element
         de: Das Ablaufdatum eines Elements entfernen
     permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.lifecycle}
     cli: {command: [element, expiry, remove], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -1539,7 +1539,7 @@ actions:
         en: Restore an earlier version of an element
         de: Frühere Version eines Elements wiederherstellen
     permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.restore}
     cli: {command: [element, restore], args: [id]}
     ui: {entry: /e/:id/history}
     examples:
@@ -1577,7 +1577,7 @@ actions:
     permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
     body:
       json: '{"type": "object", "required": ["type"], "properties": {"type": {"type": "string", "description": "The new type (one of the compatible types)"}}}'
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.type}
     cli: {command: [element, change-type], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -1720,7 +1720,7 @@ actions:
         en: Create a draft
         de: Entwurf anlegen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: draft.save}
     cli: {command: [draft, create]}
     ui: {entry: /c/:id/new}
     examples:
@@ -1739,7 +1739,7 @@ actions:
         en: Save a draft
         de: Entwurf speichern
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: draft.save}
     cli: {command: [draft, update], args: [id]}
     ui: {entry: /app/d/:id/edit}
     examples:
@@ -1758,7 +1758,7 @@ actions:
         en: Delete a draft
         de: Entwurf löschen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: draft.delete}
     cli: {command: [draft, delete], builtin: true}
     ui: {entry: /app/d/:id/edit}
     examples:
@@ -1777,7 +1777,7 @@ actions:
         en: Publish a draft now or at a time (needs create or edit in the category)
         de: Entwurf jetzt oder zu einem Zeitpunkt veröffentlichen (braucht Anlegen oder Bearbeiten in der Kategorie)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: "draft.publish,draft.schedule"}
     cli: {command: [draft, publish], builtin: true}
     ui: {entry: /app/d/:id/edit}
     examples:
@@ -1851,7 +1851,7 @@ actions:
         en: Create a template (category templates need manage on the category)
         de: Vorlage anlegen (Kategorie-Vorlagen brauchen Verwalten der Kategorie)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: template.save}
     cli: {command: [template, create]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -1869,7 +1869,7 @@ actions:
         en: Change a template
         de: Vorlage ändern
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: template.save}
     cli: {command: [template, update], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -1888,7 +1888,7 @@ actions:
         en: Delete a template
         de: Vorlage löschen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: template.delete}
     cli: {command: [template, delete], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -1922,7 +1922,7 @@ actions:
         en: Create a category from a category offered as template (structure, settings, permissions, page templates; optionally the pages)
         de: Kategorie aus einer als Vorlage angebotenen Kategorie anlegen (Aufbau, Einstellungen, Rechte, Seitenvorlagen; wahlweise die Seiten)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.from_template}
     cli: {command: [category, from-template]}
     ui: {entry: /c/:id}
     examples:
@@ -1995,7 +1995,7 @@ actions:
         en: Create your personal space
         de: Eigenen persönlichen Bereich anlegen
     permission: {key: core.spaces.personal, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: space.personal}
     cli: {command: [space, personal]}
     ui: {entry: /}
     examples:
@@ -2026,7 +2026,7 @@ actions:
         en: Restore a category or an element from the trash
         de: Kategorie oder Element aus dem Papierkorb wiederherstellen
     permission: {key: core.categories.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.restore_trash}
     cli: {command: [trash, restore], args: [type, id]}
     ui: {entry: /app/trash}
     examples:
@@ -2044,7 +2044,7 @@ actions:
         en: Delete for good from the trash
         de: Endgültig aus dem Papierkorb löschen
     permission: {key: core.trash.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.purge}
     cli: {command: [trash, purge], args: [type, id]}
     ui: {entry: /app/trash}
     examples:
@@ -2279,7 +2279,7 @@ actions:
         en: Upload a file to the media library
         de: Datei in die Medienbibliothek hochladen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: media.upload}
     cli: {command: [media, upload], builtin: true}
     ui: {entry: /app/media}
     examples:
@@ -2334,7 +2334,7 @@ actions:
         en: "Change name, description and rights of a file"
         de: "Name, Beschreibung und Rechte einer Datei ändern"
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: media.update}
     cli: {command: [media, update], builtin: true}
     ui: {entry: /app/media}
     examples:
@@ -2353,7 +2353,7 @@ actions:
         en: Delete a file of the media library
         de: Datei der Medienbibliothek löschen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: media.delete}
     cli: {command: [media, delete], builtin: true}
     ui: {entry: /app/media}
     examples:
@@ -2372,7 +2372,7 @@ actions:
         en: Replace the content of a file (new version)
         de: Inhalt einer Datei ersetzen (neue Version)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: media.replace}
     cli: {command: [media, replace], builtin: true}
     ui: {entry: /app/media}
     examples:
@@ -2392,7 +2392,7 @@ actions:
         en: "Edit an image (crop, rotate, resize)"
         de: "Bild bearbeiten (zuschneiden, drehen, Größe ändern)"
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: media.edit}
     cli: {command: [media, edit], builtin: true}
     ui: {entry: /app/media}
     examples:
@@ -2428,7 +2428,7 @@ actions:
         en: Restore an earlier version of a file
         de: Frühere Version einer Datei wiederherstellen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: media.restore}
     cli: {command: [media, restore], builtin: true}
     ui: {entry: /app/media}
     examples:

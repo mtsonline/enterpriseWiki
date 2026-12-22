@@ -34,7 +34,7 @@ actions:
         en: Prepare a new key pair of the SAML service provider and publish it in the metadata
         de: Neues Schlüsselpaar des SAML-Dienstanbieters vorbereiten und in den Metadaten veröffentlichen
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: auth.shib.sp_prepare}
     cli: {command: [saml, keys-prepare]}
     ui: {entry: /app/admin/shibboleth}
     examples:
@@ -50,7 +50,7 @@ actions:
         en: Use the prepared key pair of the SAML service provider now (the previous one still decrypts)
         de: Das vorbereitete Schlüsselpaar des SAML-Dienstanbieters jetzt verwenden (das bisherige entschlüsselt weiter)
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: auth.shib.sp_switch}
     cli: {command: [saml, keys-switch]}
     ui: {entry: /app/admin/shibboleth}
     examples:

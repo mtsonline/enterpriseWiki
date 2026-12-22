@@ -164,7 +164,7 @@ actions:
         en: Delete a submission (needs content.forms.submissions_delete)
         de: Einsendung löschen (braucht content.forms.submissions_delete)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: form.submission_delete}
     cli: {command: [form, submission-delete], args: [sid]}
     ui: {entry: /e/:id}
     examples:

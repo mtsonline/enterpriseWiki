@@ -1522,7 +1522,7 @@ actions:
     body:
       json: '{"type": "object", "required": ["allow"], "properties": {"allow": {"type": "boolean"}}}'
     success_status: 200
-    safety: {changes: true, idempotent: true}
+    safety: {changes: true, idempotent: true, audit_event: plugin.sources.external}
     cli: {command: [plugin, sources, external], builtin: true}
     ui: {entry: /app/admin/plugins}
     examples:

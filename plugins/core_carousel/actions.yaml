@@ -59,7 +59,7 @@ actions:
         en: Create a carousel (an element of the category Website or of category_id)
         de: Karussell anlegen (ein Element der Kategorie Website oder von category_id)
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.create}
     cli: {command: [carousel, create]}
     ui: {entry: "/app/admin/elements?type=core.carousel"}
     # (examples as the administration: core.carousel.manage and the
@@ -78,7 +78,7 @@ actions:
         en: Change a carousel
         de: Karussell ändern
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.save}
     cli: {command: [carousel, update], args: [id]}
     ui: {entry: "/app/admin/elements?type=core.carousel"}
     # (examples as the administration: core.carousel.manage and the
@@ -98,7 +98,7 @@ actions:
         en: Delete a carousel
         de: Karussell löschen
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.trash}
     cli: {command: [carousel, delete], args: [id]}
     ui: {entry: "/app/admin/elements?type=core.carousel"}
     # (examples as the administration: core.carousel.manage and the
@@ -136,7 +136,7 @@ actions:
         en: Add a slide
         de: Folie hinzufügen
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: carousel.slide}
     cli: {command: [carousel, slide-add], args: [id]}
     ui: {entry: "/app/admin/elements?type=core.carousel"}
     # (examples as the administration: core.carousel.manage and the
@@ -162,7 +162,7 @@ actions:
         en: Change a slide
         de: Folie ändern
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: carousel.slide}
     cli: {command: [carousel, slide-update], args: [id, slide]}
     ui: {entry: "/app/admin/elements?type=core.carousel"}
     # (examples as the administration: core.carousel.manage and the
@@ -182,7 +182,7 @@ actions:
         en: Remove a slide
         de: Folie entfernen
     permission: {key: core.carousel.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: carousel.slide_delete}
     cli: {command: [carousel, slide-remove], args: [id, slide]}
     ui: {entry: "/app/admin/elements?type=core.carousel"}
     # (examples as the administration: core.carousel.manage and the

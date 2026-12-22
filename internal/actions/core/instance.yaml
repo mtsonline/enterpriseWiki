@@ -24,7 +24,7 @@ actions:
         en: Create a site
         de: Site anlegen
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: site.create}
     cli: {command: [site, create], builtin: true}
     ui: {entry: /app/admin/sites}
     examples:
@@ -45,7 +45,7 @@ actions:
         en: "Change a site (hosts, title)"
         de: "Site ändern (Hostnamen, Titel)"
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: site.update}
     cli: {command: [site, update], builtin: true}
     ui: {entry: /app/admin/sites}
     examples:
@@ -63,7 +63,7 @@ actions:
         en: Delete a site with all its content
         de: Site mit allen Inhalten löschen
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: site.delete}
     cli: {command: [site, delete], builtin: true}
     ui: {entry: /app/admin/sites}
     examples:
@@ -95,7 +95,7 @@ actions:
         en: Make a user an instance administrator
         de: Benutzer zum Instanz-Administrator machen
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: instance.admin.add}
     cli: {command: [site, admins, add], builtin: true}
     ui: {entry: /app/admin/sites}
     examples:
@@ -118,7 +118,7 @@ actions:
         en: Take the instance administration from a user
         de: Instanz-Verwaltung einem Benutzer entziehen
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: instance.admin.remove}
     cli: {command: [site, admins, remove], builtin: true}
     ui: {entry: /app/admin/sites}
     examples:

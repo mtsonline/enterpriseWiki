@@ -93,7 +93,7 @@ func TestActionExamples(t *testing.T) {
 		c.Mail.From = "wiki@example.com" // the address of S/MIME certificates of the organisation
 	})
 	t.Setenv("EWIKI_CONFIG", e.cfg) // the command line way (set before the parallel examples)
-	r := &exampleRunner{t: t, e: e, byID: byID, seq: new(atomic.Int64), out: &sharedWho{}, smtp: smtp, systems: testSystems(), pluginRoot: t.TempDir(),
+	r := &exampleRunner{t: t, e: e, byID: byID, seq: new(atomic.Int64), out: &sharedWho{}, smtp: smtp, systems: testSystems(), pluginRoot: t.TempDir(), audit: &auditSeen{},
 		shared: &struct {
 			caOnce  sync.Once
 			ca      *testCA
@@ -203,6 +203,9 @@ func TestActionExamples(t *testing.T) {
 			})
 		}
 	})
+	if len(only) == 0 { // all examples ran: every changing action is known
+		checkAuditEntries(t, all, r.audit)
+	}
 }
 
 // globalActions change settings of the whole wiki (mail transport,
@@ -374,6 +377,8 @@ type exampleRunner struct {
 	smtp    *smtpFake
 	// permissions every signed-in person has by default
 	defaults map[string]bool
+	// audit entries the successful changing requests wrote (checkAuditEntries)
+	audit *auditSeen
 }
 
 type sharedWho struct {
@@ -387,6 +392,9 @@ type exResult struct {
 	status int  // 0 on the command line when it succeeded (no status)
 	body   any
 	raw    string
+	// agent: the User-Agent of an API request, unique per request; the
+	// audit log keeps it with every entry the request wrote
+	agent string
 }
 
 // run runs one example on both ways.
@@ -442,6 +450,9 @@ func (r *exampleRunner) run(a actions.Action, ex actions.Example) {
 		res := r.do(way, a, who, path, query, body, up)
 		if (want < 300) != res.ok || (way == "api" && want != 0 && res.status != want) || (way == "cli" && !res.ok && res.status != want) {
 			t.Fatalf("%s: status %d (ok=%v), want %d: %s", way, res.status, res.ok, want, res.raw)
+		}
+		if way == "api" && res.ok && a.Safety != nil && a.Safety.Changes {
+			r.audit.note(t, r.e, a.ID, res.agent)
 		}
 		if ex.ExpectJSON != "" && want < 300 {
 			var exp any
@@ -994,13 +1005,15 @@ func (r *exampleRunner) do(way string, a actions.Action, w who, path string, que
 		req, _ := http.NewRequest(a.Method, r.e.srv.URL+u, rd)
 		req.Header.Set("Content-Type", ctype)
 		req.Header.Set("X-Requested-With", "ewiki")
+		agent := fmt.Sprintf("ewiki-example/%d", r.seq.Add(1))
+		req.Header.Set("User-Agent", agent)
 		res, err := cl.http.Do(req)
 		if err != nil {
 			r.t.Fatal(err)
 		}
 		defer res.Body.Close()
 		b, _ := io.ReadAll(res.Body)
-		out := exResult{ok: res.StatusCode < 300, status: res.StatusCode, raw: string(b)}
+		out := exResult{ok: res.StatusCode < 300, status: res.StatusCode, raw: string(b), agent: agent}
 		_ = json.Unmarshal(b, &out.body)
 		return out
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"unicode/utf8"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/httpx"
@@ -170,7 +172,28 @@ func (f field) Store(ctx context.Context, tx pgx.Tx, elementID int64, raw json.R
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return err
 	}
-	return f.s.store(ctx, tx, "element", elementID, &m)
+	return f.s.storeAudited(ctx, tx, "element", elementID, &m)
+}
+
+// storeAudited saves the settings of a page or category with an audit
+// entry (element.seo, category.seo) that names them before and after;
+// unchanged settings write no entry.
+func (s *site) storeAudited(ctx context.Context, tx pgx.Tx, typ string, id int64, m *Meta) error {
+	before, err := s.load(ctx, tx, typ, id)
+	if err != nil {
+		return err
+	}
+	if err := s.store(ctx, tx, typ, id, m); err != nil {
+		return err
+	}
+	after, err := s.load(ctx, tx, typ, id)
+	if err != nil {
+		return err
+	}
+	if reflect.DeepEqual(before, after) {
+		return nil
+	}
+	return audit.Log(ctx, tx, typ+".seo", typ, id, map[string]any{"seo": before}, map[string]any{"seo": after})
 }
 
 // head is the hook on the head of pages rendered for guests: the own
@@ -279,7 +302,7 @@ func (s *site) metaRoutes() {
 			return nil, err
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
-		if err := s.store(ctx, tx, "category", cid, &m); err != nil {
+		if err := s.storeAudited(ctx, tx, "category", cid, &m); err != nil {
 			return nil, err
 		}
 		after, err := s.host.Content.TouchCategoryTx(ctx, tx, cid)
