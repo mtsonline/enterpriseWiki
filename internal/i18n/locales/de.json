@@ -5239,5 +5239,19 @@
  "import.answer.show_field_one": "{name} (1 Wert)",
  "import.answer.show_field_other": "{name} ({n} Werte)",
  "import.kind.template_config": "Vorlagen mit Einstellungen (ihr Elementtyp steht noch nicht in der Datei)",
- "import.item.no_target": "Das Ziel wurde nicht importiert oder wird nicht gezeigt (ein Entwurf, der Papierkorb)"
+ "import.item.no_target": "Das Ziel wurde nicht importiert oder wird nicht gezeigt (ein Entwurf, der Papierkorb)",
+ "category.tab.features": "Kommentare und Reaktionen",
+ "switch.inherit_category": "Wie darüber (jetzt: {value})",
+ "switch.inherit_page": "Wie die Kategorie (jetzt: {value})",
+ "switch.as_above": "Wie darüber",
+ "switch.as_category": "Wie die Kategorie",
+ "switch.on": "An",
+ "switch.off": "Aus",
+ "switch.state_on": "an",
+ "switch.state_off": "aus",
+ "switch.help": "Aus: Nichts davon wird gezeigt, und niemand kann etwas hinzufügen. Was geschrieben wurde, bleibt gespeichert und ist beim Einschalten wieder da.",
+ "switch.site_off": "In der Administration für die ganze Website ausgeschaltet; hier lässt es sich nicht einschalten.",
+ "switch.category_help": "Für diese Kategorie und alles darunter, solange eine Unterkategorie oder Seite nichts anderes wählt.",
+ "switch.editor_tab": "Kommentare und Reaktionen",
+ "switch.editor_help": "Nur für diese Seite; wird mit der Seite gespeichert."
 }

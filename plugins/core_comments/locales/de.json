@@ -66,5 +66,7 @@
  "core.comments.privacy.comments.retention": "Solange der Kommentar oder die Seite besteht.",
  "core.comments.privacy.comments.recipients": "Alle, die die Seite lesen dürfen, sehen die Kommentare und ihre Autorinnen und Autoren.",
  "core.comments.privacy.comments.name": "Kommentare",
- "core.comments.import_resolved": "In der Quelle erledigt."
+ "core.comments.import_resolved": "In der Quelle erledigt.",
+ "core.comments.site_enabled": "Kommentare auf dieser Website",
+ "core.comments.site_enabled_help": "Aus: Nirgends werden Kommentare gezeigt oder geschrieben; Kategorien und Seiten können sie nicht einschalten. Sie bleiben gespeichert."
 }

@@ -66,5 +66,7 @@
  "core.comments.privacy.comments.retention": "As long as the comment or the page exists.",
  "core.comments.privacy.comments.recipients": "Everyone who may read the page sees the comments and their authors.",
  "core.comments.privacy.comments.name": "Comments",
- "core.comments.import_resolved": "Resolved in the source."
+ "core.comments.import_resolved": "Resolved in the source.",
+ "core.comments.site_enabled": "Comments on this website",
+ "core.comments.site_enabled_help": "Off: no comments are shown anywhere and none can be written; categories and pages cannot switch them on. They stay stored."
 }

@@ -1556,7 +1556,6 @@
  "%s must be an id": "%s muss eine ID sein",
  "changing the moderation needs the permission %q": "Die Freigabe von Kommentaren ändern braucht das Recht %q",
  "give either category_id or element_id": "Geben Sie entweder category_id oder element_id an",
- "moderation is required": "moderation fehlt",
  "please give your name (2 to 80 characters, without < > @)": "Bitte geben Sie Ihren Namen an (2 bis 80 Zeichen, ohne < > @)",
  "the comment does not wait for approval": "Der Kommentar wartet nicht auf eine Freigabe",
  "too many comments from your network, please try again later": "Zu viele Kommentare aus Ihrem Netz, bitte versuchen Sie es später noch einmal",
@@ -1940,5 +1939,10 @@
  "at most %d variables per template": "Höchstens %d Variablen je Vorlage",
  "variable %q: the type must be text, textarea or list": "Variable %q: Der Typ muss text, textarea oder list sein",
  "an imported redirect needs its run": "Eine importierte Weiterleitung braucht ihren Importlauf",
- "redirect: %q has no target": "Weiterleitung: %q hat kein Ziel"
+ "redirect: %q has no target": "Weiterleitung: %q hat kein Ziel",
+ "comments are switched off here": "Kommentare sind hier ausgeschaltet",
+ "reactions are switched off here": "Reaktionen sind hier ausgeschaltet",
+ "moderation or enabled is required": "moderation oder enabled ist nötig",
+ "blocked or enabled is required": "blocked oder enabled ist nötig",
+ "unknown feature %q": "Unbekannte Funktion %q"
 }

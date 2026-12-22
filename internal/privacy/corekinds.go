@@ -25,7 +25,7 @@ var coreKinds = []Kind{
 		"element_templates.owner_id", "element_templates.created_by",
 		"element_lifecycle.set_by", "element_secrets.created_by",
 		"files.created_by", "media.created_by", "media.deleted_by", "media_versions.created_by",
-		"placements.updated_by", "ui_translations.updated_by",
+		"placements.updated_by", "ui_translations.updated_by", "feature_switches.updated_by",
 		// a person in data of blocks (an assignee, an owner); the fields of
 		// the type person in its JSON go with it on erasure
 		"element_data.person",

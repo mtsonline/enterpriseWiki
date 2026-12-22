@@ -4476,6 +4476,56 @@ test('choice of several: a long list gets a filter and keys, people appear after
   }
 });
 
+test('comments and reactions switched off on a category, on again on one page, off for the whole site', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Quiet ${run}`, de: `Ruhig ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Quiet page ${run}`, body: { format: 'markdown', source: 'quiet' } });
+  // the category page shows its reactions
+  await page.goto(`${BASE}/c/${cat}`);
+  await idle();
+  await page.locator('.ewre-section .ewre-add').first().waitFor();
+  // off in the category settings: here and below nothing of them is shown
+  await page.goto(`${BASE}/c/${cat}/settings?tab=features`);
+  await idle();
+  await page.getByRole('combobox', { name: /^(comments|kommentare)$/i }).selectOption('off');
+  await page.getByRole('combobox', { name: /^(reactions|reaktionen)$/i }).selectOption('off');
+  await a11y('switches of a category');
+  const saved = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/categories/${cat}/switches` && r.request().method() === 'PUT');
+  await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await saved).status(), 200, 'switches saved');
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  await page.locator('.ew-content').first().waitFor();
+  assert.equal(await page.locator('section.ewcm').count(), 0, 'no comments');
+  assert.equal(await page.locator('.ewre:not([hidden])').count(), 0, 'no reactions');
+  // on again for this page, in the editor (saved with the page)
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  await idle();
+  const sw = page.locator('details.ew-editor-switches');
+  await sw.locator('summary').click();
+  await sw.getByRole('combobox', { name: /^(comments|kommentare)$/i }).selectOption('on');
+  await a11y('switches of a page');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL(/\/e\/\d+$/);
+  await idle();
+  await page.locator('section.ewcm').waitFor();
+  assert.equal(await page.locator('.ewre:not([hidden])').count(), 0, 'reactions stay off');
+  // off for the whole site: no page can switch them on
+  await call('PUT', '/api/v1/x/core.comments/settings', { enabled: false });
+  try {
+    await page.reload();
+    await idle();
+    await page.locator('.ew-content').first().waitFor();
+    assert.equal(await page.locator('section.ewcm').count(), 0, 'off for the site');
+    await page.goto(`${BASE}/e/${el.id}/edit`);
+    await idle();
+    await page.locator('details.ew-editor-switches summary').click();
+    assert.equal(await page.locator('details.ew-editor-switches').getByRole('combobox', { name: /^(comments|kommentare)$/i }).isDisabled(), true, 'cannot be switched on here');
+    await page.locator('details.ew-editor-switches').getByText(/whole site|ganze website/i).first().waitFor();
+  } finally {
+    await call('PUT', '/api/v1/x/core.comments/settings', { enabled: true });
+  }
+});
+
 test('comments on a page', async () => {
   await page.goto(`${BASE}/app/search?q=quokka${run}`);
   await idle();
