@@ -1,6 +1,7 @@
 package core_html
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -24,5 +25,25 @@ func TestAttributeTexts(t *testing.T) {
 	// alt only on images
 	if got := Policy().Sanitize(`<p alt="x">y</p>`); strings.Contains(got, "alt=") {
 		t.Errorf("alt on a paragraph: %s", got)
+	}
+}
+
+// TestKeptListsAndBreaks: forms the import named as changed (section 29.3
+// of its requirements) stay as they are: a task list or a second list right
+// after a nested list, a break at the start of a paragraph after code.
+func TestKeptListsAndBreaks(t *testing.T) {
+	for _, in := range []string{
+		`<ul><li><p>a</p><ul><li>b</li></ul></li></ul><ul data-type="taskList"><li data-checked="false"><p>c</p></li></ul>`,
+		`<ul><li><p>a</p><ul><li><p>b</p><ul><li>c</li></ul></li></ul></li></ul><ul data-type="taskList"><li data-checked="false"><p>d</p></li></ul>`,
+		`<ul><li><p>a</p><ul><li>b</li></ul></li></ul><ul><li><p><a href="/x">c</a></p></li></ul>`,
+		`<pre>x</pre><p><br>y</p>`,
+	} {
+		raw, err := json.Marshal(Body{Format: "html", Source: in})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := (&Type{}).CheckKept(raw); err != nil {
+			t.Errorf("%s: %v", in, err)
+		}
 	}
 }
