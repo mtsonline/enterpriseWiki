@@ -211,3 +211,6 @@ func CountChange(losses map[string]int, err error) {
 	}
 	losses[key]++
 }
+
+// strconvUnquote reads a text the check wrote in quotes.
+func strconvUnquote(q string) (string, error) { return strconv.Unquote(q) }

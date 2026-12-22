@@ -52,3 +52,29 @@ func TestChangeKind(t *testing.T) {
 		t.Errorf("a long kind is not cut: %d", len(long))
 	}
 }
+
+func TestChangeContext(t *testing.T) {
+	page := `<p>Geheim</p><div data-macro="panel" data-params="{&quot;title&quot;:&quot;Geheim&quot;}"><ul><li>Geheim<ul><li>Geheim</li></ul></li></ul>` +
+		`<ul data-type="taskList" class="Geheim"><li data-checked="false"><p>Geheim <a href="https://geheim.example.com/">Geheim</a></p></li></ul></div><geheim title="Geheim">x</geheim>`
+	err := fmt.Errorf("the conversion to Markdown changes: %q becomes %q",
+		`heim</li></ul></li></ul><ul><li><p><input disabled= type=checkbox></input>Geheim <a href=https://geh`,
+		`heim</li></ul></li><li><p><input disabled= type=checkbox></input>Geheim`)
+	got := ChangeContext(page, err)
+	want := `inside div>ul>li>ul>li | <p></p><div data-macro=panel data-params><ul><li><ul><li> [place] </li></ul></li></ul><ul data-type=taskList class><li data-checked=false><p><a href></a></p></li></ul></div><x title></x>`
+	if got != want {
+		t.Errorf("\n got %s\nwant %s", got, want)
+	}
+	if strings.Contains(strings.ToLower(got), "geheim") {
+		t.Errorf("the surroundings hold content: %s", got)
+	}
+	losses := map[string]int{}
+	CountContext(losses, page, err)
+	CountContext(losses, page, err)
+	CountContext(losses, page, errors.New(`the cleaning removes: "</li></ul></li></ul><ul><li>" becomes ""`))
+	if len(losses) != 1 || losses[ContextPrefix+want] != 2 {
+		t.Errorf("losses %v", losses)
+	}
+	if ChangeContext(page, errors.New(`the conversion to Markdown changes: "<table><tr><td>" becomes ""`)) != "" || ChangeContext(page, errors.New("x")) != "" {
+		t.Error("a place that is not in the page gives surroundings")
+	}
+}
