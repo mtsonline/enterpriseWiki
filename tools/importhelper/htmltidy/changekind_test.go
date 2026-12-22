@@ -30,6 +30,14 @@ func TestChangeKind(t *testing.T) {
 			t.Errorf("%s -> %q", msg, k)
 		}
 	}
+	// the form of the check of the wiki: attributes without quotes, and a
+	// tag the piece ends in
+	cut := ChangeKind(fmt.Errorf("the cleaning removes: %q becomes %q",
+		`Geheim</td><td class=highlight-#f4f5f7 confluenceTd colspan=2>Geheim<br></br></td><td data-ew-bg=#ffffff geheim=Geh`,
+		`Geheim</td><td colspan=2>Geheim<br></br></td><td data-ew-bg=#ffffff>Geheim</td><td clas`))
+	if want := `the cleaning removes: …</td><td class colspan>…<br></br></td><td data-ew-bg attr (cut) becomes …</td><td colspan>…<br></br></td><td data-ew-bg>…</td><td (cut)`; cut != want {
+		t.Errorf("\n got %s\nwant %s", cut, want)
+	}
 	for _, other := range []error{nil, errors.New("Geheim"), errors.New(`x: "a" becomes b`)} {
 		if k := ChangeKind(other); k != "" {
 			t.Errorf("an error of another form gives %q", k)

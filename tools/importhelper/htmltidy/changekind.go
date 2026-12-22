@@ -15,10 +15,9 @@ import (
 var (
 	// the message of the check: what happens, the text before, the text after
 	changeMessage = regexp.MustCompile(`(?s)([a-zA-Z ]+): ("(?:[^"\\]|\\.)*") becomes ("(?:[^"\\]|\\.)*")$`)
-	// a tag with its attributes
-	changeTag  = regexp.MustCompile(`</?[A-Za-z][A-Za-z0-9:-]{0,30}(?:\s+[a-zA-Z:-]{1,30}(?:="[^"<>]{0,200}")?)*\s*/?>`)
-	changeAttr = regexp.MustCompile(`\s([a-zA-Z:-]{1,30})(?:="([^"<>]{0,200})")?`)
-	changeName = regexp.MustCompile(`^</?[A-Za-z][A-Za-z0-9:-]{0,30}`)
+	// the name of an attribute
+	changeAttrName = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9:-]{0,30}$`)
+	changeName     = regexp.MustCompile(`^</?[A-Za-z][A-Za-z0-9:-]{0,30}`)
 	// the name of a block of the wiki or of a macro of the source
 	changeBlock = regexp.MustCompile(`^[a-z][a-z0-9-]{0,40}$`)
 )
@@ -30,7 +29,7 @@ var (
 		figure h1 h2 h3 h4 h5 h6 hr i img input ins kbd label li mark ol p pre q s small span strike strong sub summary sup
 		table tbody td tfoot th thead time tr u ul`)
 	changeAttributes = words(`align alt checked class colspan data-align data-colour data-macro data-params data-task
-		data-type datetime disabled height href id lang name open rel rowspan scope src start style target title type
+		data-checked data-ew-bg data-lines data-type datetime disabled height href id lang name open rel rowspan scope src start style target title type
 		width`)
 )
 
@@ -76,7 +75,11 @@ func ChangeKind(err error) string {
 }
 
 // markupOnly writes the tags of a piece of markup with the names of their
-// attributes and "…" for everything between them.
+// attributes and "…" for everything between them. The check of the wiki
+// writes attributes as name=value without quotes; a page writes them with
+// quotes. Both are read. A tag the piece ends in is written as far as it
+// goes, with "(cut)" in place of its end: the place of a difference is
+// often inside a tag.
 func markupOnly(s string) string {
 	var b strings.Builder
 	text := func(t string) {
@@ -85,28 +88,51 @@ func markupOnly(s string) string {
 		}
 	}
 	last := 0
-	for _, loc := range changeTag.FindAllStringIndex(s, -1) {
-		text(s[last:loc[0]])
-		tag := s[loc[0]:loc[1]]
-		name := changeName.FindString(tag)
-		open := name[:strings.IndexFunc(name, func(r rune) bool { return r != '<' && r != '/' })]
+	for i := 0; i < len(s); i++ {
+		if s[i] != '<' {
+			continue
+		}
+		name := changeName.FindString(s[i:])
+		if name == "" {
+			continue
+		}
+		text(s[last:i])
+		open := "<"
+		if strings.HasPrefix(name, "</") {
+			open = "</"
+		}
 		if el := strings.ToLower(name[len(open):]); changeElements[el] {
 			b.WriteString(open + el)
 		} else {
 			b.WriteString(open + "x")
 		}
-		for _, a := range changeAttr.FindAllStringSubmatch(tag[len(name):], -1) {
-			attr := strings.ToLower(a[1])
+		// the attributes up to the end of the tag or of the piece
+		end := strings.IndexByte(s[i:], '>')
+		rest := s[i+len(name):]
+		if end >= 0 {
+			rest = s[i+len(name) : i+end]
+		}
+		for _, word := range strings.Fields(rest) {
+			eq := strings.IndexByte(word, '=')
+			if eq <= 0 || !changeAttrName.MatchString(word[:eq]) {
+				continue // the rest of a value with spaces
+			}
+			attr := strings.ToLower(word[:eq])
 			if !changeAttributes[attr] {
 				attr = "attr"
 			}
 			b.WriteString(" " + attr)
-			if attr == "data-macro" && changeBlock.MatchString(a[2]) {
-				b.WriteString("=" + a[2])
+			if v := strings.Trim(word[eq+1:], `"'`); attr == "data-macro" && changeBlock.MatchString(v) {
+				b.WriteString("=" + v)
 			}
 		}
+		if end < 0 {
+			b.WriteString(" (cut)")
+			return b.String()
+		}
 		b.WriteString(">")
-		last = loc[1]
+		i += end
+		last = i + 1
 	}
 	text(s[last:])
 	return b.String()

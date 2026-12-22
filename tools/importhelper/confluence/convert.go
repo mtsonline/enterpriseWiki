@@ -11,7 +11,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/microcosm-cc/bluemonday"
+
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
+	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/xmlscan"
 )
@@ -79,6 +82,10 @@ type resolver interface {
 
 // converter converts bodies; it collects what the result needs and loses.
 type converter struct {
+	// kept remembers what the cleaning of the wiki said about an element,
+	// an attribute and a value (keepsValue); policy is that cleaning
+	kept   map[[3]string]bool
+	policy *bluemonday.Policy
 	// foreignList is set by list when a list was not converted because
 	// it looks into spaces outside the export
 	foreignList bool
@@ -490,8 +497,11 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 							val += "%"
 						}
 					}
-					b.WriteString(" " + attr + `="` + esc(val) + `"`)
-					continue
+					if c.keepsValue(n.name, attr, val) {
+						b.WriteString(" " + attr + `="` + esc(val) + `"`)
+						continue
+					}
+					written[attr] = false
 				}
 				if coloured && prop == "background-color" {
 					continue
@@ -515,6 +525,12 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 				continue
 			}
 		}
+		if !c.keepsValue(n.name, a, v) {
+			// the wiki keeps the attribute, but not with this value; it
+			// would remove it and the page would count as changed
+			c.lose("attribute " + elementAttr(a) + " on " + n.name + " with a value the wiki does not keep")
+			continue
+		}
 		b.WriteString(" " + a + `="` + esc(v) + `"`)
 	}
 	if name == "img" {
@@ -529,6 +545,64 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 	}
 	b.WriteString(inner + "</" + name + ">")
 }
+
+// keepsValue reports whether the cleaning of the wiki keeps an attribute
+// with this value. The list of what the wiki keeps names attributes only;
+// for many of them the cleaning also has a rule for the value (a number,
+// one of a few words, a text without certain characters). The answer
+// comes from the cleaning itself, asked once for every element, attribute
+// and value.
+func (c *converter) keepsValue(element, attr, value string) bool {
+	if c.kept == nil {
+		c.kept = map[[3]string]bool{}
+		c.policy = core_html.Policy()
+	}
+	key := [3]string{element, attr, value}
+	if kept, known := c.kept[key]; known {
+		return kept
+	}
+	if len(c.kept) >= maxKeptValues {
+		clear(c.kept) // long tails of values: start again instead of growing
+	}
+	probe := "<" + element + " " + attr + `="` + esc(value) + `">`
+	if element == "a" && attr != "href" {
+		probe = `<a href="https://example.com/" ` + attr + `="` + esc(value) + `">`
+	}
+	if element == "img" && attr != "src" {
+		probe = `<img src="https://example.com/x.png" ` + attr + `="` + esc(value) + `">`
+	}
+	kept := strings.Contains(c.policy.Sanitize(probe), " "+attr+`="`)
+	c.kept[key] = kept
+	return kept
+}
+
+// notPlainAlt matches what is outside the characters the cleaning of the wiki allows in
+// the alternative text of an image today (letters, digits, white space
+// and a few signs).
+var notPlainAlt = regexp.MustCompile(`[^\p{L}\p{N}\s\-_',\[\]!./\\()]+`)
+
+// altText returns the alternative text of an image in a form the wiki
+// keeps. The cleaning of the wiki removes the whole text when it holds a
+// character outside a short list (a colon, a question mark, quotes …);
+// the image would then have no alternative text at all, which is worse
+// for people who cannot see it than a text without these characters. So
+// such characters become spaces, and the change is counted. Once the wiki
+// keeps every text, the text stays as it is: the cleaning itself is asked.
+func (c *converter) altText(alt string) string {
+	if alt == "" || c.keepsValue("img", "alt", alt) {
+		return alt
+	}
+	plain := strings.Join(strings.Fields(notPlainAlt.ReplaceAllString(alt, " ")), " ")
+	if plain == "" || !c.keepsValue("img", "alt", plain) {
+		c.lose("alternative text of an image the wiki does not keep (image without alternative text)")
+		return ""
+	}
+	c.lose("alternative text of an image with characters the wiki does not keep (written without them)")
+	return plain
+}
+
+// maxKeptValues limits the answers keepsValue remembers.
+const maxKeptValues = 200_000
 
 // cloudLinkAttrs are the attributes the Cloud editor adds to a link that
 // it shows as more than a link.
@@ -1877,7 +1951,7 @@ func (c *converter) image(b *strings.Builder, n *node) {
 		c.block(b, importfile.BlockMissing, map[string]any{"source": "image", "target": linkTarget(n), "attributes": n.attrs}, "", true)
 		return
 	}
-	img := `<img src="` + esc(src) + `" alt="` + esc(n.attr("ac:alt")) + `"`
+	img := `<img src="` + esc(src) + `" alt="` + esc(c.altText(n.attr("ac:alt"))) + `"`
 	if _, ok := n.attrs["ac:alt"]; !ok {
 		c.lose("image without alternative text")
 	}
@@ -1887,7 +1961,11 @@ func (c *converter) image(b *strings.Builder, n *node) {
 		}
 	}
 	if v := n.attr("ac:title"); v != "" {
-		img += ` title="` + esc(v) + `"`
+		if c.keepsValue("img", "title", v) {
+			img += ` title="` + esc(v) + `"`
+		} else {
+			c.lose("attribute title on img with a value the wiki does not keep")
+		}
 	}
 	img += ">"
 	for a := range n.attrs {
