@@ -166,7 +166,7 @@ func (s *Server) serveFrontend(w http.ResponseWriter, r *http.Request) {
 	// redirect of a plugin (an old address after a move, /about.html),
 	// else no application page for it
 	if p != "" && p != "index.html" && strings.Contains(path.Base(p), ".") {
-		if closed || content.Reserved(strings.SplitN(p, "/", 2)[0]) || !s.pluginRedirect(w, r, p) {
+		if closed || content.Reserved(strings.SplitN(p, "/", 2)[0]) || (!s.pluginRedirect(w, r, p) && !s.oldAddressRedirect(w, r, p)) {
 			http.NotFound(w, r)
 		}
 		return
@@ -183,7 +183,7 @@ func (s *Server) serveFrontend(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// no page at this address: an own redirect of a plugin
-		if status, _, _ := apperr.Status(err); err != nil && status == http.StatusNotFound && s.pluginRedirect(w, r, p) {
+		if status, _, _ := apperr.Status(err); err != nil && status == http.StatusNotFound && (s.pluginRedirect(w, r, p) || s.oldAddressRedirect(w, r, p)) {
 			return
 		}
 	}
@@ -252,6 +252,19 @@ func (s *Server) serveDiagramFrame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = w.Write(b)
+}
+
+// oldAddressRedirect answers an old address of an imported system (a form
+// of the import manifest with an old identifier) with a permanent redirect
+// to what the import made of it, and reports whether it did. The query of
+// the request named the old page: it is not passed on.
+func (s *Server) oldAddressRedirect(w http.ResponseWriter, r *http.Request, p string) bool {
+	target, ok := s.app.OldAddress(r.Context(), "/"+p, r.URL.Query())
+	if !ok || auth.SafeNext(target) != target {
+		return false
+	}
+	http.Redirect(w, r, target, http.StatusMovedPermanently) // #nosec G710 -- a local path, checked by SafeNext
+	return true
 }
 
 // pluginRedirect answers an address that is no page with the redirect a

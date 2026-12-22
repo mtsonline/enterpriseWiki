@@ -226,3 +226,41 @@ actions:
         as: admin
         path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
         status: 400
+  - id: core.import.old_ids
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/imports/old-ids
+    success_status: 200
+    summary:
+      text:
+        en: The old identifiers of imported systems the wiki keeps, by source system, with the forms of their old addresses
+        de: Die alten Kennungen importierter Systeme, die das Wiki aufbewahrt, je Quellsystem, mit den Formen ihrer alten Adressen
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    cli: {command: [import, old-ids]}
+    ui: {entry: /app/admin/import}
+    examples:
+      - name: default
+        as: admin
+        expect_json: '{"systems": []}'
+  - id: core.import.old_ids.delete
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/admin/imports/old-ids/{system}
+    response:
+      json: '{"type": "object", "properties": {"deleted": {"type": "integer", "description": "old identifiers deleted"}}}'
+    success_status: 200
+    summary:
+      text:
+        en: Delete the old identifiers of a source system and the forms of its old addresses (its old addresses then lead nowhere)
+        de: Die alten Kennungen eines Quellsystems und die Formen seiner alten Adressen löschen (seine alten Adressen führen dann nirgends mehr hin)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["system"], "properties": {"system": {"type": "string"}}}'
+    safety: {changes: true, audit_event: import.old_ids.delete}
+    cli: {command: [import, old-ids-delete], args: [system]}
+    ui: {entry: /app/admin/import, control: {text: {en: Delete old identifiers, de: Alte Kennungen löschen}}}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"system": "nothing"}'
+        status: 404

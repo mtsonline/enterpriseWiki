@@ -899,6 +899,9 @@ func (w *importWriter) finish() error {
 	if err := w.writeTemplates(); err != nil {
 		return err
 	}
+	if err := w.keepAddresses(); err != nil {
+		return err
+	}
 	ctx := content.WithImporting(w.ctx, w.run)
 	shown := true
 	for _, sp := range w.startPages {

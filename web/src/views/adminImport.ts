@@ -44,13 +44,43 @@ export interface ImportResult {
   property_types?: Record<string, string>; hidden_fields?: Record<string, number>;
 }
 
+/** OldIDSystem is what the wiki keeps of the old identifiers of one source system. */
+export interface OldIDSystem {
+  system: string; elements: number; categories: number; addresses: { pattern: string; kind: 'element' | 'category' }[]; first?: string; last?: string;
+}
+
+/** oldIDsSection lists the old identifiers kept by source system; an
+ * administrator deletes those of a system when its old addresses are no
+ * longer needed. */
+function oldIDsSection(systems: OldIDSystem[]): HTMLElement {
+  const rows = systems.map((s) => h('tr', { 'data-system': s.system },
+    h('th', { scope: 'row' }, s.system),
+    h('td', null, String(s.elements)),
+    h('td', null, String(s.categories)),
+    h('td', null, s.addresses.length ? h('ul', { class: 'ew-plain-list' }, ...s.addresses.map((a) => h('li', null, h('code', { class: 'ew-break' }, a.pattern), ' ', h('span', { class: 'ew-muted' }, `(${t(`import.old_ids.kind.${a.kind}`)})`)))) : t('import.old_ids.no_forms')),
+    h('td', null, s.last ? fmtDate(s.last, state.lang) : '–'),
+    h('td', null, button(t('import.old_ids.delete'), async () => {
+      if (!(await confirmDialog(t('import.old_ids.delete_confirm', { system: s.system, n: s.elements + s.categories }), t('import.old_ids.delete'), true))) return;
+      try {
+        const res = await api.del<{ deleted: number }>(`admin/imports/old-ids/${encodeURIComponent(s.system)}`);
+        toast(t('import.old_ids.deleted', { system: s.system, n: res?.deleted ?? 0 }));
+        reload();
+      } catch (e) { toast(errorText(e), 'error'); }
+    }, { variant: 'link', ariaLabel: `${t('import.old_ids.delete')}: ${s.system}` }))));
+  return h('section', { 'aria-labelledby': 'ew-import-oldids-h' },
+    h('h2', { id: 'ew-import-oldids-h' }, t('import.old_ids.title')), h('p', null, t('import.old_ids.intro')),
+    h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('import.old_ids.title')),
+      h('thead', null, h('tr', null, ...[t('import.source'), t('import.old_ids.elements'), t('import.old_ids.categories'), t('import.old_ids.forms'), t('import.old_ids.last'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
+      h('tbody', null, ...(rows.length ? rows : [h('tr', null, h('td', { colspan: '6' }, t('import.old_ids.none')))]))));
+}
+
 /** importAdmin is the page /app/admin/import: the list, or one run with ?run=ID. */
 export async function importAdmin(panel: HTMLElement, query: URLSearchParams): Promise<void> {
   const id = Number(query.get('run'));
   if (id > 0) return importReport(panel, id);
-  const runs = await api.get<ImportRun[]>('admin/imports');
+  const [runs, old] = await Promise.all([api.get<ImportRun[]>('admin/imports'), api.get<{ systems: OldIDSystem[] }>('admin/imports/old-ids')]);
   mount(panel, pageHeader(t('import.title')), h('p', null, t('import.intro')), uploadForm(), isInstanceAdmin() ? serverForm() : null,
-    h('h2', null, t('import.runs')), runsTable(runs));
+    h('h2', null, t('import.runs')), runsTable(runs), oldIDsSection(old.systems));
   poll(panel, runs);
 }
 

@@ -120,4 +120,20 @@ func (s *Server) routesImports() {
 		}
 		return h.NoContent{}, s.app.DeleteImportRun(r.Context(), id)
 	})
+	// action: core.import.old_ids (the old identifiers kept by source system)
+	s.handle("GET /api/v1/admin/imports/old-ids", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		list, err := s.app.OldIDs(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"systems": list}, nil
+	})
+	// action: core.import.old_ids.delete (delete the old identifiers of a source system)
+	s.handle("DELETE /api/v1/admin/imports/old-ids/{system}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		n, err := s.app.DeleteOldIDs(r.Context(), r.PathValue("system"))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"deleted": n}, nil
+	})
 }

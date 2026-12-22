@@ -1804,11 +1804,47 @@ CREATE INDEX import_runs_queued ON import_runs (id) WHERE state IN ('queued', 'c
 CREATE TABLE import_refs (
     run_id     bigint NOT NULL REFERENCES import_runs(id) ON DELETE CASCADE,
     ref        text NOT NULL,
-    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules', 'file', 'comment', 'links', 'template', 'redirect')),
+    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules', 'file', 'comment', 'links', 'template', 'redirect', 'old_id')),
     target_id  bigint NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (run_id, ref)
 );
+-- Old identifiers of the source (decision of 22.12.2026): the redirect
+-- lines of an import name a page or space of the source by its number, its
+-- space key and its title. The wiki keeps them, so that an old address of
+-- the forms in import_old_addresses leads to what the line became. An
+-- administrator deletes them by source system when they are no longer
+-- needed; a deleted target takes its rows with it.
+CREATE TABLE import_old_ids (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    system      text NOT NULL CHECK (system <> '' AND length(system) <= 100),
+    kind        text NOT NULL CHECK (kind <> '' AND length(kind) <= 100),
+    old_id      text NOT NULL DEFAULT '' CHECK (length(old_id) <= 200),
+    space       text NOT NULL DEFAULT '' CHECK (length(space) <= 200),
+    title       text NOT NULL DEFAULT '' CHECK (length(title) <= 1000),
+    element_id  bigint REFERENCES elements(id) ON DELETE CASCADE,
+    category_id bigint REFERENCES categories(id) ON DELETE CASCADE,
+    run_id      bigint REFERENCES import_runs(id) ON DELETE SET NULL,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    CHECK ((element_id IS NULL) <> (category_id IS NULL)),
+    CHECK (old_id <> '' OR title <> '')
+);
+CREATE INDEX import_old_ids_id ON import_old_ids (system, old_id) WHERE old_id <> '';
+CREATE INDEX import_old_ids_title ON import_old_ids (system, space, lower(title)) WHERE title <> '';
+CREATE INDEX import_old_ids_element ON import_old_ids (element_id) WHERE element_id IS NOT NULL;
+CREATE INDEX import_old_ids_category ON import_old_ids (category_id) WHERE category_id IS NOT NULL;
+CREATE INDEX import_old_ids_run ON import_old_ids (run_id) WHERE run_id IS NOT NULL;
+
+-- The forms of old addresses of a source system (importfile.Address), from
+-- the manifests of its imports.
+CREATE TABLE import_old_addresses (
+    system     text NOT NULL CHECK (system <> '' AND length(system) <= 100),
+    pattern    text NOT NULL CHECK (pattern LIKE '/%' AND length(pattern) <= 200),
+    kind       text NOT NULL CHECK (kind IN ('element', 'category')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (system, pattern)
+);
+
 ALTER TABLE element_revisions ADD CONSTRAINT element_revisions_import_run
     FOREIGN KEY (import_run) REFERENCES import_runs(id) ON DELETE SET NULL;
 CREATE INDEX element_revisions_import_run ON element_revisions(import_run) WHERE import_run IS NOT NULL;

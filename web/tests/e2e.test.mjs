@@ -4275,6 +4275,24 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await idle();
   await page.getByRole('link', { name: /^(all import files|alle import-dateien)$/i }).click();
   await idle();
+  // the old identifier of the page: its old address leads to it, the
+  // administrator deletes the old identifiers of the source with one click
+  assert.equal(written.result.counts.old_id, 1, 'the old identifier kept');
+  const oldIDs = page.locator('section[aria-labelledby="ew-import-oldids-h"]');
+  const oldRow = oldIDs.getByRole('row', { name: /^e2etest 1 0 / });
+  await oldRow.waitFor();
+  const oldAddress = await page.request.get(`${BASE}/pages/viewpage.action?pageId=4711`, { maxRedirects: 0 });
+  assert.equal(oldAddress.status(), 301, 'the old address is a redirect');
+  assert.match(oldAddress.headers().location ?? '', new RegExp(`^/(e/${home.id}$|[^?]+$)`), 'to the imported page');
+  const landed = await page.request.get(`${BASE}${oldAddress.headers().location}`, { maxRedirects: 5 });
+  assert.equal(landed.status(), 200, 'the target exists');
+  await a11y('import old identifiers');
+  await oldRow.getByRole('button', { name: `${de ? 'Alte Kennungen löschen' : 'Delete old identifiers'}: e2etest` }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(delete old identifiers|alte kennungen löschen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /e2etest/ }).first().waitFor();
+  await idle();
+  await oldIDs.getByRole('row', { name: /^e2etest / }).waitFor({ state: 'detached' });
+  assert.notEqual((await page.request.get(`${BASE}/pages/viewpage.action?pageId=4711`, { maxRedirects: 0 })).status(), 301, 'deleted: no redirect any more');
   // the same file in the import folder of the server (set up by the test run)
   const server = page.locator('form[aria-labelledby="ew-import-path-h"]');
   await server.getByLabel(/^(path on the server|pfad auf dem server)/i).fill('space.ewikiimport');
