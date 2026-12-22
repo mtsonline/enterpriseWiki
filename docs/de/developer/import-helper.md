@@ -54,7 +54,7 @@ Das Programm ist eine einzelne Datei ohne Abhängigkeiten. Es liest den Export s
 
 - **Objekte:** jede Klasse mit Anzahl und ihren Eigenschaften (Name, Art der Werte). Werte zeigt der Bericht nur bei Aufzählungen, Medientypen und Schlüsseln von Plugins.
 - **Inhalte:** Seiten, Beiträge, Kommentare und Anhänge nach Zustand, getrennt nach aktuell und alten Versionen.
-- **Makros:** Name, Anzahl (in aktuellen Inhalten und insgesamt), Art des Körpers, Parameter mit der Art ihrer Werte, umgebende Makros. Bei Makros mit einer Abfrage (Parameter `cql`) steht unter `queries`, wie die Abfragen gebaut sind: Felder, Operatoren und Funktionen, mit `x` an der Stelle jedes Werts (`label = x and space = currentspace()`), je Bauform mit Anzahl. Ein Feld, das das Programm nicht kennt, heißt darin `field`. Jedes Makro ist gegen den Katalog geprüft: `builtin` oder `app` (dokumentiert), `observed` (in öffentlichen Beispielen gesehen, noch nicht recherchiert) oder `unknown`.
+- **Makros:** Name, Anzahl (in aktuellen Inhalten und insgesamt), Art des Körpers, Parameter mit der Art ihrer Werte, umgebende Makros. Bei Makros mit einer Abfrage (Parameter `cql`) steht unter `queries`, wie die Abfragen gebaut sind: Felder, Operatoren und Funktionen, mit `x` an der Stelle jedes Werts (`label = x and space = currentspace()`), je Bauform mit Anzahl. Nur Zeitspannen (`now("-4w")`) und die Art des Inhalts (`type = "page"`) bleiben stehen. Ein Feld, das das Programm nicht kennt, heißt darin `field`. Jedes Makro ist gegen den Katalog geprüft: `builtin` oder `app` (dokumentiert), `observed` (in öffentlichen Beispielen gesehen, noch nicht recherchiert) oder `unknown`.
 - **Aufbau und Rechte:** Bereiche, Seiten und wie viele davon Unterseiten haben (sie werden Kategorien), Tiefe des Seitenbaums, Versionen, Kommentare und Antworten, Schlagwörter, Benutzer, Gruppen, Vorlagen, Einschränkungen an Seiten; dazu jede Art von Recht mit Anzahl und den Rechten des Wikis, die sie abbilden.
 - **Anhänge:** Objekte, Dateien, Zuordnung, Dateiendungen und Medientypen.
 - **Befunde:** was eine Entwicklerin oder ein Entwickler ansehen muss, zum Beispiel Makros außerhalb des Katalogs oder Inhalte in der alten Wiki-Syntax.
@@ -121,7 +121,7 @@ Die Regel lautet: Erhalten bleibt nur, was eine Regel ausdrücklich als Struktur
 | Datum und Uhrzeit | derselbe Tag, außer mit `-keep-dates` |
 | Adressen in Links | `https://example.com/x` |
 | Werte von Makro-Parametern | Fülltext; nur `true`, `false` und kurze Zahlen bleiben |
-| Abfragen von Listen (Parameter `cql`) | die Bauform bleibt: Felder, Operatoren und Funktionen, mit `x` an der Stelle jedes Werts |
+| Abfragen von Listen (Parameter `cql`) | die Bauform bleibt: Felder, Operatoren und Funktionen. Schlagwörter, Bereiche und Titel bekommen dieselben Ersatzwerte wie überall in der Kopie, Nummern von Seiten bleiben; jeder andere Wert wird `x`. Die Listen der Kopie fragen damit dasselbe wie die des Exports. |
 | Markup, Namen von Makros und Parametern, Nummern, Zustände, Medientypen, Schlüssel von Plugins | bleiben |
 
 In Exporten aus Tabellen entscheidet der Name der Spalte. Kennungen, Zustände und Schlüssel von Plugins bleiben. Jede andere Zelle wird ersetzt und behält dabei ihre Form: Eine Zahl wird eine andere Zahl mit gleich vielen Stellen, ein Datum derselbe Tag, Text wird Fülltext. Eine Person bekommt in allen Tabellen dasselbe Pseudonym, auch wenn eine Tabelle sie mit ihrem Schlüssel und eine andere mit ihrer Konto-Kennung nennt. Tabellen von Plugins werden genauso behandelt.

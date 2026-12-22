@@ -88,6 +88,8 @@ func TestListsOfPages(t *testing.T) {
 				"conditions": "created_at >= today-4w; updated_at < 2026-01-31; created_by = me; title contains Plan", "sorting": "-created_at"}, nil, false},
 		{"report below a page inside one space", mac("detailssummary", par("cql", `space = "OTHER" and ancestor = currentContent() and creator in ("anna","bert")`), ""),
 			"properties", nil, nil, true}, // the page of the test has nothing below it
+		{"report of the pages directly below a page", mac("detailssummary", par("cql", `label = "a" and space = currentSpace() and parent = 77`), ""),
+			"properties", map[string]string{"source": "category:" + ref("c-p77") + "+sub; +" + space1 + "; +tag:a; -elements:" + ref("e-77")}, nil, true},
 		{"report with a part the wiki cannot ask", mac("detailssummary", par("cql", `label = "a" and (space = X or space = Y)`), ""),
 			"properties", map[string]string{"source": space1 + "; " + space2 + "; +tag:a"}, nil, true},
 		{"report in a space outside the export", mac("detailssummary", par("cql", `label = "a" and space = "GONE"`), ""),

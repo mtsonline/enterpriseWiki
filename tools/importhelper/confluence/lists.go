@@ -183,7 +183,16 @@ func (c *converter) queryOfCQL(filters []cqlFilter, order *cqlSort, complete boo
 					q.complete = false // attachments, comments: not in a list of pages
 				}
 			}
-		case "below":
+		case "below", "parent":
+			// "parent" means the pages directly below a page. In the wiki
+			// a page with pages below it is a category of its own, so the
+			// direct children are spread over the category and the start
+			// pages of the categories below it; no source says "one level".
+			// The list looks at everything below the page and is counted
+			// as incomplete: it can show pages from deeper levels too.
+			if f.Filter == "parent" {
+				q.complete = false
+			}
 			ok := !f.Not && f.Op == "=" && len(f.Values) == 1
 			if ok {
 				ref := ""

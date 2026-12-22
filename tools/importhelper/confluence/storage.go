@@ -257,14 +257,18 @@ func walkBody(body string, val valuer, facts *bodyFacts) (string, error) {
 				top.ptext = append(top.ptext, raw...)
 			}
 			if top.pname == queryParam && !top.pelem {
-				// a query keeps its build in the copy, never a value
+				// a query keeps its build in the copy, with pseudonyms at
+				// the place of labels, spaces and titles and no other value
 				if len(top.query) < maxQueryText {
 					top.query = append(top.query, raw...)
 				}
-				if cdata {
-					return cqlShape(string(raw))
+				if _, reading := val.(readOnly); reading {
+					return string(raw)
 				}
-				return xmlscan.Escape(cqlShape(html.UnescapeString(string(raw))))
+				if cdata {
+					return cqlCopy(string(raw), val)
+				}
+				return xmlscan.Escape(cqlCopy(html.UnescapeString(string(raw)), val))
 			}
 			return val.value(kParamValue, string(raw))
 		}

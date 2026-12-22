@@ -54,7 +54,7 @@ The program is a single file without dependencies. It reads the export piece by 
 
 - **Objects:** every class with its count and its properties (name, kind of values). The report shows values only for enumerations, media types and keys of plugins.
 - **Content:** pages, posts, comments and attachments by state, split into current and old versions.
-- **Macros:** name, count (in current content and in total), kind of body, parameters with the kind of their values, surrounding macros. For macros with a query (parameter `cql`), `queries` says how the queries are built: fields, operators and functions, with `x` at the place of every value (`label = x and space = currentspace()`), with a count per shape. A field the program does not know is called `field` there. Every macro is checked against the catalog: `builtin` or `app` (documented), `observed` (seen in public samples, not researched yet) or `unknown`.
+- **Macros:** name, count (in current content and in total), kind of body, parameters with the kind of their values, surrounding macros. For macros with a query (parameter `cql`), `queries` says how the queries are built: fields, operators and functions, with `x` at the place of every value (`label = x and space = currentspace()`), with a count per shape. Only time spans (`now("-4w")`) and the kind of content (`type = "page"`) stay. A field the program does not know is called `field` there. Every macro is checked against the catalog: `builtin` or `app` (documented), `observed` (seen in public samples, not researched yet) or `unknown`.
 - **Structure and permissions:** spaces, pages and how many of them have child pages (they become categories), depth of the page tree, versions, comments and replies, labels, users, groups, templates, restrictions of pages; and every kind of permission with its count and the rights of the wiki that cover it.
 - **Attachments:** objects, files, matching, file extensions and media types.
 - **Findings:** what a developer has to look at, for example macros outside the catalog or content in the old wiki syntax.
@@ -121,7 +121,7 @@ The rule is: only what a rule explicitly knows as structure is kept. Everything 
 | Dates and times | the same day, unless `-keep-dates` is set |
 | Addresses in links | `https://example.com/x` |
 | Values of macro parameters | filler text; only `true`, `false` and short numbers stay |
-| Queries of lists (parameter `cql`) | the shape stays: fields, operators and functions, with `x` at the place of every value |
+| Queries of lists (parameter `cql`) | the shape stays: fields, operators and functions. Labels, spaces and titles get the same pseudonyms as everywhere in the copy, numbers of pages stay; every other value becomes `x`. The lists of the copy so ask what the lists of the export ask. |
 | Markup, names of macros and parameters, numbers, states, media types, keys of plugins | stay |
 
 In exports made of tables the name of the column decides. Ids, states and keys of plugins stay. Every other cell is replaced and keeps its shape: a number becomes another number with as many digits, a date the same day, text becomes filler text. A person gets the same pseudonym in all tables, also when one table names the person by key and another by account id. Tables of plugins are treated the same way.
