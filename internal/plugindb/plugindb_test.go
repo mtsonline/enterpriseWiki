@@ -684,7 +684,22 @@ func TestEnsureWithCreateRole(t *testing.T) {
 	case err != nil || len(files) != 2:
 		t.Fatalf("backup by the creator: %v %v", files, err)
 	}
-	if err := Drop(ctx, pool, acct.PluginID); err != nil {
+	// a session of the plugin still open when the creator deletes (as a
+	// backup by pg_dump a moment before): the creator may not end it, so
+	// the drop waits until it is gone
+	late := connect(t, url)
+	waiting := make(chan struct{})
+	onDropWait = func() { close(waiting) }
+	t.Cleanup(func() { onDropWait = func() {} })
+	dropped := make(chan error, 1)
+	go func() { dropped <- Drop(ctx, pool, acct.PluginID) }()
+	select {
+	case <-waiting:
+		late.Close(ctx)
+	case err := <-dropped:
+		t.Fatalf("the drop did not wait for the open session: %v", err)
+	}
+	if err := <-dropped; err != nil {
 		t.Fatalf("deleting by the creator: %v", err)
 	}
 	var left int

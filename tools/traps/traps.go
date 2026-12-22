@@ -9605,4 +9605,11 @@ var traps = []trap{
 		New:  "|| generatedID.MatchString(s) {",
 		Pkg:  "./internal/server/", Tests: "^TestWikiBlocks$",
 	},
+	{
+		ID: "plugindb.drop-no-wait", About: "a creator role fails to delete a plugin database while a session is ending",
+		File: "internal/plugindb/drop.go",
+		Old:  "pgErr.Code != \"42501\" {",
+		New:  "pgErr.Code != \"42501\" || true {",
+		Pkg:  "./internal/plugindb/", Tests: "^TestEnsureWithCreateRole$",
+	},
 }
