@@ -77,6 +77,8 @@ func TestConvertMacrosOfApps(t *testing.T) {
 			[]string{`<td colspan="2">a</td>`, `<th scope="col" valign="top">b</th>`, `<a href="https://example.com/">x</a>`}, []string{`middle`, `12.5em`, `title=`}},
 		{"alternative text the wiki would remove", `<p><ac:image ac:alt="Diagramm: Ablauf &quot;A&quot; (2024)?" ac:title="Bild: 1"><ri:url ri:value="https://example.com/a.png"/></ac:image></p>`,
 			[]string{`alt="Diagramm Ablauf A (2024)"`}, []string{`title=`, `Diagramm:`}},
+		{"address with letters outside ASCII", `<p><a href="https://example.com/Bär/Löwe?q=ä">x</a> <ac:link><ri:url ri:value="https://example.com/Straße"/><ac:plain-text-link-body><![CDATA[y]]></ac:plain-text-link-body></ac:link></p>`,
+			[]string{`href="https://example.com/B%C3%A4r/L%C3%B6we?q=`, `href="https://example.com/Stra%C3%9Fe"`}, []string{`Bär`, `Straße"`}},
 		{"attached PDF", mac("view-file", `<ac:parameter ac:name="name"><ri:attachment ri:filename="x.PDF"/></ac:parameter>`+par("height", "250"), ""),
 			[]string{`data-macro="pdf"`, q(`"medium":"/.ewiki-import/file/f-1"`), q(`"height":"250"`)}, []string{`import-missing`}},
 		{"attached spreadsheet has no preview block", mac("view-file", `<ac:parameter ac:name="name"><ri:attachment ri:filename="x.xlsx"/></ac:parameter>`, ""),

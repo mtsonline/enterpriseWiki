@@ -524,6 +524,7 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 				c.lose("address that is not http, https or mailto")
 				continue
 			}
+			v = c.address(v)
 		}
 		if !c.keepsValue(n.name, a, v) {
 			// the wiki keeps the attribute, but not with this value; it
@@ -599,6 +600,39 @@ func (c *converter) altText(alt string) string {
 	}
 	c.lose("alternative text of an image with characters the wiki does not keep (written without them)")
 	return plain
+}
+
+// address returns an address the way the cleaning of the wiki writes it.
+// The cleaning reads every address and writes it again, so a letter
+// outside ASCII or a space becomes its percent form ("ä" is "%C3%A4").
+// That is the same address; written like that from the start, the page
+// does not count as changed. An address the cleaning would remove stays
+// as it is (the caller has checked its form).
+func (c *converter) address(v string) string {
+	if isASCIIAddress(v) {
+		return v // nothing the cleaning would write differently
+	}
+	if c.policy == nil {
+		c.policy = core_html.Policy()
+	}
+	m := probeHref.FindStringSubmatch(c.policy.Sanitize(`<a href="` + esc(v) + `">x</a>`))
+	if m == nil {
+		return v
+	}
+	return html.UnescapeString(m[1])
+}
+
+var probeHref = regexp.MustCompile(`<a href="([^"]*)"`)
+
+// isASCIIAddress says that an address has only characters that stand in
+// an address as they are.
+func isASCIIAddress(v string) bool {
+	for i := 0; i < len(v); i++ {
+		if ch := v[i]; ch <= ' ' || ch >= 0x7f || ch == '"' || ch == '<' || ch == '>' || ch == '\\' || ch == '^' || ch == '`' || ch == '{' || ch == '|' || ch == '}' {
+			return false
+		}
+	}
+	return true
 }
 
 // maxKeptValues limits the answers keepsValue remembers.
@@ -1465,7 +1499,7 @@ func (c *converter) partLink(part *node, param string) string {
 		if l := k.child("ac:link"); l != nil {
 			c.link(&b, l)
 		} else if v := c.macroParams(part)[param]; safeURL(v) {
-			b.WriteString(`<a href="` + esc(v) + `">` + esc(v) + `</a>`)
+			b.WriteString(`<a href="` + esc(c.address(v)) + `">` + esc(v) + `</a>`)
 		}
 		if b.Len() == 0 {
 			return ""
@@ -1906,7 +1940,7 @@ func (c *converter) link(b *strings.Builder, n *node) {
 	if strings.HasPrefix(href, importfile.RefPrefix+"user/") && !strings.HasPrefix(text, "@") {
 		text = "@" + text
 	}
-	b.WriteString(`<a href="` + esc(href) + `">` + text + `</a>`)
+	b.WriteString(`<a href="` + esc(c.address(href)) + `">` + text + `</a>`)
 }
 
 // linkTitle is the text of a link without a body: what it points to.
@@ -1951,7 +1985,7 @@ func (c *converter) image(b *strings.Builder, n *node) {
 		c.block(b, importfile.BlockMissing, map[string]any{"source": "image", "target": linkTarget(n), "attributes": n.attrs}, "", true)
 		return
 	}
-	img := `<img src="` + esc(src) + `" alt="` + esc(c.altText(n.attr("ac:alt"))) + `"`
+	img := `<img src="` + esc(c.address(src)) + `" alt="` + esc(c.altText(n.attr("ac:alt"))) + `"`
 	if _, ok := n.attrs["ac:alt"]; !ok {
 		c.lose("image without alternative text")
 	}
