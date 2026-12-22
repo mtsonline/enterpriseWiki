@@ -9266,7 +9266,7 @@ var traps = []trap{
 		ID: "import.status-colour-lost", About: "the colour of an imported status is not kept in its definition",
 		File: "internal/app/importprops.go",
 		Old:  "choices[k] = append(choices[k], content.ImportedChoice{Value: text, Color: color})",
-		New:  "choices[k] = append(choices[k], content.ImportedChoice{Value: text, Color: \"grey\"})",
+		New:  "choices[k] = append(choices[k], content.ImportedChoice{Value: text, Color: strings.Repeat(color, 0) + \"grey\"})",
 		Pkg:  "./internal/server/", Tests: "^TestImportProperties$",
 	},
 	{
