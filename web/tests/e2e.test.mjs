@@ -4319,25 +4319,48 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal((await call('GET', '/api/v1/admin/imports')).some((r) => !before.includes(r.id)), false, 'all deleted');
 });
 
+/** freshSession signs in again in an own context, for changes that need a
+ * fresh sign-in (the main session may be older than that by now). */
+async function freshSession(label) {
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true });
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
+  await p2.goto(`${BASE}/app/login`);
+  const cookies = p2.getByRole('region', { name: /^(cookies and similar storage|cookies und ähnliche speicher)$/i });
+  if (await cookies.count()) await cookies.getByRole('button', { name: /^(only necessary|nur notwendige)$/i }).click();
+  await p2.getByLabel(/user ?name|benutzername/i).fill(USER);
+  await p2.getByLabel(/^(password|passwort)/i).fill(PASSWORD);
+  await p2.keyboard.press('Enter');
+  await p2.waitForURL((u) => !u.pathname.startsWith('/app/login'));
+  return { page: p2, close: () => ctx2.close() };
+}
+
 test('signing e-mail: an SDK plugin chosen as the signer, back to the S/MIME plugin of the wiki', async () => {
-  await page.goto(`${BASE}/app/admin/mail`);
-  await idle();
-  const form = page.locator('form[aria-labelledby="ew-signer-h"]');
-  const choice = form.getByLabel(/^(signer|signierer)$/i);
-  await choice.selectOption('example.hello');
-  const saved = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/admin/mail/signer' && r.request().method() === 'PUT');
-  await form.getByRole('button', { name: /^(save signer|signierer speichern)$/i }).click();
-  assert.equal((await saved).status(), 200, 'signer saved');
-  await idle();
-  assert.equal((await call('GET', '/api/v1/admin/mail/signer')).plugin, 'example.hello', 'the plugin signs');
-  assert.equal(await page.locator('form[aria-labelledby="ew-signer-h"]').getByLabel(/^(signer|signierer)$/i).inputValue(), 'example.hello', 'the choice is shown');
-  await a11y('signing e-mail');
-  // back to the S/MIME plugin of the wiki (the other tests send e-mail)
-  await page.locator('form[aria-labelledby="ew-signer-h"]').getByLabel(/^(signer|signierer)$/i).selectOption('');
-  const back = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/admin/mail/signer' && r.request().method() === 'PUT');
-  await page.locator('form[aria-labelledby="ew-signer-h"]').getByRole('button', { name: /^(save signer|signierer speichern)$/i }).click();
-  assert.equal((await back).status(), 200, 'back to S/MIME');
-  assert.equal((await call('GET', '/api/v1/admin/mail/signer')).plugin, '', 'the S/MIME plugin signs again');
+  // choosing the signer needs a fresh sign-in: an own session
+  const fresh = await freshSession('signing e-mail');
+  const p2 = fresh.page;
+  try {
+    await p2.goto(`${BASE}/app/admin/mail`);
+    await p2.waitForLoadState('networkidle');
+    const form = p2.locator('form[aria-labelledby="ew-signer-h"]');
+    const choice = form.getByLabel(/^(signer|signierer)$/i);
+    await choice.selectOption('example.hello');
+    const saved = p2.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/admin/mail/signer' && r.request().method() === 'PUT');
+    await form.getByRole('button', { name: /^(save signer|signierer speichern)$/i }).click();
+    assert.equal((await saved).status(), 200, 'signer saved');
+    await p2.waitForLoadState('networkidle');
+    assert.equal((await call('GET', '/api/v1/admin/mail/signer')).plugin, 'example.hello', 'the plugin signs');
+    assert.equal(await p2.locator('form[aria-labelledby="ew-signer-h"]').getByLabel(/^(signer|signierer)$/i).inputValue(), 'example.hello', 'the choice is shown');
+    await a11y('signing e-mail', p2);
+    // back to the S/MIME plugin of the wiki (the other tests send e-mail)
+    await p2.locator('form[aria-labelledby="ew-signer-h"]').getByLabel(/^(signer|signierer)$/i).selectOption('');
+    const back = p2.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/admin/mail/signer' && r.request().method() === 'PUT');
+    await p2.locator('form[aria-labelledby="ew-signer-h"]').getByRole('button', { name: /^(save signer|signierer speichern)$/i }).click();
+    assert.equal((await back).status(), 200, 'back to S/MIME');
+    assert.equal((await call('GET', '/api/v1/admin/mail/signer')).plugin, '', 'the S/MIME plugin signs again');
+  } finally {
+    await fresh.close();
+  }
 });
 
 test('share a page, notification bell, assigned watches', async () => {
