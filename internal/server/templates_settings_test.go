@@ -167,3 +167,29 @@ func TestTemplateSettings(t *testing.T) {
 	tina.must("DELETE", url, nil, nil, 403)
 	tina.must("POST", url+"/preview", map[string]any{"values": map[string]any{}}, nil, 403)
 }
+
+// TestHeadingColourFollowsText: the headings of the wiki template take the
+// colour of the text until one is chosen; a colour chosen equal to the old
+// default is kept (fixed: it was left out and the headings took the text
+// colour).
+func TestHeadingColourFollowsText(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	const url = "/api/v1/admin/templates/theme.wiki/settings"
+	var cur tplSettings
+	admin.must("PUT", url, map[string]any{"values": map[string]any{"text": "#333333"}}, &cur, 200)
+	if cur.Values["heading"] != "#333333" {
+		t.Fatalf("the headings follow the text: %v", cur.Values["heading"])
+	}
+	admin.must("PUT", url, map[string]any{"values": map[string]any{"heading": "#172b4d"}}, &cur, 200)
+	var look struct {
+		Look struct {
+			Light map[string]string `json:"light"`
+		} `json:"look"`
+	}
+	e.client().must("GET", "/api/v1/templates/theme.wiki/settings", nil, &look, 200)
+	if look.Look.Light["--ew-heading"] != "#172b4d" || look.Look.Light["--ew-text"] == "" {
+		t.Fatalf("look: %+v", look.Look.Light)
+	}
+}

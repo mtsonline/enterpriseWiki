@@ -88,14 +88,19 @@ type Setting struct {
 	Role string `json:"role,omitempty"`
 	// Default is the value used while none is stored (a hash is not
 	// allowed for images: their default is the image the template ships).
-	Default any      `json:"default,omitempty"`
-	Min     *float64 `json:"min,omitempty"`
-	Max     *float64 `json:"max,omitempty"`
-	Step    float64  `json:"step,omitempty"`
-	MaxLen  int      `json:"max_len,omitempty"`
-	Options []string `json:"options,omitempty"`
-	Label   Texts    `json:"label"`
-	Help    Texts    `json:"help,omitempty"`
+	Default any `json:"default,omitempty"`
+	// DefaultFrom names another setting of the same kind and scheme whose
+	// value this one takes while none is stored (the headings: the colour
+	// of the text). A value stored for it always counts, also one equal to
+	// Default, because the default follows the other setting.
+	DefaultFrom string   `json:"default_from,omitempty"`
+	Min         *float64 `json:"min,omitempty"`
+	Max         *float64 `json:"max,omitempty"`
+	Step        float64  `json:"step,omitempty"`
+	MaxLen      int      `json:"max_len,omitempty"`
+	Options     []string `json:"options,omitempty"`
+	Label       Texts    `json:"label"`
+	Help        Texts    `json:"help,omitempty"`
 	// OptionLabels are the texts of the options, per option.
 	OptionLabels map[string]Texts `json:"option_labels,omitempty"`
 	// CSSVars are the CSS variables the value is written to (colours, fonts
@@ -266,6 +271,12 @@ func CheckDescription(list []Setting) error {
 				return fmt.Errorf("setting %q: contrast_on %q is neither #rrggbb nor another colour setting", s.Key, c)
 			}
 		}
+		if s.DefaultFrom != "" {
+			i := slices.IndexFunc(list, func(o Setting) bool { return o.Key == s.DefaultFrom })
+			if i < 0 || s.DefaultFrom == s.Key || list[i].Kind != s.Kind || list[i].Scheme != s.Scheme || list[i].DefaultFrom != "" {
+				return fmt.Errorf("setting %q: default_from %q must be another setting of the same kind and scheme without a default_from of its own", s.Key, s.DefaultFrom)
+			}
+		}
 		if s.Kind == KindImage {
 			if s.Default != nil {
 				return fmt.Errorf("setting %q: an image has no default value (the template ships its own image)", s.Key)
@@ -428,6 +439,7 @@ func checkImage(v any, info ImageInfo) (any, error) {
 // values of its current description.
 func Effective(list []Setting, stored map[string]any) map[string]any {
 	out := map[string]any{}
+	follow := []Setting{}
 	for _, s := range list {
 		if v, ok := stored[s.Key]; ok {
 			if c, err := checkValue(s, v, nil); err == nil {
@@ -435,7 +447,19 @@ func Effective(list []Setting, stored map[string]any) map[string]any {
 				continue
 			}
 		}
+		if s.DefaultFrom != "" {
+			follow = append(follow, s)
+			continue
+		}
 		if s.Default != nil {
+			out[s.Key] = s.Default
+		}
+	}
+	// defaults that follow another setting (which never follows one itself)
+	for _, s := range follow {
+		if v, ok := out[s.DefaultFrom]; ok {
+			out[s.Key] = v
+		} else if s.Default != nil {
 			out[s.Key] = s.Default
 		}
 	}
@@ -477,7 +501,9 @@ func LookOf(list []Setting, stored map[string]any) Look {
 			continue
 		}
 		c, err := checkValue(s, v, nil)
-		if err != nil || c == s.Default || (s.Kind == KindNumber && s.Default != nil && toFloat(s.Default) == c) {
+		// a value equal to the default is left out (the template looks like
+		// that anyway); not for a default that follows another setting
+		if err != nil || (s.DefaultFrom == "" && (c == s.Default || (s.Kind == KindNumber && s.Default != nil && toFloat(s.Default) == c))) {
 			continue
 		}
 		css := ""

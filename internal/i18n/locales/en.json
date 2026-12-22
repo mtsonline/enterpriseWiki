@@ -4538,6 +4538,7 @@
  "sitetpl.reset": "Back to the default",
  "sitetpl.reset_done": "{name} is back at its default.",
  "sitetpl.default": "Default: {value}",
+ "sitetpl.default_like": "like “{name}”",
  "sitetpl.group_colors": "Colours",
  "sitetpl.group_fonts": "Fonts",
  "sitetpl.group_logos": "Logos",

@@ -4538,6 +4538,7 @@
  "sitetpl.reset": "Auf die Vorgabe zurücksetzen",
  "sitetpl.reset_done": "{name} steht wieder auf der Vorgabe.",
  "sitetpl.default": "Vorgabe: {value}",
+ "sitetpl.default_like": "wie „{name}“",
  "sitetpl.group_colors": "Farben",
  "sitetpl.group_fonts": "Schriften",
  "sitetpl.group_logos": "Logos",

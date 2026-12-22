@@ -19,6 +19,8 @@ interface Setting {
   key: string; kind: 'color' | 'font' | 'image' | 'number' | 'select' | 'bool' | 'text' | 'link'; group: string; role?: string;
   default?: unknown; default_src?: string; min?: number; max?: number; step?: number; max_len?: number; options?: string[];
   label: Record<string, string>; help?: Record<string, string>; option_labels?: Record<string, Record<string, string>>; contrast_on?: string[];
+  /** the default follows this other setting (e.g. headings: the text) */
+  default_from?: string;
 }
 interface SettingsState { settings: Setting[]; values: Record<string, unknown>; changed: string[] }
 
@@ -98,7 +100,13 @@ async function settingsForm(id: string, cur: SettingsState, reload: () => void, 
 
   const fieldOf = (s: Setting): HTMLElement => {
     const isDefault = () => (edits.has(s.key) ? edits.get(s.key) === null : !stored.has(s.key));
-    const set = (v: unknown) => { draft[s.key] = v; edits.set(s.key, v); changed(s.key); };
+    const set = (v: unknown) => {
+      draft[s.key] = v; edits.set(s.key, v); changed(s.key);
+      // settings whose default follows this one move along while they have no value
+      for (const f of cur.settings.filter((x) => x.default_from === s.key)) {
+        if (edits.has(f.key) ? edits.get(f.key) === null : !stored.has(f.key)) { draft[f.key] = v; controls.get(f.key)?.(); }
+      }
+    };
     let control: HTMLElement;
     let sync: () => void;
     const extra: HTMLElement[] = [];
@@ -201,10 +209,11 @@ async function settingsForm(id: string, cur: SettingsState, reload: () => void, 
       }
     }
     controls.set(s.key, sync);
-    const def = s.kind === 'image' ? t('sitetpl.image_default') : s.kind === 'font' ? t(`sitetpl.font_${String(s.default)}`) : s.kind === 'bool' ? t(s.default ? 'common.yes' : 'common.no')
+    const from = s.default_from ? cur.settings.find((x) => x.key === s.default_from) : undefined;
+    const def = from ? t('sitetpl.default_like', { name: label(from) }) : s.kind === 'image' ? t('sitetpl.image_default') : s.kind === 'font' ? t(`sitetpl.font_${String(s.default)}`) : s.kind === 'bool' ? t(s.default ? 'common.yes' : 'common.no')
       : s.kind === 'select' && s.option_labels?.[String(s.default)] ? pick(s.option_labels[String(s.default)], state.lang, 'en') : String(s.default ?? '') || '–';
     const reset = button(t('sitetpl.reset'), () => {
-      draft[s.key] = s.kind === 'image' ? null : s.default;
+      draft[s.key] = s.kind === 'image' ? null : from ? draft[from.key] : s.default;
       edits.set(s.key, null);
       sync();
       changed(s.key);
