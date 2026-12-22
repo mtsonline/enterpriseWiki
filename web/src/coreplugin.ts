@@ -390,6 +390,10 @@ export interface SlotDef {
    * page is read, and while it is edited when its placement has the option
    * on_edit ("show while editing"). */
   editing?: 'only' | 'also';
+  /** Options of the default placement (no level places the block): e.g.
+   * the page properties above the content only while editing (decision of
+   * 22.12.2026; a page shows them always when its placement says so). */
+  defaultOptions?: BlockOptions;
   /** Blocks that stand in for this one: placed on the page (at a position of
    * its kind), this block is left out (the title bar holds the title and
    * the path, so they are not shown twice). */
@@ -411,7 +415,7 @@ export interface SlotDef {
 export interface SlotInstance { key: string; label: string; position: string; order?: number }
 
 /** A block that can be placed: a slot or one instance of it. */
-export interface PlaceableBlock { id: string; label: string; position: string; order: number; slot: SlotDef; key?: string; kind: PositionKind; always?: boolean }
+export interface PlaceableBlock { id: string; label: string; position: string; order: number; slot: SlotDef; key?: string; kind: PositionKind; always?: boolean; options?: BlockOptions }
 
 // ---------------------------------------------------------------- placement
 
@@ -462,7 +466,7 @@ export function placeableBlocks(): Promise<PlaceableBlock[]> {
           try { list = await s.instances(); } catch (e) { console.error(`instances of ${s.id} failed`, e); }
           for (const i of list) out.push({ id: i.key ? `${s.id}/${i.key}` : s.id, label: i.label, position: i.position, order: i.order ?? s.order ?? 50, slot: s, key: i.key, kind: s.kind ?? 'site' });
         } else if (s.position !== '*') {
-          out.push({ id: s.id, label: s.label?.() ?? s.id, position: defaultPosition(s), order: s.order ?? 50, slot: s, kind: s.kind ?? 'site', always: s.always });
+          out.push({ id: s.id, label: s.label?.() ?? s.id, position: defaultPosition(s), order: s.order ?? 50, slot: s, kind: s.kind ?? 'site', always: s.always, options: s.defaultOptions });
         }
       }
       return out;
@@ -683,7 +687,7 @@ async function fill(el: HTMLElement, name: string): Promise<void> {
       if (p.position !== name) continue;
       // reading or editing the page: the parts of the editing only while it
       // is edited, other blocks while it is edited only when so placed
-      if (kind === 'element' && !showsWhile(b.slot, p.options, !!ec?.ctx.editing)) continue;
+      if (kind === 'element' && !showsWhile(b.slot, p.options, !!ec?.ctx.editing, state.editMode)) continue;
       // options may show a block only to some, at some times, in some languages (display only)
       if (!shownNow(p.options, Date.now(), !!state.user, state.lang)) continue;
       here.push({ s: b.slot, id: b.id, key: b.key, sort: p.sort, options: p.options });
@@ -1029,6 +1033,8 @@ export interface ElementExtension {
   /** Rendered below the content of an element page (e.g. comments), or above it with placement "top" (e.g. page properties). */
   render: (el: import('./core/types').ElementView) => Node | null | Promise<Node | null>;
   placement?: 'top' | 'bottom';
+  /** Options of its default placement (see SlotDef.defaultOptions). */
+  defaultOptions?: BlockOptions;
 }
 
 const elementExtensions: ElementExtension[] = [];
@@ -1050,7 +1056,7 @@ export function registerWidgetControl(c: { id: string; type: string; key: string
 export function registerElementExtension(x: ElementExtension): void {
   elementExtensions.push(x);
   elementExtensions.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
-  registerSlot({ id: x.id, kind: 'element', position: x.placement === 'top' ? 'element-header' : 'element-footer', order: 100 + (x.order ?? 50), label: x.label ?? (() => x.id), render: (_p, _k, ctx) => (ctx?.view ? extensionOnce(x, ctx.view) : null) });
+  registerSlot({ id: x.id, kind: 'element', position: x.placement === 'top' ? 'element-header' : 'element-footer', order: 100 + (x.order ?? 50), label: x.label ?? (() => x.id), defaultOptions: x.defaultOptions, render: (_p, _k, ctx) => (ctx?.view ? extensionOnce(x, ctx.view) : null) });
 }
 
 /** The sections of the page shown, per page view: the positions of a page
