@@ -9605,4 +9605,11 @@ var traps = []trap{
 		New:  "|| generatedID.MatchString(s) {",
 		Pkg:  "./internal/server/", Tests: "^TestWikiBlocks$",
 	},
+	{
+		ID: "html.alt-punctuation", About: "the alternative text of an image is dropped at a colon",
+		File: "plugins/core_html/plugin.go",
+		Old:  "\tp.AllowAttrs(\"alt\").Matching(attributeText).OnElements(\"img\")\n",
+		New:  "",
+		Pkg:  "./plugins/core_html/", Tests: "^TestAttributeTexts$",
+	},
 }
