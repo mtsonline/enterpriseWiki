@@ -9696,4 +9696,32 @@ var traps = []trap{
 		New:  "\t\tif false && !have[s.Source] {",
 		Pkg:  "./internal/server/", Tests: "^TestEventSourceSettings$",
 	},
+	{
+		ID: "import.calendar-invitees", About: "invited people of an imported event are not entered",
+		File: "plugins/content_events/import.go",
+		Old:  "\t\tif len(in.Invitees) > 0 {",
+		New:  "\t\tif false && len(in.Invitees) > 0 {",
+		Pkg:  "./internal/server/", Tests: "^TestImportCalendars$",
+	},
+	{
+		ID: "import.calendar-rule-unchecked", About: "an imported event keeps a rule the calendar does not know",
+		File: "plugins/content_events/import.go",
+		Old:  "\tif err := input.check(cfg); err != nil {\n\t\treturn res, err\n\t}\n",
+		New:  "\t_ = input.check(cfg)\n",
+		Pkg:  "./internal/server/", Tests: "^TestImportCalendars$",
+	},
+	{
+		ID: "import.calendar-uid-taken", About: "an imported event whose UID is taken is not given a new one",
+		File: "plugins/content_events/import.go",
+		Old:  "\t\tif taken {",
+		New:  "\t\tif false && taken {",
+		Pkg:  "./internal/server/", Tests: "^TestImportCalendars$",
+	},
+	{
+		ID: "import.calendar-restriction", About: "a restricted calendar of the source is imported for everybody",
+		File: "internal/app/importwrite.go",
+		Old:  "\t\tif l = w.calendarRights(n, l); l == nil {",
+		New:  "\t\tif l = w.calendarRights(n, l); true {",
+		Pkg:  "./internal/server/", Tests: "^TestImportCalendars$",
+	},
 }

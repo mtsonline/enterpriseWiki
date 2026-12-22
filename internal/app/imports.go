@@ -595,6 +595,8 @@ func (e *importEnv) Need(_ context.Context, need string) error {
 		return nil
 	case kind == "type" || kind == "macro" || kind == "block" || kind == "right":
 		return errors.New("not available in this wiki")
+	case kind == "kind" && name == "calendar" && e.a.Content.EventsAvailable():
+		return nil
 	case kind == "kind":
 		// lines of this kind (calendar, shortcut) are not imported yet
 		return errors.New("this wiki does not import these lines yet")

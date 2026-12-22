@@ -1807,7 +1807,7 @@ CREATE INDEX import_runs_queued ON import_runs (id) WHERE state IN ('queued', 'c
 CREATE TABLE import_refs (
     run_id     bigint NOT NULL REFERENCES import_runs(id) ON DELETE CASCADE,
     ref        text NOT NULL,
-    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules', 'file', 'comment', 'links', 'template', 'redirect', 'old_id', 'group')),
+    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules', 'file', 'comment', 'links', 'template', 'redirect', 'old_id', 'group', 'event')),
     target_id  bigint NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (run_id, ref)
