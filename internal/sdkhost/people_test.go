@@ -48,6 +48,9 @@ func TestPeopleChecks(t *testing.T) {
 	if _, err := s.GetPerson(ctx, &pluginv1.GetPersonRequest{Ref: &pluginv1.PersonRef{Id: 1}}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("without users.read: %v", err)
 	}
+	if f.calls != 0 {
+		t.Fatalf("a refused call reached the wiki: %d", f.calls)
+	}
 	s, f = service("users.read")
 	if _, err := s.ListGroups(ctx, &pluginv1.ListGroupsRequest{}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("groups without groups.read: %v", err)

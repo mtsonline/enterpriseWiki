@@ -15,7 +15,7 @@ import (
 // not hold (the colours of the statuses of an app, for example). The
 // operator can export such tables from the database as CSV files, one per
 // table, named like the table ("AO_….csv"), with the column names in the
-// first line, and name their folder. pluginRows reads them after the
+// first line, and name their folder. extraRows reads them after the
 // tables of the export.
 
 const (

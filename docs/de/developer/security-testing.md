@@ -32,7 +32,7 @@ scripts/precheck.sh a11y          # nur die schnelle Prüfung der Barrierefreihe
 
 | Teil | Was läuft |
 |---|---|
-| `fast` | gofmt, erzeugte Plugin-Importe, `go vet`, Plugin-Vertrag, Lizenzen, Dokumentation, `tools/traps -fit`, Alter neuer npm-Versionen, Bauen des Frontends, Typprüfung, Unit-Tests. Hält beim ersten Fehler an. |
+| `fast` | gofmt, erzeugte Plugin-Importe, `go vet`, staticcheck (`staticcheck.conf`), Plugin-Vertrag, Lizenzen, Dokumentation, `tools/traps -fit`, Alter neuer npm-Versionen, Bauen des Frontends, Typprüfung, Unit-Tests. Hält beim ersten Fehler an. |
 | `go` | alle Go-Tests mit Race-Detector; die Server-Tests in den drei Teilen der CI, jeder mit eigener Datenbank |
 | `e2e` | Bauen, ein frisches Wiki mit eigener Datenbank und eigenem Port, alle Browser-Tests mit axe, `tools/uicoverage` |
 | `a11y` | Bauen, ein frisches Wiki auf dem Port nach `EWIKI_PRECHECK_PORT`, die schnelle Prüfung der Barrierefreiheit (siehe unten); nicht in `all` enthalten, `e2e` prüft dasselbe und mehr |

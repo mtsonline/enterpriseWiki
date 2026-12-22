@@ -222,7 +222,7 @@ func TestPrivacyExport(t *testing.T) {
 	}
 	pia.must("GET", "/api/v1/me/privacy/exports", nil, &list, 200)
 	if len(list.Exports) != 1 || list.Exports[0].Status != "done" || list.Exports[0].ExpiresAt == nil || list.Days != 7 ||
-		list.Exports[0].ExpiresAt.Sub(time.Now()) < 6*24*time.Hour || list.Exports[0].ExpiresAt.Sub(time.Now()) > 7*24*time.Hour+time.Minute {
+		time.Until(*list.Exports[0].ExpiresAt) < 6*24*time.Hour || time.Until(*list.Exports[0].ExpiresAt) > 7*24*time.Hour+time.Minute {
 		t.Fatalf("pia's copies (only hers, ready for 7 days): %+v", list)
 	}
 	var told int

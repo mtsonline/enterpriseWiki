@@ -32,7 +32,7 @@ scripts/precheck.sh a11y          # only the quick accessibility run (a few minu
 
 | Part | What runs |
 |---|---|
-| `fast` | gofmt, generated plugin imports, `go vet`, plugin contract, licences, documentation, `tools/traps -fit`, npm release age, frontend build, typecheck, unit tests. Stops at the first mistake. |
+| `fast` | gofmt, generated plugin imports, `go vet`, staticcheck (`staticcheck.conf`), plugin contract, licences, documentation, `tools/traps -fit`, npm release age, frontend build, typecheck, unit tests. Stops at the first mistake. |
 | `go` | all Go tests with the race detector; the server tests in the three shards of the CI, each with its own database |
 | `e2e` | build, a fresh wiki on its own database and port, all browser tests with axe, `tools/uicoverage` |
 | `a11y` | build, a fresh wiki on the port after `EWIKI_PRECHECK_PORT`, the quick accessibility run (see below); not part of `all`, `e2e` checks the same and more |

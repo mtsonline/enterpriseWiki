@@ -305,18 +305,6 @@ func (s *site) addressKey(address string) (key string, query url.Values, ok bool
 	return strings.ToLower(strings.TrimRight(path.Clean("/"+u.Path), "/")), u.Query(), true
 }
 
-// fileKey is the address of a file of the media library without the
-// suffix of a smaller copy (-300x200) and without its site.
-func fileKey(address string) string {
-	u, err := url.Parse(strings.TrimSpace(address))
-	if err != nil || u.Path == "" {
-		return ""
-	}
-	p := strings.ToLower(path.Clean("/" + u.Path))
-	ext := path.Ext(p)
-	return sizeSuffix.ReplaceAllString(strings.TrimSuffix(p, ext), "") + ext
-}
-
 // pages returns the items of a type, in the order of the site.
 func (s *site) ofType(typ string) []*item {
 	var out []*item
