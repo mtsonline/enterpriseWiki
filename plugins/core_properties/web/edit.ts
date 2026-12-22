@@ -108,13 +108,12 @@ async function hiddenSection(elementId: number): Promise<HTMLElement | null> {
   const list = h('ul', { class: 'ewprop-hidden-list' });
   const box = h('section', { class: 'ewprop-hidden', 'aria-labelledby': id },
     h('h3', { id }, t('props.hidden_title')), h('p', { class: 'ew-help' }, t('props.hidden_help')), list);
-  const path = (x: HiddenValue) => `${BASE}/elements/${elementId}/hidden/${encodeURIComponent(x.key)}`;
   for (const x of items) {
     const name = x.label || x.key;
     const row: HTMLElement = h('li', null, h('strong', null, `${name}: `), x.text,
       ' ', button(t('props.hidden_show'), async () => {
         try {
-          await api.post(`${path(x)}/show`);
+          await api.post(`${BASE}/elements/${elementId}/hidden/${encodeURIComponent(x.key)}/show`);
           row.remove();
           toast(t('props.hidden_shown', { name }));
         } catch (e) { toast(errorText(e), 'error'); }
@@ -122,7 +121,7 @@ async function hiddenSection(elementId: number): Promise<HTMLElement | null> {
       ' ', button(t('props.hidden_remove'), async () => {
         if (!(await confirmDialog(t('props.hidden_remove_confirm', { name }), t('props.hidden_remove')))) return;
         try {
-          await api.del(path(x));
+          await api.del(`${BASE}/elements/${elementId}/hidden/${encodeURIComponent(x.key)}`);
           row.remove();
           announce(t('props.hidden_removed', { name }));
         } catch (e) { toast(errorText(e), 'error'); }
