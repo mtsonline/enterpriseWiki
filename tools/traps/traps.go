@@ -9272,8 +9272,8 @@ var traps = []trap{
 	{
 		ID: "import.written-twice", About: "an import started again writes an element a second time",
 		File: "internal/app/importwrite.go",
-		Old:  "\tif id, ok := w.written[l.Ref]; ok {\n\t\tw.res.Counts[elementKind(l)]++",
-		New:  "\tif id, ok := w.written[l.Ref]; ok && false {\n\t\tw.res.Counts[elementKind(l)]++",
+		Old:  "\tif id, ok := w.written[l.Ref]; ok {\n\t\tw.keepProps(l, id, cat)\n\t\tw.res.Counts[elementKind(l)]++",
+		New:  "\tif id, ok := w.written[l.Ref]; ok && false {\n\t\tw.keepProps(l, id, cat)\n\t\tw.res.Counts[elementKind(l)]++",
 		Pkg:  "./internal/server/", Tests: "^TestImportWrite$",
 	},
 	{
