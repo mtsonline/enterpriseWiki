@@ -172,6 +172,12 @@ func (r *runner) all(ctx context.Context) *Result {
 			res.Passed, res.Error = false, "the check was ended before it was done"
 			break
 		}
+		if len(a.Inbound) > 0 {
+			// called by another system with its signature, never by a
+			// person: the host checks it (TestSDKInbound), not the examples
+			add(Check{Action: a.ID, State: NotChecked, Code: contract.CodeInbound})
+			continue
+		}
 		if len(a.Examples) == 0 {
 			add(Check{Action: a.ID, State: Failed, Code: contract.CodeNoExample, Detail: "the action has no example; every action of a plugin needs one"})
 			continue

@@ -5418,5 +5418,6 @@
  "sdkverify.code.no_example": "Die Aktion hat kein Beispiel. Jede Aktion eines Plugins braucht eines.",
  "sdkverify.code.needs_system": "Braucht {detail}. Nicht geprüft, bis es einen Testmodus mit nachgebauten Systemen gibt.",
  "sdkverify.code.no_start": "Das Plugin ist nicht gestartet: {detail}",
- "sdkverify.code.no_upload": "Die Kommandozeile der Plugins sendet noch keine Uploads. Nicht geprüft."
+ "sdkverify.code.no_upload": "Die Kommandozeile der Plugins sendet noch keine Uploads. Nicht geprüft.",
+ "sdkverify.code.inbound": "Ein eingehender Endpunkt: Nur ein anderes System ruft ihn auf, mit seiner Signatur. Nicht mit Beispielen geprüft."
 }

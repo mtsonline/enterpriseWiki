@@ -140,3 +140,47 @@ func checkDatabases(t *testing.T, url string) int {
 	}
 	return n
 }
+
+// TestVerifyExamplePlugins: the example plugins of the SDK pass the check
+// with the grants their tests confirm (tests/plugins/sdk-dev.sh), so they
+// can be installed once the check is required.
+func TestVerifyExamplePlugins(t *testing.T) {
+	url := os.Getenv("EWIKI_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("EWIKI_TEST_DATABASE_URL not set")
+	}
+	if sdkhost.LandlockABI() < 1 {
+		t.Skip("the kernel offers no Landlock")
+	}
+	for id, grants := range map[string][]string{
+		"hello": {"content.inspect", "workflow.run", "files.inspect", "audit.export", "analytics.read", "content.read", "media.read", "mail.inbound", "mail.sign"},
+		"notes": {"audit.write", "notify.send", "mail.send", "content.read", "content.write", "users.read", "emails.read"},
+	} {
+		t.Run(id, func(t *testing.T) {
+			program := filepath.Join(t.TempDir(), id)
+			cmd := exec.Command("go", "build", "-o", program, "./examples/"+id)
+			cmd.Dir = "../../sdk"
+			cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("build: %v\n%s", err, out)
+			}
+			manifest, err := filepath.Abs("../../sdk/examples/" + id + "/plugin.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := Run(context.Background(), Input{DatabaseURL: url, PluginID: "example." + id, Program: program, Manifest: manifest, Grants: grants},
+				slog.New(slog.DiscardHandler))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range res.Checks {
+				if c.State == Failed {
+					t.Errorf("%s %s %s: %s %s", c.Action, c.Example, c.Way, c.Code, c.Detail)
+				}
+			}
+			if !res.Passed {
+				t.Fatal("did not pass")
+			}
+		})
+	}
+}

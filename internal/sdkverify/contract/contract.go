@@ -38,6 +38,7 @@ const (
 	CodeNeedsSystem = "needs_system" // the example needs another system (Detail names it)
 	CodeNoStart     = "no_start"     // the plugin did not start
 	CodeNoUpload    = "no_upload"    // the command line of plugins sends no uploads yet
+	CodeInbound     = "inbound"      // an inbound endpoint: only another system calls it, signed
 )
 
 // Check is the result of one example on one way, or of an action.

@@ -1463,14 +1463,14 @@ test('packages for installation: hand in a package, it waits, refuse it with a r
   await refusedRow.getByText(`Not needed ${run}`).waitFor();
 });
 
-test('checking an SDK plugin of the development mode: every action needs an example', async () => {
+test('checking an SDK plugin of the development mode with its examples', async () => {
   await page.goto(BASE + '/app/admin/plugins');
   await idle();
   const section = page.locator('section', { has: page.getByRole('heading', { name: /^(check example\.hello|example\.hello prüfen)$/i }) });
   await section.getByRole('button', { name: /^(check example\.hello with its examples|example\.hello mit seinen beispielen prüfen)$/i }).click();
-  // the example plugin hello has actions without an example: it does not pass
-  await section.getByText(/(example\.hello did not pass the check|example\.hello hat die prüfung nicht bestanden)/i).waitFor({ timeout: 300_000 });
-  await section.getByText(/(the action has no example|die aktion hat kein beispiel)/i).first().waitFor();
+  await section.getByText(/(example\.hello passed the check|example\.hello hat die prüfung bestanden)/i).waitFor({ timeout: 300_000 });
+  // its inbound endpoint is called only by another system: not checked with examples
+  await section.getByText(/(an inbound endpoint|ein eingehender endpunkt)/i).first().waitFor();
   await a11y('the check of a plugin of the development mode');
 });
 
