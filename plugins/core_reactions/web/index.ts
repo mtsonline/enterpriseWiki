@@ -2,13 +2,13 @@
 // hook reactionBar). Toggle buttons per emoji (aria-pressed) with the names
 // of the people, a picker with common emojis (arrow keys move, Escape
 // closes) and a field for any other emoji.
-import { api, button, errorText, field, h, openDialog, personName, registerAdminPage, registerCategoryExtension, registerElementExtension, registerReactions, state, t, textInput, toast, uid, pick } from '@ewiki/coreplugin';
+import { api, button, checkbox, errorText, field, h, openDialog, personName, registerAdminPage, registerCategoryExtension, registerElementExtension, registerReactions, state, t, textInput, toast, uid, pick } from '@ewiki/coreplugin';
 import './style.css';
 
 const BASE = 'x/core.reactions';
 
 interface Reaction { emoji: string; count: number; mine: boolean; users: string[]; user_ids?: number[]; open?: boolean[] }
-interface Summary { target_type: string; target_id: number; reactions: Reaction[]; can_react: boolean }
+interface Summary { target_type: string; target_id: number; reactions: Reaction[]; can_react: boolean; /** switched off there: nothing is shown */ off?: boolean }
 
 const GROUPS: Record<string, string[]> = {
   smileys: ['😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '😊', '😇', '🙂', '😉', '😍', '🥰', '😘', '😋', '😎', '🤩', '🥳', '😏', '🤔', '🤨', '😐', '😶', '🙄', '😬', '😮', '😯', '😲', '😳', '🥺', '😢', '😭', '😤', '😡', '🤯', '😱', '😴', '🤒', '🤗', '🤫', '🤭', '🫡', '🫠'],
@@ -111,7 +111,7 @@ function bar(type: string, id: number, title: string): HTMLElement {
     root.replaceChildren();
     picker = null;
     if (!s) return;
-    root.hidden = !s.reactions.length && !s.can_react;
+    root.hidden = !!s.off || (!s.reactions.length && !s.can_react);
     for (const r of s.reactions) {
       const label = t('core.reactions.toggle', { n: r.count, emoji: r.emoji, names: names(r) });
       if (s.can_react) {
@@ -169,15 +169,18 @@ function manageDialog(type: string, id: number, title: string, changed: () => vo
 async function adminPage(panel: HTMLElement): Promise<void> {
   blocked = null;
   const list = await loadBlocked();
+  const cur = await api.get<{ enabled: boolean }>(`${BASE}/settings`);
+  // off for the whole site: no page or category can switch them on
+  const enabled = checkbox(t('core.reactions.site_enabled'), cur.enabled, { help: t('core.reactions.site_enabled_help') });
   const input = textInput({ value: list.join(' ') });
-  const f = h('form', { class: 'ew-form', novalidate: true },
+  const f = h('form', { class: 'ew-form', novalidate: true }, enabled.el,
     field(t('core.reactions.blocklist'), input, { help: t('core.reactions.blocklist_help') }),
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const items = input.value.split(/\s+/).map((x) => x.trim()).filter(Boolean);
     try {
-      const r = await api.put<{ blocked: string[] }>(`${BASE}/settings`, { blocked: items });
+      const r = await api.put<{ blocked: string[] }>(`${BASE}/settings`, { blocked: items, enabled: enabled.input.checked });
       blocked = r.blocked;
       input.value = r.blocked.join(' ');
       cache.clear();

@@ -36,14 +36,16 @@ export async function moderationChoice(target: { category_id: number } | { eleme
 
 /** sitePage is the page of the administration: the setting of the whole site. */
 export async function sitePage(main: HTMLElement): Promise<void> {
-  const s = await api.get<{ moderation: boolean }>(`${BASE}/settings`);
+  const s = await api.get<{ moderation: boolean; enabled: boolean }>(`${BASE}/settings`);
+  // off for the whole site: no page or category can switch them on
+  const enabled = checkbox(t('core.comments.site_enabled'), s.enabled, { help: t('core.comments.site_enabled_help') });
   const on = checkbox(t('core.comments.site_moderation'), s.moderation, { help: t('core.comments.site_moderation_help') });
-  const f = h('form', { class: 'ew-form', novalidate: true }, on.el,
+  const f = h('form', { class: 'ew-form', novalidate: true }, enabled.el, on.el,
     h('div', { class: 'ew-form-actions' }, button(t('common.save'), () => undefined, { type: 'submit', variant: 'primary' })));
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     try {
-      await api.put(`${BASE}/settings`, { moderation: on.input.checked });
+      await api.put(`${BASE}/settings`, { moderation: on.input.checked, enabled: enabled.input.checked });
       toast(t('core.comments.moderation_saved'));
     } catch (e) { toast(errorText(e), 'error'); }
   });

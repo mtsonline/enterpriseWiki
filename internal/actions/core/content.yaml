@@ -1469,6 +1469,84 @@ actions:
         body_json: '{"with_rights": true}'
         expect_json: '{"own_rules": true, "classification": 2}'
         status: 201
+  - id: core.elements.switches.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/elements/{id}/switches
+    success_status: 200
+    summary:
+      text:
+        en: Show which features (comments, reactions …) are on for an element, its own switches and where it is decided
+        de: Anzeigen, welche Funktionen (Kommentare, Reaktionen …) bei einem Element an sind, seine eigenen Schalter und wo das festgelegt ist
+    permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    cli: {command: [element, switches, show], args: [id]}
+    ui: {entry: /e/:id/edit}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+  - id: core.elements.switches.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/elements/{id}/switches
+    success_status: 200
+    summary:
+      text:
+        en: Switch features of an element on or off (null - as the category)
+        de: Funktionen eines Elements ein- oder ausschalten (null - wie die Kategorie)
+    permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
+    safety: {changes: true, audit_event: feature.switch}
+    cli: {command: [element, switches, set], args: [id]}
+    ui: {entry: /e/:id/edit}
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        body_json: '{"core.comments": false}'
+      - name: unknown
+        given: ['core.elements.create#default']
+        as: member
+        status: 400
+        path_params_json: '{"id": "${given.core.elements.create#default.id}"}'
+        body_json: '{"core.nothing": false}'
+  - id: core.categories.switches.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/categories/{id}/switches
+    success_status: 200
+    summary:
+      text:
+        en: Show which features (comments, reactions …) are on in a category, its own switches and where it is decided
+        de: Anzeigen, welche Funktionen (Kommentare, Reaktionen …) in einer Kategorie an sind, ihre eigenen Schalter und wo das festgelegt ist
+    permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "id"}
+    cli: {command: [category, switches, show], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+  - id: core.categories.switches.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/categories/{id}/switches
+    success_status: 200
+    summary:
+      text:
+        en: Switch features of a category and everything below on or off (null - as above)
+        de: Funktionen einer Kategorie und von allem darunter ein- oder ausschalten (null - wie darüber)
+    permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
+    safety: {changes: true, audit_event: feature.switch}
+    cli: {command: [category, switches, set], args: [id]}
+    ui: {entry: /c/:id/settings}
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        as: member
+        path_params_json: '{"id": "${given.core.categories.create#default.id}"}'
+        body_json: '{"core.reactions": false}'
   - id: core.elements.lifecycle.get
     category: CATEGORY_ACTION
     method: GET
@@ -1859,6 +1937,10 @@ actions:
         as: member
         body_json: '{"name": "Template ${unique}", "type": "core.html", "lang": "en", "title": "From a template", "body": {"format": "html", "source": "<p>T</p>"}}'
         status: 201
+      - name: variables
+        as: member
+        body_json: '{"name": "Offer ${unique}", "type": "core.html", "lang": "en", "title": "Offer", "body": {"format": "markdown", "source": "Dear :variable{name=Customer},"}, "variables": [{"name": "Customer", "type": "text", "required": true}]}'
+        status: 201
   - id: core.templates.update
     category: CATEGORY_ACTION
     method: PUT
@@ -1878,6 +1960,24 @@ actions:
         as: admin
         path_params_json: '{"id": "${given.core.templates.create#default.id}"}'
         body_json: '{"name": "Renamed ${unique}", "type": "core.html", "lang": "en", "title": "T2", "body": {"format": "html", "source": "<p>T2</p>"}}'
+  - id: core.templates.fill
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/templates/{id}/fill
+    success_status: 200
+    summary:
+      text:
+        en: Put the values of the variables into a page template (to create a page from it; nothing is stored)
+        de: Werte der Variablen in eine Seitenvorlage einsetzen (zum Anlegen einer Seite; es wird nichts gespeichert)
+    signed_in: true
+    cli: {command: [template, fill], args: [id]}
+    ui: {entry: /c/:id/new}
+    examples:
+      - name: default
+        given: ['core.templates.create#variables']
+        as: admin
+        path_params_json: '{"id": "${given.core.templates.create#variables.id}"}'
+        body_json: '{"values": {"Customer": "ACME"}}'
   - id: core.templates.delete
     category: CATEGORY_ACTION
     method: DELETE

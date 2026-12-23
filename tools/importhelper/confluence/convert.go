@@ -11,7 +11,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/microcosm-cc/bluemonday"
+
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
+	"github.com/mtsonline/enterprisewiki/plugins/core_html"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/capabilities"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/xmlscan"
 )
@@ -79,14 +82,21 @@ type resolver interface {
 
 // converter converts bodies; it collects what the result needs and loses.
 type converter struct {
-	wiki    *capabilities.List
-	macros  map[string]*MacroMapping
-	res     resolver
-	needs   map[string]bool
-	losses  map[string]int
-	rawHTML bool
-	anchors bool
-	icons   bool // a name of an icon of another set was carried over
+	// kept remembers what the cleaning of the wiki said about an element,
+	// an attribute and a value (keepsValue); policy is that cleaning
+	kept   map[[3]string]bool
+	policy *bluemonday.Policy
+	// foreignList is set by list when a list was not converted because
+	// it looks into spaces outside the export
+	foreignList bool
+	wiki        *capabilities.List
+	macros      map[string]*MacroMapping
+	res         resolver
+	needs       map[string]bool
+	losses      map[string]int
+	rawHTML     bool
+	anchors     bool
+	icons       bool // a name of an icon of another set was carried over
 	// props are the page properties found in the body that is converted
 	props []importfile.Property
 	// forms are the forms found in the body; formPrefix makes their refs
@@ -487,8 +497,11 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 							val += "%"
 						}
 					}
-					b.WriteString(" " + attr + `="` + esc(val) + `"`)
-					continue
+					if c.keepsValue(n.name, attr, val) {
+						b.WriteString(" " + attr + `="` + esc(val) + `"`)
+						continue
+					}
+					written[attr] = false
 				}
 				if coloured && prop == "background-color" {
 					continue
@@ -511,6 +524,13 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 				c.lose("address that is not http, https or mailto")
 				continue
 			}
+			v = c.address(v)
+		}
+		if !c.keepsValue(n.name, a, v) {
+			// the wiki keeps the attribute, but not with this value; it
+			// would remove it and the page would count as changed
+			c.lose("attribute " + elementAttr(a) + " on " + n.name + " with a value the wiki does not keep")
+			continue
 		}
 		b.WriteString(" " + a + `="` + esc(v) + `"`)
 	}
@@ -526,6 +546,97 @@ func (c *converter) html(b *strings.Builder, n *node, inline bool) {
 	}
 	b.WriteString(inner + "</" + name + ">")
 }
+
+// keepsValue reports whether the cleaning of the wiki keeps an attribute
+// with this value. The list of what the wiki keeps names attributes only;
+// for many of them the cleaning also has a rule for the value (a number,
+// one of a few words, a text without certain characters). The answer
+// comes from the cleaning itself, asked once for every element, attribute
+// and value.
+func (c *converter) keepsValue(element, attr, value string) bool {
+	if c.kept == nil {
+		c.kept = map[[3]string]bool{}
+		c.policy = core_html.Policy()
+	}
+	key := [3]string{element, attr, value}
+	if kept, known := c.kept[key]; known {
+		return kept
+	}
+	if len(c.kept) >= maxKeptValues {
+		clear(c.kept) // long tails of values: start again instead of growing
+	}
+	probe := "<" + element + " " + attr + `="` + esc(value) + `">`
+	if element == "a" && attr != "href" {
+		probe = `<a href="https://example.com/" ` + attr + `="` + esc(value) + `">`
+	}
+	if element == "img" && attr != "src" {
+		probe = `<img src="https://example.com/x.png" ` + attr + `="` + esc(value) + `">`
+	}
+	kept := strings.Contains(c.policy.Sanitize(probe), " "+attr+`="`)
+	c.kept[key] = kept
+	return kept
+}
+
+// notPlainAlt matches what is outside the characters the cleaning of the wiki allows in
+// the alternative text of an image today (letters, digits, white space
+// and a few signs).
+var notPlainAlt = regexp.MustCompile(`[^\p{L}\p{N}\s\-_',\[\]!./\\()]+`)
+
+// altText returns the alternative text of an image in a form the wiki
+// keeps. The cleaning of the wiki removes the whole text when it holds a
+// character outside a short list (a colon, a question mark, quotes …);
+// the image would then have no alternative text at all, which is worse
+// for people who cannot see it than a text without these characters. So
+// such characters become spaces, and the change is counted. Once the wiki
+// keeps every text, the text stays as it is: the cleaning itself is asked.
+func (c *converter) altText(alt string) string {
+	if alt == "" || c.keepsValue("img", "alt", alt) {
+		return alt
+	}
+	plain := strings.Join(strings.Fields(notPlainAlt.ReplaceAllString(alt, " ")), " ")
+	if plain == "" || !c.keepsValue("img", "alt", plain) {
+		c.lose("alternative text of an image the wiki does not keep (image without alternative text)")
+		return ""
+	}
+	c.lose("alternative text of an image with characters the wiki does not keep (written without them)")
+	return plain
+}
+
+// address returns an address the way the cleaning of the wiki writes it.
+// The cleaning reads every address and writes it again, so a letter
+// outside ASCII or a space becomes its percent form ("ä" is "%C3%A4").
+// That is the same address; written like that from the start, the page
+// does not count as changed. An address the cleaning would remove stays
+// as it is (the caller has checked its form).
+func (c *converter) address(v string) string {
+	if isASCIIAddress(v) {
+		return v // nothing the cleaning would write differently
+	}
+	if c.policy == nil {
+		c.policy = core_html.Policy()
+	}
+	m := probeHref.FindStringSubmatch(c.policy.Sanitize(`<a href="` + esc(v) + `">x</a>`))
+	if m == nil {
+		return v
+	}
+	return html.UnescapeString(m[1])
+}
+
+var probeHref = regexp.MustCompile(`<a href="([^"]*)"`)
+
+// isASCIIAddress says that an address has only characters that stand in
+// an address as they are.
+func isASCIIAddress(v string) bool {
+	for i := 0; i < len(v); i++ {
+		if ch := v[i]; ch <= ' ' || ch >= 0x7f || ch == '"' || ch == '<' || ch == '>' || ch == '\\' || ch == '^' || ch == '`' || ch == '{' || ch == '|' || ch == '}' {
+			return false
+		}
+	}
+	return true
+}
+
+// maxKeptValues limits the answers keepsValue remembers.
+const maxKeptValues = 200_000
 
 // cloudLinkAttrs are the attributes the Cloud editor adds to a link that
 // it shows as more than a link.
@@ -1192,8 +1303,14 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		case !usable:
 			// nothing of the question was understood: a list of every
 			// page would stand where the source showed a few
-			c.lose("list " + identifier(kMacroName, name) + " whose question is not understood (kept as " + importfile.BlockMissing + ")")
 			missing := map[string]any{"source": "macro " + name, "params": params}
+			if c.foreignList {
+				c.foreignList = false
+				c.lose("list " + identifier(kMacroName, name) + " of pages in a space outside the export (kept as " + importfile.BlockMissing + " until that space is imported as well)")
+				missing["reason"] = "space outside the export"
+			} else {
+				c.lose("list " + identifier(kMacroName, name) + " whose question is not understood (kept as " + importfile.BlockMissing + ")")
+			}
 			if filters != nil {
 				filters["complete"] = false
 				missing["query"] = filters
@@ -1382,7 +1499,7 @@ func (c *converter) partLink(part *node, param string) string {
 		if l := k.child("ac:link"); l != nil {
 			c.link(&b, l)
 		} else if v := c.macroParams(part)[param]; safeURL(v) {
-			b.WriteString(`<a href="` + esc(v) + `">` + esc(v) + `</a>`)
+			b.WriteString(`<a href="` + esc(c.address(v)) + `">` + esc(v) + `</a>`)
 		}
 		if b.Len() == 0 {
 			return ""
@@ -1823,7 +1940,7 @@ func (c *converter) link(b *strings.Builder, n *node) {
 	if strings.HasPrefix(href, importfile.RefPrefix+"user/") && !strings.HasPrefix(text, "@") {
 		text = "@" + text
 	}
-	b.WriteString(`<a href="` + esc(href) + `">` + text + `</a>`)
+	b.WriteString(`<a href="` + esc(c.address(href)) + `">` + text + `</a>`)
 }
 
 // linkTitle is the text of a link without a body: what it points to.
@@ -1868,7 +1985,7 @@ func (c *converter) image(b *strings.Builder, n *node) {
 		c.block(b, importfile.BlockMissing, map[string]any{"source": "image", "target": linkTarget(n), "attributes": n.attrs}, "", true)
 		return
 	}
-	img := `<img src="` + esc(src) + `" alt="` + esc(n.attr("ac:alt")) + `"`
+	img := `<img src="` + esc(c.address(src)) + `" alt="` + esc(c.altText(n.attr("ac:alt"))) + `"`
 	if _, ok := n.attrs["ac:alt"]; !ok {
 		c.lose("image without alternative text")
 	}
@@ -1878,7 +1995,11 @@ func (c *converter) image(b *strings.Builder, n *node) {
 		}
 	}
 	if v := n.attr("ac:title"); v != "" {
-		img += ` title="` + esc(v) + `"`
+		if c.keepsValue("img", "title", v) {
+			img += ` title="` + esc(v) + `"`
+		} else {
+			c.lose("attribute title on img with a value the wiki does not keep")
+		}
 	}
 	img += ">"
 	for a := range n.attrs {

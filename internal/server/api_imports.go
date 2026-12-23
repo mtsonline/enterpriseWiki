@@ -13,6 +13,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
 func init() {
@@ -119,5 +120,54 @@ func (s *Server) routesImports() {
 			return nil, err
 		}
 		return h.NoContent{}, s.app.DeleteImportRun(r.Context(), id)
+	})
+	// action: core.import.old_ids (the old identifiers kept by source system)
+	s.handle("GET /api/v1/admin/imports/old-ids", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		list, err := s.app.OldIDs(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"systems": list}, nil
+	})
+	// action: core.import.old_ids.delete (delete the old identifiers of a source system)
+	s.handle("DELETE /api/v1/admin/imports/old-ids/{system}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		n, err := s.app.DeleteOldIDs(r.Context(), r.PathValue("system"))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"deleted": n}, nil
+	})
+	// action: core.import.undo_preview (what undoing a written import removes, or what changed after it)
+	s.handle("GET /api/v1/admin/imports/{id}/undo", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.ImportUndoPreview(r.Context(), id)
+	})
+	// action: core.import.undo (undo a written import that was not edited)
+	s.handle("POST /api/v1/admin/imports/{id}/undo", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.app.UndoImport(r.Context(), id)
+	})
+	// GET /api/v1/admin/imports/{id}/report?format=csv|pdf&lang= – the report to download
+	// action: core.import.report
+	h.RecordRoute("GET /api/v1/admin/imports/{id}/report")
+	s.app.Mux.HandleFunc("GET /api/v1/admin/imports/{id}/report", func(w http.ResponseWriter, r *http.Request) {
+		id, err := pathID(r)
+		if err != nil {
+			h.WriteError(w, r, err)
+			return
+		}
+		f, err := s.app.ImportReport(r.Context(), id, r.URL.Query().Get("format"), r.URL.Query().Get("lang"))
+		if err != nil {
+			h.WriteError(w, r, err)
+			return
+		}
+		// a file to download (attachment, nosniff, its own CSP, not kept)
+		storage.ServeBytes(w, r, f.Data, f.ContentType, f.Name, false, false)
 	})
 }

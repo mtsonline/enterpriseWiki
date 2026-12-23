@@ -19,7 +19,6 @@
  "template.not_json_detail": "This is not valid JSON: {error}",
  "template.problems": "{n} problem(s) to solve before saving:",
  "template.no_problems": "No problems: the template can be saved.",
- "template.saved": "Saved (version {version}).",
  "template.more": "More",
  "template.to_top": "To the top",
  "perm.core.template.design": "Design site templates",

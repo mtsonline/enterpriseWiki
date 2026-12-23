@@ -29,11 +29,11 @@ func TestCheckPreview(t *testing.T) {
 		return &pluginv1.ThumbnailResponse{Picture: &pluginv1.FileData{ContentType: ct, Data: data}, Text: text}
 	}
 
-	p, err := checkPreview(answer("image/png", pngOf(2048, 512), "a\x00b\n\tc  d​"))
+	p, err := checkPreview(answer("image/png", pngOf(2048, 512), "a\x00b\n\tc  d\u200b"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.width != maxPreviewSide || p.height != 256 || p.text != "a b c d​" {
+	if p.width != maxPreviewSide || p.height != 256 || p.text != "a b c d\u200b" {
 		t.Fatalf("scaled %dx%d, text %q", p.width, p.height, p.text)
 	}
 	if img, err := png.Decode(bytes.NewReader(p.picture)); err != nil || img.Bounds().Dx() != maxPreviewSide {

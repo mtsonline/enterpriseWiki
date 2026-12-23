@@ -21,10 +21,11 @@ import { feedButton } from '../components/feeds';
 import { activePageLayout, blockStyle, getEditor, invalidatePlacements, pagePositionContainer, registerSlot, renderCategoryExtensions, pageShown, pageShownBy, typeLabel, type EditorFactory, type EditorInstance, type PageContext, type PagePosition } from '../coreplugin';
 import { firstDefaultElement, forgetFeatured, registerCategoryBlocks, setShownCategory, setSubcategoriesRender, type CategoryPage } from './category';
 import { placementEditor, type DeferredPlacement } from '../components/placement';
+import { switchesEditor, type SwitchesEditor } from '../components/switches';
 import { expectWidgetControls, settleWidgetControls, widgetControlsClaimed } from '../core/widgets';
 import { withPolicies } from '../components/policies';
 import { extensionTemplatesButton } from '../components/extensiontemplates';
-import { draftNotice, publishDialog, publishVia, saveDraft, saveTemplateDialog, showPreview, templatePicker, type Draft, type EditorState, type Template } from '../components/publishing';
+import { draftNotice, fillTemplate, publishDialog, publishVia, saveDraft, saveTemplateDialog, showPreview, templatePicker, type Draft, type EditorState, type Template } from '../components/publishing';
 import { tagInput } from '../components/tags';
 import { editFields } from '../components/editfields';
 import { personName, tParts } from '../components/person';
@@ -1216,7 +1217,7 @@ async function newElementRights(type: string): Promise<{ el: HTMLElement | null;
 }
 
 function editorPlacement(page: { elementId: number | null; categoryId: number; type: string }): { el: HTMLElement | null; saveTo: (id: number) => Promise<void> } {
-  const none = { el: null, saveTo: async () => undefined };
+  const none = { el: null, saveTo: async (_id: number) => undefined };
   const instance = !!state.site.element_types.find((x) => x.id === page.type)?.instance;
   // a new page of such a type: only who manages the category manages it from the start
   if (!state.user || (page.elementId === null && instance && !can('manage'))) return none;
@@ -1235,7 +1236,24 @@ function editorPlacement(page: { elementId: number | null; categoryId: number; t
     el.hidden = true;
     void api.get(`placements/instance?target=${page.elementId}`).then(() => { el.hidden = false; }, () => undefined);
   }
-  return { el, saveTo: async (id) => { if (editor) await editor.saveTo!(String(id)); } };
+  // comments and reactions of this page: as the category, on or off
+  // (stored with the page, for a new page once it exists)
+  let sw: SwitchesEditor | null = null;
+  const swBox = h('details', { class: 'ew-editor-switches' }, h('summary', null, t('switch.editor_tab')), h('p', { class: 'ew-help' }, t('switch.editor_help')));
+  swBox.hidden = true;
+  void switchesEditor({ element: page.elementId, category: page.categoryId }).then((x) => {
+    if (!x) return;
+    sw = x;
+    swBox.append(x.el);
+    swBox.hidden = false;
+  });
+  return {
+    el: h('div', null, el, swBox),
+    saveTo: async (id) => {
+      if (editor) await editor.saveTo!(String(id));
+      if (sw) await sw.saveTo(id);
+    },
+  };
 }
 
 /** Where the editor of a page goes back to: the page, or – edited from a
@@ -1390,8 +1408,9 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
     const tplId = query.get('template') ?? '';
     if (/^[1-9][0-9]{0,17}$/.test(tplId)) {
       try {
-        const tpl = await api.get<Template>(`templates/${tplId}`);
-        if (tpl.type === typeId && (tpl.kind ?? 'page') === 'page') { applyTemplate(tpl); toast(t('template.applied', { name: tpl.name })); }
+        const got = await api.get<Template>(`templates/${tplId}`);
+        const tpl = got.type === typeId && (got.kind ?? 'page') === 'page' ? await fillTemplate(got) : null;
+        if (tpl) { applyTemplate(tpl); toast(t('template.applied', { name: tpl.name })); }
       } catch (e) { alert.textContent = errorText(e); }
     }
   }

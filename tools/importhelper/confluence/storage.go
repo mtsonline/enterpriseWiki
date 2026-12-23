@@ -30,6 +30,14 @@ type macroUse struct {
 	Queries map[string]int
 }
 
+// keptParamWords are the values of parameters with a fixed choice that
+// stay in the anonymized copy, because the conversion of lists reads
+// them: the field a list is sorted by and how its labels are combined.
+var keptParamWords = map[string]map[string]bool{
+	"sort":     setOf(`title creation modified`),
+	"operator": setOf(`and or`),
+}
+
 // queryParam is the parameter that holds the query of a list.
 const queryParam = "cql"
 
@@ -257,14 +265,25 @@ func walkBody(body string, val valuer, facts *bodyFacts) (string, error) {
 				top.ptext = append(top.ptext, raw...)
 			}
 			if top.pname == queryParam && !top.pelem {
-				// a query keeps its build in the copy, never a value
+				// a query keeps its build in the copy, with pseudonyms at
+				// the place of labels, spaces and titles and no other value
 				if len(top.query) < maxQueryText {
 					top.query = append(top.query, raw...)
 				}
-				if cdata {
-					return cqlShape(string(raw))
+				if _, reading := val.(readOnly); reading {
+					return string(raw)
 				}
-				return xmlscan.Escape(cqlShape(html.UnescapeString(string(raw))))
+				if cdata {
+					return cqlCopy(string(raw), val)
+				}
+				return xmlscan.Escape(cqlCopy(html.UnescapeString(string(raw)), val))
+			}
+			if keptParamWords[top.pname][strings.ToLower(strings.TrimSpace(string(raw)))] {
+				// a word of a fixed choice says nothing about the site
+				if a, ok := val.(interface{ allow(string) }); ok {
+					a.allow(string(raw))
+				}
+				return string(raw)
 			}
 			return val.value(kParamValue, string(raw))
 		}

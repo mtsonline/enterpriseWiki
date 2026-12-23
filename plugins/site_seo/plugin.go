@@ -62,6 +62,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	s.redirectRoutes()
 	host.Content.RegisterRedirector(id, s.redirect)
 	host.Content.SetRedirectImporter(id, s.importRedirect)
+	host.Content.SetImportRedirectRemover(id, s.removeImportRedirects)
 	if host.OnClose != nil {
 		host.OnClose(func() { _ = s.flushHits(context.Background()) })
 	}

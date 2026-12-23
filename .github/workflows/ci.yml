@@ -82,6 +82,9 @@ jobs:
       - name: go vet
         if: ${{ matrix.shard == 0 }}
         run: go vet ./...
+      - name: staticcheck (staticcheck.conf), with the Go of the repository
+        if: ${{ matrix.shard == 0 }}
+        run: GOTOOLCHAIN="$(go env GOVERSION)" go run honnef.co/go/tools/cmd/staticcheck@latest ./...
       - name: plugin contract (sdk) compiles and its tests pass; examples and action register match its messages
         if: ${{ matrix.shard == 0 }}
         working-directory: sdk

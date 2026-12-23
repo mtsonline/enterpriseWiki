@@ -114,6 +114,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	p.routesValues()
 	p.routesHidden()
 	host.Content.SetPropertyImporter(host.Manifest.ID, p.importProperties)
+	host.Content.RegisterImportChanges(host.Manifest.ID, p.importChanges)
 	p.routesQuery()
 	return nil
 }

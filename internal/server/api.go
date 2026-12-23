@@ -296,6 +296,7 @@ func (s *Server) routes() {
 	s.routesUsers()
 	s.routesCategories()
 	s.routesElements()
+	s.routesSwitches()
 	s.routesTrashSearch()
 	s.routesI18n()
 	s.routesSettings()

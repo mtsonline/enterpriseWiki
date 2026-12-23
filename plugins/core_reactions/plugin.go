@@ -77,6 +77,8 @@ type Summary struct {
 	TargetID   int64      `json:"target_id"`
 	Reactions  []Reaction `json:"reactions"`
 	CanReact   bool       `json:"can_react"`
+	// Off: reactions are switched off there (nothing is shown; they stay stored)
+	Off bool `json:"off,omitempty"`
 }
 
 // target is a reactable object.
@@ -94,6 +96,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	p.host = host
 	notify.RegisterKindOff("reaction", "core.reactions.kind")
 	host.Content.SetMarkImporter("like", host.Manifest.ID, p.importLike)
+	// reactions can be switched off on a page, a category or the site; the
+	// reactions to a comment follow the switch of its page
+	host.Content.RegisterSwitch(content.Switch{ID: host.Manifest.ID, Labels: map[string]string{"en": "Reactions", "de": "Reaktionen"}, Global: p.globalEnabled})
 
 	// GET /{type}/{id} – the reactions of one target
 	// action: core.reactions.get
@@ -168,7 +173,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		if identity.From(r.Context()) == nil {
 			return nil, apperr.ErrUnauthorized
 		}
-		return map[string]any{"blocked": p.blocked()}, nil
+		return map[string]any{"blocked": p.blocked(), "enabled": p.globalEnabled()}, nil
 	})
 	// action: core.reactions.settings.update
 	host.Handle("PUT", "/settings", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -177,13 +182,20 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			return nil, err
 		}
 		var in struct {
-			Blocked []string `json:"blocked"`
+			Blocked *[]string `json:"blocked"`
+			Enabled *bool     `json:"enabled"`
 		}
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
-		clean := []string{}
-		for _, e := range in.Blocked {
+		if in.Blocked == nil && in.Enabled == nil {
+			return nil, apperr.BadRequest("blocked or enabled is required")
+		}
+		clean := p.blocked()
+		if in.Blocked != nil {
+			clean = []string{}
+		}
+		for _, e := range deref(in.Blocked) {
 			e = strings.TrimSpace(e)
 			if e == "" {
 				continue
@@ -195,7 +207,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 				clean = append(clean, Base(e))
 			}
 		}
-		before := p.blocked()
+		before := map[string]any{"blocked": p.blocked(), "enabled": p.globalEnabled()}
 		err := host.Config.Update(func(c *config.Config) error {
 			if c.Settings == nil {
 				c.Settings = map[string]map[string]any{}
@@ -208,15 +220,26 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 				list[i] = e
 			}
 			c.Settings[host.Manifest.ID]["blocked"] = list
+			if in.Enabled != nil {
+				c.Settings[host.Manifest.ID]["enabled"] = *in.Enabled
+			}
 			return nil
 		})
 		if err != nil {
 			return nil, err
 		}
-		_ = audit.Log(ctx, host.DB, "reaction.blocklist", "settings", 0, map[string]any{"blocked": before}, map[string]any{"blocked": clean})
-		return map[string]any{"blocked": clean}, nil
+		after := map[string]any{"blocked": clean, "enabled": p.globalEnabled()}
+		_ = audit.Log(ctx, host.DB, "reaction.blocklist", "settings", 0, before, after)
+		return after, nil
 	})
 	return nil
+}
+
+// globalEnabled reports whether reactions are on for the whole site (the
+// setting "enabled", default on); off overrules every page and category.
+func (p *Plugin) globalEnabled() bool {
+	v, ok := p.host.Settings()["enabled"].(bool)
+	return !ok || v
 }
 
 // blocked returns the blocked emojis (base form, see Base).
@@ -283,16 +306,39 @@ func (p *Plugin) resolve(ctx context.Context, typ string, id int64) (*target, er
 // summaries loads the reactions of targets the caller may see.
 func (p *Plugin) summaries(ctx context.Context, typ string, ids []int64) ([]Summary, error) {
 	var visible []int64
+	off := map[int64]bool{}
+	// the switch per page or category (the comments of a batch share theirs)
+	switches := map[[2]int64]bool{}
 	for _, id := range ids {
-		if _, err := p.resolve(ctx, typ, id); err == nil {
-			visible = append(visible, id)
-		} else if len(ids) == 1 {
-			return nil, err
+		t, err := p.resolve(ctx, typ, id)
+		if err != nil {
+			if len(ids) == 1 {
+				return nil, err
+			}
+			continue
 		}
+		key := [2]int64{t.element, t.category}
+		on, seen := switches[key]
+		if !seen {
+			if on, _, err = p.host.Content.FeatureOn(ctx, p.host.Manifest.ID, t.element, t.category); err != nil {
+				return nil, err
+			}
+			switches[key] = on
+		}
+		if !on {
+			off[id] = true
+			continue
+		}
+		visible = append(visible, id)
 	}
 	me := identity.From(ctx)
 	canReact := me != nil && me.ID() != 0 && perm.Has(ctx, "core.reactions.use")
-	out := make([]Summary, 0, len(visible))
+	out := make([]Summary, 0, len(ids))
+	for _, id := range ids {
+		if off[id] {
+			out = append(out, Summary{TargetType: typ, TargetID: id, Reactions: []Reaction{}, Off: true})
+		}
+	}
 	if len(visible) == 0 {
 		return out, nil
 	}
@@ -377,6 +423,11 @@ func (p *Plugin) react(ctx context.Context, typ string, id int64, emoji string, 
 	t, err := p.resolve(ctx, typ, id)
 	if err != nil {
 		return nil, err
+	}
+	if on, _, err := p.host.Content.FeatureOn(ctx, p.host.Manifest.ID, t.element, t.category); err != nil {
+		return nil, err
+	} else if !on {
+		return nil, apperr.Forbidden("reactions are switched off here")
 	}
 	first := false
 	if on {
@@ -527,4 +578,11 @@ func Base(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+func deref(l *[]string) []string {
+	if l == nil {
+		return nil
+	}
+	return *l
 }

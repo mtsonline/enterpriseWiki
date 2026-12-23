@@ -356,8 +356,8 @@ func (s *Service) CreateCategoryFrom(ctx context.Context, in NewFromTemplate) (*
 	// (the copy is no template itself, see duplicateCategory)
 	_, err = s.UpdateCategory(ctx, c.ID, CategoryInput{Titles: titles, Descriptions: descs})
 	if err == nil {
-		_, err = s.pool.Exec(ctx, `INSERT INTO element_templates(name, description, type, lang, title, body, tags, space_id, created_by)
-			SELECT name, description, type, lang, title, body, tags, $2, $3 FROM element_templates WHERE space_id=$1`, in.TemplateID, c.ID, nullID(ctx))
+		_, err = s.pool.Exec(ctx, `INSERT INTO element_templates(name, description, kind, type, lang, title, body, tags, space_id, created_by, variables)
+			SELECT name, description, kind, type, lang, title, body, tags, $2, $3, variables FROM element_templates WHERE space_id=$1`, in.TemplateID, c.ID, nullID(ctx))
 	}
 	if err != nil {
 		// do not leave a half-made category behind

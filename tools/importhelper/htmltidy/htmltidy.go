@@ -33,6 +33,7 @@ func Fragment(src string) string {
 		changed = nestedMarks(body) || changed
 		changed = bareDivs(body) || changed
 		changed = emptyParagraphs(body) || changed
+		changed = blankParagraphs(body) || changed
 		changed = looseLists(body) || changed
 		changed = liftBlocks(body) || changed
 		changed = breaksOut(body) || changed
@@ -204,6 +205,44 @@ func emptyParagraphs(root *html.Node) bool {
 			n.Parent.RemoveChild(n)
 			changed = true
 		}
+	})
+	return changed
+}
+
+// blankParagraphs writes a paragraph that holds nothing but spaces that
+// do not break (the empty line of some editors, "<p>&nbsp;</p>") as a
+// paragraph with a line break: the same empty line in the form the wiki
+// keeps. As Markdown such a paragraph would vanish, and two lists it
+// stood between would become one.
+func blankParagraphs(root *html.Node) bool {
+	changed := false
+	walk(root, func(n *html.Node) {
+		if n.DataAtom != atom.P || len(n.Attr) != 0 || n.FirstChild == nil {
+			return
+		}
+		nbsp := false
+		for ch := n.FirstChild; ch != nil; ch = ch.NextSibling {
+			if ch.Type != html.TextNode {
+				return
+			}
+			for _, r := range ch.Data {
+				switch r {
+				case '\u00a0':
+					nbsp = true
+				case ' ', '\t', '\n', '\r':
+				default:
+					return
+				}
+			}
+		}
+		if !nbsp {
+			return // white space only: the wiki drops it like an empty paragraph
+		}
+		for n.FirstChild != nil {
+			n.RemoveChild(n.FirstChild)
+		}
+		n.AppendChild(&html.Node{Type: html.ElementNode, Data: "br", DataAtom: atom.Br})
+		changed = true
 	})
 	return changed
 }

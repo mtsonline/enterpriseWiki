@@ -12,13 +12,13 @@ import { t } from '../core/i18n';
 import { navigate } from '../core/router';
 import { isAdmin, isInstanceAdmin, state } from '../core/state';
 import { announce, toast } from '../core/announce';
-import { button, checkbox, confirmDialog, errorText, field, pageHeader, select, textInput } from '../components/ui';
+import { button, checkbox, confirmDialog, errorText, field, openDialog, pageHeader, select, textInput } from '../components/ui';
 import { categoryPicker } from '../components/widgets';
 
 export interface ImportRun {
   id: number; created_by: number | null; created_by_name: string; file_name: string; sha256: string; bytes: number; received: number;
   server_path?: string; progress: number;
-  state: 'uploading' | 'queued' | 'checking' | 'checked' | 'refused' | 'failed' | 'test_queued' | 'testing' | 'tested' | 'write_queued' | 'writing' | 'written' | 'write_failed';
+  state: 'uploading' | 'queued' | 'checking' | 'checked' | 'refused' | 'failed' | 'test_queued' | 'testing' | 'tested' | 'write_queued' | 'writing' | 'written' | 'write_failed' | 'undoing' | 'undone';
   manifest?: { source?: Record<string, string>; counts?: Record<string, number> };
   report?: { counts: Record<string, number>; losses: { what: string; count: number }[]; problems: { line?: number; ref?: string; code: string; detail?: string }[]; more: number; questions: string[] };
   answers?: ImportAnswers; result?: ImportResult;
@@ -31,7 +31,7 @@ export interface ImportRun {
 export interface ImportAccept { change?: boolean; policy?: boolean }
 
 export interface ImportAnswers {
-  target?: number | null; drafts?: boolean; trash?: boolean; gaps?: boolean; permissions?: 'target' | 'source'; inline_resolved?: boolean; skip_marks?: boolean;
+  target?: number | null; drafts?: boolean; trash?: boolean; gaps?: boolean; permissions?: 'target' | 'source'; inline_resolved?: boolean; skip_marks?: boolean; skip_calendars?: boolean; calendar_subscriptions?: boolean;
   show_fields?: string[]; accept?: Record<string, ImportAccept>; accept_all?: ImportAccept; override_reason?: string;
 }
 
@@ -44,13 +44,43 @@ export interface ImportResult {
   property_types?: Record<string, string>; hidden_fields?: Record<string, number>;
 }
 
+/** OldIDSystem is what the wiki keeps of the old identifiers of one source system. */
+export interface OldIDSystem {
+  system: string; elements: number; categories: number; addresses: { pattern: string; kind: 'element' | 'category' }[]; first?: string; last?: string;
+}
+
+/** oldIDsSection lists the old identifiers kept by source system; an
+ * administrator deletes those of a system when its old addresses are no
+ * longer needed. */
+function oldIDsSection(systems: OldIDSystem[]): HTMLElement {
+  const rows = systems.map((s) => h('tr', { 'data-system': s.system },
+    h('th', { scope: 'row' }, s.system),
+    h('td', null, String(s.elements)),
+    h('td', null, String(s.categories)),
+    h('td', null, s.addresses.length ? h('ul', { class: 'ew-plain-list' }, ...s.addresses.map((a) => h('li', null, h('code', { class: 'ew-break' }, a.pattern), ' ', h('span', { class: 'ew-muted' }, `(${t(`import.old_ids.kind.${a.kind}`)})`)))) : t('import.old_ids.no_forms')),
+    h('td', null, s.last ? fmtDate(s.last, state.lang) : '–'),
+    h('td', null, button(t('import.old_ids.delete'), async () => {
+      if (!(await confirmDialog(t('import.old_ids.delete_confirm', { system: s.system, n: s.elements + s.categories }), t('import.old_ids.delete'), true))) return;
+      try {
+        const res = await api.del<{ deleted: number }>(`admin/imports/old-ids/${encodeURIComponent(s.system)}`);
+        toast(t('import.old_ids.deleted', { system: s.system, n: res?.deleted ?? 0 }));
+        reload();
+      } catch (e) { toast(errorText(e), 'error'); }
+    }, { variant: 'link', ariaLabel: `${t('import.old_ids.delete')}: ${s.system}` }))));
+  return h('section', { 'aria-labelledby': 'ew-import-oldids-h' },
+    h('h2', { id: 'ew-import-oldids-h' }, t('import.old_ids.title')), h('p', null, t('import.old_ids.intro')),
+    h('table', { class: 'ew-table' }, h('caption', { class: 'sr-only' }, t('import.old_ids.title')),
+      h('thead', null, h('tr', null, ...[t('import.source'), t('import.old_ids.elements'), t('import.old_ids.categories'), t('import.old_ids.forms'), t('import.old_ids.last'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
+      h('tbody', null, ...(rows.length ? rows : [h('tr', null, h('td', { colspan: '6' }, t('import.old_ids.none')))]))));
+}
+
 /** importAdmin is the page /app/admin/import: the list, or one run with ?run=ID. */
 export async function importAdmin(panel: HTMLElement, query: URLSearchParams): Promise<void> {
   const id = Number(query.get('run'));
   if (id > 0) return importReport(panel, id);
-  const runs = await api.get<ImportRun[]>('admin/imports');
+  const [runs, old] = await Promise.all([api.get<ImportRun[]>('admin/imports'), api.get<{ systems: OldIDSystem[] }>('admin/imports/old-ids')]);
   mount(panel, pageHeader(t('import.title')), h('p', null, t('import.intro')), uploadForm(), isInstanceAdmin() ? serverForm() : null,
-    h('h2', null, t('import.runs')), runsTable(runs));
+    h('h2', null, t('import.runs')), runsTable(runs), oldIDsSection(old.systems));
   poll(panel, runs);
 }
 
@@ -274,6 +304,10 @@ async function importReport(panel: HTMLElement, id: number): Promise<void> {
       r.server_path ? [h('dt', null, t('import.server_path')), h('dd', null, h('code', null, r.server_path))] : null,
       h('dt', null, t('import.started')), h('dd', null, personName(r.created_by_name || t('import.someone'), r.created_by), ', ', fmtDate(r.created_at, state.lang))),
     r.error ? h('p', { class: 'ew-notice ew-notice--warning' }, r.error) : null,
+    // the report to download: everything shown here, as CSV and as PDF
+    r.report || r.result ? h('p', { class: 'ew-actions' },
+      h('a', { href: `/api/v1/admin/imports/${r.id}/report?format=pdf&lang=${encodeURIComponent(state.lang)}`, download: '', class: 'ew-btn ew-btn--secondary' }, t('import.report_pdf')),
+      h('a', { href: `/api/v1/admin/imports/${r.id}/report?format=csv&lang=${encodeURIComponent(state.lang)}`, download: '', class: 'ew-btn ew-btn--secondary' }, t('import.report_csv'))) : null,
     Object.keys(counts).length ? h('table', { class: 'ew-table' }, h('caption', null, t('import.contents')),
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('import.kind')), h('th', { scope: 'col' }, t('import.count')))),
       h('tbody', null, ...Object.entries(counts).sort().map(([k, n]) => h('tr', null, h('th', { scope: 'row' }, t(`import.kind.${k}`)), h('td', null, String(n)))))) : null,
@@ -285,7 +319,8 @@ async function importReport(panel: HTMLElement, id: number): Promise<void> {
     rep?.questions.length ? [h('h2', null, t('import.questions')), h('p', null, t('import.questions_help')),
       h('ul', null, ...rep.questions.map((q) => h('li', null, t(`import.question.${q}`))))] : null,
     rep && rep.problems.every((p) => p.code !== 'structure') && r.state !== 'uploading' && r.state !== 'queued' && r.state !== 'checking' && r.state !== 'failed'
-      ? await writeSection(panel, r, rep) : null);
+      ? await writeSection(panel, r, rep) : null,
+    ['written', 'write_failed', 'undoing'].includes(r.state) ? undoSection(r) : null);
   if (busy(r)) follow(panel, id);
 }
 
@@ -304,6 +339,65 @@ function follow(panel: HTMLElement, id: number): void {
     announce(t('import.done', { name: now.file_name, state: stateText(now) }));
     await importReport(panel, id).catch(() => undefined);
   }, 3000);
+}
+
+/** ImportUndoPlan is what undoing a run removes, or what changed after its writing. */
+interface ImportUndoPlan {
+  categories: { id: number; title: string }[]; elements: number; drafts: number; files: number; comments: number;
+  templates: { id: number; title: string }[]; redirects: number; groups: { id: number; title: string }[]; old_ids: number;
+  changed: { kind: string; id: number; title?: string; what: string; at?: string }[];
+}
+
+/** undoSection offers to undo a written run (decision of 22.12.2026): as a
+ * whole while nothing it wrote was edited; the dialog shows what goes, or
+ * what changed. */
+function undoSection(r: ImportRun): HTMLElement {
+  return h('section', { 'aria-labelledby': 'ew-import-undo-h' },
+    h('h2', { id: 'ew-import-undo-h' }, t('import.undo.title')),
+    h('p', null, t('import.undo.intro')),
+    button(t('import.undo.open'), () => void undoDialog(r), { ariaLabel: `${t('import.undo.open')}: ${r.file_name}` }));
+}
+
+/** undoDialog shows what undoing removes and undoes after the confirmation. */
+async function undoDialog(r: ImportRun): Promise<void> {
+  let plan: ImportUndoPlan;
+  try { plan = await api.get<ImportUndoPlan>(`admin/imports/${r.id}/undo`); } catch (e) { toast(errorText(e), 'error'); return; }
+  const titled = (list: { id: number; title: string }[]) => h('ul', null, ...list.map((x) => h('li', null, x.title || `#${x.id}`)));
+  if (plan.changed.length) {
+    const what = (c: ImportUndoPlan['changed'][number]) => {
+      const link = c.kind === 'element' || c.kind === 'comment' || c.kind === 'property' ? `/e/${c.id}` : c.kind === 'category' || c.kind === 'rules' ? `/c/${c.id}` : '';
+      const name = c.title || `#${c.id}`;
+      return h('li', null, t(`import.undo.kind.${c.kind}`), ': ', link && c.id ? h('a', { href: link }, name) : name, ' – ', t(`import.undo.what.${c.what}`),
+        c.at ? ` (${fmtDate(c.at, state.lang)})` : '');
+    };
+    const dlg = openDialog(t('import.undo.title'), h('div', null,
+      h('p', { class: 'ew-notice ew-notice--warning' }, t('import.undo.changed')),
+      h('ul', { class: 'ew-import-undo-changed' }, ...plan.changed.map(what))),
+    [button(t('common.close'), () => dlg.close())]);
+    return;
+  }
+  const dlg = openDialog(t('import.undo.title'), h('div', null,
+    h('p', null, t('import.undo.confirm_intro')),
+    plan.categories.length ? [h('h3', null, t('import.undo.categories')), titled(plan.categories),
+      h('p', null, t('import.undo.contents', { elements: plan.elements, drafts: plan.drafts, files: plan.files, comments: plan.comments }))] : null,
+    plan.templates.length ? [h('h3', null, t('import.undo.templates')), titled(plan.templates)] : null,
+    plan.groups.length ? [h('h3', null, t('import.undo.groups')), titled(plan.groups)] : null,
+    plan.redirects || plan.old_ids ? h('p', null, t('import.undo.addresses', { redirects: plan.redirects, old_ids: plan.old_ids })) : null,
+    h('p', null, t('import.undo.trash_hint'))),
+  [button(t('common.cancel'), () => dlg.close()),
+    button(t('import.undo.confirm'), async (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement | null;
+      if (btn) btn.disabled = true;
+      try {
+        await api.post(`admin/imports/${r.id}/undo`);
+        dlg.close();
+        toast(t('import.undo.done', { name: r.file_name }));
+        reload();
+      } catch (e) {
+        if (btn) btn.disabled = false;
+        toast(errorText(e), 'error');
+      }
+    }, { variant: 'danger' })], { wide: true });
 }
 
 function problems(rep: NonNullable<ImportRun['report']>): HTMLElement {
@@ -339,6 +433,9 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   // watches, favorites and likes of the people: carried over unless left out
   const hasMarks = ['watch', 'favorite', 'like'].some((k) => (rep.counts[k] ?? 0) > 0);
   const marks = checkbox(t('import.answer.marks'), !ans.skip_marks, { help: t('import.answer.marks_help') });
+  const hasCalendars = (rep.counts.calendar ?? 0) > 0;
+  const calendars = checkbox(t('import.answer.calendars'), !ans.skip_calendars, { help: t('import.answer.calendars_help') });
+  const subscriptions = checkbox(t('import.answer.calendar_subscriptions'), !!ans.calendar_subscriptions, { help: t('import.answer.calendar_subscriptions_help') });
   // fields the source did not show (from the last test run): kept for the
   // editors of their page unless shown here
   const hidden = Object.entries(r.result?.hidden_fields ?? {}).sort(([a], [b]) => a.localeCompare(b));
@@ -355,7 +452,8 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   const reason = textInput({ value: ans.override_reason ?? '', maxlength: 1000 });
   const answers = (): ImportAnswers => ({
     target: Number(target.value), drafts: drafts.input.checked, trash: trash.input.checked, gaps: needs && gaps.input.checked, permissions: rights.value as 'target' | 'source', inline_resolved: inline.input.checked,
-    skip_marks: hasMarks && !marks.input.checked, show_fields: showFields(), accept, accept_all: all, override_reason: reason.value.trim(),
+    skip_marks: hasMarks && !marks.input.checked,
+    skip_calendars: hasCalendars && !calendars.input.checked, calendar_subscriptions: rep.questions.includes('calendar_subscriptions') && subscriptions.input.checked, show_fields: showFields(), accept, accept_all: all, override_reason: reason.value.trim(),
   });
   const saved = JSON.stringify(answers());
   const importBtn = button(t('import.write_button'), async () => {
@@ -368,7 +466,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
     importBtn.disabled = differ || (r.state !== 'tested' && r.state !== 'write_failed');
     status.replaceChildren(differ ? h('p', null, t('import.answers_changed')) : '');
   };
-  for (const c of [target, drafts.input, trash.input, gaps.input, rights, inline.input, marks.input, reason, ...fields.map((f) => f.cb.input)]) c.addEventListener('change', changed);
+  for (const c of [target, drafts.input, trash.input, gaps.input, rights, inline.input, marks.input, calendars.input, subscriptions.input, reason, ...fields.map((f) => f.cb.input)]) c.addEventListener('change', changed);
   const testBtn = button(t('import.test_button'), async () => {
     if (Object.values(answers().accept ?? {}).some((a) => a.policy) || all.policy) {
       if (!reason.value.trim()) { reason.focus(); status.replaceChildren(h('p', { class: 'ew-form-alert' }, t('import.reason_needed'))); return; }
@@ -382,7 +480,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
 
   const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'ew-import-write-h', onsubmit: (ev: Event) => ev.preventDefault() },
     field(t('import.answer.target'), target, { help: t('import.answer.target_help'), required: true }),
-    drafts.el, trash.el, rep.questions.includes('inline_comments') ? inline.el : null, hasMarks ? marks.el : null, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null,
+    drafts.el, trash.el, rep.questions.includes('inline_comments') ? inline.el : null, hasMarks ? marks.el : null, hasCalendars ? calendars.el : null, rep.questions.includes('calendar_subscriptions') ? subscriptions.el : null, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null,
     fields.length ? h('fieldset', null, h('legend', null, t('import.answer.show_fields')), h('p', { class: 'ew-help' }, t('import.answer.show_fields_help')), ...fields.map((f) => f.cb.el)) : null);
   return h('section', { 'aria-labelledby': 'ew-import-write-h', class: 'ew-import-write' },
     h('h2', { id: 'ew-import-write-h' }, t('import.write')),

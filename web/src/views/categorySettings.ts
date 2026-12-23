@@ -18,6 +18,7 @@ import { permissionsSection, type SettingsSection } from './categoryRules';
 import { breadcrumbs, can, canPart, ctx, invalidateTree, langName, lockControls, setContext, setParts, setSpace } from '../components/widgets';
 import { errorPage, splitTags } from './content';
 import { invalidatePlacements, listCategorySettingsTabs } from '../coreplugin';
+import { switchesEditor } from '../components/switches';
 import { appearanceSettings, insightsPanel, transferPanel } from './categoryPanels';
 import { forgetFeatured, setShownCategory } from './category';
 import { retentionSection } from './categoryRetention';
@@ -47,7 +48,7 @@ export async function categorySettingsView({ params, query, main }: RouteCtx): P
   // each tab with the part of managing it needs (the parts of manage,
   // decision of the project owner, 03.12.2026); permissions: manage itself
   const ids = [...TABS.slice(0, 1), ...(appearanceAllowed() ? ['appearance'] : []), ...(transferAllowed(c) ? ['transfer'] : []),
-    ...TABS.slice(1), ...(canPart('core.categories.members') && !c.site ? ['groups'] : []), ...(canPart('core.categories.look') ? ['placement'] : []), ...(canPart('core.insights.view') ? ['insights'] : []),
+    ...TABS.slice(1), ...(canPart('core.categories.members') && !c.site ? ['groups'] : []), ...(canPart('core.categories.look') ? ['placement'] : []), ...(can('manage') && !c.site ? ['features'] : []), ...(canPart('core.insights.view') ? ['insights'] : []),
     ...(hasPerm('core.settings.manage') ? ['retention'] : []), ...extra.map((x) => x.id)];
   const tabLabel = (tb: string) => extra.find((x) => x.id === tb)?.label() ?? t(`category.tab.${tb}`);
   const initial = Math.max(0, ids.indexOf(query.get('tab') ?? 'general'));
@@ -176,6 +177,14 @@ async function renderTab(tab: string, panel: HTMLElement, c: Category, data: Cat
   if (tab === 'transfer' && transferAllowed(c)) transferPanel(panel, c);
   if (tab === 'insights' && canPart('core.insights.view')) await insightsPanel(panel, c);
   if (tab === 'groups' && canPart('core.categories.members') && !c.site) await groupsPanel(panel, c);
+  // comments and reactions here and below: as above, on or off (decision
+  // of the project owner, 22.12.2026)
+  if (tab === 'features' && can('manage') && !c.site) {
+    const ed = await switchesEditor({ category: c.id, kind: 'category' });
+    if (!ed) return null;
+    panel.append(h('p', { class: 'ew-help' }, t('switch.category_help')), ed.el);
+    return { dirty: ed.dirty, save: () => ed.saveTo(c.id) };
+  }
   // where the building blocks appear in this category and below
   // the category Website is the general level: its placement is the one of
   // the whole website, for the template of the website (decision of the

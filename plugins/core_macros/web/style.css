@@ -36,6 +36,9 @@
 .ew-status--yellow { background: var(--ew-status-yellow-bg); color: var(--ew-status-yellow-text); }
 .ew-status--red { background: var(--ew-status-red-bg); color: var(--ew-status-red-text); }
 .ew-macro--status { display: inline; margin: 0; }
+/* a template variable: a dashed box with its name (text colour: the contrast of the text) */
+.ew-variable { display: inline-block; padding: 0 .35rem; border: 1px dashed currentColor; border-radius: 3px; font-style: italic; }
+.ew-macro--variable { display: inline; margin: 0; }
 .ew-columns { display: grid; gap: 1.25rem; }
 .ew-columns--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ew-columns--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }

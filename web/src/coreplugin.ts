@@ -1109,12 +1109,15 @@ export function registerCategoryExtension(x: CategoryExtension): void {
   categoryExtensions.sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
 }
 
-/** Renders all category extensions into container. */
+/** Renders all category extensions into container. The page of a
+ * category is built before it is put into the document, so the container
+ * may not be connected yet: the sections go into it all the same (a page
+ * left meanwhile is dropped with them). */
 export async function renderCategoryExtensions(container: HTMLElement, c: import('./core/types').Category): Promise<void> {
   for (const x of categoryExtensions) {
     try {
       const n = await x.render(c);
-      if (n && container.isConnected) container.append(n);
+      if (n) container.append(n);
     } catch (e) {
       console.error(`category extension ${x.id} failed`, e);
     }
