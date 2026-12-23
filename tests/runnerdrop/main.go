@@ -24,7 +24,7 @@ func main() {
 	if err := pluginrunner.DropTo(uid, gid); err != nil {
 		fail(err.Error())
 	}
-	if _, err := os.ReadFile(os.Args[2]); err == nil {
+	if _, err := os.ReadFile(os.Args[2]); err == nil { // #nosec G703 -- a test program: the file its test names
 		fail("still reads a file only root may read")
 	}
 	cmd := exec.Command("/usr/bin/id", "-u")

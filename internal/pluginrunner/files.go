@@ -218,7 +218,7 @@ func (s *Server) handOver(ctx context.Context, id string, user *sdkhost.ProcessU
 // helper is the runner's own program as FilesMain, as user (nil: the
 // runner's user).
 func (s *Server) helper(ctx context.Context, user *sdkhost.ProcessUser, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, s.cfg.Launcher, append([]string{FilesArg}, args...)...) // #nosec G204 -- the runner's own program; a checked plugin id
+	cmd := exec.CommandContext(ctx, s.cfg.Launcher, append([]string{FilesArg}, args...)...) // #nosec G204 G702 -- the runner's own program; a plugin id checked against pluginID, an operation of this file
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if user != nil {
@@ -266,7 +266,7 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := os.Lstat(filepath.Join(s.cfg.Data, id)); errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(s.cfg.Data, id)); errors.Is(err, os.ErrNotExist) { // #nosec G703 -- a plugin id checked against pluginID (checkFiles), below the data directory
 		http.Error(w, "no files", http.StatusNotFound)
 		return
 	}
