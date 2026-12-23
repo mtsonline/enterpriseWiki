@@ -217,6 +217,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	mux.HandleFunc("POST /v1/user", s.user)
 	mux.HandleFunc("GET /v1/files/{id}", s.files)
 	mux.HandleFunc("POST /v1/files/{id}/empty", s.emptyFiles)
+	mux.HandleFunc("POST /v1/verify/{token}/{id}/empty", s.emptyVerify)
 	mux.HandleFunc("POST /v1/stdin/{handle}", s.stdin)
 	mux.HandleFunc("POST /v1/close/{handle}", s.closeStdin)
 	mux.HandleFunc("POST /v1/kill/{handle}", s.kill)
@@ -374,7 +375,7 @@ func (s *Server) checkSpawn(req SpawnRequest) error {
 	} else if s.uids != nil && st.Mode().Perm()&0o001 == 0 {
 		return errors.New("program: a plugin with a user of its own can only start a program everybody may run (mode 0755)")
 	}
-	if filepath.Clean(req.Dir) != filepath.Join(s.cfg.Data, req.ID) {
+	if _, ok := s.runDirectory(req.ID, req.Dir); !ok {
 		return errors.New("directory: not the plugin's own below the data directory")
 	}
 	if req.MemoryBytes == 0 || req.MemoryBytes > maxMemory || req.FileBytes == 0 || req.FileBytes > maxFile ||
@@ -424,7 +425,7 @@ func (s *Server) spawn(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if user != nil {
+	if verify, _ := s.runDirectory(req.ID, req.Dir); user != nil && !verify {
 		// files of the runner's user from before (files.go); until they are
 		// handed over, the plugin does not start
 		if err := s.handOver(r.Context(), req.ID, user); err != nil {
