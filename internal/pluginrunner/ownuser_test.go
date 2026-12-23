@@ -222,3 +222,43 @@ func tarNames(t *testing.T, b []byte) []string {
 		names = append(names, h.Name)
 	}
 }
+
+// TestRunnerFiles: without users of their own the runner backs up and
+// deletes a plugin's files as its own user; links are neither followed
+// nor kept, and only plugin ids are accepted.
+func TestRunnerFiles(t *testing.T) {
+	c, cfg := runner(t)
+	dir := filepath.Join(cfg.Data, "example.files")
+	if err := os.MkdirAll(filepath.Join(dir, "sub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "sub", "a.txt"), []byte("A"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	if err := os.WriteFile(outside, []byte("not the plugin's"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if found, err := c.Files(context.Background(), "example.files", &b); err != nil || !found {
+		t.Fatalf("files: %v %v", found, err)
+	}
+	if names := tarNames(t, b.Bytes()); !slices.Equal(names, []string{"sub", "sub/a.txt"}) {
+		t.Fatalf("the backup holds %v", names)
+	}
+	if _, err := c.Files(context.Background(), "../x", io.Discard); err == nil {
+		t.Fatal("a path was accepted as plugin id")
+	}
+	if err := c.EmptyFiles(context.Background(), "example.files"); err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("after emptying: %v", entries)
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatalf("the link's target: %v", err)
+	}
+}

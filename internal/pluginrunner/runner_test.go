@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -119,6 +120,10 @@ func TestRunnerStartsPlugin(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if st := p.Status(); st.State != sdkhost.StateRunning {
 		t.Fatalf("state %+v", st)
+	}
+	// no backup of its files while it runs: they would change
+	if _, err := c.Files(context.Background(), "example.hello", io.Discard); err == nil || !strings.Contains(err.Error(), "409") {
+		t.Fatalf("files of a running plugin: %v", err)
 	}
 	p.Stop()
 	if st := p.Status(); st.State != sdkhost.StateStopped {

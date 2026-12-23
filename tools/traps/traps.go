@@ -9850,4 +9850,25 @@ var traps = []trap{
 		New:  "\t\t\t\tlines[i] = \"\"\n",
 		Pkg:  "./internal/markdown/", Tests: "^TestEmptyLinesInCodeStay$",
 	},
+	{
+		ID: "pluginrunner.own-user-outside-range", About: "the wiki accepts a plugin of its own user that the runner says runs outside the range of user ids",
+		File: "internal/pluginrunner/client.go",
+		Old:  "\t\tif err != nil || !r.Contains(uid) {",
+		New:  "\t\tif err != nil {",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunUID$",
+	},
+	{
+		ID: "pluginrunner.uid-given-twice", About: "the runner accepts a state file that gives one user id to two plugins",
+		File: "internal/pluginrunner/uids.go",
+		Old:  "\t\tcase m.taken[uid]:\n\t\t\treturn nil, fmt.Errorf(\"%s: the user id %d is given twice\", path, uid)\n",
+		New:  "",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestUIDMap$",
+	},
+	{
+		ID: "pluginrunner.files-of-running-plugin", About: "the runner backs up the files of a plugin while it runs",
+		File: "internal/pluginrunner/files.go",
+		Old:  "\t\t\tif pr.id == id {",
+		New:  "\t\t\tif pr.id == id && false {",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerStartsPlugin$",
+	},
 }

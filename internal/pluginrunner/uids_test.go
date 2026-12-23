@@ -57,3 +57,28 @@ func TestUIDMap(t *testing.T) {
 		t.Error("an id given twice was accepted")
 	}
 }
+
+// TestRunUID: the wiki accepts at a run's sockets only the user the
+// runner may start it as.
+func TestRunUID(t *testing.T) {
+	shared := StatusResponse{UID: 5000}
+	own := StatusResponse{UID: 5000, PluginUIDs: "200000-200009"}
+	for _, c := range []struct {
+		st   StatusResponse
+		uid  int
+		want int // 0: refused
+	}{
+		{shared, 5000, 5000},
+		{shared, 0, 5000}, // a runner that does not name the user
+		{shared, 200000, 0},
+		{own, 200003, 200003},
+		{own, 5000, 0},
+		{own, 200010, 0},
+		{own, 0, 0},
+	} {
+		got, err := runUID(c.st, SpawnResponse{UID: c.uid})
+		if (c.want == 0) != (err != nil) || (err == nil && got != c.want) {
+			t.Errorf("%+v, uid %d: %d %v", c.st, c.uid, got, err)
+		}
+	}
+}

@@ -107,6 +107,15 @@ type Info struct {
 	Package int64  `json:"package,omitempty"`
 }
 
+// FileKeeper backs up and deletes the files of a plugin in the runner,
+// as the owner of those files (pluginrunner.Client).
+type FileKeeper interface {
+	// Files writes them as tar into w; found false: there are none.
+	Files(ctx context.Context, id string, w io.Writer) (found bool, err error)
+	// EmptyFiles deletes them; the directory itself stays.
+	EmptyFiles(ctx context.Context, id string) error
+}
+
 // ActionInfo is a declared action as the administration shows it.
 type ActionInfo struct {
 	ID         string            `json:"id"`
