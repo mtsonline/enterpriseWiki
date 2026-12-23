@@ -77,8 +77,10 @@ func (e *Export) extraRows(row func(table string, rec map[string]string) error) 
 		return err
 	}
 	rec := map[string]string{}
+	e.extraSeen = e.extraSeen[:0]
 	for _, name := range names {
 		table := strings.ToUpper(strings.TrimSuffix(name, filepath.Ext(name)))
+		seen := PluginTable{Name: table, Used: sqlTables[table]}
 		f, err := os.Open(filepath.Join(e.extraTables, name)) // #nosec G304 -- a file of the folder the operator named
 		if err != nil {
 			return err
@@ -116,10 +118,24 @@ func (e *Export) extraRows(row func(table string, rec map[string]string) error) 
 				_ = f.Close()
 				return err
 			}
+			seen.Rows++
 		}
 		if err := f.Close(); err != nil {
 			return err
 		}
+		e.extraSeen = append(e.extraSeen, seen)
 	}
 	return nil
 }
+
+// PluginTable is one table of the folder of -plugin-tables: its name, the
+// count of its rows, and whether this program takes anything from it.
+type PluginTable struct {
+	Name string
+	Rows int
+	Used bool
+}
+
+// PluginTablesRead says which tables of the folder the last reading took;
+// names and counts only, never a value.
+func (e *Export) PluginTablesRead() []PluginTable { return e.extraSeen }

@@ -291,6 +291,20 @@ func buildFile(exp *confluence.Export, out string, allowGaps bool, lang string) 
 		return err
 	}
 	printBuild(res.Manifest, out, res.Bytes, res.SHA256, lang)
+	if tables := exp.PluginTablesRead(); len(tables) > 0 {
+		// names and counts only, never a value of a table
+		fmt.Printf("  plugin tables: %d files\n", len(tables))
+		for _, t := range tables {
+			use := "read"
+			if !t.Used {
+				use = "not used by this program"
+			}
+			fmt.Printf("    %-40s %d rows, %s\n", t.Name, t.Rows, use)
+		}
+	}
+	if res.Statuses > 0 {
+		fmt.Printf("  statuses of an app (all versions): %d, with the colours of its tables: %d\n", res.Statuses, res.StatusesColoured)
+	}
 	return nil
 }
 

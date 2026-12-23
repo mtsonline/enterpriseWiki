@@ -50,6 +50,7 @@ type Export struct {
 	tables      map[string]*zip.File // table name -> file, see tables.go
 	pluginData  *zip.File            // backup of the plugin tables of an XML export, see plugintables.go
 	extraTables string               // folder with further plugin tables as CSV, see plugintables_extra.go
+	extraSeen   []PluginTable        // what the last reading of that folder took
 	sqlDump     string               // dump of the database as SQL text, see sqlsource.go
 	sqlSeen     []sqldump.Table      // its tables after the last reading
 }

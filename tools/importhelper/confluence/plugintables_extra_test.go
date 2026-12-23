@@ -104,6 +104,17 @@ func TestStatusTablesInTheirRealForm(t *testing.T) {
 	if len(b.plugins.statuses.unread) != 0 {
 		t.Fatalf("not read: %v", b.plugins.statuses.columns)
 	}
+	// the operator sees which tables were taken, with counts only
+	got := map[string]PluginTable{}
+	for _, tb := range e.PluginTablesRead() {
+		got[tb.Name] = tb
+	}
+	if s := got["AO_9437C1_STATUS_ENTITY"]; s.Rows != 3 || !s.Used {
+		t.Errorf("table of statuses: %+v", s)
+	}
+	if s := got["AO_9437C1_STATUS_SET"]; s.Rows != 2 || s.Used {
+		t.Errorf("table of sets: %+v", s)
+	}
 	if bg, fg, outline := b.statusColours("700", "Done"); bg != "#36b37e" || fg != "" || outline {
 		t.Errorf("current status: %q %q %v", bg, fg, outline)
 	}
