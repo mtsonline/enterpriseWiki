@@ -9661,4 +9661,32 @@ var traps = []trap{
 		New:  "if err != nil || (true && (c == s.Default",
 		Pkg:  "./internal/server/", Tests: "^TestHeadingColourFollowsText$",
 	},
+	{
+		ID: "switch.site-overruled", About: "a page switches comments on although they are off for the whole site",
+		File: "internal/content/switches.go",
+		Old:  "\tif !globalOn(sw) {\n\t\treturn false, \"site\", nil\n\t}\n",
+		New:  "\tif !globalOn(sw) && false {\n\t\treturn false, \"site\", nil\n\t}\n",
+		Pkg:  "./internal/server/", Tests: "^TestFeatureSwitches$",
+	},
+	{
+		ID: "switch.comment-written", About: "a comment is written where comments are off",
+		File: "plugins/core_comments/plugin.go",
+		Old:  "\t\tif err := p.requireOn(ctx, id, cat); err != nil {\n",
+		New:  "\t\tif err := p.requireOn(ctx, id, cat); err != nil && false {\n",
+		Pkg:  "./internal/server/", Tests: "^TestFeatureSwitches$",
+	},
+	{
+		ID: "switch.reactions-shown", About: "reactions are shown where they are off",
+		File: "plugins/core_reactions/plugin.go",
+		Old:  "\t\tif !on {\n\t\t\toff[id] = true\n\t\t\tcontinue\n\t\t}\n",
+		New:  "\t\tif !on && false {\n\t\t\toff[id] = true\n\t\t\tcontinue\n\t\t}\n",
+		Pkg:  "./internal/server/", Tests: "^TestFeatureSwitches$",
+	},
+	{
+		ID: "switch.category-right", About: "switches of a category are set without managing it",
+		File: "internal/content/switches.go",
+		Old:  "\t} else if err := s.require(ctx, cat, acl.Manage); err != nil {\n",
+		New:  "\t} else if err := s.require(ctx, cat, acl.View); err != nil {\n",
+		Pkg:  "./internal/server/", Tests: "^TestFeatureSwitches$",
+	},
 }

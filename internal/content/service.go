@@ -29,6 +29,8 @@ type Hook func(ctx context.Context, event string, entityType string, id int64)
 
 // Service is the content service.
 type Service struct {
+	// switches: the features that can be switched off (switches.go)
+	switches switchRegistry
 	// commentImporter writes imported comments (the plugin of comments)
 	commentImporter atomic.Pointer[commentImporter]
 	// propertyImporter writes imported properties (the plugin of properties)

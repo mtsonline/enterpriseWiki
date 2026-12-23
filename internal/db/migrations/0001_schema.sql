@@ -836,6 +836,23 @@ CREATE INDEX element_rules_element ON element_rules(element_id);
 -- template, site, category (and its subcategories), category page (one
 -- category), instance, user. Every row belongs to one template: switching
 -- the template shows its placements, those of the other stay.
+-- Switches of features such as comments and reactions (decision of the
+-- project owner of 22.12.2026): off on a category (and below) or on one
+-- page; the nearest one counts, unless the feature is off for the whole
+-- site. No row: as above.
+CREATE TABLE feature_switches (
+    id          bigserial PRIMARY KEY,
+    feature     text NOT NULL,
+    category_id bigint REFERENCES categories(id) ON DELETE CASCADE,
+    element_id  bigint REFERENCES elements(id) ON DELETE CASCADE,
+    enabled     boolean NOT NULL,
+    updated_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    CHECK ((category_id IS NULL) <> (element_id IS NULL))
+);
+CREATE UNIQUE INDEX feature_switches_category ON feature_switches(feature, category_id) WHERE category_id IS NOT NULL;
+CREATE UNIQUE INDEX feature_switches_element ON feature_switches(feature, element_id) WHERE element_id IS NOT NULL;
+
 CREATE TABLE placements (
     id         bigserial PRIMARY KEY,
     level      text NOT NULL CHECK (level IN ('template','site','type','category','instance','user')),

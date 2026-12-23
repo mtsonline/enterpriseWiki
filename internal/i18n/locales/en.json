@@ -5254,5 +5254,19 @@
  "import.answer.show_field_one": "{name} (1 value)",
  "import.answer.show_field_other": "{name} ({n} values)",
  "import.kind.template_config": "Templates of settings (their element type is not named in the file yet)",
- "import.item.no_target": "The target was not imported or is not shown (a draft, the trash)"
+ "import.item.no_target": "The target was not imported or is not shown (a draft, the trash)",
+ "category.tab.features": "Comments and reactions",
+ "switch.inherit_category": "As above (now: {value})",
+ "switch.inherit_page": "As the category (now: {value})",
+ "switch.as_above": "As above",
+ "switch.as_category": "As the category",
+ "switch.on": "On",
+ "switch.off": "Off",
+ "switch.state_on": "on",
+ "switch.state_off": "off",
+ "switch.help": "Off: nothing of it is shown and nobody can add to it. What was written stays stored and is back when switched on.",
+ "switch.site_off": "Switched off for the whole site in the administration; it cannot be switched on here.",
+ "switch.category_help": "For this category and everything below, unless a subcategory or a page chooses otherwise.",
+ "switch.editor_tab": "Comments and reactions",
+ "switch.editor_help": "For this page only; saved with the page."
 }
