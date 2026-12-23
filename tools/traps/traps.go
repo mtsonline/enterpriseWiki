@@ -9871,4 +9871,11 @@ var traps = []trap{
 		New:  "\t\t\tif pr.id == id && false {",
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerStartsPlugin$",
 	},
+	{
+		ID: "pluginrunner.drop-keeps-more", About: "the runner started as root keeps more capabilities than CAP_SETUID and CAP_SETGID when it becomes its own user",
+		File: "internal/pluginrunner/dropuser.go",
+		Old:  "\tdata[0].Effective, data[0].Permitted = capsForPlugins, capsForPlugins\n",
+		New:  "\tdata[0].Effective, data[0].Permitted = capsForPlugins|1<<unix.CAP_DAC_OVERRIDE, capsForPlugins|1<<unix.CAP_DAC_OVERRIDE\n\treturn nil\n",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestDropTo$",
+	},
 }

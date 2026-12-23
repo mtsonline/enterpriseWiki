@@ -198,7 +198,7 @@ Plugins
   plugin sdk delete-data PLUGIN --confirm PLUGIN [--own-backup]
                                 back up and delete what a removed SDK plugin left behind
                                 (instance administrators, recent sign-in)
-  plugin-runner --socket PATH --secret-file PATH --programs DIR --data DIR --wiki-uid UID [--sandbox off] [--uid-range FIRST-LAST --uid-state FILE]
+  plugin-runner --socket PATH --secret-file PATH --programs DIR --data DIR --wiki-uid UID [--sandbox off] [--uid-range FIRST-LAST --uid-state FILE [--user UID:GID]]
                                 the runner of SDK plugins: a service of its own under
                                 another Linux user, without network (plugins.runner)
   plugin generate               regenerate plugins/all/zz_generated.go

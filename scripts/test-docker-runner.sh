@@ -9,6 +9,10 @@
 #      the wiki's files are not there; the runner's secret cannot be read;
 #      no TCP (not even the database), no UDP; the runner refuses it;
 #      no signal to the runner
+#   4. each plugin as a user of its own (EWIKI_PLUGIN_UIDS): the runner
+#      starts as root, becomes its user at once and keeps only CAP_SETUID
+#      and CAP_SETGID; the probe runs as a user of the range and still
+#      fails at everything above
 #
 #   scripts/test-docker-runner.sh [IMAGE]   (default: builds the lite image)
 set -euo pipefail
@@ -29,7 +33,7 @@ if [ -z "$image" ]; then
 fi
 
 echo "== 1. setup with the runner"
-cp "$src"/{docker-compose.yml,.env.example,docker-setup.sh} "$work/"
+cp "$src"/{docker-compose.yml,docker-compose.plugin-users.yml,.env.example,docker-setup.sh} "$work/"
 cd "$work"
 sed -i -E "s#^(\s+image:) ghcr.io/mtsonline/enterprisewiki:.*#\1 $image#; s#pull_policy: always#pull_policy: never#" docker-compose.yml
 # the first run creates .env (non-interactive: no runner); with
@@ -81,25 +85,51 @@ done
 grep -q '"runner": *true' <<<"$out" || fail "not listed as running in the runner: $out"
 grep -q '"sandbox": *"landlock-' <<<"$out" || fail "not confined: $out"
 
-echo "== 3. what the probe must never do"
-probe() { wiki api GET "/api/v1/x/test.probe/probe?op=$1&target=$2" 2>&1; }
-out="$(probe whoami '')"
-grep -q "\"out\": *\"uid=$ruid " <<<"$out" || fail "the probe does not run as the runner's user: $out"
 must_fail() { # OP TARGET WHAT
 	local o
 	o="$(probe "$1" "$2")"
 	grep -q '"err":' <<<"$o" || fail "$3 worked: $o"
 }
-must_fail read /data/config.yaml "reading the wiki's configuration"
-must_fail read /plugins/runner.secret "reading the runner's secret"
-must_fail read /etc/shadow "reading /etc/shadow"
-must_fail tcp postgres:5432 "a TCP connection to the database"
-must_fail tcp 1.1.1.1:443 "a TCP connection to the internet"
-must_fail udp 1.1.1.1:53 "a UDP datagram"
-must_fail signal 1 "a signal to the runner"
-# the runner obeys only the wiki's user: the plugin (another user) gets 403
-# or, where Landlock locks Unix sockets outside its directory, no connection
-o="$(probe runner /plugins/run/runner.sock)"
-grep -q '"out": *"403"' <<<"$o" || grep -q '"err":' <<<"$o" || fail "the runner obeyed a plugin: $o"
+never() {
+	must_fail read /data/config.yaml "reading the wiki's configuration"
+	must_fail read /plugins/runner.secret "reading the runner's secret"
+	must_fail read /etc/shadow "reading /etc/shadow"
+	must_fail tcp postgres:5432 "a TCP connection to the database"
+	must_fail tcp 1.1.1.1:443 "a TCP connection to the internet"
+	must_fail udp 1.1.1.1:53 "a UDP datagram"
+	must_fail signal 1 "a signal to the runner"
+	# the runner obeys only the wiki's user: the plugin (another user) gets
+	# 403 or, where Landlock locks Unix sockets outside its directory, no
+	# connection
+	local o
+	o="$(probe runner /plugins/run/runner.sock)"
+	grep -q '"out": *"403"' <<<"$o" || grep -q '"err":' <<<"$o" || fail "the runner obeyed a plugin: $o"
+}
 
-echo "OK: the runner starts plugins as another user, without network, and refuses everything else"
+echo "== 3. what the probe must never do"
+out="$(probe whoami '')"
+grep -q "\"out\": *\"uid=$ruid " <<<"$out" || fail "the probe does not run as the runner's user: $out"
+never
+
+echo "== 4. each plugin as a user of its own"
+echo "EWIKI_PLUGIN_UIDS=200000-200099" >> .env
+./docker-setup.sh </dev/null >setup.log 2>&1 || { cat setup.log >&2; fail "docker-setup.sh with own users"; }
+case ":$(val COMPOSE_FILE):" in *:docker-compose.plugin-users.yml:*) ;; *) fail "COMPOSE_FILE without the own users: $(val COMPOSE_FILE)" ;; esac
+[ "$(stat -c %a data/plugins/data)" = 2771 ] && [ "$(stat -c %a data/plugins/programs)" = 2751 ] || fail "modes of data/plugins with own users"
+docker compose up -d >up.log 2>&1 || { cat up.log >&2; fail "compose up with own users"; }
+docker compose restart wiki >/dev/null 2>&1
+own=""
+for _ in $(seq 60); do
+	out="$(probe whoami '' || true)"
+	if grep -Eq '"out": *"uid=2000[0-9][0-9] ' <<<"$out"; then own=1; break; fi
+	sleep 2
+done
+[ -n "$own" ] || fail "the probe does not run as a user of the range: $out"
+# the runner itself: its own user, only CAP_SETUID and CAP_SETGID
+pid="$(docker inspect -f '{{.State.Pid}}' "$(docker compose ps -q plugins)")"
+st="/proc/$pid/status"
+grep -Eq "^Uid:\s+$ruid\s+$ruid\s+$ruid\s+$ruid$" "$st" || fail "the runner is not its own user: $(grep ^Uid: "$st")"
+grep -q '^CapEff:\s*00000000000000c0$' "$st" && grep -q '^CapPrm:\s*00000000000000c0$' "$st" || fail "the runner's capabilities: $(grep ^Cap "$st")"
+never
+
+echo "OK: the runner starts plugins as another user (also one of their own each), without network, and refuses everything else"

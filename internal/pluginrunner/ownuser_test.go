@@ -360,3 +360,34 @@ func TestHandOverSteps(t *testing.T) {
 		t.Fatal(".handover is left")
 	}
 }
+
+// TestDropTo: the runner started as root (a container) becomes its own
+// user at once and keeps only the right to start plugins as their users.
+// Needs root; the program is built without cgo, as the shipped one.
+func TestDropTo(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("needs root")
+	}
+	base := t.TempDir()
+	if err := os.Chmod(base, 0o711); err != nil {
+		t.Fatal(err)
+	}
+	program := filepath.Join(base, "runnerdrop")
+	build := exec.Command("go", "build", "-o", program, "./tests/runnerdrop")
+	build.Dir = "../.."
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	secret := filepath.Join(base, "root-only")
+	if err := os.WriteFile(secret, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(program, "240000:240000", secret).CombinedOutput()
+	if err != nil || string(out) != "ok 240001\n" {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if out, err := exec.Command(program, "0:0", secret).CombinedOutput(); err == nil {
+		t.Fatalf("root as the runner's user: %s", out)
+	}
+}
