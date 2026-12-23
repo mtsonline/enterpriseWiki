@@ -85,6 +85,7 @@ done
 grep -q '"runner": *true' <<<"$out" || fail "not listed as running in the runner: $out"
 grep -q '"sandbox": *"landlock-' <<<"$out" || fail "not confined: $out"
 
+probe() { wiki api GET "/api/v1/x/test.probe/probe?op=$1&target=$2" 2>&1; }
 must_fail() { # OP TARGET WHAT
 	local o
 	o="$(probe "$1" "$2")"
