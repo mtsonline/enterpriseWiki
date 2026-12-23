@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"github.com/mtsonline/enterprisewiki/internal/tplsettings"
 	"math"
 	"regexp"
 	"slices"
@@ -407,34 +408,16 @@ func mixHex(a, b string, t float64) string {
 	return fmt.Sprintf("#%02x%02x%02x", m(ar, br), m(ag, bg), m(ab, bb))
 }
 
-func luminanceHex(h string) float64 {
-	r, g, b := hexRGB(h)
-	lin := func(v float64) float64 {
-		c := v / 255
-		if c <= 0.04045 {
-			return c / 12.92
-		}
-		return math.Pow((c+0.055)/1.055, 2.4)
-	}
-	return 0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b)
-}
-
 // contrastHex is the WCAG contrast ratio of two colors #rrggbb.
-func contrastHex(a, b string) float64 {
-	la, lb := luminanceHex(a), luminanceHex(b)
-	if la < lb {
-		la, lb = lb, la
-	}
-	return (la + 0.05) / (lb + 0.05)
-}
+func contrastHex(a, b string) float64 { return tplsettings.Contrast(a, b) }
 
 // outsideRange reports whether the color is brighter or darker than every
 // color of the background (a picture under its overlay, a gradient).
 func outsideRange(c string, backs []string) bool {
-	l := luminanceHex(c)
+	l := tplsettings.Luminance(c)
 	lo, hi := math.Inf(1), math.Inf(-1)
 	for _, b := range backs {
-		v := luminanceHex(b)
+		v := tplsettings.Luminance(b)
 		lo, hi = min(lo, v), max(hi, v)
 	}
 	return l < lo || l > hi

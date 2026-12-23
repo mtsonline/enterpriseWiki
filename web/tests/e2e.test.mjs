@@ -4973,6 +4973,8 @@ test('templates: settings with defaults, contrast warning, live preview, reset; 
     await colorField.locator('input[type=color]').fill('#ffee00');
     const warning = colorField.locator('.ew-warning');
     await warning.getByText(/(contrast to|der kontrast zu) #ffffff/i).waitFor();
+    // saving would be refused: the form names a colour that passes
+    await form.locator('.ew-tplset-problem', { hasText: /would pass|würde reichen/i }).waitFor();
     await colorField.locator('input[type=color]').fill('#7a1f1f');
     await warning.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => {

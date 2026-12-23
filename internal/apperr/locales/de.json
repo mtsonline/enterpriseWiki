@@ -1955,5 +1955,7 @@
  "variable %q: the value is not valid text": "Variable %q: Der Wert ist kein gültiger Text",
  "variable %q: up to %d characters on one line": "Variable %q: Bis zu %d Zeichen in einer Zeile",
  "variable %q: up to %d characters": "Variable %q: Bis zu %d Zeichen",
- "the name of a variable must have 1 to %d characters, without line breaks": "Der Name einer Variablen muss 1 bis %d Zeichen haben, ohne Zeilenumbruch"
+ "the name of a variable must have 1 to %d characters, without line breaks": "Der Name einer Variablen muss 1 bis %d Zeichen haben, ohne Zeilenumbruch",
+ "%s on %s has a contrast of %.2f:1, at least %.1f:1 is needed": "%s auf %s hat einen Kontrast von %.2f:1, nötig sind mindestens %.1f:1",
+ "%s on %s has a contrast of %.2f:1, at least %.1f:1 is needed; %s would pass": "%s auf %s hat einen Kontrast von %.2f:1, nötig sind mindestens %.1f:1; %s würde reichen"
 }

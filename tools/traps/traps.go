@@ -9647,4 +9647,11 @@ var traps = []trap{
 		New:  "SELECT name, description, 'page', type,",
 		Pkg:  "./internal/server/", Tests: "^TestSpaceFromTemplate$",
 	},
+	{
+		ID: "template.contrast-code", About: "a colour of a template of code with too little contrast is stored",
+		File: "internal/tplsettings/contrast.go",
+		Old:  "\t\t\tif r := Contrast(fore, back); r < MinTextContrast {\n",
+		New:  "\t\t\tif r := Contrast(fore, back); r < 0 {\n",
+		Pkg:  "./internal/server/", Tests: "^TestTemplateSettings$",
+	},
 }
