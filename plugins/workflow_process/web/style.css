@@ -34,3 +34,4 @@
 .ewf-stats { margin-top: 1rem; }
 .ewf-stats > summary { cursor: pointer; font-weight: 600; }
 .ewf-bar { display: inline-block; height: .6rem; width: calc(var(--w) * 1.2); max-width: 8rem; min-width: 2px; background: var(--ew-primary); border-radius: 2px; vertical-align: middle; }
+.ewf-deadline { display: flex; flex-wrap: wrap; gap: .75rem; }

@@ -9850,4 +9850,11 @@ var traps = []trap{
 		New:  "\t\t\t\tlines[i] = \"\"\n",
 		Pkg:  "./internal/markdown/", Tests: "^TestEmptyLinesInCodeStay$",
 	},
+	{
+		ID: "workflow.deadline-anyone", About: "anyone who sees a case changes its deadline (not only those who manage the cases)",
+		File: "plugins/workflow_process/findtime.go",
+		Old:  "\tif !x.CanSetDeadline {",
+		New:  "\tif x.Status != \"open\" {",
+		Pkg:  "./internal/server/", Tests: "^TestWorkflowDeadlineChange$",
+	},
 }

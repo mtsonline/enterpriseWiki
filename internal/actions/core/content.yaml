@@ -1335,6 +1335,10 @@ actions:
         given: ['core.categories.create#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "workflow.process", "title": "Request ${unique}", "body": {"description": "Example request", "fields": [{"id": "subject", "label": "Subject", "type": "text"}, {"id": "doc", "label": "Document", "type": "file"}], "steps": [{"id": "check", "name": "Check", "assignees": [{"type": "role", "value": "Administrators"}], "actions": [{"id": "ok", "label": "OK", "next": "done"}]}, {"id": "done", "name": "Done", "actions": [], "outcome": "success"}], "triggers": [{"id": "hook", "type": "webhook", "title": "From outside"}]}}'
         status: 201
+      - name: deadline_workflow
+        given: ['core.categories.create#default']
+        body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "workflow.process", "title": "Request with deadline ${unique}", "body": {"description": "Example request with a deadline", "fields": [{"id": "subject", "label": "Subject", "type": "text"}], "steps": [{"id": "check", "name": "Check", "assignees": [{"type": "starter"}], "deadline": {"days": 5, "warn": [24]}, "actions": [{"id": "ok", "label": "OK", "next": "done"}]}, {"id": "done", "name": "Done", "actions": [], "outcome": "success"}]}}'
+        status: 201
       - name: attachment
         given: ['core.categories.create#default', 'core.files.upload#default']
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "core.attachment", "title": "Notes ${unique}", "body": {"file": {"hash": "${given.core.files.upload#default.hash}", "name": "notes.txt", "mime": "text/plain", "size": 12}, "description": "Example file"}}'

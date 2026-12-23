@@ -57,6 +57,11 @@ actions:
         path_params_json: '{"id": "${given.core.elements.create#workflow.id}"}'
         body_json: '{"data": {"subject": "Holiday", "doc": {"hash": "${given.core.files.upload#default.hash}", "name": "notes.txt"}}}'
         status: 201
+      - name: deadline
+        given: ['core.elements.create#deadline_workflow']
+        path_params_json: '{"id": "${given.core.elements.create#deadline_workflow.id}"}'
+        body_json: '{"data": {"subject": "Laptop"}}'
+        status: 201
       - name: signed
         given: ['core.elements.create#signed_workflow']
         path_params_json: '{"id": "${given.core.elements.create#signed_workflow.id}"}'
@@ -207,6 +212,29 @@ actions:
         given: ['workflow.process.cases.start#admin']
         path_params_json: '{"id": "${given.workflow.process.cases.start#admin.id}"}'
         body_json: '{"note": "No longer needed"}'
+  - id: workflow.process.cases.deadline
+    category: CATEGORY_ACTION
+    method: POST
+    path: "instances/{id}/deadline"
+    success_status: 200
+    summary:
+      text:
+        en: Change the deadline of the current step of an open case (those who manage the cases)
+        de: Die Frist des aktuellen Schritts eines offenen Falls ändern (wer die Fälle verwaltet)
+    signed_in: true
+    safety: {changes: true, audit_event: workflow.deadline}
+    cli: {command: [workflow, deadline], args: [id]}
+    ui: {entry: /app/tasks}
+    examples:
+      - name: default
+        given: ['workflow.process.cases.start#deadline']
+        path_params_json: '{"id": "${given.workflow.process.cases.start#deadline.id}"}'
+        body_json: '{"due_at": "${days_ahead:30}", "note": "Moved to a day when everyone is free"}'
+      - name: no_deadline
+        given: ['workflow.process.cases.start#admin']
+        path_params_json: '{"id": "${given.workflow.process.cases.start#admin.id}"}'
+        body_json: '{"due_at": "${days_ahead:30}"}'
+        status: 403
   - id: workflow.process.cases.sign
     category: CATEGORY_ACTION
     method: POST

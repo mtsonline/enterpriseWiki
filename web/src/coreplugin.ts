@@ -86,6 +86,7 @@ export { currentCategory } from './components/widgets';
 export { sourcesEditor, registerSourceKind } from './components/sources';
 export type { SourceKind } from './components/sources';
 export { subjectsEditor, userPicker, groupPicker, rolePicker, knownGroupsAndRoles, searchUsers, groupName, groupsAt } from './components/subjects';
+export { findTime } from './components/findtime';
 export { choiceList, type Choice } from './components/choicelist';
 export { registerPersonAction, personName, enhancePeople, loadPerson, tParts, type Person, type PersonAction } from './components/person';
 export type { Subject } from './components/subjects';
