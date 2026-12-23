@@ -53,7 +53,8 @@ type resolver interface {
 	// statusColours returns the colours (CSS) the source keeps outside the
 	// page for a status of an app, by the id of the macro and its text;
 	// "" when the export does not hold them.
-	statusColours(macroID, text string) (background, colour string)
+	// outline says the source draws the status as an outline.
+	statusColours(macroID, text string) (background, colour string, outline bool)
 	// user returns the ref of a person by key or by name.
 	user(key, name string) string
 	// space returns the ref of the category of a space.
@@ -1248,9 +1249,15 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		// the app keeps the colours of its statuses in its own tables;
 		// when the export holds them, the status gets the nearest colour
 		// of the wiki, and the exact colours travel with the block
-		if bg, fg := c.res.statusColours(params["id"], params["Status"]); bg != "" {
+		if bg, fg, outline := c.res.statusColours(params["id"], params["Status"]); bg != "" {
 			out["color"] = statusColour(bg)
-			lost["background"], lost["colour"] = bg, fg
+			lost["background"] = bg
+			if fg != "" {
+				lost["colour"] = fg
+			}
+			if outline {
+				lost["outline"] = "true"
+			}
 		}
 	}
 	for to, d := range mm.Derived {

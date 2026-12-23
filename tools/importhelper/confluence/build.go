@@ -643,12 +643,12 @@ func (b *builder) byID(id string) string {
 	return "e-" + id
 }
 
-func (b *builder) statusColours(macroID, text string) (background, colour string) {
-	l, ok := b.plugins.statuses.look(macroID, text)
-	if !ok {
-		return "", ""
+func (b *builder) statusColours(macroID, text string) (background, colour string, outline bool) {
+	l, why := b.plugins.statuses.look(macroID, text)
+	if why != statusFound && why != statusNoTables && b.conv != nil {
+		b.conv.lose(why)
 	}
-	return l.background, l.text
+	return l.background, l.text, l.background != "" && b.plugins.statuses.outline[macroID]
 }
 
 func (b *builder) post(space, title string) string {

@@ -20,7 +20,7 @@ func TestExtraPluginTables(t *testing.T) {
 		t.Error("a folder without tables was accepted")
 	}
 	write("AO_9437C1_STATUS_ENTITY.csv", "\ufeffid,name,background_color,text_color,status_set_id\n1,Done,#36B37E,#FFFFFF,7\n2,\"Open, new\",#FF5630,#ffffff,7\n3,Done,#0000ff,#ffffff,8\n")
-	write("ao_9437c1_status_macro_entity.csv", "ID,PAGE_ID,CATEGORY,STATUS\n100,5,7,1\n")
+	write("ao_9437c1_status_macro_entity.csv", "ID,PAGE_ID,CATEGORY,STATUS,OUTLINE\n100,5,7,1,f\n101,5,8,99,t\n")
 	write("notes.csv", "a,b\n1,2\n")
 	if err := e.UsePluginTables(dir); err != nil {
 		t.Fatal(err)
@@ -29,14 +29,28 @@ func TestExtraPluginTables(t *testing.T) {
 	if err := e.extraRows(b.pluginRow); err != nil {
 		t.Fatal(err)
 	}
-	if bg, fg := b.statusColours("100", "Done"); bg != "#36B37E" || fg != "#FFFFFF" {
+	if bg, fg, _ := b.statusColours("100", "Done"); bg != "#36B37E" || fg != "#FFFFFF" {
 		t.Errorf("by the id of the macro: %q %q", bg, fg)
 	}
-	if bg, _ := b.statusColours("", "open, NEW"); bg != "#FF5630" {
+	if bg, _, _ := b.statusColours("", "open, NEW"); bg != "#FF5630" {
 		t.Errorf("by a text that has one colour: %q", bg)
 	}
-	if bg, _ := b.statusColours("", "Done"); bg != "" {
+	if bg, _, _ := b.statusColours("", "Done"); bg != "" {
 		t.Errorf("a text with two colours must stay undecided: %q", bg)
+	}
+	// an old version of the page shows another status of the same set; a
+	// status that is gone from the tables is still found by the set
+	if bg, _, _ := b.statusColours("100", "Open, new"); bg != "#FF5630" {
+		t.Errorf("another status of the set of the macro: %q", bg)
+	}
+	if bg, _, outline := b.statusColours("101", "Done"); bg != "#0000ff" || !outline {
+		t.Errorf("a text with two colours, decided by the set of the macro: %q outline %v", bg, outline)
+	}
+	if _, why := b.plugins.statuses.look("101", "Gone"); why != statusUnknown {
+		t.Errorf("a status the tables do not know: %q", why)
+	}
+	if _, why := (&statusSets{}).look("1", "Done"); why != statusNoTables {
+		t.Errorf("without tables nothing is counted: %q", why)
 	}
 	if len(b.plugins.statuses.unread) != 0 {
 		t.Errorf("unread: %v", b.plugins.statuses.columns)

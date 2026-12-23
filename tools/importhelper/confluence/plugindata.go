@@ -71,11 +71,14 @@ type pluginData struct {
 // and their keys, not the columns with name and colours: those are found
 // by their names, and a table without such columns is counted as a loss.
 type statusSets struct {
-	byID    map[string]statusLook   // id of a status
-	byName  map[string][]statusLook // name of a status (lower case), over all sets
-	ofMacro map[string]string       // id of a macro in a page -> id or name of its status
-	unread  map[string]bool         // tables whose columns were not understood
-	columns map[string][]string     // their columns, for the message
+	byID    map[string]statusLook    // id of a status
+	byName  map[string][]statusLook  // name of a status (lower case), over all sets
+	ofMacro map[string]string        // id of a macro in a page -> id or name of its status
+	outline map[string]bool          // id of a macro in a page -> drawn as an outline
+	setOf   map[string]string        // id of a macro in a page -> id of its set of statuses
+	inSet   map[[2]string]statusLook // set and name (lower case) of a status
+	unread  map[string]bool          // tables whose columns were not understood
+	columns map[string][]string      // their columns, for the message
 }
 
 type statusLook struct{ name, background, text string }
@@ -91,6 +94,7 @@ var cssColour = regexp.MustCompile(`^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|rgb\(\s*\d
 func (s *statusSets) init() {
 	if s.byID == nil {
 		s.byID, s.byName, s.ofMacro = map[string]statusLook{}, map[string][]statusLook{}, map[string]string{}
+		s.outline, s.setOf, s.inSet = map[string]bool{}, map[string]string{}, map[[2]string]statusLook{}
 		s.unread, s.columns = map[string]bool{}, map[string][]string{}
 	}
 }
@@ -136,27 +140,59 @@ func (s *statusSets) handyStatus(rec map[string]string) {
 	}
 	key := strings.ToLower(look.name)
 	s.byName[key] = append(s.byName[key], look)
+	if set := rec["STATUS_SET_ID"]; set != "" {
+		s.inSet[[2]string{set, key}] = look
+	}
 }
 
-// look returns the colours of the status a macro shows: by the id of the
-// macro when the tables know it, else by the text when every status with
+// What look found out about one status in a page.
+const (
+	statusFound     = ""  // colours known
+	statusNoTables  = "-" // no tables given: nothing to say
+	statusAmbiguous = "status-handy whose text has different colours in the tables of the app (colours not taken over)"
+	statusUnknown   = "status-handy whose status is not in the tables of the app (colours not taken over)"
+)
+
+// look returns the colours of the status a macro shows. The app writes
+// every change of a status into the page as a new version, so the text of
+// the page is what counts, also in an old version: the status of the
+// tables is taken only when it has this text. Else the text is looked up
+// in the set of the macro, and last over all sets when every status with
 // this text has the same colours.
-func (s *statusSets) look(macroID, text string) (statusLook, bool) {
+func (s *statusSets) look(macroID, text string) (statusLook, string) {
+	if len(s.byID) == 0 {
+		return statusLook{}, statusNoTables
+	}
+	name := strings.ToLower(strings.TrimSpace(text))
 	if st := s.ofMacro[macroID]; st != "" {
-		if l, ok := s.byID[st]; ok && (text == "" || strings.EqualFold(l.name, text)) {
-			return l, true
+		if l, ok := s.byID[st]; ok && (name == "" || strings.ToLower(l.name) == name) {
+			return l, statusFound
 		}
 	}
-	same := s.byName[strings.ToLower(strings.TrimSpace(text))]
+	if set := s.setOf[macroID]; set != "" {
+		if l, ok := s.inSet[[2]string{set, name}]; ok {
+			return l, statusFound
+		}
+	}
+	same := s.byName[name]
 	if len(same) == 0 {
-		return statusLook{}, false
+		return statusLook{}, statusUnknown
 	}
 	for _, l := range same[1:] {
 		if !strings.EqualFold(l.background, same[0].background) || !strings.EqualFold(l.text, same[0].text) {
-			return statusLook{}, false // the same text in different colours: not decided here
+			return statusLook{}, statusAmbiguous // the same text in different colours: not decided here
 		}
 	}
-	return same[0], true
+	return same[0], statusFound
+}
+
+// isSet reads a truth value the way the databases write it.
+func isSet(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "t", "true", "1", "y":
+		return true
+	}
+	return false
 }
 
 // pluginRow collects one row of a plugin table.
@@ -169,6 +205,14 @@ func (b *builder) pluginRow(table string, rec map[string]string) error {
 		p.statuses.init()
 		if id, st := rec["ID"], rec["STATUS"]; id != "" && st != "" {
 			p.statuses.ofMacro[id] = st
+			if isSet(rec["OUTLINE"]) {
+				p.statuses.outline[id] = true
+			}
+		}
+		if id, set := rec["ID"], rec["CATEGORY"]; id != "" && set != "" && set != "0" {
+			// the set the macro takes its statuses from; it tells which
+			// status an old version of the page means by a text
+			p.statuses.setOf[id] = set
 		}
 	case tableCalendars:
 		c := bCalendar{id: rec["ID"], name: rec["NAME"], description: rec["DESCRIPTION"], parent: rec["PARENT_ID"], spaceKey: rec["SPACE_KEY"],

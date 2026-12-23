@@ -244,7 +244,7 @@ Some apps do not store in the page what the page shows. Example: the app Handy M
 - they lie as CSV files in a folder: `-plugin-tables folder`, or
 - a dump of the database holds them: `-sql-dump file` (see below).
 
-Then every status gets the colour of the wiki nearest to its background colour; the exact colours travel in `_import` at the block (`background`, `colour`). The match is made by the id of the macro in the page, else by the text when every status with this text has the same colours. Without the tables the colour is grey, unless the mapping of the site derives it.
+Then every status gets the colour of the wiki nearest to its background colour; the exact colours travel in `_import` at the block (`background`, `colour`; `outline` when the source draws the status as an outline). The app writes every change of a status into the page as a new version; so the text of the page is what counts, also in an old version. The match is made in this order: by the id of the macro when its status in the tables has this text; else by the text in the set of the macro (this is how an old version finds the status it had); else by the text over all sets when every status with this text has the same colours. When nothing is found, the colour stays grey and the list of losses counts the case (status not in the tables, or the same text in different colours). Without the tables the colour is grey, unless the mapping of the site derives it.
 
 The public documentation of the app names the tables and their keys, not the columns with name and colours. The program recognises these columns by their names. When a table does not fit, it does not guess: the list of losses names the table with the names of its columns.
 

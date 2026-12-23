@@ -63,8 +63,8 @@ COPY public."AO_9437C1_STATUS_MACRO_ENTITY" ("ID", "STATUS") FROM stdin;
 		}
 	}
 	// the status is read and found by the number of its macro in a page
-	if look, ok := b.plugins.statuses.look("900", "Approved"); !ok || look.background != "#36B37E" || look.text != "#ffffff" {
-		t.Errorf("colours of the status of macro 900: %+v %v", look, ok)
+	if look, why := b.plugins.statuses.look("900", "Approved"); why != statusFound || look.background != "#36B37E" || look.text != "#ffffff" {
+		t.Errorf("colours of the status of macro 900: %+v %v", look, why)
 	}
 	read, skipped := e.SQLDumpRead()
 	if len(read) != 3 || skipped != 3 {
