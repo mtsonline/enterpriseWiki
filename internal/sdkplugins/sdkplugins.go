@@ -167,6 +167,9 @@ type entry struct {
 	texts map[string]map[string]string
 	// uiAssets: the scripts of its views of way 2 (ui.go), by asset path
 	uiAssets map[string][]byte
+	// uiImages: the pictures of its views of way 3 (uiimages.go), by
+	// package path
+	uiImages map[string]UIImage
 }
 
 // runner is a started plugin (sdkhost.Plugin on Linux).
@@ -463,6 +466,10 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 	}
 	// the scripts of its views of way 2, next to the manifest too
 	if e.uiAssets, err = loadUIAssets(mf, filepath.Dir(e.conf.Manifest)); err != nil {
+		return err
+	}
+	// and the pictures of its canvases
+	if e.uiImages, err = loadUIImages(mf, filepath.Dir(e.conf.Manifest)); err != nil {
 		return err
 	}
 	if err := registerPermissions(mf); err != nil {

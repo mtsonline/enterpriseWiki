@@ -240,6 +240,22 @@ func TestAllowedUIScripts(t *testing.T) {
 
 // TestCheckUIScripts: every script the manifest names is in the package,
 // and the package holds no script the manifest does not name.
+func TestCheckUIImages(t *testing.T) {
+	p := &Package{Sums: map[string]string{"ui/images/logo.png": "x", "plugin.yaml": "y"}}
+	if !allowed("ui/images/logo.png") || !allowed("ui/images/a-b.webp") || allowed("ui/images/logo.svg") || allowed("ui/images/sub/logo.png") {
+		t.Fatal("the layout of pictures")
+	}
+	if err := p.CheckUIImages([]string{"ui/images/logo.png"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.CheckUIImages([]string{"ui/images/logo.png", "ui/images/other.png"}); err == nil {
+		t.Error("a missing picture was not refused")
+	}
+	if err := p.CheckUIImages(nil); err == nil {
+		t.Error("a picture the manifest does not name was not refused")
+	}
+}
+
 func TestCheckUIScripts(t *testing.T) {
 	p := &Package{Sums: map[string]string{"ui/board.js": "x", "plugin.yaml": "y"}}
 	if err := p.CheckUIScripts([]string{"ui/board.js"}); err != nil {

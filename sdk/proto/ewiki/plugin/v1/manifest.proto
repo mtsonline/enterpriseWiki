@@ -660,4 +660,9 @@ message UiContribution {
   // Origins the frame may load from (WAY_FRAME only, e.g. an office
   // server); each must also be a net grant.
   repeated string frame_origins = 10;
+  // Pictures of the package the script of a canvas (WAY_FRAME) may draw:
+  // package files ui/images/<name>.png, .jpg or .webp. The script asks
+  // for them with ewiki.image("plugin:<name>"); the wiki delivers them,
+  // the worker has no network. No SVG (it can hold scripts and links).
+  repeated string images = 11;
 }

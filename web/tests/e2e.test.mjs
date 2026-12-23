@@ -1193,6 +1193,9 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.waitForURL(/\/app\/p\/example\.hello\/drawing$/);
   const cv = page.locator('main .ew-plugin-view');
   await cv.getByText(/^(bars|balken): 3$/i).waitFor();
+  // a picture of the package, fetched by the wiki for the worker (it has
+  // no network) and drawn on the canvas
+  await cv.getByText(/^(picture|bild): 32 × 32$/i).waitFor();
   const cframe = cv.locator('iframe.ew-pv-canvas');
   assert.equal(await cframe.getAttribute('sandbox'), 'allow-scripts', 'the frame of the canvas is sandboxed, only scripts');
   assert.equal(await cframe.getAttribute('aria-hidden'), 'true', 'the canvas is not read out; its tree is');
@@ -1202,6 +1205,19 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await cv.getByText(/^(bars|balken): 4$/i).waitFor();
   await cframe.click();
   await cv.getByText(/^(bars|balken): 5$/i).waitFor();
+  // a picture of the media library (grant media.read), as the person may
+  // download it, chosen by its number in the tree of the view
+  const libCat = (await call('POST', '/api/v1/categories', { titles: { en: `Canvas pictures ${run}` } })).id;
+  const libPic = await page.evaluate(async ([c, b64]) => {
+    const fd = new FormData();
+    fd.append('meta', JSON.stringify({ category_id: c, title: 'Dot' }));
+    fd.append('file', new File([Uint8Array.from(atob(b64), (x) => x.charCodeAt(0))], 'dot.png', { type: 'image/png' }));
+    const r = await __e2eFetch('/api/v1/media', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'ewiki' } });
+    return (await r.json()).id;
+  }, [libCat, 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXUlEQVR4nAXBMQEAMAgEsVfCjIiKYK6SV3IzIiqCGUVNJBHiiCssEE+skJJITnITJyQv2UQqojjFLVxQvGILyYQ55hobzDNrpCaa09zGDc1rtpGGGM5wBw8Mb9jhA/3OQpEMoO8GAAAAAElFTkSuQmCC']);
+  await cv.getByLabel(/^(number of the file|nummer der datei)/i).fill(String(libPic));
+  await cv.getByRole('button', { name: /^(draw|zeichnen)$/i }).click();
+  await cv.getByText(/^(picture of the library|bild der bibliothek): 8 × 6$/i).waitFor();
   // tiles of the plugin (grants ui.slot:dashboard.tile and
   // ui.slot:admin.dashboard.tile confirmed): on the dashboard, placed like
   // every tile, and on the overview of the administration

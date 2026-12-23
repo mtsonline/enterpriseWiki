@@ -9627,6 +9627,20 @@ var traps = []trap{
 		Pkg:  "./internal/plugindb/", Tests: "^TestEnsureWithCreateRole$",
 	},
 	{
+		ID: "sdkcanvas.media-without-grant", About: "the canvas of a plugin without the grant media.read gets files of the media library (its script could send the pixels to the plugin)",
+		File: "internal/app/sdkcanvasimages.go",
+		Old:  "\tif !a.Instance.SDK.CanvasReadsMedia(plugin) {",
+		New:  "\tif false {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKCanvasPictures$",
+	},
+	{
+		ID: "sdkcanvas.picture-content-unchecked", About: "a picture of a package is taken by its name without checking its content (an SVG or a script named .png)",
+		File: "internal/sdkplugins/uiimages.go",
+		Old:  "\tcase formatMimes[format] != mime:",
+		New:  "\tcase false:",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestLoadUIImages$",
+	},
+	{
 		ID: "template.variable-unescaped", About: "a value of a template variable goes into the page as Markdown",
 		File: "plugins/core_html/variables.go",
 		Old:  "\t\tcur = append(cur, strings.ReplaceAll(markdown.EscapeText(line), \"&\", `\\&`))\n",

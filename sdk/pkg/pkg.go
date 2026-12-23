@@ -62,9 +62,10 @@ var (
 	reMigration = regexp.MustCompile(`^migrations/[0-9]{4}_[a-z0-9_]{1,60}\.sql$`)
 	reLocale    = regexp.MustCompile(`^locales/[a-z]{2,3}(-[A-Za-z0-9]{1,8})?\.json$`)
 	reUI        = regexp.MustCompile(`^ui/[a-z0-9][a-z0-9-]{0,40}\.js$`)
+	reUIImage   = regexp.MustCompile(`^ui/images/[a-z0-9][a-z0-9-]{0,40}\.(png|jpg|webp)$`)
 	reDoc       = regexp.MustCompile(`^docs/(de|en)/[a-z0-9][a-z0-9-]{0,60}\.md$`)
 	reLicense   = regexp.MustCompile(`^LICENSES/[A-Za-z0-9][A-Za-z0-9._-]{0,80}$`)
-	reDir       = regexp.MustCompile(`^(bin|bin/linux-(amd64|arm64)|migrations|locales|ui|docs|docs/(de|en)|LICENSES)/?$`)
+	reDir       = regexp.MustCompile(`^(bin|bin/linux-(amd64|arm64)|migrations|locales|ui|ui/images|docs|docs/(de|en)|LICENSES)/?$`)
 	reSumLine   = regexp.MustCompile(`^([0-9a-f]{64})  (\S+)$`)
 )
 
@@ -75,7 +76,7 @@ func allowed(path string) bool {
 		return true
 	}
 	return reBin.MatchString(path) || reMigration.MatchString(path) || reLocale.MatchString(path) ||
-		reUI.MatchString(path) || reDoc.MatchString(path) || reLicense.MatchString(path)
+		reUI.MatchString(path) || reUIImage.MatchString(path) || reDoc.MatchString(path) || reLicense.MatchString(path)
 }
 
 // Program reports the architecture and plugin id of a program's path.
@@ -150,6 +151,13 @@ func (p *Package) CheckLanguages(files []string) error {
 // assets its manifest names (ui, way 2) in the same way.
 func (p *Package) CheckUIScripts(files []string) error {
 	return p.checkNamed(files, reUI, "script", "ui")
+}
+
+// CheckUIImages checks the pictures of canvases (ui/images/<name>.png,
+// .jpg or .webp) against the manifest: each one it names is in the
+// package, and the package holds no other.
+func (p *Package) CheckUIImages(files []string) error {
+	return p.checkNamed(files, reUIImage, "picture", "ui: images")
 }
 
 // checkNamed checks that each file the manifest names (in its field) is

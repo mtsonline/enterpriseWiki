@@ -16,7 +16,10 @@
 // wins, at most one check every minGap ms. Calls: only actions of the own
 // plugin the server handed out, at most maxCalls at a time and
 // callsPerMinute in a minute; each goes through the wiki's API with the
-// person's rights. The frame's address holds a token that is taken once.
+// person's rights. Pictures for the canvas (way 3): only of the forms
+// imageRef, at most maxImagesAtOnce at a time, imagesPerMinute in a
+// minute and maxImages in all, each through the wiki's API with the
+// person's session. The frame's address holds a token that is taken once.
 import { api } from './api';
 import { h, mount } from './dom';
 import { state } from './state';
@@ -32,12 +35,22 @@ const maxMessage = 1 << 20;
 const minGap = 200;
 const maxCalls = 4;
 const callsPerMinute = 60;
+/** Pictures for the canvas of way 3: at most so many loading at a time,
+ * in a minute, and in all for one view. */
+const maxImagesAtOnce = 4;
+const imagesPerMinute = 60;
+const maxImages = 32;
+/** The forms of a picture the script may ask for: one of its package, or a
+ * file of the media library (the server checks the grant and the rights). */
+const imageRef = /^(?:plugin:([a-z0-9][a-z0-9-]{0,40})|media:([1-9][0-9]{0,17}))$/;
+/** The types of pictures a canvas draws (no SVG). */
+const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
 /** The bounds of the height of the frame of way 3, in CSS pixels. */
 const minCanvas = 80;
 const maxCanvas = 1200;
 
 /** The message a frame may send (anything else is dropped). */
-interface FrameMessage { ch: string; type: string; id?: number; tree?: unknown; action?: string; body?: unknown; height?: unknown }
+interface FrameMessage { ch: string; type: string; id?: number; tree?: unknown; action?: string; body?: unknown; height?: unknown; ref?: unknown }
 
 /** Starts the frame of a view of way 2 and draws the trees its script sends into box. */
 export function showRemoteView(box: HTMLElement, v: PluginView, params: string, onSettings?: SettingsHandler): void {
@@ -61,7 +74,8 @@ export function showRemoteView(box: HTMLElement, v: PluginView, params: string, 
   let lastCheck = 0;
   let running = 0;
   const callTimes: number[] = [];
-  const send = (m: Record<string, unknown>) => frame.contentWindow?.postMessage({ ch: CH, ...m }, '*'); // opaque origin: '*' is the only target; the frame is ours and cannot be navigated by the plugin
+  // opaque origin: '*' is the only target; the frame is ours and cannot be navigated by the plugin
+  const send = (m: Record<string, unknown>, transfer: Transferable[] = []) => frame.contentWindow?.postMessage({ ch: CH, ...m }, '*', transfer);
   const fail = (key: string) => mount(status, h('span', { class: 'ew-notice ew-notice--error', role: 'alert' }, t(key)));
 
   const timer = window.setTimeout(() => { if (!drawn) fail('pluginview.not_started'); }, Math.max(1, v.start_seconds ?? 2) * 1000);
@@ -137,6 +151,40 @@ export function showRemoteView(box: HTMLElement, v: PluginView, params: string, 
     }
   };
 
+  // a picture for the canvas: fetched with the person's session from the
+  // wiki's own routes (they check the view, the grant and the rights),
+  // decoded here and handed to the worker, which has no network
+  let imagesLoading = 0;
+  let imagesGiven = 0;
+  const imageTimes: number[] = [];
+  const image = async (id: number, ref: string) => {
+    const now = Date.now();
+    while (imageTimes.length && imageTimes[0] < now - 60_000) imageTimes.shift();
+    const m = imageRef.exec(ref);
+    if (!m || !canvas || imagesLoading >= maxImagesAtOnce || imageTimes.length >= imagesPerMinute || imagesGiven >= maxImages) {
+      send({ type: 'image', id, ok: false, data: m ? 'too many pictures' : 'not a picture the wiki offers' });
+      return;
+    }
+    imageTimes.push(now);
+    imagesLoading++;
+    try {
+      const plugin = encodeURIComponent(v.plugin);
+      const view = encodeURIComponent(v.view);
+      const url = m[1] ? `/api/v1/plugins/views/${plugin}/${view}/images/${m[1]}` : `/api/v1/plugins/views/${plugin}/${view}/media/${m[2]}`;
+      const res = await fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'ewiki' } });
+      const type = (res.headers.get('Content-Type') ?? '').split(';')[0].trim();
+      if (!res.ok || !imageTypes.includes(type)) throw new Error(res.ok ? 'not a picture' : `${res.status}`);
+      const bitmap = await createImageBitmap(await res.blob());
+      if (!box.isConnected) { bitmap.close(); return; }
+      imagesGiven++;
+      send({ type: 'image', id, ok: true, bitmap }, [bitmap]);
+    } catch (e) {
+      send({ type: 'image', id, ok: false, data: e instanceof Error ? e.message : 'the picture cannot be loaded' });
+    } finally {
+      imagesLoading--;
+    }
+  };
+
   const onMessage = (ev: MessageEvent) => {
     if (ev.source !== frame.contentWindow || ev.origin !== 'null') return;
     if (!box.isConnected) { stop(); return; }
@@ -159,6 +207,9 @@ export function showRemoteView(box: HTMLElement, v: PluginView, params: string, 
       }
       case 'call':
         if (typeof m.id === 'number' && typeof m.action === 'string') void call(m.id, m.action, m.body);
+        return;
+      case 'image':
+        if (typeof m.id === 'number' && typeof m.ref === 'string') void image(m.id, m.ref);
         return;
       case 'error':
         fail('pluginview.script_error');

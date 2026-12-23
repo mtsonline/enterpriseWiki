@@ -816,25 +816,16 @@ func TestSDKClusterUpdate(t *testing.T) {
 // helloPackage packs the example plugin example.hello (unsigned, with its
 // bill of materials).
 // copyHelloFiles copies the texts of the example plugin hello (manifest:
-// languages) and the scripts of its views (manifest: ui) into dir, next to
+// languages) and the scripts and pictures of its views (manifest: ui) into dir, next to
 // a copy of its manifest.
 func copyHelloFiles(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, "ui"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	scripts, err := os.ReadDir("../../sdk/examples/hello/ui")
-	if err != nil {
+	// the scripts and the pictures of the canvas (ui/images)
+	if err := os.CopyFS(filepath.Join(dir, "ui"), os.DirFS("../../sdk/examples/hello/ui")); err != nil {
 		t.Fatal(err)
-	}
-	for _, f := range scripts {
-		script, err := os.ReadFile(filepath.Join("../../sdk/examples/hello/ui", f.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "ui", f.Name()), script, 0o644); err != nil {
-			t.Fatal(err)
-		}
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "locales"), 0o755); err != nil {
 		t.Fatal(err)

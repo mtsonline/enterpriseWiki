@@ -6,7 +6,8 @@
 // the worker. It never runs code of the plugin itself. For way 3
 // (cfg.canvas > 0) the frame is shown: the go-between makes a canvas,
 // hands it to the worker (OffscreenCanvas; the worker sizes it, at most
-// cfg.canvas pixels a side) and passes on its size and the pointer.
+// cfg.canvas pixels a side) and passes on its size and the pointer, and
+// the pictures the page fetched for the script (ImageBitmap, handed on).
 (function () {
   'use strict';
   var cfg = JSON.parse(document.getElementById('ewiki-config').textContent);
@@ -52,7 +53,7 @@
   worker.onmessage = function (ev) {
     var m = ev.data;
     if (!m || typeof m !== 'object' || typeof m.type !== 'string') return;
-    window.parent.postMessage({ ch: CH, type: m.type, id: m.id, tree: m.tree, action: m.action, body: m.body, height: m.height }, cfg.origin);
+    window.parent.postMessage({ ch: CH, type: m.type, id: m.id, tree: m.tree, action: m.action, body: m.body, height: m.height, ref: m.ref }, cfg.origin);
   };
   worker.onerror = function () {
     window.parent.postMessage({ ch: CH, type: 'error' }, cfg.origin);
@@ -62,7 +63,9 @@
     if (ev.source !== window.parent || ev.origin !== cfg.origin) return;
     var m = ev.data;
     if (!m || m.ch !== CH) return;
-    worker.postMessage({ type: m.type, id: m.id, name: m.name, values: m.values, ok: m.ok, data: m.data, context: m.context });
+    // a picture for the canvas (way 3) is handed on, not copied
+    var bitmap = cfg.canvas > 0 && m.type === 'image' && typeof ImageBitmap !== 'undefined' && m.bitmap instanceof ImageBitmap ? m.bitmap : undefined;
+    worker.postMessage({ type: m.type, id: m.id, name: m.name, values: m.values, ok: m.ok, data: m.data, context: m.context, bitmap: bitmap }, bitmap ? [bitmap] : []);
   });
   window.parent.postMessage({ ch: CH, type: 'ready' }, cfg.origin);
 })();

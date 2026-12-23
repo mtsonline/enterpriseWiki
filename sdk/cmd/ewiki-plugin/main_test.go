@@ -179,24 +179,11 @@ func TestRevoke(t *testing.T) {
 }
 
 // copyTexts copies the example's texts (manifest: languages) and the
-// scripts of its views (manifest: ui) into dir.
+// scripts and pictures of its views (manifest: ui) into dir.
 func copyTexts(t *testing.T, dir string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Join(dir, "ui"), 0o755); err != nil {
+	if err := os.CopyFS(filepath.Join(dir, "ui"), os.DirFS("../../examples/hello/ui")); err != nil {
 		t.Fatal(err)
-	}
-	scripts, err := os.ReadDir("../../examples/hello/ui")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range scripts {
-		script, err := os.ReadFile(filepath.Join("../../examples/hello/ui", f.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "ui", f.Name()), script, 0o644); err != nil {
-			t.Fatal(err)
-		}
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "locales"), 0o755); err != nil {
 		t.Fatal(err)
