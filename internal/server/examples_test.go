@@ -16,10 +16,8 @@ import (
 	"net/textproto"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,6 +26,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/actions"
+	"github.com/mtsonline/enterprisewiki/internal/actions/examplerun"
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/cli"
 	"github.com/mtsonline/enterprisewiki/internal/config"
@@ -48,8 +47,6 @@ var (
 	localPluginRe = regexp.MustCompile(`\$\{local_plugin:([a-z0-9.]+)\}`)
 	systemRe      = regexp.MustCompile(`\$\{system\.([a-z0-9]+)\.([a-z_]+)\}`)
 	personRe      = regexp.MustCompile(`\$\{(self|other)\.([a-z]+)\}`)
-	daysAheadRe   = regexp.MustCompile(`\$\{days_ahead:([0-9]{1,3})\}`)
-	givenRe       = regexp.MustCompile(`\$\{given\.([^#}]+#[^.}]+)\.([^}]+)\}`)
 	httpErrRe     = regexp.MustCompile(`HTTP (\d{3})`)
 )
 
@@ -464,7 +461,7 @@ func (r *exampleRunner) run(a actions.Action, ex actions.Example) {
 			if err := json.Unmarshal([]byte(r.subst(ex.ExpectJSON, vars)), &exp); err != nil {
 				t.Fatalf("expect_json: %v", err)
 			}
-			if !subset(exp, res.body) {
+			if !examplerun.Subset(exp, res.body) {
 				t.Fatalf("%s: the answer does not contain %s:\n%s", way, ex.ExpectJSON, res.raw)
 			}
 		}
@@ -630,26 +627,9 @@ func (u *upload) encode() ([]byte, string) {
 // field follows a path (a.b.0.c; -1 is the last element of a list) in
 // an answer.
 func (r *exampleRunner) field(m string, res any, path string) any {
-	v := res
-	if path == "" {
-		return v
-	}
-	for _, f := range strings.Split(path, ".") {
-		switch x := v.(type) {
-		case map[string]any:
-			v = x[f]
-		case []any: // list element by position
-			i, err := strconv.Atoi(f)
-			if err == nil && i < 0 {
-				i += len(x)
-			}
-			if err != nil || i < 0 || i >= len(x) {
-				r.t.Fatalf("%s: no element %s in %v", m, f, res)
-			}
-			v = x[i]
-		default:
-			v = nil
-		}
+	v, err := examplerun.Field(res, path)
+	if err != nil {
+		r.t.Fatalf("%s: %v in %v", m, err, res)
 	}
 	return v
 }
@@ -705,33 +685,10 @@ func (r *exampleRunner) subst(s string, vars map[string]any) string {
 		r.t.Fatalf("%s: id, name or password", m)
 		return ""
 	})
-	s = givenRe.ReplaceAllStringFunc(s, func(m string) string {
-		p := givenRe.FindStringSubmatch(m)
-		res, ok := vars[p[1]]
-		if !ok {
-			r.t.Fatalf("%s: %s is not given", m, p[1])
-		}
-		if p[2] == "$raw" { // the whole answer as it came
-			raw, _ := vars[p[1]+rawSuffix].(string)
-			return raw
-		}
-		v := r.field(m, res, p[2])
-		switch x := v.(type) {
-		case nil:
-			r.t.Fatalf("%s: no such field in %v", m, res)
-		case float64:
-			return fmt.Sprint(int64(x))
-		case string:
-			return x
-		case []any, map[string]any: // a list or object as JSON (outside quotes)
-			b, err := json.Marshal(x)
-			if err != nil {
-				r.t.Fatal(err)
-			}
-			return string(b)
-		}
-		return fmt.Sprint(v)
-	})
+	s, err := examplerun.FillGiven(s, vars)
+	if err != nil {
+		r.t.Fatal(err)
+	}
 	// ${webauthn.create:REF} and ${webauthn.get:REF.PATH}: the answer of
 	// the software authenticator of the example's own account to the
 	// options of a given example (setting up a passkey, signing)
@@ -808,20 +765,8 @@ func (r *exampleRunner) subst(s string, vars map[string]any) string {
 		}
 		s = strings.Replace(s, "${ssh_key}", "ssh-ed25519 "+base64.StdEncoding.EncodeToString(blob)+" example@ewiki", 1)
 	}
-	for strings.Contains(s, "${unique_lang}") { // ISO 639-2 codes for local use (qaa–qtz)
-		n := r.seq.Add(1) % (20 * 26)
-		s = strings.Replace(s, "${unique_lang}", string([]byte{'q', byte('a' + n/26), byte('a' + n%26)}), 1)
-	}
-	// a time ahead of now ("${days_ahead:30}": in 30 days, 16:00 UTC), for
-	// values that must lie in the future
-	s = daysAheadRe.ReplaceAllStringFunc(s, func(m string) string {
-		n, _ := strconv.Atoi(daysAheadRe.FindStringSubmatch(m)[1])
-		d := time.Now().UTC().AddDate(0, 0, n)
-		return time.Date(d.Year(), d.Month(), d.Day(), 16, 0, 0, 0, time.UTC).Format(time.RFC3339)
-	})
-	for strings.Contains(s, "${unique}") {
-		s = strings.Replace(s, "${unique}", fmt.Sprintf("x%d", r.seq.Add(1)), 1)
-	}
+	s = examplerun.FillDaysAhead(s, time.Now())
+	s = examplerun.FillUnique(s, r.seq)
 	// local plugins and their folder (after ${unique}: ids are unique)
 	s = localPluginRe.ReplaceAllStringFunc(s, func(m string) string {
 		id := localPluginRe.FindStringSubmatch(m)[1]
@@ -897,8 +842,8 @@ type person struct {
 }
 
 const (
-	rawSuffix = "\x00raw"  // the whole answer of a given reference
-	selfKey   = "\x00self" // keys in vars beside the given references
+	rawSuffix = examplerun.RawSuffix // the whole answer of a given reference
+	selfKey   = "\x00self"           // keys in vars beside the given references
 	otherKey  = "\x00other"
 )
 
@@ -1099,44 +1044,6 @@ func pathValue(tmpl, path, name string) string {
 		}
 	}
 	return ""
-}
-
-// subset reports whether every value of want is in got (objects partly,
-// everything else equal; numbers as JSON numbers).
-func subset(want, got any) bool {
-	switch w := want.(type) {
-	case map[string]any:
-		g, ok := got.(map[string]any)
-		if !ok {
-			return false
-		}
-		for k, v := range w {
-			if !subset(v, g[k]) {
-				return false
-			}
-		}
-		return true
-	case []any:
-		g, ok := got.([]any)
-		if !ok {
-			return false
-		}
-		// every wanted item is somewhere in the list
-		for _, x := range w {
-			found := false
-			for _, y := range g {
-				if subset(x, y) {
-					found = true
-					break
-				}
-			}
-			if !found {
-				return false
-			}
-		}
-		return true
-	}
-	return reflect.DeepEqual(want, got)
 }
 
 // exampleLicenseKey verifies the key in the example of core.license.install
