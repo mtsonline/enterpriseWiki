@@ -76,6 +76,9 @@ actions:
     response:
       json: '{"type": "object", "properties": {"notes": {"type": "array"}}}'
     success_status: 200
+    examples:
+      - name: default
+        as: member
   - id: example.notes.add
     category: CATEGORY_ACTION
     method: POST
@@ -88,6 +91,10 @@ actions:
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
     success_status: 201
+    examples:
+      - name: default
+        as: member
+        body_json: '{"text": "Note ${unique}"}'
   - id: example.notes.delete
     category: CATEGORY_ACTION
     method: DELETE
@@ -98,6 +105,10 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["note"], "properties": {"note": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     success_status: 204
+    examples:
+      - name: default
+        given: ['example.notes.add#default']
+        path_params_json: '{"note": "${given.example.notes.add#default.id}"}'
   - id: example.notes.changes
     category: CATEGORY_ACTION
     method: GET
@@ -109,6 +120,10 @@ actions:
     response:
       json: '{"type": "object", "properties": {"changes": {"type": "integer"}, "last_event": {"type": "string"}}}'
     success_status: 200
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        path_params_json: '{"element": "${given.core.elements.create#default.id}"}'
   - id: example.notes.changes.pause
     category: CATEGORY_ACTION
     method: PUT
@@ -119,6 +134,9 @@ actions:
     body:
       json: '{"type": "object", "additionalProperties": false, "required": ["paused"], "properties": {"paused": {"type": "boolean"}}}'
     success_status: 204
+    examples:
+      - name: default
+        body_json: '{"paused": false}'
   - id: example.notes.people
     category: CATEGORY_ACTION
     method: GET
@@ -130,6 +148,10 @@ actions:
     response:
       json: '{"type": "object", "properties": {"people": {"type": "array"}}}'
     success_status: 200
+    examples:
+      - name: default
+        as: member
+        query_json: '{"q": "ad"}'
   - id: example.notes.person
     category: CATEGORY_ACTION
     method: GET
@@ -141,6 +163,10 @@ actions:
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "handle": {"type": "string"}, "name": {"type": "string"}, "email": {"type": "string"}, "card": {"type": "object"}}}'
     success_status: 200
+    examples:
+      - name: default
+        path_params_json: '{"who": "admin"}'
+        expect_json: '{"name": "Admin"}'
   - id: example.notes.pages
     category: CATEGORY_ACTION
     method: GET
@@ -154,6 +180,10 @@ actions:
     response:
       json: '{"type": "object", "properties": {"pages": {"type": "array"}, "next": {"type": "string"}}}'
     success_status: 200
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        path_params_json: '{"category": "${given.core.categories.create#default.id}"}'
   - id: example.notes.page
     category: CATEGORY_ACTION
     method: GET
@@ -165,6 +195,11 @@ actions:
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "title": {"type": "string"}, "type": {"type": "string"}, "category": {"type": "integer"}, "path": {"type": "string"}, "html": {"type": "string"}}}'
     success_status: 200
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        path_params_json: '{"page": "${given.core.elements.create#default.id}"}'
+        expect_json: '{"id": ${given.core.elements.create#default.id}}'
   - id: example.notes.page.add
     category: CATEGORY_ACTION
     method: POST
@@ -177,6 +212,10 @@ actions:
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "revision": {"type": "integer"}}}'
     success_status: 201
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        body_json: '{"category": ${given.core.categories.create#default.id}, "title": "Note page ${unique}", "text": "Hello"}'
   - id: example.notes.page.update
     category: CATEGORY_ACTION
     method: PUT
@@ -191,6 +230,12 @@ actions:
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "revision": {"type": "integer"}}}'
     success_status: 200
+    examples:
+      - name: default
+        given: ['example.notes.page.add#default']
+        path_params_json: '{"page": "${given.example.notes.page.add#default.id}"}'
+        body_json: '{"base": ${given.example.notes.page.add#default.revision}, "text": "Changed"}'
+        expect_json: '{"id": ${given.example.notes.page.add#default.id}}'
   - id: example.notes.page.trash
     category: CATEGORY_ACTION
     method: DELETE
@@ -201,6 +246,10 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     success_status: 204
+    examples:
+      - name: default
+        given: ['example.notes.page.add#default']
+        path_params_json: '{"page": "${given.example.notes.page.add#default.id}"}'
   # the review mark of a page: a value of the plugin that the wiki keeps
   # on the page (element_data); reports show its state, reviewer and day
   - id: example.notes.review
@@ -214,6 +263,10 @@ actions:
     response:
       json: '{"type": "object", "properties": {"review": {"type": "object"}, "version": {"type": "integer"}}}'
     success_status: 200
+    examples:
+      - name: default
+        given: ['example.notes.review.set#default']
+        path_params_json: '{"page": "${given.core.elements.create#default.id}"}'
   - id: example.notes.review.set
     category: CATEGORY_ACTION
     method: PUT
@@ -228,6 +281,12 @@ actions:
     response:
       json: '{"type": "object", "properties": {"review": {"type": "object"}, "version": {"type": "integer"}}}'
     success_status: 200
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        path_params_json: '{"page": "${given.core.elements.create#default.id}"}'
+        body_json: '{"review": {"state": "open"}, "base_version": 0}'
+        expect_json: '{"review": {"state": "open"}}'
   - id: example.notes.review.remove
     category: CATEGORY_ACTION
     method: DELETE
@@ -238,6 +297,10 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     success_status: 204
+    examples:
+      - name: default
+        given: ['example.notes.review.set#default']
+        path_params_json: '{"page": "${given.core.elements.create#default.id}"}'
   - id: example.notes.subscribers.add
     category: CATEGORY_ACTION
     method: POST
@@ -250,6 +313,9 @@ actions:
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
     success_status: 201
+    examples:
+      - name: default
+        body_json: '{"address": "reader-${unique}@example.com"}'
   - id: example.notes.circular
     category: CATEGORY_ACTION
     method: POST
@@ -262,3 +328,6 @@ actions:
     response:
       json: '{"type": "object", "properties": {"sent": {"type": "integer"}}}'
     success_status: 200
+    examples:
+      - name: default
+        body_json: '{"text": "News"}'

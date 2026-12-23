@@ -1,0 +1,204 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"gopkg.in/yaml.v3"
+
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/sdkverify/contract"
+	"github.com/mtsonline/enterprisewiki/sdk/pkg"
+)
+
+// The check of an SDK plugin before it is installed (plan P5e, decided on
+// 23.12.2026): its examples run in a process of its own against a wiki of
+// their own (internal/sdkverify). This file starts that process and reads
+// its result; the server never runs the plugin's examples itself.
+
+// verifyMu: one check at a time in this process (a check builds a whole
+// wiki and starts the plugin).
+var verifyMu sync.Mutex
+
+// maxVerifyOutput bounds what the server reads of a check.
+const maxVerifyOutput = 4 << 20
+
+// VerifySDKPackage checks the plugin of a package (waiting or installed)
+// with the grants the administrator would confirm: grants the manifest
+// does not ask for are refused, as when installing.
+func (a *App) VerifySDKPackage(ctx context.Context, id int64, grants []string) (*contract.Result, error) {
+	if a.Site != "main" || a.Instance == nil || a.Instance.SDK == nil {
+		return nil, apperr.Forbidden("packages of SDK plugins are checked on the main site")
+	}
+	rec, err := a.SDKPackage(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	switch rec.State {
+	case "pending", "active", "disabled", "previous":
+	default:
+		return nil, apperr.Conflict("a package in the state %s is not checked", rec.State)
+	}
+	view, err := a.readSDKPackageFile(ctx, a.sdkPackagePath(rec.SHA256))
+	if err != nil {
+		return nil, err
+	}
+	if view.ID != rec.PluginID || view.Version != rec.Version {
+		return nil, apperr.BadRequest("the package file no longer matches its record")
+	}
+	if view.Signature.Level == pkg.LevelUnsigned && !a.Config.Get().Plugins.SDKUnsigned {
+		return nil, apperr.BadRequest("the package is not signed; unsigned packages are allowed only with plugins.sdk_unsigned in config.yaml")
+	}
+	if grants == nil {
+		grants = []string{}
+	}
+	if err := checkConfirmed(view, SDKInstallInput{Grants: grants}); err != nil {
+		return nil, err
+	}
+	// unpacked for the check only, like an installation, and removed after
+	dir, err := os.MkdirTemp(a.sdkPackageDir(), "verify-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	unpacked := filepath.Join(dir, "package")
+	if err := a.unpackSDKPackage(a.sdkPackagePath(rec.SHA256), unpacked); err != nil {
+		return nil, err
+	}
+	prog := filepath.Join(unpacked, filepath.FromSlash(path.Join("bin", "linux-"+runtime.GOARCH, view.ID)))
+	return a.runSDKCheck(ctx, contract.Input{PluginID: view.ID, Program: prog, Manifest: filepath.Join(unpacked, pkg.ManifestYAML), Grants: grants})
+}
+
+// VerifySDKDev checks a plugin of the development mode (plugins.sdk_dev)
+// with its confirmed grants. Not required there, but at hand.
+func (a *App) VerifySDKDev(ctx context.Context, pluginID string) (*contract.Result, error) {
+	if a.Site != "main" || a.Instance == nil || a.Instance.SDK == nil {
+		return nil, apperr.Forbidden("SDK plugins are checked on the main site")
+	}
+	if _, dev := a.Instance.SDK.Loaded(pluginID); dev {
+		for _, d := range a.Config.Get().Plugins.SDKDev {
+			raw, err := os.ReadFile(d.Manifest) // #nosec G304 -- a path from config.yaml
+			if err != nil {
+				continue
+			}
+			var m struct {
+				ID string `yaml:"id"`
+			}
+			if yaml.Unmarshal(raw, &m) == nil && m.ID == pluginID {
+				return a.runSDKCheck(ctx, contract.Input{PluginID: pluginID, Program: d.Program, Manifest: d.Manifest, Grants: d.Grants})
+			}
+		}
+	}
+	return nil, apperr.NotFound("SDK plugin of the development mode")
+}
+
+// runSDKCheck starts the check's process, waits at most
+// core.plugins.sdk_verify_seconds and reads its result.
+func (a *App) runSDKCheck(ctx context.Context, in contract.Input) (*contract.Result, error) {
+	if !verifyMu.TryLock() {
+		return nil, apperr.Conflict("another check of an SDK plugin runs; try again when it is done")
+	}
+	defer verifyMu.Unlock()
+	c := a.Config.Get()
+	in.DatabaseURL = c.Database.URL
+	in.SandboxOff = c.Plugins.Sandbox == "off"
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+	wait := time.Duration(limits.Value(c, limits.SDKVerifySeconds)) * time.Second
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), wait)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, self, contract.Arg) // #nosec G204 -- the wiki's own program
+	cmd.Stdin = bytes.NewReader(raw)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &capped{b: &stdout, n: maxVerifyOutput}
+	cmd.Stderr = &capped{b: &stderr, n: 64 << 10}
+	// its own process group, signalled as a whole; the plugin the check
+	// starts ends with it (its standard input closes)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// at the end of the time: SIGTERM first, so the check drops its
+	// databases; whatever still runs half a minute later is killed
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+	cmd.WaitDelay = 30 * time.Second
+	err = cmd.Run()
+	a.dropCheckDatabases(context.WithoutCancel(ctx))
+	if cctx.Err() != nil {
+		return nil, apperr.Conflict("the check did not finish within %s (core.plugins.sdk_verify_seconds)", wait)
+	}
+	var res contract.Result
+	if jerr := json.Unmarshal(stdout.Bytes(), &res); jerr != nil {
+		return nil, fmt.Errorf("the check ended without a result (%v): %s", errors.Join(err, jerr), lastLines(stderr.String(), 10))
+	}
+	if res.Error != "" {
+		return nil, fmt.Errorf("the check: %s", res.Error)
+	}
+	a.Log.Info("SDK plugin checked", "plugin", in.PluginID, "passed", res.Passed, "checks", len(res.Checks))
+	return &res, nil
+}
+
+// dropCheckDatabases drops databases of checks that were left behind (a
+// check that was killed). Never with FORCE: a database still in use is a
+// check running on another node, and dropping it fails.
+func (a *App) dropCheckDatabases(ctx context.Context) {
+	rows, err := a.Instance.Shared.Query(ctx, `SELECT datname FROM pg_database WHERE datname LIKE 'ewiki\_verify\_%'`)
+	if err != nil {
+		return
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return
+	}
+	for _, n := range names {
+		if _, err := a.Instance.Shared.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{n}.Sanitize()); err == nil {
+			a.Log.Warn("dropped a database a check of an SDK plugin left behind", "database", n)
+		}
+	}
+}
+
+// capped keeps the first n bytes written to it.
+type capped struct {
+	b *bytes.Buffer
+	n int
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if room := c.n - c.b.Len(); room > 0 {
+		if len(p) > room {
+			c.b.Write(p[:room])
+		} else {
+			c.b.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+var _ io.Writer = (*capped)(nil)
+
+// lastLines are the last n lines of s.
+func lastLines(s string, n int) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}

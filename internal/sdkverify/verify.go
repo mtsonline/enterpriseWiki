@@ -1,0 +1,245 @@
+// Package sdkverify checks an SDK plugin before it is installed (plan
+// P5e, decided by the project owner on 23.12.2026): its examples
+// (actions[].examples in the manifest) run against a wiki of their own,
+// with a database made for the check and thrown away after it, on the API
+// and on the command line. They must give the same result on both ways;
+// a person without the permission must be refused on every way; every
+// action must have an example. Examples that need another system
+// (requires) are reported as not checked until a test mode with simulated
+// systems exists.
+//
+// The check runs in a process of its own: the server starts its own
+// program with Arg first (like the sandbox launcher), the input as JSON on
+// the standard input, the result as JSON on the standard output. A crash
+// or a plugin that hangs never touches the server; the server ends the
+// process after its time.
+package sdkverify
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing/fstest"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mtsonline/enterprisewiki/internal/app"
+	"github.com/mtsonline/enterprisewiki/internal/auth"
+	"github.com/mtsonline/enterprisewiki/internal/config"
+	"github.com/mtsonline/enterprisewiki/internal/db"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/plugindb"
+	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
+	"github.com/mtsonline/enterprisewiki/internal/sdkverify/contract"
+	"github.com/mtsonline/enterprisewiki/internal/server"
+)
+
+// Arg, Input, Result: the contract between the server and the check
+// (contract package, which the server uses without importing the check).
+const Arg = contract.Arg
+
+type (
+	// Input is what the server hands to the check.
+	Input = contract.Input
+	// Check is the result of one example on one way, or of an action.
+	Check = contract.Check
+	// Result is the outcome: Passed when no check failed.
+	Result = contract.Result
+)
+
+// States of a check.
+const (
+	Passed     = contract.Passed
+	Failed     = contract.Failed
+	NotChecked = contract.NotChecked
+)
+
+// maxInput bounds the input on the standard input.
+const maxInput = 1 << 20
+
+// Main is the check's process: Input on the standard input, Result on the
+// standard output. The exit code is 0 when the check ran (passed or not).
+func Main(_ []string) int {
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	var in Input
+	raw, err := io.ReadAll(io.LimitReader(os.Stdin, maxInput))
+	if err == nil {
+		err = json.Unmarshal(raw, &in)
+	}
+	// the server ends a check that takes too long with SIGTERM first: the
+	// check stops and still drops its databases
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	var res *Result
+	if err != nil {
+		res = &Result{Error: "the input of the check: " + err.Error()}
+	} else if res, err = Run(ctx, in, log); err != nil {
+		res = &Result{Error: err.Error()}
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(res); err != nil {
+		return 1
+	}
+	return 0
+}
+
+// Run makes the wiki of the check, starts the plugin in it, runs its
+// examples and throws everything away again.
+func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
+	switch {
+	case in.PluginID == "" || !filepath.IsAbs(in.Program) || !filepath.IsAbs(in.Manifest):
+		return nil, errors.New("plugin id, program and manifest (absolute paths) are needed")
+	case in.DatabaseURL == "":
+		return nil, errors.New("no database")
+	}
+	manifest, err := os.ReadFile(in.Manifest) // #nosec G304 -- the manifest of the package the server checks
+	if err != nil {
+		return nil, err
+	}
+	acts, err := ManifestActions(manifest, in.PluginID)
+	if err != nil {
+		return nil, err
+	}
+
+	// the database of the check
+	dbURL, drop, err := throwawayDatabase(ctx, in.DatabaseURL)
+	if err != nil {
+		return nil, err
+	}
+	defer drop()
+
+	dir, err := os.MkdirTemp("", "ewiki-verify-")
+	if err != nil {
+		return nil, err
+	}
+	// the plugin runs as the wiki's user below this folder, which only
+	// that user may enter (MkdirTemp makes it 0700)
+	defer os.RemoveAll(dir)
+
+	c := config.Defaults()
+	c.Database.URL = dbURL
+	c.Storage.Path = filepath.Join(dir, "data")
+	c.Server.RateLimit.Disabled = true // the examples run one after the other, quickly
+	c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: in.Program, Manifest: in.Manifest, Grants: in.Grants}}
+	if in.SandboxOff {
+		c.Plugins.Sandbox = "off"
+	}
+	cfgPath := filepath.Join(dir, "config.yaml")
+	fileDoc, settings, err := config.SplitDocuments(c)
+	if err != nil {
+		return nil, err
+	}
+	if err := config.WriteDocument(cfgPath, fileDoc); err != nil {
+		return nil, err
+	}
+	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: log, Migrate: true, Settings: settings})
+	if err != nil {
+		return nil, fmt.Errorf("the wiki of the check: %w", err)
+	}
+	defer a.Close()
+	// the plugin's own database of the check (made at its first start)
+	defer func() { _ = plugindb.Drop(context.WithoutCancel(ctx), a.Instance.Shared, in.PluginID) }()
+
+	adminPW, err := secret()
+	if err != nil {
+		return nil, err
+	}
+	adminPW = "Check-" + adminPW[:24] + "!" // the password rules want several kinds of characters
+	cctx := identity.With(ctx, identity.CLI())
+	rid, err := a.Auth.EnsureRole(cctx, "Administrators", "", true)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := a.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "admin", Password: adminPW, DisplayName: "Admin", Roles: []int64{rid}}); err != nil {
+		return nil, err
+	}
+
+	// the wiki on a socket only this process reaches
+	sock := filepath.Join(dir, "wiki.sock")
+	lis, err := net.Listen("unix", sock)
+	if err != nil {
+		return nil, err
+	}
+	web := fstest.MapFS{"index.html": {Data: []byte("<!DOCTYPE html><html><head><title>check</title></head><body><main id=\"app\"></main></body></html>")}}
+	srv := server.NewInstance(a.Instance, web, pluginmgr.New(dir, a.Config, nil))
+	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	safe.Go(log, "sdk check: wiki", func() { _ = hs.Serve(lis) })
+	defer hs.Close()
+
+	a.Instance.SDK.Start()
+	defer a.Instance.SDK.Stop()
+	wctx, cancel := context.WithTimeout(ctx, time.Minute)
+	err = a.Instance.SDK.WaitRunning(wctx, in.PluginID)
+	cancel()
+	if err != nil {
+		return &Result{Checks: []Check{{Action: in.PluginID, State: Failed, Code: contract.CodeNoStart, Detail: err.Error()}}}, nil
+	}
+
+	// the command-line way reads the same configuration
+	if err := os.Setenv("EWIKI_CONFIG", cfgPath); err != nil {
+		return nil, err
+	}
+	r := newRunner(a, sock, dir, adminPW, acts)
+	if err := r.admin.login("admin", adminPW); err != nil {
+		return nil, err
+	}
+	return r.all(ctx), nil
+}
+
+// throwawayDatabase makes a database for the check next to the wiki's and
+// returns its address and how to drop it.
+func throwawayDatabase(ctx context.Context, wikiURL string) (string, func(), error) {
+	u, err := url.Parse(os.ExpandEnv(wikiURL))
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		return "", nil, errors.New("the database address of the wiki must be a postgres:// address for the check")
+	}
+	pool, err := db.Open(ctx, u.String(), 2)
+	if err != nil {
+		return "", nil, err
+	}
+	n, err := secret()
+	if err != nil {
+		pool.Close()
+		return "", nil, err
+	}
+	name := "ewiki_verify_" + n[:16]
+	if _, err := pool.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
+		pool.Close()
+		return "", nil, fmt.Errorf("the database of the check (the wiki's database user needs CREATEDB): %w", err)
+	}
+	drop := func() {
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		_, _ = pool.Exec(dctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)")
+		pool.Close()
+	}
+	u.Path = "/" + name
+	return u.String(), drop, nil
+}
+
+// secret is 32 random bytes in hex.
+func secret() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// IsCheckDatabase tells the databases of checks apart (the server drops
+// those a check left behind).
+func IsCheckDatabase(name string) bool { return strings.HasPrefix(name, "ewiki_verify_") }

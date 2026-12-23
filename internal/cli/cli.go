@@ -171,6 +171,11 @@ Plugins
                                 targets you confirm (what you leave out it does not get);
                                 a newer version updates the installed one, --data-change
                                 confirms that it changes stored data
+  plugin sdk verify ID [--grant G]...
+                                check the plugin of a package with its examples on the
+                                API and the command line, against a wiki of their own
+  plugin sdk verify --dev PLUGIN
+                                the same for a plugin of the development mode
   plugin sdk disable|enable ID  switch an installed plugin off (its data stays) or on
   plugin sdk rollback ID        go back from an installed plugin to its previous version
                                 (not after a version that changed stored data)

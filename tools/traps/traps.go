@@ -9879,6 +9879,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestImportOpenUploads$",
 	},
 	{
+		ID: "sdkverify.action-without-example", About: "the check of an SDK plugin lets an action without an example pass",
+		File: "internal/sdkverify/run.go",
+		Old:  "\t\tif len(a.Examples) == 0 {\n\t\t\tadd(",
+		New:  "\t\tif len(a.Examples) == -1 {\n\t\t\tadd(",
+		Pkg:  "./internal/sdkverify/", Tests: "^TestVerify$",
+	},
+	{
+		ID: "sdkverify.answer-not-compared", About: "the check of an SDK plugin does not compare the answer with expect_json",
+		File: "internal/sdkverify/run.go",
+		Old:  "\t\tif !examplerun.Subset(exp, got) {",
+		New:  "\t\tif false && !examplerun.Subset(exp, got) {",
+		Pkg:  "./internal/sdkverify/", Tests: "^TestVerify$",
+	},
+	{
 		ID: "pluginrunner.own-user-outside-range", About: "the wiki accepts a plugin of its own user that the runner says runs outside the range of user ids",
 		File: "internal/pluginrunner/client.go",
 		Old:  "\t\tif err != nil || !r.Contains(uid) {",

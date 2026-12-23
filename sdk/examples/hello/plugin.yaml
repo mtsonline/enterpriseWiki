@@ -198,6 +198,12 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["category"], "properties": {"category": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     success_status: 200
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        as: member
+        path_params_json: '{"category": "${given.core.categories.create#default.id}"}'
+        expect_json: '{"category": "${given.core.categories.create#default.id}", "may_edit": false}'
   - id: example.hello.element
     category: CATEGORY_ACTION
     method: GET
@@ -207,6 +213,12 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["element"], "properties": {"element": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     success_status: 200
+    examples:
+      - name: default
+        given: ['core.elements.create#default']
+        as: member
+        path_params_json: '{"element": "${given.core.elements.create#default.id}"}'
+        expect_json: '{"element": "${given.core.elements.create#default.id}", "may_edit": false}'
   - id: example.hello.greeting
     category: CATEGORY_ACTION
     method: GET
@@ -216,6 +228,9 @@ actions:
     response:
       json: '{"type": "object", "properties": {"hello": {"type": "string"}}}'
     success_status: 200
+    examples:
+      - name: default
+        expect_json: '{"hello": "admin"}'
   # (up to 100 characters here; the wiki checks the value it keeps against
   # the schema of person_data, which allows 40, and refuses more)
   - id: example.hello.greeting.name
@@ -230,6 +245,11 @@ actions:
     response:
       json: '{"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "integer"}}}'
     success_status: 200
+    examples:
+      - name: default
+        as: self
+        body_json: '{"name": "Ada", "base_version": 0}'
+        expect_json: '{"name": "Ada"}'
   - id: example.hello.account
     category: CATEGORY_ACTION
     method: GET
@@ -237,6 +257,9 @@ actions:
     summary: {text: {en: "Your account at the sign-in service, read with your connection", de: "Ihr Konto beim Anmeldedienst, gelesen mit Ihrer Verbindung"}}
     signed_in: true
     success_status: 200
+    examples:
+      - name: default
+        requires: [keycloak]
   - id: example.hello.account.connect
     category: CATEGORY_ACTION
     method: POST
@@ -245,6 +268,9 @@ actions:
     signed_in: true
     safety: {changes: true}
     success_status: 200
+    examples:
+      - name: not_configured
+        status: 409
   - id: example.hello.echo
     category: CATEGORY_ACTION
     method: POST
@@ -256,6 +282,11 @@ actions:
     response:
       json: '{"type": "object", "properties": {"text": {"type": "string"}, "by": {"type": "string"}}}'
     success_status: 200
+    examples:
+      - name: default
+        as: member
+        body_json: '{"text": "hi"}'
+        expect_json: '{"text": "hi"}'
   # an inbound endpoint: another system posts here, signed with
   # HMAC-SHA256 over "<timestamp>.<body>" with the secret hook_secret of
   # the settings; the wiki checks the signature, the age (5 minutes) and
@@ -291,6 +322,9 @@ actions:
     response:
       json: '{"type": "object", "properties": {"chat": {"type": "string"}}}'
     success_status: 200
+    examples:
+      - name: default
+        path_params_json: '{"account": "alice"}'
   # checked on one greeting card: the permission of that instance
   - id: example.hello.card.sign
     category: CATEGORY_ACTION
@@ -304,6 +338,10 @@ actions:
     response:
       json: '{"type": "object", "properties": {"card": {"type": "string"}, "by": {"type": "string"}, "manages": {"type": "boolean"}}}'
     success_status: 200
+    examples:
+      - name: no_card
+        path_params_json: '{"card": "999999999"}'
+        status: 404
   # reads a file of the media library for the person (grant media.read)
   - id: example.hello.medium.lines
     category: CATEGORY_ACTION
@@ -316,6 +354,10 @@ actions:
     response:
       json: '{"type": "object", "properties": {"name": {"type": "string"}, "lines": {"type": "integer"}, "first": {"type": "string"}}}'
     success_status: 200
+    examples:
+      - name: no_file
+        path_params_json: '{"medium": "999999999"}'
+        status: 404
   - id: example.hello.note.set
     category: CATEGORY_ACTION
     method: PUT
@@ -326,6 +368,11 @@ actions:
     body:
       json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}, "accept_warnings": {"type": "boolean"}, "override_policy": {"type": "string", "maxLength": 1000}}}'
     success_status: 200
+    examples:
+      - name: default
+        as: member
+        body_json: '{"text": "hello"}'
+        expect_json: '{"note": "hello"}'
   - id: example.hello.note.append
     category: CATEGORY_ACTION
     method: PATCH
@@ -336,6 +383,10 @@ actions:
     body:
       json: '{"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 100}, "accept_warnings": {"type": "boolean"}, "override_policy": {"type": "string", "maxLength": 1000}}}'
     success_status: 200
+    examples:
+      - name: default
+        as: member
+        body_json: '{"text": "!"}'
   - id: example.hello.note.clear
     category: CATEGORY_ACTION
     method: DELETE
@@ -344,6 +395,9 @@ actions:
     permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
     safety: {changes: true}
     success_status: 204
+    examples:
+      - name: default
+        as: member
   - id: example.hello.forget
     category: CATEGORY_ACTION
     method: POST
@@ -354,6 +408,8 @@ actions:
     success_status: 204
 # a block for pages: rendered by the plugin without a person (the same for
 # every reader); the wiki checks the settings and cleans the HTML
+    examples:
+      - name: default
 serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider, MailSigner]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
