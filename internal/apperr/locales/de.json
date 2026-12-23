@@ -1980,5 +1980,6 @@
  "only occurrences of a series can be changed one by one": "Nur Termine einer Serie lassen sich einzeln ändern",
  "the end %q is no time": "Das Ende %q ist keine Zeitangabe",
  "the start %q is no time": "Der Beginn %q ist keine Zeitangabe",
- "writing events in this calendar is not allowed": "In diesem Kalender Termine anzulegen ist nicht erlaubt"
+ "writing events in this calendar is not allowed": "In diesem Kalender Termine anzulegen ist nicht erlaubt",
+ "format is csv or pdf": "Das Format ist csv oder pdf"
 }

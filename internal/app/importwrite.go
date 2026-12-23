@@ -421,6 +421,9 @@ func (a *App) endImportWrite(ctx context.Context, id int64, state string, res *I
 		if msg != "" {
 			after["error"] = msg
 		}
+		if err := a.noticeImportDone(ctx, tx, id, state); err != nil {
+			return err
+		}
 		return audit.Log(ctx, tx, "import.written", "import", id, nil, after)
 	})
 }

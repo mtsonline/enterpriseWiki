@@ -304,6 +304,10 @@ async function importReport(panel: HTMLElement, id: number): Promise<void> {
       r.server_path ? [h('dt', null, t('import.server_path')), h('dd', null, h('code', null, r.server_path))] : null,
       h('dt', null, t('import.started')), h('dd', null, personName(r.created_by_name || t('import.someone'), r.created_by), ', ', fmtDate(r.created_at, state.lang))),
     r.error ? h('p', { class: 'ew-notice ew-notice--warning' }, r.error) : null,
+    // the report to download: everything shown here, as CSV and as PDF
+    r.report || r.result ? h('p', { class: 'ew-actions' },
+      h('a', { href: `/api/v1/admin/imports/${r.id}/report?format=pdf&lang=${encodeURIComponent(state.lang)}`, download: '', class: 'ew-btn ew-btn--secondary' }, t('import.report_pdf')),
+      h('a', { href: `/api/v1/admin/imports/${r.id}/report?format=csv&lang=${encodeURIComponent(state.lang)}`, download: '', class: 'ew-btn ew-btn--secondary' }, t('import.report_csv'))) : null,
     Object.keys(counts).length ? h('table', { class: 'ew-table' }, h('caption', null, t('import.contents')),
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('import.kind')), h('th', { scope: 'col' }, t('import.count')))),
       h('tbody', null, ...Object.entries(counts).sort().map(([k, n]) => h('tr', null, h('th', { scope: 'row' }, t(`import.kind.${k}`)), h('td', null, String(n)))))) : null,

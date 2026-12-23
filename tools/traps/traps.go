@@ -9808,4 +9808,18 @@ var traps = []trap{
 		New:  "\t\tif l = w.calendarRights(n, l); true {",
 		Pkg:  "./internal/server/", Tests: "^TestImportCalendars$",
 	},
+	{
+		ID: "import.report-formula", About: "a text of the import file becomes a formula in the CSV report",
+		File: "internal/app/importreport.go",
+		Old:  "\t\t\t_ = w.Write(csvsafe.Row([]string{t(\"about\"), h[0], \"\", \"\", \"\", h[1], \"\", \"\"}))",
+		New:  "\t\t\t_ = w.Write([]string{t(\"about\"), h[0], \"\", \"\", \"\", h[1], \"\", \"\"})",
+		Pkg:  "./internal/server/", Tests: "^TestImportReport$",
+	},
+	{
+		ID: "import.report-rights", About: "the report of an import downloads without the permission to import",
+		File: "internal/app/importreport.go",
+		Old:  "func (a *App) ImportReport(ctx context.Context, id int64, format, lang string) (*ImportReportFile, error) {\n\tif err := requireImport(ctx); err != nil {\n\t\treturn nil, err\n\t}\n",
+		New:  "func (a *App) ImportReport(ctx context.Context, id int64, format, lang string) (*ImportReportFile, error) {\n",
+		Pkg:  "./internal/server/", Tests: "^TestImportReport$",
+	},
 }

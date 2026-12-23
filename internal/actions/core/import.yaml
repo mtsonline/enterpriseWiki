@@ -305,3 +305,25 @@ actions:
         as: admin
         path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
         status: 409
+  - id: core.import.report
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/imports/{id}/report
+    query:
+      json: '{"type": "object", "properties": {"format": {"type": "string", "enum": ["csv", "pdf"]}, "lang": {"type": "string"}}, "required": ["format"]}'
+    success_status: 200
+    summary:
+      text:
+        en: The report of an import to download (CSV or PDF), with everything the result shows
+        de: Der Bericht eines Imports zum Herunterladen (CSV oder PDF), mit allem, was das Ergebnis zeigt
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    cli: {command: [import, report], args: [id]}
+    ui: {entry: /app/admin/import, control: {text: {en: Download the report, de: Bericht herunterladen}}}
+    examples:
+      - name: csv
+        given: ['core.import.upload#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
+        query_json: '{"format": "csv"}'

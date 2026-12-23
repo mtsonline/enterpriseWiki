@@ -4293,6 +4293,11 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal(written.result.counts.event, 1, 'its event imported');
   assert.equal(written.result.counts.property_hidden, 2, 'the hidden fields kept for the editors');
   await a11y('import written');
+  // the report to download, as PDF and as CSV
+  for (const [name, ext] of [[/^(report as pdf|bericht als pdf)$/i, 'pdf'], [/^(report as csv|bericht als csv)$/i, 'csv']]) {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name }).click()]);
+    assert.equal(dl.suggestedFilename(), `import-${run.id}-report.${ext}`, `the report as ${ext}`);
+  }
   // the imported page: the property for everybody, the hidden field only
   // in the properties of the editors, shown to everybody from there
   const space = (await call('GET', '/api/v1/categories/tree')).find((n) => n.parent_id === into.id);
