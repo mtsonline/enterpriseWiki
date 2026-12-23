@@ -105,7 +105,7 @@ out="$(wiki plugin sdk approve "$pkg" 2>&1)" || fail "installing the package: $o
 ls -d data/plugins/programs/installed/example.package/1.0.0-* >/dev/null 2>&1 || fail "the package is not in the runner's programs directory: $(ls -R data/plugins/programs | head -20)"
 status=""
 for _ in $(seq 30); do
-	status="$(wiki api GET /api/v1/x/example.package/status 2>&1 || true)"
+	status="$(wiki plugin sdk call example.package GET status --as admin 2>&1 || true)"
 	grep -q '"installed": *true' <<<"$status" && break
 	sleep 2
 done
