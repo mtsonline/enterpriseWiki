@@ -155,7 +155,7 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 				return nil, err
 			}
 		}
-		c.Plugins.Runner = config.PluginRunner{Socket: r.Socket, SecretFile: r.SecretFile, Data: data, Programs: r.Programs, Check: true}
+		c.Plugins.Runner = config.PluginRunner{Socket: r.Socket, SecretFile: r.SecretFile, Data: data, Programs: r.Programs}
 	}
 	cfgPath := filepath.Join(dir, "config.yaml")
 	fileDoc, settings, err := config.SplitDocuments(c)
@@ -165,7 +165,7 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 	if err := config.WriteDocument(cfgPath, fileDoc); err != nil {
 		return nil, err
 	}
-	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: log, Migrate: true, Settings: settings})
+	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: log, Migrate: true, Settings: settings, SDKCheck: true})
 	if err != nil {
 		return nil, fmt.Errorf("the wiki of the check: %w", err)
 	}

@@ -84,6 +84,10 @@ type InstanceOptions struct {
 	// Settings are the first settings of a new installation (the setup):
 	// put into the database when it has none yet, before anything starts.
 	Settings map[string]any
+	// SDKCheck: the instance of the check of a plugin with its examples
+	// (internal/sdkverify); with a runner, its plugins start with the
+	// check's mark (config.PluginRunner.Check).
+	SDKCheck bool
 }
 
 // SiteInfo describes a site.
@@ -127,7 +131,7 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 		SDK: sdkplugins.New(log)}
 	in.pluginsCtx, in.pluginsCancel = context.WithCancel(context.Background())
 	in.events = newEventStore(in)
-	in.SDK.Load(cfg.Get().Plugins.SDKDev, in.sdkOptions(cfg.Get(), log))
+	in.SDK.Load(cfg.Get().Plugins.SDKDev, in.sdkOptions(cfg.Get(), log, o.SDKCheck))
 	// the plugins learn about changes of their settings, on every node; the
 	// first call only notes the settings they start with
 	in.SDK.SettingsChanged(context.Background(), "", cfg.Get().Settings)
@@ -220,14 +224,22 @@ func (in *Instance) StartSDKPlugins() {
 // its own directory below the storage path, confined by the wiki's own
 // program as the launcher, with its own database schema if it asks for
 // one.
-func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger) sdkplugins.Options {
+func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger, check bool) sdkplugins.Options {
 	launcher, err := os.Executable()
 	if err != nil {
 		log.Error("SDK plugins cannot start: the wiki's own program is unknown", "err", err)
 	}
 	return sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"), Launcher: launcher,
 		HostVersion: version.Version, Backend: sdkBackend{in: in}, People: sdkPeople{in: in}, PersonData: sdkPersonData{in: in}, Connections: sdkConnections{in: in}, Content: sdkContent{in: in}, Media: sdkMedia{sdkContent{in: in}}, Events: in.events, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c),
-		Runner: c.Plugins.Runner, Database: in.pluginDatabase}
+		Runner: runnerOf(c, check), Database: in.pluginDatabase}
+}
+
+// runnerOf is the runner as the SDK plugins reach it; check marks the
+// instance of a check (never from config.yaml, which cannot hold it).
+func runnerOf(c *config.Config, check bool) config.PluginRunner {
+	r := c.Plugins.Runner
+	r.Check = check && r.Socket != ""
+	return r
 }
 
 // pluginDatabase is the own database schema of an SDK plugin (see

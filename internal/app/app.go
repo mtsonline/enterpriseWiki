@@ -142,6 +142,8 @@ type Options struct {
 	Site string
 	// Settings: see InstanceOptions.Settings.
 	Settings map[string]any
+	// SDKCheck: see InstanceOptions.SDKCheck.
+	SDKCheck bool
 }
 
 // New loads the configuration, connects to the database and initializes all
@@ -151,7 +153,7 @@ func New(ctx context.Context, o Options) (*App, error) {
 	if site == "" {
 		site = "main"
 	}
-	in, err := OpenInstance(ctx, InstanceOptions{ConfigPath: o.ConfigPath, Log: o.Log, Migrate: o.Migrate, Sites: []string{site}, Settings: o.Settings})
+	in, err := OpenInstance(ctx, InstanceOptions{ConfigPath: o.ConfigPath, Log: o.Log, Migrate: o.Migrate, Sites: []string{site}, Settings: o.Settings, SDKCheck: o.SDKCheck})
 	if err != nil {
 		return nil, err
 	}
