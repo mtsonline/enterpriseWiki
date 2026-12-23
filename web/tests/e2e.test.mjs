@@ -4115,9 +4115,10 @@ test('template variables: asked for when a page is created from the template, pu
   const dlg = page.locator('dialog[open]');
   await dlg.getByLabel(/^Customer/).waitFor();
   await a11y('values of template variables');
-  // a required value is asked for; nothing is applied without it
+  // a required value is asked for at its field; nothing is applied without it
   await dlg.locator('button[type=submit]').click();
-  await dlg.locator('.ew-form-alert', { hasText: /Customer/ }).waitFor();
+  await dlg.getByLabel(/^Customer/).and(page.locator('[aria-invalid="true"]')).waitFor();
+  assert.equal(await page.locator('dialog[open]').count(), 1, 'the dialog stays open');
   await dlg.getByLabel(/^Customer/).fill(`<b>ACME</b> ${run}`);
   await dlg.getByLabel(/^Plan/).fill('Basic');
   await dlg.locator('button[type=submit]').click();
