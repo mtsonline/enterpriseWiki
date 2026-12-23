@@ -23,7 +23,7 @@ import (
 //	  </data> …
 //	</backup>
 //
-// pluginRows reads the rows of both forms the same way.
+// exportRows reads the rows of both forms the same way.
 
 // pluginDataName is the backup of the plugin tables in an XML export.
 const pluginDataName = "plugin-data/com.atlassian.activeobjects.confluence.spi/activeObjectsBackupRestoreProvider.pdata"
@@ -188,22 +188,12 @@ func (e *Export) pluginTableNames() []string {
 	return names
 }
 
-// pluginRows calls row for every row of every plugin table, whichever
-// form the export has, then of the tables the operator added as CSV files
-// or in a dump of the database, with the values by column name. A value that is
-// not set is "". Times are milliseconds or dates as the source writes
-// them; booleans are "true" or "false". The map is reused.
-func (e *Export) pluginRows(row func(table string, rec map[string]string) error) error {
-	if err := e.exportRows(row); err != nil {
-		return err
-	}
-	if err := e.extraRows(row); err != nil {
-		return err
-	}
-	return e.sqlRows(row)
-}
-
-// exportRows reads the plugin tables the export itself holds.
+// exportRows calls row for every row of every plugin table the export
+// itself holds, whichever form it has, with the values by column name
+// (the build reads after it the tables the operator added: extraRows,
+// sqlRows). A value that is not set is "". Times are milliseconds or dates
+// as the source writes them; booleans are "true" or "false". The map is
+// reused.
 func (e *Export) exportRows(row func(table string, rec map[string]string) error) error {
 	rec := map[string]string{}
 	if e.entities == nil {

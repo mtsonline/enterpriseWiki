@@ -144,6 +144,9 @@ func TestContentChecks(t *testing.T) {
 	if _, err := s.ListCategories(ctx, &pluginv1.ListCategoriesRequest{}); status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("categories without content.read: %v", err)
 	}
+	if f.calls != 0 {
+		t.Fatalf("refused calls reached the wiki: %d", f.calls)
+	}
 	s, f = service("content.read")
 	// the plugin's account (no call token) finds nothing
 	if _, err := s.GetElement(ctx, el("1")); status.Code(err) != codes.NotFound {

@@ -10,7 +10,7 @@
 #   scripts/precheck.sh a11y            # only the quick accessibility run (a few minutes)
 #
 # Parts:
-#   fast      gofmt, generated plugin imports, go vet, plugin contract,
+#   fast      gofmt, generated plugin imports, go vet, staticcheck, plugin contract,
 #             the Pro plugins (tools/procheck, tests/pro/test.sh pro),
 #             licences, documentation, traps
 #             fit, npm release age, build, typecheck and unit tests of the
@@ -79,6 +79,8 @@ if want fast; then
 	[ -z "$out" ] || fail "symbolic links in the repository (they point into one machine): $out"
 	go run ./tools/genplugins && git diff --quiet -- plugins/all || fail "generated plugin imports changed (go run ./tools/genplugins; commit plugins/all)"
 	go vet ./... || fail "go vet"
+	# staticcheck with the Go of the repository, as gosec (staticcheck.conf)
+	GOTOOLCHAIN="$(go env GOVERSION)" go run honnef.co/go/tools/cmd/staticcheck@latest ./... || fail "staticcheck"
 	(cd sdk && go vet ./... && go test -count=1 ./... && go run ./tools/protocheck && go run ./tools/protogen -check) || fail "plugin contract (sdk tests, sdk/tools/protocheck, protogen)"
 	# the Pro plugins: kept apart from the core, built and tested against the SDK
 	go run ./tools/procheck || fail "Pro plugins and core mixed (tools/procheck)"
