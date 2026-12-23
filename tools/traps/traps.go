@@ -9654,4 +9654,11 @@ var traps = []trap{
 		New:  "\t\t\tif r := Contrast(fore, back); r < 0 {\n",
 		Pkg:  "./internal/server/", Tests: "^TestTemplateSettings$",
 	},
+	{
+		ID: "template.heading-default", About: "a heading colour equal to its default is left out of the CSS (the headings take the text colour)",
+		File: "internal/tplsettings/tplsettings.go",
+		Old:  "if err != nil || (s.DefaultFrom == \"\" && (c == s.Default",
+		New:  "if err != nil || (true && (c == s.Default",
+		Pkg:  "./internal/server/", Tests: "^TestHeadingColourFollowsText$",
+	},
 }

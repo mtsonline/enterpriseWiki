@@ -221,3 +221,40 @@ func TestScheme(t *testing.T) {
 		t.Fatal("an unknown scheme was accepted")
 	}
 }
+
+// TestDefaultFrom: a default that follows another setting (the headings
+// the text); a value stored for it always reaches the CSS, also one equal
+// to its default (fixed: it was left out and the text colour applied).
+func TestDefaultFrom(t *testing.T) {
+	list := []Setting{
+		{Key: "text", Kind: KindColor, Group: "colors", Default: "#172b4d", CSSVars: []string{"--t"}, Label: Texts{"en": "Text"}},
+		{Key: "heading", Kind: KindColor, Group: "colors", Default: "#172b4d", DefaultFrom: "text", CSSVars: []string{"--h"}, Label: Texts{"en": "Headings"}},
+	}
+	if err := CheckDescription(list); err != nil {
+		t.Fatal(err)
+	}
+	if e := Effective(list, map[string]any{"text": "#333333"}); e["heading"] != "#333333" {
+		t.Fatalf("the default follows the text: %v", e)
+	}
+	if e := Effective(list, map[string]any{"text": "#333333", "heading": "#172b4d"}); e["heading"] != "#172b4d" {
+		t.Fatalf("a stored value counts: %v", e)
+	}
+	look := LookOf(list, map[string]any{"text": "#333333", "heading": "#172b4d"})
+	if look.All["--h"] != "#172b4d" || look.All["--t"] != "#333333" {
+		t.Fatalf("look: %+v", look)
+	}
+	for _, bad := range []string{"heading", "nope"} {
+		l := slicesClone(list)
+		l[1].DefaultFrom = bad
+		if CheckDescription(l) == nil {
+			t.Errorf("default_from %q accepted", bad)
+		}
+	}
+	l := slicesClone(list)
+	l[0].Scheme = "dark"
+	if CheckDescription(l) == nil {
+		t.Error("default_from of another scheme accepted")
+	}
+}
+
+func slicesClone(l []Setting) []Setting { return append([]Setting(nil), l...) }
