@@ -1079,8 +1079,8 @@ type PluginRunner struct {
 	// packages there, as the runner starts only programs below it. In a
 	// cluster it lies on the shared storage, like storage.path.
 	Programs string `yaml:"programs,omitempty" json:"programs"`
-	// Check is set only for the instance of the check of a plugin with its
-	// examples (app.Options.SDKCheck), never from config.yaml, which
+	// Check is set only in the process of the check of a plugin with its
+	// examples (app.SDKCheckEnv), never from config.yaml, which
 	// cannot hold it: the runner then starts plugins in the check's
 	// directory (<Data> is <data>/.verify/<token>) and accepts that
 	// directory only with this mark.
