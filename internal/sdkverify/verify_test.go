@@ -24,15 +24,9 @@ func TestMain(m *testing.M) {
 }
 
 // packagePlugin builds the SDK's example plugin example.package and
-// writes its manifest, changed by change.
-func packagePlugin(t *testing.T, change func(string) string) (program, manifest string) {
-	t.Helper()
-	return packagePluginCode(t, change, nil)
-}
-
-// packagePluginCode is packagePlugin with a changed program too (changeMain
-// nil keeps it).
-func packagePluginCode(t *testing.T, change, changeMain func(string) string) (program, manifest string) {
+// writes its manifest, changed by change; changeMain, when not nil,
+// changes its program too.
+func packagePlugin(t *testing.T, change, changeMain func(string) string) (program, manifest string) {
 	t.Helper()
 	dir := t.TempDir()
 	orig, err := filepath.Abs("../../sdk/examples/package/plugin.yaml")
@@ -92,7 +86,7 @@ func TestVerify(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	runCode := func(change, changeMain func(string) string) *Result {
 		t.Helper()
-		program, manifest := packagePluginCode(t, change, changeMain)
+		program, manifest := packagePlugin(t, change, changeMain)
 		res, err := Run(context.Background(), Input{DatabaseURL: url, PluginID: "example.package", Program: program, Manifest: manifest}, log)
 		if err != nil {
 			t.Fatal(err)
