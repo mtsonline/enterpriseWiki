@@ -1,10 +1,10 @@
 // Package examplerun holds what running the examples of the action
 // register needs everywhere: filling in the placeholders an example may
 // use and comparing an answer with what the example expects. The test of
-// the core (internal/server, TestActionExamples) and the check of an SDK
-// plugin before it is installed (plan P5e) both build on it, so an example
-// means the same in both. What only the core's tests know (test systems,
-// passkeys, certificates of a test authority) stays with them.
+// the core (internal/server, TestActionExamples) builds on it, and so will
+// the check of SDK plugins before they are installed (plan P5e), so that an
+// example means the same in both. What only the core's tests know (test
+// systems, passkeys, certificates of a test authority) stays with them.
 package examplerun
 
 import (
