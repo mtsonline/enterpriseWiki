@@ -72,22 +72,9 @@ func TestDevMode(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// and the scripts of its views that draw themselves (manifest: ui)
-	if err := os.MkdirAll(filepath.Join(otherDir, "ui"), 0o700); err != nil {
+	// and the scripts and pictures of its views that draw themselves (manifest: ui)
+	if err := os.CopyFS(filepath.Join(otherDir, "ui"), os.DirFS(filepath.Join(filepath.Dir(mf), "ui"))); err != nil {
 		t.Fatal(err)
-	}
-	scripts, err := os.ReadDir(filepath.Join(filepath.Dir(mf), "ui"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range scripts {
-		script, err := os.ReadFile(filepath.Join(filepath.Dir(mf), "ui", f.Name()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(otherDir, "ui", f.Name()), script, 0o600); err != nil {
-			t.Fatal(err)
-		}
 	}
 	self, err := os.Executable()
 	if err != nil {
