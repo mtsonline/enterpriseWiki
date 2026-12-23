@@ -9861,7 +9861,7 @@ var traps = []trap{
 		ID: "sdkpkg.key-change-without-old-key", About: "a key change counts without the signature of the old key (anyone could take a plugin over)",
 		File: "sdk/pkg/keychange.go",
 		Old:  "|| !old.verify(c.message(), oldSig, keyChangeContext) ||",
-		New:  "||",
+		New:  "|| (len(oldSig) < 0 && !old.verify(c.message(), oldSig, keyChangeContext)) ||",
 		Pkg:  "./sdk/pkg/", Tests: "^TestKeyChange$",
 	},
 }
