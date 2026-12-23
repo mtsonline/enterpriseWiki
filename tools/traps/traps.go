@@ -9955,4 +9955,11 @@ var traps = []trap{
 		New:  "!ok || (check && false) {",
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerRefuses$",
 	},
+	{
+		ID: "app.runner-check-mark-lost", About: "the instance of a check starts plugins in the runner without the check's mark",
+		File: "internal/app/instance.go",
+		Old:  "\tr.Check = check && r.Socket != \"\"",
+		New:  "\tr.Check = check && false",
+		Pkg:  "./internal/app/", Tests: "^TestRunnerCheckMark$",
+	},
 }
