@@ -34,7 +34,12 @@ type Status struct {
 	Crashes int       `json:"crashes"`
 	Since   time.Time `json:"since"`
 	PID     int       `json:"pid,omitempty"`
-	SDK     string    `json:"sdk,omitempty"`
+	// UID is the Linux user the plugin runs as, where the wiki knows it
+	// (in the runner); OwnUser: a user of its own (--uid-range), not the
+	// runner's shared one.
+	UID     int    `json:"uid,omitempty"`
+	OwnUser bool   `json:"own_user,omitempty"`
+	SDK     string `json:"sdk,omitempty"`
 	// Sandbox is how the plugin is confined: "landlock-<ABI>" (Landlock of
 	// that version and the seccomp filter) or "off".
 	Sandbox   string   `json:"sandbox"`
@@ -471,6 +476,20 @@ type SpawnSpec struct {
 	Binary, Dir string
 	Sandbox     Sandbox
 	Limits      Limits
+	// User, if set, is the Linux user the process runs as, with the
+	// group of the same number and no other groups (a runner with
+	// --uid-range; it needs CAP_SETUID and CAP_SETGID). Nil: the
+	// spawner's own user.
+	User *ProcessUser
+}
+
+// ProcessUser is the user and group of a plugin's process.
+type ProcessUser struct {
+	UID, GID int
+	// Keeper is the runner's own user: it may reach the plugin's
+	// directory (never the sockets of a run), to hand over files it
+	// owned before the plugin had a user of its own; 0: none.
+	Keeper int
 }
 
 // Peer names the process at the other end of a socket, as the kernel

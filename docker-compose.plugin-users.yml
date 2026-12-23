@@ -1,0 +1,17 @@
+# Each SDK plugin as a Linux user of its own (EWIKI_PLUGIN_UIDS in .env;
+# ./docker-setup.sh adds this file to COMPOSE_FILE). A container gives an
+# ordinary user no capabilities, so the runner starts as root with only
+# CAP_SETUID and CAP_SETGID and at once becomes its own user (--user),
+# keeping just these two to start each plugin as its user. The plugins
+# keep none.
+services:
+  plugins:
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]
+    command: ["plugin-runner", "--user", "${EWIKI_PLUGIN_RUNNER_UID:-10003}:${EWIKI_GID:?run ./docker-setup.sh}",
+      "--socket", "/plugins/run/runner.sock", "--secret-file", "/plugins/runner.secret",
+      "--programs", "/plugins/programs", "--data", "/plugins/data", "--wiki-uid", "${EWIKI_UID:?run ./docker-setup.sh}",
+      "--uid-range", "${EWIKI_PLUGIN_UIDS:?run ./docker-setup.sh}", "--uid-state", "/plugins/state/uids.json"]
+    volumes:
+      - ./data/plugins/state:/plugins/state

@@ -5,6 +5,10 @@
 #
 #   sudo ./scripts/install-plugin-runner.sh [INSTALL_DIR]   (default /opt/enterprisewiki)
 #
+# With EWIKI_PLUGIN_UIDS=200000-265535 every plugin runs as a Linux user of
+# its own from that range (the runner then has CAP_SETUID and CAP_SETGID,
+# the plugins none); empty (the default): all plugins as ewiki-plugins.
+#
 # It creates the user and group ewiki-plugins (the wiki's user joins the
 # group), the directories, a shared secret, the service
 # enterprisewiki-plugins.service, and enters plugins.runner in the wiki's
@@ -13,6 +17,7 @@ set -euo pipefail
 DIR="${1:-/opt/enterprisewiki}"
 WIKI_USER="${EWIKI_USER:-ewiki}"
 RUNNER_USER=ewiki-plugins
+PLUGIN_UIDS="${EWIKI_PLUGIN_UIDS:-}"
 BASE=/var/lib/ewiki-plugins
 SECRETS=/etc/ewiki
 
@@ -25,10 +30,21 @@ id "$RUNNER_USER" >/dev/null 2>&1 || useradd --system --gid "$RUNNER_USER" --hom
 usermod -aG "$RUNNER_USER" "$WIKI_USER"
 
 echo "==> directories"
-# programs: the wiki puts them there, the runner only reads them
-install -d -o "$WIKI_USER" -g "$RUNNER_USER" -m 2750 "$BASE/programs"
-# data: each plugin's own directory, for the wiki and the runner's group
-install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 2770 "$BASE/data"
+# programs: the wiki puts them there, the runner only reads them; data:
+# each plugin's own directory, for the wiki and the runner's group. With
+# users of their own, plugins pass through both (x for others, no listing)
+PROGRAMS_MODE=2750 DATA_MODE=2770 UID_FLAGS="" CAPS=""
+if [ -n "$PLUGIN_UIDS" ]; then
+  PROGRAMS_MODE=2751 DATA_MODE=2771
+  UID_FLAGS=" --uid-range $PLUGIN_UIDS --uid-state $BASE/state/uids.json"
+  CAPS="CAP_SETUID CAP_SETGID"
+fi
+install -d -o "$WIKI_USER" -g "$RUNNER_USER" -m "$PROGRAMS_MODE" "$BASE/programs"
+install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m "$DATA_MODE" "$BASE/data"
+chmod "$PROGRAMS_MODE" "$BASE/programs"
+chmod "$DATA_MODE" "$BASE/data"
+# the runner's own state (which plugin has which user id)
+install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 0700 "$BASE/state"
 
 echo "==> shared secret"
 install -d -o root -g root -m 0755 "$SECRETS"
@@ -50,7 +66,7 @@ Before=enterprisewiki.service
 [Service]
 User=$RUNNER_USER
 Group=$RUNNER_USER
-ExecStart=$DIR/bin/ewiki plugin-runner --socket /run/ewiki-plugins/runner.sock --secret-file $SECRETS/plugin-runner.runner.secret --programs $BASE/programs --data $BASE/data --wiki-uid $WIKI_UID
+ExecStart=$DIR/bin/ewiki plugin-runner --socket /run/ewiki-plugins/runner.sock --secret-file $SECRETS/plugin-runner.runner.secret --programs $BASE/programs --data $BASE/data --wiki-uid $WIKI_UID$UID_FLAGS
 Restart=always
 RestartSec=3
 # the socket directory, for the wiki's group
@@ -62,7 +78,7 @@ PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=$BASE/data
+ReadWritePaths=$BASE/data $BASE/state
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
@@ -70,7 +86,9 @@ ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes
 ProtectProc=invisible
-CapabilityBoundingSet=
+# only to start plugins as users of their own (EWIKI_PLUGIN_UIDS)
+CapabilityBoundingSet=$CAPS
+AmbientCapabilities=$CAPS
 # all plugins together
 MemoryMax=4G
 TasksMax=512
@@ -83,7 +101,7 @@ systemctl enable --now enterprisewiki-plugins
 
 echo "==> the wiki's configuration"
 sudo -u "$WIKI_USER" env HOME="$DIR" "$DIR/bin/ewiki" --config "$DIR/config.yaml" config set plugins.runner \
-  "{socket: /run/ewiki-plugins/runner.sock, secret_file: $SECRETS/plugin-runner.wiki.secret, data: $BASE/data}"
+  "{socket: /run/ewiki-plugins/runner.sock, secret_file: $SECRETS/plugin-runner.wiki.secret, data: $BASE/data, programs: $BASE/programs}"
 systemctl restart enterprisewiki
 echo "==> done. Status: systemctl status enterprisewiki-plugins"
 echo "    Programs of SDK plugins belong in $BASE/programs (plugins.sdk_dev until packages exist)."

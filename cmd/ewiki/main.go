@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/mtsonline/enterprisewiki/internal/cli"
+	"github.com/mtsonline/enterprisewiki/internal/pluginrunner"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/internal/sdkverify"
 	"github.com/mtsonline/enterprisewiki/internal/toolrun"
@@ -25,6 +26,11 @@ func main() {
 	// installed, in a process of its own (sdkverify.Main).
 	if len(os.Args) > 1 && os.Args[1] == sdkverify.Arg {
 		os.Exit(sdkverify.Main(os.Args[2:]))
+	}
+	// Not a command either: the runner's helper for the files of a plugin,
+	// as their owner (pluginrunner.FilesMain).
+	if len(os.Args) > 1 && os.Args[1] == pluginrunner.FilesArg {
+		os.Exit(pluginrunner.FilesMain(os.Args[2:]))
 	}
 	// Not a command either: the launcher of external tools that read
 	// untrusted files, with the kernel's limits (toolrun.Main).

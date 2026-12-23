@@ -326,7 +326,34 @@ func (a *App) sdkPackageDir() string {
 // again (after going back) while an older record of it still names its
 // directory.
 func (a *App) sdkInstallDir(pluginID, version, sum string, id int64) string {
-	return filepath.Join(a.sdkPackageDir(), "installed", pluginID, fmt.Sprintf("%s-%s-%d", version, sum[:12], id))
+	return filepath.Join(a.sdkInstalledBase(), pluginID, fmt.Sprintf("%s-%s-%d", version, sum[:12], id))
+}
+
+// sdkInstalledBase is where installed packages are unpacked: with the
+// runner below its programs directory (it starts only programs from
+// there), else in the wiki's storage.
+func (a *App) sdkInstalledBase() string {
+	if r := a.Config.Get().Plugins.Runner; r.Socket != "" && r.Programs != "" {
+		return filepath.Join(r.Programs, "installed")
+	}
+	return filepath.Join(a.sdkPackageDir(), "installed")
+}
+
+// sdkRunnerUnpack: packages go to the runner's programs directory, where
+// plugins of users of their own pass through and run the programs (x for
+// others; their content is a signed package, nothing secret).
+func (a *App) sdkRunnerUnpack() bool {
+	r := a.Config.Get().Plugins.Runner
+	return r.Socket != "" && r.Programs != ""
+}
+
+// checkSDKInstallPlace refuses an installation the runner could not start:
+// with a runner, plugins.runner.programs must be set.
+func (a *App) checkSDKInstallPlace() error {
+	if r := a.Config.Get().Plugins.Runner; r.Socket != "" && r.Programs == "" {
+		return apperr.Conflict("plugins.runner.programs is not set in config.yaml: the runner starts only programs from its programs directory, so the wiki cannot install packages for it")
+	}
+	return nil
 }
 
 // sdkPackagePath is the file of a package, named by its SHA-256.
