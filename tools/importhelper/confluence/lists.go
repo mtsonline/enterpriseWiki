@@ -100,7 +100,7 @@ var sortKeys = map[string]string{
 // cannot be said.
 var (
 	cqlDay = regexp.MustCompile(`^(\d{4})[-/](\d{2})[-/](\d{2})$`)
-	cqlNow = regexp.MustCompile(`^(?:now|startOfDay)\((?:["']([+-]?)(\d{1,4})([dwMy])["'])?\)$`)
+	cqlNow = regexp.MustCompile(`^(?i:now|startOfDay)\((?:["']([+-]?)(\d{1,4})([dwMy])["'])?\)$`)
 )
 
 func cqlDate(v string) string {
@@ -135,7 +135,7 @@ func (c *converter) queryOfCQL(filters []cqlFilter, order *cqlSort, complete boo
 		case "category":
 			keys := make([]string, len(f.Values))
 			for i, v := range f.Values {
-				if keys[i] = v; v == "currentSpace()" {
+				if keys[i] = v; strings.EqualFold(v, "currentSpace()") {
 					keys[i] = ""
 				}
 			}
@@ -183,11 +183,20 @@ func (c *converter) queryOfCQL(filters []cqlFilter, order *cqlSort, complete boo
 					q.complete = false // attachments, comments: not in a list of pages
 				}
 			}
-		case "below":
+		case "below", "parent":
+			// "parent" means the pages directly below a page. In the wiki
+			// a page with pages below it is a category of its own, so the
+			// direct children are spread over the category and the start
+			// pages of the categories below it; no source says "one level".
+			// The list looks at everything below the page and is counted
+			// as incomplete: it can show pages from deeper levels too.
+			if f.Filter == "parent" {
+				q.complete = false
+			}
 			ok := !f.Not && f.Op == "=" && len(f.Values) == 1
 			if ok {
 				ref := ""
-				if v := f.Values[0]; v == "currentContent()" {
+				if v := f.Values[0]; strings.EqualFold(v, "currentContent()") {
 					ref = c.res.current()
 				} else {
 					ref = c.res.byID(v)
@@ -232,7 +241,7 @@ func (c *converter) queryOfCQL(filters []cqlFilter, order *cqlSort, complete boo
 		case "author":
 			var who []string
 			for _, v := range f.Values {
-				if v == "currentUser()" {
+				if strings.EqualFold(v, "currentUser()") {
 					who = append(who, "me")
 				} else if ref := c.res.user(v, v); ref != "" {
 					who = append(who, importfile.RefPrefix+"user/"+ref)
@@ -592,6 +601,23 @@ func (q *pageQuery) says() bool {
 		len(q.tags)+len(q.notTags)+len(q.notSpaces)+len(q.below)+len(q.conds) > 0
 }
 
+// elsewhere reports whether a list names spaces and none of them is part
+// of the export. Such a list showed pages of another space; in the wiki
+// it would have nothing to show, or, with the space of the page in its
+// place, the wrong pages. It stays a block that says what is missing
+// until the other space is imported as well.
+func (c *converter) elsewhere(q *pageQuery) bool {
+	if q.all || len(q.spaces) == 0 || len(q.below) > 0 {
+		return false
+	}
+	for _, k := range q.spaces {
+		if k == "" || c.res.space(k) != "" {
+			return false
+		}
+	}
+	return true
+}
+
 // list fills the parameters of the block of the wiki that stands for a
 // list macro. complete is false when the block cannot ask everything the
 // macro asked; the caller keeps the query with the block then. usable is
@@ -609,6 +635,10 @@ func (c *converter) list(name string, target *capabilities.Macro, params map[str
 		q = c.queryOfParams(params, listMacros[name])
 	}
 	if !q.says() {
+		return false, false
+	}
+	if c.elsewhere(q) {
+		c.foreignList = true
 		return false, false
 	}
 	isTrue := func(p string, preset bool) bool {

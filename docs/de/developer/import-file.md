@@ -85,6 +85,7 @@ conditions="tags has a,b; title contains Plan; created_at >= today-4w; created_b
 - `columns` und `sorting` am Baustein `properties` nennen Eigenschaften mit ihren Schlüsseln (siehe „Eigenschaften eines Elements“). `_import_columns` nennt zu jedem Schlüssel den Namen der Spalte in der Quelle.
 - Kann der Baustein nicht alles fragen, was die Quelle fragte (zum Beispiel „oder“ zwischen Bedingungen, Mitwirkende, Uhrzeiten, Gruppen von Bereichen), trägt er `_import_query` mit `"complete":false` und, wenn die Quelle eine Abfrage hatte, den verstandenen Filtern. Eine solche Liste kann mehr Seiten zeigen als in der Quelle. Sie zeigt niemandem eine Seite, die er nicht sehen darf: Das Wiki löst jede Quelle mit den Rechten der lesenden Person auf. Der Import nennt diese Bausteine im Bericht. Ohne `_import_query` ist die Frage vollständig übertragen.
 - Wurde von einer Frage gar nichts verstanden, steht an der Stelle ein Block `import-missing` mit den Parametern der Quelle, keine Liste aller Seiten.
+- Nennt eine Liste nur Bereiche, die nicht zum Export gehören, steht dort ebenfalls ein Block `import-missing`, mit `"reason":"space outside the export"`. Die Liste zeigte Seiten eines anderen Bereichs; im Wiki hätte sie nichts zu zeigen. Wird der andere Bereich mit exportiert, entsteht die Liste.
 
 ### Formulare
 

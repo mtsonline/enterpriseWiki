@@ -143,6 +143,11 @@ func (p *pseudonymizer) remember(state uint8, v string) {
 	p.seen[fp] = max(old, state)
 }
 
+// allow remembers a value that stays in the copy on purpose (a word of a
+// fixed choice), so that the check does not take it for a leak when the
+// same word was replaced at another place.
+func (p *pseudonymizer) allow(v string) { p.remember(stateAllowed, v) }
+
 // leaked reports whether v is an original that was replaced and that
 // nothing allows in the copy.
 func (p *pseudonymizer) leaked(v string) bool {

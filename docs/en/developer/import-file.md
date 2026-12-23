@@ -85,6 +85,7 @@ conditions="tags has a,b; title contains plan; created_at >= today-4w; created_b
 - `columns` and `sorting` of the block `properties` name properties by their keys (see “Properties of an element”). `_import_columns` gives for every key the name of the column in the source.
 - When the block cannot ask everything the source asked (for example “or” between conditions, contributors, times of day, groups of spaces), it carries `_import_query` with `"complete":false` and, when the source had a query, the filters that were understood. Such a list can show more pages than in the source. It shows nobody a page they may not see: the wiki resolves every source with the rights of the reader. The import lists these blocks in its report. Without `_import_query` the question is carried over in full.
 - When nothing of a question was understood, a block `import-missing` with the parameters of the source stands at the place, not a list of every page.
+- When a list names only spaces that are not part of the export, a block `import-missing` stands there as well, with `"reason":"space outside the export"`. The list showed pages of another space; in the wiki it would have nothing to show. When the other space is exported too, the list is built.
 
 ### Forms
 

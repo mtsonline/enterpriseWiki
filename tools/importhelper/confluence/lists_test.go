@@ -88,10 +88,14 @@ func TestListsOfPages(t *testing.T) {
 				"conditions": "created_at >= today-4w; updated_at < 2026-01-31; created_by = me; title contains Plan", "sorting": "-created_at"}, nil, false},
 		{"report below a page inside one space", mac("detailssummary", par("cql", `space = "OTHER" and ancestor = currentContent() and creator in ("anna","bert")`), ""),
 			"properties", nil, nil, true}, // the page of the test has nothing below it
+		{"report of the pages directly below a page", mac("detailssummary", par("cql", `label = "a" and space = currentSpace() and parent = 77`), ""),
+			"properties", map[string]string{"source": "category:" + ref("c-p77") + "+sub; +" + space1 + "; +tag:a; -elements:" + ref("e-77")}, nil, true},
+		{"functions of a query in any case", mac("detailssummary", par("cql", `label = "a" and space = currentspace() and creator = CURRENTUSER() and created > NOW("-2w")`), ""),
+			"properties", map[string]string{"source": space1 + "; +tag:a", "conditions": "created_by = me; created_at > today-2w"}, nil, false},
 		{"report with a part the wiki cannot ask", mac("detailssummary", par("cql", `label = "a" and (space = X or space = Y)`), ""),
 			"properties", map[string]string{"source": space1 + "; " + space2 + "; +tag:a"}, nil, true},
-		{"report in a space outside the export", mac("detailssummary", par("cql", `label = "a" and space = "GONE"`), ""),
-			"properties", map[string]string{"source": space1 + "; +tag:a"}, nil, true},
+		{"report in two spaces, one outside the export", mac("detailssummary", par("cql", `label = "a" and space in ("GONE", "OTHER")`), ""),
+			"properties", map[string]string{"source": space2 + "; +tag:a"}, nil, true},
 		{"report with a label that reads like a number", mac("detailssummary", par("cql", `label in ("2026","2027")`), ""),
 			"properties", map[string]string{"source": "tag:2026; tag:2027"}, []string{"conditions"}, false},
 		{"content by label, query", mac("contentbylabel", par("cql", `label = "howto" and space = "OTHER" and type = "page"`)+par("max", "5")+par("showLabels", "false")+par("sort", "title")+par("title", "How to"), ""),
@@ -126,6 +130,13 @@ func TestListsOfPages(t *testing.T) {
 	block, params := listBlock(t, c, mac("detailssummary", par("cql", `lorem ipsum dolor sit amet`)+par("headings", "A"), ""))
 	if query, _ := params["query"].(map[string]any); block != importfile.BlockMissing || query == nil || query["complete"] != false || params["source"] != "macro detailssummary" {
 		t.Errorf("a list whose question is not understood became %s %v", block, params)
+	}
+	// a list of pages in a space outside the export: no list of the pages
+	// of another space in its place
+	c = testConverter(t)
+	block, params = listBlock(t, c, mac("contentbylabel", par("cql", `label = "a" and space = "GONE"`)+par("max", "5"), ""))
+	if block != importfile.BlockMissing || params["reason"] != "space outside the export" || len(c.losses) != 1 {
+		t.Errorf("a list in a space outside the export became %s %v, losses %v", block, params, c.losses)
 	}
 	for _, tc := range cases {
 		c := testConverter(t)
