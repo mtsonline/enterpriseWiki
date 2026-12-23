@@ -77,3 +77,40 @@ func TestExtraPluginTables(t *testing.T) {
 		}
 	}
 }
+
+// The columns the tables really have (seen in a database of the app, the
+// values here are invented): the colours are found, a status without a
+// colour of the text is taken with its background alone, and the table of
+// the sets, which this program does not need, does no harm.
+func TestStatusTablesInTheirRealForm(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"AO_9437C1_STATUS_ENTITY.csv":       "BG_COLOR,ID,NAME,PRIORITY,STATUS_SET_ID,TEXT_COLOR\n#dfe1e6,11,Open,1,4,#42526e\n#36b37e,12,Done,2,4,\n#ff5630,13,Open,,5,#ffffff\n",
+		"AO_9437C1_STATUS_MACRO_ENTITY.csv": "CATEGORY,DRAFT_ID,ID,LABELLED,OUTLINE,PAGE_ID,PREFIX,STATUS\n4,,700,t,f,5,state-,12\n5,,701,,t,6,,13\n",
+		"AO_9437C1_STATUS_SET.csv":          "ID,NAME,OWNER,PARENT,VIEW_TYPE,WIDTH\n4,Work,global,,,\n5,Risk,space:KEY,4,0,\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := &Export{}
+	if err := e.UsePluginTables(dir); err != nil {
+		t.Fatal(err)
+	}
+	b := &builder{}
+	if err := e.extraRows(b.pluginRow); err != nil {
+		t.Fatal(err)
+	}
+	if len(b.plugins.statuses.unread) != 0 {
+		t.Fatalf("not read: %v", b.plugins.statuses.columns)
+	}
+	if bg, fg, outline := b.statusColours("700", "Done"); bg != "#36b37e" || fg != "" || outline {
+		t.Errorf("current status: %q %q %v", bg, fg, outline)
+	}
+	if bg, fg, _ := b.statusColours("700", "Open"); bg != "#dfe1e6" || fg != "#42526e" {
+		t.Errorf("old version, status of the same set: %q %q", bg, fg)
+	}
+	if bg, _, outline := b.statusColours("701", "Open"); bg != "#ff5630" || !outline {
+		t.Errorf("the same text in another set: %q %v", bg, outline)
+	}
+}
