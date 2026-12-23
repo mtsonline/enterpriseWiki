@@ -9941,4 +9941,11 @@ var traps = []trap{
 		New:  "\tif base == id && ",
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunDirectory$",
 	},
+	{
+		ID: "sdkverify.invalid-5xx-passes", About: "the check lets a server error on an invalid input pass",
+		File: "internal/sdkverify/invalid.go",
+		Old:  "\t\tif st == 0 || st >= 500 {",
+		New:  "\t\tif st == 0 {",
+		Pkg:  "./internal/sdkverify/", Tests: "^TestInvalidServerError$",
+	},
 }
