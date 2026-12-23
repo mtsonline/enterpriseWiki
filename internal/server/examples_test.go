@@ -91,6 +91,10 @@ func TestActionExamples(t *testing.T) {
 		c.Login.Registration.Domains = []string{"example.com"}
 		c.Plugins.Macros.ShellApprovers = []string{"admin@local"}
 		c.Mail.From = "wiki@example.com" // the address of S/MIME certificates of the organisation
+		// every example with an import file leaves its upload unfinished,
+		// and they run side by side (with the command line too): the bound
+		// of unfinished uploads must not decide by timing
+		c.Limits = map[string]int64{"core.import.open_uploads": 1000}
 	})
 	t.Setenv("EWIKI_CONFIG", e.cfg) // the command line way (set before the parallel examples)
 	r := &exampleRunner{t: t, e: e, byID: byID, seq: new(atomic.Int64), out: &sharedWho{}, smtp: smtp, systems: testSystems(), pluginRoot: t.TempDir(), audit: &auditSeen{},

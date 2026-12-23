@@ -471,6 +471,7 @@ Die Grenzwerte gelten für die ganze Instanz; in weiteren Sites ändern sie nur 
 | `core.request.sso_kb` | Nachrichten von Identity Providern (SAML, OIDC) | 1024 kB |
 | `core.request.import_mb` | Import von Kategorien und Übersetzungen | 64 MB |
 | `core.import.file_mb` | größte Import-Datei (`.ewikiimport`) des vollen Imports | 4096 MB |
+| `core.import.open_uploads` | gleichzeitig nicht abgeschlossene Uploads von Import-Dateien | 20 |
 | `core.import.chunk_mb` | größter Teil beim Hochladen einer Import-Datei in Teilen | 16 MB |
 | `core.import.line_kb` | größtes Objekt (Zeile) in einer Import-Datei | 8192 kB |
 | `core.import.entries` | höchste Zahl der Einträge einer Import-Datei | 1000000 |
