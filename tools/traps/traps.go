@@ -9899,4 +9899,11 @@ var traps = []trap{
 		New:  "\tdata[0].Effective, data[0].Permitted = capsForPlugins|1<<unix.CAP_DAC_OVERRIDE, capsForPlugins|1<<unix.CAP_DAC_OVERRIDE\n\treturn nil\n",
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestDropTo$",
 	},
+	{
+		ID: "sdkinstall.runner-without-programs", About: "the wiki installs a package for the runner although the runner could never start it (no plugins.runner.programs)",
+		File: "internal/app/sdkpackages.go",
+		Old:  "\tif r := a.Config.Get().Plugins.Runner; r.Socket != \"\" && r.Programs == \"\" {",
+		New:  "\tif r := a.Config.Get().Plugins.Runner; r.Socket == \"-\" && r.Programs == \"\" {",
+		Pkg:  "./internal/app/", Tests: "^TestSDKInstallPlace$",
+	},
 }

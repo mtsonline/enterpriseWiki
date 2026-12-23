@@ -336,6 +336,7 @@ if [ "$(getvar EWIKI_PLUGINS)" = runner ]; then
 	setvar EWIKI_PLUGIN_RUNNER_SOCKET /plugins/run/runner.sock
 	setvar EWIKI_PLUGIN_RUNNER_SECRET_FILE /plugins/runner.secret
 	setvar EWIKI_PLUGIN_RUNNER_DATA /plugins/data
+	setvar EWIKI_PLUGIN_RUNNER_PROGRAMS /plugins/programs
 	say "SDK plugins: started by the runner (service plugins)"
 fi
 # each plugin as a user of its own (EWIKI_PLUGIN_UIDS=200000-265535 in .env;

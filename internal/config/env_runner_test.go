@@ -8,9 +8,10 @@ func TestRunnerFromEnv(t *testing.T) {
 	t.Setenv("EWIKI_PLUGIN_RUNNER_SOCKET", "/plugins/run/runner.sock")
 	t.Setenv("EWIKI_PLUGIN_RUNNER_SECRET_FILE", "/plugins/runner.secret")
 	t.Setenv("EWIKI_PLUGIN_RUNNER_DATA", "/plugins/data")
+	t.Setenv("EWIKI_PLUGIN_RUNNER_PROGRAMS", "/plugins/programs")
 	c := &Config{}
 	applyEnv(c)
-	if c.Plugins.Runner != (PluginRunner{Socket: "/plugins/run/runner.sock", SecretFile: "/plugins/runner.secret", Data: "/plugins/data"}) {
+	if c.Plugins.Runner != (PluginRunner{Socket: "/plugins/run/runner.sock", SecretFile: "/plugins/runner.secret", Data: "/plugins/data", Programs: "/plugins/programs"}) {
 		t.Fatalf("runner %+v", c.Plugins.Runner)
 	}
 	fixed := PluginRunner{Socket: "/a", SecretFile: "/b", Data: "/c"}

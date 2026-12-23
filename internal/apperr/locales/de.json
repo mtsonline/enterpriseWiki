@@ -72,6 +72,7 @@
  "the package is larger than the limit core.plugins.sdk_package_mb": "Das Paket ist größer als die Grenze core.plugins.sdk_package_mb",
  "the package is not signed; unsigned packages are allowed only with plugins.sdk_unsigned in config.yaml": "Das Paket ist nicht signiert; nicht signierte Pakete sind nur mit plugins.sdk_unsigned in config.yaml erlaubt",
  "the plugin %s is being installed; try again when that is done": "Das Plugin %s wird gerade installiert. Versuchen Sie es danach noch einmal.",
+ "plugins.runner.programs is not set in config.yaml: the runner starts only programs from its programs directory, so the wiki cannot install packages for it": "plugins.runner.programs fehlt in config.yaml: Der Läufer startet nur Programme aus seinem Programmordner, daher kann das Wiki keine Pakete für ihn installieren",
  "the plugin %s runs in the development mode (plugins.sdk_dev); remove it there first": "Das Plugin %s läuft im Entwicklungsmodus (plugins.sdk_dev); entfernen Sie es dort zuerst",
  "the plugin %s was installed meanwhile; try again": "Das Plugin %s wurde inzwischen installiert. Versuchen Sie es noch einmal.",
  "the plugin did not answer": "Das Plugin hat nicht geantwortet",

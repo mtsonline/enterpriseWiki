@@ -394,8 +394,14 @@ func (a *App) failUpdate(ctx context.Context, rec, cur *SDKPackage, view *SDKPac
 // removeInstallDir removes the unpacked files of a retired version (only
 // below the directory of installed packages).
 func (a *App) removeInstallDir(dir string) {
-	base := filepath.Join(a.sdkPackageDir(), "installed") + string(filepath.Separator)
-	if dir == "" || !strings.HasPrefix(filepath.Clean(dir), base) {
+	// below one of the places of installed packages (the place may have
+	// changed since, with the runner's programs directory)
+	clean := filepath.Clean(dir)
+	inside := false
+	for _, b := range []string{filepath.Join(a.sdkPackageDir(), "installed"), a.sdkInstalledBase()} {
+		inside = inside || strings.HasPrefix(clean, b+string(filepath.Separator))
+	}
+	if dir == "" || !inside {
 		return
 	}
 	if err := os.RemoveAll(dir); err != nil {

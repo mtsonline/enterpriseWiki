@@ -94,6 +94,7 @@ services:
       EWIKI_PLUGIN_RUNNER_SOCKET: ${EWIKI_PLUGIN_RUNNER_SOCKET:-}
       EWIKI_PLUGIN_RUNNER_SECRET_FILE: ${EWIKI_PLUGIN_RUNNER_SECRET_FILE:-}
       EWIKI_PLUGIN_RUNNER_DATA: ${EWIKI_PLUGIN_RUNNER_DATA:-}
+      EWIKI_PLUGIN_RUNNER_PROGRAMS: ${EWIKI_PLUGIN_RUNNER_PROGRAMS:-}
     # the office servers send saved files and fetch documents through the
     # proxy (their public addresses), without leaving the host
     extra_hosts:
