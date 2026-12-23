@@ -484,7 +484,13 @@ type SpawnSpec struct {
 }
 
 // ProcessUser is the user and group of a plugin's process.
-type ProcessUser struct{ UID, GID int }
+type ProcessUser struct {
+	UID, GID int
+	// Keeper is the runner's own user: it may reach the plugin's
+	// directory (never the sockets of a run), to hand over files it
+	// owned before the plugin had a user of its own; 0: none.
+	Keeper int
+}
 
 // Peer names the process at the other end of a socket, as the kernel
 // reports it (SO_PEERCRED). With a PID, exactly that process; without one

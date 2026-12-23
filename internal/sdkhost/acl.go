@@ -78,7 +78,10 @@ func userACL(pluginUID int, perm uint16, extra ...int) []aclEntry {
 // list as the default for what is made inside, with the wiki's user named
 // as well: what the plugin makes there stays reachable for the wiki as far
 // as the mode it is made with allows.
-func openToUser(path string, u *ProcessUser) error {
+//
+// keeper also names the runner's own user in the list of the directory
+// (not in its default, not for sockets).
+func openToUser(path string, u *ProcessUser, keeper bool) error {
 	if u == nil || u.UID <= 0 {
 		return errors.New("no user of the plugin")
 	}
@@ -90,7 +93,11 @@ func openToUser(path string, u *ProcessUser) error {
 	if st.IsDir() {
 		perm = 7
 	}
-	if err := unix.Lsetxattr(path, "system.posix_acl_access", encodeACL(userACL(u.UID, perm)), 0); err != nil {
+	var extra []int
+	if keeper && st.IsDir() && u.Keeper > 0 {
+		extra = append(extra, u.Keeper)
+	}
+	if err := unix.Lsetxattr(path, "system.posix_acl_access", encodeACL(userACL(u.UID, perm, extra...)), 0); err != nil {
 		return aclError(path, err)
 	}
 	if st.IsDir() {

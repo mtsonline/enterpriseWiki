@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/mtsonline/enterprisewiki/internal/sdkfiles"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 )
 
@@ -69,6 +70,18 @@ func TestRunnerOwnUsers(t *testing.T) {
 	lim := sdkhost.DefaultLimits()
 	lim.PingInterval, lim.PingTimeout = 100*time.Millisecond, time.Second
 	dir := filepath.Join(cfg.Data, "example.hello")
+	// files from before the plugin had a user of its own: the runner's
+	// (here root's), readable only by it; they are handed over at the start
+	old := map[string]string{"top.txt": "kept", "sub/deep/a.txt": "kept too"}
+	for name, content := range old {
+		full := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	p, err := sdkhost.Start(sdkhost.Spec{ID: "example.hello", Version: "1.0.0", Binary: program, ManifestSHA256: sum,
 		Dir: dir, Limits: lim, Spawner: c, Sandbox: sdkhost.Sandbox{Launcher: launcher}}, slog.New(slog.DiscardHandler))
 	if err != nil {
@@ -83,6 +96,19 @@ func TestRunnerOwnUsers(t *testing.T) {
 	}
 	if st := p.Status(); st.State != sdkhost.StateRunning || !st.OwnUser || st.UID != u.UID {
 		t.Fatalf("state %+v", st)
+	}
+	for name, content := range old {
+		full := filepath.Join(dir, name)
+		got, err := os.ReadFile(full)
+		st, serr := os.Stat(full)
+		if err != nil || serr != nil || string(got) != content || int(st.Sys().(*syscall.Stat_t).Uid) != u.UID {
+			t.Fatalf("%s after the hand-over: %q %v %v", name, got, err, serr)
+		}
+	}
+	for _, gone := range []string{".handover", ".handover-new"} {
+		if _, err := os.Lstat(filepath.Join(dir, gone)); err == nil {
+			t.Fatalf("%s is left", gone)
+		}
 	}
 	// no backup while the plugin runs: its files would change
 	if _, err := c.Files(context.Background(), "example.hello", io.Discard); err == nil || !strings.Contains(err.Error(), "409") {
@@ -260,5 +286,77 @@ func TestRunnerFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(outside); err != nil {
 		t.Fatalf("the link's target: %v", err)
+	}
+}
+
+// TestHandOverSteps: the steps of the hand-over keep every file whatever
+// step a crash stops at: an unfinished copy is thrown away, the old files
+// go only once the copy is complete, and placing never overwrites.
+func TestHandOverSteps(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{"a.txt": "A", "sub/b.txt": "BB"}
+	for name, content := range files {
+		full := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, "run-123"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// an unfinished copy of an earlier start
+	if err := os.MkdirAll(filepath.Join(dir, handoverNew, "half"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pick := oldEntry(os.Getuid() + 1) // all of this test's files count as the old owner's
+	var b bytes.Buffer
+	if _, err := sdkfiles.TarSome(dir, &b, pick); err != nil {
+		t.Fatal(err)
+	}
+	if names := tarNames(t, b.Bytes()); slices.Contains(names, "run-123") || slices.Contains(names, handoverNew+"/half") {
+		t.Fatalf("the copy holds %v", names)
+	}
+	if err := receive(dir, &b); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, handoverNew)); err == nil {
+		t.Fatal("the unfinished copy is left")
+	}
+	// a truncated copy never becomes .handover
+	if err := receive(t.TempDir(), bytes.NewReader([]byte("not a tar"))); err == nil {
+		t.Fatal("a broken copy was taken")
+	}
+	if err := sdkfiles.RemoveSome(dir, pick); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.txt")); err == nil {
+		t.Fatal("an old file is left")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "run-123")); err != nil {
+		t.Fatal("a run of the wiki was removed")
+	}
+	// placing never overwrites what is there
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := place(dir); err == nil {
+		t.Fatal("placing overwrote a file")
+	}
+	if err := os.Remove(filepath.Join(dir, "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := place(dir); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range files {
+		if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != content {
+			t.Fatalf("%s: %q %v", name, got, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, handover)); err == nil {
+		t.Fatal(".handover is left")
 	}
 }

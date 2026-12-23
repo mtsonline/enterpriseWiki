@@ -920,12 +920,12 @@ func openRunToUser(runDir string, u *ProcessUser) error {
 	}
 	for _, e := range entries {
 		if e.Type()&os.ModeSocket != 0 {
-			if err := openToUser(filepath.Join(runDir, e.Name()), u); err != nil {
+			if err := openToUser(filepath.Join(runDir, e.Name()), u, false); err != nil {
 				return err
 			}
 		}
 	}
-	return openToUser(runDir, u)
+	return openToUser(runDir, u, false)
 }
 
 // runOnce starts the process, does the handshake, starts the plugin and
@@ -957,7 +957,7 @@ func (p *Plugin) runOnce() error {
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
 	if user != nil {
-		if err := openToUser(p.spec.Dir, user); err != nil {
+		if err := openToUser(p.spec.Dir, user, true); err != nil {
 			return fmt.Errorf("%w: directory: %v", errRefused, err)
 		}
 	}

@@ -94,6 +94,8 @@ type Server struct {
 	procs map[string]*proc
 	seen  map[string]time.Time // nonces of the last maxSkew*2
 	uids  *uidMap              // nil: plugins run as the runner's user
+	// handMu: one hand-over of files at a time (files.go)
+	handMu sync.Mutex
 }
 
 type proc struct {
@@ -421,6 +423,15 @@ func (s *Server) spawn(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("plugin runner: no user id for a plugin", "plugin", req.ID, "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	if user != nil {
+		// files of the runner's user from before (files.go); until they are
+		// handed over, the plugin does not start
+		if err := s.handOver(r.Context(), req.ID, user); err != nil {
+			s.log.Error("plugin runner: hand-over of files failed; the plugin waits", "plugin", req.ID, "err", err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 	}
 	p, err := sdkhost.LocalSpawner{}.Spawn(sdkhost.SpawnSpec{ID: req.ID, Binary: prog, Dir: req.Dir,
 		Sandbox: sdkhost.Sandbox{Launcher: s.cfg.Launcher, Off: s.cfg.SandboxOff}, Limits: lim, User: user})

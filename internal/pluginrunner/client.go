@@ -221,7 +221,7 @@ func (c *Client) PluginUser(id string) (*sdkhost.ProcessUser, error) {
 	if _, err := runUID(st, SpawnResponse{UID: res.UID}); err != nil {
 		return nil, err
 	}
-	return &sdkhost.ProcessUser{UID: res.UID, GID: res.UID}, nil
+	return &sdkhost.ProcessUser{UID: res.UID, GID: res.UID, Keeper: st.UID}, nil
 }
 
 type remoteProcess struct {

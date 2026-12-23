@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/mtsonline/enterprisewiki/internal/sdkfiles"
+	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 )
 
 // The files of a plugin belong to the user it runs as: the runner's, or
@@ -40,22 +43,38 @@ const FilesResultTrailer = "X-Ewiki-Files-Result"
 
 // FilesMain is the helper: "tar DIR" writes the files below DIR to the
 // standard output, "empty DIR" removes them. It runs as the owner of the
-// files and has no other rights (no_new_privs).
+// files and has no other rights (no_new_privs). The hand-over (handOver)
+// adds "tar-old DIR UID" and "drop-old DIR UID" (the entries not owned by
+// UID, as their old owner), "receive DIR" and "place DIR" (as the new one).
 func FilesMain(args []string) int {
 	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	if len(args) != 2 || !filepath.IsAbs(args[1]) {
-		fmt.Fprintln(os.Stderr, "usage: tar|empty DIR")
+	if len(args) < 2 || !filepath.IsAbs(args[1]) {
+		fmt.Fprintln(os.Stderr, "usage: tar|empty|receive|place DIR, tar-old|drop-old DIR UID")
 		return 2
 	}
+	dir := args[1]
 	var err error
-	switch args[0] {
-	case "tar":
-		_, err = sdkfiles.Tar(args[1], os.Stdout)
-	case "empty":
-		err = sdkfiles.Empty(args[1])
+	switch {
+	case args[0] == "tar" && len(args) == 2:
+		_, err = sdkfiles.Tar(dir, os.Stdout)
+	case args[0] == "empty" && len(args) == 2:
+		err = sdkfiles.Empty(dir)
+	case (args[0] == "tar-old" || args[0] == "drop-old") && len(args) == 3:
+		uid, perr := strconv.Atoi(args[2])
+		if perr != nil || uid <= 0 {
+			err = errors.New("no user id")
+		} else if args[0] == "tar-old" {
+			_, err = sdkfiles.TarSome(dir, os.Stdout, oldEntry(uid))
+		} else {
+			err = sdkfiles.RemoveSome(dir, oldEntry(uid))
+		}
+	case args[0] == "receive" && len(args) == 2:
+		err = receive(dir, os.Stdin)
+	case args[0] == "place" && len(args) == 2:
+		err = place(dir)
 	default:
 		err = errors.New("unknown operation")
 	}
@@ -66,6 +85,148 @@ func FilesMain(args []string) int {
 	return 0
 }
 
+// The hand-over (decision of the project owner, 23.12.2026): when a
+// plugin gets a user of its own, the files it wrote before still belong to
+// the runner's user. Without CAP_CHOWN, the runner moves them over in
+// steps a new start resumes, so nothing is lost on a crash:
+//
+//  1. receive: a helper as the plugin's user writes a tar of the old files
+//     (tar-old, a helper as the runner's user) into .handover-new and
+//     renames it to .handover once it is complete;
+//  2. drop-old: the runner's user deletes its old files, which are all in
+//     .handover now;
+//  3. place: the plugin's user moves the files of .handover into its
+//     directory and removes .handover.
+const (
+	handoverNew = ".handover-new"
+	handover    = ".handover"
+)
+
+// oldEntry picks the entries of the plugin's directory owned by another
+// user than uid: neither the runs of the wiki nor the hand-over's folders.
+func oldEntry(uid int) func(fs.DirEntry) bool {
+	return func(e fs.DirEntry) bool {
+		name := e.Name()
+		if strings.HasPrefix(name, "run-") || name == handover || name == handoverNew {
+			return false
+		}
+		info, err := e.Info()
+		if err != nil {
+			return false
+		}
+		st, ok := info.Sys().(*syscall.Stat_t)
+		return ok && int(st.Uid) != uid
+	}
+}
+
+// receive writes the tar on r into dir/.handover-new and makes it
+// dir/.handover when complete; an unfinished one before is thrown away.
+func receive(dir string, r io.Reader) error {
+	tmp := filepath.Join(dir, handoverNew)
+	if err := os.RemoveAll(tmp); err != nil {
+		return err
+	}
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		return err
+	}
+	if err := sdkfiles.Extract(tmp, r); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, handover))
+}
+
+// place moves the files of dir/.handover into dir.
+func place(dir string) error {
+	from := filepath.Join(dir, handover)
+	if _, err := os.Lstat(from); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err := sdkfiles.MoveAll(from, dir); err != nil {
+		return err
+	}
+	return os.Remove(from)
+}
+
+// handOver gives the plugin's own user the files its directory still
+// holds of the runner's user, before the plugin starts.
+func (s *Server) handOver(ctx context.Context, id string, user *sdkhost.ProcessUser) error {
+	s.handMu.Lock()
+	defer s.handMu.Unlock()
+	dir := filepath.Join(s.cfg.Data, id)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("hand-over of the files of %s: %w", id, err)
+	}
+	pick, done := oldEntry(user.UID), false
+	old := false
+	for _, e := range entries {
+		if e.Name() == handover {
+			done = true
+		}
+		old = old || pick(e)
+	}
+	if !old && !done {
+		return nil
+	}
+	uid := strconv.Itoa(user.UID)
+	if !done {
+		// 1. the old owner reads, the new one writes
+		reader := s.helper(ctx, nil, "tar-old", dir, uid)
+		writer := s.helper(ctx, user, "receive", dir)
+		// a pipe only the two helpers hold: if one ends, the other sees it
+		pr, pw, err := os.Pipe()
+		if err != nil {
+			return err
+		}
+		reader.Stdout, writer.Stdin = pw, pr
+		var rErr, wErr bytes.Buffer
+		reader.Stderr, writer.Stderr = &limitedBuffer{b: &rErr, n: 4096}, &limitedBuffer{b: &wErr, n: 4096}
+		werr := writer.Start()
+		var rerr error
+		if werr == nil {
+			rerr = reader.Start()
+		}
+		_ = pr.Close()
+		_ = pw.Close()
+		switch {
+		case werr != nil:
+			return werr
+		case rerr != nil:
+			_ = writer.Wait() // its input is closed: it ends
+			return rerr
+		}
+		re, we := reader.Wait(), writer.Wait()
+		if re != nil || we != nil {
+			return fmt.Errorf("hand-over of the files of %s: reading: %v %s; writing: %v %s", id, re, rErr.String(), we, wErr.String())
+		}
+	}
+	// 2. the old files are all in .handover: the old owner deletes them
+	if out, err := s.helper(ctx, nil, "drop-old", dir, uid).CombinedOutput(); err != nil {
+		return fmt.Errorf("hand-over of the files of %s: deleting the old ones: %v %s", id, err, limit(out, 4096))
+	}
+	// 3. the new owner puts them in place
+	if out, err := s.helper(ctx, user, "place", dir).CombinedOutput(); err != nil {
+		return fmt.Errorf("hand-over of the files of %s: placing: %v %s", id, err, limit(out, 4096))
+	}
+	s.log.Info("plugin runner: files handed over to the plugin's own user", "plugin", id, "uid", user.UID)
+	return nil
+}
+
+// helper is the runner's own program as FilesMain, as user (nil: the
+// runner's user).
+func (s *Server) helper(ctx context.Context, user *sdkhost.ProcessUser, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, s.cfg.Launcher, append([]string{FilesArg}, args...)...) // #nosec G204 -- the runner's own program; a checked plugin id
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if user != nil {
+		cmd.SysProcAttr.Credential = &syscall.Credential{Uid: uint32(user.UID), Gid: uint32(user.GID), Groups: []uint32{}} // #nosec G115 -- a user id of the range (below 2^31)
+	}
+	return cmd
+}
+
 // filesHelper is the helper for op on the directory of plugin id, as the
 // owner of its files.
 func (s *Server) filesHelper(ctx context.Context, op, id string) (*exec.Cmd, error) {
@@ -73,13 +234,7 @@ func (s *Server) filesHelper(ctx context.Context, op, id string) (*exec.Cmd, err
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, s.cfg.Launcher, FilesArg, op, filepath.Join(s.cfg.Data, id)) // #nosec G204 -- the runner's own program, a checked plugin id
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "LANG=C.UTF-8"}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if user != nil {
-		cmd.SysProcAttr.Credential = &syscall.Credential{Uid: uint32(user.UID), Gid: uint32(user.GID), Groups: []uint32{}} // #nosec G115 -- a user id of the range (below 2^31)
-	}
-	return cmd, nil
+	return s.helper(ctx, user, op, filepath.Join(s.cfg.Data, id)), nil
 }
 
 // checkFiles: a valid plugin id whose plugin does not run now (its files
