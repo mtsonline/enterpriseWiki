@@ -118,7 +118,7 @@ Kalender, Termine und Links der Navigation stammen aus den Tabellen der Plugins 
 
 ### Rechte
 
-`rights` nennt die Rechte des Wikis: die sechs Rechte einer Kategorie (`view`, `edit`, `create`, `delete`, `manage`, `grant`) und benannte Rechte einer Kategorie (zum Beispiel `core.comments.read`; das Ansehen eines Bereichs der Quelle schließt das Lesen seiner Kommentare ein). `source_rights` nennt die Rechte der Quelle im Original, auch die ohne Entsprechung. So kann eine spätere Version des Wikis sie nachträglich vergeben.
+`rights` nennt die Rechte des Wikis: die fünf Rechte einer Kategorie (`view`, `edit`, `create`, `delete`, `manage`; an einem einzelnen Element statt `create` und `manage` das Recht `grant`: Rechte an diesem Element vergeben. Wer eine Kategorie verwaltet, vergibt auch ihre Rechte; `grant` an einer Kategorie lehnt das Wiki ab) und benannte Rechte einer Kategorie (zum Beispiel `core.comments.read`; das Ansehen eines Bereichs der Quelle schließt das Lesen seiner Kommentare ein). `source_rights` nennt die Rechte der Quelle im Original, auch die ohne Entsprechung. So kann eine spätere Version des Wikis sie nachträglich vergeben.
 
 Der Import-Helper vergibt ein Recht nur an ein Subjekt, das die Quelle eindeutig nennt. Ein abgeschaltetes Recht, ein Recht ohne lesbares Subjekt und eine gelöschte Zuweisung ergeben keine Zeile `permission`, sondern eine Zeile `skipped` mit dem Grund. Rollen der Cloud-Variante werden in ihre einzelnen Rechte aufgelöst: je Zuweisung an eine Person oder Gruppe die Rechte der Rolle. Eine Zuweisung an eine Benutzerklasse, eine App oder ein Team steht als `skipped` (Art „role assignment“) in der Datei und vergibt nichts.
 

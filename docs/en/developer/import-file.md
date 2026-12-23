@@ -118,7 +118,7 @@ Calendars, events and links of the navigation come from the tables of the plugin
 
 ### Rights
 
-`rights` names the rights of the wiki: the six rights of a category (`view`, `edit`, `create`, `delete`, `manage`, `grant`) and named permissions of a category (for example `core.comments.read`; viewing a space of the source includes reading its comments). `source_rights` names the rights of the source in the original, also those without a counterpart. A later version of the wiki can grant them afterwards.
+`rights` names the rights of the wiki: the five rights of a category (`view`, `edit`, `create`, `delete`, `manage`; at a single element, instead of `create` and `manage`, the right `grant`: give rights on this element. Who manages a category also gives its rights; the wiki refuses `grant` at a category) and named permissions of a category (for example `core.comments.read`; viewing a space of the source includes reading its comments). `source_rights` names the rights of the source in the original, also those without a counterpart. A later version of the wiki can grant them afterwards.
 
 The import helper grants a right only to a subject that the source names unambiguously. A right that is switched off, a right without a readable subject and a deleted assignment give no `permission` line but a `skipped` line with the reason. Roles of the Cloud variant are resolved into their single rights: for every assignment to a person or a group the rights of the role. An assignment to a user class, an app or a team is in the file as `skipped` (kind "role assignment") and grants nothing.
 
