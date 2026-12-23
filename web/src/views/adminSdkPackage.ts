@@ -8,7 +8,7 @@ import { toast } from '../core/announce';
 import { state } from '../core/state';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, textArea, textInput } from '../components/ui';
 import { requestAction } from './adminKeyApprovals';
-import { verifyControl, type VerifyResult } from '../components/sdkverify';
+import { verifyControl, verifyReport, type VerifyResult } from '../components/sdkverify';
 
 interface PackageView {
   id: string; version: string; name: Record<string, string>; license: string; programs: Record<string, string>; database: boolean;
@@ -163,6 +163,8 @@ interface HandedIn {
     signer_changed: boolean; from_level: string };
   /** For an installed package: the previous version it can go back to. */
   rollback?: { to_id: number; to_version: string; migrations: string[] };
+  /** The latest check with its examples (plan P5e). */
+  verify?: { result: VerifyResult; grants: string[]; at: string };
 }
 
 /** Grants that see all data of an area (only for signed packages). */
@@ -221,12 +223,18 @@ function installDialog(p: HandedIn, reload: () => Promise<void>): void {
       dataChange.input.focus();
       throw new Error(t('plugins.packages.data_change_needed'));
     }
-    const res = await api.post<HandedIn>(`admin/plugins/sdk/packages/${p.id}/install`, {
-      grants: boxes.filter((b) => b.cb.input.checked).map((b) => b.key),
-      net: nets.filter((b) => b.cb.input.checked).map((b) => b.key),
-      allow_internal: nets.length > 0 && internal.input.checked,
-      data_change: changesData && dataChange.input.checked,
-    });
+    let res: HandedIn;
+    try {
+      res = await api.post<HandedIn>(`admin/plugins/sdk/packages/${p.id}/install`, {
+        grants: boxes.filter((b) => b.cb.input.checked).map((b) => b.key),
+        net: nets.filter((b) => b.cb.input.checked).map((b) => b.key),
+        allow_internal: nets.length > 0 && internal.input.checked,
+        data_change: changesData && dataChange.input.checked,
+      });
+    } catch (e) {
+      await reload(); // the list shows the result of the check that did not pass
+      throw e;
+    }
     toast(t(res.state === 'active' ? 'plugins.packages.installed' : 'plugins.packages.install_failed', { id: res.plugin_id, error: res.error ?? '' }),
       res.state === 'active' ? 'ok' : 'error');
     await reload();
@@ -334,7 +342,11 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
           p.update?.signer_changed ? h('div', { class: 'ew-help' }, t('plugins.packages.signer_changed', { from: p.update.from_version })) : null),
         h('td', null, t(`plugins.package.level_short.${p.level}`)),
         h('td', null, h('span', null, t(`plugins.packages.state.${p.state}`)), p.reason ? h('div', { class: 'ew-help' }, p.reason) : null,
-          p.error ? h('div', { class: 'ew-help' }, p.error) : null),
+          p.error ? h('div', { class: 'ew-help' }, p.error) : null,
+          // the latest check, with its results to open
+          p.verify ? h('details', { class: 'ew-help' },
+            h('summary', null, t(p.verify.result.passed ? 'sdkverify.last_passed' : 'sdkverify.last_failed', { at: fmtDate(p.verify.at, state.lang) })),
+            verifyReport(p.verify.result, p.plugin_id)) : null),
         h('td', null, fmtDate(p.submitted_at, state.lang)),
         h('td', { class: 'ew-actions' }, ...actions(p))))))
       : h('p', null, t('plugins.packages.empty')));

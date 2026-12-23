@@ -114,6 +114,11 @@ func (a *App) InstallSDKPackage(ctx context.Context, id int64, in SDKInstallInpu
 	if cur != nil {
 		return a.updateSDKPackage(ctx, rec, cur, view, in, by, prog, progSum)
 	}
+	// the check with its examples, after every other check of the input and
+	// before anything changes (plan P5e)
+	if err := a.requireSDKCheck(ctx, rec, in.Grants); err != nil {
+		return nil, err
+	}
 	// claimed: at most one package of a plugin installs or is installed
 	tag, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET state='installing', decided_at=now(), decided_by=$2,
 		grants=$3, net=$4, allow_internal=$5 WHERE id=$1 AND state='pending'`, id, by, in.Grants, in.Net, in.AllowInternal)

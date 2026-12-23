@@ -5419,5 +5419,7 @@
  "sdkverify.code.needs_system": "Needs {detail}. Not checked until a test mode with simulated systems exists.",
  "sdkverify.code.no_start": "The plugin did not start: {detail}",
  "sdkverify.code.no_upload": "The command line of plugins sends no uploads yet. Not checked.",
- "sdkverify.code.inbound": "An inbound endpoint: only another system calls it, with its signature. Not checked with examples."
+ "sdkverify.code.inbound": "An inbound endpoint: only another system calls it, with its signature. Not checked with examples.",
+ "sdkverify.last_passed": "Check passed ({at})",
+ "sdkverify.last_failed": "Check not passed ({at})"
 }

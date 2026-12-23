@@ -261,6 +261,10 @@ func (a *App) updateSDKPackage(ctx context.Context, rec, cur *SDKPackage, view *
 			return nil, apperr.BadRequest("this version changes stored data (%s); afterwards going back to version %s is possible only through the backup. Confirm this (data_change)", strings.Join(added, ", "), cur.Version)
 		}
 	}
+	// the check with its examples, before anything changes (plan P5e)
+	if err := a.requireSDKCheck(ctx, rec, in.Grants); err != nil {
+		return nil, err
+	}
 	tag, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET state='updating', decided_at=now(), decided_by=$2,
 		grants=$3, net=$4, allow_internal=$5 WHERE id=$1 AND state='pending'`, rec.ID, by, in.Grants, in.Net, in.AllowInternal)
 	if err != nil {

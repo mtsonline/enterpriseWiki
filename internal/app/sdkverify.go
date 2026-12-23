@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -23,6 +24,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/sdkverify/contract"
+	"github.com/mtsonline/enterprisewiki/internal/version"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
 
@@ -38,9 +40,56 @@ var verifyMu sync.Mutex
 // maxVerifyOutput bounds what the server reads of a check.
 const maxVerifyOutput = 4 << 20
 
+// SDKVerifyRecord is the latest check of a package, kept with it: the
+// result, the grants it ran with, the version of the wiki and when.
+type SDKVerifyRecord struct {
+	Result  *contract.Result `json:"result"`
+	Grants  []string         `json:"grants"`
+	Version string           `json:"version"`
+	Commit  string           `json:"commit"`
+	At      time.Time        `json:"at"`
+}
+
+// sdkVerifyReuse is how long a passed check counts for installing the same
+// package with the same grants on the same version of the wiki (the
+// administrator usually checks in the dialog and then installs).
+const sdkVerifyReuse = time.Hour
+
+// fresh: the record is a passed check of exactly these grants on this
+// program of the wiki, recent enough to install without running it again.
+func (v *SDKVerifyRecord) fresh(grants []string) bool {
+	if v == nil || v.Result == nil || !v.Result.Passed || v.Version != version.Version || v.Commit != version.Commit ||
+		time.Since(v.At) > sdkVerifyReuse {
+		return false
+	}
+	a, b := slices.Clone(v.Grants), slices.Clone(grants)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(slices.Compact(a), slices.Compact(b))
+}
+
+// requireSDKCheck is the check before a package is installed or updated
+// (decided on 23.12.2026): a passed check of the same grants within the
+// hour counts, otherwise it runs now. A package that does not pass is not
+// installed; the result stays with it.
+func (a *App) requireSDKCheck(ctx context.Context, rec *SDKPackage, grants []string) error {
+	if rec.Verify.fresh(grants) {
+		return nil
+	}
+	res, err := a.VerifySDKPackage(ctx, rec.ID, grants)
+	if err != nil {
+		return err
+	}
+	if !res.Passed {
+		return apperr.Conflict("the plugin did not pass the check with its examples; the results are shown at the package")
+	}
+	return nil
+}
+
 // VerifySDKPackage checks the plugin of a package (waiting or installed)
 // with the grants the administrator would confirm: grants the manifest
-// does not ask for are refused, as when installing.
+// does not ask for are refused, as when installing. The result is kept
+// with the package.
 func (a *App) VerifySDKPackage(ctx context.Context, id int64, grants []string) (*contract.Result, error) {
 	if a.Site != "main" || a.Instance == nil || a.Instance.SDK == nil {
 		return nil, apperr.Forbidden("packages of SDK plugins are checked on the main site")
@@ -81,7 +130,18 @@ func (a *App) VerifySDKPackage(ctx context.Context, id int64, grants []string) (
 		return nil, err
 	}
 	prog := filepath.Join(unpacked, filepath.FromSlash(path.Join("bin", "linux-"+runtime.GOARCH, view.ID)))
-	return a.runSDKCheck(ctx, contract.Input{PluginID: view.ID, Program: prog, Manifest: filepath.Join(unpacked, pkg.ManifestYAML), Grants: grants})
+	res, err := a.runSDKCheck(ctx, contract.Input{PluginID: view.ID, Program: prog, Manifest: filepath.Join(unpacked, pkg.ManifestYAML), Grants: grants})
+	if err != nil {
+		return nil, err
+	}
+	rec2, err := json.Marshal(SDKVerifyRecord{Result: res, Grants: grants, Version: version.Version, Commit: version.Commit, At: time.Now()})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET verify=$2 WHERE id=$1`, id, rec2); err != nil {
+		return nil, err
+	}
+	return res, nil
 }
 
 // VerifySDKDev checks a plugin of the development mode (plugins.sdk_dev)

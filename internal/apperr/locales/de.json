@@ -79,6 +79,7 @@
  "the check did not finish within %s (core.plugins.sdk_verify_seconds)": "Die Prüfung wurde nicht innerhalb von %s fertig (core.plugins.sdk_verify_seconds)",
  "SDK plugin of the development mode not found": "SDK-Plugin des Entwicklungsmodus nicht gefunden",
  "plugins.runner.programs is not set in config.yaml: the runner starts only programs from its programs directory, so the wiki cannot install packages for it": "plugins.runner.programs fehlt in config.yaml: Der Läufer startet nur Programme aus seinem Programmordner, daher kann das Wiki keine Pakete für ihn installieren",
+ "the plugin did not pass the check with its examples; the results are shown at the package": "Das Plugin hat die Prüfung mit seinen Beispielen nicht bestanden; die Ergebnisse stehen beim Paket",
  "the plugin %s runs in the development mode (plugins.sdk_dev); remove it there first": "Das Plugin %s läuft im Entwicklungsmodus (plugins.sdk_dev); entfernen Sie es dort zuerst",
  "the plugin %s was installed meanwhile; try again": "Das Plugin %s wurde inzwischen installiert. Versuchen Sie es noch einmal.",
  "the plugin did not answer": "Das Plugin hat nicht geantwortet",

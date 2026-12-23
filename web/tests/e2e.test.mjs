@@ -1528,7 +1528,8 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   await upd.getByText(/(version 1\.0\.0 is installed|version 1\.0\.0 ist installiert)/i).waitFor();
   await a11y('consent to an update');
   await upd.locator('button[type=submit]').click();
-  await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor();
+  // installing runs the check with its examples first (plan P5e): it takes a while
+  await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor({ timeout: 300_000 });
   await idle();
   assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.1.0' });
   await panel.getByRole('row', { name: /example\.package 1\.0\.0/ }).filter({ hasText: /(previous version|vorige version)/i }).first().waitFor();
