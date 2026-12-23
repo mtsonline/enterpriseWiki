@@ -9851,6 +9851,13 @@ var traps = []trap{
 		Pkg:  "./internal/markdown/", Tests: "^TestEmptyLinesInCodeStay$",
 	},
 	{
+		ID: "workflow.deadline-anyone", About: "anyone who sees a case changes its deadline (not only those who manage the cases)",
+		File: "plugins/workflow_process/findtime.go",
+		Old:  "\tif !x.CanSetDeadline {",
+		New:  "\tif x.Status != \"open\" {",
+		Pkg:  "./internal/server/", Tests: "^TestWorkflowDeadlineChange$",
+	},
+	{
 		ID: "sdkupdate.key-change-from-any-key", About: "an update with a key change from any key replaces a plugin installed with another key",
 		File: "internal/app/sdkupdate.go",
 		Old:  "\tif from := view.Signature.KeyChangedFrom; from != \"\" && from == cur.View.Signature.Key {",

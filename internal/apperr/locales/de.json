@@ -1985,5 +1985,6 @@
  "the end %q is no time": "Das Ende %q ist keine Zeitangabe",
  "the start %q is no time": "Der Beginn %q ist keine Zeitangabe",
  "writing events in this calendar is not allowed": "In diesem Kalender Termine anzulegen ist nicht erlaubt",
- "format is csv or pdf": "Das Format ist csv oder pdf"
+ "format is csv or pdf": "Das Format ist csv oder pdf",
+ "the deadline must lie in the future, at most two years ahead": "Die Frist muss in der Zukunft liegen, höchstens zwei Jahre voraus"
 }

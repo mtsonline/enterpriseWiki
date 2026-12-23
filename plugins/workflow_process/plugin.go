@@ -118,7 +118,15 @@ type Instance struct {
 	// for the caller
 	Actions   []Action `json:"actions"`
 	CanCancel bool     `json:"can_cancel"`
-	Events    []Event  `json:"events,omitempty"`
+	// CanSetDeadline: the caller may change the deadline of the current
+	// step (those who manage the cases, administrators).
+	CanSetDeadline bool `json:"can_set_deadline"`
+	// DeadlinePeople and FieldPeople: whom "find a time" starts with when
+	// the deadline is changed, and next to the date fields of the form that
+	// set a deadline (findtime.go).
+	DeadlinePeople []Person            `json:"deadline_people,omitempty"`
+	FieldPeople    map[string][]Person `json:"field_people,omitempty"`
+	Events         []Event             `json:"events,omitempty"`
 }
 
 // Event is a recorded transition.
@@ -290,7 +298,7 @@ const (
 // decorate fills the caller specific fields (available actions).
 func (pl *Plugin) decorate(ctx context.Context, w *who, x *Instance, manage bool) {
 	x.Actions = []Action{}
-	x.CanCancel = false
+	x.CanCancel, x.CanSetDeadline = false, false
 	if x.Status != "open" {
 		return
 	}
@@ -299,6 +307,7 @@ func (pl *Plugin) decorate(ctx context.Context, w *who, x *Instance, manage bool
 	if s == nil {
 		return
 	}
+	x.CanSetDeadline = (manage || w.p.Admin()) && s.Manual() && s.Deadline != nil && x.DueAt != nil
 	switch s.Type {
 	case StepTask, StepUpload:
 		if w.assigned(x, s) { // only the assignees of the step (also not administrators)
@@ -370,6 +379,9 @@ func (pl *Plugin) load(ctx context.Context, id int64) (*Instance, *who, bool, er
 	}
 	pl.decorate(ctx, w, x, m)
 	hideFields(w, x, m)
+	if err := pl.findTimeFor(ctx, x); err != nil {
+		return nil, nil, false, err
+	}
 	pl.loadBranches(ctx, x)
 	if err := pl.nameStarters(ctx, []*Instance{x}); err != nil {
 		return nil, nil, false, err
@@ -781,7 +793,21 @@ func (pl *Plugin) Setup(host *coreplugin.Host) error {
 			return nil, err
 		}
 		_, cerr := pl.mayChange(ctx, id)
-		return map[string]any{"instances": list, "can_start": me.p != nil && me.p.ID() != 0 && !def.NoManual, "fields": startFields(def.Fields),
+		canStart := me.p != nil && me.p.ID() != 0 && !def.NoManual
+		// "find a time" next to the date fields of the start form that set
+		// a deadline (findtime.go); the caller would be the starter
+		var fieldPeople map[string][]Person
+		if canStart {
+			starter := me.p.ID()
+			var ids []string
+			for _, f := range startFields(def.Fields) {
+				ids = append(ids, f.ID)
+			}
+			if fieldPeople, err = pl.fieldPeople(ctx, &Instance{ElementID: id, CategoryID: cat, Definition: *def, StartedByID: &starter, Status: "open"}, ids); err != nil {
+				return nil, err
+			}
+		}
+		return map[string]any{"instances": list, "can_start": canStart, "fields": startFields(def.Fields), "field_people": fieldPeople,
 			"can_test": cerr == nil, "can_stats": cerr == nil || m, "rev": def.Rev,
 			"lang": shown, "first_step": def.Steps[0].Name, "manage": m, "start_label": def.StartLabel}, nil
 	})
@@ -909,6 +935,24 @@ func (pl *Plugin) Setup(host *coreplugin.Host) error {
 			return nil, err
 		}
 		return pl.transition(r.Context(), id, "", in.Note, actionInput{})
+	})
+
+	// POST /instances/{id}/deadline changes the deadline of the current step
+	// of an open case: {"due_at": "RFC 3339", "note": ""} (findtime.go).
+	// action: workflow.process.cases.deadline
+	host.Handle("POST", "/instances/{id}/deadline", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			DueAt time.Time `json:"due_at"`
+			Note  string    `json:"note"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return pl.setDeadline(r.Context(), id, in.DueAt, in.Note)
 	})
 
 	// GET /tasks lists the open cases waiting for the caller and the cases
