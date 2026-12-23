@@ -2557,8 +2557,8 @@ var traps = []trap{
 	{
 		ID: "template.data-settings-unchecked", About: "the settings of a template of data are stored without checking the design with them (too little contrast)",
 		File: "internal/server/api_templates.go",
-		Old:  "\tif t.check == nil {\n		return nil\n	}",
-		New:  "\tif true {\n		return nil\n	}",
+		Old:  "\tif err := t.check(ctx, tplsettings.Effective(t.settings, stored)); err != nil {",
+		New:  "\tif err := error(nil); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestTemplateSettingsOfDesigns$",
 	},
 	{
