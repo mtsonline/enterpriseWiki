@@ -9822,4 +9822,11 @@ var traps = []trap{
 		New:  "func (a *App) ImportReport(ctx context.Context, id int64, format, lang string) (*ImportReportFile, error) {\n",
 		Pkg:  "./internal/server/", Tests: "^TestImportReport$",
 	},
+	{
+		ID: "html.alt-punctuation", About: "the alternative text of an image is dropped at a colon",
+		File: "plugins/core_html/plugin.go",
+		Old:  "\tp.AllowAttrs(\"alt\").Matching(attributeText).OnElements(\"img\")\n",
+		New:  "",
+		Pkg:  "./plugins/core_html/", Tests: "^TestAttributeTexts$",
+	},
 }

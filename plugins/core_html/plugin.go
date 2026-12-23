@@ -101,6 +101,10 @@ type Body struct {
 // MaxSize is the maximum size of a page source.
 const MaxSize = 2 << 20
 
+// attributeText is the text of alt and title: any characters (the size
+// of a page bounds it, MaxSize).
+var attributeText = regexp.MustCompile(`^[\s\S]*$`)
+
 // Policy returns the sanitizer used for all rich text.
 func Policy() *bluemonday.Policy {
 	p := bluemonday.UGCPolicy()
@@ -120,6 +124,12 @@ func Policy() *bluemonday.Policy {
 	p.AllowAttrs("colspan", "rowspan", "scope").OnElements("td", "th")
 	// a free background of a table cell (see cellColors)
 	p.AllowAttrs("data-ew-bg").Matching(regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)).OnElements("td", "th")
+	// alt and title are texts for people: any text is safe in an attribute
+	// (it is escaped when written). The pattern of the base policy dropped
+	// the whole text at the first colon or question mark, and with it the
+	// alternative text of an image (WCAG 1.1.1).
+	p.AllowAttrs("alt").Matching(attributeText).OnElements("img")
+	p.AllowAttrs("title").Matching(attributeText).Globally()
 	p.RequireNoReferrerOnLinks(true)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
 	return p
