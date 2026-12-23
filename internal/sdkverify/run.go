@@ -134,10 +134,13 @@ type runner struct {
 	byID      map[string]actions.Action
 	seq       *atomic.Int64
 	out       *who // the outsider, made once
+	// ok: per action, the first request of an example that passed on
+	// the API; the invalid inputs go the same way at the end
+	ok map[string]okRequest
 }
 
 func newRunner(a *app.App, sock, dir, adminPW string, acts []actions.Action) *runner {
-	r := &runner{a: a, dir: dir, adminPW: adminPW, acts: acts, byID: map[string]actions.Action{}, seq: new(atomic.Int64)}
+	r := &runner{a: a, dir: dir, adminPW: adminPW, acts: acts, byID: map[string]actions.Action{}, ok: map[string]okRequest{}, seq: new(atomic.Int64)}
 	r.transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, "unix", sock)
@@ -188,6 +191,18 @@ func (r *runner) all(ctx context.Context) *Result {
 				continue
 			}
 			for _, c := range r.example(a, ex) {
+				add(c)
+			}
+		}
+	}
+	// after all examples, so that an input a plugin accepts changes
+	// nothing an example relies on
+	for _, a := range acts {
+		if ctx.Err() != nil {
+			break
+		}
+		if ok, found := r.ok[a.ID]; found {
+			if c, any := r.invalid(ok); any {
 				add(c)
 			}
 		}
@@ -268,6 +283,9 @@ func (r *runner) way(way string, a actions.Action, ex actions.Example, want int)
 	if (want < 300) != ok || (way == "api" && st != want) || (way == "cli" && !ok && st != want) {
 		return fmt.Errorf("status %d, want %d: %s", st, want, short(body))
 	}
+	if _, found := r.ok[a.ID]; !found && way == "api" && ok && req.Upload == nil {
+		r.ok[a.ID] = okRequest{a: a, w: w, req: req}
+	}
 	if ex.ExpectJSON != "" && want < 300 {
 		s, err := r.fill(ex.ExpectJSON, vars)
 		if err != nil {
@@ -299,12 +317,8 @@ func (r *runner) way(way string, a actions.Action, ex actions.Example, want int)
 // whether it succeeded.
 func (r *runner) do(way string, a actions.Action, w who, req examplerun.Request) (int, string, bool) {
 	u := req.Path
-	if len(req.Query) > 0 {
-		q := url.Values{}
-		for k, v := range req.Query {
-			q.Set(k, v)
-		}
-		u += "?" + q.Encode()
+	if q := encodeQuery(req.Query); q != "" {
+		u += "?" + q
 	}
 	if way == "api" || (w.cl == nil && !w.server) { // a guest has no command line
 		cl := w.cl
@@ -350,6 +364,15 @@ func (r *runner) do(way string, a actions.Action, w who, req examplerun.Request)
 		}
 	}
 	return st, stdout.String() + stderr.String(), code == 0
+}
+
+// encodeQuery makes the query of a request ("" for none).
+func encodeQuery(m map[string]string) string {
+	q := url.Values{}
+	for k, v := range m {
+		q.Set(k, v)
+	}
+	return q.Encode()
 }
 
 // given runs the examples ex refers to (as administrator or the example's
