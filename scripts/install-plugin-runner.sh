@@ -83,7 +83,7 @@ systemctl enable --now enterprisewiki-plugins
 
 echo "==> the wiki's configuration"
 sudo -u "$WIKI_USER" env HOME="$DIR" "$DIR/bin/ewiki" --config "$DIR/config.yaml" config set plugins.runner \
-  "{socket: /run/ewiki-plugins/runner.sock, secret_file: $SECRETS/plugin-runner.wiki.secret, data: $BASE/data}"
+  "{socket: /run/ewiki-plugins/runner.sock, secret_file: $SECRETS/plugin-runner.wiki.secret, data: $BASE/data, programs: $BASE/programs}"
 systemctl restart enterprisewiki
 echo "==> done. Status: systemctl status enterprisewiki-plugins"
 echo "    Programs of SDK plugins belong in $BASE/programs (plugins.sdk_dev until packages exist)."

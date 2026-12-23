@@ -336,6 +336,7 @@ if [ "$(getvar EWIKI_PLUGINS)" = runner ]; then
 	setvar EWIKI_PLUGIN_RUNNER_SOCKET /plugins/run/runner.sock
 	setvar EWIKI_PLUGIN_RUNNER_SECRET_FILE /plugins/runner.secret
 	setvar EWIKI_PLUGIN_RUNNER_DATA /plugins/data
+	setvar EWIKI_PLUGIN_RUNNER_PROGRAMS /plugins/programs
 	say "SDK plugins: started by the runner (service plugins)"
 fi
 # automatic updates (asked once; non-interactive: not set up). A self-built

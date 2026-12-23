@@ -9871,4 +9871,11 @@ var traps = []trap{
 		New:  "\t\tif open < 0 && open >= int(limits.Value(a.Config.Get(), limits.ImportOpenUploads)) {",
 		Pkg:  "./internal/server/", Tests: "^TestImportOpenUploads$",
 	},
+	{
+		ID: "sdkinstall.runner-without-programs", About: "the wiki installs a package for the runner although the runner could never start it (no plugins.runner.programs)",
+		File: "internal/app/sdkpackages.go",
+		Old:  "\tif r := a.Config.Get().Plugins.Runner; r.Socket != \"\" && r.Programs == \"\" {",
+		New:  "\tif r := a.Config.Get().Plugins.Runner; r.Socket == \"-\" && r.Programs == \"\" {",
+		Pkg:  "./internal/app/", Tests: "^TestSDKInstallPlace$",
+	},
 }

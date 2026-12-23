@@ -88,8 +88,9 @@ func applyEnv(c *Config) {
 	// config.yaml names none; the environment is the operator's, like the file
 	if r := (PluginRunner{Socket: strings.TrimSpace(os.Getenv("EWIKI_PLUGIN_RUNNER_SOCKET")),
 		SecretFile: strings.TrimSpace(os.Getenv("EWIKI_PLUGIN_RUNNER_SECRET_FILE")),
-		Data:       strings.TrimSpace(os.Getenv("EWIKI_PLUGIN_RUNNER_DATA"))}); c.Plugins.Runner == (PluginRunner{}) &&
-		filepath.IsAbs(r.Socket) && filepath.IsAbs(r.SecretFile) && filepath.IsAbs(r.Data) {
+		Data:       strings.TrimSpace(os.Getenv("EWIKI_PLUGIN_RUNNER_DATA")),
+		Programs:   strings.TrimSpace(os.Getenv("EWIKI_PLUGIN_RUNNER_PROGRAMS"))}); c.Plugins.Runner == (PluginRunner{}) &&
+		filepath.IsAbs(r.Socket) && filepath.IsAbs(r.SecretFile) && filepath.IsAbs(r.Data) && (r.Programs == "" || filepath.IsAbs(r.Programs)) {
 		c.Plugins.Runner = r
 	}
 	// default viewer (e.g. office.collabora) while none is chosen

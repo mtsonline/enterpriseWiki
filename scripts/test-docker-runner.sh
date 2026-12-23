@@ -4,6 +4,8 @@
 #      runner (not the wiki's), directories, secret
 #   2. the wiki starts the probe plugin through the runner; the
 #      administration lists it as running in the runner, confined
+#   2b. a package installed through the administration runs in the
+#      runner: the wiki unpacks it into the runner's programs directory
 #   3. through the wiki's API the probe tries what it must never do, and
 #      every attempt fails: it runs as the runner's user, not the wiki's;
 #      the wiki's files are not there; the runner's secret cannot be read;
@@ -80,6 +82,30 @@ done
 [ -n "$running" ] || fail "the probe does not run: $out"
 grep -q '"runner": *true' <<<"$out" || fail "not listed as running in the runner: $out"
 grep -q '"sandbox": *"landlock-' <<<"$out" || fail "not confined: $out"
+
+echo "== 2b. a package installed for the runner"
+[ "$(val EWIKI_PLUGIN_RUNNER_PROGRAMS)" = /plugins/programs ] || fail "EWIKI_PLUGIN_RUNNER_PROGRAMS not set"
+arch="$(go env GOARCH)"
+mkdir -p "$work/package-src/bin/linux-$arch"
+(cd "$src/sdk" && CGO_ENABLED=0 go build -o "$work/package-src/bin/linux-$arch/example.package" ./examples/package)
+cp "$src/sdk/examples/package/plugin.yaml" "$src/sdk/examples/package/sbom.cdx.json" "$work/package-src/"
+(cd "$src/sdk" && go run ./cmd/ewiki-plugin pack "$work/package-src" "$work/data/wiki/example.package.ewp") >/dev/null
+# unsigned packages only for this test (plugins.sdk_unsigned)
+wiki config set plugins.sdk_unsigned true >/dev/null
+docker compose restart wiki >/dev/null 2>&1
+for _ in $(seq 60); do wiki version >/dev/null 2>&1 && break; sleep 2; done
+out="$(wiki plugin sdk install /data/example.package.ewp 2>&1)" || fail "handing in the package: $out"
+pkg="$(grep -o '"id": *[0-9]*' <<<"$out" | head -n 1 | grep -o '[0-9]*$')"
+[ -n "$pkg" ] || fail "no id of the package: $out"
+out="$(wiki plugin sdk approve "$pkg" 2>&1)" || fail "installing the package: $out"
+ls -d data/plugins/programs/installed/example.package/1.0.0-* >/dev/null 2>&1 || fail "the package is not in the runner's programs directory: $(ls -R data/plugins/programs | head -20)"
+status=""
+for _ in $(seq 30); do
+	status="$(wiki api GET /api/v1/x/example.package/status 2>&1 || true)"
+	grep -q '"installed": *true' <<<"$status" && break
+	sleep 2
+done
+grep -q '"installed": *true' <<<"$status" || fail "the installed package does not answer through the runner: $status"
 
 echo "== 3. what the probe must never do"
 probe() { wiki api GET "/api/v1/x/test.probe/probe?op=$1&target=$2" 2>&1; }

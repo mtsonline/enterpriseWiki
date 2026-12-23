@@ -104,6 +104,9 @@ func (a *App) InstallSDKPackage(ctx context.Context, id int64, in SDKInstallInpu
 	if progSum == "" {
 		return nil, apperr.BadRequest("the package has no program for this server (%s)", prog)
 	}
+	if err := a.checkSDKInstallPlace(); err != nil {
+		return nil, err
+	}
 	cur, err := a.installedSDKRecord(ctx, a.DB, view.ID)
 	if err != nil {
 		return nil, err
@@ -221,15 +224,22 @@ func (a *App) readSDKPackageFile(ctx context.Context, file string) (*SDKPackageV
 // unpackSDKPackage writes the files of a package into dest: through a
 // directory of its own that is renamed when everything is written and
 // checked, so dest is complete or absent. Programs are 0550, other files
-// 0440. The reader allows only the paths of the layout; every path is
-// checked again to stay inside.
+// 0440 (in the runner's programs directory 0551 and folders 0751). The
+// reader allows only the paths of the layout; every path is checked again
+// to stay inside.
 func (a *App) unpackSDKPackage(file, dest string) error {
 	f, err := os.Open(file) // #nosec G304 -- a package file below the wiki's storage, named by its SHA-256
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if err := os.MkdirAll(filepath.Dir(dest), 0o750); err != nil {
+	// with the runner, plugins of users of their own pass through and run
+	// the program: x for others (no reading, no listing)
+	dirMode, progMode := os.FileMode(0o750), os.FileMode(0o550)
+	if a.sdkRunnerUnpack() {
+		dirMode, progMode = 0o751, 0o551
+	}
+	if err := os.MkdirAll(filepath.Dir(dest), dirMode); err != nil {
 		return err
 	}
 	tmp, err := os.MkdirTemp(filepath.Dir(dest), ".unpack-*")
@@ -242,12 +252,15 @@ func (a *App) unpackSDKPackage(file, dest string) error {
 			_ = os.RemoveAll(tmp)
 		}
 	}()
+	if err := os.Chmod(tmp, dirMode); err != nil { // #nosec G302 -- see dirMode
+		return err
+	}
 	write := func(name string, mode os.FileMode, r io.Reader) error {
 		full := filepath.Join(tmp, filepath.FromSlash(name))
 		if rel, err := filepath.Rel(tmp, full); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return fmt.Errorf("%q leaves the package", name)
 		}
-		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+		if err := os.MkdirAll(filepath.Dir(full), dirMode); err != nil {
 			return err
 		}
 		out, err := os.OpenFile(full, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) // #nosec G304 -- a path of the package's layout, checked above
@@ -267,7 +280,7 @@ func (a *App) unpackSDKPackage(file, dest string) error {
 	p, err := pkg.Read(f, a.sdkPackageLimits(), func(name string, _ int64, executable bool, r io.Reader) error {
 		mode := os.FileMode(0o440)
 		if executable {
-			mode = 0o550
+			mode = progMode
 		}
 		return write(name, mode, r)
 	})
