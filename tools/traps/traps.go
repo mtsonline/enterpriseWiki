@@ -6500,8 +6500,8 @@ var traps = []trap{
 	{
 		ID: "pluginrunner.refusal-final", About: "a start the runner refuses is tried again and again",
 		File: "internal/pluginrunner/client.go",
-		Old:  "\t\tif res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest {",
-		New:  "\t\tif res.StatusCode == http.StatusBadRequest {",
+		Old:  "\tif res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest {",
+		New:  "\tif res.StatusCode == http.StatusBadRequest {",
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerRefusalIsFinal$",
 	},
 	{
@@ -9854,7 +9854,7 @@ var traps = []trap{
 		ID: "pluginrunner.own-user-outside-range", About: "the wiki accepts a plugin of its own user that the runner says runs outside the range of user ids",
 		File: "internal/pluginrunner/client.go",
 		Old:  "\t\tif err != nil || !r.Contains(uid) {",
-		New:  "\t\tif err != nil {",
+		New:  "\t\tif _ = r; err != nil {",
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunUID$",
 	},
 	{
