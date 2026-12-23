@@ -4104,6 +4104,47 @@ test('drafts, preview, templates and publishing with options', async () => {
   await mgr.getByRole('button', { name: /close|schließen/i }).first().click();
 });
 
+test('template variables: asked for when a page is created from the template, put in as plain text; their kind set when editing the template', async () => {
+  const cat = await m6Category();
+  const made = await call('POST', '/api/v1/templates', { name: `Offer ${run}`, type: 'core.html', lang: 'en', title: 'Offer',
+    body: { format: 'markdown', source: 'Dear :variable{name=Customer}, plan :variable{name=Plan}.' },
+    variables: [{ name: 'Customer', type: 'text', required: true }] });
+  await page.goto(`${BASE}/c/${cat}/new`);
+  await idle();
+  await page.getByLabel(/^(template|vorlage)$/i).selectOption({ label: `Offer ${run}` });
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^Customer/).waitFor();
+  await a11y('values of template variables');
+  // a required value is asked for at its field; nothing is applied without it
+  await dlg.locator('button[type=submit]').click();
+  await dlg.getByLabel(/^Customer/).and(page.locator('[aria-invalid="true"]')).waitFor();
+  assert.equal(await page.locator('dialog[open]').count(), 1, 'the dialog stays open');
+  await dlg.getByLabel(/^Customer/).fill(`<b>ACME</b> ${run}`);
+  await dlg.getByLabel(/^Plan/).fill('Basic');
+  await dlg.locator('button[type=submit]').click();
+  await dlg.waitFor({ state: 'detached' });
+  await page.waitForFunction((n) => document.querySelector('.ewe-prose')?.textContent?.includes(n), `<b>ACME</b> ${run}`);
+  const prose = await page.locator('.ewe-prose').first().innerText();
+  assert.match(prose, /plan Basic\./, 'the second value is in');
+  assert.equal(await page.locator('.ewe-prose b').count(), 0, 'a value is text, never markup');
+  // the kind of a variable is set under "Manage templates"
+  await page.getByRole('button', { name: /^(manage templates|vorlagen verwalten)$/i }).click();
+  const mgr = page.locator('dialog[open]').first();
+  await mgr.getByRole('button', { name: new RegExp(`^(edit|bearbeiten): Offer ${run}$`, 'i') }).click();
+  const ed = page.locator('dialog[open]').last();
+  const plan = ed.getByRole('group', { name: 'Plan' });
+  await plan.getByLabel(/^(kind|art)$/i).selectOption('list');
+  await plan.getByLabel(/^(options|auswahl)$/i).fill('Basic\nPlus');
+  await plan.getByRole('checkbox', { name: /required|pflicht/i }).check();
+  await a11y('variables of a template');
+  await ed.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /template saved|vorlage gespeichert/i }).first().waitFor();
+  const vars = (await call('GET', `/api/v1/templates/${made.id}`)).variables;
+  assert.deepEqual(vars.map((v) => `${v.name}:${v.type}:${!!v.required}:${(v.options ?? []).join('|')}`), ['Customer:text:true:', 'Plan:list:true:Basic|Plus']);
+  await mgr.getByRole('button', { name: /close|schließen/i }).first().click();
+  await call('DELETE', `/api/v1/templates/${made.id}`);
+});
+
 test('a scheduled draft: its schedule cancelled in the editor, then the draft discarded', async () => {
   const cat = await m6Category();
   const d = await call('POST', '/api/v1/drafts', { category_id: cat, type: 'core.html', lang: 'en', title: `Later ${run}`, body: { format: 'html', source: '<p>later</p>' } });
@@ -4224,6 +4265,8 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   // the import: where it goes, a test run that writes nothing, then the import
   const write = page.locator('section[aria-labelledby="ew-import-write-h"]');
   await write.getByLabel(/^(import into|importieren nach)/i).selectOption({ label: intoName });
+  // calendars are carried over unless the box is unticked
+  assert.equal(await write.getByRole('checkbox', { name: /^(carry over calendars and events|kalender und termine übernehmen)$/i }).isChecked(), true, 'calendars by default');
   await write.getByRole('button', { name: /^(start test run|testlauf starten)$/i }).click();
   await page.getByRole('heading', { name: /^(result of the test run|ergebnis des testlaufs)$/i }).waitFor({ timeout: 30000 });
   await page.getByText(/^(nothing was refused\.|nichts wurde abgelehnt\.)$/i).waitFor();
@@ -4247,8 +4290,15 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal(written.result.counts.revision, 2, 'both versions imported');
   assert.equal(await below(), 1, 'the space is a category below the target');
   assert.equal(written.result.counts.property, 1, 'the shown property imported');
+  assert.equal(written.result.counts.calendar, 1, 'the calendar imported');
+  assert.equal(written.result.counts.event, 1, 'its event imported');
   assert.equal(written.result.counts.property_hidden, 2, 'the hidden fields kept for the editors');
   await a11y('import written');
+  // the report to download, as PDF and as CSV
+  for (const [name, ext] of [[/^(report as pdf|bericht als pdf)$/i, 'pdf'], [/^(report as csv|bericht als csv)$/i, 'csv']]) {
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name }).click()]);
+    assert.equal(dl.suggestedFilename(), `import-${run.id}-report.${ext}`, `the report as ${ext}`);
+  }
   // the imported page: the property for everybody, the hidden field only
   // in the properties of the editors, shown to everybody from there
   const space = (await call('GET', '/api/v1/categories/tree')).find((n) => n.parent_id === into.id);
@@ -4283,6 +4333,24 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await idle();
   await page.getByRole('link', { name: /^(all import files|alle import-dateien)$/i }).click();
   await idle();
+  // the old identifier of the page: its old address leads to it, the
+  // administrator deletes the old identifiers of the source with one click
+  assert.equal(written.result.counts.old_id, 1, 'the old identifier kept');
+  const oldIDs = page.locator('section[aria-labelledby="ew-import-oldids-h"]');
+  const oldRow = oldIDs.getByRole('row', { name: /^e2etest 1 0 / });
+  await oldRow.waitFor();
+  const oldAddress = await page.request.get(`${BASE}/pages/viewpage.action?pageId=4711`, { maxRedirects: 0 });
+  assert.equal(oldAddress.status(), 301, 'the old address is a redirect');
+  assert.match(oldAddress.headers().location ?? '', new RegExp(`^/(e/${home.id}$|[^?]+$)`), 'to the imported page');
+  const landed = await page.request.get(`${BASE}${oldAddress.headers().location}`, { maxRedirects: 5 });
+  assert.equal(landed.status(), 200, 'the target exists');
+  await a11y('import old identifiers');
+  await oldRow.getByRole('button', { name: `${de ? 'Alte Kennungen löschen' : 'Delete old identifiers'}: e2etest` }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(delete old identifiers|alte kennungen löschen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /e2etest/ }).first().waitFor();
+  await idle();
+  await oldIDs.getByRole('row', { name: /^e2etest / }).waitFor({ state: 'detached' });
+  assert.notEqual((await page.request.get(`${BASE}/pages/viewpage.action?pageId=4711`, { maxRedirects: 0 })).status(), 301, 'deleted: no redirect any more');
   // the same file in the import folder of the server (set up by the test run)
   const server = page.locator('form[aria-labelledby="ew-import-path-h"]');
   await server.getByLabel(/^(path on the server|pfad auf dem server)/i).fill('space.ewikiimport');
@@ -4311,6 +4379,45 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await a11y('import resume');
   await resume.getByRole('button', { name: /^(go on with the upload|hochladen fortsetzen)$/i }).click();
   await page.locator(`tr[data-run="${stopped.id}"]`).getByText(/^(checked without problems|ohne probleme geprüft)$/i).waitFor({ timeout: 30000 });
+  // undo: the first run was edited (its properties), so the dialog names
+  // that and removes nothing; the file on the server, written as well, is
+  // undone as a whole, its category goes to the trash
+  await page.goto(`${BASE}/app/admin/import?run=${run.id}`);
+  await idle();
+  await page.getByRole('button', { name: `${de ? 'Import rückgängig machen …' : 'Undo the import …'}: space.ewikiimport` }).click();
+  const refusedUndo = page.locator('dialog[open]');
+  await refusedUndo.getByText(/cannot be undone|lässt sich nicht rückgängig machen/i).waitFor();
+  await refusedUndo.getByRole('listitem').filter({ hasText: /properties of the page|eigenschaften der seite/i }).first().waitFor();
+  await a11y('import undo refused');
+  await refusedUndo.getByRole('button', { name: /^(close|schließen)$/i }).last().click();
+  await refusedUndo.waitFor({ state: 'detached' });
+  assert.equal((await call('GET', `/api/v1/admin/imports/${run.id}`)).state, 'written', 'the edited import stays');
+  await call('PUT', `/api/v1/admin/imports/${onServer.id}/answers`, { target: into.id });
+  const settle = async (id, step, want) => {
+    await call('POST', `/api/v1/admin/imports/${id}/${step}`);
+    for (const deadline = Date.now() + 30000; Date.now() < deadline; await page.waitForTimeout(200)) {
+      const now = await call('GET', `/api/v1/admin/imports/${id}`);
+      if (now.state === want) return now;
+    }
+    assert.fail(`${step} did not end in ${want}`);
+  };
+  await settle(onServer.id, 'test', 'tested');
+  await settle(onServer.id, 'write', 'written');
+  const spaces = async () => (await call('GET', '/api/v1/categories/tree')).filter((n) => n.parent_id === into.id).length;
+  assert.equal(await spaces(), 2, 'the second import wrote its space');
+  await page.goto(`${BASE}/app/admin/import?run=${onServer.id}`);
+  await idle();
+  await page.getByRole('button', { name: `${de ? 'Import rückgängig machen …' : 'Undo the import …'}: space.ewikiimport` }).click();
+  const undo = page.locator('dialog[open]');
+  await undo.getByRole('heading', { name: /^(categories|kategorien)/i }).waitFor();
+  await a11y('import undo');
+  await undo.getByRole('button', { name: /^(undo|rückgängig machen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /undone|rückgängig gemacht/i }).first().waitFor();
+  await idle();
+  assert.equal((await call('GET', `/api/v1/admin/imports/${onServer.id}`)).state, 'undone', 'undone');
+  assert.equal(await spaces(), 1, 'its space is in the trash');
+  await page.goto(`${BASE}/app/admin/import`);
+  await idle();
   // deleted: the uploaded ones with their file, the one on the server only its report
   for (const id of [stopped.id, onServer.id, run.id]) {
     await page.locator(`tr[data-run="${id}"]`).getByRole('button', { name: `${de ? 'Löschen' : 'Delete'}: space.ewikiimport` }).click();
@@ -4504,6 +4611,56 @@ test('choice of several: a long list gets a filter and keys, people appear after
     await dlg.getByRole('button', { name: /close|schließen/i }).first().click();
   } finally {
     await call('PUT', '/api/v1/admin/settings', { ui: settings.ui });
+  }
+});
+
+test('comments and reactions switched off on a category, on again on one page, off for the whole site', async () => {
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Quiet ${run}`, de: `Ruhig ${run}` } })).id;
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Quiet page ${run}`, body: { format: 'markdown', source: 'quiet' } });
+  // the category page shows its reactions
+  await page.goto(`${BASE}/c/${cat}`);
+  await idle();
+  await page.locator('.ewre-section .ewre-add').first().waitFor();
+  // off in the category settings: here and below nothing of them is shown
+  await page.goto(`${BASE}/c/${cat}/settings?tab=features`);
+  await idle();
+  await page.getByRole('combobox', { name: /^(comments|kommentare)$/i }).selectOption('off');
+  await page.getByRole('combobox', { name: /^(reactions|reaktionen)$/i }).selectOption('off');
+  await a11y('switches of a category');
+  const saved = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/categories/${cat}/switches` && r.request().method() === 'PUT');
+  await page.locator('.ew-settings-actions').getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await saved).status(), 200, 'switches saved');
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  await page.locator('.ew-content').first().waitFor();
+  assert.equal(await page.locator('section.ewcm').count(), 0, 'no comments');
+  assert.equal(await page.locator('.ewre:not([hidden])').count(), 0, 'no reactions');
+  // on again for this page, in the editor (saved with the page)
+  await page.goto(`${BASE}/e/${el.id}/edit`);
+  await idle();
+  const sw = page.locator('details.ew-editor-switches');
+  await sw.locator('summary').click();
+  await sw.getByRole('combobox', { name: /^(comments|kommentare)$/i }).selectOption('on');
+  await a11y('switches of a page');
+  await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
+  await page.waitForURL(/\/e\/\d+$/);
+  await idle();
+  await page.locator('section.ewcm').waitFor();
+  assert.equal(await page.locator('.ewre:not([hidden])').count(), 0, 'reactions stay off');
+  // off for the whole site: no page can switch them on
+  await call('PUT', '/api/v1/x/core.comments/settings', { enabled: false });
+  try {
+    await page.reload();
+    await idle();
+    await page.locator('.ew-content').first().waitFor();
+    assert.equal(await page.locator('section.ewcm').count(), 0, 'off for the site');
+    await page.goto(`${BASE}/e/${el.id}/edit`);
+    await idle();
+    await page.locator('details.ew-editor-switches summary').click();
+    assert.equal(await page.locator('details.ew-editor-switches').getByRole('combobox', { name: /^(comments|kommentare)$/i }).isDisabled(), true, 'cannot be switched on here');
+    await page.locator('details.ew-editor-switches').getByText(/whole site|ganze website/i).first().waitFor();
+  } finally {
+    await call('PUT', '/api/v1/x/core.comments/settings', { enabled: true });
   }
 });
 
@@ -4933,6 +5090,8 @@ test('templates: settings with defaults, contrast warning, live preview, reset; 
     await colorField.locator('input[type=color]').fill('#ffee00');
     const warning = colorField.locator('.ew-warning');
     await warning.getByText(/(contrast to|der kontrast zu) #ffffff/i).waitFor();
+    // saving would be refused: the form names a colour that passes
+    await form.locator('.ew-tplset-problem', { hasText: /would pass|würde reichen/i }).waitFor();
     await colorField.locator('input[type=color]').fill('#7a1f1f');
     await warning.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => {
@@ -9583,6 +9742,39 @@ test('dates in pages: an appointment with the date block, the report of dates, a
   await page.evaluate(() => window.scrollTo(0, 0));
   await a11y('calendar settings with pages as a source');
   await sources.getByRole('button', { name: /^(remove elements|elemente \(ids\) entfernen)/i }).click();
+});
+
+test('a calendar with another calendar as a source: its name and colour here, hidden on opening, shown by the reader, set in the settings', async () => {
+  const cat = await m6Category();
+  const other = await call('POST', '/api/v1/elements', { category_id: cat, type: 'content.events', title: `Holidays ${run}`, body: { view: 'list' } });
+  const start = new Date(Date.now() + 26 * 3600 * 1000);
+  start.setMinutes(0, 0, 0);
+  await call('POST', `/api/v1/x/content.events/calendars/${other.id}/events`, { title: `Day off ${run}`, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + 3600 * 1000).toISOString(), tz: 'UTC' });
+  const key = `calendar:${other.id}`;
+  const cal = await call('POST', '/api/v1/elements', { category_id: cat, type: 'content.events', title: `Team ${run}`,
+    body: { view: 'list', more_sources: key, source_settings: [{ source: key, name: `Days off ${run}`, color: '#1f845a', hidden: true }] } });
+  await page.goto(`${BASE}/e/${cal.id}`);
+  await idle();
+  await page.getByRole('button', { name: /^(list|liste)$/i }).click();
+  await page.locator('.ewe-app').waitFor();
+  const shown = page.getByRole('group', { name: /^(calendars|kalender)$/i }).getByRole('checkbox', { name: `Days off ${run}` });
+  assert.equal(await shown.isChecked(), false, 'hidden on opening');
+  assert.equal(await page.getByRole('button', { name: `Day off ${run}` }).count(), 0, 'its events are hidden');
+  await shown.check();
+  await page.getByRole('button', { name: `Day off ${run}` }).first().waitFor();
+  await a11y('a calendar with another calendar shown');
+  // the settings: name, colour and shown on opening per source
+  await page.goto(`${BASE}/e/${cal.id}/edit`);
+  await idle();
+  const row = page.locator('fieldset.ewe-src-row', { hasText: key });
+  assert.equal(await row.getByLabel(/^(name here|name hier)/i).inputValue(), `Days off ${run}`);
+  await row.getByRole('checkbox', { name: /^(shown when the calendar opens|beim öffnen des kalenders angezeigt)$/i }).check();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await a11y('calendar settings with the display of further calendars');
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen|save|speichern)$/i }).first().click(), page);
+  await idle();
+  const saved = await call('GET', `/api/v1/elements/${cal.id}?edit=1`);
+  assert.deepEqual(saved.body?.source_settings, [{ source: key, name: `Days off ${run}`, color: '#1f845a' }], 'shown on opening now');
 });
 
 test('a block readers may close (notice bar): closed it stays closed in this browser until its text changes', async () => {

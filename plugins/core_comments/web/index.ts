@@ -10,7 +10,7 @@ interface Comment {
   created_at: string; updated_at: string; edited: boolean; deleted_at: string | null; can_edit: boolean; can_delete: boolean;
   pending?: boolean; guest?: boolean;
 }
-interface ListResponse { comments: Comment[]; can_read: boolean; can_comment: boolean; can_moderate?: boolean; moderated?: boolean }
+interface ListResponse { comments: Comment[]; can_read: boolean; can_comment: boolean; can_moderate?: boolean; moderated?: boolean; off?: boolean }
 
 /** A form for a comment, with the editor of pages (comments are small pages). */
 type CommentForm = HTMLFormElement & { focusEditor: () => void };
@@ -88,7 +88,9 @@ async function section(el: ElementView): Promise<Node | null> {
     if (e instanceof ApiError && (e.status === 404 || e.status === 401)) return null;
     throw e;
   }
-  // signed in without reading or writing comments: no section at all
+  // switched off here: nothing at all (decision of 22.12.2026); signed in
+  // without reading or writing comments: no section either
+  if (data.off) return null;
   if (!data.can_read && !data.can_comment && state.user) return null;
   const root = h('section', { class: 'ewcm', 'aria-labelledby': 'ewcm-title' });
   const reload = async (focusId?: number) => {

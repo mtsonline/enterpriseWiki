@@ -49,6 +49,31 @@ func (p *Plugin) canModerate(ctx context.Context, elementID, cat int64) bool {
 	return !isGuest(ctx) && p.host.CanElement(ctx, elementID, cat, permModerate)
 }
 
+// globalEnabled reports whether comments are on for the whole site (the
+// setting "enabled", default on); off overrules every page and category.
+func (p *Plugin) globalEnabled() bool {
+	v, ok := p.host.Settings()["enabled"].(bool)
+	return !ok || v
+}
+
+// switchedOn reports whether comments are on for an element (content.FeatureOn).
+func (p *Plugin) switchedOn(ctx context.Context, elementID, cat int64) (bool, error) {
+	on, _, err := p.host.Content.FeatureOn(ctx, p.host.Manifest.ID, elementID, cat)
+	return on, err
+}
+
+// requireOn refuses a new or changed comment where comments are off.
+func (p *Plugin) requireOn(ctx context.Context, elementID, cat int64) error {
+	on, err := p.switchedOn(ctx, elementID, cat)
+	if err != nil {
+		return err
+	}
+	if !on {
+		return apperr.Forbidden("comments are switched off here")
+	}
+	return nil
+}
+
 // globalModerated is the setting of the whole site.
 func (p *Plugin) globalModerated() bool {
 	v, _ := p.host.Settings()["moderation"].(bool)
@@ -177,13 +202,14 @@ func (p *Plugin) resolve(ctx context.Context, t moderationTarget, change bool) (
 
 // setupModeration registers the routes of the moderation.
 func (p *Plugin) setupModeration(host *coreplugin.Host) {
-	// GET/PUT /settings {"moderation": true}: the setting of the whole site
+	// GET/PUT /settings {"moderation": true, "enabled": true}: the settings
+	// of the whole site
 	// action: core.comments.settings.get
 	host.Handle("GET", "/settings", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if isGuest(r.Context()) {
 			return nil, apperr.ErrUnauthorized
 		}
-		return map[string]any{"moderation": p.globalModerated()}, nil
+		return map[string]any{"moderation": p.globalModerated(), "enabled": p.globalEnabled()}, nil
 	})
 	// action: core.comments.settings.update
 	host.Handle("PUT", "/settings", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -193,14 +219,15 @@ func (p *Plugin) setupModeration(host *coreplugin.Host) {
 		}
 		var in struct {
 			Moderation *bool `json:"moderation"`
+			Enabled    *bool `json:"enabled"`
 		}
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
-		if in.Moderation == nil {
-			return nil, apperr.BadRequest("moderation is required")
+		if in.Moderation == nil && in.Enabled == nil {
+			return nil, apperr.BadRequest("moderation or enabled is required")
 		}
-		before := p.globalModerated()
+		before := map[string]any{"moderation": p.globalModerated(), "enabled": p.globalEnabled()}
 		err := host.Config.Update(func(c *config.Config) error {
 			if c.Settings == nil {
 				c.Settings = map[string]map[string]any{}
@@ -208,14 +235,20 @@ func (p *Plugin) setupModeration(host *coreplugin.Host) {
 			if c.Settings[host.Manifest.ID] == nil {
 				c.Settings[host.Manifest.ID] = map[string]any{}
 			}
-			c.Settings[host.Manifest.ID]["moderation"] = *in.Moderation
+			if in.Moderation != nil {
+				c.Settings[host.Manifest.ID]["moderation"] = *in.Moderation
+			}
+			if in.Enabled != nil {
+				c.Settings[host.Manifest.ID]["enabled"] = *in.Enabled
+			}
 			return nil
 		})
 		if err != nil {
 			return nil, err
 		}
-		_ = audit.Log(ctx, host.DB, "comment.settings", "plugin", 0, map[string]any{"moderation": before}, map[string]any{"moderation": *in.Moderation})
-		return map[string]any{"moderation": *in.Moderation}, nil
+		after := map[string]any{"moderation": p.globalModerated(), "enabled": p.globalEnabled()}
+		_ = audit.Log(ctx, host.DB, "comment.settings", "plugin", 0, before, after)
+		return after, nil
 	})
 
 	// GET /moderation?category=ID or ?element=ID: whether comments there

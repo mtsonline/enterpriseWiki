@@ -2954,6 +2954,20 @@
      "required": true
     }
    ]
+  },
+  {
+   "name": "variable",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": true,
+   "parts": false,
+   "params": [
+    {
+     "name": "name",
+     "type": "text",
+     "required": true
+    }
+   ]
   }
  ],
  "element_types": [

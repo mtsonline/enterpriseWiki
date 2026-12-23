@@ -398,7 +398,7 @@ func (a *App) DeleteImportRun(ctx context.Context, id int64) error {
 			}
 			return err
 		}
-		if state == "checking" || state == "testing" || state == "writing" || state == "test_queued" || state == "write_queued" {
+		if state == "checking" || state == "testing" || state == "writing" || state == "test_queued" || state == "write_queued" || state == "undoing" {
 			return apperr.Conflict("the import file is being checked or written; delete it when that is done")
 		}
 		if server == nil {
@@ -595,6 +595,8 @@ func (e *importEnv) Need(_ context.Context, need string) error {
 		return nil
 	case kind == "type" || kind == "macro" || kind == "block" || kind == "right":
 		return errors.New("not available in this wiki")
+	case kind == "kind" && name == "calendar" && e.a.Content.EventsAvailable():
+		return nil
 	case kind == "kind":
 		// lines of this kind (calendar, shortcut) are not imported yet
 		return errors.New("this wiki does not import these lines yet")

@@ -157,6 +157,24 @@ const maxQueryTokens = 120
 
 // cqlShape returns the build of a query without its values.
 func cqlShape(query string) string {
+	return cqlRewrite(query, nil)
+}
+
+// Values of a query that say nothing about the site and stay in a shape:
+// a time from now ("-4w") in a comparison of dates and the kinds of
+// content.
+var (
+	cqlKeptSpan = regexp.MustCompile(`^[+-]?\d{1,4}[dwMyhm]$`)
+	cqlKeptKind = setOf(`page blogpost comment attachment`)
+)
+
+// cqlRewrite returns a query with every value replaced. value gets the
+// field a value belongs to (lower case, "" when it is not known) and the
+// value without its quotes and returns what stands in its place, or ""
+// for "x". With value nil every value becomes "x": the shape. Fields,
+// operators and functions stay as in the shape; a replaced value is
+// written in quotes.
+func cqlRewrite(query string, value func(field, raw string) string) string {
 	var tokens []string
 	for rest := strings.TrimSpace(query); rest != ""; rest = strings.TrimSpace(rest) {
 		tok := cqlShapeToken.FindString(rest)
@@ -165,6 +183,29 @@ func cqlShape(query string) string {
 	}
 	var out []string
 	ordering, afterFunc := false, false
+	field := ""
+	unquote := strings.NewReplacer(`\"`, `"`, `\'`, `'`, `\\`, `\`)
+	// replaced writes a value: kept when it says nothing about the site,
+	// otherwise what the caller puts in its place
+	replaced := func(tok string) string {
+		raw := tok
+		if n := len(tok); n >= 2 && (tok[0] == '"' || tok[0] == '\'') && tok[n-1] == tok[0] {
+			raw = unquote.Replace(tok[1 : n-1])
+		} else if tok[0] == '"' || tok[0] == '\'' {
+			return "x" // a text that does not end
+		}
+		switch {
+		case (field == "created" || field == "lastmodified") && cqlKeptSpan.MatchString(raw),
+			field == "type" && cqlKeptKind[strings.ToLower(raw)]:
+			return `"` + raw + `"`
+		}
+		if value != nil {
+			if v := value(field, raw); v != "" {
+				return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v) + `"`
+			}
+		}
+		return "x"
+	}
 	for i, tok := range tokens {
 		low := strings.ToLower(tok)
 		next, prev := "", ""
@@ -186,15 +227,20 @@ func cqlShape(query string) string {
 		case cqlShapeWords[low]:
 			out = append(out, low)
 			ordering = ordering || low == "by" && prev == "order"
+			if low == "and" || low == "or" {
+				field = ""
+			}
 		case cqlShapeFuncs[low] && next == "(":
 			out = append(out, low)
 			afterFunc = true
 		case cqlShapeFields[low] && (compared || ordering):
 			out = append(out, low)
+			field = low
 		case compared:
 			out = append(out, "field") // a field this tool does not know
+			field = ""
 		default:
-			out = append(out, "x")
+			out = append(out, replaced(tok))
 		}
 	}
 	// a long query is cut after a value, so that the shape of a shape is
@@ -207,4 +253,30 @@ func cqlShape(query string) string {
 	}
 	shape := strings.Join(out, " ")
 	return strings.NewReplacer("( ", "(", " )", ")", " ,", ",").Replace(shape)
+}
+
+// cqlNumber is the number of a page in a query.
+var cqlNumber = regexp.MustCompile(`^\d{1,20}$`)
+
+// cqlCopy returns a query for the anonymized copy: built like the
+// original, with the pseudonyms the copy uses everywhere else at the place
+// of labels, spaces and titles, the numbers of pages as they are, and "x"
+// for every other value. The lists of the copy so ask what the lists of
+// the export ask.
+func cqlCopy(query string, val valuer) string {
+	return cqlRewrite(query, func(field, raw string) string {
+		switch field {
+		case "label":
+			return val.value(kLabel, raw)
+		case "space", "space.key":
+			return val.value(kSpaceKey, raw)
+		case "title":
+			return val.value(kTitle, raw)
+		case "ancestor", "parent", "id", "content":
+			if cqlNumber.MatchString(raw) {
+				return raw
+			}
+		}
+		return ""
+	})
 }

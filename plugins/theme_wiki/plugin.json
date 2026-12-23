@@ -238,6 +238,7 @@
       "kind": "color",
       "group": "colors",
       "default": "#172b4d",
+      "default_from": "text",
       "css_vars": [
         "--ew-heading"
       ],
@@ -252,8 +253,8 @@
         "de": "Überschriften (hell)"
       },
       "help": {
-        "en": "The headings in the content. Default: the colour of the text.",
-        "de": "Die Überschriften im Inhalt. Vorgabe: die Farbe des Texts."
+        "en": "The headings in the content. Default: the colour of the text, also when it changes.",
+        "de": "Die Überschriften im Inhalt. Vorgabe: die Farbe des Texts, auch wenn sie sich ändert."
       }
     },
     {
@@ -261,6 +262,7 @@
       "kind": "color",
       "group": "colors",
       "default": "#dee4ea",
+      "default_from": "text_dark",
       "css_vars": [
         "--ew-heading"
       ],

@@ -63,6 +63,12 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 	hs.RegisterElementType(Type{})
 	hs.RegisterMacro(UpcomingMacro{})
 	hs.RegisterWorker("reminders", time.Minute, p.sendReminders)
+	if hs.Content != nil {
+		// the full import writes events through the plugin and asks what
+		// changed when a run is to be undone
+		hs.Content.SetEventImporter(hs.Manifest.ID, content.EventImporter{Event: p.importEvent, Occurrence: p.importOccurrence})
+		hs.Content.RegisterImportChanges(hs.Manifest.ID, p.importChanges)
+	}
 
 	// GET /calendars/{id}/events?from=&to=&category=&q=&lang= → events and their occurrences
 	// action: content.events.list
@@ -86,6 +92,9 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 		others := map[int64]string{}
 		var ical []string
 		var pages []content.Source
+		// how the further sources are shown here, in their order (calendars
+		// the reader may not view are left out, with their names)
+		sources := []sourceView{}
 		if more, err := parseEventSources(cal.Config.More); err == nil && (len(more.Calendars) > 0 || len(more.ICal) > 0 || len(more.Pages) > 0) {
 			pages = more.Pages
 			if len(more.Calendars) > 0 {
@@ -101,6 +110,7 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 				}
 			}
 			ical = more.ICal
+			sources = cal.Config.sourceViews(more, others)
 		}
 		events, err := p.eventsOf(ctx, ids, from, to, q.Get("category"), strings.TrimSpace(q.Get("q")))
 		if err != nil {
@@ -146,7 +156,7 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 			return nil, err
 		}
 		return map[string]any{"calendar": map[string]any{"id": cal.ID, "title": cal.Title, "config": cal.Config, "can_create": cal.canCreate(),
-			"signed_in": identity.From(ctx).ID() != 0}, "events": list, "occurrences": occ, "from": from, "to": to, "calendars": others}, nil
+			"signed_in": identity.From(ctx).ID() != 0}, "events": list, "occurrences": occ, "from": from, "to": to, "calendars": others, "sources": sources}, nil
 	})
 
 	// POST /calendars/{id}/events creates an event (Create permission).
@@ -511,37 +521,8 @@ func (p *Plugin) setOverride(ctx context.Context, r *http.Request, ov *Override,
 	if !ok {
 		return nil, apperr.NotFound("occurrence")
 	}
-	if ov != nil {
-		ov.Title, ov.Location = strings.TrimSpace(ov.Title), strings.TrimSpace(ov.Location)
-		if utf8.RuneCountInString(ov.Title) > 200 || utf8.RuneCountInString(ov.Location) > 300 || len(ov.Description) > 50000 {
-			return nil, apperr.BadRequest("title, location or description too long")
-		}
-		if (ov.StartsAt == nil) != (ov.EndsAt == nil) {
-			return nil, apperr.BadRequest("set start and end together")
-		}
-		if ov.StartsAt != nil {
-			if ov.EndsAt.Before(*ov.StartsAt) {
-				return nil, apperr.BadRequest("the end must not be before the start")
-			}
-			if d := ov.StartsAt.Sub(old.Original); d > MaxShift || d < -MaxShift {
-				return nil, apperr.BadRequest("an occurrence can be moved by at most 31 days")
-			}
-			if ov.StartsAt.Equal(old.Original) && ov.EndsAt.Equal(old.Original.Add(before.EndsAt.Sub(before.StartsAt))) {
-				ov.StartsAt, ov.EndsAt = nil, nil // unchanged
-			}
-		}
-		if ov.Title == before.Title {
-			ov.Title = ""
-		}
-		if ov.Location == before.Location {
-			ov.Location = ""
-		}
-		if ov.Description == before.Description {
-			ov.Description = ""
-		}
-		if *ov == (Override{}) {
-			ov = nil
-		}
+	if ov, err = checkOverride(before, old, ov); err != nil {
+		return nil, err
 	}
 	uid := identity.From(ctx).ID()
 	var afterCommit func()
@@ -1062,4 +1043,42 @@ func (p *Plugin) remind(ctx context.Context, e *Event, start time.Time, date str
 		}
 		return nil
 	})
+}
+
+// checkOverride checks the change of one occurrence of a series (old)
+// and leaves out what equals the series; nil: no change left.
+func checkOverride(before *Event, old Instance, ov *Override) (*Override, error) {
+	if ov != nil {
+		ov.Title, ov.Location = strings.TrimSpace(ov.Title), strings.TrimSpace(ov.Location)
+		if utf8.RuneCountInString(ov.Title) > 200 || utf8.RuneCountInString(ov.Location) > 300 || len(ov.Description) > 50000 {
+			return nil, apperr.BadRequest("title, location or description too long")
+		}
+		if (ov.StartsAt == nil) != (ov.EndsAt == nil) {
+			return nil, apperr.BadRequest("set start and end together")
+		}
+		if ov.StartsAt != nil {
+			if ov.EndsAt.Before(*ov.StartsAt) {
+				return nil, apperr.BadRequest("the end must not be before the start")
+			}
+			if d := ov.StartsAt.Sub(old.Original); d > MaxShift || d < -MaxShift {
+				return nil, apperr.BadRequest("an occurrence can be moved by at most 31 days")
+			}
+			if ov.StartsAt.Equal(old.Original) && ov.EndsAt.Equal(old.Original.Add(before.EndsAt.Sub(before.StartsAt))) {
+				ov.StartsAt, ov.EndsAt = nil, nil // unchanged
+			}
+		}
+		if ov.Title == before.Title {
+			ov.Title = ""
+		}
+		if ov.Location == before.Location {
+			ov.Location = ""
+		}
+		if ov.Description == before.Description {
+			ov.Description = ""
+		}
+		if *ov == (Override{}) {
+			ov = nil
+		}
+	}
+	return ov, nil
 }

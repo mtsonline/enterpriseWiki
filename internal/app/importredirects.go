@@ -11,12 +11,15 @@ import (
 // redirect writes a redirect line (step 5 of the import, approved
 // 21.12.2026): the path of an old address of the source leads to the
 // imported element or category (the plugin site.seo keeps redirects).
-// Old identifiers, titles and space keys without a path need a way to
-// find them that the wiki does not have yet: they are counted as later.
+// Old identifiers, titles and space keys without a path are kept as old
+// identifiers (oldID).
 func (w *importWriter) redirect(n int, l *importfile.Line) error {
-	if l.Source == nil || l.Source.Path == "" {
+	if l.Source == nil {
 		w.res.Later["redirect"]++
 		return nil
+	}
+	if l.Source.Path == "" {
+		return w.oldID(n, l)
 	}
 	key := fmt.Sprintf("redirect:%d", n)
 	if _, done := w.written[key]; done {

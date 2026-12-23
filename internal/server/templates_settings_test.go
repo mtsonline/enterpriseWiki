@@ -3,9 +3,11 @@ package server_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"strings"
 	"testing"
 )
 
@@ -54,6 +56,19 @@ func TestTemplateSettings(t *testing.T) {
 		{"logo": "0000000000000000000000000000000000000000000000000000000000000000"},
 	} {
 		admin.must("PUT", url, map[string]any{"values": bad}, nil, 400)
+	}
+	// too little contrast is refused, naming a colour that passes (decision
+	// of 22.12.2026); the preview says the same without storing
+	if code, refused := admin.rawJSON("PUT", url, map[string]any{"values": map[string]any{"primary_color": "#ffee00"}}); code != 400 ||
+		!strings.Contains(fmt.Sprint(refused["error"]), "primary_color on page_bg") || !strings.Contains(fmt.Sprint(refused["error"]), "would pass") {
+		t.Fatalf("low contrast: %d %v", code, refused)
+	}
+	var prev struct {
+		Problem string `json:"problem"`
+	}
+	admin.must("POST", url+"/preview", map[string]any{"values": map[string]any{"primary_color": "#ffee00"}}, &prev, 200)
+	if !strings.Contains(prev.Problem, "would pass") {
+		t.Fatalf("preview of low contrast: %+v", prev)
 	}
 	// an SVG is not an image a template may use, even when uploaded
 	code, svg := admin.upload(t, "logo.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))
@@ -166,4 +181,30 @@ func TestTemplateSettings(t *testing.T) {
 	tina.must("PUT", url, map[string]any{"values": map[string]any{"primary_color": "#000000"}}, nil, 403)
 	tina.must("DELETE", url, nil, nil, 403)
 	tina.must("POST", url+"/preview", map[string]any{"values": map[string]any{}}, nil, 403)
+}
+
+// TestHeadingColourFollowsText: the headings of the wiki template take the
+// colour of the text until one is chosen; a colour chosen equal to the old
+// default is kept (fixed: it was left out and the headings took the text
+// colour).
+func TestHeadingColourFollowsText(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	const url = "/api/v1/admin/templates/theme.wiki/settings"
+	var cur tplSettings
+	admin.must("PUT", url, map[string]any{"values": map[string]any{"text": "#333333"}}, &cur, 200)
+	if cur.Values["heading"] != "#333333" {
+		t.Fatalf("the headings follow the text: %v", cur.Values["heading"])
+	}
+	admin.must("PUT", url, map[string]any{"values": map[string]any{"heading": "#172b4d"}}, &cur, 200)
+	var look struct {
+		Look struct {
+			Light map[string]string `json:"light"`
+		} `json:"look"`
+	}
+	e.client().must("GET", "/api/v1/templates/theme.wiki/settings", nil, &look, 200)
+	if look.Look.Light["--ew-heading"] != "#172b4d" || look.Look.Light["--ew-text"] == "" {
+		t.Fatalf("look: %+v", look.Look.Light)
+	}
 }

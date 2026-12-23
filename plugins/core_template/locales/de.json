@@ -19,7 +19,6 @@
  "template.not_json_detail": "Das ist kein gültiges JSON: {error}",
  "template.problems": "{n} Problem(e), die vor dem Speichern zu lösen sind:",
  "template.no_problems": "Keine Probleme: Das Template kann gespeichert werden.",
- "template.saved": "Gespeichert (Version {version}).",
  "template.more": "Mehr",
  "template.to_top": "Nach oben",
  "perm.core.template.design": "Website-Templates gestalten",

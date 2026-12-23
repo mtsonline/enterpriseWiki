@@ -166,9 +166,13 @@ func TestImportWrite(t *testing.T) {
 	if err := e.app.DB.QueryRow(ctx, `SELECT author, created_at FROM plugin_comments WHERE element_id = $1`, el).Scan(&author, &at); err != nil || author != "Anna" || at.Year() != 2025 {
 		t.Fatalf("imported comment: %q %v %v", author, at, err)
 	}
-	// the import sent nothing out
-	if n := count(`SELECT count(*) FROM notifications WHERE created_at > now() - interval '1 hour'`); n != 0 {
+	// the import sent nothing out, only the notice to the person who
+	// started the writing that it ended
+	if n := count(`SELECT count(*) FROM notifications WHERE created_at > now() - interval '1 hour' AND kind <> 'import_done'`); n != 0 {
 		t.Fatalf("notifications of an import: %d", n)
+	}
+	if n := count(`SELECT count(*) FROM notifications WHERE kind = 'import_done'`); n != 1 {
+		t.Fatalf("notices that the writing ended: %d", n)
 	}
 
 	// written again: nothing twice
@@ -555,7 +559,7 @@ func TestImportFilesComments(t *testing.T) {
 		t.Fatalf("comments: %+v", got)
 	}
 	var notified int
-	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE created_at > now() - interval '1 hour'`).Scan(&notified); err != nil || notified != 0 {
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE created_at > now() - interval '1 hour' AND kind <> 'import_done'`).Scan(&notified); err != nil || notified != 0 {
 		t.Fatalf("notifications of the import: %d %v", notified, err)
 	}
 }
@@ -667,7 +671,7 @@ func TestImportMarks(t *testing.T) {
 	if n := count(`SELECT count(*) FROM plugin_reactions WHERE user_id = $1`, ids["carl"]); n != 0 {
 		t.Fatalf("like of Carl on a page he may not see: %d", n)
 	}
-	if n := count(`SELECT count(*) FROM notifications WHERE created_at > now() - interval '1 hour'`); n != 0 {
+	if n := count(`SELECT count(*) FROM notifications WHERE created_at > now() - interval '1 hour' AND kind <> 'import_done'`); n != 0 {
 		t.Fatalf("notifications of the import: %d", n)
 	}
 	// written again (as when it goes on): nothing twice
@@ -981,7 +985,7 @@ func TestImportTemplates(t *testing.T) {
 		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedAt: "2025-01-02T03:04:05Z"},
 		{Kind: "revision", Element: "e-1", Number: 1, Lang: "en", Title: "Guide", Body: md("text\n"), At: "2025-01-02T03:04:05Z"},
 		{Kind: "template", Ref: "t-1", Category: "c-1", Name: "Meeting notes", Description: "For meetings", Title: "Meeting",
-			Body:      md("See the [guide](" + r + "ref/e-1).\n\n::import-missing{name=date source=\"template variable\"}\n"),
+			Body:      md("See the [guide](" + r + "ref/e-1).\n\n::import-missing{name=date source=\"template variable\"}\n\nKind: :import-missing[kind]{name=kind source=\"template variable\"}\n"),
 			Variables: []importfile.Variable{{Name: "date", Type: "text"}, {Name: "kind", Type: "list", Options: []string{"weekly", "monthly"}}}},
 		{Kind: "template", Ref: "t-2", Name: "Site wide", Body: md("Hello\n")},
 	} {
@@ -1023,8 +1027,10 @@ func TestImportTemplates(t *testing.T) {
 	if err := e.app.DB.QueryRow(ctx, `SELECT body->>'source', variables::text, space_id FROM element_templates WHERE name = 'Meeting notes'`).Scan(&src, &vars, &space); err != nil {
 		t.Fatal(err)
 	}
+	// the places of the variables became blocks variable
 	if !strings.Contains(src, fmt.Sprintf("(/e/%d)", page)) || space == nil || *space != cat ||
-		!strings.Contains(vars, `"options": ["weekly", "monthly"]`) {
+		!strings.Contains(vars, `"options": ["weekly", "monthly"]`) || !strings.Contains(src, "::variable{name=date}") ||
+		!strings.Contains(src, "Kind: :variable{name=kind}") || strings.Contains(src, "import-missing") {
 		t.Fatalf("template of the category: %q %s %v", src, vars, space)
 	}
 	var global bool

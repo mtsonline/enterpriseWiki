@@ -30,6 +30,29 @@ func readLocale(t *testing.T, path string) map[string]string {
 	return m
 }
 
+// TestLocaleKeysOwned: a key has one text in all translations together. The
+// texts of the core and of all plugins share one table in the browser, so a
+// plugin that names a key of the core (or of another plugin) with another
+// text changes that text everywhere (a template of the core was saved with
+// the plugin's "Saved (version {version})").
+func TestLocaleKeysOwned(t *testing.T) {
+	dirs, _ := filepath.Glob("../../plugins/*/locales")
+	dirs = append(dirs, "locales")
+	for _, lang := range []string{"en", "de"} {
+		seen := map[string]string{} // key: directory of its first text
+		texts := map[string]string{}
+		for _, dir := range dirs {
+			for k, v := range readLocale(t, filepath.Join(dir, lang+".json")) {
+				if first, ok := seen[k]; ok && texts[k] != v {
+					t.Errorf("%s: the key %q has another text in %s and in %s", lang, k, first, dir)
+					continue
+				}
+				seen[k], texts[k] = dir, v
+			}
+		}
+	}
+}
+
 func TestLocaleParity(t *testing.T) {
 	all := map[string]map[string]string{"en": {}, "de": {}}
 	dirs, _ := filepath.Glob("../../plugins/*/locales")

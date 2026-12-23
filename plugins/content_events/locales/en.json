@@ -199,6 +199,13 @@
  "perm.content.events.attendees_help": "See and export the participants of all events of the calendar (organizers always see the participants of their own events).",
  "content.events.more_sources": "Further sources",
  "content.events.more_sources_help": "Also shows events from other sources: other calendars, subscribed calendars (iCalendar address) and the text of pages. Choose a category (with or without subcategories) or single pages. Subscribed calendars are refreshed every 10 minutes. These events are read-only here. Each person only sees the events they may see.",
+ "content.events.source_settings": "Display of the further calendars",
+ "content.events.source_settings_help": "For each other calendar and subscribed calendar among the further sources: a name and a colour here, and whether it is shown when the calendar opens. Readers can show or hide each one. Who sees which events is decided by the rights of the source calendar.",
+ "content.events.source_none": "Add other calendars or subscribed calendars to the further sources to set how they are shown.",
+ "content.events.source_name": "Name here",
+ "content.events.source_name_help": "Empty: the title of the calendar (for a subscription, its address).",
+ "content.events.source_shown": "Shown when the calendar opens",
+ "content.events.sources": "Calendars",
  "content.events.src_calendar": "Calendar of the wiki",
  "content.events.src_ical": "Subscribed calendar (iCal address)",
  "content.events.from_source": "From",
@@ -233,5 +240,6 @@
  "content.events.find_partial": "Without the people with no information.",
  "content.events.find_take": "Take {time}",
  "content.events.find_until": "free until {time}",
- "content.events.find_no_free": "No common free time in this period."
+ "content.events.find_no_free": "No common free time in this period.",
+ "content.events.import_organiser": "Organised by {name} (in the imported calendar)."
 }

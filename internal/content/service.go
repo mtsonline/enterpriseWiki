@@ -29,15 +29,21 @@ type Hook func(ctx context.Context, event string, entityType string, id int64)
 
 // Service is the content service.
 type Service struct {
+	// switches: the features that can be switched off (switches.go)
+	switches switchRegistry
 	// commentImporter writes imported comments (the plugin of comments)
 	commentImporter atomic.Pointer[commentImporter]
 	// propertyImporter writes imported properties (the plugin of properties)
 	propertyImporter atomic.Pointer[propertyImporter]
 	// redirectImporter writes imported redirects (the plugin site.seo)
 	redirectImporter atomic.Pointer[redirectImporter]
+	// eventImporter writes imported events (the plugin content.events)
+	eventImporter atomic.Pointer[eventImporter]
 	// markImporters write imported favorites and likes (their plugins),
 	// by kind
 	markImporters sync.Map
+	// importUndo: what plugins say about undoing a run (importundo.go)
+	importUndo importUndoRegistry
 	// status is the provider of status properties (RegisterStatusProvider)
 	status statusProviders
 	pool   *pgxpool.Pool

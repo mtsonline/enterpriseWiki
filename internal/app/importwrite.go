@@ -80,6 +80,13 @@ type ImportAnswers struct {
 	// OverrideReason is the reason for passing over a refusal by a content
 	// policy (administrators only, as when saving).
 	OverrideReason string `json:"override_reason,omitempty"`
+	// SkipCalendars: leave out the calendars and events of the source (by
+	// default they are carried over, question calendars)
+	SkipCalendars bool `json:"skip_calendars,omitempty"`
+	// CalendarSubscriptions: carry over the subscriptions of addresses
+	// outside (question calendar_subscriptions; by default not: the
+	// address can hold a secret, and the wiki would call it)
+	CalendarSubscriptions bool `json:"calendar_subscriptions,omitempty"`
 }
 
 // ImportAccept passes over a refusal: Change accepts what the cleaning of
@@ -152,7 +159,7 @@ type ImportItem struct {
 const maxImportItems = 2000
 
 // writableStates are the states a test run or a writing may start from.
-var writableStates = []string{"checked", "refused", "tested", "written", "write_failed"}
+var writableStates = []string{"checked", "refused", "tested", "written", "write_failed", "undone"}
 
 // SetImportAnswers keeps the answers of a run. A changed answer asks for a
 // new test run before the writing.
@@ -401,7 +408,8 @@ func (a *App) writeImport(ctx context.Context, id int64, test bool) error {
 // endImportWrite keeps the result of a test run or a writing.
 func (a *App) endImportWrite(ctx context.Context, id int64, state string, res *ImportResult, msg string) error {
 	return db.Tx(ctx, a.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE import_runs SET state = $2, progress = 1000, result = COALESCE($3, result), error = $4, updated_at = now()
+		if _, err := tx.Exec(ctx, `UPDATE import_runs SET state = $2, progress = 1000, result = COALESCE($3, result), error = $4, updated_at = now(),
+			written_at = CASE WHEN $2 IN ('written', 'write_failed') THEN now() ELSE written_at END
 			WHERE id = $1`, id, state, res, msg); err != nil {
 			return err
 		}
@@ -412,6 +420,9 @@ func (a *App) endImportWrite(ctx context.Context, id int64, state string, res *I
 		}
 		if msg != "" {
 			after["error"] = msg
+		}
+		if err := a.noticeImportDone(ctx, tx, id, state); err != nil {
+			return err
 		}
 		return audit.Log(ctx, tx, "import.written", "import", id, nil, after)
 	})
@@ -464,6 +475,14 @@ type importWriter struct {
 	marks []pendingMark
 	// properties of the elements written, written after all lines
 	props []pendingProps
+	// calendars read and not written yet; changed occurrences of series,
+	// written after all events; the time zone of each calendar and the
+	// category ref of each collection; the series of the run by their UID
+	calendars    []pendingCalendar
+	occurrences  []pendingOccurrence
+	calTZ        map[string]string
+	calParentCat map[string]string
+	eventByUID   map[string]string
 	// templates, written after the addresses of the wiki are in place
 	templates []pendingTemplate
 	// principals of the people with marks, by account (nil: none to load)
@@ -523,6 +542,11 @@ func (w *importWriter) line(n int, l *importfile.Line) error {
 			return err
 		}
 	}
+	if l.Kind != "calendar" {
+		if err := w.flushCalendars(); err != nil {
+			return err
+		}
+	}
 	switch l.Kind {
 	case "user":
 		w.users = append(w.users, l)
@@ -566,6 +590,16 @@ func (w *importWriter) line(n int, l *importfile.Line) error {
 		// mark on what they may see
 		w.marks = append(w.marks, pendingMark{kind: l.Kind, author: l.Author, element: l.Element, category: l.Category,
 			comment: l.OnComment, at: l.At})
+	case "calendar":
+		if l.Type == "calendar" {
+			if w.calParentCat == nil {
+				w.calParentCat = map[string]string{}
+			}
+			w.calParentCat[l.Ref] = w.calendarCategoryRef(l)
+		}
+		w.calendars = append(w.calendars, pendingCalendar{line: l, n: n})
+	case "event":
+		return w.event(n, l)
 	case "permission":
 		w.permission(n, l)
 	case "template":
@@ -871,6 +905,12 @@ func (w *importWriter) finish() error {
 	if err := w.flushElements(); err != nil {
 		return err
 	}
+	if err := w.flushCalendars(); err != nil {
+		return err
+	}
+	if err := w.writeOccurrences(); err != nil {
+		return err
+	}
 	if len(w.users) > 0 {
 		if err := w.matchPeople(); err != nil {
 			return err
@@ -897,6 +937,9 @@ func (w *importWriter) finish() error {
 		return err
 	}
 	if err := w.writeTemplates(); err != nil {
+		return err
+	}
+	if err := w.keepAddresses(); err != nil {
 		return err
 	}
 	ctx := content.WithImporting(w.ctx, w.run)
@@ -984,10 +1027,14 @@ func (w *importWriter) permission(n int, l *importfile.Line) {
 	if l.Element != "" {
 		target, element = l.Element, true
 	}
+	if l.Calendar != "" {
+		// a calendar is an element: a restriction gives it rights of its own
+		if l = w.calendarRights(n, l); l == nil {
+			return
+		}
+		target, element = l.Element, true
+	}
 	switch {
-	case l.Calendar != "":
-		w.res.Later["permission"]++ // calendars come with step 4
-		return
 	case w.answers.Permissions != "source":
 		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: target, Kind: l.Kind, Code: "answer_permissions"})
 		return
@@ -1198,6 +1245,15 @@ func (w *importWriter) group(n int, l *importfile.Line) error {
 		}
 		w.refuse(n, l.Ref, l.Kind, name, err)
 		return nil
+	}
+	if !w.test {
+		// the run created it (or an interrupted run did): undoing the run
+		// deletes it; the description marks it too, for a run stopped
+		// between creating and noting it
+		if _, err := w.a.DB.Exec(w.ctx, `INSERT INTO import_refs (run_id, ref, kind, target_id) VALUES ($1, $2, 'group', $3)
+			ON CONFLICT (run_id, ref) DO NOTHING`, w.run, l.Ref, id); err != nil {
+			return err
+		}
 	}
 	w.groups[l.Ref] = id
 	w.res.Counts["group"]++

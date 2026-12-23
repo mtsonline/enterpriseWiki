@@ -253,6 +253,10 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		host.Content.SetCommentCheck(host.Manifest.ID, CheckImported)
 		// and writes them (without notifications)
 		host.Content.SetCommentImporter(host.Manifest.ID, p.importComment, p.relinkComment)
+		// comments can be switched off on a page, a category or the site
+		host.Content.RegisterSwitch(content.Switch{ID: host.Manifest.ID, Labels: map[string]string{"en": "Comments", "de": "Kommentare"}, Global: p.globalEnabled})
+		// undoing an import asks it what changed since the run
+		host.Content.RegisterImportChanges(host.Manifest.ID, p.importChanges)
 	}
 
 	// GET /elements/{id}/comments lists the comments of a page (oldest first).
@@ -266,6 +270,10 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		cat, err := host.Content.ElementCategory(ctx, id, acl.View)
 		if err != nil {
 			return nil, err
+		}
+		if on, err := p.switchedOn(ctx, id, cat); err != nil || !on {
+			// switched off: nothing is shown (the comments stay stored)
+			return map[string]any{"comments": []*Comment{}, "can_read": false, "can_comment": false, "off": true}, err
 		}
 		if !p.canRead(ctx, id, cat) {
 			// the page is visible, its comments are not: nothing to list
@@ -318,6 +326,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		}
 		if host.ACL.Archived(ctx, cat) {
 			return nil, apperr.BadRequest("the page is archived (read-only)")
+		}
+		if err := p.requireOn(ctx, id, cat); err != nil {
+			return nil, err
 		}
 		if !p.canWrite(ctx, id, cat) {
 			if guest {
@@ -429,6 +440,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		ctx := r.Context()
 		c, cat, err := p.get(ctx, id)
 		if err != nil {
+			return nil, err
+		}
+		if err := p.requireOn(ctx, c.ElementID, cat); err != nil {
 			return nil, err
 		}
 		p.decorate(ctx, c, cat)

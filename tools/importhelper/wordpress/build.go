@@ -743,6 +743,7 @@ func (b *builder) write(w *importfile.Writer) error {
 		}
 		if err != nil {
 			b.conv.losses[importfile.LossCommentChanged]++
+			htmltidy.CountChange(b.conv.losses, err)
 		}
 		l := importfile.Line{Kind: "comment", Ref: "k-" + k.id, Element: "e-" + k.item, Author: k.author, AuthorName: k.name, At: k.at, Body: body}
 		// a comment that names itself as the one it answers stands alone
@@ -828,6 +829,7 @@ func (b *builder) page(html string) (*importfile.Body, error) {
 	}
 	if err != nil {
 		b.conv.losses[importfile.LossPageChanged]++
+		htmltidy.CountChange(b.conv.losses, err)
 	}
 	return body, nil
 }

@@ -212,6 +212,34 @@ func (anchor) Render(ctx context.Context, mc content.MacroContext) (string, erro
 	return `<span class="ew-anchor" id="` + esc(name) + `"></span>`, nil
 }
 
+// ---------------------------------------------------------------- variable
+
+// variable marks a place in a page template: creating a page from the
+// template asks for its value and puts it in (content.FillTemplate).
+// Shown as such where it stays (in the template, or a page made without
+// the value given).
+type variable struct{}
+
+func (variable) Name() string              { return content.VariableBlock }
+func (variable) Group() string             { return "text" }
+func (variable) Labels() map[string]string { return lm("Template variable", "Variable der Vorlage") }
+func (variable) Description() map[string]string {
+	return lm("A place in a template: creating a page from the template asks for its value.",
+		"Eine Stelle in einer Vorlage: Beim Anlegen einer Seite aus der Vorlage fragt das Wiki nach ihrem Wert.")
+}
+func (variable) HasBody() bool { return false }
+func (variable) Inline() bool  { return true }
+func (variable) Params() []content.MacroParam {
+	return []content.MacroParam{{Name: "name", Labels: lm("Name", "Name"), Type: "text", Required: true}}
+}
+func (variable) Render(_ context.Context, mc content.MacroContext) (string, error) {
+	name := strings.TrimSpace(mc.Params["name"])
+	if name == "" {
+		return "", apperr.BadRequest("a template variable needs a name")
+	}
+	return `<span class="ew-variable"><span class="sr-only">` + esc(pick(lm("Template variable: ", "Variable der Vorlage: "), mc.Lang)) + `</span>` + esc(name) + `</span>`, nil
+}
+
 // ---------------------------------------------------------------- page tree
 
 type pagetree struct{}
