@@ -1014,6 +1014,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/templates/{id}` |
 | `POST` | `/api/v1/templates` |
 | `PUT` | `/api/v1/templates/{id}` |
+| `POST` | `/api/v1/templates/{id}/fill` |
 | `DELETE` | `/api/v1/templates/{id}` |
 | `GET` | `/api/v1/permissions` |
 | `GET` | `/api/v1/permissions/overview` |

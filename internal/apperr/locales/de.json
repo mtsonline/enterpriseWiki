@@ -1940,5 +1940,20 @@
  "at most %d variables per template": "Höchstens %d Variablen je Vorlage",
  "variable %q: the type must be text, textarea or list": "Variable %q: Der Typ muss text, textarea oder list sein",
  "an imported redirect needs its run": "Eine importierte Weiterleitung braucht ihren Importlauf",
- "redirect: %q has no target": "Weiterleitung: %q hat kein Ziel"
+ "redirect: %q has no target": "Weiterleitung: %q hat kein Ziel",
+ "a template variable needs a name": "Eine Variable der Vorlage braucht einen Namen",
+ "only a template of a page has variables": "Nur eine Seitenvorlage hat Variablen",
+ "templates of the type %q have no variables": "Vorlagen des Typs %q haben keine Variablen",
+ "the template has no variable %q": "Die Vorlage hat keine Variable %q",
+ "the variable %q is named twice": "Die Variable %q ist doppelt genannt",
+ "the variable %q needs a value": "Die Variable %q braucht einen Wert",
+ "variable %q: a list needs 1 to %d options": "Variable %q: Eine Liste braucht 1 bis %d Möglichkeiten",
+ "variable %q: choose one of its options": "Variable %q: Wählen Sie eine ihrer Möglichkeiten",
+ "variable %q: each option needs 1 to %d characters on one line": "Variable %q: Jede Möglichkeit braucht 1 bis %d Zeichen in einer Zeile",
+ "variable %q: only a list has options": "Variable %q: Nur eine Liste hat Möglichkeiten",
+ "variable %q: the option %q is there twice": "Variable %q: Die Möglichkeit %q steht doppelt da",
+ "variable %q: the value is not valid text": "Variable %q: Der Wert ist kein gültiger Text",
+ "variable %q: up to %d characters on one line": "Variable %q: Bis zu %d Zeichen in einer Zeile",
+ "variable %q: up to %d characters": "Variable %q: Bis zu %d Zeichen",
+ "the name of a variable must have 1 to %d characters, without line breaks": "Der Name einer Variablen muss 1 bis %d Zeichen haben, ohne Zeilenumbruch"
 }

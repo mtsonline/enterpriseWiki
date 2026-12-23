@@ -702,17 +702,19 @@ type Template struct {
 	Description string `json:"description"`
 	// Kind: "page" (a template for a new page) or "block" (blocks to insert
 	// into a page: a block template)
-	Kind      string          `json:"kind"`
-	Type      string          `json:"type"`
-	Lang      string          `json:"lang"`
-	Title     string          `json:"title"`
-	Body      json.RawMessage `json:"body,omitempty"`
-	Tags      []string        `json:"tags"`
-	Global    bool            `json:"global"`
-	SpaceID   int64           `json:"space_id,omitempty"` // template of a space
-	Mine      bool            `json:"mine"`
-	CreatedBy string          `json:"created_by"`
-	UpdatedAt time.Time       `json:"updated_at"`
+	Kind  string          `json:"kind"`
+	Type  string          `json:"type"`
+	Lang  string          `json:"lang"`
+	Title string          `json:"title"`
+	Body  json.RawMessage `json:"body,omitempty"`
+	Tags  []string        `json:"tags"`
+	// Variables: what creating a page from it asks for (see templatevars.go)
+	Variables []TemplateVariable `json:"variables"`
+	Global    bool               `json:"global"`
+	SpaceID   int64              `json:"space_id,omitempty"` // template of a space
+	Mine      bool               `json:"mine"`
+	CreatedBy string             `json:"created_by"`
+	UpdatedAt time.Time          `json:"updated_at"`
 }
 
 // TemplateInput saves a template.
@@ -721,13 +723,17 @@ type TemplateInput struct {
 	Description string `json:"description"`
 	// Kind: "page" (default) or "block"; it cannot be changed later. Block
 	// templates are always Markdown of a page (type core.html).
-	Kind   string          `json:"kind"`
-	Type   string          `json:"type"`
-	Lang   string          `json:"lang"`
-	Title  string          `json:"title"`
-	Body   json.RawMessage `json:"body"`
-	Tags   []string        `json:"tags"`
-	Global bool            `json:"global"` // for everybody (core.templates.global)
+	Kind  string          `json:"kind"`
+	Type  string          `json:"type"`
+	Lang  string          `json:"lang"`
+	Title string          `json:"title"`
+	Body  json.RawMessage `json:"body"`
+	Tags  []string        `json:"tags"`
+	// Variables: the settings of the variables of the body (type, options,
+	// required) by name; a variable block not named here asks for a line of
+	// text, a name the body does not use is left out
+	Variables []TemplateVariable `json:"variables"`
+	Global    bool               `json:"global"` // for everybody (core.templates.global)
 	// SpaceID: for everybody in this category and below (Manage on it; named space_id
 	// because it started with spaces)
 	SpaceID int64 `json:"space_id"`
@@ -762,7 +768,7 @@ func (s *Service) TemplatesOfKind(ctx context.Context, kind, typ string, id, cat
 	}
 	rows, err := s.pool.Query(ctx, `SELECT t.id, t.name, t.description, t.kind, t.type, t.lang, t.title, CASE WHEN $3::bigint <> 0 THEN t.body END, t.tags,
 			t.owner_id IS NULL AND t.space_id IS NULL, COALESCE(t.space_id, 0),
-			COALESCE(t.owner_id = $1, false), COALESCE((SELECT u.display_name FROM users u WHERE u.id = t.created_by), ''), t.updated_at
+			COALESCE(t.owner_id = $1, false), COALESCE((SELECT u.display_name FROM users u WHERE u.id = t.created_by), ''), t.updated_at, t.variables
 		FROM element_templates t
 		WHERE (t.owner_id = $1 OR (t.owner_id IS NULL AND t.space_id IS NULL) OR t.space_id = ANY($4::bigint[]) OR ($3::bigint <> 0 AND t.space_id IS NOT NULL))
 			AND ($2 = '' OR t.type = $2) AND ($3::bigint = 0 OR t.id = $3::bigint) AND ($5 = '' OR t.kind = $5)
@@ -772,7 +778,12 @@ func (s *Service) TemplatesOfKind(ctx context.Context, kind, typ string, id, cat
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Template, error) {
 		var t Template
-		return t, r.Scan(&t.ID, &t.Name, &t.Description, &t.Kind, &t.Type, &t.Lang, &t.Title, &t.Body, &t.Tags, &t.Global, &t.SpaceID, &t.Mine, &t.CreatedBy, &t.UpdatedAt)
+		var vars []byte
+		if err := r.Scan(&t.ID, &t.Name, &t.Description, &t.Kind, &t.Type, &t.Lang, &t.Title, &t.Body, &t.Tags, &t.Global, &t.SpaceID, &t.Mine, &t.CreatedBy, &t.UpdatedAt, &vars); err != nil {
+			return t, err
+		}
+		t.Variables = []TemplateVariable{}
+		return t, json.Unmarshal(vars, &t.Variables)
 	})
 	if err != nil {
 		return nil, err
@@ -827,6 +838,19 @@ func (s *Service) SaveTemplate(ctx context.Context, id int64, in TemplateInput) 
 	if in.Lang == "" || !s.validLang(in.Lang) {
 		in.Lang = s.DefaultLanguage()
 	}
+	// block templates are inserted into pages as they are: no variables
+	variables := []TemplateVariable{}
+	if in.Kind == "page" {
+		if variables, err = templateVariables(t, body, in.Variables); err != nil {
+			return nil, err
+		}
+	} else if len(in.Variables) > 0 {
+		return nil, apperr.BadRequest("only a template of a page has variables")
+	}
+	vars, err := json.Marshal(variables)
+	if err != nil {
+		return nil, err
+	}
 	tags, err := NormalizeTags(in.Tags)
 	if err != nil {
 		return nil, err
@@ -842,8 +866,8 @@ func (s *Service) SaveTemplate(ctx context.Context, id int64, in TemplateInput) 
 		owner = &uid
 	}
 	if id == 0 {
-		err = s.pool.QueryRow(ctx, `INSERT INTO element_templates(name, description, kind, type, lang, title, body, tags, owner_id, space_id, created_by)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, in.Name, in.Description, in.Kind, in.Type, in.Lang, in.Title, body, tags, owner, space, nullID(ctx)).Scan(&id)
+		err = s.pool.QueryRow(ctx, `INSERT INTO element_templates(name, description, kind, type, lang, title, body, tags, owner_id, space_id, created_by, variables)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, in.Name, in.Description, in.Kind, in.Type, in.Lang, in.Title, body, tags, owner, space, nullID(ctx), vars).Scan(&id)
 	} else {
 		if err := s.canChangeTemplate(ctx, id); err != nil {
 			return nil, err
@@ -855,13 +879,13 @@ func (s *Service) SaveTemplate(ctx context.Context, id int64, in TemplateInput) 
 		if kind != in.Kind {
 			return nil, apperr.BadRequest("the kind of a template cannot be changed")
 		}
-		_, err = s.pool.Exec(ctx, `UPDATE element_templates SET name=$2, description=$3, type=$4, lang=$5, title=$6, body=$7, tags=$8, owner_id=$9, space_id=$10, updated_at=now() WHERE id=$1`,
-			id, in.Name, in.Description, in.Type, in.Lang, in.Title, body, tags, owner, space)
+		_, err = s.pool.Exec(ctx, `UPDATE element_templates SET name=$2, description=$3, type=$4, lang=$5, title=$6, body=$7, tags=$8, owner_id=$9, space_id=$10, variables=$11, updated_at=now() WHERE id=$1`,
+			id, in.Name, in.Description, in.Type, in.Lang, in.Title, body, tags, owner, space, vars)
 	}
 	if err != nil {
 		return nil, err
 	}
-	_ = audit.Log(ctx, s.pool, "template.save", "template", id, nil, map[string]any{"name": in.Name, "kind": in.Kind, "type": in.Type, "global": in.Global, "space": in.SpaceID})
+	_ = audit.Log(ctx, s.pool, "template.save", "template", id, nil, map[string]any{"name": in.Name, "kind": in.Kind, "type": in.Type, "global": in.Global, "space": in.SpaceID, "variables": len(variables)})
 	list, err := s.Templates(ctx, "", id, 0)
 	if err != nil || len(list) == 0 {
 		return nil, apperr.NotFound("template")

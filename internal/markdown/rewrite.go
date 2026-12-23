@@ -15,6 +15,29 @@ import (
 // not change. The full import uses it to put the numbers and addresses of
 // the wiki in the place of the addresses of the import file.
 func Rewrite(src string, text func(string) string, params func(name string, p map[string]string) (string, map[string]string)) string {
+	return rewrite(src, text, params, nil)
+}
+
+// Replacer gives the Markdown that takes the place of a block: name and
+// parameters of the block, inline for a block within a line (else it
+// stands on a line of its own), table for a block in a row of a table
+// (where the text must stay on one line). ok false keeps the block.
+type Replacer func(name string, p map[string]string, inline, table bool) (md string, ok bool)
+
+// ReplaceBlocks puts Markdown in the place of blocks outside code (the
+// variables of a template, for example). A block on a line of its own
+// is replaced with its whole line; an empty replacement removes the line.
+// The caller escapes what it puts in (EscapeText).
+func ReplaceBlocks(src string, replace Replacer) string {
+	keep := func(s string) string { return s }
+	return rewrite(src, keep, nil, replace)
+}
+
+// EscapeText escapes plain text so that Markdown shows it as written:
+// no emphasis, links, HTML, blocks or directives come from it.
+func EscapeText(s string) string { return escapeText(s) }
+
+func rewrite(src string, text func(string) string, params func(name string, p map[string]string) (string, map[string]string), replace Replacer) string {
 	var out strings.Builder
 	out.Grow(len(src))
 	var fence string // the fence of the open code block ("" outside)
@@ -37,7 +60,7 @@ func Rewrite(src string, text func(string) string, params func(name string, p ma
 			out.WriteString(line)
 			continue
 		}
-		out.WriteString(rewriteLine(line, len(line)-len(trimmed), text, params))
+		out.WriteString(rewriteLine(line, len(line)-len(trimmed), text, params, replace))
 	}
 	return out.String()
 }
@@ -60,7 +83,7 @@ func fenceOf(s string) string {
 
 // rewriteLine rewrites one line outside a code block; indent is the width
 // of its leading spaces.
-func rewriteLine(line string, indent int, text func(string) string, params func(string, map[string]string) (string, map[string]string)) string {
+func rewriteLine(line string, indent int, text func(string) string, params func(string, map[string]string) (string, map[string]string), replace Replacer) string {
 	var out, pending strings.Builder
 	flush := func() {
 		if pending.Len() > 0 {
@@ -78,6 +101,22 @@ func rewriteLine(line string, indent int, text func(string) string, params func(
 		spaces := len(rest[colons:]) - len(strings.TrimLeft(rest[colons:], " "))
 		at := indent + colons + spaces
 		if name := nameRe.FindString(line[at:]); name != "" && strings.HasPrefix(line[at+len(name):], "{") {
+			if end := attrEnd(line[at+len(name):]); end > 0 && replace != nil && colons == 2 {
+				attrs := line[at+len(name) : at+len(name)+end+1]
+				if p, valid := ParseAttrs(attrs[1 : len(attrs)-1]); valid {
+					if md, ok := replace(name, p, false, false); ok {
+						if md == "" {
+							return ""
+						}
+						nl := ""
+						if strings.HasSuffix(line, "\n") {
+							nl = "\n"
+						}
+						// further lines keep the indent (in a list item)
+						return line[:indent] + strings.ReplaceAll(md, "\n", "\n"+line[:indent]) + nl
+					}
+				}
+			}
 			if end := attrEnd(line[at+len(name):]); end > 0 {
 				newName, attrs := rewriteAttrs(name, line[at+len(name):at+len(name)+end+1], params)
 				out.WriteString(line[:at] + newName + attrs)
@@ -118,6 +157,15 @@ func rewriteLine(line string, indent int, text func(string) string, params func(
 		case c == ':' && inlineStart(line, i):
 			if j, label, attrs, name, ok := inlineDirective(line, i); ok {
 				flush()
+				if replace != nil && attrs != "" {
+					if p, valid := ParseAttrs(attrs[1 : len(attrs)-1]); valid {
+						if md, done := replace(name, p, true, strings.HasPrefix(strings.TrimSpace(line), "|")); done {
+							out.WriteString(md)
+							i = j
+							continue
+						}
+					}
+				}
 				newName := name
 				if attrs != "" {
 					newName, attrs = rewriteAttrs(name, attrs, params)

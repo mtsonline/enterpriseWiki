@@ -9626,4 +9626,25 @@ var traps = []trap{
 		New:  "pgErr.Code != \"42501\" || true {",
 		Pkg:  "./internal/plugindb/", Tests: "^TestEnsureWithCreateRole$",
 	},
+	{
+		ID: "template.variable-unescaped", About: "a value of a template variable goes into the page as Markdown",
+		File: "plugins/core_html/variables.go",
+		Old:  "\t\tcur = append(cur, strings.ReplaceAll(markdown.EscapeText(line), \"&\", `\\&`))\n",
+		New:  "\t\tcur = append(cur, line)\n",
+		Pkg:  "./internal/server/", Tests: "^TestTemplateVariables$",
+	},
+	{
+		ID: "template.variable-option", About: "a value outside the options of a list is put in",
+		File: "internal/content/templatevars.go",
+		Old:  "\t\t\tif val != \"\" && !containsString(v.Options, val) {\n",
+		New:  "\t\t\tif val != \"\" && false {\n",
+		Pkg:  "./internal/server/", Tests: "^TestTemplateVariables$",
+	},
+	{
+		ID: "template.copy-kind", About: "copying a category makes its block templates page templates",
+		File: "internal/content/spaces.go",
+		Old:  "SELECT name, description, kind, type,",
+		New:  "SELECT name, description, 'page', type,",
+		Pkg:  "./internal/server/", Tests: "^TestSpaceFromTemplate$",
+	},
 }

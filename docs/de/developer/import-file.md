@@ -100,7 +100,7 @@ Bei einem Export aus WordPress stammen die Eigenschaften aus den Einstellungen d
 
 ### Vorlagen
 
-Eine Zeile `template` wird eine Seitenvorlage des Wikis: mit `category` eine Vorlage dieser Kategorie und allem darunter (braucht das Recht, ihre Vorlagen zu verwalten), ohne eine Vorlage für alle (braucht das Recht, Vorlagen für alle zu speichern). Der Import schreibt Vorlagen, nachdem die Adressen des Wikis eingesetzt sind; Links darin führen so zu den importierten Seiten. Die Variablen bleiben bei der Vorlage; ihre Stellen bleiben Bausteine `import-missing`, bis das Wiki nach Variablen fragt. Eine Vorlage, deren Inhalt das Format `config` hat, wird als noch nicht importiert genannt, weil die Zeile ihren Elementtyp nicht nennt.
+Eine Zeile `template` wird eine Seitenvorlage des Wikis: mit `category` eine Vorlage dieser Kategorie und allem darunter (braucht das Recht, ihre Vorlagen zu verwalten), ohne eine Vorlage für alle (braucht das Recht, Vorlagen für alle zu speichern). Der Import schreibt Vorlagen, nachdem die Adressen des Wikis eingesetzt sind; Links darin führen so zu den importierten Seiten. Die Variablen bleiben bei der Vorlage; ihre Stellen werden Bausteine `variable`, und beim Anlegen einer Seite aus der Vorlage fragt das Wiki nach ihren Werten. Eine Vorlage, deren Inhalt das Format `config` hat, wird als noch nicht importiert genannt, weil die Zeile ihren Elementtyp nicht nennt.
 
 ### Alte Adressen
 

@@ -50,3 +50,42 @@ func TestRewrite(t *testing.T) {
 		t.Fatalf("code span: %q", got)
 	}
 }
+
+func TestReplaceBlocks(t *testing.T) {
+	vars := map[string]string{"customer": "ACME *Ltd*", "note": "first\nsecond"}
+	fill := func(name string, p map[string]string, inline, table bool) (string, bool) {
+		if name != "variable" {
+			return "", false
+		}
+		v, ok := vars[p["name"]]
+		if !ok {
+			return "", false
+		}
+		lines := strings.Split(v, "\n")
+		for i := range lines {
+			lines[i] = EscapeText(lines[i])
+		}
+		if table {
+			return strings.Join(lines, " "), true
+		}
+		return strings.Join(lines, "\\\n"), true
+	}
+	cases := []struct{ in, want string }{
+		{"Dear :variable{name=customer},\n", "Dear ACME \\*Ltd\\*,\n"},
+		{"::variable{name=note}\nnext\n", "first\\\nsecond\nnext\n"},
+		{"| a | :variable{name=note} |\n", "| a | first second |\n"},
+		{"`:variable{name=customer}`\n", "`:variable{name=customer}`\n"},
+		{"```\n::variable{name=customer}\n```\n", "```\n::variable{name=customer}\n```\n"},
+		{":variable{name=unknown} and :status[X]{color=red}\n", ":variable{name=unknown} and :status[X]{color=red}\n"},
+		{"::variable{name=empty}\n", "::variable{name=empty}\n"},
+	}
+	for _, c := range cases {
+		if got := ReplaceBlocks(c.in, fill); got != c.want {
+			t.Errorf("ReplaceBlocks(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+	gone := ReplaceBlocks("a\n::variable{name=x}\nb\n", func(string, map[string]string, bool, bool) (string, bool) { return "", true })
+	if gone != "a\nb\n" {
+		t.Errorf("an empty replacement keeps the line: %q", gone)
+	}
+}
