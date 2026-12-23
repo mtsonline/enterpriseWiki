@@ -9931,7 +9931,7 @@ var traps = []trap{
 		ID: "sdkverify.install-without-check", About: "a package is installed although its check with its examples did not pass",
 		File: "internal/app/sdkverify.go",
 		Old:  "\tif !res.Passed {\n\t\treturn apperr.Conflict(\"the plugin did not pass the check with its examples; the results are shown at the package\")",
-		New:  "\tif false {\n\t\treturn apperr.Conflict(\"the plugin did not pass the check with its examples; the results are shown at the package\")",
+		New:  "\tif _ = res; false {\n\t\treturn apperr.Conflict(\"the plugin did not pass the check with its examples; the results are shown at the package\")",
 		Pkg:  "./internal/server/", Tests: "^TestSDKVerifyRequired$",
 	},
 }
