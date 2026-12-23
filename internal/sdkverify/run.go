@@ -142,6 +142,13 @@ func newRunner(a *app.App, sock, dir, adminPW string, acts []actions.Action) *ru
 		var d net.Dialer
 		return d.DialContext(ctx, "unix", sock)
 	}}
+	// givens may name actions of the core too (a category to work in,
+	// for example); the plugin's own come last and are its own
+	if core, err := actions.All(); err == nil {
+		for _, x := range core {
+			r.byID[x.ID] = x
+		}
+	}
 	for _, x := range acts {
 		r.byID[x.ID] = x
 	}
@@ -352,7 +359,7 @@ func (r *runner) given(refs []string, vars map[string]any, depth int) error {
 		id, name, _ := strings.Cut(ref, "#")
 		a, ok := r.byID[id]
 		if !ok {
-			return fmt.Errorf("given %s: the plugin has no such action", ref)
+			return fmt.Errorf("given %s: neither the plugin nor the core has such an action", ref)
 		}
 		i := slices.IndexFunc(a.Examples, func(e actions.Example) bool { return e.Name == name })
 		if i < 0 {

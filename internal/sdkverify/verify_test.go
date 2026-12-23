@@ -105,6 +105,20 @@ func TestVerify(t *testing.T) {
 		t.Fatalf("an example that needs another system: %+v", other)
 	}
 
+	// givens may be actions of the core (a category to work in)
+	core := run(func(s string) string {
+		return strings.Replace(s, "      - name: default\n", "      - name: default\n        given: [core.categories.create#default]\n", 1)
+	})
+	if !core.Passed {
+		t.Fatalf("a given of the core: %+v", core)
+	}
+	unknown := run(func(s string) string {
+		return strings.Replace(s, "      - name: default\n", "      - name: default\n        given: [example.none.create#default]\n", 1)
+	})
+	if unknown.Passed || !strings.Contains(unknown.Checks[0].Detail, "neither the plugin nor the core") {
+		t.Fatalf("an unknown given: %+v", unknown)
+	}
+
 	// no database of a check is left
 	if after := checkDatabases(t, url); after != before {
 		t.Fatalf("databases of checks are left: %d, before %d", after, before)
