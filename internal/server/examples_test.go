@@ -10,10 +10,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"mime/quotedprintable"
 	"net/http"
-	"net/textproto"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -530,99 +528,15 @@ func (r *exampleRunner) given(refs []string, vars map[string]any, depth int) {
 
 // request fills in path, query and body of an example.
 func (r *exampleRunner) request(a actions.Action, ex actions.Example, vars map[string]any) (string, map[string]string, string, *upload) {
-	t := r.t
-	path := a.FullPath()
-	if ex.PathParamsJSON != "" {
-		var pp map[string]any
-		if err := json.Unmarshal([]byte(r.subst(ex.PathParamsJSON, vars)), &pp); err != nil {
-			t.Fatalf("path_params_json: %v", err)
-		}
-		for k, v := range pp {
-			path = strings.Replace(path, "{"+k+"}", fmt.Sprint(v), 1)
-			path = strings.Replace(path, "{"+k+"...}", fmt.Sprint(v), 1) // a wildcard of the rest of the path
-		}
+	req, err := examplerun.Build(a, ex, func(v string) (string, error) { return r.subst(v, vars), nil })
+	if err != nil {
+		r.t.Fatal(err)
 	}
-	if strings.Contains(path, "{") {
-		t.Fatalf("path %s: a path parameter has no value", path)
-	}
-	query := map[string]string{}
-	if ex.QueryJSON != "" {
-		var q map[string]any
-		if err := json.Unmarshal([]byte(r.subst(ex.QueryJSON, vars)), &q); err != nil {
-			t.Fatalf("query_json: %v", err)
-		}
-		for k, v := range q {
-			query[k] = fmt.Sprint(v)
-		}
-	}
-	body := ""
-	if ex.BodyJSON != "" {
-		body = r.subst(ex.BodyJSON, vars)
-		if !json.Valid([]byte(body)) {
-			t.Fatalf("body_json is not valid JSON after filling in: %s", body)
-		}
-	}
-	if ex.BodyText != "" { // not JSON (e.g. JSON Lines of an export)
-		body = r.subst(ex.BodyText, vars)
-	}
-	var up *upload
-	if ex.BodyText != "" && ex.BodyType != "" {
-		up = &upload{rawType: ex.BodyType}
-	}
-	if len(ex.Form) > 0 || len(ex.Files) > 0 {
-		up = &upload{}
-		for _, f := range ex.Form {
-			up.form = append(up.form, [2]string{f.Name, r.subst(f.Value, vars)})
-		}
-		for _, f := range ex.Files {
-			data := []byte(f.Text)
-			if f.Base64 != "" {
-				b, err := base64.StdEncoding.DecodeString(f.Base64)
-				if err != nil {
-					t.Fatalf("file %s: base64: %v", f.Name, err)
-				}
-				data = b
-			}
-			up.files = append(up.files, upFile{field: f.Field, name: f.Name, ctype: f.ContentType, data: data})
-		}
-	}
-	return path, query, body, up
+	return req.Path, req.Query, req.Body, req.Upload
 }
 
-// upload is the multipart body of an example.
-type upload struct {
-	form  [][2]string
-	files []upFile
-	// rawType: no upload, the type of a body_text (body_type)
-	rawType string
-}
-
-type upFile struct {
-	field, name, ctype string
-	data               []byte
-}
-
-// encode builds the multipart body (text fields first, then files).
-func (u *upload) encode() ([]byte, string) {
-	var buf bytes.Buffer
-	w := multipart.NewWriter(&buf)
-	for _, f := range u.form {
-		_ = w.WriteField(f[0], f[1])
-	}
-	for _, f := range u.files {
-		hdr := textproto.MIMEHeader{}
-		hdr.Set("Content-Disposition", fmt.Sprintf(`form-data; name=%q; filename=%q`, f.field, f.name))
-		ct := f.ctype
-		if ct == "" {
-			ct = "application/octet-stream"
-		}
-		hdr.Set("Content-Type", ct)
-		part, _ := w.CreatePart(hdr)
-		_, _ = part.Write(f.data)
-	}
-	_ = w.Close()
-	return buf.Bytes(), w.FormDataContentType()
-}
+// upload is the multipart body of an example (examplerun.Upload).
+type upload = examplerun.Upload
 
 // field follows a path (a.b.0.c; -1 is the last element of a list) in
 // an answer.
@@ -816,7 +730,7 @@ func (r *exampleRunner) who(a actions.Action, ex actions.Example, path string, q
 		uid := r.userID(name)
 		r.admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", uid), map[string]any{"roles": []int64{role.ID}}, nil, 200)
 	case p.Scope == "SCOPE_CATEGORY":
-		cat := r.categoryOf(p.CategoryParam, a, path, query, body)
+		cat := r.categoryOf(a, path, query, body)
 		rule := map[string]any{"subject_type": "user", "subject_id": r.userID(name), "permissions": int(acl.View)}
 		if bit, ok := map[string]acl.Perm{"core.category.view": acl.View, "core.category.edit": acl.Edit, "core.category.create": acl.Create,
 			"core.category.delete": acl.Delete, "core.category.manage": acl.Manage}[p.Key]; ok {
@@ -890,33 +804,14 @@ func (r *exampleRunner) userID(name string) int64 {
 }
 
 // categoryOf finds the category a category-scoped permission is checked on.
-func (r *exampleRunner) categoryOf(param string, a actions.Action, path string, query map[string]string, body string) int64 {
-	el, isElement := strings.CutPrefix(param, "element:")
-	var v string
-	// path parameter: the value in the filled-in path
-	tmpl := strings.Split(a.FullPath(), "/")
-	parts := strings.Split(path, "/")
-	for i, seg := range tmpl {
-		if seg == "{"+el+"}" && i < len(parts) {
-			v = parts[i]
-		}
-	}
-	if v == "" {
-		v = query[el]
-	}
-	if v == "" && body != "" {
-		var b map[string]any
-		_ = json.Unmarshal([]byte(body), &b)
-		if x, ok := b[el]; ok {
-			v = fmt.Sprint(x)
-		}
-	}
-	if v == "" {
-		r.t.Fatalf("%s: no value for the category parameter %s", a.ID, param)
+func (r *exampleRunner) categoryOf(a actions.Action, path string, query map[string]string, body string) int64 {
+	v, isElement, err := examplerun.CategoryValue(a, examplerun.Request{Path: path, Query: query, Body: body})
+	if err != nil {
+		r.t.Fatal(err)
 	}
 	var id int64
 	if _, err := fmt.Sscan(v, &id); err != nil {
-		r.t.Fatalf("%s: category parameter %s=%q", a.ID, param, v)
+		r.t.Fatalf("%s: category parameter %s=%q", a.ID, a.Permission.CategoryParam, v)
 	}
 	if isElement {
 		if err := r.e.app.DB.QueryRow(context.Background(), `SELECT category_id FROM elements WHERE id=$1`, id).Scan(&id); err != nil {
@@ -950,13 +845,13 @@ func (r *exampleRunner) do(way string, a actions.Action, w who, path string, que
 				// the type the interface sends (a firewall in front allows only
 				// the types the wiki uses)
 				ctype = actions.BodyTypes[0]
-				if up != nil && up.rawType != "" {
-					ctype = up.rawType
+				if up != nil && up.RawType != "" {
+					ctype = up.RawType
 				}
 			}
 		}
-		if up != nil && up.rawType == "" {
-			b, ct := up.encode()
+		if up != nil && up.RawType == "" {
+			b, ct := up.Encode()
 			rd, ctype = bytes.NewReader(b), ct
 		}
 		req, _ := http.NewRequest(a.Method, r.e.srv.URL+u, rd)
@@ -975,44 +870,9 @@ func (r *exampleRunner) do(way string, a actions.Action, w who, path string, que
 		return out
 	}
 	// command line: the generated way with --as (guests cannot use it)
-	var args []string
-	for _, name := range a.PathParamNames() {
-		args = append(args, "--"+name, pathValue(a.FullPath(), path, name))
-	}
-	for k, v := range query {
-		if a.Query == nil {
-			args = append(args, "--query", k+"="+v)
-		} else {
-			args = append(args, "--"+k, v)
-		}
-	}
-	if body != "" {
-		if json.Valid([]byte(body)) {
-			args = append(args, "--json", body)
-		} else { // the command line takes other bodies from a file
-			p := filepath.Join(r.t.TempDir(), "body")
-			if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
-				r.t.Fatal(err)
-			}
-			args = append(args, "--json", "@"+p)
-		}
-	}
-	if up != nil {
-		dir := r.t.TempDir()
-		for _, f := range up.form {
-			args = append(args, "--form", f[0]+"="+f[1])
-		}
-		for i, f := range up.files {
-			sub := filepath.Join(dir, fmt.Sprint(i))
-			if err := os.MkdirAll(sub, 0o700); err != nil {
-				r.t.Fatal(err)
-			}
-			p := filepath.Join(sub, f.name)
-			if err := os.WriteFile(p, f.data, 0o600); err != nil {
-				r.t.Fatal(err)
-			}
-			args = append(args, "--file", f.field+"=@"+p)
-		}
+	args, err := examplerun.CLIArgs(a, examplerun.Request{Path: path, Query: query, Body: body, Upload: up}, r.t.TempDir())
+	if err != nil {
+		r.t.Fatal(err)
 	}
 	if w.name != "" && !w.server { // the same account as on the API (also "admin")
 		args = append(args, "--as", w.name)
@@ -1030,20 +890,6 @@ func (r *exampleRunner) do(way string, a actions.Action, w who, path string, que
 	}
 	_ = json.Unmarshal(stdout.Bytes(), &out.body)
 	return out
-}
-
-// pathValue reads the value of parameter name from the filled-in path.
-func pathValue(tmpl, path, name string) string {
-	ts, ps := strings.Split(tmpl, "/"), strings.Split(path, "/")
-	for i, s := range ts {
-		if s == "{"+name+"}" && i < len(ps) {
-			return ps[i]
-		}
-		if s == "{"+name+"...}" && i < len(ps) { // the rest of the path
-			return strings.Join(ps[i:], "/")
-		}
-	}
-	return ""
 }
 
 // exampleLicenseKey verifies the key in the example of core.license.install
