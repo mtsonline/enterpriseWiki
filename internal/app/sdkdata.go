@@ -10,12 +10,10 @@ package app
 // step fails, the steps after it do not run and the reason is returned.
 
 import (
-	"archive/tar"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -27,6 +25,8 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/plugindb"
+	"github.com/mtsonline/enterprisewiki/internal/sdkfiles"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/sdk/manifest"
 )
 
@@ -212,9 +212,22 @@ func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string,
 	default:
 		res.Backup = append(res.Backup, files...)
 	}
+	// the runner's files belong to its user or the plugin's own: the
+	// runner reads and deletes them as their owner
+	var keeper sdkplugins.FileKeeper
+	if d := c.Plugins.Runner.Data; d != "" && exists(filepath.Join(d, pluginID)) {
+		if keeper, err = sdkplugins.RunnerFiles(c.Plugins.Runner); err != nil {
+			return nil, fmt.Errorf("the plugin runner for its files: %w", err)
+		}
+	}
 	for i, d := range sdkDataDirs(c, pluginID) {
 		file := filepath.Join(dir, fmt.Sprintf("files-%d.tar", i+1))
-		written, err := tarDir(d, file)
+		var written bool
+		if keeper != nil && i == 1 {
+			written, err = runnerTar(ctx, keeper, pluginID, file)
+		} else {
+			written, err = tarDir(d, file)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("backup of the files in %s: %w", d, err)
 		}
@@ -237,7 +250,12 @@ func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string,
 		res.Backup = append(res.Backup, file)
 	}
 	// 2. the files: with the runner they may belong to its user
-	for _, d := range sdkDataDirs(c, pluginID) {
+	for i, d := range sdkDataDirs(c, pluginID) {
+		if keeper != nil && i == 1 {
+			if err := keeper.EmptyFiles(ctx, pluginID); err != nil {
+				return nil, fmt.Errorf("deleting the files in %s (the backup is in %s): %w", d, dir, err)
+			}
+		}
 		if err := os.RemoveAll(d); err != nil {
 			return nil, fmt.Errorf("deleting the files in %s (the backup is in %s): %w", d, dir, err)
 		}
@@ -281,59 +299,44 @@ func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string,
 	return res, nil
 }
 
-// tarDir writes the regular files and folders below dir into a tar file
-// (readable only by the wiki's user); links, sockets and devices are left
-// out. No dir: no file, written false. The plugin could have swapped a
-// file for a link while the walk runs: everything is opened through an
-// os.Root of dir, which never leaves it.
-func tarDir(dir, file string) (written bool, err error) {
-	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return false, err
-	}
-	defer root.Close()
+func exists(p string) bool {
+	_, err := os.Lstat(p)
+	return err == nil
+}
+
+// runnerTar writes the backup of the runner's files of pluginID into
+// file; an incomplete one is removed again.
+func runnerTar(ctx context.Context, keeper sdkplugins.FileKeeper, pluginID, file string) (written bool, err error) {
 	f, err := os.OpenFile(filepath.Clean(file), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return false, err
 	}
-	tw := tar.NewWriter(f)
-	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if p == "." || (!d.Type().IsRegular() && !d.IsDir()) {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		h, err := tar.FileInfoHeader(info, "")
-		if err != nil {
-			return err
-		}
-		h.Name = p
-		if err := tw.WriteHeader(h); err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		src, err := root.Open(p)
-		if err != nil {
-			return err
-		}
-		defer src.Close()
-		// no more than the header says, should the file have grown since
-		_, err = io.CopyN(tw, src, h.Size)
-		return err
-	})
-	if cerr := tw.Close(); err == nil {
+	found, err := keeper.Files(ctx, pluginID, f)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
+	if err != nil || !found {
+		_ = os.Remove(file)
+		return false, err
+	}
+	return true, nil
+}
+
+// tarDir writes the regular files and folders below dir into a tar file
+// (readable only by the wiki's user; sdkfiles.Tar). No dir: no file,
+// written false.
+func tarDir(dir, file string) (written bool, err error) {
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	f, err := os.OpenFile(filepath.Clean(file), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return false, err
+	}
+	_, err = sdkfiles.Tar(dir, f)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

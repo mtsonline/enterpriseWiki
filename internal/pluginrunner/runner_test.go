@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -23,6 +24,9 @@ func TestMain(m *testing.M) {
 	// the test program is also the sandbox launcher, like the runner's
 	if len(os.Args) > 1 && os.Args[1] == sdkhost.SandboxArg {
 		os.Exit(sdkhost.SandboxMain(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == FilesArg {
+		os.Exit(FilesMain(os.Args[2:]))
 	}
 	// wiki and runner are one user in the tests; the check that they
 	// differ is tested on its own (TestNewRefuses)
@@ -116,6 +120,10 @@ func TestRunnerStartsPlugin(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if st := p.Status(); st.State != sdkhost.StateRunning {
 		t.Fatalf("state %+v", st)
+	}
+	// no backup of its files while it runs: they would change
+	if _, err := c.Files(context.Background(), "example.hello", io.Discard); err == nil || !strings.Contains(err.Error(), "409") {
+		t.Fatalf("files of a running plugin: %v", err)
 	}
 	p.Stop()
 	if st := p.Status(); st.State != sdkhost.StateStopped {

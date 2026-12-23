@@ -780,6 +780,7 @@
  "plugins.sdk.events.retried": "Das Ereignis wird erneut zugestellt.",
  "plugins.sdk.events.discarded": "Das Ereignis wurde verworfen.",
  "plugins.sdk.in_runner": "im Läufer (eigener Benutzer, kein Netz)",
+ "plugins.sdk.in_runner_own": "im Läufer als Benutzer {uid}, nur für dieses Plugin",
  "plugins.sdk.in_wiki": "im Prozess des Wikis (nur zur Entwicklung)",
  "plugins.sdk.settings_title": "Einstellungen von {name}",
  "plugins.sdk.state.degraded": "Läuft mit Problem",
