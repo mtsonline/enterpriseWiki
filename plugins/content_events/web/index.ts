@@ -76,7 +76,7 @@ function createEditor(container: HTMLElement, raw: unknown): EditorInstance {
   // how each further calendar is shown here: name, colour, shown on opening
   const settings = new Map((c.source_settings ?? []).map((x) => [x.source, { ...x }]));
   const srcRows = h('div', { class: 'ewe-src-rows' });
-  let srcKeys = '';
+  let srcKeys: string | null = null;
   const drawSources = () => {
     const keys = settingKeys(more.get());
     if (keys.join('\n') === srcKeys) return;
@@ -98,6 +98,9 @@ function createEditor(container: HTMLElement, raw: unknown): EditorInstance {
   let srcPending = 0;
   const later = () => { cancelAnimationFrame(srcPending); srcPending = requestAnimationFrame(drawSources); };
   for (const ev of ['input', 'change', 'click']) more.el.addEventListener(ev, later);
+  // the rows of the sources editor are built after a while (a calendar is
+  // looked up by its number), without an event: their arrival redraws too
+  new MutationObserver(later).observe(more.el, { childList: true, subtree: true });
   drawSources();
   const list = h('div', { class: 'ewe-cat-rows' });
   const draw = () => {
