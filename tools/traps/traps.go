@@ -2550,7 +2550,7 @@ var traps = []trap{
 	{
 		ID: "tplsettings.look-writes-defaults", About: "the look of a template writes values that equal the defaults (the template loses its own look)",
 		File: "internal/tplsettings/tplsettings.go",
-		Old:  "\t\tif err != nil || c == s.Default || (s.Kind == KindNumber && s.Default != nil && toFloat(s.Default) == c) {",
+		Old:  "\t\tif err != nil || (s.DefaultFrom == \"\" && (c == s.Default || (s.Kind == KindNumber && s.Default != nil && toFloat(s.Default) == c))) {",
 		New:  "\t\tif err != nil {",
 		Pkg:  "./internal/tplsettings/", Tests: "^TestLook$",
 	},
