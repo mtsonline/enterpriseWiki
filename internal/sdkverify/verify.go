@@ -157,6 +157,11 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 		}
 		c.Plugins.Runner = config.PluginRunner{Socket: r.Socket, SecretFile: r.SecretFile, Data: data, Programs: r.Programs}
 	}
+	// this process is the check's: its instances (also the command line's
+	// in-process one) give the runner the check's mark
+	if err := os.Setenv(app.SDKCheckEnv, "1"); err != nil {
+		return nil, err
+	}
 	cfgPath := filepath.Join(dir, "config.yaml")
 	fileDoc, settings, err := config.SplitDocuments(c)
 	if err != nil {
@@ -165,7 +170,7 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 	if err := config.WriteDocument(cfgPath, fileDoc); err != nil {
 		return nil, err
 	}
-	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: log, Migrate: true, Settings: settings, SDKCheck: true})
+	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: log, Migrate: true, Settings: settings})
 	if err != nil {
 		return nil, fmt.Errorf("the wiki of the check: %w", err)
 	}

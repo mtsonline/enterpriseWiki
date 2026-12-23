@@ -84,11 +84,15 @@ type InstanceOptions struct {
 	// Settings are the first settings of a new installation (the setup):
 	// put into the database when it has none yet, before anything starts.
 	Settings map[string]any
-	// SDKCheck: the instance of the check of a plugin with its examples
-	// (internal/sdkverify); with a runner, its plugins start with the
-	// check's mark (config.PluginRunner.Check).
-	SDKCheck bool
 }
+
+// SDKCheckEnv marks the process of the check of a plugin with its examples
+// (internal/sdkverify sets it in its own process, never anything else):
+// with a runner, every instance the process opens, the command line's
+// in-process one included, starts plugins with the check's mark
+// (config.PluginRunner.Check). Set anywhere else, the runner refuses to
+// start the plugins (the mark only fits a check's directory).
+const SDKCheckEnv = "EWIKI_SDK_CHECK"
 
 // SiteInfo describes a site.
 type SiteInfo struct {
@@ -131,7 +135,7 @@ func OpenInstance(ctx context.Context, o InstanceOptions) (*Instance, error) {
 		SDK: sdkplugins.New(log)}
 	in.pluginsCtx, in.pluginsCancel = context.WithCancel(context.Background())
 	in.events = newEventStore(in)
-	in.SDK.Load(cfg.Get().Plugins.SDKDev, in.sdkOptions(cfg.Get(), log, o.SDKCheck))
+	in.SDK.Load(cfg.Get().Plugins.SDKDev, in.sdkOptions(cfg.Get(), log, os.Getenv(SDKCheckEnv) == "1"))
 	// the plugins learn about changes of their settings, on every node; the
 	// first call only notes the settings they start with
 	in.SDK.SettingsChanged(context.Background(), "", cfg.Get().Settings)
