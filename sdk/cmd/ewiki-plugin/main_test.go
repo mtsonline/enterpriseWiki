@@ -135,6 +135,28 @@ func TestSignFlow(t *testing.T) {
 	if err := run([]string{"check", file}, &log); err != nil || !strings.Contains(log.String(), "of Example Partner, endorsed until 2099-12-31") {
 		t.Fatalf("partner: %v %s", err, log.String())
 	}
+	// the partner changes keys: the old and the new key sign the change,
+	// the new key signs the package with it
+	next := filepath.Join(dir, "next")
+	if err := run([]string{"keygen", next}, &log); err != nil {
+		t.Fatal(err)
+	}
+	var change bytes.Buffer
+	if err := run([]string{"key-change", partner + ".key", next + ".key", "example.hello"}, &change); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "change.json"), change.Bytes(), 0o644)
+	if err := run([]string{"sign", file, next + ".key", "--key-change", filepath.Join(dir, "change.json")}, &log); err != nil {
+		t.Fatal(err)
+	}
+	log.Reset()
+	if err := run([]string{"check", file}, &log); err != nil || !strings.Contains(log.String(), "the key follows key ") {
+		t.Fatalf("key change: %v %s", err, log.String())
+	}
+	// a change for another key than the one that signs: refused
+	if err := run([]string{"sign", file, project + ".key", "--key-change", filepath.Join(dir, "change.json")}, &log); err == nil {
+		t.Fatal("signed with a key change for another key")
+	}
 	// an endorsement for another namespace: refused, the package unchanged
 	var other bytes.Buffer
 	_ = run([]string{"endorse", project + ".key", partner + ".pub", "Example Partner", "2099-12-31", "acme"}, &other)

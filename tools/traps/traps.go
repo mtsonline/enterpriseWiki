@@ -9850,4 +9850,18 @@ var traps = []trap{
 		New:  "\t\t\t\tlines[i] = \"\"\n",
 		Pkg:  "./internal/markdown/", Tests: "^TestEmptyLinesInCodeStay$",
 	},
+	{
+		ID: "sdkupdate.key-change-from-any-key", About: "an update with a key change from any key replaces a plugin installed with another key",
+		File: "internal/app/sdkupdate.go",
+		Old:  "\tif from := view.Signature.KeyChangedFrom; from != \"\" && from == cur.View.Signature.Key {",
+		New:  "\tif from := view.Signature.KeyChangedFrom; from != \"\" {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKUpdateKey$",
+	},
+	{
+		ID: "sdkpkg.key-change-without-old-key", About: "a key change counts without the signature of the old key (anyone could take a plugin over)",
+		File: "sdk/pkg/keychange.go",
+		Old:  "|| !old.verify(c.message(), oldSig, keyChangeContext) ||",
+		New:  "||",
+		Pkg:  "./sdk/pkg/", Tests: "^TestKeyChange$",
+	},
 }

@@ -1079,6 +1079,45 @@ func TestSDKUpdateKey(t *testing.T) {
 	install(submit(signed("1.2.0", project, nil), 201))
 	// after the project's key, the partner's is another key again
 	submit(signed("1.3.0", partnerA, endA), 409)
+	install(submit(signed("1.3.0", project, nil), 201))
+	// a key change signed by the installed key and the new one: the new
+	// key may follow (it is still endorsed on its own); the change names
+	// the former key
+	change, err := pkg.ChangeKey(project, partnerB, "example.hello", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := pkg.SignWith(bytes.NewReader(helloPackageOf(t, "1.4.0", "1.4.0", false)), &out, "example.hello", "1.4.0", partnerB,
+		pkg.SignOptions{Endorsement: endB, KeyChange: change}, pkg.DefaultLimits()); err != nil {
+		t.Fatal(err)
+	}
+	v := submit(out.Bytes(), 201)
+	if view, _ := v["view"].(map[string]any); view["signature"].(map[string]any)["key_changed_from"] != project.Public().ID() {
+		t.Fatalf("the key change in the view: %v", view["signature"])
+	}
+	install(v)
+	// a key change from another key than the installed one does not help
+	stray, err := pkg.ChangeKey(partnerA, project, "example.hello", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := pkg.SignWith(bytes.NewReader(helloPackageOf(t, "1.5.0", "1.5.0", false)), &out, "example.hello", "1.5.0", project,
+		pkg.SignOptions{KeyChange: stray}, pkg.DefaultLimits()); err != nil {
+		t.Fatal(err)
+	}
+	install(submit(out.Bytes(), 201)) // the project's key may always follow
+	out.Reset()
+	stray2, err := pkg.ChangeKey(partnerB, partnerA, "example.hello", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pkg.SignWith(bytes.NewReader(helloPackageOf(t, "1.6.0", "1.6.0", false)), &out, "example.hello", "1.6.0", partnerA,
+		pkg.SignOptions{Endorsement: endA, KeyChange: stray2}, pkg.DefaultLimits()); err != nil {
+		t.Fatal(err)
+	}
+	submit(out.Bytes(), 409) // installed: the project's key, the change is from partner B
 }
 
 // TestSDKRollback (plan P5d, part 2): an installed plugin goes back to its
