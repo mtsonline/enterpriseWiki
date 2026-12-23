@@ -113,9 +113,13 @@ const orphanAfter = 3 * time.Minute
 
 // SpawnRequest asks the runner to start one run of a plugin.
 type SpawnRequest struct {
-	ID          string `json:"id"`
-	Program     string `json:"program"`
-	Dir         string `json:"dir"`
+	ID      string `json:"id"`
+	Program string `json:"program"`
+	Dir     string `json:"dir"`
+	// Check: a plugin of the check with its examples, in the check's
+	// directory (<data>/.verify/<token>/<id>); only then is that directory
+	// accepted, and only then is the hand-over of the plugin's files left out.
+	Check       bool   `json:"check,omitempty"`
 	OpenFiles   uint64 `json:"open_files"`
 	MemoryBytes uint64 `json:"memory_bytes"`
 	FileBytes   uint64 `json:"file_bytes"`
@@ -375,8 +379,8 @@ func (s *Server) checkSpawn(req SpawnRequest) error {
 	} else if s.uids != nil && st.Mode().Perm()&0o001 == 0 {
 		return errors.New("program: a plugin with a user of its own can only start a program everybody may run (mode 0755)")
 	}
-	if _, ok := s.runDirectory(req.ID, req.Dir); !ok {
-		return errors.New("directory: not the plugin's own below the data directory")
+	if check, ok := s.runDirectory(req.ID, req.Dir); !ok || check != req.Check {
+		return errors.New("directory: not the plugin's own below the data directory, or a check's directory without the check's mark")
 	}
 	if req.MemoryBytes == 0 || req.MemoryBytes > maxMemory || req.FileBytes == 0 || req.FileBytes > maxFile ||
 		req.OpenFiles == 0 || req.OpenFiles > maxOpenFiles || req.Processes == 0 || req.Processes > maxProcesses {
@@ -425,7 +429,7 @@ func (s *Server) spawn(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if verify, _ := s.runDirectory(req.ID, req.Dir); user != nil && !verify {
+	if user != nil && !req.Check {
 		// files of the runner's user from before (files.go); until they are
 		// handed over, the plugin does not start
 		if err := s.handOver(r.Context(), req.ID, user); err != nil {

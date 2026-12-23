@@ -9948,4 +9948,11 @@ var traps = []trap{
 		New:  "\t\tif st == 0 {",
 		Pkg:  "./internal/sdkverify/", Tests: "^TestInvalidServerError$",
 	},
+	{
+		ID: "pluginrunner.check-without-mark", About: "the runner starts a plugin in a check's directory without the check's mark",
+		File: "internal/pluginrunner/runner.go",
+		Old:  "!ok || check != req.Check {",
+		New:  "!ok || (check && false) {",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerRefuses$",
+	},
 }

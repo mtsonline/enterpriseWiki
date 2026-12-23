@@ -87,7 +87,7 @@ func TestRunUID(t *testing.T) {
 // of a check of it, nowhere else.
 func TestRunDirectory(t *testing.T) {
 	s := &Server{cfg: Config{Data: "/var/lib/p/data"}}
-	tok := "0123456789abcdef0123456789abcdef"
+	tok := checkToken
 	for dir, want := range map[string][2]bool{
 		"/var/lib/p/data/acme.board":                         {false, true},
 		"/var/lib/p/data/.verify/" + tok + "/acme.board":     {true, true},
