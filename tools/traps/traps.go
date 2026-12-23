@@ -9941,4 +9941,11 @@ var traps = []trap{
 		New:  "\tif base == id && ",
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunDirectory$",
 	},
+	{
+		ID: "pluginrunner.check-without-mark", About: "the runner starts a plugin in a check's directory without the check's mark",
+		File: "internal/pluginrunner/runner.go",
+		Old:  "!ok || check != req.Check {",
+		New:  "!ok || (check && false) {",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerRefuses$",
+	},
 }
