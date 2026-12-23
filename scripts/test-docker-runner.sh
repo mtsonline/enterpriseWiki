@@ -111,6 +111,7 @@ for _ in $(seq 30); do
 done
 grep -q '"installed": *true' <<<"$status" || fail "the installed package does not answer through the runner: $status"
 
+probe() { wiki api GET "/api/v1/x/test.probe/probe?op=$1&target=$2" 2>&1; }
 must_fail() { # OP TARGET WHAT
 	local o
 	o="$(probe "$1" "$2")"
