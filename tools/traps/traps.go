@@ -6492,9 +6492,9 @@ var traps = []trap{
 	},
 	{
 		ID: "pluginrunner.dir", About: "the runner of SDK plugins starts a plugin in another plugin's directory",
-		File: "internal/pluginrunner/runner.go",
-		Old:  "\tif filepath.Clean(req.Dir) != filepath.Join(s.cfg.Data, req.ID) {",
-		New:  "\tif !strings.HasPrefix(filepath.Clean(req.Dir), s.cfg.Data) {",
+		File: "internal/pluginrunner/files.go",
+		Old:  "\tif dir == filepath.Join(s.cfg.Data, id) {",
+		New:  "\tif strings.HasPrefix(dir, s.cfg.Data) {",
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerRefuses$",
 	},
 	{
