@@ -24,6 +24,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == sdkhost.SandboxArg {
 		os.Exit(sdkhost.SandboxMain(os.Args[2:]))
 	}
+	if len(os.Args) > 1 && os.Args[1] == FilesArg {
+		os.Exit(FilesMain(os.Args[2:]))
+	}
 	// wiki and runner are one user in the tests; the check that they
 	// differ is tested on its own (TestNewRefuses)
 	sameUserForTests = true

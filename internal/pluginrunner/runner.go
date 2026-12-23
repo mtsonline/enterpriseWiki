@@ -63,6 +63,11 @@ type Config struct {
 	// SandboxOff runs plugins unconfined (only where the operator allows
 	// it, like plugins.sandbox: off in the wiki).
 	SandboxOff bool
+	// PluginUIDs, if set, starts every plugin as a user of its own from
+	// this range (see uids.go); UIDState is where the runner keeps which
+	// plugin has which user id.
+	PluginUIDs *UIDRange
+	UIDState   string
 }
 
 // Limits a request may ask for (the ranges of the expert settings).
@@ -88,6 +93,7 @@ type Server struct {
 	mu    sync.Mutex
 	procs map[string]*proc
 	seen  map[string]time.Time // nonces of the last maxSkew*2
+	uids  *uidMap              // nil: plugins run as the runner's user
 }
 
 type proc struct {
@@ -118,6 +124,20 @@ type SpawnRequest struct {
 type SpawnResponse struct {
 	Handle string `json:"handle"`
 	PID    int    `json:"pid"` // as the runner sees it (the wiki may not see it)
+	// UID is the user the plugin runs as: the wiki accepts only this
+	// user at the run's sockets.
+	UID int `json:"uid"`
+}
+
+// UserRequest asks for the user id of a plugin (with --uid-range).
+type UserRequest struct {
+	ID string `json:"id"`
+}
+
+// UserResponse is the user id of a plugin; 0: plugins run as the
+// runner's own user (no --uid-range).
+type UserResponse struct {
+	UID int `json:"uid"`
 }
 
 // WaitResponse is the end of a run.
@@ -134,6 +154,9 @@ type StatusResponse struct {
 	SandboxOff  bool   `json:"sandbox_off"`
 	UID         int    `json:"uid"`
 	Hostname    string `json:"hostname,omitempty"`
+	// PluginUIDs is the range of the plugins' own users ("200000-265535"),
+	// empty when they run as the runner's user.
+	PluginUIDs string `json:"plugin_uids,omitempty"`
 }
 
 // New checks the configuration.
@@ -155,7 +178,28 @@ func New(cfg Config, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{cfg: cfg, log: log, procs: map[string]*proc{}, seen: map[string]time.Time{}}, nil
+	s := &Server{cfg: cfg, log: log, procs: map[string]*proc{}, seen: map[string]time.Time{}}
+	if r := cfg.PluginUIDs; r != nil {
+		switch {
+		case r.Contains(cfg.WikiUID) || r.Contains(os.Getuid()):
+			return nil, errors.New("the range of the plugins' user ids holds the user of the wiki or of the runner")
+		case !filepath.IsAbs(cfg.UIDState):
+			return nil, errors.New("with a range of user ids the runner needs an absolute path for its state file (--uid-state)")
+		}
+		// a plugin's own user is in no shared group: it must pass through
+		// the directories above its own (only x for others, no listing)
+		for _, d := range []string{cfg.Programs, cfg.Data, filepath.Dir(cfg.Launcher)} {
+			if st, err := os.Stat(d); err == nil && st.Mode().Perm()&0o001 == 0 {
+				return nil, fmt.Errorf("with users of their own, plugins must pass through %s: give others the right to enter it (for example mode 2751), not to list it", d)
+			}
+		}
+		m, err := loadUIDs(cfg.UIDState, *r)
+		if err != nil {
+			return nil, err
+		}
+		s.uids = m
+	}
+	return s, nil
 }
 
 // Serve listens until ctx ends; then every plugin is ended.
@@ -168,6 +212,9 @@ func (s *Server) Serve(ctx context.Context) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/status", s.status)
 	mux.HandleFunc("POST /v1/spawn", s.spawn)
+	mux.HandleFunc("POST /v1/user", s.user)
+	mux.HandleFunc("GET /v1/files/{id}", s.files)
+	mux.HandleFunc("POST /v1/files/{id}/empty", s.emptyFiles)
 	mux.HandleFunc("POST /v1/stdin/{handle}", s.stdin)
 	mux.HandleFunc("POST /v1/close/{handle}", s.closeStdin)
 	mux.HandleFunc("POST /v1/kill/{handle}", s.kill)
@@ -264,8 +311,51 @@ func (s *Server) checkMAC(r *http.Request, body []byte) error {
 
 func (s *Server) status(w http.ResponseWriter, _ *http.Request) {
 	host, _ := os.Hostname()
-	writeJSON(w, StatusResponse{Version: 1, LandlockABI: sdkhost.LandlockABI(), Seccomp: !s.cfg.SandboxOff,
-		SandboxOff: s.cfg.SandboxOff, UID: os.Getuid(), Hostname: host})
+	st := StatusResponse{Version: 1, LandlockABI: sdkhost.LandlockABI(), Seccomp: !s.cfg.SandboxOff,
+		SandboxOff: s.cfg.SandboxOff, UID: os.Getuid(), Hostname: host}
+	if r := s.cfg.PluginUIDs; r != nil {
+		st.PluginUIDs = fmt.Sprintf("%d-%d", r.First, r.Last)
+	}
+	writeJSON(w, st)
+}
+
+// pluginUser is the user a plugin runs as: its own from the range, or
+// nil for the runner's user.
+func (s *Server) pluginUser(id string) (*sdkhost.ProcessUser, error) {
+	if s.uids == nil {
+		return nil, nil
+	}
+	uid, err := s.uids.uidOf(id)
+	if err != nil {
+		return nil, err
+	}
+	return &sdkhost.ProcessUser{UID: uid, GID: uid}, nil
+}
+
+// user tells the wiki the user id of a plugin before its start, so that
+// the wiki can open the plugin's directory and sockets to exactly that
+// user.
+func (s *Server) user(w http.ResponseWriter, r *http.Request) {
+	var req UserRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if !pluginID.MatchString(req.ID) || strings.HasPrefix(req.ID, "core.") {
+		http.Error(w, fmt.Sprintf("plugin id %q", req.ID), http.StatusForbidden)
+		return
+	}
+	u, err := s.pluginUser(req.ID)
+	if err != nil {
+		s.log.Error("plugin runner: no user id for a plugin", "plugin", req.ID, "err", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	res := UserResponse{}
+	if u != nil {
+		res.UID = u.UID
+	}
+	writeJSON(w, res)
 }
 
 // checkSpawn: only what the runner's configuration allows.
@@ -279,6 +369,8 @@ func (s *Server) checkSpawn(req SpawnRequest) error {
 	}
 	if st, err := os.Stat(prog); err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0 {
 		return errors.New("program: not an executable file")
+	} else if s.uids != nil && st.Mode().Perm()&0o001 == 0 {
+		return errors.New("program: a plugin with a user of its own can only start a program everybody may run (mode 0755)")
 	}
 	if filepath.Clean(req.Dir) != filepath.Join(s.cfg.Data, req.ID) {
 		return errors.New("directory: not the plugin's own below the data directory")
@@ -324,8 +416,14 @@ func (s *Server) spawn(w http.ResponseWriter, r *http.Request) {
 	prog, _ := within(s.cfg.Programs, req.Program)
 	lim := sdkhost.DefaultLimits()
 	lim.OpenFiles, lim.MemoryBytes, lim.FileBytes, lim.Processes = req.OpenFiles, req.MemoryBytes, req.FileBytes, req.Processes
+	user, err := s.pluginUser(req.ID)
+	if err != nil {
+		s.log.Error("plugin runner: no user id for a plugin", "plugin", req.ID, "err", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	p, err := sdkhost.LocalSpawner{}.Spawn(sdkhost.SpawnSpec{ID: req.ID, Binary: prog, Dir: req.Dir,
-		Sandbox: sdkhost.Sandbox{Launcher: s.cfg.Launcher, Off: s.cfg.SandboxOff}, Limits: lim})
+		Sandbox: sdkhost.Sandbox{Launcher: s.cfg.Launcher, Off: s.cfg.SandboxOff}, Limits: lim, User: user})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -345,8 +443,12 @@ func (s *Server) spawn(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.procs[handle] = pr
 	s.mu.Unlock()
-	s.log.Info("plugin started", "plugin", req.ID, "pid", p.Peer().PID)
-	writeJSON(w, SpawnResponse{Handle: handle, PID: p.Peer().PID})
+	uid := os.Getuid()
+	if user != nil {
+		uid = user.UID
+	}
+	s.log.Info("plugin started", "plugin", req.ID, "pid", p.Peer().PID, "uid", uid)
+	writeJSON(w, SpawnResponse{Handle: handle, PID: p.Peer().PID, UID: uid})
 }
 
 func (s *Server) find(w http.ResponseWriter, r *http.Request) *proc {

@@ -891,6 +891,43 @@ type helloResult struct {
 	sdk     string
 }
 
+// UserSpawner is a spawner that may start plugins as users of their own
+// (the runner with --uid-range).
+type UserSpawner interface {
+	// PluginUser is the user plugin id will run as; nil: the spawner's.
+	PluginUser(id string) (*ProcessUser, error)
+}
+
+// pluginUser asks the spawner for the plugin's own user, if it has one.
+func (p *Plugin) pluginUser() (*ProcessUser, error) {
+	us, ok := p.spec.Spawner.(UserSpawner)
+	if !ok {
+		return nil, nil
+	}
+	u, err := us.PluginUser(p.spec.ID)
+	if err != nil {
+		return nil, err // out of reach for a moment: try again
+	}
+	return u, nil
+}
+
+// openRunToUser opens every socket of the wiki in the run's directory,
+// then the directory, to the plugin's user.
+func openRunToUser(runDir string, u *ProcessUser) error {
+	entries, err := os.ReadDir(runDir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.Type()&os.ModeSocket != 0 {
+			if err := openToUser(filepath.Join(runDir, e.Name()), u); err != nil {
+				return err
+			}
+		}
+	}
+	return openToUser(runDir, u)
+}
+
 // runOnce starts the process, does the handshake, starts the plugin and
 // watches it until it ends or must be stopped.
 func (p *Plugin) runOnce() error {
@@ -900,6 +937,16 @@ func (p *Plugin) runOnce() error {
 		// setgid: what is made inside keeps the group of the wiki and the runner
 		dirMode, sockMode = 0o770|os.ModeSetgid, 0o660
 	}
+	// a plugin with a user of its own (a runner with --uid-range) gets
+	// exactly its directory and its sockets, through access control lists
+	// (acl.go), and no shared group
+	user, err := p.pluginUser()
+	if err != nil {
+		return err
+	}
+	if user != nil {
+		dirMode, sockMode = 0o700, 0o600
+	}
 	if err := checkSocketRoom(p.spec.Dir); err != nil {
 		return fmt.Errorf("%w: %v", errRefused, err)
 	}
@@ -908,6 +955,11 @@ func (p *Plugin) runOnce() error {
 	}
 	if err := os.Chmod(p.spec.Dir, dirMode); err != nil { // #nosec G302 -- a directory, only for the plugin (and the runner's group)
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
+	}
+	if user != nil {
+		if err := openToUser(p.spec.Dir, user); err != nil {
+			return fmt.Errorf("%w: directory: %v", errRefused, err)
+		}
 	}
 	// the sockets of this run lie in a directory of their own: another
 	// process of the wiki (a second node on shared storage, a command of
@@ -972,6 +1024,12 @@ func (p *Plugin) runOnce() error {
 	if err := os.Chmod(runDir, dirMode); err != nil { // #nosec G302 -- the run's sockets, for the plugin (and the runner's group)
 		return fmt.Errorf("%w: directory: %v", errRefused, err)
 	}
+	if user != nil {
+		// the sockets first, the directory last: until then it stays closed
+		if err := openRunToUser(runDir, user); err != nil {
+			return fmt.Errorf("%w: %v", errRefused, err)
+		}
+	}
 
 	// the process, in its sandbox
 	proc, err := p.spec.Spawner.Spawn(SpawnSpec{ID: p.spec.ID, Binary: p.spec.Binary, Dir: p.spec.Dir, Sandbox: p.spec.Sandbox, Limits: lim})
@@ -988,7 +1046,10 @@ func (p *Plugin) runOnce() error {
 	}
 	pid := peer.PID
 	stdin, exited, kill := proc.Stdin(), proc.Exited(), proc.Kill
-	p.set(func(s *Status) { s.State, s.Since, s.PID, s.Message = StateStarting, time.Now(), pid, "" })
+	uid := max(peer.UID, 0)
+	p.set(func(s *Status) {
+		s.State, s.Since, s.PID, s.Message, s.UID, s.OwnUser = StateStarting, time.Now(), pid, "", uid, user != nil
+	})
 	defer func() { p.set(func(s *Status) { s.LastLines = proc.LastLines() }) }()
 
 	hello := make(chan helloResult, 1)
@@ -1007,8 +1068,10 @@ func (p *Plugin) runOnce() error {
 	safe.Go(p.log, "plugin calls", func() { _ = srv.Serve(lis) })
 	defer srv.Stop()
 
+	// with a user of its own, the plugin's socket is for its group too:
+	// that mode sets the mask of the run's list, which names the wiki
 	start, _ := json.Marshal(plugin.StartMessage{Version: 1, StartSecret: secret, HostSocket: hostSock, PluginSocket: plugSock,
-		SocketGroup: p.spec.Group})
+		SocketGroup: p.spec.Group || user != nil})
 	if _, err := stdin.Write(append(start, '\n')); err != nil {
 		kill()
 		return fmt.Errorf("start message: %w", err)
