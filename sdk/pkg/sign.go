@@ -19,6 +19,12 @@ package pkg
 //
 // A signature that does not verify, or a key the wiki does not trust, is
 // refused, never taken for unsigned.
+//
+// A publisher who changes keys adds a key change to MANIFEST.sig: the
+// old key and the new one both sign that, for one plugin, the new key
+// follows the old one (keychange.go). The wiki then lets an update signed
+// with the new key replace a version signed with the old one; the new key
+// must still be trusted on its own.
 
 import (
 	"bytes"
@@ -45,11 +51,13 @@ const (
 	SignatureFormat   = "ewiki-plugin-signature-v1"
 	EndorsementFormat = "ewiki-plugin-endorsement-v1"
 	KeyFormat         = "ewiki-plugin-key-v1"
+	KeyChangeFormat   = "ewiki-plugin-key-change-v1"
 
 	// the ML-DSA contexts (FIPS 204) of the two uses; the messages carry
 	// their format as well, for the Ed25519 part
 	packageContext     = "ewiki-plugin-package"
 	endorsementContext = "ewiki-plugin-endorsement"
+	keyChangeContext   = "ewiki-plugin-key-change"
 )
 
 // Levels of trust of a package.
@@ -252,6 +260,7 @@ type Signature struct {
 	Key         string       `json:"key"`
 	Sig         string       `json:"sig"`
 	Endorsement *Endorsement `json:"endorsement,omitempty"`
+	KeyChange   *KeyChange   `json:"key_change,omitempty"`
 }
 
 // packageMessage is what a package's signature signs.
@@ -276,6 +285,9 @@ type Verdict struct {
 	Key     string `json:"key,omitempty"`     // ID of the signing key
 	Partner string `json:"partner,omitempty"` // level verified: the partner
 	Expires string `json:"expires,omitempty"` // level verified: last day of the endorsement
+	// KeyChangedFrom is the ID of the publisher's former key, when the
+	// package carries a key change from it to the signing key.
+	KeyChangedFrom string `json:"key_changed_from,omitempty"`
 }
 
 // Verify decides the level of the package of plugin id in version (both
@@ -283,51 +295,72 @@ type Verdict struct {
 // that does not hold, a key the wiki does not trust, or a plugin version
 // or key on the revocation list is an error.
 func (p *Package) Verify(id, version string, t Trust) (Verdict, error) {
-	// a revoked plugin version is refused signed or not
-	if why := t.Revoked.revoked(id, version); why != "" {
-		return Verdict{}, invalid("%s %s is revoked: %s", id, version, why)
+	v, s, err := p.level(id, version, t)
+	if err != nil || s == nil || s.KeyChange == nil {
+		return v, err
 	}
-	if p.SigFile == nil {
-		return Verdict{Level: LevelUnsigned}, nil
-	}
-	s, key, err := p.signature(id, version)
+	// a key change counts only with both signatures, for this plugin and
+	// the signing key, and never from a revoked key (someone who stole it
+	// could hand the plugin to a key of their own)
+	old, err := s.KeyChange.verify(id, s.Key)
 	if err != nil {
 		return Verdict{}, err
 	}
+	if why := t.Revoked.revoked(id, version, old.ID()); why != "" {
+		return Verdict{}, invalid("the key change comes from the revoked key %s: %s", old.ID(), why)
+	}
+	v.KeyChangedFrom = old.ID()
+	return v, nil
+}
+
+// level decides the level of trust of the package (Verify) and returns
+// its signature (nil: unsigned).
+func (p *Package) level(id, version string, t Trust) (Verdict, *Signature, error) {
+	// a revoked plugin version is refused signed or not
+	if why := t.Revoked.revoked(id, version); why != "" {
+		return Verdict{}, nil, invalid("%s %s is revoked: %s", id, version, why)
+	}
+	if p.SigFile == nil {
+		return Verdict{Level: LevelUnsigned}, nil, nil
+	}
+	s, key, err := p.signature(id, version)
+	if err != nil {
+		return Verdict{}, nil, err
+	}
 	if why := t.Revoked.revoked(id, version, key.ID()); why != "" {
-		return Verdict{}, invalid("the key %s is revoked: %s", key.ID(), why)
+		return Verdict{}, nil, invalid("the key %s is revoked: %s", key.ID(), why)
 	}
 	official := slices.ContainsFunc(t.Official, func(k PublicKey) bool { return bytes.Equal(k, key) })
 	switch {
 	case official && s.Endorsement != nil:
-		return Verdict{}, invalid("a package signed with a key of the project carries no endorsement")
+		return Verdict{}, nil, invalid("a package signed with a key of the project carries no endorsement")
 	case official:
-		return Verdict{Level: LevelOfficial, Key: key.ID()}, nil
+		return Verdict{Level: LevelOfficial, Key: key.ID()}, s, nil
 	case s.Endorsement != nil:
 		e := s.Endorsement
 		by, err := ParsePublicKey(e.By)
 		if err != nil || !slices.ContainsFunc(t.Official, func(k PublicKey) bool { return bytes.Equal(k, by) }) {
-			return Verdict{}, invalid("the endorsement is not signed with a key of the project")
+			return Verdict{}, nil, invalid("the endorsement is not signed with a key of the project")
 		}
 		sig, err := base64.StdEncoding.Strict().DecodeString(e.Sig)
 		if err != nil || !by.verify(e.message(), sig, endorsementContext) {
-			return Verdict{}, invalid("the endorsement's signature does not verify")
+			return Verdict{}, nil, invalid("the endorsement's signature does not verify")
 		}
 		if e.Key != key.String() {
-			return Verdict{}, invalid("the endorsement is for another key")
+			return Verdict{}, nil, invalid("the endorsement is for another key")
 		}
 		last, _ := time.Parse(time.DateOnly, e.Expires) // checked by signature()
 		if !t.Now.UTC().Before(last.AddDate(0, 0, 1)) {
-			return Verdict{}, invalid("the endorsement of %s ended on %s", e.Partner, e.Expires)
+			return Verdict{}, nil, invalid("the endorsement of %s ended on %s", e.Partner, e.Expires)
 		}
 		if !e.covers(id) {
-			return Verdict{}, invalid("the endorsement of %s does not cover the plugin %s", e.Partner, id)
+			return Verdict{}, nil, invalid("the endorsement of %s does not cover the plugin %s", e.Partner, id)
 		}
-		return Verdict{Level: LevelVerified, Key: key.ID(), Partner: e.Partner, Expires: e.Expires}, nil
+		return Verdict{Level: LevelVerified, Key: key.ID(), Partner: e.Partner, Expires: e.Expires}, s, nil
 	case slices.ContainsFunc(t.Organization, func(k PublicKey) bool { return bytes.Equal(k, key) }):
-		return Verdict{Level: LevelOrganization, Key: key.ID()}, nil
+		return Verdict{Level: LevelOrganization, Key: key.ID()}, s, nil
 	}
-	return Verdict{}, invalid("signed with the key %s, which this wiki does not trust", key.ID())
+	return Verdict{}, nil, invalid("signed with the key %s, which this wiki does not trust", key.ID())
 }
 
 // Signer checks the signature of a signed package without deciding about
@@ -359,6 +392,11 @@ func (p *Package) signature(id, version string) (*Signature, PublicKey, error) {
 			return nil, nil, invalid("%v", err)
 		}
 	}
+	if s.KeyChange != nil {
+		if _, err := s.KeyChange.verify(id, s.Key); err != nil {
+			return nil, nil, err
+		}
+	}
 	return &s, key, nil
 }
 
@@ -368,6 +406,20 @@ func (p *Package) signature(id, version string) (*Signature, PublicKey, error) {
 // signature is replaced. The package is read with lim first: only a
 // package the wiki would read gets signed.
 func Sign(r io.Reader, w io.Writer, id, version string, key *PrivateKey, endorsement *Endorsement, lim Limits) error {
+	return SignWith(r, w, id, version, key, SignOptions{Endorsement: endorsement}, lim)
+}
+
+// SignOptions are what a signature may carry besides the signature.
+type SignOptions struct {
+	// Endorsement: the project's confirmation of a partner's key.
+	Endorsement *Endorsement
+	// KeyChange: the publisher's change from a former key to this one.
+	KeyChange *KeyChange
+}
+
+// SignWith is Sign with a key change as well.
+func SignWith(r io.Reader, w io.Writer, id, version string, key *PrivateKey, o SignOptions, lim Limits) error {
+	endorsement := o.Endorsement
 	data, err := io.ReadAll(io.LimitReader(r, lim.Bytes+maxSig+1<<20))
 	if err != nil {
 		return err
@@ -390,12 +442,17 @@ func Sign(r io.Reader, w io.Writer, id, version string, key *PrivateKey, endorse
 			return fmt.Errorf("the endorsement does not cover the plugin %s", id)
 		}
 	}
+	if o.KeyChange != nil {
+		if _, err := o.KeyChange.verify(id, key.Public().String()); err != nil {
+			return err
+		}
+	}
 	sig, err := key.sign(packageMessage(id, version, p.SumsFile), packageContext)
 	if err != nil {
 		return err
 	}
 	file, err := json.MarshalIndent(Signature{Format: SignatureFormat, Key: key.Public().String(),
-		Sig: base64.StdEncoding.EncodeToString(sig), Endorsement: endorsement}, "", "  ")
+		Sig: base64.StdEncoding.EncodeToString(sig), Endorsement: endorsement, KeyChange: o.KeyChange}, "", "  ")
 	if err != nil {
 		return err
 	}

@@ -9857,4 +9857,25 @@ var traps = []trap{
 		New:  "\tif x.Status != \"open\" {",
 		Pkg:  "./internal/server/", Tests: "^TestWorkflowDeadlineChange$",
 	},
+	{
+		ID: "sdkupdate.key-change-from-any-key", About: "an update with a key change from any key replaces a plugin installed with another key",
+		File: "internal/app/sdkupdate.go",
+		Old:  "\tif from := view.Signature.KeyChangedFrom; from != \"\" && from == cur.View.Signature.Key {",
+		New:  "\tif from := view.Signature.KeyChangedFrom; from != \"\" {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKUpdateKey$",
+	},
+	{
+		ID: "sdkpkg.key-change-without-old-key", About: "a key change counts without the signature of the old key (anyone could take a plugin over)",
+		File: "sdk/pkg/keychange.go",
+		Old:  "|| !old.verify(c.message(), oldSig, keyChangeContext) ||",
+		New:  "|| (len(oldSig) < 0 && !old.verify(c.message(), oldSig, keyChangeContext)) ||",
+		Pkg:  "./sdk/pkg/", Tests: "^TestKeyChange$",
+	},
+	{
+		ID: "import.open-uploads-unbounded", About: "uploads of import files are started without the bound of unfinished ones",
+		File: "internal/app/imports.go",
+		Old:  "\t\tif open >= int(limits.Value(a.Config.Get(), limits.ImportOpenUploads)) {",
+		New:  "\t\tif open < 0 && open >= int(limits.Value(a.Config.Get(), limits.ImportOpenUploads)) {",
+		Pkg:  "./internal/server/", Tests: "^TestImportOpenUploads$",
+	},
 }

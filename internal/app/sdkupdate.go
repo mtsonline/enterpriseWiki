@@ -164,15 +164,21 @@ func checkNewer(view *SDKPackageView, sum string, cur *SDKPackage) error {
 
 // checkSigner refuses an update signed by another key than the installed
 // version (decision of the project owner, 09.12.2026: security first),
-// unless the project signed it (level official). Another key may be a new
-// key of the publisher, or someone else's trusted key trying to replace
-// the plugin; the deliberate way is removing the plugin (its data stays)
-// and installing the new package, with consent to every grant again.
+// unless the project signed it (level official) or the package carries the
+// publisher's key change from the installed key, signed by both keys
+// (pkg.KeyChange, checked by Verify). Another key may be a new key of the
+// publisher, or someone else's trusted key trying to replace the plugin;
+// without a key change the deliberate way is removing the plugin (its data
+// stays) and installing the new package, with consent to every grant
+// again.
 func checkSigner(view *SDKPackageView, cur *SDKPackage) error {
 	if cur.View == nil || view.Signature.Key == cur.View.Signature.Key || view.Signature.Level == pkg.LevelOfficial {
 		return nil
 	}
-	return apperr.Conflict("version %s of %s is signed by another key than the installed version %s; an update must come from the same key or from the project. To change the key, remove the plugin (its data stays) and install the new package",
+	if from := view.Signature.KeyChangedFrom; from != "" && from == cur.View.Signature.Key {
+		return nil
+	}
+	return apperr.Conflict("version %s of %s is signed by another key than the installed version %s. An update needs the same key, a key of the project or a key change signed by the installed key. Otherwise remove the plugin (its data stays) and install the new package",
 		view.Version, view.ID, cur.Version)
 }
 

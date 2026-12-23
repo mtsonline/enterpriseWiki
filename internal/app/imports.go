@@ -49,9 +49,6 @@ const PermImport = "core.import.run"
 // JobImportCheck is the job that runs the dry runs.
 const JobImportCheck = "core.import.check"
 
-// maxOpenUploads bounds the uploads of import files not yet complete.
-const maxOpenUploads = 20
-
 // importSum is a SHA-256 in lower case hex.
 var importSum = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
@@ -179,7 +176,8 @@ func (a *App) StartImportUpload(ctx context.Context, name string, size int64, su
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM import_runs WHERE state = 'uploading'`).Scan(&open); err != nil {
 			return err
 		}
-		if open >= maxOpenUploads {
+		// the bound of unfinished uploads (expert setting)
+		if open >= int(limits.Value(a.Config.Get(), limits.ImportOpenUploads)) {
 			return apperr.Conflict("%d uploads of import files are not complete; finish or delete one first", open)
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO import_runs (created_by, file_name, file_sha256, file_bytes, state)

@@ -12,7 +12,7 @@ import { requestAction } from './adminKeyApprovals';
 interface PackageView {
   id: string; version: string; name: Record<string, string>; license: string; programs: Record<string, string>; database: boolean;
   grants: { key: string; reason: Record<string, string> }[]; events: string[]; emits: { name: string; label: Record<string, string>; payload: string }[]; permissions: string[];
-  files: { path: string; size: number; sha256: string }[]; signature: { level: string; key?: string; partner?: string; expires?: string };
+  files: { path: string; size: number; sha256: string }[]; signature: { level: string; key?: string; partner?: string; expires?: string; key_changed_from?: string };
 }
 
 /** packageInspect is the panel for instance administrators. */
@@ -28,6 +28,8 @@ export function packageInspect(): HTMLElement {
     h('dl', { class: 'ew-dl' },
       h('dt', null, t('plugins.package.id')), h('dd', null, h('code', null, v.id)),
       ...(v.signature.key ? [h('dt', null, t('plugins.package.key')), h('dd', null, h('code', { class: 'ew-break' }, v.signature.key))] : []),
+      // the publisher's key change: both keys signed that this key follows the former one
+      ...(v.signature.key_changed_from ? [h('dt', null, t('plugins.package.key_changed_from')), h('dd', null, h('code', { class: 'ew-break' }, v.signature.key_changed_from))] : []),
       h('dt', null, t('plugins.package.license')), h('dd', null, v.license || '–'),
       h('dt', null, t('plugins.package.programs')), h('dd', null, Object.keys(v.programs).sort().join(', ')),
       h('dt', null, t('plugins.package.database')), h('dd', null, t(v.database ? 'common.yes' : 'common.no')),
