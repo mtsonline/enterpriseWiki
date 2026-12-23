@@ -3179,7 +3179,12 @@ type UiContribution struct {
 	Shortcut string `protobuf:"bytes,9,opt,name=shortcut,proto3" json:"shortcut,omitempty"`
 	// Origins the frame may load from (WAY_FRAME only, e.g. an office
 	// server); each must also be a net grant.
-	FrameOrigins  []string `protobuf:"bytes,10,rep,name=frame_origins,json=frameOrigins,proto3" json:"frame_origins,omitempty"`
+	FrameOrigins []string `protobuf:"bytes,10,rep,name=frame_origins,json=frameOrigins,proto3" json:"frame_origins,omitempty"`
+	// Pictures of the package the script of a canvas (WAY_FRAME) may draw:
+	// package files ui/images/<name>.png, .jpg or .webp. The script asks
+	// for them with ewiki.image("plugin:<name>"); the wiki delivers them,
+	// the worker has no network. No SVG (it can hold scripts and links).
+	Images        []string `protobuf:"bytes,11,rep,name=images,proto3" json:"images,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3280,6 +3285,13 @@ func (x *UiContribution) GetShortcut() string {
 func (x *UiContribution) GetFrameOrigins() []string {
 	if x != nil {
 		return x.FrameOrigins
+	}
+	return nil
+}
+
+func (x *UiContribution) GetImages() []string {
+	if x != nil {
+		return x.Images
 	}
 	return nil
 }
@@ -3567,7 +3579,7 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\x04dark\x18\x04 \x01(\bR\x04dark\x12\x1c\n" +
 	"\tpositions\x18\x05 \x03(\tR\tpositions\x12\x16\n" +
 	"\x06layout\x18\x06 \x01(\tR\x06layout\x12\x1b\n" +
-	"\tfor_sites\x18\a \x03(\tR\bforSites\"\x8f\x03\n" +
+	"\tfor_sites\x18\a \x03(\tR\bforSites\"\xa7\x03\n" +
 	"\x0eUiContribution\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slot\x18\x02 \x01(\tR\x04slot\x124\n" +
@@ -3581,7 +3593,8 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\x04icon\x18\b \x01(\tR\x04icon\x12\x1a\n" +
 	"\bshortcut\x18\t \x01(\tR\bshortcut\x12#\n" +
 	"\rframe_origins\x18\n" +
-	" \x03(\tR\fframeOrigins\"I\n" +
+	" \x03(\tR\fframeOrigins\x12\x16\n" +
+	"\x06images\x18\v \x03(\tR\x06images\"I\n" +
 	"\x03Way\x12\x13\n" +
 	"\x0fWAY_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +

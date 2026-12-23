@@ -114,6 +114,9 @@ func checkUI(mf *pluginv1.Manifest) error {
 		case d.GetPermission() != "" && !permOfPlugin(mf, d.GetPermission()):
 			return fmt.Errorf("ui %s: the permission %q is not one the plugin declares", id, d.GetPermission())
 		}
+		if err := checkUIImages(d); err != nil {
+			return err
+		}
 		if d.GetSlot() == "settings" {
 			settings++
 		}

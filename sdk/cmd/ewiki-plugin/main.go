@@ -149,6 +149,9 @@ func check(file string, out io.Writer) error {
 	if err := p.CheckUIScripts(uiScripts(mf)); err != nil {
 		return err
 	}
+	if err := p.CheckUIImages(uiImages(mf)); err != nil {
+		return err
+	}
 	fmt.Fprintf(out, "%s %s\n", mf.GetId(), mf.GetVersion())
 	s, key, err := p.Signer(mf.GetId(), mf.GetVersion())
 	switch {
@@ -329,6 +332,15 @@ func uiScripts(mf *pluginv1.Manifest) []string {
 		if d.GetAsset() != "" {
 			out = append(out, d.GetAsset())
 		}
+	}
+	return out
+}
+
+// uiImages are the pictures of canvases the manifest names (ui: images).
+func uiImages(mf *pluginv1.Manifest) []string {
+	var out []string
+	for _, d := range mf.GetUi() {
+		out = append(out, d.GetImages()...)
 	}
 	return out
 }

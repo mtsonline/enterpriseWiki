@@ -485,6 +485,8 @@ ui:
     title: {text: {en: Drawing (example plugin), de: Zeichnung (Beispiel-Plugin)}}
     way: WAY_FRAME
     asset: ui/drawing.js
+    # pictures of the package the canvas may draw (ewiki.image("plugin:marker"))
+    images: [ui/images/marker.png]
   # tiles of the dashboard (each needs its grant ui.slot:<place>)
   - id: tile
     slot: dashboard.tile

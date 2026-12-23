@@ -953,6 +953,45 @@ actions:
         as: guest
         path_params_json: '{"token": "not-a-valid-token-0000"}'
         status: 404
+  - id: core.plugins.sdk.views.image
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/plugins/views/{id}/{view}/images/{name}
+    summary:
+      text:
+        en: Get a picture of an SDK plugin's package that the canvas of one of its views may draw
+        de: Ein Bild aus dem Paket eines SDK-Plugins holen, das die Zeichenfläche einer seiner Ansichten zeichnen darf
+    path_params:
+      json: '{"type": "object", "required": ["id", "view", "name"], "properties": {"id": {"type": "string"}, "view": {"type": "string"}, "name": {"type": "string"}}}'
+    signed_in: true
+    success_status: 200
+    cli: {command: [plugin, views, image], args: [id, view, name]}
+    ui: {entry: /app/p/:id/:view}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"id": "example.none", "view": "none", "name": "none"}'
+        status: 404
+  - id: core.plugins.sdk.views.media
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/plugins/views/{id}/{view}/media/{media}
+    summary:
+      text:
+        en: Get a picture of the media library for the canvas of a view of an SDK plugin (only with the grant media.read, as you may download it)
+        de: Ein Bild der Medienbibliothek für die Zeichenfläche einer Ansicht eines SDK-Plugins holen (nur mit der Berechtigung media.read, so wie Sie es herunterladen dürfen)
+    path_params:
+      json: '{"type": "object", "required": ["id", "view", "media"], "properties": {"id": {"type": "string"}, "view": {"type": "string"}, "media": {"type": "integer"}}}'
+    signed_in: true
+    success_status: 200
+    safety: {audit_event: plugin.media.read}
+    cli: {command: [plugin, views, media], args: [id, view, media]}
+    ui: {entry: /app/p/:id/:view}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"id": "example.none", "view": "none", "media": 999999}'
+        status: 404
   - id: core.plugins.sdk.source_keep.get
     category: CATEGORY_ACTION
     method: GET

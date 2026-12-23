@@ -12,6 +12,8 @@ import (
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/remoteui"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
+	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
 // routesPluginViews serves the views of SDK plugins
@@ -96,6 +98,37 @@ func (s *Server) routesPluginViews() {
 		}
 		return s.app.CheckRemoteTree(r.Context(), r.PathValue("id"), r.PathValue("view"), in.Tree)
 	})
+	// Pictures for the canvas of a view of way 3 (internal/app/sdkcanvasimages.go):
+	// the page asks for them with the person's session on behalf of the
+	// script and hands them to its worker, which has no network.
+	canvasImage := func(get func(r *http.Request) (sdkplugins.UIImage, error)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if _, err := requireUser(r); err != nil {
+				h.WriteError(w, r, err)
+				return
+			}
+			img, err := get(r)
+			if err != nil {
+				h.WriteError(w, r, err)
+				return
+			}
+			storage.ServeBytes(w, r, img.Data, img.Mime, "picture", true, false)
+		}
+	}
+	// action: core.plugins.sdk.views.image (a picture of the plugin's package for the canvas of a view)
+	h.RecordRoute("GET /api/v1/plugins/views/{id}/{view}/images/{name}")
+	s.app.Mux.HandleFunc("GET /api/v1/plugins/views/{id}/{view}/images/{name}", canvasImage(func(r *http.Request) (sdkplugins.UIImage, error) {
+		return s.app.CanvasImage(r.Context(), r.PathValue("id"), r.PathValue("view"), r.PathValue("name"))
+	}))
+	// action: core.plugins.sdk.views.media (a picture of the media library for the canvas of a view; grant media.read)
+	h.RecordRoute("GET /api/v1/plugins/views/{id}/{view}/media/{media}")
+	s.app.Mux.HandleFunc("GET /api/v1/plugins/views/{id}/{view}/media/{media}", canvasImage(func(r *http.Request) (sdkplugins.UIImage, error) {
+		id, err := h.PathID(r, "media")
+		if err != nil {
+			return sdkplugins.UIImage{}, err
+		}
+		return s.app.CanvasMedia(r.Context(), r.PathValue("id"), r.PathValue("view"), id)
+	}))
 	// The frame of a view of way 2: no session (the frame is sandboxed and
 	// sends no cookies); the sealed token in the address stands for the
 	// person and is taken once. Its own strict CSP (remoteui.CSP).

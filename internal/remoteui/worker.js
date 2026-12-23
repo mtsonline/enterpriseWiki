@@ -18,6 +18,15 @@
 //                               ewiki.maxPixels a side
 //   ewiki.size                  {width, height, dpr}: its size in CSS pixels
 //   ewiki.setHeight(px)         asks the page for another height of the frame
+//   ewiki.image(ref)            a picture to draw (drawImage): a promise of
+//                               an ImageBitmap. ref is "plugin:<name>" (a
+//                               picture of the package the manifest names
+//                               for the view, ui: images) or "media:<id>" (a
+//                               file of the media library: only with the
+//                               grant media.read, as the person may
+//                               download it). The wiki fetches it; the
+//                               worker has no network. Close bitmaps no
+//                               longer needed (bitmap.close()).
 //   events {type: "resize", size} and {type: "pointer", kind ("down", "up",
 //   "move", "leave"), x, y (CSS pixels), buttons}.
 // Everything one can do on the canvas must also be a button or a form of
@@ -27,6 +36,7 @@ var ewiki = (function () {
   'use strict';
   var handlers = [];
   var calls = {};
+  var images = {};
   var next = 1;
   var api;
   var emit = function (e) {
@@ -53,6 +63,12 @@ var ewiki = (function () {
       emit({ type: 'pointer', kind: m.kind, x: m.x, y: m.y, buttons: m.buttons });
       return;
     }
+    if (m.type === 'image' && images[m.id]) {
+      var p = images[m.id];
+      delete images[m.id];
+      if (m.ok && m.bitmap) p.resolve(m.bitmap); else p.reject(new Error(String(m.data || 'the picture cannot be loaded')));
+      return;
+    }
     if (m.type === 'result' && calls[m.id]) {
       var c = calls[m.id];
       delete calls[m.id];
@@ -74,6 +90,14 @@ var ewiki = (function () {
       return new Promise(function (resolve, reject) {
         calls[id] = { resolve: resolve, reject: reject };
         self.postMessage({ type: 'call', id: id, action: String(action), body: body || {} });
+      });
+    },
+    image: function (ref) {
+      var id = next++;
+      return new Promise(function (resolve, reject) {
+        if (!api.canvas) { reject(new Error('pictures only on a canvas')); return; }
+        images[id] = { resolve: resolve, reject: reject };
+        self.postMessage({ type: 'image', id: id, ref: String(ref) });
       });
     },
     on: function (handler) { if (typeof handler === 'function') handlers.push(handler); },

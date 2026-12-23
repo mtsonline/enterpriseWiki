@@ -1940,5 +1940,8 @@
  "at most %d variables per template": "Höchstens %d Variablen je Vorlage",
  "variable %q: the type must be text, textarea or list": "Variable %q: Der Typ muss text, textarea oder list sein",
  "an imported redirect needs its run": "Eine importierte Weiterleitung braucht ihren Importlauf",
- "redirect: %q has no target": "Weiterleitung: %q hat kein Ziel"
+ "redirect: %q has no target": "Weiterleitung: %q hat kein Ziel",
+ "the picture has %d × %d pixels; the canvas has at most %d a side (core.plugins.sdk_canvas_px)": "Das Bild hat %d × %d Pixel; die Zeichenfläche hat höchstens %d je Seite (core.plugins.sdk_canvas_px)",
+ "the plugin may not read files of the media library (grant media.read)": "Das Plugin darf keine Dateien der Medienbibliothek lesen (Berechtigung media.read)",
+ "the file cannot be drawn: %s": "Die Datei lässt sich nicht zeichnen: %s"
 }
