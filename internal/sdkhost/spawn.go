@@ -52,6 +52,15 @@ func (LocalSpawner) Spawn(s SpawnSpec) (Process, error) {
 	// its own process group, so that ending it ends what it started too; if
 	// the host dies, the plugin ends with its closed standard input
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if u := s.User; u != nil {
+		if u.UID <= 0 || u.GID <= 0 {
+			return nil, fmt.Errorf("%w: user %d:%d", ErrSpawnRefused, u.UID, u.GID)
+		}
+		// a user of its own, without any further group; the capabilities
+		// of the runner end with the change of user (and no_new_privs of
+		// the launcher keeps them away)
+		cmd.SysProcAttr.Credential = &syscall.Credential{Uid: uint32(u.UID), Gid: uint32(u.GID), Groups: []uint32{}} // #nosec G115 -- checked above, at most 2^31-2 (ParseUIDRange)
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrSpawnRefused, err)

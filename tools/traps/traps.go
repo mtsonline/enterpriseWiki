@@ -6500,8 +6500,8 @@ var traps = []trap{
 	{
 		ID: "pluginrunner.refusal-final", About: "a start the runner refuses is tried again and again",
 		File: "internal/pluginrunner/client.go",
-		Old:  "\t\tif res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest {",
-		New:  "\t\tif res.StatusCode == http.StatusBadRequest {",
+		Old:  "\tif res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest {",
+		New:  "\tif res.StatusCode == http.StatusBadRequest {",
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerRefusalIsFinal$",
 	},
 	{
@@ -9877,5 +9877,40 @@ var traps = []trap{
 		Old:  "\t\tif open >= int(limits.Value(a.Config.Get(), limits.ImportOpenUploads)) {",
 		New:  "\t\tif open < 0 && open >= int(limits.Value(a.Config.Get(), limits.ImportOpenUploads)) {",
 		Pkg:  "./internal/server/", Tests: "^TestImportOpenUploads$",
+	},
+	{
+		ID: "pluginrunner.own-user-outside-range", About: "the wiki accepts a plugin of its own user that the runner says runs outside the range of user ids",
+		File: "internal/pluginrunner/client.go",
+		Old:  "\t\tif err != nil || !r.Contains(uid) {",
+		New:  "\t\tif _ = r; err != nil {",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunUID$",
+	},
+	{
+		ID: "pluginrunner.uid-given-twice", About: "the runner accepts a state file that gives one user id to two plugins",
+		File: "internal/pluginrunner/uids.go",
+		Old:  "\t\tcase m.taken[uid]:\n\t\t\treturn nil, fmt.Errorf(\"%s: the user id %d is given twice\", path, uid)\n",
+		New:  "",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestUIDMap$",
+	},
+	{
+		ID: "pluginrunner.files-of-running-plugin", About: "the runner backs up the files of a plugin while it runs",
+		File: "internal/pluginrunner/files.go",
+		Old:  "\t\t\tif pr.id == id {",
+		New:  "\t\t\tif pr.id == id && false {",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerStartsPlugin$",
+	},
+	{
+		ID: "pluginrunner.drop-keeps-more", About: "the runner started as root keeps more capabilities than CAP_SETUID and CAP_SETGID when it becomes its own user",
+		File: "internal/pluginrunner/dropuser.go",
+		Old:  "\tdata[0].Effective, data[0].Permitted = capsForPlugins, capsForPlugins\n",
+		New:  "\tdata[0].Effective, data[0].Permitted = capsForPlugins|1<<unix.CAP_DAC_OVERRIDE, capsForPlugins|1<<unix.CAP_DAC_OVERRIDE\n\treturn nil\n",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestDropTo$",
+	},
+	{
+		ID: "sdkinstall.runner-without-programs", About: "the wiki installs a package for the runner although the runner could never start it (no plugins.runner.programs)",
+		File: "internal/app/sdkpackages.go",
+		Old:  "\tif r := a.Config.Get().Plugins.Runner; r.Socket != \"\" && r.Programs == \"\" {",
+		New:  "\tif r := a.Config.Get().Plugins.Runner; r.Socket == \"-\" && r.Programs == \"\" {",
+		Pkg:  "./internal/app/", Tests: "^TestSDKInstallPlace$",
 	},
 }

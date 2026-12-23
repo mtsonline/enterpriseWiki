@@ -1074,6 +1074,11 @@ type PluginRunner struct {
 	// Data is where the plugins' directories lie (<Data>/<plugin-id>), at
 	// the same path for the wiki and the runner.
 	Data string `yaml:"data,omitempty" json:"data"`
+	// Programs is the runner's programs directory (its --programs), at the
+	// same path for the wiki and the runner: the wiki unpacks installed
+	// packages there, as the runner starts only programs below it. In a
+	// cluster it lies on the shared storage, like storage.path.
+	Programs string `yaml:"programs,omitempty" json:"programs"`
 }
 
 // SDKDevPlugin is an SDK plugin of the development mode.
@@ -1836,8 +1841,9 @@ func Validate(c *Config) error {
 	if s := c.Plugins.Sandbox; s != "" && s != "landlock" && s != "off" {
 		return errors.New("plugins.sandbox: landlock (the default) or off")
 	}
-	if r := c.Plugins.Runner; r != (PluginRunner{}) && (!filepath.IsAbs(r.Socket) || !filepath.IsAbs(r.SecretFile) || !filepath.IsAbs(r.Data)) {
-		return errors.New("plugins.runner: socket, secret_file and data are absolute paths")
+	if r := c.Plugins.Runner; r != (PluginRunner{}) && (!filepath.IsAbs(r.Socket) || !filepath.IsAbs(r.SecretFile) || !filepath.IsAbs(r.Data) ||
+		(r.Programs != "" && !filepath.IsAbs(r.Programs))) {
+		return errors.New("plugins.runner: socket, secret_file, data and programs are absolute paths")
 	}
 	if t := c.Secrets.TPM; t != "" && !strings.HasPrefix(t, "/") && !strings.HasPrefix(t, "unix:/") {
 		return errors.New("secrets.tpm: an absolute device path (such as /dev/tpmrm0) or unix: and the absolute path of a socket")

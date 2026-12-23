@@ -17,3 +17,8 @@ func start(sdkhost.Spec, *slog.Logger) (runner, error) {
 func runnerSpawner(config.PluginRunner) (sdkhost.Spawner, error) {
 	return nil, errors.New("SDK plugins run only on Linux")
 }
+
+// RunnerFiles: SDK plugins and their runner exist only on Linux.
+func RunnerFiles(config.PluginRunner) (FileKeeper, error) {
+	return nil, errors.New("SDK plugins run only on Linux")
+}

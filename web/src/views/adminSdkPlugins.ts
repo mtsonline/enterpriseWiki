@@ -13,7 +13,7 @@ import { pluginSettingsForm, type SettingField } from '../components/settings';
 import { KIND_ORDER } from './pluginKinds';
 import { adminConnectionsSection } from './connections';
 
-interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string }
+interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string; uid?: number; own_user?: boolean }
 interface SdkAction { id: string; method: string; path: string; summary?: Record<string, string>; permission?: string; has_body: boolean; inbound?: string }
 interface SdkPlugin {
   id: string;
@@ -87,7 +87,10 @@ function stateCell(p: SdkPlugin): HTMLElement {
 function sandboxCell(p: SdkPlugin): HTMLElement {
   const s = p.status?.sandbox;
   // where it runs: in the runner (another Linux user, no network) or in the wiki's process
-  const where = h('div', { class: 'ew-muted' }, t(p.runner ? 'plugins.sdk.in_runner' : 'plugins.sdk.in_wiki'),
+  // with --uid-range of the runner: a Linux user of this plugin alone
+  const runs = p.status?.own_user && p.status.uid ? t('plugins.sdk.in_runner_own', { uid: String(p.status.uid) })
+    : t(p.runner ? 'plugins.sdk.in_runner' : 'plugins.sdk.in_wiki');
+  const where = h('div', { class: 'ew-muted' }, runs,
     // its own database schema, reached only through the wiki
     p.database ? h('div', null, t('plugins.sdk.database')) : null);
   if (!s) return h('td', null, '–', where);
