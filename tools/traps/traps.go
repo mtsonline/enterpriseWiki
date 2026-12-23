@@ -9636,8 +9636,8 @@ var traps = []trap{
 	{
 		ID: "sdkcanvas.picture-content-unchecked", About: "a picture of a package is taken by its name without checking its content (an SVG or a script named .png)",
 		File: "internal/sdkplugins/uiimages.go",
-		Old:  "\tif got := http.DetectContentType(b); got != mime {",
-		New:  "\tif got := http.DetectContentType(b); got != mime && false {",
+		Old:  "\tcase formatMimes[format] != mime:",
+		New:  "\tcase false:",
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestLoadUIImages$",
 	},
 }

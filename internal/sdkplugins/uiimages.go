@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 
 	_ "golang.org/x/image/webp" // dimensions of pictures of a canvas
 
@@ -147,11 +146,9 @@ func readUIImage(path, mime string) (UIImage, error) {
 }
 
 // checkImage checks that b is a picture of type mime (by its content, not
-// only its name) and returns it with its size.
+// only its name: the decoder that reads it must be the one of the type)
+// and returns it with its size.
 func checkImage(b []byte, mime string) (UIImage, error) {
-	if got := http.DetectContentType(b); got != mime {
-		return UIImage{}, fmt.Errorf("the content is %s, not %s", strings.TrimSuffix(got, "; charset=utf-8"), mime)
-	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(b))
 	switch {
 	case err != nil:
