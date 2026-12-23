@@ -1193,6 +1193,9 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.waitForURL(/\/app\/p\/example\.hello\/drawing$/);
   const cv = page.locator('main .ew-plugin-view');
   await cv.getByText(/^(bars|balken): 3$/i).waitFor();
+  // a picture of the package, fetched by the wiki for the worker (it has
+  // no network) and drawn on the canvas
+  await cv.getByText(/^(picture|bild): 32 × 32$/i).waitFor();
   const cframe = cv.locator('iframe.ew-pv-canvas');
   assert.equal(await cframe.getAttribute('sandbox'), 'allow-scripts', 'the frame of the canvas is sandboxed, only scripts');
   assert.equal(await cframe.getAttribute('aria-hidden'), 'true', 'the canvas is not read out; its tree is');

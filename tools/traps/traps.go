@@ -9626,4 +9626,18 @@ var traps = []trap{
 		New:  "pgErr.Code != \"42501\" || true {",
 		Pkg:  "./internal/plugindb/", Tests: "^TestEnsureWithCreateRole$",
 	},
+	{
+		ID: "sdkcanvas.media-without-grant", About: "the canvas of a plugin without the grant media.read gets files of the media library (its script could send the pixels to the plugin)",
+		File: "internal/app/sdkcanvasimages.go",
+		Old:  "\tif !a.Instance.SDK.CanvasReadsMedia(plugin) {",
+		New:  "\tif false {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKCanvasPictures$",
+	},
+	{
+		ID: "sdkcanvas.picture-content-unchecked", About: "a picture of a package is taken by its name without checking its content (an SVG or a script named .png)",
+		File: "internal/sdkplugins/uiimages.go",
+		Old:  "\tif got := http.DetectContentType(b); got != mime {",
+		New:  "\tif got := http.DetectContentType(b); got != mime && false {",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestLoadUIImages$",
+	},
 }
