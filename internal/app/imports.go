@@ -49,7 +49,6 @@ const PermImport = "core.import.run"
 // JobImportCheck is the job that runs the dry runs.
 const JobImportCheck = "core.import.check"
 
-
 // importSum is a SHA-256 in lower case hex.
 var importSum = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
