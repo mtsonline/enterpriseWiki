@@ -8,6 +8,7 @@ import { toast } from '../core/announce';
 import { state } from '../core/state';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, textArea, textInput } from '../components/ui';
 import { requestAction } from './adminKeyApprovals';
+import { verifyControl, type VerifyResult } from '../components/sdkverify';
 
 interface PackageView {
   id: string; version: string; name: Record<string, string>; license: string; programs: Record<string, string>; database: boolean;
@@ -210,7 +211,11 @@ function installDialog(p: HandedIn, reload: () => Promise<void>): void {
     plain.length ? group(t('plugins.packages.grants'), plain) : null,
     provider.length ? group(t('plugins.packages.provider_grants'), provider, h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.packages.provider_help'))) : null,
     nets.length ? group(t('plugins.packages.targets'), [...nets, { cb: internal }]) : null,
-    !boxes.length && !nets.length ? h('p', null, t('plugins.packages.no_grants')) : null),
+    !boxes.length && !nets.length ? h('p', null, t('plugins.packages.no_grants')) : null,
+    // the check with the grants as they are ticked now
+    h('h3', null, t('sdkverify.title', { name: p.plugin_id })), h('p', { class: 'ew-help' }, t('sdkverify.help')),
+    verifyControl(p.plugin_id, () => api.post<VerifyResult>(`admin/plugins/sdk/packages/${p.id}/verify`,
+      { grants: boxes.filter((b) => b.cb.input.checked).map((b) => b.key) }))),
   t(up ? 'plugins.packages.update' : 'plugins.packages.install'), async () => {
     if (changesData && !dataChange.input.checked) {
       dataChange.input.focus();
@@ -297,6 +302,9 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
     return [button(t('plugins.packages.rollback'), () => rollback(p), {
       variant: 'secondary', ariaLabel: t('plugins.packages.rollback_label', { id: p.plugin_id, to: p.rollback.to_version }) })];
   };
+  /** The check of an installed plugin, with its confirmed grants. */
+  const check = (p: HandedIn): HTMLElement => verifyControl(p.plugin_id,
+    () => api.post<VerifyResult>(`admin/plugins/sdk/packages/${p.id}/verify`, { grants: p.grants }));
   const actions = (p: HandedIn): HTMLElement[] => {
     switch (p.state) {
       case 'pending':
@@ -309,10 +317,10 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
           button(t('plugins.packages.refuse'), () => refuse(p), { variant: 'secondary', ariaLabel: label('plugins.packages.refuse_label', p) })];
       case 'active':
         return [button(t('plugins.packages.disable'), () => toggle(p, false), { variant: 'secondary', ariaLabel: label('plugins.packages.disable_label', p) }), ...back(p),
-          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) })];
+          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) }), check(p)];
       case 'disabled':
         return [button(t('plugins.packages.enable'), () => toggle(p, true), { variant: 'secondary', ariaLabel: label('plugins.packages.enable_label', p) }), ...back(p),
-          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) })];
+          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) }), check(p)];
     }
     return [];
   };

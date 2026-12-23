@@ -9878,4 +9878,18 @@ var traps = []trap{
 		New:  "\t\tif open < 0 && open >= int(limits.Value(a.Config.Get(), limits.ImportOpenUploads)) {",
 		Pkg:  "./internal/server/", Tests: "^TestImportOpenUploads$",
 	},
+	{
+		ID: "sdkverify.action-without-example", About: "the check of an SDK plugin lets an action without an example pass",
+		File: "internal/sdkverify/run.go",
+		Old:  "\t\tif len(a.Examples) == 0 {\n\t\t\tadd(",
+		New:  "\t\tif len(a.Examples) == -1 {\n\t\t\tadd(",
+		Pkg:  "./internal/sdkverify/", Tests: "^TestVerify$",
+	},
+	{
+		ID: "sdkverify.answer-not-compared", About: "the check of an SDK plugin does not compare the answer with expect_json",
+		File: "internal/sdkverify/run.go",
+		Old:  "\t\tif !examplerun.Subset(exp, got) {",
+		New:  "\t\tif false && !examplerun.Subset(exp, got) {",
+		Pkg:  "./internal/sdkverify/", Tests: "^TestVerify$",
+	},
 }

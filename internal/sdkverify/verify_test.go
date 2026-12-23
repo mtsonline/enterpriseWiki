@@ -95,7 +95,7 @@ func TestVerify(t *testing.T) {
 		t.Fatalf("a wrong answer: %+v", wrong)
 	}
 	none := run(func(s string) string { return s[:strings.Index(s, "    examples:")] })
-	if none.Passed || len(none.Checks) != 1 || !strings.Contains(none.Checks[0].Detail, "no example") {
+	if none.Passed || len(none.Checks) != 1 || none.Checks[0].Code != "no_example" {
 		t.Fatalf("an action without example: %+v", none)
 	}
 	other := run(func(s string) string {

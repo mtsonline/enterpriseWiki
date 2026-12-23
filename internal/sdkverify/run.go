@@ -24,6 +24,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/actions/examplerun"
 	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/cli"
+	"github.com/mtsonline/enterprisewiki/internal/sdkverify/contract"
 )
 
 // ManifestActions reads the actions of a plugin's manifest.
@@ -149,7 +150,7 @@ func newRunner(a *app.App, sock, dir, adminPW string, acts []actions.Action) *ru
 }
 
 // all checks every action of the plugin.
-func (r *runner) all() *Result {
+func (r *runner) all(ctx context.Context) *Result {
 	res := &Result{Passed: true}
 	add := func(c Check) {
 		if c.State == Failed {
@@ -160,13 +161,17 @@ func (r *runner) all() *Result {
 	acts := slices.Clone(r.acts)
 	sort.Slice(acts, func(i, j int) bool { return acts[i].ID < acts[j].ID })
 	for _, a := range acts {
+		if ctx.Err() != nil {
+			res.Passed, res.Error = false, "the check was ended before it was done"
+			break
+		}
 		if len(a.Examples) == 0 {
-			add(Check{Action: a.ID, State: Failed, Detail: "the action has no example; every action of a plugin needs one"})
+			add(Check{Action: a.ID, State: Failed, Code: contract.CodeNoExample, Detail: "the action has no example; every action of a plugin needs one"})
 			continue
 		}
 		for _, ex := range a.Examples {
 			if len(ex.Requires) > 0 {
-				add(Check{Action: a.ID, Example: ex.Name, State: NotChecked, Detail: "needs " + strings.Join(ex.Requires, ", ") + ": not checked until the test mode with simulated systems exists"})
+				add(Check{Action: a.ID, Example: ex.Name, State: NotChecked, Code: contract.CodeNeedsSystem, Detail: strings.Join(ex.Requires, ", ")})
 				continue
 			}
 			for _, c := range r.example(a, ex) {
@@ -193,7 +198,7 @@ func (r *runner) example(a actions.Action, ex actions.Example) []Check {
 			c.State, c.Detail = Failed, err.Error()
 			var nc notChecked
 			if errors.As(err, &nc) {
-				c.State = NotChecked
+				c.State, c.Code = NotChecked, contract.CodeNoUpload
 			}
 		}
 		out = append(out, c)

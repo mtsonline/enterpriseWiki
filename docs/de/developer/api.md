@@ -613,12 +613,14 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/admin/plugins/sdk/packages` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/refuse` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/install` |
+| `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/verify` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/disable` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/enable` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/rollback` |
 | `POST` | `/api/v1/admin/plugins/sdk/packages/{id}/remove` |
 | `GET` | `/api/v1/admin/plugins/sdk/leftovers` |
 | `POST` | `/api/v1/admin/plugins/sdk/{plugin}/data/delete` |
+| `POST` | `/api/v1/admin/plugins/sdk/{id}/verify` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/outbox` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/outbox/{uid}/retry` |
 | `DELETE` | `/api/v1/admin/plugins/sdk/{id}/outbox/{uid}` |

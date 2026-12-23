@@ -10,6 +10,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/cli"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
+	"github.com/mtsonline/enterprisewiki/internal/sdkverify"
 	"github.com/mtsonline/enterprisewiki/internal/toolrun"
 	_ "github.com/mtsonline/enterprisewiki/plugins/all" // compiled-in plugins
 )
@@ -19,6 +20,11 @@ func main() {
 	// this way as the launcher that confines a plugin (sdkhost.SandboxMain).
 	if len(os.Args) > 1 && os.Args[1] == sdkhost.SandboxArg {
 		os.Exit(sdkhost.SandboxMain(os.Args[2:]))
+	}
+	// Not a command either: the check of an SDK plugin before it is
+	// installed, in a process of its own (sdkverify.Main).
+	if len(os.Args) > 1 && os.Args[1] == sdkverify.Arg {
+		os.Exit(sdkverify.Main(os.Args[2:]))
 	}
 	// Not a command either: the launcher of external tools that read
 	// untrusted files, with the kernel's limits (toolrun.Main).

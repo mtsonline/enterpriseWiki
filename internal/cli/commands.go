@@ -520,6 +520,8 @@ const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk refuse PACKAGE-ID REASON
        ewiki plugin sdk approve PACKAGE-ID [--grant GRANT]... [--net TARGET]... [--allow-internal] [--data-change]
        ewiki plugin sdk disable|enable|rollback|remove PACKAGE-ID
+       ewiki plugin sdk verify PACKAGE-ID [--grant GRANT]...
+       ewiki plugin sdk verify --dev PLUGIN
        ewiki plugin sdk call PLUGIN METHOD PATH [--json BODY] [--as USER]
        ewiki plugin sdk outbox list PLUGIN [--state open|failed]
        ewiki plugin sdk outbox retry|discard PLUGIN UID
@@ -557,6 +559,28 @@ func (e *env) pluginSDK(args []string) error {
 			return err
 		}
 		return e.apiBody("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/refuse", id), body, "")
+	}
+	if args[0] == "verify" && len(args) == 3 && args[1] == "--dev" {
+		// a plugin of the development mode, with its confirmed grants
+		return e.apiBody("POST", "/api/v1/admin/plugins/sdk/"+url.PathEscape(args[2])+"/verify", nil, "")
+	}
+	if args[0] == "verify" && len(args) >= 2 {
+		id, err := strconv.ParseInt(args[1], 10, 64)
+		if err != nil || id <= 0 {
+			return errors.New(pluginSDKUsage)
+		}
+		in := struct {
+			Grants []string `json:"grants"`
+		}{Grants: []string{}}
+		for i := 2; i < len(args); i++ {
+			if args[i] != "--grant" || i+1 >= len(args) {
+				return errors.New(pluginSDKUsage)
+			}
+			in.Grants = append(in.Grants, args[i+1])
+			i++
+		}
+		body, _ := json.Marshal(in)
+		return e.apiBody("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/verify", id), body, "")
 	}
 	if args[0] == "approve" && len(args) >= 2 {
 		id, err := strconv.ParseInt(args[1], 10, 64)

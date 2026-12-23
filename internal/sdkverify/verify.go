@@ -28,8 +28,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing/fstest"
 	"time"
 
@@ -42,54 +44,32 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/plugindb"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
+	"github.com/mtsonline/enterprisewiki/internal/sdkverify/contract"
 	"github.com/mtsonline/enterprisewiki/internal/server"
 )
 
-// Arg is the first argument with which the server starts its own program
-// as the check (Main).
-const Arg = "__ewiki-sdk-verify"
+// Arg, Input, Result: the contract between the server and the check
+// (contract package, which the server uses without importing the check).
+const Arg = contract.Arg
+
+type (
+	// Input is what the server hands to the check.
+	Input = contract.Input
+	// Check is the result of one example on one way, or of an action.
+	Check = contract.Check
+	// Result is the outcome: Passed when no check failed.
+	Result = contract.Result
+)
+
+// States of a check.
+const (
+	Passed     = contract.Passed
+	Failed     = contract.Failed
+	NotChecked = contract.NotChecked
+)
 
 // maxInput bounds the input on the standard input.
 const maxInput = 1 << 20
-
-// Input is what the server hands to the check.
-type Input struct {
-	// DatabaseURL is the wiki's database (its user may create databases,
-	// as for the databases of plugins); the check makes one of its own on
-	// the same server and drops it at the end.
-	DatabaseURL string `json:"database_url"`
-	// The plugin: its program and manifest, and the grants confirmed for
-	// it (it gets no network targets in the check).
-	PluginID string   `json:"plugin_id"`
-	Program  string   `json:"program"`
-	Manifest string   `json:"manifest"`
-	Grants   []string `json:"grants"`
-	// SandboxOff as plugins.sandbox: off of the wiki.
-	SandboxOff bool `json:"sandbox_off"`
-}
-
-// State of one check.
-const (
-	Passed     = "passed"
-	Failed     = "failed"
-	NotChecked = "not_checked"
-)
-
-// Check is the result of one example on one way, or of an action.
-type Check struct {
-	Action  string `json:"action"`
-	Example string `json:"example,omitempty"`
-	Way     string `json:"way,omitempty"` // api or cli
-	State   string `json:"state"`
-	Detail  string `json:"detail,omitempty"`
-}
-
-// Result is the outcome: Passed when no check failed.
-type Result struct {
-	Passed bool    `json:"passed"`
-	Checks []Check `json:"checks"`
-	Error  string  `json:"error,omitempty"`
-}
 
 // Main is the check's process: Input on the standard input, Result on the
 // standard output. The exit code is 0 when the check ran (passed or not).
@@ -100,10 +80,14 @@ func Main(_ []string) int {
 	if err == nil {
 		err = json.Unmarshal(raw, &in)
 	}
+	// the server ends a check that takes too long with SIGTERM first: the
+	// check stops and still drops its databases
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
 	var res *Result
 	if err != nil {
 		res = &Result{Error: "the input of the check: " + err.Error()}
-	} else if res, err = Run(context.Background(), in, log); err != nil {
+	} else if res, err = Run(ctx, in, log); err != nil {
 		res = &Result{Error: err.Error()}
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(res); err != nil {
@@ -204,7 +188,7 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 	err = a.Instance.SDK.WaitRunning(wctx, in.PluginID)
 	cancel()
 	if err != nil {
-		return &Result{Checks: []Check{{Action: in.PluginID, State: Failed, Detail: "the plugin does not start: " + err.Error()}}}, nil
+		return &Result{Checks: []Check{{Action: in.PluginID, State: Failed, Code: contract.CodeNoStart, Detail: err.Error()}}}, nil
 	}
 
 	// the command-line way reads the same configuration
@@ -215,7 +199,7 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 	if err := r.admin.login("admin", adminPW); err != nil {
 		return nil, err
 	}
-	return r.all(), nil
+	return r.all(ctx), nil
 }
 
 // throwawayDatabase makes a database for the check next to the wiki's and

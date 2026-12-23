@@ -1463,6 +1463,17 @@ test('packages for installation: hand in a package, it waits, refuse it with a r
   await refusedRow.getByText(`Not needed ${run}`).waitFor();
 });
 
+test('checking an SDK plugin of the development mode: every action needs an example', async () => {
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const section = page.locator('section', { has: page.getByRole('heading', { name: /^(check example\.hello|example\.hello prüfen)$/i }) });
+  await section.getByRole('button', { name: /^(check example\.hello with its examples|example\.hello mit seinen beispielen prüfen)$/i }).click();
+  // the example plugin hello has actions without an example: it does not pass
+  await section.getByText(/(example\.hello did not pass the check|example\.hello hat die prüfung nicht bestanden)/i).waitFor({ timeout: 300_000 });
+  await section.getByText(/(the action has no example|die aktion hat kein beispiel)/i).first().waitFor();
+  await a11y('the check of a plugin of the development mode');
+});
+
 test('installing an SDK plugin from a package: consent, it runs, switched off and on', async () => {
   // packed by tests/plugins/sdk-dev.sh from sdk/examples/package
   const file = process.env.EWIKI_E2E_SDK_PACKAGE;
@@ -1479,6 +1490,12 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   await dlg.getByText(/(not signed|nicht signiert)/i).waitFor();
   await dlg.getByText(/(no grants and no network targets|keine freigaben und keine netz-ziele)/i).waitFor();
   await a11y('consent to an installation');
+  // the check (plan P5e): its examples on the API and the command line,
+  // against a wiki of their own
+  await dlg.getByRole('button', { name: /^(check example\.package with its examples|example\.package mit seinen beispielen prüfen)$/i }).click();
+  await dlg.getByText(/(example\.package passed the check|example\.package hat die prüfung bestanden)/i).waitFor({ timeout: 300_000 });
+  await dlg.getByRole('table', { name: /(results of the check of example\.package|ergebnisse der prüfung von example\.package)/i }).waitFor();
+  await a11y('the check of a package');
   await dlg.locator('button[type=submit]').click();
   await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor();
   await idle();
