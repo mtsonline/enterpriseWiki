@@ -9934,4 +9934,11 @@ var traps = []trap{
 		New:  "\tif _ = res; false {\n\t\treturn apperr.Conflict(\"the plugin did not pass the check with its examples; the results are shown at the package\")",
 		Pkg:  "./internal/server/", Tests: "^TestSDKVerifyRequired$",
 	},
+	{
+		ID: "pluginrunner.verify-directory-anywhere", About: "the runner starts a plugin in a directory of a check without a valid token",
+		File: "internal/pluginrunner/files.go",
+		Old:  "\tif base == id && verifyToken.MatchString(tok) && ",
+		New:  "\tif base == id && ",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunDirectory$",
+	},
 }
