@@ -3326,6 +3326,26 @@ test('workflow 2: automatic steps, deadline, triggers and a signed webhook reall
   const dlg = page.locator('dialog[open]');
   await dlg.getByText(/deadline|frist/i).first().waitFor();
   await a11y('workflow 2 case with deadline and values');
+  // the administrator changes the deadline, with "find a time" for the
+  // people of the step (here the starter, who did not share busy times)
+  await dlg.getByRole('button', { name: /^(change deadline|frist ändern) …$/i }).click();
+  const dd = page.locator('dialog[open]').last();
+  const newDue = new Date(Date.now() + 9 * 24 * 3600 * 1000);
+  const ymd = `${newDue.getFullYear()}-${String(newDue.getMonth() + 1).padStart(2, '0')}-${String(newDue.getDate()).padStart(2, '0')}`;
+  await dd.getByLabel(/^(day|tag)/i).fill(ymd);
+  await dd.getByLabel(/^(time|uhrzeit)/i).fill('15:30');
+  await dd.locator('summary', { hasText: /find a time for the deadline|zeit für die frist finden/i }).click();
+  await dd.getByRole('button', { name: /^(show busy times|belegte zeiten zeigen)$/i }).click();
+  await dd.locator('.ew-find-people li').first().waitFor();
+  await a11y('workflow 2 change of a deadline with find a time');
+  const moved = page.waitForResponse((r) => r.url().endsWith(`/instances/${mine.id}/deadline`) && r.request().method() === 'POST');
+  await dd.locator('button[type=submit]').click();
+  assert.equal((await moved).status(), 200, 'deadline changed');
+  await page.locator('.ew-toast', { hasText: /deadline changed|frist geändert/i }).first().waitFor();
+  const movedCase = await call('GET', `/api/v1/x/workflow.process/instances/${mine.id}`);
+  assert.equal(new Date(movedCase.due_at).getTime(), new Date(`${ymd}T15:30`).getTime(), 'the new deadline');
+  assert.ok(movedCase.events.some((ev) => ev.action === 'deadline'), 'the change is in the history');
+  await page.locator('dialog[open]').getByRole('button', { name: /^done$/i }).waitFor();
   await dlg.getByRole('button', { name: /^done$/i }).click();
   await page.locator('dialog[open] form button[type=submit]').click();
   await page.waitForFunction(() => !document.querySelector('dialog[open] form'));
@@ -3359,6 +3379,21 @@ test('workflow 2: automatic steps, deadline, triggers and a signed webhook reall
   assert.ok(hooked, 'webhook started a case');
   assert.equal((await call('GET', `/api/v1/x/workflow.process/instances/${hooked.id}`)).data.total, '10');
   assert.ok(me.user.id > 0);
+  // a date of the start form that sets a deadline: "find a time" with the
+  // people of that step, a proposal takes its day
+  const dated = await call('POST', '/api/v1/elements', { category_id: cat, type: 'workflow.process', title: `Dated ${run}`, body: {
+    fields: [{ id: 'until', label: 'Answer until', type: 'date' }],
+    steps: [{ id: 'answer', name: 'Answer', assignees: [{ type: 'starter' }], actions: [{ id: 'ok', label: 'OK', next: 'end' }], deadline: { field: 'until' } },
+      { id: 'end', name: 'End', type: 'end', outcome: 'success' }] } });
+  await page.goto(`${BASE}/e/${dated.id}`);
+  await idle();
+  await page.getByRole('button', { name: /start new case|neuen vorgang starten/i }).click();
+  const sf = page.locator('dialog[open]');
+  await sf.locator('summary', { hasText: /find a time for the deadline|zeit für die frist finden/i }).click();
+  await sf.getByRole('button', { name: /^(show busy times|belegte zeiten zeigen)$/i }).click();
+  await sf.locator('.ew-find-people li').first().waitFor();
+  await a11y('workflow start form with find a time for a deadline', page);
+  await page.keyboard.press('Escape');
 });
 
 test('workflow 2: parallel branches, form of a step, hand-over and deputy', async () => {
