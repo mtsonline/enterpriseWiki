@@ -128,8 +128,6 @@ type builder struct {
 	bodies map[string][]bodyAt // content id -> converted body, one per language
 
 	skipped []importfile.Line
-	// statuses of an app asked for their colours, and those that got them
-	statusSeen, statusColoured int
 }
 
 // Build writes the import file to out (must not exist).
@@ -292,7 +290,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &BuildResult{Manifest: m, SHA256: sum, Bytes: size, Statuses: b.statusSeen, StatusesColoured: b.statusColoured}, nil
+	return &BuildResult{Manifest: m, SHA256: sum, Bytes: size, Statuses: b.conv.statusSeen, StatusesColoured: b.conv.statusColoured}, nil
 }
 
 func appendOnce(list []string, s string) []string {
@@ -651,10 +649,6 @@ func (b *builder) byID(id string) string {
 
 func (b *builder) statusColours(macroID, text string) (background, colour string, outline bool) {
 	l, why := b.plugins.statuses.look(macroID, text)
-	b.statusSeen++
-	if l.background != "" {
-		b.statusColoured++
-	}
 	if why != statusFound && why != statusNoTables && b.conv != nil {
 		b.conv.lose(why)
 	}

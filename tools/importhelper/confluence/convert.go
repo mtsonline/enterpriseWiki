@@ -95,9 +95,11 @@ type converter struct {
 	res         resolver
 	needs       map[string]bool
 	losses      map[string]int
-	rawHTML     bool
-	anchors     bool
-	icons       bool // a name of an icon of another set was carried over
+	// statuses of an app asked for their colours, and those that got them
+	statusSeen, statusColoured int
+	rawHTML                    bool
+	anchors                    bool
+	icons                      bool // a name of an icon of another set was carried over
 	// props are the page properties found in the body that is converted
 	props []importfile.Property
 	// forms are the forms found in the body; formPrefix makes their refs
@@ -1249,7 +1251,10 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		// the app keeps the colours of its statuses in its own tables;
 		// when the export holds them, the status gets the nearest colour
 		// of the wiki, and the exact colours travel with the block
-		if bg, fg, outline := c.res.statusColours(params["id"], params["Status"]); bg != "" {
+		bg, fg, outline := c.res.statusColours(params["id"], params["Status"])
+		c.statusSeen++
+		if bg != "" {
+			c.statusColoured++
 			out["color"] = statusColour(bg)
 			lost["background"] = bg
 			if fg != "" {
@@ -1693,9 +1698,9 @@ func (c *converter) details(n *node, params map[string]string) (names, keys []st
 	}
 	collect(table)
 	// the values are rendered a second time here: count their losses once
-	losses, needs := c.losses, c.needs
+	losses, needs, seen, coloured := c.losses, c.needs, c.statusSeen, c.statusColoured
 	c.losses, c.needs = map[string]int{}, map[string]bool{}
-	defer func() { c.losses, c.needs = losses, needs }()
+	defer func() { c.losses, c.needs, c.statusSeen, c.statusColoured = losses, needs, seen, coloured }()
 	add := func(name, value *node) {
 		if key := strings.Join(strings.Fields(name.plain()), " "); key != "" {
 			c.props = append(c.props, importfile.Property{Group: params["id"], Name: key, Value: strings.TrimSpace(c.inner(value, true)), Hidden: params["hidden"] == "true"})
