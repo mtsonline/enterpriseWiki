@@ -155,7 +155,7 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 				return nil, err
 			}
 		}
-		c.Plugins.Runner = config.PluginRunner{Socket: r.Socket, SecretFile: r.SecretFile, Data: data, Programs: r.Programs}
+		c.Plugins.Runner = config.PluginRunner{Socket: r.Socket, SecretFile: r.SecretFile, Data: data, Programs: r.Programs, Check: true}
 	}
 	cfgPath := filepath.Join(dir, "config.yaml")
 	fileDoc, settings, err := config.SplitDocuments(c)

@@ -1079,6 +1079,11 @@ type PluginRunner struct {
 	// packages there, as the runner starts only programs below it. In a
 	// cluster it lies on the shared storage, like storage.path.
 	Programs string `yaml:"programs,omitempty" json:"programs"`
+	// Check is set only by the check of a plugin with its examples
+	// (internal/sdkverify), never from config.yaml: the runner then starts
+	// plugins in the check's directory (<Data> is <data>/.verify/<token>)
+	// and accepts that directory only with this mark.
+	Check bool `yaml:"-" json:"-"`
 }
 
 // SDKDevPlugin is an SDK plugin of the development mode.
