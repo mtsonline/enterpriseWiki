@@ -31,7 +31,7 @@ export interface ImportRun {
 export interface ImportAccept { change?: boolean; policy?: boolean }
 
 export interface ImportAnswers {
-  target?: number | null; drafts?: boolean; trash?: boolean; gaps?: boolean; permissions?: 'target' | 'source'; inline_resolved?: boolean; skip_marks?: boolean;
+  target?: number | null; drafts?: boolean; trash?: boolean; gaps?: boolean; permissions?: 'target' | 'source'; inline_resolved?: boolean; skip_marks?: boolean; skip_calendars?: boolean; calendar_subscriptions?: boolean;
   show_fields?: string[]; accept?: Record<string, ImportAccept>; accept_all?: ImportAccept; override_reason?: string;
 }
 
@@ -429,6 +429,9 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   // watches, favorites and likes of the people: carried over unless left out
   const hasMarks = ['watch', 'favorite', 'like'].some((k) => (rep.counts[k] ?? 0) > 0);
   const marks = checkbox(t('import.answer.marks'), !ans.skip_marks, { help: t('import.answer.marks_help') });
+  const hasCalendars = (rep.counts.calendar ?? 0) > 0;
+  const calendars = checkbox(t('import.answer.calendars'), !ans.skip_calendars, { help: t('import.answer.calendars_help') });
+  const subscriptions = checkbox(t('import.answer.calendar_subscriptions'), !!ans.calendar_subscriptions, { help: t('import.answer.calendar_subscriptions_help') });
   // fields the source did not show (from the last test run): kept for the
   // editors of their page unless shown here
   const hidden = Object.entries(r.result?.hidden_fields ?? {}).sort(([a], [b]) => a.localeCompare(b));
@@ -445,7 +448,8 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   const reason = textInput({ value: ans.override_reason ?? '', maxlength: 1000 });
   const answers = (): ImportAnswers => ({
     target: Number(target.value), drafts: drafts.input.checked, trash: trash.input.checked, gaps: needs && gaps.input.checked, permissions: rights.value as 'target' | 'source', inline_resolved: inline.input.checked,
-    skip_marks: hasMarks && !marks.input.checked, show_fields: showFields(), accept, accept_all: all, override_reason: reason.value.trim(),
+    skip_marks: hasMarks && !marks.input.checked,
+    skip_calendars: hasCalendars && !calendars.input.checked, calendar_subscriptions: rep.questions.includes('calendar_subscriptions') && subscriptions.input.checked, show_fields: showFields(), accept, accept_all: all, override_reason: reason.value.trim(),
   });
   const saved = JSON.stringify(answers());
   const importBtn = button(t('import.write_button'), async () => {
@@ -458,7 +462,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
     importBtn.disabled = differ || (r.state !== 'tested' && r.state !== 'write_failed');
     status.replaceChildren(differ ? h('p', null, t('import.answers_changed')) : '');
   };
-  for (const c of [target, drafts.input, trash.input, gaps.input, rights, inline.input, marks.input, reason, ...fields.map((f) => f.cb.input)]) c.addEventListener('change', changed);
+  for (const c of [target, drafts.input, trash.input, gaps.input, rights, inline.input, marks.input, calendars.input, subscriptions.input, reason, ...fields.map((f) => f.cb.input)]) c.addEventListener('change', changed);
   const testBtn = button(t('import.test_button'), async () => {
     if (Object.values(answers().accept ?? {}).some((a) => a.policy) || all.policy) {
       if (!reason.value.trim()) { reason.focus(); status.replaceChildren(h('p', { class: 'ew-form-alert' }, t('import.reason_needed'))); return; }
@@ -472,7 +476,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
 
   const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'ew-import-write-h', onsubmit: (ev: Event) => ev.preventDefault() },
     field(t('import.answer.target'), target, { help: t('import.answer.target_help'), required: true }),
-    drafts.el, trash.el, rep.questions.includes('inline_comments') ? inline.el : null, hasMarks ? marks.el : null, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null,
+    drafts.el, trash.el, rep.questions.includes('inline_comments') ? inline.el : null, hasMarks ? marks.el : null, hasCalendars ? calendars.el : null, rep.questions.includes('calendar_subscriptions') ? subscriptions.el : null, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null,
     fields.length ? h('fieldset', null, h('legend', null, t('import.answer.show_fields')), h('p', { class: 'ew-help' }, t('import.answer.show_fields_help')), ...fields.map((f) => f.cb.el)) : null);
   return h('section', { 'aria-labelledby': 'ew-import-write-h', class: 'ew-import-write' },
     h('h2', { id: 'ew-import-write-h' }, t('import.write')),

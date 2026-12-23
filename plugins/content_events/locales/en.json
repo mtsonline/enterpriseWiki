@@ -240,5 +240,6 @@
  "content.events.find_partial": "Without the people with no information.",
  "content.events.find_take": "Take {time}",
  "content.events.find_until": "free until {time}",
- "content.events.find_no_free": "No common free time in this period."
+ "content.events.find_no_free": "No common free time in this period.",
+ "content.events.import_organiser": "Organised by {name} (in the imported calendar)."
 }

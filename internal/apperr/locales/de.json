@@ -1971,5 +1971,14 @@
  "source setting %d: %q is no calendar or subscription among the further sources": "Einstellung der Quelle %d: %q ist kein Kalender und kein Abonnement unter den weiteren Quellen",
  "source setting %d: %q twice": "Einstellung der Quelle %d: %q doppelt",
  "source setting %d: a name of at most 60 characters on one line": "Einstellung der Quelle %d: ein Name mit höchstens 60 Zeichen in einer Zeile",
- "source setting %d: the colour is #rrggbb": "Einstellung der Quelle %d: Die Farbe hat die Form #rrggbb"
+ "source setting %d: the colour is #rrggbb": "Einstellung der Quelle %d: Die Farbe hat die Form #rrggbb",
+ "source setting %d: the colour is #rrggbb": "Einstellung der Quelle %d: Die Farbe hat die Form #rrggbb",
+ "a changed occurrence needs its original time, start and end: %v": "Ein geänderter Einzeltermin braucht seine ursprüngliche Zeit, Beginn und Ende: %v",
+ "an imported event needs its run": "Ein importierter Termin braucht seinen Importlauf",
+ "changing this event is not allowed": "Diesen Termin zu ändern ist nicht erlaubt",
+ "excluded occurrence %q: %v": "Ausgefallener Termin %q: %v",
+ "only occurrences of a series can be changed one by one": "Nur Termine einer Serie lassen sich einzeln ändern",
+ "the end %q is no time": "Das Ende %q ist keine Zeitangabe",
+ "the start %q is no time": "Der Beginn %q ist keine Zeitangabe",
+ "writing events in this calendar is not allowed": "In diesem Kalender Termine anzulegen ist nicht erlaubt"
 }

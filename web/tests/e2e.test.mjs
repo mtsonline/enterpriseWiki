@@ -4264,6 +4264,8 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   // the import: where it goes, a test run that writes nothing, then the import
   const write = page.locator('section[aria-labelledby="ew-import-write-h"]');
   await write.getByLabel(/^(import into|importieren nach)/i).selectOption({ label: intoName });
+  // calendars are carried over unless the box is unticked
+  assert.equal(await write.getByRole('checkbox', { name: /^(carry over calendars and events|kalender und termine übernehmen)$/i }).isChecked(), true, 'calendars by default');
   await write.getByRole('button', { name: /^(start test run|testlauf starten)$/i }).click();
   await page.getByRole('heading', { name: /^(result of the test run|ergebnis des testlaufs)$/i }).waitFor({ timeout: 30000 });
   await page.getByText(/^(nothing was refused\.|nichts wurde abgelehnt\.)$/i).waitFor();
@@ -4287,6 +4289,8 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal(written.result.counts.revision, 2, 'both versions imported');
   assert.equal(await below(), 1, 'the space is a category below the target');
   assert.equal(written.result.counts.property, 1, 'the shown property imported');
+  assert.equal(written.result.counts.calendar, 1, 'the calendar imported');
+  assert.equal(written.result.counts.event, 1, 'its event imported');
   assert.equal(written.result.counts.property_hidden, 2, 'the hidden fields kept for the editors');
   await a11y('import written');
   // the imported page: the property for everybody, the hidden field only

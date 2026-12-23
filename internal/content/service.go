@@ -37,6 +37,8 @@ type Service struct {
 	propertyImporter atomic.Pointer[propertyImporter]
 	// redirectImporter writes imported redirects (the plugin site.seo)
 	redirectImporter atomic.Pointer[redirectImporter]
+	// eventImporter writes imported events (the plugin content.events)
+	eventImporter atomic.Pointer[eventImporter]
 	// markImporters write imported favorites and likes (their plugins),
 	// by kind
 	markImporters sync.Map

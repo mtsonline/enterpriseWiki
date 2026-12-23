@@ -240,5 +240,6 @@
  "content.events.find_partial": "Ohne die Personen ohne Angabe.",
  "content.events.find_take": "{time} übernehmen",
  "content.events.find_until": "frei bis {time}",
- "content.events.find_no_free": "In diesem Zeitraum gibt es keine gemeinsame freie Zeit."
+ "content.events.find_no_free": "In diesem Zeitraum gibt es keine gemeinsame freie Zeit.",
+ "content.events.import_organiser": "Organisiert von {name} (im importierten Kalender)."
 }

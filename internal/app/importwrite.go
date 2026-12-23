@@ -80,6 +80,13 @@ type ImportAnswers struct {
 	// OverrideReason is the reason for passing over a refusal by a content
 	// policy (administrators only, as when saving).
 	OverrideReason string `json:"override_reason,omitempty"`
+	// SkipCalendars: leave out the calendars and events of the source (by
+	// default they are carried over, question calendars)
+	SkipCalendars bool `json:"skip_calendars,omitempty"`
+	// CalendarSubscriptions: carry over the subscriptions of addresses
+	// outside (question calendar_subscriptions; by default not: the
+	// address can hold a secret, and the wiki would call it)
+	CalendarSubscriptions bool `json:"calendar_subscriptions,omitempty"`
 }
 
 // ImportAccept passes over a refusal: Change accepts what the cleaning of
@@ -465,6 +472,14 @@ type importWriter struct {
 	marks []pendingMark
 	// properties of the elements written, written after all lines
 	props []pendingProps
+	// calendars read and not written yet; changed occurrences of series,
+	// written after all events; the time zone of each calendar and the
+	// category ref of each collection; the series of the run by their UID
+	calendars    []pendingCalendar
+	occurrences  []pendingOccurrence
+	calTZ        map[string]string
+	calParentCat map[string]string
+	eventByUID   map[string]string
 	// templates, written after the addresses of the wiki are in place
 	templates []pendingTemplate
 	// principals of the people with marks, by account (nil: none to load)
@@ -524,6 +539,11 @@ func (w *importWriter) line(n int, l *importfile.Line) error {
 			return err
 		}
 	}
+	if l.Kind != "calendar" {
+		if err := w.flushCalendars(); err != nil {
+			return err
+		}
+	}
 	switch l.Kind {
 	case "user":
 		w.users = append(w.users, l)
@@ -567,6 +587,16 @@ func (w *importWriter) line(n int, l *importfile.Line) error {
 		// mark on what they may see
 		w.marks = append(w.marks, pendingMark{kind: l.Kind, author: l.Author, element: l.Element, category: l.Category,
 			comment: l.OnComment, at: l.At})
+	case "calendar":
+		if l.Type == "calendar" {
+			if w.calParentCat == nil {
+				w.calParentCat = map[string]string{}
+			}
+			w.calParentCat[l.Ref] = w.calendarCategoryRef(l)
+		}
+		w.calendars = append(w.calendars, pendingCalendar{line: l, n: n})
+	case "event":
+		return w.event(n, l)
 	case "permission":
 		w.permission(n, l)
 	case "template":
@@ -872,6 +902,12 @@ func (w *importWriter) finish() error {
 	if err := w.flushElements(); err != nil {
 		return err
 	}
+	if err := w.flushCalendars(); err != nil {
+		return err
+	}
+	if err := w.writeOccurrences(); err != nil {
+		return err
+	}
 	if len(w.users) > 0 {
 		if err := w.matchPeople(); err != nil {
 			return err
@@ -988,10 +1024,14 @@ func (w *importWriter) permission(n int, l *importfile.Line) {
 	if l.Element != "" {
 		target, element = l.Element, true
 	}
+	if l.Calendar != "" {
+		// a calendar is an element: a restriction gives it rights of its own
+		if l = w.calendarRights(n, l); l == nil {
+			return
+		}
+		target, element = l.Element, true
+	}
 	switch {
-	case l.Calendar != "":
-		w.res.Later["permission"]++ // calendars come with step 4
-		return
 	case w.answers.Permissions != "source":
 		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: target, Kind: l.Kind, Code: "answer_permissions"})
 		return
