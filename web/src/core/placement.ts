@@ -42,11 +42,13 @@ export type PagePosition = (typeof ELEMENT_POSITIONS)[number] | (typeof DASHBOAR
  * always, other blocks while it is read and, with the option on_edit ("show
  * while editing"), also while it is edited; with the option edit_only
  * ("only while editing", e.g. the properties above the content when a
- * block in the content shows them; decision of 03.12.2026) only then. */
-export function showsWhile(block: { editing?: 'only' | 'also' }, options: BlockOptions | undefined, editing: boolean): boolean {
+ * block in the content shows them; decision of 03.12.2026) only then, or
+ * while the edit mode is on (editMode: the controls to edit on the page
+ * read, such as quick editing of the properties). */
+export function showsWhile(block: { editing?: 'only' | 'also' }, options: BlockOptions | undefined, editing: boolean, editMode = false): boolean {
   if (block.editing === 'only') return editing;
   if (block.editing === 'also') return true;
-  if (options?.edit_only === true) return editing;
+  if (options?.edit_only === true) return editing || editMode;
   return !editing || options?.on_edit === true;
 }
 
@@ -63,7 +65,7 @@ export interface PlacementLevel { level: 'template' | 'site' | 'type' | 'categor
 export interface ResolvedPlacement { position: string; sort: number; options?: BlockOptions }
 
 /** What the resolution needs to know of a block. */
-export interface BlockDefault { id: string; position: string; order: number; kind: PositionKind }
+export interface BlockDefault { id: string; position: string; order: number; kind: PositionKind; options?: BlockOptions }
 
 /** Whether a position fits a kind of blocks. */
 export function positionFits(kind: PositionKind, position: string): boolean {
@@ -80,7 +82,7 @@ export function resolvePlacements(levels: PlacementLevel[], blocks: BlockDefault
   const out = new Map<string, ResolvedPlacement[]>();
   const kind = new Map<string, PositionKind>();
   for (const b of blocks) {
-    out.set(b.id, b.position ? [{ position: b.position, sort: b.order }] : []);
+    out.set(b.id, b.position ? [b.options ? { position: b.position, sort: b.order, options: b.options } : { position: b.position, sort: b.order }] : []);
     kind.set(b.id, b.kind);
   }
   const locked = new Set<string>();

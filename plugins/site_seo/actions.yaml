@@ -59,7 +59,7 @@ actions:
     permission: {key: core.category.manage, scope: SCOPE_CATEGORY, category_param: "id"}
     body:
       json: '{"type": "object", "properties": {"noindex": {"type": "boolean"}, "titles": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 120}}, "descriptions": {"type": "object", "additionalProperties": {"type": "string", "maxLength": 320}}}}'
-    safety: {changes: true}
+    safety: {changes: true, audit_event: category.seo}
     cli: {command: [search-engines, set-category], args: [id]}
     ui: {entry: /c/:id}
     examples:
@@ -101,7 +101,7 @@ actions:
     permission: {key: site.seo.manage, scope: SCOPE_GLOBAL}
     body:
       json: '{"type": "object", "required": ["from", "to"], "properties": {"from": {"type": "string", "maxLength": 2000}, "to": {"type": "string", "maxLength": 2000}, "status": {"type": "integer", "enum": [301, 302]}}}'
-    safety: {changes: true}
+    safety: {changes: true, audit_event: redirect.create}
     cli: {command: [search-engines, add-redirect]}
     ui: {entry: /app/admin/seo}
     examples:
@@ -125,7 +125,7 @@ actions:
     permission: {key: site.seo.manage, scope: SCOPE_GLOBAL}
     body:
       json: '{"type": "object", "required": ["csv"], "properties": {"csv": {"type": "string", "maxLength": 2097152}}}'
-    safety: {changes: true}
+    safety: {changes: true, audit_event: redirect.import_csv}
     cli: {command: [search-engines, import-redirects]}
     ui: {entry: /app/admin/seo}
     examples:

@@ -41,7 +41,7 @@ actions:
         en: "Define a property (global ones need core.properties.admin, others core.properties.define in the category)"
         de: "Eigenschaft definieren (globale brauchen core.properties.admin, andere core.properties.define in der Kategorie)"
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: properties.define}
     cli: {command: [properties, define]}
     ui: {entry: /app/admin/properties}
     examples:
@@ -115,7 +115,7 @@ actions:
         en: Define a personal status (only you place it on pages; everyone sees it)
         de: Persönlichen Status festlegen (nur Sie fügen ihn auf Seiten ein; alle sehen ihn)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: properties.personal.define}
     cli: {command: [properties, personal, define]}
     ui: {entry: /app/profile}
     examples:
@@ -132,7 +132,7 @@ actions:
         en: Change your personal status (the key stays)
         de: Ihren persönlichen Status ändern (der Schlüssel bleibt)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: properties.personal.define}
     cli: {command: [properties, personal, change], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -151,7 +151,7 @@ actions:
         en: Delete your personal status (its values on pages stay as free properties)
         de: Ihren persönlichen Status löschen (seine Werte auf Seiten bleiben als freie Eigenschaften)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: properties.personal.undefine}
     cli: {command: [properties, personal, delete], args: [id]}
     ui: {entry: /app/profile}
     examples:
@@ -169,7 +169,7 @@ actions:
         en: Change the definition of a property (same rights as defining)
         de: Definition einer Eigenschaft ändern (gleiche Rechte wie beim Definieren)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: properties.define}
     cli: {command: [properties, redefine], args: [id]}
     ui: {entry: /app/admin/properties}
     examples:
@@ -187,7 +187,7 @@ actions:
         en: Remove the definition of a property (same rights as defining)
         de: Definition einer Eigenschaft entfernen (gleiche Rechte wie beim Definieren)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: properties.undefine}
     cli: {command: [properties, undefine], args: [id]}
     ui: {entry: /app/admin/properties}
     examples:
@@ -205,7 +205,7 @@ actions:
         en: Allow or forbid free properties in a category
         de: Freie Eigenschaften in einer Kategorie erlauben oder verbieten
     permission: {key: core.properties.define, scope: SCOPE_CATEGORY, category_param: "id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: properties.settings}
     cli: {command: [properties, settings], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:
@@ -301,7 +301,7 @@ actions:
         en: Change the properties of an element
         de: Eigenschaften eines Elements ändern
     permission: {key: core.category.edit, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.properties}
     cli: {command: [properties, set], args: [id]}
     ui: {entry: /e/:id/edit}
     examples:
@@ -452,7 +452,7 @@ actions:
         en: Export a query or report as CSV (only what you may see)
         de: "Abfrage oder Bericht als CSV exportieren (nur, was Sie sehen dürfen)"
     public: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: properties.export}
     cli: {command: [properties, export-csv]}
     ui: {entry: /e/:id}
     examples:
@@ -469,7 +469,7 @@ actions:
         en: Export a query or report as Excel file (only what you may see)
         de: "Abfrage oder Bericht als Excel-Datei exportieren (nur, was Sie sehen dürfen)"
     public: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: properties.export}
     cli: {command: [properties, export-xlsx]}
     ui: {entry: /e/:id}
     examples:
@@ -503,7 +503,7 @@ actions:
         en: Save a view of a database (shared views need edit)
         de: Ansicht einer Datenbank speichern (gemeinsame Ansichten brauchen Bearbeiten)
     permission: {key: core.category.view, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: database.view_create}
     cli: {command: [properties, view-save], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -523,7 +523,7 @@ actions:
         en: Delete a saved view (own ones; shared ones need edit)
         de: Gespeicherte Ansicht löschen (eigene; gemeinsame brauchen Bearbeiten)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: database.view_delete}
     cli: {command: [properties, view-delete], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -558,7 +558,7 @@ actions:
         en: Subscribe to a report by e-mail
         de: Bericht per E-Mail abonnieren
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: report.subscribe}
     cli: {command: [properties, subscribe]}
     ui: {entry: /e/:id}
     examples:
@@ -577,7 +577,7 @@ actions:
         en: End a report subscription
         de: Bericht-Abo beenden
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: report.unsubscribe}
     cli: {command: [properties, unsubscribe], args: [id]}
     ui: {entry: /e/:id}
     examples:

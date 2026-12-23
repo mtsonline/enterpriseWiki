@@ -174,7 +174,12 @@ func (s *Service) DeleteUserFeedKeys(ctx context.Context, uid int64) (int64, err
 	if err := s.guardTarget(ctx, s.pool, uid); err != nil {
 		return 0, err
 	}
-	return s.deleteFeedKeysOf(ctx, uid)
+	n, err := s.deleteFeedKeysOf(ctx, uid)
+	if err == nil && n == 0 {
+		// the administrator acted although there was none: noted too
+		err = audit.Log(ctx, s.pool, "feedkey.delete_all", "user", uid, map[string]any{"count": 0}, nil)
+	}
+	return n, err
 }
 
 func (s *Service) deleteFeedKeysOf(ctx context.Context, uid int64) (int64, error) {

@@ -18,9 +18,9 @@ import (
 // owner of 21.12.2026, vorschlag-import-eigenschaften.md): written after
 // all lines, when every element and person is known. The type of a value
 // is found from its HTML: only a mention is a person, only a date a date,
-// only a link to a page an element, anything else formatted text (a status
-// stays formatted text with its block and colour: a free property has no
-// choices, so the type status would lose the colour). One key in one category
+// only a link to a page an element, only the block status a status
+// (decision of 22.12.2026: defined in the category with all its values
+// and colours), anything else formatted text. One key in one category
 // has one type: where its values differ, all are formatted text. Values
 // the source did not show its readers are kept for the editors only,
 // unless the answer show_fields names them.
@@ -64,12 +64,21 @@ func (w *importWriter) writeProperties() error {
 	}
 	types := map[keyOf]string{}
 	found := make([][]string, len(w.props))
+	// the values of a status key in a category, with their colours: the
+	// choices of its definition there (decision of 22.12.2026)
+	choices := map[keyOf][]content.ImportedChoice{}
 	for i, pp := range w.props {
 		found[i] = make([]string, len(pp.props))
 		for j, x := range pp.props {
 			t := l.detect(x.Value)
 			found[i][j] = t
 			k := keyOf{pp.cat, x.Key}
+			if t == "status" {
+				text, color := statusOf(x.Value)
+				if !slices.ContainsFunc(choices[k], func(c content.ImportedChoice) bool { return strings.EqualFold(c.Value, text) }) {
+					choices[k] = append(choices[k], content.ImportedChoice{Value: text, Color: color})
+				}
+			}
 			if prev, ok := types[k]; ok && prev != t {
 				t = "richtext"
 			}
@@ -89,7 +98,19 @@ func (w *importWriter) writeProperties() error {
 			}
 			value, t := l.propValue(t, x.Value)
 			hidden := x.Hidden && !slices.Contains(w.answers.ShowFields, x.Name)
-			in.Props = append(in.Props, content.ImportedProperty{Key: x.Key, Label: x.Name, Group: x.Group, Type: t, Value: value, Hidden: hidden})
+			prop := content.ImportedProperty{Key: x.Key, Label: x.Name, Group: x.Group, Type: t, Value: value, Hidden: hidden}
+			if t == "status" {
+				prop.Choices = choices[keyOf{pp.cat, x.Key}]
+				// a hidden field stays formatted text with its block: it has
+				// no place in the definition until somebody shows it
+				if hidden || len(prop.Choices) > maxStatusChoices {
+					// more than a definition holds: kept as formatted text
+					prop.Value, prop.Type = l.propValue("richtext", x.Value)
+					prop.Choices = nil
+				}
+			}
+			t = prop.Type
+			in.Props = append(in.Props, prop)
 			if len(w.res.PropertyTypes) < maxPropertyTypes {
 				w.res.PropertyTypes[x.Key] = t
 			}
@@ -156,6 +177,10 @@ func (l *importLinker) detect(src string) string {
 		return ""
 	case n.DataAtom == atom.Time && importDate.MatchString(attrOf(n, "datetime")):
 		return "date"
+	case n.DataAtom == atom.Span && attrOf(n, "data-macro") == "status":
+		if text, _ := statusOf(src); text != "" {
+			return "status"
+		}
 	case n.DataAtom == atom.Span && attrOf(n, "data-macro") == "date":
 		var p struct {
 			Value string `json:"value"`
@@ -179,6 +204,10 @@ func (l *importLinker) propValue(t, src string) (json.RawMessage, string) {
 	case t == "element" && n != nil:
 		if m := importAddress.FindStringSubmatch(attrOf(n, "href")); m != nil && l.targets[m[2]].kind == "element" {
 			return mustJSONApp([]int64{l.targets[m[2]].id}), t
+		}
+	case t == "status" && n != nil:
+		if text, _ := statusOf(src); text != "" {
+			return mustJSONApp(text), t
 		}
 	case t == "date" && n != nil:
 		if d := attrOf(n, "datetime"); importDate.MatchString(d) {
@@ -244,4 +273,54 @@ func attrOf(n *html.Node, key string) string {
 func mustJSONApp(v any) json.RawMessage {
 	b, _ := json.Marshal(v)
 	return b
+}
+
+// maxStatusChoices bounds the choices of a status the import defines (a
+// definition holds at most 200; more are no status but free text).
+const maxStatusChoices = 200
+
+// statusColors are the colours of a status: those of the palette of the
+// properties; a free colour (#rrggbb) stays, anything else becomes grey.
+var statusColors = []string{"grey", "blue", "green", "yellow", "orange", "red", "purple", "teal"}
+
+// statusOf is the text and colour of a value that is only the block
+// status (the label of the source with its colour).
+func statusOf(src string) (text, color string) {
+	n := onlyElement(src)
+	if n == nil || n.DataAtom != atom.Span || attrOf(n, "data-macro") != "status" {
+		return "", ""
+	}
+	var p struct {
+		Text  string `json:"text"`
+		Color string `json:"color"`
+	}
+	_ = json.Unmarshal([]byte(attrOf(n, "data-params")), &p)
+	text = strings.TrimSpace(textOf(n))
+	if text == "" {
+		text = strings.TrimSpace(p.Text)
+	}
+	color = strings.ToLower(strings.TrimSpace(p.Color))
+	if !slices.Contains(statusColors, color) && !hexColor.MatchString(color) {
+		color = "grey"
+	}
+	return text, color
+}
+
+// hexColor is a free colour.
+var hexColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
+// textOf is the text inside n.
+func textOf(n *html.Node) string {
+	var b strings.Builder
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.TextNode {
+			b.WriteString(n.Data)
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
+	return b.String()
 }

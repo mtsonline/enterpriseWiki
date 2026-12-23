@@ -125,7 +125,10 @@ func (s *Server) routesWebhooks() {
 		if err != nil {
 			return nil, err
 		}
-		return h.NoContent{}, s.app.Webhooks.Test(r.Context(), id)
+		if err := s.app.Webhooks.Test(r.Context(), id); err != nil {
+			return nil, err
+		}
+		return h.NoContent{}, audit.Log(r.Context(), s.app.DB, "webhook.test", "webhook", id, nil, nil)
 	}))
 	// POST /api/v1/admin/webhooks/{id}/deliveries/{did}/retry sends a delivery again
 	// action: core.webhooks.retry
@@ -138,6 +141,9 @@ func (s *Server) routesWebhooks() {
 		if err != nil {
 			return nil, err
 		}
-		return h.NoContent{}, s.app.Webhooks.Redeliver(r.Context(), id, did)
+		if err := s.app.Webhooks.Redeliver(r.Context(), id, did); err != nil {
+			return nil, err
+		}
+		return h.NoContent{}, audit.Log(r.Context(), s.app.DB, "webhook.redeliver", "webhook", id, nil, map[string]any{"delivery": did})
 	}))
 }

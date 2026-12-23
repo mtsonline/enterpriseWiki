@@ -3,6 +3,7 @@ package core_properties
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
@@ -104,8 +107,16 @@ func subRoutes(p *Plugin) {
 		params, _ := json.Marshal(in.Params)
 		next := nextRun(time.Now(), in.Frequency)
 		s := Subscription{ElementID: in.ElementID, Title: title, Params: in.Params, Frequency: in.Frequency, NextAt: next}
-		if err := host.DB.QueryRow(ctx, `INSERT INTO plugin_prop_subs(user_id, element_id, category_id, params, title, frequency, next_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, me.ID(), in.ElementID, cat, params, title, in.Frequency, next).Scan(&s.ID); err != nil {
+		// the subscription and its audit entry together: a report leaves the
+		// wiki by e-mail from now on
+		err = db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx, `INSERT INTO plugin_prop_subs(user_id, element_id, category_id, params, title, frequency, next_at)
+				VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, me.ID(), in.ElementID, cat, params, title, in.Frequency, next).Scan(&s.ID); err != nil {
+				return err
+			}
+			return audit.Log(ctx, tx, "report.subscribe", "element", in.ElementID, nil, map[string]any{"subscription": s.ID, "frequency": in.Frequency, "title": title})
+		})
+		if err != nil {
 			return nil, err
 		}
 		return h.Created{V: s}, nil
@@ -117,12 +128,24 @@ func subRoutes(p *Plugin) {
 		if err != nil {
 			return nil, err
 		}
-		tag, err := host.DB.Exec(r.Context(), `DELETE FROM plugin_prop_subs WHERE id=$1 AND user_id=$2`, id, identity.From(r.Context()).ID())
+		ctx := r.Context()
+		err = db.Tx(ctx, host.DB, func(tx pgx.Tx) error {
+			var el *int64
+			err := tx.QueryRow(ctx, `DELETE FROM plugin_prop_subs WHERE id=$1 AND user_id=$2 RETURNING element_id`, id, identity.From(ctx).ID()).Scan(&el)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return apperr.NotFound("subscription")
+			}
+			if err != nil {
+				return err
+			}
+			var eid int64
+			if el != nil {
+				eid = *el
+			}
+			return audit.Log(ctx, tx, "report.unsubscribe", "element", eid, map[string]any{"subscription": id}, nil)
+		})
 		if err != nil {
 			return nil, err
-		}
-		if tag.RowsAffected() == 0 {
-			return nil, apperr.NotFound("subscription")
 		}
 		return h.NoContent{}, nil
 	})

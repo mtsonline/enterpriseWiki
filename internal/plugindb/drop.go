@@ -14,8 +14,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -131,8 +133,10 @@ func Drop(ctx context.Context, pool *pgxpool.Pool, pluginID string) error {
 	outbox := pgx.Identifier{outboxRoleName(role)}.Sanitize()
 	// DROP DATABASE runs outside a transaction; the record goes last, so a
 	// cut-off attempt is simply repeated
+	if err := dropDatabase(ctx, pool, role); err != nil {
+		return err
+	}
 	for _, stmt := range []string{
-		`DROP DATABASE IF EXISTS ` + name + ` WITH (FORCE)`,
 		`DROP ROLE IF EXISTS ` + outbox,
 		`DROP ROLE IF EXISTS ` + name,
 	} {
@@ -141,5 +145,47 @@ func Drop(ctx context.Context, pool *pgxpool.Pool, pluginID string) error {
 		}
 	}
 	_, err = pool.Exec(ctx, `DELETE FROM sdk_plugin_db WHERE plugin_id = $1`, pluginID)
+	return err
+}
+
+// dropWait bounds how long dropDatabase waits for sessions that are ending.
+const dropWait = 10 * time.Second
+
+// onDropWait is called when dropDatabase begins to wait (tests).
+var onDropWait = func() {}
+
+// dropDatabase deletes the plugin's database (named as its role). FORCE
+// ends the sessions still connected; a creator role without superuser
+// rights may only end sessions of roles it belongs to, and it does not
+// belong to the plugin's role. A session that is just ending (a backup by
+// pg_dump a moment before) then refuses the drop: the drop waits until
+// the database has no session left, at most dropWait, and tries again.
+func dropDatabase(ctx context.Context, pool *pgxpool.Pool, db string) error {
+	stmt := `DROP DATABASE IF EXISTS ` + pgx.Identifier{db}.Sanitize() + ` WITH (FORCE)`
+	_, err := pool.Exec(ctx, stmt)
+	var pgErr *pgconn.PgError
+	if err == nil || !errors.As(err, &pgErr) || pgErr.Code != "42501" { // insufficient_privilege
+		return err
+	}
+	onDropWait()
+	wait, cancel := context.WithTimeout(ctx, dropWait)
+	defer cancel()
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var n int
+		if err := pool.QueryRow(wait, `SELECT count(*) FROM pg_stat_activity WHERE datname = $1`, db).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			break
+		}
+		select {
+		case <-wait.Done():
+			return fmt.Errorf("the plugin's database still has %d sessions: %w", n, wait.Err())
+		case <-tick.C:
+		}
+	}
+	_, err = pool.Exec(ctx, stmt)
 	return err
 }

@@ -25,7 +25,7 @@ actions:
         en: Remove codes by e-mail as a factor
         de: Codes per E-Mail als Faktor entfernen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.mfa_email_disable}
     ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI

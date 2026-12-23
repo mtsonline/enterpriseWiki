@@ -106,7 +106,7 @@ actions:
     permission: {key: site.stats.view, scope: SCOPE_GLOBAL}
     body:
       json: '{"type": "object", "additionalProperties": false, "required": ["public"], "properties": {"public": {"type": "boolean"}}}'
-    safety: {changes: true}
+    safety: {changes: true, audit_event: site.stats.public}
     cli: {command: [statistics, release], args: [id]}
     ui: {entry: /e/:id}
     examples:

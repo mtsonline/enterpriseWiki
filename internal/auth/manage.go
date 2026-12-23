@@ -759,8 +759,23 @@ func (s *Service) UpdateProfile(ctx context.Context, displayName, email, languag
 			}
 		}
 	}
-	_, err := s.pool.Exec(ctx, `UPDATE users SET display_name=COALESCE($2,display_name),
-		language=COALESCE($3,language), updated_at=now() WHERE id=$1`, p.UserID, displayName, language)
+	if displayName == nil && language == nil {
+		return nil
+	}
+	// the change and its audit entry together (name and language before and after)
+	err := db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		var oldName, oldLang string
+		if err := tx.QueryRow(ctx, `SELECT display_name, language FROM users WHERE id=$1`, p.UserID).Scan(&oldName, &oldLang); err != nil {
+			return err
+		}
+		var newName, newLang string
+		if err := tx.QueryRow(ctx, `UPDATE users SET display_name=COALESCE($2,display_name),
+			language=COALESCE($3,language), updated_at=now() WHERE id=$1 RETURNING display_name, language`, p.UserID, displayName, language).Scan(&newName, &newLang); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "user.update_self", "user", p.UserID,
+			map[string]any{"display_name": oldName, "language": oldLang}, map[string]any{"display_name": newName, "language": newLang})
+	})
 	s.bump(ctx)
 	return err
 }

@@ -93,7 +93,7 @@ actions:
         en: "Take over the placements of one template for another that has none yet (every level; positions the new template lacks are left out and counted; needs the settings permission)"
         de: "Platzierungen eines Templates für ein anderes übernehmen, das noch keine hat (alle Ebenen; Positionen, die das neue Template nicht hat, bleiben weg und werden gezählt; braucht das Recht für die Einstellungen)"
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: placements.copy}
     cli: {command: [placement, copy]}
     ui: {entry: /app/admin/templates}
     examples:
@@ -117,7 +117,7 @@ actions:
     query:
       json: '{"type": "object", "properties": {"target": {"type": "string"}, "template": {"type": "string"}}}'
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: placements.set}
     cli: {command: [placement, set], args: [level]}
     ui: {entry: /app/admin/placement}
     examples:
@@ -386,7 +386,7 @@ actions:
         en: Ask for access to a category or an element (a page with own rights only is asked for itself)
         de: Zugriff auf eine Kategorie oder ein Element anfragen (eine Seite mit nur eigenen Rechten wird selbst angefragt)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: access.request}
     cli: {command: [access, request]}
     ui: {entry: /e/:id}
     examples:
@@ -416,7 +416,7 @@ actions:
         en: Grant or refuse an access request (needs the part members of the category)
         de: Zugriffsanfrage gewähren oder ablehnen (braucht den Teil Mitglieder der Kategorie)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: "access.granted,access.declined"}
     cli: {command: [access, answer], args: [id]}
     ui: {entry: /c/:id/settings}
     examples:

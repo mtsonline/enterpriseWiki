@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
-	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
@@ -45,15 +44,13 @@ func (s *site) importRedirect(ctx context.Context, in content.ImportedRedirect) 
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := s.insert(ctx, tx, []newRedirect{{from: from, to: t, status: http.StatusMovedPermanently}}); err != nil {
+	nr := newRedirect{from: from, to: t, status: http.StatusMovedPermanently}
+	done, err := s.insert(ctx, tx, []newRedirect{nr})
+	if err != nil {
 		return err
 	}
-	var rid int64
-	// acl: internal – site.seo.manage checked above
-	if err := tx.QueryRow(ctx, `SELECT id FROM plugin_seo_redirects WHERE from_path = $1`, from).Scan(&rid); err != nil {
-		return err
-	}
-	if err := audit.Log(ctx, tx, "redirect.import", "redirect", rid, nil, map[string]any{"run": in.Run, "from": from, "element": in.ElementID, "category": in.CategoryID}); err != nil {
+	rid := done[0].id
+	if err := auditRedirect(ctx, tx, "redirect.import", rid, nr, map[string]any{"run": in.Run}); err != nil {
 		return err
 	}
 	if in.InTx != nil {

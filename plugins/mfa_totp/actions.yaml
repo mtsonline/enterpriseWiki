@@ -27,7 +27,7 @@ actions:
         en: Remove your authenticator app as a factor
         de: Authenticator-App als Faktor entfernen
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.totp_disable}
     ui: {entry: /app/profile}
     exceptions:
       - way: WAY_CLI

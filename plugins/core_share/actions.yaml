@@ -28,7 +28,7 @@ actions:
         en: "Share a page: notify people, groups or roles (only those you may list)"
         de: "Seite teilen: Personen, Gruppen oder Rollen benachrichtigen (nur die, die Sie auflisten dürfen)"
     permission: {key: core.share.use, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: share.send}
     cli: {command: [share, send]}
     ui: {entry: /e/:id}
     examples:

@@ -65,7 +65,7 @@ actions:
         en: Remove the reactions of another person
         de: Reaktionen einer anderen Person entfernen
     permission: {key: core.reactions.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: reaction.remove}
     cli: {command: [reaction, remove], args: [type, id, uid]}
     ui: {entry: /e/:id}
     examples:
@@ -99,7 +99,7 @@ actions:
         en: Change the blocked emoji
         de: Gesperrte Emoji ändern
     permission: {key: core.reactions.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: reaction.blocklist}
     cli: {command: [reaction, settings-set]}
     ui: {entry: /app/admin/reactions}
     examples:

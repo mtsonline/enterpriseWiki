@@ -27,7 +27,7 @@ actions:
         en: Create a local account
         de: Lokales Konto anlegen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.create}
     cli: {command: [user, create], builtin: true}
     ui: {entry: /app/admin/users}
     examples:
@@ -63,7 +63,7 @@ actions:
         en: "Change an account (name, groups, roles, disabled, password; upload_quota_mb only by administrators, -1: from the roles or the default)"
         de: "Konto ändern (Name, Gruppen, Rollen, gesperrt, Passwort; upload_quota_mb nur durch Administratoren, -1: aus den Rollen oder der Vorgabe)"
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.update}
     cli: {command: [user, update], args: [id]}
     ui: {entry: /app/admin/users}
     examples:
@@ -95,7 +95,7 @@ actions:
         en: Delete an account
         de: Konto löschen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.delete}
     cli: {command: [user, delete], args: [id]}
     ui: {entry: /app/admin/users}
     examples:
@@ -114,7 +114,7 @@ actions:
         en: Invite a person (account before the first sign-in)
         de: Person einladen (Konto vor der ersten Anmeldung)
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.invite}
     cli: {command: [user, invite], builtin: true}
     ui: {entry: /app/admin/users}
     examples:
@@ -131,7 +131,7 @@ actions:
         en: Set the user name (alias) of an account
         de: Benutzernamen (Alias) eines Kontos festlegen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.alias}
     cli: {command: [user, alias], builtin: true}
     ui: {entry: /app/admin/users}
     examples:
@@ -169,7 +169,7 @@ actions:
         en: Delete all feed keys of an account (e.g. after a feed link got out)
         de: Alle Feed-Schlüssel eines Kontos löschen (z. B. wenn ein Feed-Link nach außen gelangt ist)
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: feedkey.delete_all}
     cli: {command: [user, feed-keys-delete], args: [id]}
     ui: {entry: /app/admin/users}
     examples:
@@ -204,7 +204,7 @@ actions:
         en: Add an e-mail address to an account
         de: E-Mail-Adresse zu einem Konto hinzufügen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_add}
     cli: {command: [user, email-add], builtin: true}
     ui: {entry: /app/admin/users}
     examples:
@@ -226,7 +226,7 @@ actions:
         en: Make an address the main address of an account
         de: Adresse zur Hauptadresse eines Kontos machen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_primary}
     cli: {command: [user, email-primary], builtin: true}
     ui: {entry: /app/admin/users}
     examples:
@@ -244,7 +244,7 @@ actions:
         en: Remove an e-mail address from an account
         de: E-Mail-Adresse von einem Konto entfernen
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.email_remove}
     cli: {command: [user, email-remove], builtin: true}
     ui: {entry: /app/admin/users}
     examples:
@@ -320,7 +320,7 @@ actions:
         en: Change the profile of an account
         de: Profil eines Kontos ändern
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: user.profile}
     cli: {command: [user, profile, set], args: [id]}
     ui: {entry: /app/admin/users}
     examples:
@@ -357,7 +357,7 @@ actions:
         en: Sign an account out everywhere
         de: Ein Konto überall abmelden
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: session.end_all}
     cli: {command: [user, logout], builtin: true}
     ui: {entry: /app/admin/users}
     examples:
@@ -375,7 +375,7 @@ actions:
         en: End one session of an account
         de: Eine Sitzung eines Kontos beenden
     permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: session.end}
     cli: {command: [user, logout], builtin: true}
     ui: {entry: /app/admin/users}
     examples:
@@ -394,7 +394,7 @@ actions:
         en: Create a group
         de: Gruppe anlegen
     permission: {key: core.groups.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: group.save}
     cli: {command: [group, create]}
     ui: {entry: /app/admin/groups}
     examples:
@@ -411,7 +411,7 @@ actions:
         en: "Change a group (name, roles)"
         de: "Gruppe ändern (Name, Rollen)"
     permission: {key: core.groups.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: group.save}
     cli: {command: [group, update], args: [id]}
     ui: {entry: /app/admin/groups}
     examples:
@@ -430,7 +430,7 @@ actions:
         en: Delete a group
         de: Gruppe löschen
     permission: {key: core.groups.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: group.delete}
     cli: {command: [group, delete], args: [id]}
     ui: {entry: /app/admin/groups}
     examples:
@@ -466,7 +466,7 @@ actions:
         en: Add a person to a group
         de: Person zu einer Gruppe hinzufügen
     permission: {key: core.groups.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: group.member_add}
     cli: {command: [group, members, add], args: [id, user]}
     ui: {entry: /app/admin/groups}
     examples:
@@ -484,7 +484,7 @@ actions:
         en: Remove a person from a group
         de: Person aus einer Gruppe entfernen
     permission: {key: core.groups.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: group.member_remove}
     cli: {command: [group, members, remove], args: [id, user]}
     ui: {entry: /app/admin/groups}
     examples:
@@ -502,7 +502,7 @@ actions:
         en: "Create a role with permissions (upload_quota_mb: the members' upload quota, only by administrators; 0: no limit; -1 or left out: none)"
         de: "Rolle mit Rechten anlegen (upload_quota_mb: Upload-Kontingent der Mitglieder, nur durch Administratoren; 0: ohne Grenze; -1 oder weggelassen: keines)"
     permission: {key: core.roles.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: role.save}
     cli: {command: [role, create]}
     ui: {entry: /app/admin/roles}
     examples:
@@ -527,7 +527,7 @@ actions:
         en: Change a role
         de: Rolle ändern
     permission: {key: core.roles.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: role.save}
     cli: {command: [role, update], args: [id]}
     ui: {entry: /app/admin/roles}
     examples:
@@ -546,7 +546,7 @@ actions:
         en: Delete a role
         de: Rolle löschen
     permission: {key: core.roles.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: role.delete}
     cli: {command: [role, delete], args: [id]}
     ui: {entry: /app/admin/roles}
     examples:
@@ -580,7 +580,7 @@ actions:
         en: Set the global permissions of every signed-in person
         de: Globale Rechte jeder angemeldeten Person festlegen
     permission: {key: core.roles.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: permissions.defaults}
     cli: {command: [perm, defaults, set], builtin: true}
     ui: {entry: /app/admin/permissions}
     examples:
@@ -613,7 +613,7 @@ actions:
         en: Change the factor chain and its settings
         de: Faktorkette und ihre Einstellungen ändern
     permission: {key: core.settings.manage, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: mfa.config}
     cli: {command: [mfa, settings, set]}
     ui: {entry: /app/admin/mfa}
     examples:
@@ -644,7 +644,7 @@ actions:
         en: Give an API key its own request budget (administrators)
         de: Einem API-Schlüssel ein eigenes Anfrage-Kontingent geben (Administratoren)
     permission: {key: core.admin, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: apikey.rate}
     cli: {command: [api-keys, rate], args: [id]}
     ui: {entry: /app/admin/limits}
     examples:

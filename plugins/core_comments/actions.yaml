@@ -27,7 +27,7 @@ actions:
         en: "Write a comment (signed in, with core.comments.write)"
         de: "Kommentar schreiben (angemeldet, mit core.comments.write)"
     permission: {key: core.comments.write, scope: SCOPE_CATEGORY, category_param: "element:id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: comment.create}
     cli: {command: [comment, add], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -47,7 +47,7 @@ actions:
         en: Change your comment (with core.comments.edit_own)
         de: Eigenen Kommentar ändern (mit core.comments.edit_own)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: comment.update}
     cli: {command: [comment, update], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -65,7 +65,7 @@ actions:
         en: Delete a comment (own ones with core.comments.delete_own, all with core.comments.moderate)
         de: Kommentar löschen (eigene mit core.comments.delete_own, alle mit core.comments.moderate)
     signed_in: true
-    safety: {changes: true}
+    safety: {changes: true, audit_event: comment.delete}
     cli: {command: [comment, delete], args: [id]}
     ui: {entry: /e/:id}
     examples:
@@ -98,7 +98,7 @@ actions:
         en: Switch the approval of comments on the whole site on or off
         de: Die Freigabe von Kommentaren für die ganze Website ein- oder ausschalten
     permission: {key: core.comments.settings, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: comment.settings}
     cli: {command: [comment, settings-set]}
     ui: {entry: /app/admin/comments}
     examples:
@@ -132,7 +132,7 @@ actions:
         en: "Set whether comments of a category or page wait for approval (null: as above)"
         de: "Festlegen, ob Kommentare einer Kategorie oder Seite auf eine Freigabe warten (null: wie darüber)"
     permission: {key: core.comments.moderate, scope: SCOPE_CATEGORY, category_param: "category_id"}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: comment.moderation}
     cli: {command: [comment, moderation-set]}
     ui: {entry: /c/:id/settings}
     examples:

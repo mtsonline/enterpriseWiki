@@ -62,7 +62,9 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email, ip string) er
 		FROM user_emails e JOIN users u ON u.id=e.user_id WHERE e.email=$1 AND e.verified`, addr).
 		Scan(&uid, &provider, &name, &lang, &hasPassword, &disabled)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && disabled) {
-		return nil
+		// noted with the address of the request (who asks for which
+		// accounts), never with the e-mail address typed in
+		return audit.Log(ctx, s.pool, "user.password_reset_request", "request", 0, nil, map[string]any{"known": false})
 	}
 	if err != nil {
 		return err
@@ -78,13 +80,18 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email, ip string) er
 			if _, err := tx.Exec(ctx, `DELETE FROM password_resets WHERE user_id=$1`, uid); err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, `INSERT INTO password_resets(token_hash, user_id, expires_at) VALUES ($1,$2,$3)`,
-				HashToken(tok), uid, time.Now().Add(resetTTL))
-			return err
+			if _, err := tx.Exec(ctx, `INSERT INTO password_resets(token_hash, user_id, expires_at) VALUES ($1,$2,$3)`,
+				HashToken(tok), uid, time.Now().Add(resetTTL)); err != nil {
+				return err
+			}
+			return audit.Log(ctx, tx, "user.password_reset_request", "user", uid, nil, map[string]any{"link": true})
 		}); err != nil {
 			return err
 		}
 		link = trimSlash(c.Server.BaseURL) + "/app/password-reset/confirm?token=" + tok
+	} else if err := audit.Log(ctx, s.pool, "user.password_reset_request", "user", uid, nil, map[string]any{"link": false, "provider": provider}); err != nil {
+		// an account that signs in elsewhere gets the hint, no link
+		return err
 	}
 	send := s.SendPasswordReset
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), resetSendTime)

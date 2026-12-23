@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"maps"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -9,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
+	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
@@ -130,6 +133,7 @@ func (s *Service) SetProfile(ctx context.Context, uid int64, in map[string]strin
 	if err != nil {
 		return nil, err
 	}
+	before := maps.Clone(cur)
 	allowed := map[string]bool{}
 	for _, f := range ProfileFields {
 		allowed[f] = true
@@ -179,7 +183,14 @@ func (s *Service) SetProfile(ctx context.Context, uid int64, in map[string]strin
 			cur[k] = v
 		}
 	}
-	if _, err := s.pool.Exec(ctx, `UPDATE users SET profile=$2, updated_at=now() WHERE id=$1`, uid, cur); err != nil {
+	// the profile and its audit entry together (the fields before and after)
+	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE users SET profile=$2, updated_at=now() WHERE id=$1`, uid, cur); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "user.profile", "user", uid, map[string]any{"profile": before}, map[string]any{"profile": cur})
+	})
+	if err != nil {
 		return nil, err
 	}
 	return cur, nil

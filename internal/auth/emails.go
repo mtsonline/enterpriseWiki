@@ -200,7 +200,14 @@ func (s *Service) AddMyEmail(ctx context.Context, addr string) (*Email, error) {
 	if n >= 10 {
 		return nil, apperr.BadRequest("at most 10 e-mail addresses per user")
 	}
-	id, err := adoptEmail(ctx, s.pool, uid, addr, false)
+	var id int64
+	err = db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if id, err = adoptEmail(ctx, tx, uid, addr, false); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "user.email_add", "user", uid, nil, map[string]any{"email": addr, "verified": false})
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +234,10 @@ func (s *Service) ResendConfirmation(ctx context.Context, id int64) error {
 	if !s.limiter.allow("email:"+itoa(uid), 10, time.Hour) {
 		return apperr.TooMany("too many e-mail confirmations, try again later")
 	}
-	return s.sendConfirmation(ctx, uid, id)
+	if err := s.sendConfirmation(ctx, uid, id); err != nil {
+		return err
+	}
+	return audit.Log(ctx, s.pool, "user.email_confirmation_sent", "user", uid, nil, map[string]any{"email": e.Email})
 }
 
 func (s *Service) email(ctx context.Context, uid, id int64) (*Email, error) {
@@ -327,7 +337,10 @@ func (s *Service) setPrimary(ctx context.Context, uid, id int64) error {
 		if _, err := tx.Exec(ctx, `UPDATE user_emails SET is_primary=true WHERE user_id=$1 AND id=$2`, uid, id); err != nil {
 			return err
 		}
-		return choosePrimary(ctx, tx, uid)
+		if err := choosePrimary(ctx, tx, uid); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "user.email_primary", "user", uid, nil, map[string]any{"email": e.Email})
 	})
 	if err == nil {
 		s.bump(ctx)
@@ -356,7 +369,10 @@ func (s *Service) removeEmail(ctx context.Context, uid, id int64) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM user_emails WHERE id=$1 AND user_id=$2`, id, uid); err != nil {
 			return err
 		}
-		return choosePrimary(ctx, tx, uid)
+		if err := choosePrimary(ctx, tx, uid); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, "user.email_remove", "user", uid, map[string]any{"email": e.Email, "verified": e.Verified}, nil)
 	})
 	if err == nil {
 		s.bump(ctx)

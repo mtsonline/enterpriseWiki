@@ -49,7 +49,7 @@ actions:
         en: Create a menu (an element of the category Website or of category_id; needs core.menu.edit and the permission to create there)
         de: Menü anlegen (ein Element der Kategorie Website oder von category_id; braucht core.menu.edit und das Recht, dort anzulegen)
     permission: {key: core.menu.edit, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.create}
     cli: {command: [menu, create]}
     ui: {entry: "/app/admin/elements?type=core.menu"}
     examples:
@@ -68,7 +68,7 @@ actions:
         en: Change a menu (a new version of its element; needs core.menu.edit and the permission to edit the element)
         de: Menü ändern (eine neue Version seines Elements; braucht core.menu.edit und das Recht, das Element zu bearbeiten)
     permission: {key: core.menu.edit, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.save}
     cli: {command: [menu, update], args: [id]}
     ui: {entry: "/app/admin/elements?type=core.menu"}
     examples:
@@ -86,7 +86,7 @@ actions:
         en: Move a menu to the trash (with its placements; needs core.menu.edit and the permission to delete the element)
         de: Menü in den Papierkorb legen (mit seinen Platzierungen; braucht core.menu.edit und das Recht, das Element zu löschen)
     permission: {key: core.menu.edit, scope: SCOPE_GLOBAL}
-    safety: {changes: true}
+    safety: {changes: true, audit_event: element.trash}
     cli: {command: [menu, delete], args: [id]}
     ui: {entry: "/app/admin/elements?type=core.menu"}
     examples:

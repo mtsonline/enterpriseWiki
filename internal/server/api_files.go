@@ -11,6 +11,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/audit"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/media"
@@ -46,6 +47,9 @@ func (s *Server) routesFiles() {
 			f, err := s.app.Files.Put(r.Context(), part, part.FileName())
 			_ = part.Close()
 			if err != nil {
+				return nil, err
+			}
+			if err := audit.Log(r.Context(), s.app.DB, "file.upload", "file", 0, nil, map[string]any{"hash": f.Hash, "name": f.Name, "size": f.Size, "mime": f.Mime}); err != nil {
 				return nil, err
 			}
 			return h.Created{V: f}, nil
