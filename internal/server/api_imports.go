@@ -6,7 +6,6 @@ package server
 // internal/importer.
 
 import (
-	"mime"
 	"net/http"
 	"strconv"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
 func init() {
@@ -167,9 +167,7 @@ func (s *Server) routesImports() {
 			h.WriteError(w, r, err)
 			return
 		}
-		w.Header().Set("Content-Type", f.ContentType)
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
-		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(f.Data)
+		// a file to download (attachment, nosniff, its own CSP, not kept)
+		storage.ServeBytes(w, r, f.Data, f.ContentType, f.Name, false, false)
 	})
 }
