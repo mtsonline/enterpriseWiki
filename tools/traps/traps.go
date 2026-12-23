@@ -9829,4 +9829,11 @@ var traps = []trap{
 		New:  "",
 		Pkg:  "./plugins/core_html/", Tests: "^TestAttributeTexts$",
 	},
+	{
+		ID: "markdown.code-empty-lines", About: "empty lines in a code block are collapsed with those between blocks",
+		File: "internal/markdown/fromhtml.go",
+		Old:  "\t\t\t\tlines[i] = keptLine\n",
+		New:  "\t\t\t\tlines[i] = \"\"\n",
+		Pkg:  "./internal/markdown/", Tests: "^TestEmptyLinesInCodeStay$",
+	},
 }

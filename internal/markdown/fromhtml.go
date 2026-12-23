@@ -42,10 +42,21 @@ func FromHTMLKept(src string, same func(html, md string) bool) string {
 	JoinRuns(root)
 	c.root = root
 	out := strings.TrimSpace(collapseBlank.ReplaceAllString(c.blocks(root, 3), "\n\n")) + "\n"
-	return c.anchors(out)
+	return c.anchors(keptLineRe.ReplaceAllString(out, ""))
 }
 
 var collapseBlank = regexp.MustCompile(`\n{3,}`)
+
+// keptLine stands on every empty line of a code block until the empty
+// lines between blocks are collapsed: two empty lines in code are two
+// empty lines, and code is never changed. The mark starts with a
+// character that cannot come from a page (the HTML parser replaces it)
+// and differs from the marks of the anchors ("\x00h…").
+const keptLine = "\x00L"
+
+// keptLineRe matches the mark with the indentation a list put before it:
+// an empty line has no spaces at its end.
+var keptLineRe = regexp.MustCompile("[ \t]*" + keptLine)
 
 // conv converts one fragment. ids are the anchors of the headings written
 // as Markdown, in their order, each behind a mark in the text until
@@ -265,7 +276,13 @@ func (c *conv) block(n *html.Node, colons int) string {
 		for strings.Contains(code, fence) {
 			fence += "`"
 		}
-		return fence + lang + "\n" + strings.TrimRight(code, "\n") + "\n" + fence + "\n\n"
+		lines := strings.Split(strings.TrimRight(code, "\n"), "\n")
+		for i, l := range lines {
+			if l == "" {
+				lines[i] = keptLine
+			}
+		}
+		return fence + lang + "\n" + strings.Join(lines, "\n") + "\n" + fence + "\n\n"
 	case atom.Ul, atom.Ol:
 		return c.list(n, colons) + "\n"
 	case atom.Table:

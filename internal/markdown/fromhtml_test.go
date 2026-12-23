@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"html"
 	"strings"
 	"testing"
 )
@@ -175,5 +176,36 @@ func TestFromHTMLKept(t *testing.T) {
 	md = FromHTMLKept(in, func(src, md string) bool { return !strings.HasPrefix(src, "<ul>") })
 	if want := ":::panel\nkept\n\n<ul><li>item</li></ul>\n:::\n"; md != want {
 		t.Errorf("got %q\nwant %q", md, want)
+	}
+}
+
+// Code is never changed: several empty lines in a row and empty lines at
+// the start stay, at the top level, in a list and in a block.
+func TestEmptyLinesInCodeStay(t *testing.T) {
+	code := "a;\n\n\n- b }\n\n\n\n&amp;&amp; c\n\nd"
+	for _, in := range []string{
+		`<pre><code>` + code + `</code></pre>`,
+		`<pre><code class="language-java">` + code + `</code></pre>`,
+		`<pre><code>` + "\n\n\n" + `x;</code></pre>`,
+		`<ul><li><p>x</p><pre><code>` + code + `</code></pre></li></ul>`,
+		`<ul><li><p>x</p><ul><li><pre><code>` + code + `</code></pre></li></ul></li></ul>`,
+		`<blockquote><pre><code>` + code + `</code></pre></blockquote>`,
+		`<p>before</p><pre><code>` + code + `</code></pre><p>after</p>`,
+	} {
+		md := FromHTML(in)
+		if strings.Contains(md, keptLine) {
+			t.Errorf("%s: the mark of an empty line stayed in the Markdown", in)
+		}
+		back, err := ToHTML(md)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := strings.TrimPrefix(html.UnescapeString(code), "\n")
+		if strings.Contains(in, "x;") {
+			want = "\n\nx;"
+		}
+		if !strings.Contains(html.UnescapeString(back), want) {
+			t.Errorf("%s\nbecame\n%q\nand back\n%q", in, md, back)
+		}
 	}
 }
