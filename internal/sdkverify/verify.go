@@ -44,6 +44,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/plugindb"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 	"github.com/mtsonline/enterprisewiki/internal/sdkverify/contract"
 	"github.com/mtsonline/enterprisewiki/internal/server"
 )
@@ -125,12 +126,9 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
 	// the plugin runs as the wiki's user below this folder, which only
-	// that user may enter
-	if err := os.Chmod(dir, 0o700); err != nil {
-		return nil, err
-	}
+	// that user may enter (MkdirTemp makes it 0700)
+	defer os.RemoveAll(dir)
 
 	c := config.Defaults()
 	c.Database.URL = dbURL
@@ -179,7 +177,7 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 	web := fstest.MapFS{"index.html": {Data: []byte("<!DOCTYPE html><html><head><title>check</title></head><body><main id=\"app\"></main></body></html>")}}
 	srv := server.NewInstance(a.Instance, web, pluginmgr.New(dir, a.Config, nil))
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = hs.Serve(lis) }()
+	safe.Go(log, "sdk check: wiki", func() { _ = hs.Serve(lis) })
 	defer hs.Close()
 
 	a.Instance.SDK.Start()
