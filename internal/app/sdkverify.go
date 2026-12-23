@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,7 +24,9 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/sdkverify/contract"
 	"github.com/mtsonline/enterprisewiki/internal/version"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
@@ -120,11 +124,22 @@ func (a *App) VerifySDKPackage(ctx context.Context, id int64, grants []string) (
 		return nil, err
 	}
 	// unpacked for the check only, like an installation, and removed after
-	dir, err := os.MkdirTemp(a.sdkPackageDir(), "verify-")
+	// with the runner below its programs directory, where it starts
+	// programs (and the plugin's user passes through, never lists)
+	base := a.sdkPackageDir()
+	if a.sdkRunnerUnpack() {
+		base = a.Config.Get().Plugins.Runner.Programs
+	}
+	dir, err := os.MkdirTemp(base, ".verify-")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
+	if a.sdkRunnerUnpack() {
+		if err := os.Chmod(dir, 0o751); err != nil { // #nosec G302 -- the runner's programs: x for the plugin's own user
+			return nil, err
+		}
+	}
 	unpacked := filepath.Join(dir, "package")
 	if err := a.unpackSDKPackage(a.sdkPackagePath(rec.SHA256), unpacked); err != nil {
 		return nil, err
@@ -177,6 +192,16 @@ func (a *App) runSDKCheck(ctx context.Context, in contract.Input) (*contract.Res
 	c := a.Config.Get()
 	in.DatabaseURL = c.Database.URL
 	in.SandboxOff = c.Plugins.Sandbox == "off"
+	if r := c.Plugins.Runner; r.Socket != "" {
+		// the runner starts the plugin in a directory of this check
+		tok := make([]byte, 16)
+		if _, err := rand.Read(tok); err != nil {
+			return nil, err
+		}
+		in.Token = hex.EncodeToString(tok)
+		in.Runner = contract.Runner{Socket: r.Socket, SecretFile: r.SecretFile, Data: r.Data, Programs: r.Programs}
+		defer a.removeCheckDirectory(context.WithoutCancel(ctx), r, in.Token, in.PluginID)
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -214,6 +239,23 @@ func (a *App) runSDKCheck(ctx context.Context, in contract.Input) (*contract.Res
 	}
 	a.Log.Info("SDK plugin checked", "plugin", in.PluginID, "passed", res.Passed, "checks", len(res.Checks))
 	return &res, nil
+}
+
+// removeCheckDirectory removes the directory of a check in the runner's
+// data: what the plugin wrote (the runner, as the plugin's user), then the
+// directories the check made.
+func (a *App) removeCheckDirectory(ctx context.Context, r config.PluginRunner, token, pluginID string) {
+	dir := filepath.Join(r.Data, ".verify", token)
+	keeper, err := sdkplugins.RunnerFiles(r)
+	if err == nil {
+		err = keeper.EmptyVerify(ctx, token, pluginID)
+	}
+	if err == nil {
+		err = os.RemoveAll(dir)
+	}
+	if err != nil {
+		a.Log.Warn("the directory of a check of an SDK plugin is left", "dir", dir, "err", err)
+	}
 }
 
 // dropCheckDatabases drops databases of checks that were left behind (a

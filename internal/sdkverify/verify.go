@@ -30,6 +30,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing/fstest"
@@ -137,6 +138,24 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 	c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: in.Program, Manifest: in.Manifest, Grants: in.Grants}}
 	if in.SandboxOff {
 		c.Plugins.Sandbox = "off"
+	}
+	if r := in.Runner; r.Socket != "" {
+		// the wiki's runner starts the plugin, in a directory of the check;
+		// the plugin's user (its own or the runner's) passes through the
+		// directories above it, never lists them
+		if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(in.Token) || !filepath.IsAbs(r.Data) {
+			return nil, errors.New("a check with the runner needs its token and the runner's data directory")
+		}
+		data := filepath.Join(r.Data, ".verify", in.Token)
+		for _, d := range []string{filepath.Dir(data), data} {
+			if err := os.Mkdir(d, 0o711); err != nil && !errors.Is(err, os.ErrExist) {
+				return nil, err
+			}
+			if err := os.Chmod(d, 0o711); err != nil { // #nosec G302 -- only passing through, for the plugin's user
+				return nil, err
+			}
+		}
+		c.Plugins.Runner = config.PluginRunner{Socket: r.Socket, SecretFile: r.SecretFile, Data: data, Programs: r.Programs}
 	}
 	cfgPath := filepath.Join(dir, "config.yaml")
 	fileDoc, settings, err := config.SplitDocuments(c)

@@ -23,6 +23,19 @@ type Input struct {
 	Grants   []string `json:"grants"`
 	// SandboxOff as plugins.sandbox: off of the wiki.
 	SandboxOff bool `json:"sandbox_off"`
+	// Runner: the wiki's runner of SDK plugins (plugins.runner); empty:
+	// the check starts the plugin itself. With a runner, the plugin runs
+	// in the directory of the check <data>/.verify/<Token>/<plugin-id>.
+	Runner Runner `json:"runner"`
+	Token  string `json:"token"`
+}
+
+// Runner is plugins.runner of the wiki.
+type Runner struct {
+	Socket     string `json:"socket"`
+	SecretFile string `json:"secret_file"`
+	Data       string `json:"data"`
+	Programs   string `json:"programs"`
 }
 
 // State of one check.
