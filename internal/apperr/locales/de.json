@@ -1961,5 +1961,7 @@
  "reactions are switched off here": "Reaktionen sind hier ausgeschaltet",
  "moderation or enabled is required": "moderation oder enabled ist nötig",
  "blocked or enabled is required": "blocked oder enabled ist nötig",
- "unknown feature %q": "Unbekannte Funktion %q"
+ "unknown feature %q": "Unbekannte Funktion %q",
+ "old identifiers of this source system not found": "Alte Kennungen dieses Quellsystems nicht gefunden",
+ "name the source system": "Nennen Sie das Quellsystem"
 }

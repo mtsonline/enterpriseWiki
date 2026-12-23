@@ -29,6 +29,7 @@ Other entries are an error.
 | `format`, `version` | `ewiki-import`, `1`. A reader refuses unknown versions. |
 | `created_at`, `tool` | Time (UTC) and program with version. |
 | `source` | Source system, format and facts from the export without content (for example kind of export, build number, time zone). |
+| `addresses` | Forms of the old addresses of the source that name a page or space by number, space key or title (at most 20): `pattern` is a path from the root with an optional query, `kind` is `element` or `category`. `{id}`, `{space}` and `{title}` stand for a whole segment or the whole value of a parameter, each at most once; `{id}` or `{title}` is needed, the first segment is literal (`importfile.CheckAddress`). Example: `{"pattern": "/pages/viewpage.action?pageId={id}", "kind": "element"}`. |
 | `wiki` | Versions of the list of capabilities and of the mapping the file was built with. |
 | `counts` | Lines per kind. |
 | `entries` | SHA-256 and size of **content.jsonl** and `report.json`. |
@@ -105,7 +106,7 @@ A `template` line becomes a page template of the wiki: with `category` a templat
 
 ### Old addresses
 
-A `redirect` line whose `source` has a `path` becomes a redirect of the plugin *search engines* (`site.seo`) from that path to the element or category in `to` (301; it needs the permission to manage redirects). The path must be no address of the wiki or of a page. A draft or a page in the trash is no target (`no_target`). Without the plugin, and for old identifiers, titles and space keys without a path, the line is named as not imported yet.
+A `redirect` line whose `source` has a `path` becomes a redirect of the plugin *search engines* (`site.seo`) from that path to the element or category in `to` (301; it needs the permission to manage redirects). The path must be no address of the wiki or of a page. A draft or a page in the trash is no target (`no_target`). Without the plugin the line is named as not imported yet. A line without a path keeps its old identifier, space key and title for the source system of the manifest (`system` in `source`; without it the line is named as not imported yet): an address of one of the forms in `addresses` then leads to the element or category. A title matches regardless of case; `+` in a title of the address stands for a space. A title of two pages leads nowhere.
 
 ### Comments on a piece of text
 

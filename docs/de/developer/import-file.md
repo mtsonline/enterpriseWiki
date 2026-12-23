@@ -29,6 +29,7 @@ Andere Einträge sind ein Fehler.
 | `format`, `version` | `ewiki-import`, `1`. Ein Leser lehnt unbekannte Versionen ab. |
 | `created_at`, `tool` | Zeitpunkt (UTC) und Programm mit Version. |
 | `source` | Quellsystem, Format und Angaben aus dem Export ohne Inhalte (zum Beispiel Art des Exports, Build-Nummer, Zeitzone). |
+| `addresses` | Formen der alten Adressen der Quelle, die eine Seite oder einen Bereich mit Nummer, Bereichsschlüssel oder Titel nennen (höchstens 20): `pattern` ist ein Pfad ab der Wurzel mit optionaler Abfrage, `kind` ist `element` oder `category`. `{id}`, `{space}` und `{title}` stehen für ein ganzes Segment oder den ganzen Wert eines Parameters, jeweils höchstens einmal; `{id}` oder `{title}` ist nötig, das erste Segment ist fest (`importfile.CheckAddress`). Beispiel: `{"pattern": "/pages/viewpage.action?pageId={id}", "kind": "element"}`. |
 | `wiki` | Versionen der Fähigkeiten-Liste und der Zuordnung, mit denen die Datei gebaut wurde. |
 | `counts` | Zeilen je Art. |
 | `entries` | SHA-256 und Größe von **content.jsonl** und `report.json`. |
@@ -105,7 +106,7 @@ Eine Zeile `template` wird eine Seitenvorlage des Wikis: mit `category` eine Vor
 
 ### Alte Adressen
 
-Eine Zeile `redirect`, deren `source` einen `path` hat, wird eine Weiterleitung des Plugins *Suchmaschinen* (`site.seo`) von diesem Pfad zum Element oder zur Kategorie in `to` (301; braucht das Recht, Weiterleitungen zu verwalten). Der Pfad darf keine Adresse des Wikis oder einer Seite sein. Ein Entwurf oder eine Seite im Papierkorb ist kein Ziel (`no_target`). Ohne das Plugin und für alte Kennungen, Titel und Bereichsschlüssel ohne Pfad wird die Zeile als noch nicht importiert genannt.
+Eine Zeile `redirect`, deren `source` einen `path` hat, wird eine Weiterleitung des Plugins *Suchmaschinen* (`site.seo`) von diesem Pfad zum Element oder zur Kategorie in `to` (301; braucht das Recht, Weiterleitungen zu verwalten). Der Pfad darf keine Adresse des Wikis oder einer Seite sein. Ein Entwurf oder eine Seite im Papierkorb ist kein Ziel (`no_target`). Ohne das Plugin wird die Zeile als noch nicht importiert genannt. Eine Zeile ohne Pfad bewahrt ihre alte Kennung, ihren Bereichsschlüssel und Titel für das Quellsystem des Manifests auf (`system` in `source`; ohne es wird die Zeile als noch nicht importiert genannt): Eine Adresse in einer der Formen aus `addresses` führt dann zum Element oder zur Kategorie. Ein Titel passt ohne Rücksicht auf Groß- und Kleinschreibung; `+` in einem Titel der Adresse steht für ein Leerzeichen. Ein Titel zweier Seiten führt nirgends hin.
 
 ### Kommentare zu einer Textstelle
 

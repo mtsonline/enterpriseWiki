@@ -18,6 +18,7 @@ import (
 	"hash"
 	"io"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -70,6 +71,84 @@ type Manifest struct {
 	// Losses counts what the conversion could not carry over in full (kinds
 	// only, never content). What a line says is lost is named there too.
 	Losses []Loss `json:"losses"`
+	// Addresses are the forms of the old addresses of the source that name
+	// a page or space by its identifier, space and title rather than
+	// a path (a link to /pages/viewpage.action?pageId=123). The wiki keeps
+	// identifier, space and title of every line it writes and leads such
+	// an address to what it became (CheckAddress says what is allowed).
+	Addresses []Address `json:"addresses,omitempty"`
+}
+
+// Address is a form of old addresses: Pattern is a path with an optional
+// query; the placeholders {id}, {space} and {title} stand for a whole
+// segment of the path or the whole value of a parameter. Kind is what the
+// address names: element or category.
+type Address struct {
+	Pattern string `json:"pattern"`
+	Kind    string `json:"kind"`
+}
+
+// Limits of addresses.
+const (
+	MaxAddresses      = 20
+	MaxAddressPattern = 200
+)
+
+var addressPart = regexp.MustCompile(`^([A-Za-z0-9._~!$'()*,;:@-]+|\{(id|space|title)\})$`)
+
+// CheckAddress checks a form of old addresses: a path from the root of
+// at most MaxAddressPattern characters, its segments either literal or one
+// placeholder (the first literal), the same for the values of its query,
+// with {id} or {title} somewhere (else it names nothing), each
+// placeholder once.
+func CheckAddress(a Address) error {
+	if a.Kind != "element" && a.Kind != "category" {
+		return fmt.Errorf("address %q: kind must be element or category", a.Pattern)
+	}
+	if len(a.Pattern) > MaxAddressPattern || !strings.HasPrefix(a.Pattern, "/") || strings.HasPrefix(a.Pattern, "//") {
+		return fmt.Errorf("address %q: a path from the root of at most %d characters", a.Pattern, MaxAddressPattern)
+	}
+	path, query, _ := strings.Cut(a.Pattern, "?")
+	seen := map[string]bool{}
+	check := func(part string) error {
+		if !addressPart.MatchString(part) {
+			return fmt.Errorf("address %q: %q must be literal or one of {id}, {space}, {title}", a.Pattern, part)
+		}
+		if strings.HasPrefix(part, "{") {
+			if seen[part] {
+				return fmt.Errorf("address %q: %s twice", a.Pattern, part)
+			}
+			seen[part] = true
+		}
+		return nil
+	}
+	for i, seg := range strings.Split(path[1:], "/") {
+		if err := check(seg); err != nil {
+			return err
+		}
+		if i == 0 && strings.HasPrefix(seg, "{") {
+			// every address that is no page would be asked
+			return fmt.Errorf("address %q: the first segment must be literal", a.Pattern)
+		}
+	}
+	if query != "" {
+		for _, kv := range strings.Split(query, "&") {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok || strings.HasPrefix(k, "{") {
+				return fmt.Errorf("address %q: the query is name=value, the name literal", a.Pattern)
+			}
+			if err := check(k); err != nil {
+				return err
+			}
+			if err := check(v); err != nil {
+				return err
+			}
+		}
+	}
+	if !seen["{id}"] && !seen["{title}"] {
+		return fmt.Errorf("address %q: names nothing without {id} or {title}", a.Pattern)
+	}
+	return nil
 }
 
 // Tool names the program that wrote the file.
@@ -499,6 +578,14 @@ func VerifyReader(r io.ReaderAt, size int64, maxLine int) (*Manifest, error) {
 	}
 	if m.Format != Format || m.Version != Version {
 		return nil, invalid("format %q version %d", m.Format, m.Version)
+	}
+	if len(m.Addresses) > MaxAddresses {
+		return nil, invalid("at most %d forms of old addresses", MaxAddresses)
+	}
+	for _, a := range m.Addresses {
+		if err := CheckAddress(a); err != nil {
+			return nil, invalid("%v", err)
+		}
 	}
 	for name, e := range m.Entries {
 		sum, size, err := sumOf(entries[name])
