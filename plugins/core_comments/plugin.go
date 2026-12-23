@@ -255,6 +255,8 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		host.Content.SetCommentImporter(host.Manifest.ID, p.importComment, p.relinkComment)
 		// comments can be switched off on a page, a category or the site
 		host.Content.RegisterSwitch(content.Switch{ID: host.Manifest.ID, Labels: map[string]string{"en": "Comments", "de": "Kommentare"}, Global: p.globalEnabled})
+		// undoing an import asks it what changed since the run
+		host.Content.RegisterImportChanges(host.Manifest.ID, p.importChanges)
 	}
 
 	// GET /elements/{id}/comments lists the comments of a page (oldest first).

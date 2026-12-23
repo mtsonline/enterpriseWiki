@@ -152,7 +152,7 @@ type ImportItem struct {
 const maxImportItems = 2000
 
 // writableStates are the states a test run or a writing may start from.
-var writableStates = []string{"checked", "refused", "tested", "written", "write_failed"}
+var writableStates = []string{"checked", "refused", "tested", "written", "write_failed", "undone"}
 
 // SetImportAnswers keeps the answers of a run. A changed answer asks for a
 // new test run before the writing.
@@ -401,7 +401,8 @@ func (a *App) writeImport(ctx context.Context, id int64, test bool) error {
 // endImportWrite keeps the result of a test run or a writing.
 func (a *App) endImportWrite(ctx context.Context, id int64, state string, res *ImportResult, msg string) error {
 	return db.Tx(ctx, a.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE import_runs SET state = $2, progress = 1000, result = COALESCE($3, result), error = $4, updated_at = now()
+		if _, err := tx.Exec(ctx, `UPDATE import_runs SET state = $2, progress = 1000, result = COALESCE($3, result), error = $4, updated_at = now(),
+			written_at = CASE WHEN $2 IN ('written', 'write_failed') THEN now() ELSE written_at END
 			WHERE id = $1`, id, state, res, msg); err != nil {
 			return err
 		}
@@ -1201,6 +1202,15 @@ func (w *importWriter) group(n int, l *importfile.Line) error {
 		}
 		w.refuse(n, l.Ref, l.Kind, name, err)
 		return nil
+	}
+	if !w.test {
+		// the run created it (or an interrupted run did): undoing the run
+		// deletes it; the description marks it too, for a run stopped
+		// between creating and noting it
+		if _, err := w.a.DB.Exec(w.ctx, `INSERT INTO import_refs (run_id, ref, kind, target_id) VALUES ($1, $2, 'group', $3)
+			ON CONFLICT (run_id, ref) DO NOTHING`, w.run, l.Ref, id); err != nil {
+			return err
+		}
 	}
 	w.groups[l.Ref] = id
 	w.res.Counts["group"]++

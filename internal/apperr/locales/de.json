@@ -1963,5 +1963,8 @@
  "blocked or enabled is required": "blocked oder enabled ist nötig",
  "unknown feature %q": "Unbekannte Funktion %q",
  "old identifiers of this source system not found": "Alte Kennungen dieses Quellsystems nicht gefunden",
- "name the source system": "Nennen Sie das Quellsystem"
+ "name the source system": "Nennen Sie das Quellsystem",
+ "only a written import can be undone": "Nur ein geschriebener Import lässt sich rückgängig machen",
+ "the redirects of this import need the plugin search engines (site.seo); switch it on to undo the import": "Die Weiterleitungen dieses Imports brauchen das Plugin Suchmaschinen (site.seo); schalten Sie es ein, um den Import rückgängig zu machen",
+ "the import was edited after it was written; it is not undone": "Der Import wurde nach dem Schreiben bearbeitet; er wird nicht rückgängig gemacht"
 }

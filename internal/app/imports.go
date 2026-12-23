@@ -398,7 +398,7 @@ func (a *App) DeleteImportRun(ctx context.Context, id int64) error {
 			}
 			return err
 		}
-		if state == "checking" || state == "testing" || state == "writing" || state == "test_queued" || state == "write_queued" {
+		if state == "checking" || state == "testing" || state == "writing" || state == "test_queued" || state == "write_queued" || state == "undoing" {
 			return apperr.Conflict("the import file is being checked or written; delete it when that is done")
 		}
 		if server == nil {

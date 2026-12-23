@@ -12,13 +12,13 @@ import { t } from '../core/i18n';
 import { navigate } from '../core/router';
 import { isAdmin, isInstanceAdmin, state } from '../core/state';
 import { announce, toast } from '../core/announce';
-import { button, checkbox, confirmDialog, errorText, field, pageHeader, select, textInput } from '../components/ui';
+import { button, checkbox, confirmDialog, errorText, field, openDialog, pageHeader, select, textInput } from '../components/ui';
 import { categoryPicker } from '../components/widgets';
 
 export interface ImportRun {
   id: number; created_by: number | null; created_by_name: string; file_name: string; sha256: string; bytes: number; received: number;
   server_path?: string; progress: number;
-  state: 'uploading' | 'queued' | 'checking' | 'checked' | 'refused' | 'failed' | 'test_queued' | 'testing' | 'tested' | 'write_queued' | 'writing' | 'written' | 'write_failed';
+  state: 'uploading' | 'queued' | 'checking' | 'checked' | 'refused' | 'failed' | 'test_queued' | 'testing' | 'tested' | 'write_queued' | 'writing' | 'written' | 'write_failed' | 'undoing' | 'undone';
   manifest?: { source?: Record<string, string>; counts?: Record<string, number> };
   report?: { counts: Record<string, number>; losses: { what: string; count: number }[]; problems: { line?: number; ref?: string; code: string; detail?: string }[]; more: number; questions: string[] };
   answers?: ImportAnswers; result?: ImportResult;
@@ -315,7 +315,8 @@ async function importReport(panel: HTMLElement, id: number): Promise<void> {
     rep?.questions.length ? [h('h2', null, t('import.questions')), h('p', null, t('import.questions_help')),
       h('ul', null, ...rep.questions.map((q) => h('li', null, t(`import.question.${q}`))))] : null,
     rep && rep.problems.every((p) => p.code !== 'structure') && r.state !== 'uploading' && r.state !== 'queued' && r.state !== 'checking' && r.state !== 'failed'
-      ? await writeSection(panel, r, rep) : null);
+      ? await writeSection(panel, r, rep) : null,
+    ['written', 'write_failed', 'undoing'].includes(r.state) ? undoSection(r) : null);
   if (busy(r)) follow(panel, id);
 }
 
@@ -334,6 +335,65 @@ function follow(panel: HTMLElement, id: number): void {
     announce(t('import.done', { name: now.file_name, state: stateText(now) }));
     await importReport(panel, id).catch(() => undefined);
   }, 3000);
+}
+
+/** ImportUndoPlan is what undoing a run removes, or what changed after its writing. */
+interface ImportUndoPlan {
+  categories: { id: number; title: string }[]; elements: number; drafts: number; files: number; comments: number;
+  templates: { id: number; title: string }[]; redirects: number; groups: { id: number; title: string }[]; old_ids: number;
+  changed: { kind: string; id: number; title?: string; what: string; at?: string }[];
+}
+
+/** undoSection offers to undo a written run (decision of 22.12.2026): as a
+ * whole while nothing it wrote was edited; the dialog shows what goes, or
+ * what changed. */
+function undoSection(r: ImportRun): HTMLElement {
+  return h('section', { 'aria-labelledby': 'ew-import-undo-h' },
+    h('h2', { id: 'ew-import-undo-h' }, t('import.undo.title')),
+    h('p', null, t('import.undo.intro')),
+    button(t('import.undo.open'), () => void undoDialog(r), { ariaLabel: `${t('import.undo.open')}: ${r.file_name}` }));
+}
+
+/** undoDialog shows what undoing removes and undoes after the confirmation. */
+async function undoDialog(r: ImportRun): Promise<void> {
+  let plan: ImportUndoPlan;
+  try { plan = await api.get<ImportUndoPlan>(`admin/imports/${r.id}/undo`); } catch (e) { toast(errorText(e), 'error'); return; }
+  const titled = (list: { id: number; title: string }[]) => h('ul', null, ...list.map((x) => h('li', null, x.title || `#${x.id}`)));
+  if (plan.changed.length) {
+    const what = (c: ImportUndoPlan['changed'][number]) => {
+      const link = c.kind === 'element' || c.kind === 'comment' || c.kind === 'property' ? `/e/${c.id}` : c.kind === 'category' || c.kind === 'rules' ? `/c/${c.id}` : '';
+      const name = c.title || `#${c.id}`;
+      return h('li', null, t(`import.undo.kind.${c.kind}`), ': ', link && c.id ? h('a', { href: link }, name) : name, ' – ', t(`import.undo.what.${c.what}`),
+        c.at ? ` (${fmtDate(c.at, state.lang)})` : '');
+    };
+    const dlg = openDialog(t('import.undo.title'), h('div', null,
+      h('p', { class: 'ew-notice ew-notice--warning' }, t('import.undo.changed')),
+      h('ul', { class: 'ew-import-undo-changed' }, ...plan.changed.map(what))),
+    [button(t('common.close'), () => dlg.close())]);
+    return;
+  }
+  const dlg = openDialog(t('import.undo.title'), h('div', null,
+    h('p', null, t('import.undo.confirm_intro')),
+    plan.categories.length ? [h('h3', null, t('import.undo.categories')), titled(plan.categories),
+      h('p', null, t('import.undo.contents', { elements: plan.elements, drafts: plan.drafts, files: plan.files, comments: plan.comments }))] : null,
+    plan.templates.length ? [h('h3', null, t('import.undo.templates')), titled(plan.templates)] : null,
+    plan.groups.length ? [h('h3', null, t('import.undo.groups')), titled(plan.groups)] : null,
+    plan.redirects || plan.old_ids ? h('p', null, t('import.undo.addresses', { redirects: plan.redirects, old_ids: plan.old_ids })) : null,
+    h('p', null, t('import.undo.trash_hint'))),
+  [button(t('common.cancel'), () => dlg.close()),
+    button(t('import.undo.confirm'), async (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement | null;
+      if (btn) btn.disabled = true;
+      try {
+        await api.post(`admin/imports/${r.id}/undo`);
+        dlg.close();
+        toast(t('import.undo.done', { name: r.file_name }));
+        reload();
+      } catch (e) {
+        if (btn) btn.disabled = false;
+        toast(errorText(e), 'error');
+      }
+    }, { variant: 'danger' })], { wide: true });
 }
 
 function problems(rep: NonNullable<ImportRun['report']>): HTMLElement {

@@ -264,3 +264,44 @@ actions:
         as: admin
         path_params_json: '{"system": "nothing"}'
         status: 404
+  - id: core.import.undo_preview
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/imports/{id}/undo
+    success_status: 200
+    summary:
+      text:
+        en: What undoing a written import would remove, and what changed after it was written (then it is not undone)
+        de: Was das Rückgängigmachen eines geschriebenen Imports entfernen würde und was sich seit dem Schreiben geändert hat (dann wird er nicht rückgängig gemacht)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    cli: {command: [import, undo-preview], args: [id]}
+    ui: {entry: /app/admin/import, control: {text: {en: Undo the import, de: Import rückgängig machen}}}
+    examples:
+      - name: not_written
+        given: ['core.import.upload#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
+        status: 409
+  - id: core.import.undo
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/imports/{id}/undo
+    success_status: 200
+    summary:
+      text:
+        en: Undo a written import that was not edited since (its categories go to the trash; its templates, redirects, old identifiers and groups are deleted)
+        de: Einen geschriebenen Import rückgängig machen, der seither nicht bearbeitet wurde (seine Kategorien kommen in den Papierkorb; seine Vorlagen, Weiterleitungen, alten Kennungen und Gruppen werden gelöscht)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    safety: {changes: true, audit_event: import.undo}
+    cli: {command: [import, undo], args: [id]}
+    ui: {entry: /app/admin/import, control: {text: {en: Undo, de: Rückgängig machen}}}
+    examples:
+      - name: not_written
+        given: ['core.import.upload#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.import.upload#default.id}"}'
+        status: 409
