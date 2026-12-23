@@ -148,7 +148,7 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 		}
 		data := filepath.Join(r.Data, ".verify", in.Token)
 		for _, d := range []string{filepath.Dir(data), data} {
-			if err := os.Mkdir(d, 0o711); err != nil && !errors.Is(err, os.ErrExist) {
+			if err := os.Mkdir(d, 0o711); err != nil && !errors.Is(err, os.ErrExist) { // #nosec G301 -- only passing through (no listing), for the plugin's user
 				return nil, err
 			}
 			if err := os.Chmod(d, 0o711); err != nil { // #nosec G302 -- only passing through, for the plugin's user
