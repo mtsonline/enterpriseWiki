@@ -5148,6 +5148,8 @@
  "limits.group.import": "Import",
  "limit.core.import.file_mb": "Size of an import file",
  "limit.core.import.file_mb.help": "Largest import file (.ewikiimport) with content from another system. A larger one is refused.",
+ "limit.core.import.open_uploads": "Unfinished uploads of import files",
+ "limit.core.import.open_uploads.help": "How many uploads of import files may be unfinished at once. Another one is refused until one is finished or deleted.",
  "limit.core.import.chunk_mb": "Part of an import file",
  "limit.core.import.chunk_mb.help": "Largest part when an import file is uploaded in parts. An interrupted upload goes on after the last part received.",
  "limit.core.import.line_kb": "Line of an import file",

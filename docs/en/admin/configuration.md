@@ -471,6 +471,7 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `core.request.sso_kb` | messages from identity providers (SAML, OIDC) | 1024 kB |
 | `core.request.import_mb` | import of categories and translations | 64 MB |
 | `core.import.file_mb` | largest import file (`.ewikiimport`) of the full import | 4096 MB |
+| `core.import.open_uploads` | uploads of import files unfinished at once | 20 |
 | `core.import.chunk_mb` | largest part when an import file is uploaded in parts | 16 MB |
 | `core.import.line_kb` | largest object (line) in an import file | 8192 kB |
 | `core.import.entries` | most entries in an import file | 1000000 |

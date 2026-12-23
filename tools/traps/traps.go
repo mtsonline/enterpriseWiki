@@ -9850,4 +9850,11 @@ var traps = []trap{
 		New:  "\t\t\t\tlines[i] = \"\"\n",
 		Pkg:  "./internal/markdown/", Tests: "^TestEmptyLinesInCodeStay$",
 	},
+	{
+		ID: "import.open-uploads-unbounded", About: "uploads of import files are started without the bound of unfinished ones",
+		File: "internal/app/imports.go",
+		Old:  "\t\tif open >= int(limits.Value(a.Config.Get(), limits.ImportOpenUploads)) {",
+		New:  "\t\tif open < 0 && open >= int(limits.Value(a.Config.Get(), limits.ImportOpenUploads)) {",
+		Pkg:  "./internal/server/", Tests: "^TestImportOpenUploads$",
+	},
 }

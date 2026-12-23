@@ -8,6 +8,7 @@ const (
 	RequestSSOKB               = "core.request.sso_kb"
 	RequestImportMB            = "core.request.import_mb"
 	ImportFileMB               = "core.import.file_mb"
+	ImportOpenUploads          = "core.import.open_uploads"
 	ImportLineKB               = "core.import.line_kb"
 	ImportEntries              = "core.import.entries"
 	ImportChunkMB              = "core.import.chunk_mb"
@@ -143,6 +144,8 @@ func init() {
 			Label: "Size of imports", Help: "Largest file when importing categories or translations."},
 		Def{Key: ImportFileMB, Group: "import", Unit: "mb", Default: 4096, Min: 1, Max: 1048576,
 			Label: "Size of an import file", Help: "Largest import file (.ewikiimport) with content from another system. A larger one is refused."},
+		Def{Key: ImportOpenUploads, Group: "import", Unit: "count", Default: 20, Min: 1, Max: 1000,
+			Label: "Unfinished uploads of import files", Help: "How many uploads of import files may be unfinished at once. Another one is refused until one is finished or deleted."},
 		Def{Key: ImportChunkMB, Group: "import", Unit: "mb", Default: 16, Min: 1, Max: 1024,
 			Label: "Part of an import file", Help: "Largest part when an import file is uploaded in parts. An interrupted upload goes on after the last part received."},
 		Def{Key: ImportLineKB, Group: "import", Unit: "kb", Default: 8192, Min: 64, Max: 65536,
