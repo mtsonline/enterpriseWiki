@@ -207,10 +207,10 @@ func (a *App) importChanges(ctx context.Context, r *undoRun) ([]content.ImportCh
 		UNION ALL
 		SELECT 'element', e.id, coalesce(e.titles->>$7, e.titles->>'en', ''), CASE WHEN e.deleted_at > $5 THEN 'deleted' ELSE 'edited' END,
 				greatest(e.updated_at, e.deleted_at)
-			FROM elements e WHERE e.id = ANY($2) AND (e.updated_at > $5 OR e.deleted_at > $5)
+			FROM elements e WHERE e.id = ANY($2) AND (e.updated_at > $5 OR e.deleted_at > $5) -- acl: internal (see above)
 		UNION ALL
 		SELECT 'element', e.id, coalesce(e.titles->>$7, e.titles->>'en', ''), 'added', e.created_at
-			FROM elements e WHERE e.category_id IN (SELECT id FROM sub) AND NOT e.id = ANY($2)
+			FROM elements e WHERE e.category_id IN (SELECT id FROM sub) AND NOT e.id = ANY($2) -- acl: internal (see above)
 		UNION ALL
 		SELECT 'element', coalesce(d.element_id, 0), d.title, 'draft', d.updated_at
 			FROM element_drafts d WHERE (d.category_id IN (SELECT id FROM sub) OR d.element_id = ANY($2))
@@ -236,9 +236,9 @@ func (a *App) importChanges(ctx context.Context, r *undoRun) ([]content.ImportCh
 		SELECT 'group', g.id, g.name, CASE WHEN g.description <> $9 THEN 'edited' ELSE 'used' END, NULL::timestamptz
 			FROM groups g WHERE g.id = ANY($10) AND (g.description <> $9
 				OR EXISTS (SELECT 1 FROM acl_rules r WHERE r.subject_type = 'group' AND r.subject_id = g.id AND r.category_id NOT IN (SELECT id FROM sub))
-				OR EXISTS (SELECT 1 FROM element_rules r JOIN elements e ON e.id = r.element_id
+				OR EXISTS (SELECT 1 FROM element_rules r JOIN elements e ON e.id = r.element_id -- acl: internal (see above)
 					WHERE r.subject_type = 'group' AND r.subject_id = g.id AND e.category_id NOT IN (SELECT id FROM sub))
-				OR EXISTS (SELECT 1 FROM instance_rules r JOIN elements e ON e.id = r.element_id
+				OR EXISTS (SELECT 1 FROM instance_rules r JOIN elements e ON e.id = r.element_id -- acl: internal (see above)
 					WHERE r.subject_type = 'group' AND r.subject_id = g.id AND e.category_id NOT IN (SELECT id FROM sub)))
 	) x ORDER BY at DESC NULLS LAST, kind, id LIMIT $11`,
 		cats, elems, drafts, files, since, r.refs["template"], lang, r.id, r.groupMarker(), groupIDs, maxUndoChanges)
