@@ -79,3 +79,10 @@
 .ewe-find { border: 1px solid var(--ew-border); border-radius: var(--ew-radius); padding: .5rem .75rem; margin-block: .5rem; }
 .ewe-find > summary { cursor: pointer; font-weight: 600; }
 .ewe-find-people, .ewe-find-free { list-style: none; padding: 0; margin: .25rem 0 .75rem; display: grid; gap: .25rem; }
+/* further sources: shown or not, each with its colour */
+.ewe-sources { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; border: 0; margin: 0; padding: 0; flex-basis: 100%; }
+.ewe-sources legend { float: left; font-weight: 600; margin-right: .5rem; padding: 0; }
+.ewe-source { border-left: 4px solid var(--ewe-color); padding-left: .4rem; }
+.ewe-src-row { display: grid; grid-template-columns: 1fr auto; gap: .5rem .75rem; align-items: end; border: 1px solid var(--ew-border); border-radius: var(--ew-radius); padding: .5rem .75rem; margin-block: .5rem; }
+.ewe-src-row legend { font-weight: 600; padding: 0 .25rem; overflow-wrap: anywhere; }
+.ewe-src-row > .ew-check { grid-column: 1 / -1; }

@@ -1966,5 +1966,10 @@
  "name the source system": "Nennen Sie das Quellsystem",
  "only a written import can be undone": "Nur ein geschriebener Import lässt sich rückgängig machen",
  "the redirects of this import need the plugin search engines (site.seo); switch it on to undo the import": "Die Weiterleitungen dieses Imports brauchen das Plugin Suchmaschinen (site.seo); schalten Sie es ein, um den Import rückgängig zu machen",
- "the import was edited after it was written; it is not undone": "Der Import wurde nach dem Schreiben bearbeitet; er wird nicht rückgängig gemacht"
+ "the import was edited after it was written; it is not undone": "Der Import wurde nach dem Schreiben bearbeitet; er wird nicht rückgängig gemacht",
+ "at most %d settings of sources": "Höchstens %d Einstellungen von Quellen",
+ "source setting %d: %q is no calendar or subscription among the further sources": "Einstellung der Quelle %d: %q ist kein Kalender und kein Abonnement unter den weiteren Quellen",
+ "source setting %d: %q twice": "Einstellung der Quelle %d: %q doppelt",
+ "source setting %d: a name of at most 60 characters on one line": "Einstellung der Quelle %d: ein Name mit höchstens 60 Zeichen in einer Zeile",
+ "source setting %d: the colour is #rrggbb": "Einstellung der Quelle %d: Die Farbe hat die Form #rrggbb"
 }

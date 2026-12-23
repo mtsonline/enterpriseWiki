@@ -86,6 +86,9 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 		others := map[int64]string{}
 		var ical []string
 		var pages []content.Source
+		// how the further sources are shown here, in their order (calendars
+		// the reader may not view are left out, with their names)
+		sources := []sourceView{}
 		if more, err := parseEventSources(cal.Config.More); err == nil && (len(more.Calendars) > 0 || len(more.ICal) > 0 || len(more.Pages) > 0) {
 			pages = more.Pages
 			if len(more.Calendars) > 0 {
@@ -101,6 +104,7 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 				}
 			}
 			ical = more.ICal
+			sources = cal.Config.sourceViews(more, others)
 		}
 		events, err := p.eventsOf(ctx, ids, from, to, q.Get("category"), strings.TrimSpace(q.Get("q")))
 		if err != nil {
@@ -146,7 +150,7 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 			return nil, err
 		}
 		return map[string]any{"calendar": map[string]any{"id": cal.ID, "title": cal.Title, "config": cal.Config, "can_create": cal.canCreate(),
-			"signed_in": identity.From(ctx).ID() != 0}, "events": list, "occurrences": occ, "from": from, "to": to, "calendars": others}, nil
+			"signed_in": identity.From(ctx).ID() != 0}, "events": list, "occurrences": occ, "from": from, "to": to, "calendars": others, "sources": sources}, nil
 	})
 
 	// POST /calendars/{id}/events creates an event (Create permission).
