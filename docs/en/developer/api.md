@@ -989,6 +989,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `POST` | `/api/v1/x/workflow.process/instances/{id}/actions` |
 | `POST` | `/api/v1/x/workflow.process/instances/{id}/sign` |
 | `POST` | `/api/v1/x/workflow.process/instances/{id}/cancel` |
+| `POST` | `/api/v1/x/workflow.process/instances/{id}/deadline` |
 | `GET` | `/api/v1/x/workflow.process/tasks` |
 | `GET` | `/api/v1/x/workflow.process/elements/{id}/triggers` |
 | `POST` | `/api/v1/x/workflow.process/elements/{id}/triggers/{trigger}/secret` |

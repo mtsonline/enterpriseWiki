@@ -55,7 +55,8 @@ const usage = `usage: ewiki-plugin new [--module PATH] [--author NAME] [--sdk DI
        ewiki-plugin pack DIR OUT.ewp
        ewiki-plugin check FILE.ewp
        ewiki-plugin keygen NAME
-       ewiki-plugin sign FILE.ewp NAME.key [ENDORSEMENT.json]
+       ewiki-plugin sign FILE.ewp NAME.key [ENDORSEMENT.json] [--key-change CHANGE.json]
+       ewiki-plugin key-change OLD.key NEW.key PLUGIN-ID
        ewiki-plugin endorse PROJECT.key PARTNER.pub PARTNER-NAME YYYY-MM-DD NAMESPACE...
        ewiki-plugin revoke PROJECT.key SERIAL ENTRIES.json`
 
@@ -80,8 +81,10 @@ func run(args []string, out io.Writer) error {
 		return check(args[1], out)
 	case len(args) == 2 && args[0] == "keygen":
 		return keygen(args[1], out)
-	case (len(args) == 3 || len(args) == 4) && args[0] == "sign":
+	case len(args) >= 3 && len(args) <= 6 && args[0] == "sign":
 		return sign(args[1], args[2], args[3:], out)
+	case len(args) == 4 && args[0] == "key-change":
+		return keyChange(args[1], args[2], args[3], out)
 	case len(args) == 4 && args[0] == "revoke":
 		return revoke(args[1], args[2], args[3], out)
 	case len(args) >= 6 && args[0] == "endorse":
@@ -165,6 +168,9 @@ func check(file string, out io.Writer) error {
 	default:
 		fmt.Fprintf(out, "  signed with key %s\n", key.ID())
 	}
+	if s != nil && s.KeyChange != nil {
+		fmt.Fprintf(out, "  the key follows key %s for %s since %s\n", mustID(s.KeyChange.Old), s.KeyChange.Plugin, s.KeyChange.Date)
+	}
 	for _, path := range p.Paths() {
 		fmt.Fprintf(out, "  %s  %d bytes\n", path, p.Sizes[path])
 	}
@@ -219,20 +225,35 @@ func readKey(path string) (*pkg.PrivateKey, error) {
 
 // sign signs the package in place (through a temporary file, so a failed
 // signing leaves the package as it was).
-func sign(file, keyFile string, endorsement []string, out io.Writer) error {
+func sign(file, keyFile string, rest []string, out io.Writer) error {
 	key, err := readKey(keyFile)
 	if err != nil {
 		return err
 	}
-	var e *pkg.Endorsement
-	if len(endorsement) == 1 {
-		b, err := os.ReadFile(endorsement[0]) // #nosec G304 G703 -- a file the developer names on the command line
-		if err != nil {
+	// the options: an endorsement and --key-change CHANGE.json
+	var endorsement, change string
+	for i := 0; i < len(rest); i++ {
+		switch {
+		case rest[i] == "--key-change" && i+1 < len(rest) && change == "":
+			change = rest[i+1]
+			i++
+		case endorsement == "" && rest[i] != "--key-change":
+			endorsement = rest[i]
+		default:
+			return errors.New(usage)
+		}
+	}
+	var o pkg.SignOptions
+	if endorsement != "" {
+		o.Endorsement = &pkg.Endorsement{}
+		if err := readJSON(endorsement, o.Endorsement); err != nil {
 			return err
 		}
-		e = &pkg.Endorsement{}
-		if err := json.Unmarshal(b, e); err != nil {
-			return fmt.Errorf("%s: %w", endorsement[0], err)
+	}
+	if change != "" {
+		o.KeyChange = &pkg.KeyChange{}
+		if err := readJSON(change, o.KeyChange); err != nil {
+			return err
 		}
 	}
 	in, err := os.Open(file) // #nosec G304 G703 -- a file the developer names on the command line
@@ -256,7 +277,7 @@ func sign(file, keyFile string, endorsement []string, out io.Writer) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if err := pkg.Sign(in, tmp, mf.GetId(), mf.GetVersion(), key, e, pkg.DefaultLimits()); err != nil {
+	if err := pkg.SignWith(in, tmp, mf.GetId(), mf.GetVersion(), key, o, pkg.DefaultLimits()); err != nil {
 		_ = tmp.Close()
 		return err
 	}
@@ -268,6 +289,38 @@ func sign(file, keyFile string, endorsement []string, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "signed %s %s with key %s\n", mf.GetId(), mf.GetVersion(), key.Public().ID())
 	return nil
+}
+
+// readJSON reads a JSON file the developer names on the command line.
+func readJSON(file string, v any) error {
+	b, err := os.ReadFile(file) // #nosec G304 G703 -- a file the developer names on the command line
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("%s: %w", file, err)
+	}
+	return nil
+}
+
+// keyChange writes the publisher's change from the old key to the new one
+// for a plugin, signed by both (for sign --key-change).
+func keyChange(oldFile, newFile, id string, out io.Writer) error {
+	oldKey, err := readKey(oldFile)
+	if err != nil {
+		return err
+	}
+	newKey, err := readKey(newFile)
+	if err != nil {
+		return err
+	}
+	c, err := pkg.ChangeKey(oldKey, newKey, id, time.Now())
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(out)
+	enc.SetIndent("", "  ")
+	return enc.Encode(c)
 }
 
 // endorse writes the project's endorsement of a partner's key.

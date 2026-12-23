@@ -221,3 +221,26 @@ func TestImportDryRun(t *testing.T) {
 	ivan.must("GET", fmt.Sprintf("/api/v1/admin/imports/%d", run.ID), nil, nil, 200)
 	ivan.must("POST", "/api/v1/admin/imports/path", map[string]any{"path": "space.ewikiimport", "sha256": sum}, nil, 403)
 }
+
+// TestImportOpenUploads: at most core.import.open_uploads uploads of import
+// files are unfinished at once; another one is refused until one is
+// deleted.
+func TestImportOpenUploads(t *testing.T) {
+	e := setupWith(t, func(c *config.Config) { c.Limits = map[string]int64{"core.import.open_uploads": 2} })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	sum := hex.EncodeToString(make([]byte, 32))
+	start := func(want int) int64 {
+		t.Helper()
+		var run struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/admin/imports", map[string]any{"name": "open.ewikiimport", "bytes": 10, "sha256": sum}, &run, want)
+		return run.ID
+	}
+	first := start(201)
+	start(201)
+	start(409)
+	admin.must("DELETE", fmt.Sprintf("/api/v1/admin/imports/%d", first), nil, nil, 204)
+	start(201)
+}

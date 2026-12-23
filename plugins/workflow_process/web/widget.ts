@@ -1,11 +1,11 @@
 // Interactive part of a workflow page: start a case, list cases, act on them.
-import { openSignature, signatureMethods, signChallenge, personName, tParts, api, button, checkbox, errorText, field, fmtDate, formDialog, h, humanSize, mount, openDialog, select, state, t, textArea, textInput, toast, uploadFile } from '@ewiki/coreplugin';
+import { openSignature, signatureMethods, signChallenge, personName, tParts, api, button, checkbox, errorText, field, findTime, fmtDate, formDialog, h, humanSize, mount, openDialog, select, state, t, textArea, textInput, toast, uploadFile } from '@ewiki/coreplugin';
 import type { SignChallenge } from '@ewiki/coreplugin';
-import type { Action, Event, Field, Instance } from './types';
+import type { Action, Event, Field, Instance, Person } from './types';
 
 export const BASE = 'x/workflow.process';
 
-interface ListResponse { instances: Instance[]; can_start: boolean; fields: Field[]; lang: string; first_step: string; manage: boolean; start_label?: string; can_test?: boolean; can_stats?: boolean; rev?: number }
+interface ListResponse { instances: Instance[]; can_start: boolean; fields: Field[]; field_people?: Record<string, Person[]>; lang: string; first_step: string; manage: boolean; start_label?: string; can_test?: boolean; can_stats?: boolean; rev?: number }
 
 /** Label of an action (approval and system actions have default labels). */
 export function actionLabel(a: Action): string {
@@ -52,6 +52,7 @@ function eventText(e: Event, stepName: (id: string | null) => string): string {
     case 'move': return t('workflow.ev.move', { step });
     case 'file': return t('workflow.ev.file', { step });
     case 'calendar': return t('workflow.ev.calendar', { step });
+    case 'deadline': return t('workflow.ev.deadline', { step: stepName(e.from_step) });
     case 'shell': return t('workflow.ev.shell', { label: e.action_label, step });
     case 'extension': return t('workflow.ev.extension', { step });
     case 'extension_failed': return t('workflow.ev.extension_failed', { step });
@@ -97,7 +98,7 @@ export async function openCase(id: number, onChange?: () => void, autoAction?: s
     const decision = !!a && !a.id.startsWith('_') && a.id !== 'reject';
     const inputs = decision ? (x.form ?? []).filter((sf) => sf.mode === 'edit' || sf.mode === 'required').flatMap((sf) => {
       const f = x.definition.fields.find((ff) => ff.id === sf.field);
-      return f ? [fieldControl({ ...f, required: sf.mode === 'required' }, x.lang, x.data[f.id])] : [];
+      return f ? [fieldControl({ ...f, required: sf.mode === 'required' }, x.lang, x.data[f.id], x.field_people?.[f.id])] : [];
     }) : [];
     const checkDates = linkDates(inputs, x.definition.fields, x.data);
     const to = a?.id === '_delegate' ? textInput({ required: true, autocomplete: 'off', placeholder: t('workflow.handover.to_ph') }) : null;
@@ -154,6 +155,29 @@ export async function openCase(id: number, onChange?: () => void, autoAction?: s
       await run();
     });
   };
+  // "Change deadline ...": a new day and time, with "find a time" for the
+  // people assigned to the current step (the server checks who may)
+  const changeDeadline = () => {
+    const cur = x.due_at ? new Date(x.due_at) : new Date();
+    const day = textInput({ type: 'date', required: true, value: ymdOf(cur) });
+    const time = textInput({ type: 'time', required: true, value: hmOf(cur) });
+    const note = textArea({ rows: 3 });
+    const finder = deadlineFinder(x.deadline_people ?? [], () => day.value, (from) => { day.value = ymdOf(from); time.value = hmOf(from); day.focus(); });
+    formDialog(t('workflow.deadline_change'), [
+      h('p', { class: 'ew-help' }, t('workflow.deadline_help')),
+      h('div', { class: 'ewf-deadline' }, field(t('workflow.deadline_day'), day, { required: true }), field(t('workflow.deadline_time'), time, { required: true })),
+      finder,
+      field(t('workflow.note_optional'), note),
+    ], t('workflow.deadline_save'), async () => {
+      const due = new Date(`${day.value}T${time.value || '00:00'}`);
+      if (isNaN(due.getTime())) throw new Error(t('workflow.deadline_invalid'));
+      await api.post(`${BASE}/instances/${x.id}/deadline`, { due_at: due.toISOString(), note: note.value });
+      toast(t('workflow.deadline_saved'));
+      dlg.close();
+      onChange?.();
+      void openCase(x.id, onChange);
+    });
+  };
   const dlg = openDialog(x.title, h('div', { class: 'ewf-case' },
     h('p', null, ...tParts('workflow.case_meta', { id: x.id, user: personName(x.started_by, x.started_by_id), date: fmtDate(x.started_at, state.lang) }), ' ', statusBadge(x),
       x.rev ? h('span', { class: 'ew-muted' }, ' · ', t('workflow.version', { n: x.rev })) : null,
@@ -179,6 +203,7 @@ export async function openCase(id: number, onChange?: () => void, autoAction?: s
       e.note ? h('blockquote', { class: 'ewf-note' }, e.note) : null))),
   ), [
     ...x.actions.map((a) => button(actionLabel(a), () => act(a), { variant: a.id === 'reject' ? 'danger' : 'primary' })),
+    x.can_set_deadline ? button(t('workflow.deadline_change'), () => changeDeadline(), { variant: 'secondary' }) : null,
     x.can_cancel ? button(t('workflow.cancel_case'), () => act(null), { variant: 'danger' }) : null,
   ], { wide: true });
   // from a link of a task e-mail: the chosen decision at once
@@ -218,8 +243,23 @@ function linkDates(controls: Control[], fields: Field[], known: Record<string, u
   };
 }
 
-/** An input for a field of the case (start form and forms of steps). */
-function fieldControl(f: Field, lang: string, value?: unknown): Control {
+/** "Find a time" for a deadline: the busy times of the people on the
+ * chosen day or week; a proposal takes its day (and time, when wanted). */
+function deadlineFinder(people: Person[], day: () => string, take: (from: Date) => void): HTMLElement {
+  return findTime({
+    people, label: t('workflow.find_time'),
+    span: () => ({ day: new Date(`${day() || new Date().toISOString().slice(0, 10)}T00:00`), minutes: 30 }),
+    take: (from) => take(from),
+  });
+}
+
+const ymdOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const hmOf = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/** An input for a field of the case (start form and forms of steps); a
+ * date field that sets the deadline of a step gets "find a time" with the
+ * people assigned to that step (people). */
+function fieldControl(f: Field, lang: string, value?: unknown, people?: Person[]): Control {
   const opts = { required: f.required, help: f.help };
   const str = value === undefined || value === null ? '' : String(value);
   switch (f.type) {
@@ -241,7 +281,8 @@ function fieldControl(f: Field, lang: string, value?: unknown): Control {
     default: {
       const type = f.type === 'email' ? 'email' : f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text';
       const c = textInput({ type, required: f.required, autocomplete: f.type === 'email' ? 'email' : undefined, lang, value: str });
-      return { f, el: field(f.label, c, opts), get: async () => c.value, empty: () => !c.value.trim(), focus: () => c.focus(), input: c };
+      const finder = f.type === 'date' && people?.length ? deadlineFinder(people, () => c.value, (from) => { c.value = ymdOf(from); c.focus(); }) : null;
+      return { f, el: finder ? h('div', null, field(f.label, c, opts), finder) : field(f.label, c, opts), get: async () => c.value, empty: () => !c.value.trim(), focus: () => c.focus(), input: c };
     }
   }
 }
@@ -251,7 +292,7 @@ const startLabel = (data: ListResponse): string => data.start_label?.trim() || t
 
 /** Builds the start form of a workflow (test: a test run). */
 function startDialog(element: number, data: ListResponse, done: (id: number) => void, test = false): void {
-  const controls = data.fields.map((f) => fieldControl(f, data.lang));
+  const controls = data.fields.map((f) => fieldControl(f, data.lang, undefined, data.field_people?.[f.id]));
   const checkDates = linkDates(controls, data.fields);
   formDialog(test ? t('workflow.test_start') : startLabel(data), [h('p', { class: 'ew-help' }, test ? t('workflow.test_help') : t('workflow.start_help', { step: data.first_step })),
     ...controls.map((c) => c.el)], test ? t('workflow.test_start') : t('workflow.submit'), async () => {

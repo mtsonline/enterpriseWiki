@@ -48,6 +48,7 @@ var (
 	localPluginRe = regexp.MustCompile(`\$\{local_plugin:([a-z0-9.]+)\}`)
 	systemRe      = regexp.MustCompile(`\$\{system\.([a-z0-9]+)\.([a-z_]+)\}`)
 	personRe      = regexp.MustCompile(`\$\{(self|other)\.([a-z]+)\}`)
+	daysAheadRe   = regexp.MustCompile(`\$\{days_ahead:([0-9]{1,3})\}`)
 	givenRe       = regexp.MustCompile(`\$\{given\.([^#}]+#[^.}]+)\.([^}]+)\}`)
 	httpErrRe     = regexp.MustCompile(`HTTP (\d{3})`)
 )
@@ -91,6 +92,10 @@ func TestActionExamples(t *testing.T) {
 		c.Login.Registration.Domains = []string{"example.com"}
 		c.Plugins.Macros.ShellApprovers = []string{"admin@local"}
 		c.Mail.From = "wiki@example.com" // the address of S/MIME certificates of the organisation
+		// every example with an import file leaves its upload unfinished,
+		// and they run side by side (with the command line too): the bound
+		// of unfinished uploads must not decide by timing
+		c.Limits = map[string]int64{"core.import.open_uploads": 1000}
 	})
 	t.Setenv("EWIKI_CONFIG", e.cfg) // the command line way (set before the parallel examples)
 	r := &exampleRunner{t: t, e: e, byID: byID, seq: new(atomic.Int64), out: &sharedWho{}, smtp: smtp, systems: testSystems(), pluginRoot: t.TempDir(), audit: &auditSeen{},
@@ -807,6 +812,13 @@ func (r *exampleRunner) subst(s string, vars map[string]any) string {
 		n := r.seq.Add(1) % (20 * 26)
 		s = strings.Replace(s, "${unique_lang}", string([]byte{'q', byte('a' + n/26), byte('a' + n%26)}), 1)
 	}
+	// a time ahead of now ("${days_ahead:30}": in 30 days, 16:00 UTC), for
+	// values that must lie in the future
+	s = daysAheadRe.ReplaceAllStringFunc(s, func(m string) string {
+		n, _ := strconv.Atoi(daysAheadRe.FindStringSubmatch(m)[1])
+		d := time.Now().UTC().AddDate(0, 0, n)
+		return time.Date(d.Year(), d.Month(), d.Day(), 16, 0, 0, 0, time.UTC).Format(time.RFC3339)
+	})
 	for strings.Contains(s, "${unique}") {
 		s = strings.Replace(s, "${unique}", fmt.Sprintf("x%d", r.seq.Add(1)), 1)
 	}
