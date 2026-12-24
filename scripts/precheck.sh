@@ -16,7 +16,8 @@
 #             fit, npm release age, build, typecheck and unit tests of the
 #             frontend
 #   go        all Go tests with the race detector against PostgreSQL, the
-#             server tests in the three shards of the CI (each its own database)
+#             server tests in the three shards of the CI (each its own database),
+#             and the Pro plugins in a wiki of their own (tests/pro/wiki.sh)
 #   e2e       build, a fresh wiki, all browser tests with axe, every action
 #             of the interface used (tools/uicoverage)
 #   a11y      build, a fresh wiki, axe and the overlap check on the key pages
@@ -84,7 +85,9 @@ if want fast; then
 	(cd sdk && go vet ./... && go test -count=1 ./... && go run ./tools/protocheck && go run ./tools/protogen -check) || fail "plugin contract (sdk tests, sdk/tools/protocheck, protogen)"
 	# the Pro plugins: kept apart from the core, built and tested against the SDK
 	go run ./tools/procheck || fail "Pro plugins and core mixed (tools/procheck)"
-	tests/pro/test.sh pro || fail "Pro plugins (tests/pro/test.sh pro)"
+	newdb "ewiki_precheck_prosdk_$$"
+	EWIKI_PRO_TEST_DB="$PG/ewiki_precheck_prosdk_$$?sslmode=disable" tests/pro/test.sh pro || fail "Pro plugins (tests/pro/test.sh pro)"
+	pgq "DROP DATABASE IF EXISTS ewiki_precheck_prosdk_$$"
 	go run ./tools/notices -check || fail "licences (tools/notices)"
 	go run ./tools/docscheck || fail "documentation (tools/docscheck)"
 	go run ./tools/traps -fit || fail "a trap no longer fits the code (tools/traps -fit)"
@@ -179,6 +182,16 @@ a11y() {
 	return "$rc"
 }
 
+# the Pro plugins in a real wiki of their own (tests/pro/wiki.sh), as in the
+# CI job "Pro plugins"
+prowiki() {
+	local db="ewiki_precheck_pro_$$" rc=0
+	newdb "$db"
+	EWIKI_PRO_WIKI_DB="$PG/$db?sslmode=disable" EWIKI_PRO_PORT=$((PORT + 9)) EWIKI_BIN=bin/ewiki tests/pro/wiki.sh pro || rc=$?
+	pgq "DROP DATABASE IF EXISTS $db" || true
+	return "$rc"
+}
+
 security() {
 	scripts/govulncheck.sh
 	# gosec with the Go of the repository: with the minimum of the tool (an
@@ -254,6 +267,7 @@ if want go; then
 	# the browser tests are the longest part: start them first
 	want e2e && run e2e e2e
 	for s in 1 2 3 0; do run "go-$s" gotest "$s"; done
+	run pro prowiki
 elif want e2e; then
 	run e2e e2e
 fi

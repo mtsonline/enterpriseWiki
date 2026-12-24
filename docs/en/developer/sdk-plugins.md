@@ -18,7 +18,7 @@ An **SDK plugin** runs as a process of its own, confined by the wiki, and talks 
 (cd sdk && go build -o /usr/local/bin/ewiki-plugin ./cmd/ewiki-plugin)
 ewiki-plugin new --sdk "$PWD/sdk" --author "Acme" acme.timesheet ../acme.timesheet
 cd ../acme.timesheet && go mod tidy && go test ./...
-ewiki-plugin lint .           # with --strict the rules of the project are errors
+ewiki-plugin lint .           # with --strict the rules of the project are errors; --license ID: the plugin itself has this licence
 ewiki-plugin test .           # starts the plugin as the wiki does
 ```
 

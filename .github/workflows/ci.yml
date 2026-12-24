@@ -707,6 +707,15 @@ jobs:
         run: tests/pro/test.sh pro
         env:
           EWIKI_PRO_TEST_DB: postgres://wiki:wiki@localhost:5432/wiki?sslmode=disable
+      # the plugins in a real wiki: set up in a database of its own, the
+      # plugins in its development mode, their tests with the tag "wiki"
+      - name: run the Pro plugins in a wiki and test them there
+        run: |
+          go build -o bin/ewiki ./cmd/ewiki
+          psql "postgres://wiki:wiki@localhost:5432/wiki?sslmode=disable" -c "CREATE DATABASE pro_wiki"
+          tests/pro/wiki.sh pro
+        env:
+          EWIKI_PRO_WIKI_DB: postgres://wiki:wiki@localhost:5432/pro_wiki?sslmode=disable
 
   pg-versions:
     name: PostgreSQL versions for the upgrade test

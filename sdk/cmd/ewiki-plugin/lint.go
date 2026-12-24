@@ -47,15 +47,20 @@ const maxLintFile = 4 << 20
 // lint checks a plugin directory the way the wiki reads it and with the
 // rules of the project; it lists every finding and fails on errors.
 //
-//	ewiki-plugin lint [--strict] DIR
+//	ewiki-plugin lint [--strict] [--license ID] DIR
+//
+// --license names the licence the plugin itself must have instead of one
+// of the permissive ones (the Pro plugins have a licence of their own);
+// its components stay under the permissive rules.
 func lint(args []string, out io.Writer) error {
 	fset := flag.NewFlagSet("lint", flag.ContinueOnError)
 	fset.SetOutput(io.Discard)
 	strict := fset.Bool("strict", false, "warnings count as errors (the rules of the project's own plugins)")
+	own := fset.String("license", "", "the licence the plugin itself must have (instead of a permissive one)")
 	if err := fset.Parse(args); err != nil || fset.NArg() != 1 {
-		return errors.New("usage: ewiki-plugin lint [--strict] DIR")
+		return errors.New("usage: ewiki-plugin lint [--strict] [--license ID] DIR")
 	}
-	fs := lintDir(fset.Arg(0))
+	fs := lintDir(fset.Arg(0), *own)
 	errs := 0
 	for _, f := range fs {
 		kind := "error"
@@ -73,8 +78,9 @@ func lint(args []string, out io.Writer) error {
 	return nil
 }
 
-// lintDir collects the findings of a plugin directory.
-func lintDir(dir string) []finding {
+// lintDir collects the findings of a plugin directory; own is the licence
+// the plugin must have, or "" for one of the permissive ones.
+func lintDir(dir, own string) []finding {
 	var out []finding
 	add := func(file string, warning bool, format string, a ...any) {
 		out = append(out, finding{File: file, Text: fmt.Sprintf(format, a...), Warning: warning})
@@ -94,7 +100,10 @@ func lintDir(dir string) []finding {
 	}
 	lintTexts(m, func(at string) { add(pkg.ManifestYAML, true, "%s: needs an English and a German text", at) })
 	lintSettingsTexts(m, func(at string) { add(pkg.ManifestYAML, true, "%s: needs a German title (x-ewiki-i18n.de.title)", at) })
-	if l := m.GetLicense(); !slices.Contains(permissive, l) {
+	switch l := m.GetLicense(); {
+	case own != "" && l != own:
+		add(pkg.ManifestYAML, false, "license %q is not %q", l, own)
+	case own == "" && !slices.Contains(permissive, l):
 		add(pkg.ManifestYAML, true, "license %q is not one of the permissive licences %v", l, permissive)
 	}
 	lintMigrations(dir, m.GetDatabase(), add)

@@ -1,0 +1,181 @@
+package main
+
+import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/mail"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/mtsonline/enterprisewiki/sdk/plugin"
+)
+
+// leaveContact is the update that ends a contact: only the hash of the
+// address stays (data protection: nothing more than what proves the
+// earlier consent ended).
+const leaveContact = `UPDATE contacts SET state = 'left', left_at = now(), address = NULL, name = ''`
+
+// contactsPage is how many contacts one answer lists.
+const contactsPage = 100
+
+// contact is a contact as the actions show it.
+type contact struct {
+	ID      int64  `json:"id"`
+	Address string `json:"address"`
+	Name    string `json:"name"`
+	AddedAt string `json:"added_at"`
+}
+
+// listContacts lists the active contacts of a newsletter in pages of
+// contactsPage, optionally those whose address or name contains q.
+func listContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+	nl, ok := pathID(w, r, "newsletter")
+	if !ok {
+		return
+	}
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	q := strings.ToLower(r.URL.Query().Get("q"))
+	rows, err := db.QueryContext(r.Context(), `SELECT id, address, name, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+		FROM contacts WHERE newsletter = $1 AND state = 'active' AND id > $2
+		AND ($3 = '' OR strpos(lower(address), $3) > 0 OR strpos(lower(name), $3) > 0)
+		ORDER BY id LIMIT $4`, nl, after, q, contactsPage+1)
+	if err != nil {
+		dbError(w)
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	out := []contact{}
+	for rows.Next() {
+		var c contact
+		if err := rows.Scan(&c.ID, &c.Address, &c.Name, &c.AddedAt); err != nil {
+			dbError(w)
+			return
+		}
+		out = append(out, c)
+	}
+	if rows.Err() != nil {
+		dbError(w)
+		return
+	}
+	next := ""
+	if len(out) > contactsPage {
+		out = out[:contactsPage]
+		next = strconv.FormatInt(out[len(out)-1].ID, 10)
+	}
+	var active int
+	if err := db.QueryRowContext(r.Context(), `SELECT count(*) FROM contacts WHERE newsletter = $1 AND state = 'active'`, nl).Scan(&active); err != nil {
+		dbError(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contacts": out, "active": active, "next": next})
+}
+
+// addContact adds an active contact. The person confirms the contact's
+// consent (the schema demands "consent": true). An address that is already
+// an active contact stays as it is (added: false, the same id).
+func addContact(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+	nl, ok := pathID(w, r, "newsletter")
+	if !ok {
+		return
+	}
+	var in struct {
+		Address string `json:"address"`
+		Name    string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	addr, err := normalAddress(in.Address)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	call := plugin.Call(r.Context())
+	var id int64
+	added := false
+	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(r.Context(), `SELECT id FROM contacts WHERE newsletter = $1 AND state = 'active' AND lower(address) = $2`, nl, addr).Scan(&id)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		h := addressHash(addr)
+		if err := tx.QueryRowContext(r.Context(), `INSERT INTO contacts (newsletter, address, name, state, source, added_by, address_hash)
+			VALUES ($1, $2, $3, 'active', 'manager', $4, $5) RETURNING id`, nl, addr, strings.TrimSpace(in.Name), personID(call), h[:]).Scan(&id); err != nil {
+			return err
+		}
+		added = true
+		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.contact.add", nl, map[string]any{"contact": id})
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		// added at the same moment by someone else: the same contact
+		http.Error(w, "the address was just added", http.StatusConflict)
+		return
+	}
+	if err != nil {
+		dbError(w)
+		return
+	}
+	code := http.StatusCreated
+	if !added {
+		code = http.StatusOK
+	}
+	writeJSON(w, code, map[string]any{"id": id, "added": added})
+}
+
+// removeContact ends a contact of the newsletter; only the hash of its
+// address stays.
+func removeContact(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+	nl, ok := pathID(w, r, "newsletter")
+	if !ok {
+		return
+	}
+	id, ok := pathID(w, r, "contact")
+	if !ok {
+		return
+	}
+	call := plugin.Call(r.Context())
+	found := false
+	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(r.Context(), leaveContact+` WHERE id = $1 AND newsletter = $2 AND state = 'active'`, id, nl)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		found = true
+		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.contact.remove", nl, map[string]any{"contact": id})
+	})
+	switch {
+	case err != nil:
+		dbError(w)
+	case !found:
+		http.Error(w, "no such contact", http.StatusNotFound)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// normalAddress checks a bare e-mail address (no name, no list, no line
+// break) and returns it in lower case.
+func normalAddress(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	a, err := mail.ParseAddress(s)
+	if err != nil || a.Name != "" || a.Address != s || len(s) > 254 || strings.ContainsAny(s, "\r\n<>") {
+		return "", errors.New("not a single e-mail address")
+	}
+	return strings.ToLower(s), nil
+}
+
+// addressHash is the SHA-256 of an address in lower case.
+func addressHash(addr string) [32]byte { return sha256.Sum256([]byte(strings.ToLower(addr))) }

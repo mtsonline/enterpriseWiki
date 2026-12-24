@@ -1,0 +1,162 @@
+// Command newsletter is the Pro plugin pro.newsletter, an SDK plugin of
+// Enterprise Wiki. A newsletter is a page of the wiki (element type
+// pro.newsletter.newsletter) and an instance with permissions of its own;
+// its contacts and issues live in the plugin's database. An issue goes
+// out as list mail of the wiki: one message per contact with the wiki's
+// address to leave the list, so the wiki records who left, applies its
+// limits of sending, and the plugin can never write to someone who left.
+//
+// The host checks every permission and every body against plugin.yaml
+// before a request arrives; the permissions of a newsletter are checked on
+// exactly the newsletter named in the path, and only on pages of its type.
+package main
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"fmt"
+	"net/http"
+	"os"
+	"strconv"
+	"sync"
+
+	_ "github.com/jackc/pgx/v5/stdlib" // the driver "pgx"
+	"google.golang.org/grpc"
+
+	"github.com/mtsonline/enterprisewiki/sdk/plugin"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+//go:embed plugin.yaml
+var manifest []byte
+
+// pluginID and version are those of plugin.yaml.
+const (
+	pluginID = "pro.newsletter"
+	version  = "0.1.0"
+)
+
+type newsletter struct {
+	pluginv1.UnimplementedPluginServer
+	pluginv1.UnimplementedPrivacyServer
+	host *plugin.Host
+	mu   sync.Mutex
+	db   *sql.DB
+	stop context.CancelFunc
+}
+
+// Start opens the database and follows the event of the wiki that a
+// contact left a newsletter (core.mail.unsubscribed), each exactly once.
+func (n *newsletter) Start(context.Context, *pluginv1.StartRequest) (*pluginv1.StartResponse, error) {
+	url := n.host.DatabaseURL()
+	if url == "" {
+		// a host that gives no database (a check without one): the plugin
+		// runs, Ping reports it as degraded and the actions answer 503
+		fmt.Fprintln(os.Stderr, "no database: the manifest asks for one (database: true)")
+		return &pluginv1.StartResponse{}, nil
+	}
+	db, err := sql.Open("pgx", url)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(4) // below the host's limit of connections per plugin
+	ctx, stop := context.WithCancel(context.Background())
+	go func() {
+		err := n.host.Subscribe(ctx, 10, plugin.ExactlyOnce(db, handleEvent))
+		if err != nil && ctx.Err() == nil {
+			fmt.Fprintln(os.Stderr, "events:", err)
+		}
+	}()
+	n.mu.Lock()
+	n.db, n.stop = db, stop
+	n.mu.Unlock()
+	return &pluginv1.StartResponse{}, nil
+}
+
+// handleEvent records that a contact left, in the transaction in which the
+// SDK records the event as handled. The wiki itself already refuses list
+// mail to that subscription; the plugin keeps only the hash of the address.
+func handleEvent(ctx context.Context, tx *sql.Tx, ev *pluginv1.Event) error {
+	if ev.GetType() != "core.mail.unsubscribed" {
+		return nil
+	}
+	id, err := strconv.ParseInt(ev.GetObject().GetId(), 10, 64)
+	if err != nil {
+		return nil // not a subscription of ours
+	}
+	_, err = tx.ExecContext(ctx, leaveContact+` WHERE id = $1 AND state = 'active'`, id)
+	return err
+}
+
+func (n *newsletter) Stop(context.Context, *pluginv1.StopRequest) (*pluginv1.StopResponse, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.stop != nil {
+		n.stop()
+	}
+	if n.db != nil {
+		_ = n.db.Close()
+		n.db = nil
+	}
+	return &pluginv1.StopResponse{}, nil
+}
+
+// Ping reports whether the database answers.
+func (n *newsletter) Ping(ctx context.Context, _ *pluginv1.PingRequest) (*pluginv1.PingResponse, error) {
+	db := n.database()
+	if db == nil {
+		return &pluginv1.PingResponse{State: pluginv1.PingResponse_STATE_DEGRADED, Message: "not started"}, nil
+	}
+	if err := db.PingContext(ctx); err != nil {
+		return &pluginv1.PingResponse{State: pluginv1.PingResponse_STATE_DEGRADED, Message: "the database does not answer"}, nil
+	}
+	return &pluginv1.PingResponse{State: pluginv1.PingResponse_STATE_OK}, nil
+}
+
+func (n *newsletter) database() *sql.DB {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.db
+}
+
+func (n *newsletter) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, pluginv1.HttpResponsePart]) error {
+	return plugin.ServeHTTP(s, n.mux())
+}
+
+// mux serves the actions of plugin.yaml.
+func (n *newsletter) mux() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /newsletters", n.createNewsletter)
+	mux.HandleFunc("GET /newsletters/{newsletter}/contacts", n.withDB(listContacts))
+	mux.HandleFunc("POST /newsletters/{newsletter}/contacts", n.withDB(addContact))
+	mux.HandleFunc("DELETE /newsletters/{newsletter}/contacts/{contact}", n.withDB(removeContact))
+	mux.HandleFunc("GET /newsletters/{newsletter}/issues", n.withDB(listIssues))
+	mux.HandleFunc("POST /newsletters/{newsletter}/issues", n.withDB(addIssue))
+	mux.HandleFunc("PUT /newsletters/{newsletter}/issues/{issue}", n.withDB(updateIssue))
+	mux.HandleFunc("DELETE /newsletters/{newsletter}/issues/{issue}", n.withDB(removeIssue))
+	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/test", n.withDB(testIssue))
+	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/send", n.withDB(n.sendIssue))
+	return mux
+}
+
+// withDB hands the database to an action, or answers 503 before the start.
+func (n *newsletter) withDB(fn func(http.ResponseWriter, *http.Request, *sql.DB)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		db := n.database()
+		if db == nil {
+			http.Error(w, "not started", http.StatusServiceUnavailable)
+			return
+		}
+		fn(w, r, db)
+	}
+}
+
+func main() {
+	err := plugin.Serve(plugin.Info{ID: pluginID, Version: version, Manifest: manifest},
+		func(h *plugin.Host) pluginv1.PluginServer { return &newsletter{host: h} })
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
