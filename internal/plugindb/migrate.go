@@ -28,10 +28,10 @@ var migrationRe = regexp.MustCompile(`^([0-9]{4})_[a-z0-9_]{1,80}\.sql$`)
 
 // Migration is one SQL file of a plugin's package.
 type Migration struct {
-	Version int
-	Name    string
-	SQL     string
-	Sum     string // SHA-256 of the file, hex
+	Version int    `json:"version"`
+	Name    string `json:"name"`
+	SQL     string `json:"-"`
+	Sum     string `json:"sum"` // SHA-256 of the file, hex
 }
 
 // ReadMigrations reads the migrations of a package's directory (none if
@@ -89,8 +89,11 @@ func ReadMigrations(dir string) ([]Migration, error) {
 // transaction of its own, with the plugin's role: they reach only its own
 // schema. Forward only: a schema that knows a migration the package does
 // not have (an older version of the plugin), or one whose file changed
-// since, is refused. It returns the names applied.
-func Migrate(ctx context.Context, wikiURL string, acct Account, list []Migration) ([]string, error) {
+// since, is refused. The only exception are the migrations of tolerate
+// (same version and same sum): those a check proved the older version runs
+// with (plan P5e, going back after migrations). It returns the names
+// applied.
+func Migrate(ctx context.Context, wikiURL string, acct Account, list, tolerate []Migration) ([]string, error) {
 	cfg, err := pgx.ParseConfig(wikiURL)
 	if err != nil {
 		return nil, fmt.Errorf("database url: %w", err)
@@ -125,18 +128,22 @@ func Migrate(ctx context.Context, wikiURL string, acct Account, list []Migration
 	for _, m := range list {
 		known[m.Version] = true
 	}
-	rows, err := conn.Query(ctx, `SELECT version, name FROM ewiki_migrations ORDER BY version`)
+	tolerated := map[int]string{}
+	for _, m := range tolerate {
+		tolerated[m.Version] = m.Sum
+	}
+	rows, err := conn.Query(ctx, `SELECT version, name, sum FROM ewiki_migrations ORDER BY version`)
 	if err != nil {
 		return applied, err
 	}
 	type rec struct {
-		v    int
-		name string
+		v         int
+		name, sum string
 	}
 	var all []rec
 	for rows.Next() {
 		var r rec
-		if err := rows.Scan(&r.v, &r.name); err != nil {
+		if err := rows.Scan(&r.v, &r.name, &r.sum); err != nil {
 			rows.Close()
 			return applied, err
 		}
@@ -147,7 +154,7 @@ func Migrate(ctx context.Context, wikiURL string, acct Account, list []Migration
 		return applied, err
 	}
 	for _, r := range all {
-		if !known[r.v] {
+		if sum, ok := tolerated[r.v]; !known[r.v] && (!ok || sum != r.sum) {
 			return applied, fmt.Errorf("%w: the plugin's schema has the migration %s, which this version of the plugin does not have (an older version cannot work with newer data)", ErrRefused, r.name)
 		}
 	}
