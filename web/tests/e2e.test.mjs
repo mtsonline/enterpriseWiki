@@ -5125,6 +5125,9 @@ test('templates: the overview has the tabs for all templates; "Edit" opens the t
     await page.goBack();
     await page.waitForURL((u) => !u.searchParams.has('edit'));
     await page.getByRole('tab', { name: /^(overview|übersicht)$/i, selected: true }).waitFor();
+    // wait until the overview is drawn and loaded: once the copy request
+    // never came when the button was clicked right after going back
+    await idle();
     // a copy of a template of data opens in its designer, the third tab
     const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/core.template/templates') && r.request().method() === 'POST');
     await page.getByRole('button', { name: /^(duplicate|kopieren|duplizieren): wiki \((data|daten)\)$/i }).click();
