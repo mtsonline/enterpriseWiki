@@ -169,7 +169,7 @@ func probeOne(ctx context.Context, c *config.Config, p installedPackage, log *sl
 	}
 	defer os.RemoveAll(dir)
 	if forRunner {
-		if err := os.Chmod(dir, 0o751); err != nil { // #nosec G302 -- the runner's programs: x for the plugin's own user
+		if err := os.Chmod(dir, 0o751); err != nil { // #nosec G302 G703 -- a directory just made below the programs directory of config.yaml; x for the plugin's own user
 			return nil, err
 		}
 	}
@@ -226,5 +226,5 @@ func writeProbeFile(storage string, res *contract.Probe) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(storage, contract.ProbeFile))
+	return os.Rename(tmp.Name(), filepath.Join(storage, contract.ProbeFile)) // #nosec G703 -- a fixed name below the storage path of config.yaml
 }
