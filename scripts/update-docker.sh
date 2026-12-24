@@ -21,9 +21,13 @@
 #      update it with git pull && docker compose -f docker-compose.build.yml up -d --build
 #   3. backs up the database (pg_dump into ./data/backups, the newest 10 are kept);
 #      if that fails, nothing is updated
-#   4. docker compose pull wiki && docker compose up -d, then waits until the
+#   4. probes the installed SDK plugins with the new release before anything
+#      changes: pulls its image by its version tag (the configured tag stays
+#      as it is) and runs its probe (ewiki __ewiki-sdk-probe) in a container
+#      of its own; if a plugin does not pass, nothing is updated
+#   5. docker compose pull wiki && docker compose up -d, then waits until the
 #      wiki is ready and compares its version
-#   5. writes ./data/wiki/update-timer.json (next run, last run, result) for the
+#   6. writes ./data/wiki/update-timer.json (next run, last run, result) for the
 #      overview of the administration, and logs to ./data/update-docker.log
 # At most one update per run; runs never overlap.
 set -euo pipefail
@@ -109,6 +113,19 @@ dk() {
 	"$DOCKER" "$@"
 }
 
+# probe_tag: the image tag of release VERSION in the variant of the
+# configured tag (latest: VERSION, full: VERSION-full, pkcs11:
+# VERSION-pkcs11); a fixed version stays as it is.
+probe_tag() {
+	local tag
+	tag="$(getvar EWIKI_IMAGE_TAG)"
+	case "${tag:-latest}" in
+	latest) printf '%s' "$1" ;;
+	full | pkcs11) printf '%s-%s' "$1" "$tag" ;;
+	*) printf '%s' "$tag" ;;
+	esac
+}
+
 update() {
 	[ "$(id -u)" = "$uid" ] || die "run this as $owner (EWIKI_UID), not as $(id -nu)"
 	mkdir -p "$DATA/backups"
@@ -175,13 +192,33 @@ update() {
 			while read -r t; do rm -f "$DATA/backups/before-update-$t".*dump "$DATA/backups/before-update-$t.dump"; done
 	fi
 
-	# 2. new image, restart
+	# 2. the probe of the installed SDK plugins with the new release (plan
+	# P5e): its image by the version tag, so the configured tag (latest,
+	# full) does not move before the probe passed
+	local ptag plog rc
+	ptag="$(probe_tag "$version")"
+	plog="$DATA/backups/probe-$(date +%Y%m%d-%H%M%S)"
+	if [ -n "${dry:-}" ]; then
+		say "  would probe the SDK plugins with the image tag $ptag"
+	elif ! EWIKI_IMAGE_TAG="$ptag" "$DOCKER" compose pull wiki; then
+		log "the image $ptag could not be pulled for the probe – nothing updated"; write_state failed "$version"; return 1
+	else
+		rc=0
+		EWIKI_IMAGE_TAG="$ptag" "$DOCKER" compose run --rm --no-deps -T wiki __ewiki-sdk-probe > "$plog.json" 2> "$plog.log" || rc=$?
+		case "$rc" in
+		0) log "probe of the SDK plugins with $version passed" ;;
+		1) log "an SDK plugin does not pass the probe with $version – nothing updated ($plog.log)"; write_state probe-failed "$version"; return 1 ;;
+		*) log "the probe of the SDK plugins could not run – nothing updated ($plog.log)"; write_state probe-failed "$version"; return 1 ;;
+		esac
+	fi
+
+	# 3. new image, restart
 	if ! dk compose pull wiki || ! dk compose up -d; then
 		log "docker compose failed – see the output above"; write_state failed "$version"; return 1
 	fi
 	[ -n "${dry:-}" ] && { say "dry run: nothing changed"; return 0; }
 
-	# 3. ready and the expected version?
+	# 4. ready and the expected version?
 	local ready="" installed
 	for _ in $(seq 1 60); do
 		if "$DOCKER" compose exec -T wiki wget -qO- http://127.0.0.1:8080/readyz >/dev/null 2>&1; then ready=1; break; fi

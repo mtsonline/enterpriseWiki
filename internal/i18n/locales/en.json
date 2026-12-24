@@ -4359,6 +4359,7 @@
  "overview.timer_result_updated": "updated to {version}",
  "overview.timer_result_failed": "update to {version} failed",
  "overview.timer_result_backup_failed": "backup failed, nothing changed",
+ "overview.timer_result_probe_failed": "an SDK plugin did not pass the probe with version {version}, nothing changed",
  "overview.timer_result_invalid_marker": "invalid notice of an update, nothing changed",
  "overview.timer_result_self_built": "self-built image: nothing changed",
  "overview.timer_result_not_reached": "version {version} not reached (fixed version in EWIKI_IMAGE_TAG?)",
