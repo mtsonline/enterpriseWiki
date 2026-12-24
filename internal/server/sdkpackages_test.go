@@ -1103,7 +1103,17 @@ func TestSDKVerifyRequired(t *testing.T) {
 // it again. For tests of what happens after the check.
 func markChecked(t *testing.T, e *env, v map[string]any) {
 	t.Helper()
-	rec, _ := json.Marshal(map[string]any{"result": map[string]any{"passed": true, "checks": []any{}}, "grants": []string{},
+	// an update with migrations is checked together with going back to
+	// the installed version (plan P5e): the record names it
+	var prev map[string]any
+	var pid int64
+	var psum string
+	err := e.app.DB.QueryRow(t.Context(), `SELECT p.id, p.sha256 FROM sdk_packages p JOIN sdk_packages r ON r.plugin_id = p.plugin_id
+		WHERE r.id=$1 AND p.state IN ('active','disabled') AND p.id <> r.id ORDER BY p.id DESC LIMIT 1`, int64(v["id"].(float64))).Scan(&pid, &psum)
+	if err == nil {
+		prev = map[string]any{"id": pid, "sha256": psum}
+	}
+	rec, _ := json.Marshal(map[string]any{"result": map[string]any{"passed": true, "checks": []any{}}, "grants": []string{}, "previous": prev,
 		"version": version.Version, "commit": version.Commit, "at": time.Now()})
 	if _, err := e.app.DB.Exec(t.Context(), `UPDATE sdk_packages SET verify=$2 WHERE id=$1`, int64(v["id"].(float64)), rec); err != nil {
 		t.Fatal(err)
@@ -1353,15 +1363,48 @@ func TestSDKRollback(t *testing.T) {
 		t.Fatalf("the installation after pruning: %v, running %q", rec, running())
 	}
 
-	// a version with migrations: going back only through the backup
+	// a version with migrations: its check also ran version 1.1.0 on the
+	// migrated data (plan P5e), so going back is possible and tolerates
+	// exactly that migration
 	v120 := install(helloPackageOf(t, "1.2.0", "1.2.0", true), map[string]any{"data_change": true})
-	if rb := record(v120)["rollback"].(map[string]any); len(rb["migrations"].([]any)) != 1 {
+	rb := record(v120)["rollback"].(map[string]any)
+	if len(rb["migrations"].([]any)) != 1 || rb["proven"] != true {
 		t.Fatalf("rollback info with migrations: %v", rb)
 	}
-	rollback(v120, 409)
+	if prev := record(v120)["verify"].(map[string]any)["previous"].(map[string]any); int64(prev["id"].(float64)) != again {
+		t.Fatalf("the check went back to %v, not to %d", prev, again)
+	}
+	if rec := rollback(v120, 200); rec["version"] != "1.1.0" || running() != "1.1.0" {
+		t.Fatalf("went back after proven migrations: %v, running %q", rec, running())
+	}
+	tol, _ := record(again)["tolerate_migrations"].([]any)
+	if len(tol) != 1 || tol[0].(map[string]any)["name"] != "0001_notes.sql" {
+		t.Fatalf("tolerated migrations of 1.1.0: %v", record(again)["tolerate_migrations"])
+	}
+	// switched off and on, it starts again with them
+	admin.must("POST", fmt.Sprintf("%s/%d/disable", base, again), nil, nil, 200)
+	admin.must("POST", fmt.Sprintf("%s/%d/enable", base, again), nil, nil, 200)
+	if running() != "1.1.0" {
+		t.Fatalf("1.1.0 switched on again: %q", running())
+	}
+
+	// not proven (the part going back failed): only through the backup
+	v120b := install(helloPackageOf(t, "1.2.0", "1.2.0", true), map[string]any{"data_change": true})
+	if _, err := e.app.DB.Exec(ctx, `UPDATE sdk_packages SET verify = jsonb_set(verify, '{result,rollback,passed}', 'false') WHERE id=$1`, v120b); err != nil {
+		t.Fatal(err)
+	}
+	if rb := record(v120b)["rollback"].(map[string]any); rb["proven"] != false {
+		t.Fatalf("rollback info, not proven: %v", rb)
+	}
+	rollback(v120b, 409)
 	if running() != "1.2.0" {
 		t.Fatalf("after a refused going back: %q", running())
 	}
+	// proven for another previous version: not proven either
+	if _, err := e.app.DB.Exec(ctx, `UPDATE sdk_packages SET verify = jsonb_set(jsonb_set(verify, '{result,rollback,passed}', 'true'), '{previous,id}', '0') WHERE id=$1`, v120b); err != nil {
+		t.Fatal(err)
+	}
+	rollback(v120b, 409)
 }
 
 // TestSDKRemove (plan P5d, part 3): removing stops an installed plugin and
