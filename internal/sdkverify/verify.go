@@ -362,6 +362,10 @@ func (ph *phase) run(ctx context.Context, plugin config.SDKDevPlugin, acts []act
 	return res, nil
 }
 
+// databaseMade, when set (only by the tests), learns the name of every
+// database of a check made, so that they can see it is dropped again.
+var databaseMade func(name string)
+
 // throwawayDatabase makes a database for the check next to the wiki's and
 // returns its address and how to drop it.
 func throwawayDatabase(ctx context.Context, wikiURL string) (string, func(), error) {
@@ -382,6 +386,9 @@ func throwawayDatabase(ctx context.Context, wikiURL string) (string, func(), err
 	if _, err := pool.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
 		pool.Close()
 		return "", nil, fmt.Errorf("the database of the check (the wiki's database user needs CREATEDB): %w", err)
+	}
+	if databaseMade != nil {
+		databaseMade(name)
 	}
 	drop := func() {
 		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)

@@ -7,7 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mtsonline/enterprisewiki/internal/db"
@@ -83,7 +85,7 @@ func TestVerify(t *testing.T) {
 	if sdkhost.LandlockABI() < 1 {
 		t.Skip("the kernel offers no Landlock")
 	}
-	before := checkDatabases(t, url)
+	made := trackDatabases(t)
 	log := slog.New(slog.DiscardHandler)
 	runCode := func(change, changeMain func(string) string) *Result {
 		t.Helper()
@@ -152,25 +154,46 @@ func TestVerify(t *testing.T) {
 	}
 
 	// no database of a check is left
-	if after := checkDatabases(t, url); after != before {
-		t.Fatalf("databases of checks are left: %d, before %d", after, before)
+	noDatabasesLeft(t, url, made())
+}
+
+// trackDatabases records the databases the checks of a test make (other
+// packages' tests may make some at the same time on the same server).
+func trackDatabases(t *testing.T) func() []string {
+	t.Helper()
+	var mu sync.Mutex
+	var names []string
+	databaseMade = func(name string) {
+		mu.Lock()
+		defer mu.Unlock()
+		names = append(names, name)
+	}
+	t.Cleanup(func() { databaseMade = nil })
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(names)
 	}
 }
 
-// checkDatabases counts the databases of checks (only this package's
-// tests make them, one after the other).
-func checkDatabases(t *testing.T, url string) int {
+// noDatabasesLeft: none of the databases of checks names is left.
+func noDatabasesLeft(t *testing.T, url string, names []string) {
 	t.Helper()
+	if len(names) == 0 {
+		t.Fatal("the checks made no database")
+	}
 	pool, err := db.Open(context.Background(), url, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	var n int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_database WHERE datname LIKE 'ewiki\_verify\_%'`).Scan(&n); err != nil {
+	var left []string
+	if err := pool.QueryRow(context.Background(), `SELECT coalesce(array_agg(datname), '{}') FROM pg_database WHERE datname = ANY($1)`, names).Scan(&left); err != nil {
 		t.Fatal(err)
 	}
-	return n
+	if len(left) > 0 {
+		t.Fatalf("databases of checks are left: %v", left)
+	}
 }
 
 // TestVerifyExamplePlugins: the example plugins of the SDK pass the check
@@ -230,7 +253,7 @@ func TestVerifyRollback(t *testing.T) {
 	if sdkhost.LandlockABI() < 1 {
 		t.Skip("the kernel offers no Landlock")
 	}
-	before := checkDatabases(t, url)
+	made := trackDatabases(t)
 	grants := []string{"audit.write", "notify.send", "mail.send", "content.read", "content.write", "users.read", "emails.read"}
 	// the program; changeMain, when not nil, changes its code
 	build := func(changeMain func(string) string) string {
@@ -316,7 +339,5 @@ func TestVerifyRollback(t *testing.T) {
 	if same := run(program, ""); !same.Passed || same.Rollback != nil {
 		t.Fatalf("an update without migrations: %+v", same)
 	}
-	if after := checkDatabases(t, url); after != before {
-		t.Fatalf("databases of checks are left: %d, before %d", after, before)
-	}
+	noDatabasesLeft(t, url, made())
 }
