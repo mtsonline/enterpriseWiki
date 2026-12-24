@@ -12,6 +12,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
+	"github.com/mtsonline/enterprisewiki/internal/sdkverify/contract"
 	_ "github.com/mtsonline/enterprisewiki/plugins/all" // the compiled-in plugins, as in the program (local sign-in)
 )
 
@@ -213,5 +214,109 @@ func TestVerifyExamplePlugins(t *testing.T) {
 				t.Fatal("did not pass")
 			}
 		})
+	}
+}
+
+// TestVerifyRollback: an update with a migration of the plugin's own
+// database the installed version lacks; the check then runs the installed
+// version's examples on the migrated data, tolerating exactly that
+// migration. It passes when the old version still works with it, and
+// fails, without failing the update, when the migration breaks it.
+func TestVerifyRollback(t *testing.T) {
+	url := os.Getenv("EWIKI_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("EWIKI_TEST_DATABASE_URL not set")
+	}
+	if sdkhost.LandlockABI() < 1 {
+		t.Skip("the kernel offers no Landlock")
+	}
+	before := checkDatabases(t, url)
+	grants := []string{"audit.write", "notify.send", "mail.send", "content.read", "content.write", "users.read", "emails.read"}
+	// the program; changeMain, when not nil, changes its code
+	build := func(changeMain func(string) string) string {
+		t.Helper()
+		dir := t.TempDir()
+		args := []string{"build", "-o", filepath.Join(dir, "notes")}
+		if changeMain != nil {
+			orig, err := filepath.Abs("../../sdk/examples/notes/main.go")
+			if err != nil {
+				t.Fatal(err)
+			}
+			src, err := os.ReadFile(orig)
+			if err != nil {
+				t.Fatal(err)
+			}
+			changed := filepath.Join(dir, "main.go")
+			if err := os.WriteFile(changed, []byte(changeMain(string(src))), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			b, _ := json.Marshal(map[string]any{"Replace": map[string]string{orig: changed}})
+			overlay := filepath.Join(dir, "overlay.json")
+			if err := os.WriteFile(overlay, b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			args = append(args, "-overlay", overlay)
+		}
+		cmd := exec.Command("go", append(args, "./examples/notes")...)
+		cmd.Dir = "../../sdk"
+		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("build: %v\n%s", err, out)
+		}
+		return filepath.Join(dir, "notes")
+	}
+	program := build(nil)
+	// a package directory: the manifest with the migrations next to it
+	pack := func(extra string) string {
+		dir := t.TempDir()
+		if err := os.CopyFS(dir, os.DirFS("../../sdk/examples/notes")); err != nil {
+			t.Fatal(err)
+		}
+		if extra != "" {
+			if err := os.WriteFile(filepath.Join(dir, "migrations", "0004_extra.sql"), []byte(extra), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return filepath.Join(dir, "plugin.yaml")
+	}
+	installed := pack("")
+	run := func(newProgram, extra string) *Result {
+		t.Helper()
+		res, err := Run(context.Background(), Input{DatabaseURL: url, PluginID: "example.notes", Program: newProgram, Manifest: pack(extra), Grants: grants,
+			Previous: &contract.Previous{Program: program, Manifest: installed, Grants: grants}}, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+
+	// a column more: the installed version still works with it
+	ok := run(program, "ALTER TABLE notes ADD COLUMN extra text;")
+	if !ok.Passed || ok.Rollback == nil || !ok.Rollback.Passed || len(ok.Rollback.Migrations) != 1 ||
+		ok.Rollback.Migrations[0].Name != "0004_extra.sql" || ok.Rollback.Migrations[0].Version != 4 || len(ok.Rollback.Migrations[0].Sum) != 64 {
+		t.Fatalf("a compatible migration: %+v %+v", ok, ok.Rollback)
+	}
+	if len(ok.Rollback.Checks) == 0 {
+		t.Fatal("going back ran no examples")
+	}
+	// the new version renames a column the installed version needs: the
+	// update passes, going back does not
+	renamed := build(func(s string) string {
+		s = strings.Replace(s, "SELECT id, text, author FROM notes", "SELECT id, body AS text, author FROM notes", 1)
+		return strings.Replace(s, "INSERT INTO notes (text, author)", "INSERT INTO notes (body, author)", 1)
+	})
+	broken := run(renamed, "ALTER TABLE notes RENAME COLUMN text TO body;")
+	if !broken.Passed {
+		t.Fatalf("the new version with its migration: %+v", broken)
+	}
+	if broken.Rollback == nil || broken.Rollback.Passed {
+		t.Fatalf("a migration the installed version cannot work with: %+v", broken.Rollback)
+	}
+	// without migrations of its own, the update needs no second part
+	if same := run(program, ""); !same.Passed || same.Rollback != nil {
+		t.Fatalf("an update without migrations: %+v", same)
+	}
+	if after := checkDatabases(t, url); after != before {
+		t.Fatalf("databases of checks are left: %d, before %d", after, before)
 	}
 }

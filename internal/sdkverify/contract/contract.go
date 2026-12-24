@@ -28,6 +28,36 @@ type Input struct {
 	// in the directory of the check <data>/.verify/<Token>/<plugin-id>.
 	Runner Runner `json:"runner"`
 	Token  string `json:"token"`
+	// Previous: the installed version an update replaces. When the update
+	// brings migrations of the plugin's own database that the installed
+	// version lacks, the check runs the installed version's examples on
+	// the migrated data afterwards (going back after migrations, plan P5e).
+	Previous *Previous `json:"previous,omitempty"`
+}
+
+// Previous is the installed version of a plugin: its program and
+// manifest (in its unpacked package) and the grants confirmed for it.
+type Previous struct {
+	Program  string   `json:"program"`
+	Manifest string   `json:"manifest"`
+	Grants   []string `json:"grants"`
+}
+
+// Migration is a migration of a plugin's own database.
+type Migration struct {
+	Version int    `json:"version"`
+	Name    string `json:"name"`
+	Sum     string `json:"sum"`
+}
+
+// Rollback is whether the installed version runs on the data the update
+// migrated: its examples on the API and the command line, as for the update.
+type Rollback struct {
+	Passed bool `json:"passed"`
+	// Migrations are those of the update the installed version lacks;
+	// going back tolerates exactly these.
+	Migrations []Migration `json:"migrations"`
+	Checks     []Check     `json:"checks"`
 }
 
 // Runner is plugins.runner of the wiki.
@@ -72,4 +102,7 @@ type Result struct {
 	Passed bool    `json:"passed"`
 	Checks []Check `json:"checks"`
 	Error  string  `json:"error,omitempty"`
+	// Rollback: only for an update with migrations whose own check passed;
+	// it does not decide whether the update may be installed.
+	Rollback *Rollback `json:"rollback,omitempty"`
 }
