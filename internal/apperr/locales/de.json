@@ -1994,5 +1994,16 @@
  "the start %q is no time": "Der Beginn %q ist keine Zeitangabe",
  "writing events in this calendar is not allowed": "In diesem Kalender Termine anzulegen ist nicht erlaubt",
  "format is csv or pdf": "Das Format ist csv oder pdf",
- "the deadline must lie in the future, at most two years ahead": "Die Frist muss in der Zukunft liegen, höchstens zwei Jahre voraus"
+ "the deadline must lie in the future, at most two years ahead": "Die Frist muss in der Zukunft liegen, höchstens zwei Jahre voraus",
+ "a limit for all e-mail has no key": "Eine Grenze für alle E-Mails hat keinen Schlüssel.",
+ "at most %d limits of sending": "Höchstens %d Versandgrenzen.",
+ "limit not found": "Grenze nicht gefunden.",
+ "the key of a limit per sender is an e-mail address, or empty for each sender": "Der Schlüssel einer Grenze je Absender ist eine E-Mail-Adresse, oder leer für jeden Absender.",
+ "the key of a limit per source is a source (such as a plugin id), or empty for each source": "Der Schlüssel einer Grenze je Quelle ist eine Quelle (etwa eine Plugin-ID) oder leer für jede Quelle.",
+ "the limit must be between 1 and 100000000 recipients": "Die Grenze muss zwischen 1 und 100000000 Empfängern liegen.",
+ "the limits of sending belong to the instance: they are managed on the main site": "Die Versandgrenzen gehören zur Instanz: Sie werden auf der Haupt-Site verwaltet.",
+ "the note is at most 500 characters long": "Die Notiz ist höchstens 500 Zeichen lang.",
+ "the period is between one minute and 30 days": "Der Zeitraum liegt zwischen einer Minute und 30 Tagen.",
+ "the scope of a limit is all, sender or source": "Eine Grenze gilt für all, sender oder source.",
+ "the warning comes before the limit: 0 (none) or fewer than the limit": "Die Warnung kommt vor der Grenze: 0 (keine) oder weniger als die Grenze."
 }

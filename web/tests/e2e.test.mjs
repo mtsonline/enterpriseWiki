@@ -12193,6 +12193,52 @@ test('mail outbox: a failed message sent again, details, test message, delete, r
   }
 });
 
+test('limits of sending: add a limit for one source, change it, see it in the list, remove it', async () => {
+  // changing the limits needs a fresh sign-in: an own session
+  const fresh = await freshSession('limits of sending');
+  const page = fresh.page;
+  const toastOn = (re) => page.locator('.ew-toast', { hasText: re }).first().waitFor();
+  const dialog = () => page.getByRole('dialog');
+  try {
+    const source = `limits${run}.example`;
+    const whom = new RegExp(`^(source|quelle) ${source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i');
+    await page.goto(`${BASE}/app/admin/mail`);
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('heading', { name: /^(limits of sending|versandgrenzen)$/i }).waitFor();
+    await page.getByRole('button', { name: /^(add limit|grenze hinzufügen)$/i }).click();
+    await dialog().getByLabel(/^(applies to|gilt für)/i).selectOption('source');
+    await dialog().getByLabel(/^(address or source|adresse oder quelle)/i).fill(source);
+    await dialog().getByLabel(/^(recipients at most|höchstens empfänger)/i).fill('250');
+    await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await toastOn(/settings saved|einstellungen gespeichert/i);
+    const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: whom }) });
+    await row.getByText(/^250 (recipients|empfänger) (per hour|je stunde)$/i).waitFor();
+    await a11y('limits of sending', page);
+    const made = (await call('GET', '/api/v1/admin/mail/limits')).find((l) => l.key === source);
+    assert.equal(made?.scope, 'source', 'the limit is stored for the source');
+    assert.equal(made.max, 250);
+    // change it: another number, with a warning level
+    await row.getByRole('button', { name: /^(edit|bearbeiten): /i }).click();
+    await dialog().getByLabel(/^(recipients at most|höchstens empfänger)/i).fill('500');
+    await dialog().getByLabel(/^(warn from|warnen ab)/i).fill('400');
+    await a11y('limit of sending dialog', page);
+    await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await toastOn(/settings saved|einstellungen gespeichert/i);
+    await row.getByText(/^500 (recipients|empfänger)/i).waitFor();
+    const changed = (await call('GET', '/api/v1/admin/mail/limits')).find((l) => l.id === made.id);
+    assert.equal(changed.max, 500);
+    assert.equal(changed.warn_at, 400);
+    // remove it
+    await row.getByRole('button', { name: /^(delete|löschen): /i }).click();
+    await dialog().getByRole('button', { name: /^(delete|löschen)$/i }).click();
+    await toastOn(/limit is removed|grenze ist entfernt/i);
+    await page.getByRole('rowheader', { name: whom }).waitFor({ state: 'detached' });
+    assert.ok(!(await call('GET', '/api/v1/admin/mail/limits')).some((l) => l.id === made.id), 'the limit is gone');
+  } finally {
+    await fresh.close();
+  }
+});
+
 test('property definitions: define, edit, only defined properties in a category, remove the definition', async () => {
   const toastOn = (re) => page.locator('.ew-toast', { hasText: re }).first().waitFor();
   const dialog = () => page.getByRole('dialog');

@@ -42,6 +42,10 @@ type Service struct {
 	// application. Without it messages go out without marks, and bounces
 	// match nothing.
 	Secrets *secrets.Box
+	// OnLimit tells the administration that a limit of sending warns or
+	// holds e-mail back (limits.go), in the transaction that counted it;
+	// set by the application.
+	OnLimit func(ctx context.Context, tx pgx.Tx, ev LimitEvent) error
 
 	signerMu sync.RWMutex
 	signer   Signer
@@ -361,6 +365,7 @@ const LeaseTime = 10 * time.Minute
 
 type claimed struct {
 	id                      int64
+	source                  string
 	from, fromName, replyTo string
 	to, cc                  []string
 	subject, text, html     string
@@ -482,6 +487,17 @@ func (s *Service) work(ctx context.Context, t Transport, lim *limiter) (int, err
 				s.release(context.WithoutCancel(ctx), m.id)
 				continue
 			}
+			// the limits of sending: the pending recipients are reserved
+			// right before sending; over a limit the message waits for its next period
+			if err := s.reserveFor(ctx, m); err != nil {
+				var held errLimited
+				if errors.As(err, &held) {
+					s.holdBack(context.WithoutCancel(ctx), m.id, held)
+					continue
+				}
+				s.release(context.WithoutCancel(ctx), m.id)
+				return total, err
+			}
 			if sess == nil {
 				if sess, err = open(ctx, t); err != nil {
 					// cannot connect: everything stays queued
@@ -510,14 +526,14 @@ func (s *Service) claim(ctx context.Context, n int) ([]claimed, error) {
 	rows, err := s.pool.Query(ctx, `UPDATE mail_outbox o SET lease_until = now() + $2::interval
 		WHERE o.id IN (SELECT id FROM mail_outbox WHERE status='queued' AND next_attempt_at <= now()
 			AND (lease_until IS NULL OR lease_until < now()) ORDER BY priority DESC, id LIMIT $1 FOR UPDATE SKIP LOCKED)
-		RETURNING o.id, o.from_addr, o.from_name, o.reply_to, o.to_addrs, o.cc_addrs, o.subject, o.body_text, o.body_html, o.owner_id, o.report, o.body_calendar, o.attachments, o.list_unsubscribe, o.in_reply_to, o.auto_reply`,
+		RETURNING o.id, o.source, o.from_addr, o.from_name, o.reply_to, o.to_addrs, o.cc_addrs, o.subject, o.body_text, o.body_html, o.owner_id, o.report, o.body_calendar, o.attachments, o.list_unsubscribe, o.in_reply_to, o.auto_reply`,
 		n, fmt.Sprintf("%d seconds", int(LeaseTime.Seconds())))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (claimed, error) {
 		var c claimed
-		return c, r.Scan(&c.id, &c.from, &c.fromName, &c.replyTo, &c.to, &c.cc, &c.subject, &c.text, &c.html, &c.ownerID, &c.report, &c.calendar, &c.attachments, &c.unsubscribe, &c.inReplyTo, &c.autoReply)
+		return c, r.Scan(&c.id, &c.source, &c.from, &c.fromName, &c.replyTo, &c.to, &c.cc, &c.subject, &c.text, &c.html, &c.ownerID, &c.report, &c.calendar, &c.attachments, &c.unsubscribe, &c.inReplyTo, &c.autoReply)
 	})
 }
 

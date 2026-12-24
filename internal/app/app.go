@@ -360,10 +360,14 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 		return err
 	}})
 	a.Workers.Register(worker.Job{Name: "mail.cleanup", Interval: 6 * time.Hour, Run: func(ctx context.Context) error {
-		_, err := a.Mail.Cleanup(ctx, cfg.Get().Retention.MailDays)
+		if _, err := a.Mail.Cleanup(ctx, cfg.Get().Retention.MailDays); err != nil {
+			return err
+		}
+		_, err := a.Mail.CleanupLimitUsage(ctx)
 		return err
 	}})
 	a.Mail.T = a.I18n.T
+	a.Mail.OnLimit = a.tellMailLimit
 	// confirmation links of e-mail addresses (sent directly, the link is secret)
 	a.Auth.SendConfirmation = func(ctx context.Context, uid int64, addr, link string) error {
 		var lang, name string

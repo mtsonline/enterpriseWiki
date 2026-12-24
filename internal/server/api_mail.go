@@ -8,6 +8,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 )
 
@@ -116,5 +117,98 @@ func (s *Server) routesMail() {
 		}
 		s.auditSettings(r, "mail.delete", strconv.FormatInt(id, 10))
 		return h.NoContent{}, nil
+	})
+	s.routesMailLimits()
+}
+
+// routesMailLimits registers the limits of sending (internal/mail/limits.go).
+// They belong to the instance (every site sends the same way): managed by
+// people with core.mail.manage of the instance; changes need a fresh
+// sign-in, as they can hold all e-mail back.
+func (s *Server) routesMailLimits() {
+	allowed := func(r *http.Request) error {
+		if err := requireAdmin(r); err != nil {
+			return err
+		}
+		if !s.limitsEditable(r) {
+			return apperr.Forbidden("the limits of sending belong to the instance: they are managed on the main site")
+		}
+		return nil
+	}
+	change := func(r *http.Request) error {
+		if err := allowed(r); err != nil {
+			return err
+		}
+		return requireRecentSignIn(r)
+	}
+	// action: core.mail.limits.list
+	s.handle("GET /api/v1/admin/mail/limits", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := allowed(r); err != nil {
+			return nil, err
+		}
+		return s.app.Mail.Limits(r.Context())
+	})
+	// action: core.mail.limits.create
+	s.handle("POST /api/v1/admin/mail/limits", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := change(r); err != nil {
+			return nil, err
+		}
+		var in mail.LimitInput
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		var by *int64
+		if p := identity.From(r.Context()); p != nil && p.UserID > 0 {
+			by = &p.UserID
+		}
+		l, err := s.app.Mail.CreateLimit(r.Context(), in, by)
+		if err != nil {
+			return nil, err
+		}
+		if err := audit.Log(r.Context(), s.app.DB, "mail.limit.create", "mail_limit", l.ID, nil, l); err != nil {
+			return nil, err
+		}
+		return h.Created{V: l}, nil
+	})
+	// action: core.mail.limits.update
+	s.handle("PUT /api/v1/admin/mail/limits/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := change(r); err != nil {
+			return nil, err
+		}
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		before, err := s.app.Mail.Limit(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		var in mail.LimitInput
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		l, err := s.app.Mail.UpdateLimit(r.Context(), id, in)
+		if err != nil {
+			return nil, err
+		}
+		return l, audit.Log(r.Context(), s.app.DB, "mail.limit.update", "mail_limit", id, before, l)
+	})
+	// action: core.mail.limits.delete
+	s.handle("DELETE /api/v1/admin/mail/limits/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := change(r); err != nil {
+			return nil, err
+		}
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		before, err := s.app.Mail.Limit(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.app.Mail.DeleteLimit(r.Context(), id); err != nil {
+			return nil, err
+		}
+		return h.NoContent{}, audit.Log(r.Context(), s.app.DB, "mail.limit.delete", "mail_limit", id, before, nil)
 	})
 }
