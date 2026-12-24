@@ -39,8 +39,20 @@ export EWIKI_QA_ADMIN_PASSWORD=…          # password of the administrator
 | `static` | `govulncheck`, `gosec`, `npm audit`, `go vet` (as in the CI) | `static.json` |
 | `report` | report from all result files | `report.md` |
 | `cleanup` | removes QA area, accounts and groups | |
+| `scale-seed`, `scale` | the scale test of a very large wiki, only through `local.sh scale` (see below) | `scale-seed.json`, `scale.json` |
 
 `all` runs `functional`, `load`, `pentest`, `static` and `report`, each after a fresh `seed`. The penetration test comes last because it leaves locked accounts and large log entries behind.
+
+## A very large wiki (`local.sh scale`)
+
+```bash
+tests/qa/local.sh scale                       # 100 000 categories, 500 000 pages, 2 million revisions
+EWIKI_QA_SCALE=0.1 tests/qa/local.sh scale    # a tenth of it (needs about a tenth of the space)
+```
+
+How the wiki answers when it is very large. `qa scale-seed` creates an area, a template page with properties and the rules through the API. `scale.sql` multiplies these rows directly in the database: categories in up to 10 levels, pages with 4 revisions each and a German translation of every second page, the search index, 5000 people in 200 groups, 20 000 rules (a fifth for the QA readers) and rules of single pages, properties. Then the wiki starts again, and `qa scale` measures as a guest, as a person with few rights and as an administrator: page, category, its pages, latest pages of the whole area, search, recently changed, dashboard, properties report, navigation tree, creating and saving a page, moving a large subtree, and how long a new or removed rule takes until it applies.
+
+`scale.sql` writes directly into the tables with triggers switched off and refuses a second run: only for the throw-away database of `local.sh`, never for a real wiki. With its own PostgreSQL instance, `local.sh` also writes `scale-queries.txt` (the 20 most expensive statements, `pg_stat_statements`) and `scale-plans.txt` (plans of statements over 250 ms, `auto_explain`). The report gets the section "Large wiki".
 
 ## Important switches
 

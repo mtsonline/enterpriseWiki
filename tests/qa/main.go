@@ -20,6 +20,8 @@ const usage = `usage: qa <command> [flags]
   static       scanners of the CI (govulncheck, gosec, npm audit) -> static.json
   report       report of all result files                      -> report.md
   cleanup      remove the QA area, accounts and groups
+  scale-seed   the area and template rows of the scale test        -> scale-seed.json
+  scale        response times of a very large wiki (data of scale.sql) -> scale.json
   all          seed, functional, load, pentest, static, report
 
 Flags (all commands):
@@ -116,6 +118,18 @@ func main() {
 		fail(pentest(o, world()))
 	case "cleanup":
 		fail(cleanup(o))
+	case "scale-seed":
+		sd, err := scaleSeed(o, world())
+		fail(err)
+		fail(writeJSON(o.Out, "scale-seed.json", sd))
+		// one line for tests/qa/local.sh, which passes it to scale.sql
+		fmt.Printf("scale-seed: root=%d tpl=%d admin=%d readers=%d\n", sd.Root, sd.Tpl, sd.Admin, sd.Readers)
+	case "scale":
+		var sd ScaleSeed
+		if err := readJSON(o.Out, "scale-seed.json", &sd); err != nil || sd.Base != o.Base {
+			fail(fmt.Errorf("no scale data for %s in %s: run tests/qa/local.sh scale", o.Base, o.Out))
+		}
+		fail(scale(o, world(), &sd))
 	case "all":
 		// the penetration test comes last: it leaves locked accounts, huge
 		// audit entries and blocked connections behind
