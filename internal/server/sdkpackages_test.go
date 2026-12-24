@@ -766,6 +766,12 @@ func TestSDKClusterUpdate(t *testing.T) {
 			if _, err := e.app.Instance.Shared.Exec(ctx, `INSERT INTO sdk_package_nodes(package_id, node, ok, stopped) VALUES ($1,$2,true,$3)`, id, other, otherStops); err != nil {
 				t.Fatal(err)
 			}
+			// node-b stays running: a node counts only while it reported
+			// within two minutes, and the check of a package can take that
+			// long on a busy machine
+			if _, err := e.app.Instance.Shared.Exec(ctx, `UPDATE config_nodes SET seen_at = now() WHERE node = $1`, other); err != nil {
+				t.Fatal(err)
+			}
 			return id
 		}
 		var rec map[string]any
