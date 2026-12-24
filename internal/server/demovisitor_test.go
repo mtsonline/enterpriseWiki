@@ -223,8 +223,11 @@ func TestDemoRebuild(t *testing.T) {
 		t.Fatalf("setting: %q", got)
 	}
 	firstObject := func() string {
+		t.Helper()
 		var ref string
-		_ = e.app.DB.QueryRow(t.Context(), `SELECT ref FROM demo_objects WHERE kind='root' OR kind='category' ORDER BY seq LIMIT 1`).Scan(&ref)
+		if err := e.app.DB.QueryRow(t.Context(), `SELECT ref FROM demo_objects WHERE kind='root' OR kind='category' ORDER BY seq LIMIT 1`).Scan(&ref); err != nil {
+			t.Fatalf("the first object of the demo: %v", err) // an empty answer would look like a rebuild
+		}
 		return ref
 	}
 	before := firstObject()

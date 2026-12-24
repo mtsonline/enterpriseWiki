@@ -127,17 +127,20 @@ func TestAuditLog(t *testing.T) {
 	}
 	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Forwarded role"}, nil, 201)
 	// an entry is sent once every transaction older than its own has ended
-	// (also those of other databases of the server): run until it is there
+	// (also those of other databases of the server): run until it is there;
+	// the entries before it may come in a batch of their own first
 	var body []byte
 	waitFor(t, "the entry at the webhook", func() bool {
 		if err := e.app.Workers.RunOnce(context.Background(), "audit.forward"); err != nil {
 			t.Fatal(err)
 		}
-		select {
-		case body = <-recv:
-			return true
-		default:
-			return false
+		for {
+			select {
+			case b := <-recv:
+				body = append(body, b...)
+			default:
+				return strings.Contains(string(body), "role.save")
+			}
 		}
 	})
 	if !strings.Contains(string(body), "role.save") || !strings.Contains(string(body), "Forwarded role") {
