@@ -129,6 +129,7 @@ If the account requires a second factor, the sign-in answers with `mfa_required`
 - **Events:** `POST /api/v1/x/content.events/calendars/{id}/events {"title", "starts_at", "ends_at", "all_day", "tz": "Europe/Vienna", "rrule": "FREQ=WEEKLY;BYDAY=MO", "registration": true, "capacity": 20, "reminders": [1440]}`; events of a period with `GET …/calendars/{id}/events?from=…&to=…` (series are expanded, `occurrences[].date` is the key for registrations; `sources` lists the further calendars the reader may view and the subscriptions, each with `key` (`calendar:ID`, `ical:URL`), `name`, `color` and `hidden`, from `source_settings` of the calendar: `[{"source": "calendar:12", "name", "color": "#rrggbb", "hidden": true}]`, only for sources in `more_sources`, at most 30). Registering: `POST …/events/{id}/registrations {"occurrence": "2026-11-23"}` (`interested: true` only for reminders).
 - **Signer of e-mail (admin):** `GET /api/v1/admin/mail/signer` (`plugin`: the chosen SDK plugin, empty for the S/MIME plugin of the wiki; `send_unsigned`; `plugins`: the SDK plugins that can sign, with `mail.sign` confirmed; `available`: the chosen plugin can sign now). `PUT` with `{"plugin", "send_unsigned"}` chooses (recent sign-in; a plugin that cannot sign: `400`; audit `mail.signer`).
 - **E-mail queue (admin):** `GET /api/v1/admin/mail` (status with counters per recipient), `GET /api/v1/admin/mail/outbox?status=failed&q=…`, `GET /api/v1/admin/mail/outbox/{id}` (with recipients and the last server answer).
+- **Limits of sending (admin, main site):** `GET /api/v1/admin/mail/limits` (the limits with the counts of the current period, at most 20 keys each), `POST` with `{"scope": "all|sender|source", "key", "max", "warn_at", "period_seconds", "enabled", "note"}` (`201`), `PUT /api/v1/admin/mail/limits/{id}`, `DELETE …/{id}` (`204`). Changes need a recent sign-in; audit `mail.limit.create|update|delete`. Other sites: `403`.
 
 ## Action register
 
@@ -682,6 +683,10 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/admin/mail/outbox/{id}` |
 | `POST` | `/api/v1/admin/mail/outbox/{id}/retry` |
 | `DELETE` | `/api/v1/admin/mail/outbox/{id}` |
+| `GET` | `/api/v1/admin/mail/limits` |
+| `POST` | `/api/v1/admin/mail/limits` |
+| `PUT` | `/api/v1/admin/mail/limits/{id}` |
+| `DELETE` | `/api/v1/admin/mail/limits/{id}` |
 | `GET` | `/api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}` |
 | `POST` | `/api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}` |
 | `GET` | `/api/v1/admin/privacy` |

@@ -129,6 +129,7 @@ Verlangt das Konto einen zweiten Faktor, antwortet die Anmeldung mit `mfa_requir
 - **Termine:** `POST /api/v1/x/content.events/calendars/{id}/events {"title", "starts_at", "ends_at", "all_day", "tz": "Europe/Vienna", "rrule": "FREQ=WEEKLY;BYDAY=MO", "registration": true, "capacity": 20, "reminders": [1440]}`; Termine eines Zeitraums mit `GET …/calendars/{id}/events?from=…&to=…` (Serien sind aufgelöst, `occurrences[].date` ist der Schlüssel für Anmeldungen; `sources` listet die weiteren Kalender, die die lesende Person sehen darf, und die Abonnements, je mit `key` (`calendar:ID`, `ical:URL`), `name`, `color` und `hidden`, aus `source_settings` des Kalenders: `[{"source": "calendar:12", "name", "color": "#rrggbb", "hidden": true}]`, nur für Quellen in `more_sources`, höchstens 30). Anmelden: `POST …/events/{id}/registrations {"occurrence": "2026-11-23"}` (`interested: true` nur für Erinnerungen).
 - **Signierer der E-Mails (Administration):** `GET /api/v1/admin/mail/signer` (`plugin`: das gewählte SDK-Plugin, leer für das S/MIME-Plugin des Wikis; `send_unsigned`; `plugins`: die SDK-Plugins, die signieren können, mit bestätigtem `mail.sign`; `available`: das gewählte Plugin kann jetzt signieren). `PUT` mit `{"plugin", "send_unsigned"}` wählt (frische Anmeldung; ein Plugin, das nicht signieren kann: `400`; Audit `mail.signer`).
 - **E-Mail-Warteschlange (Admin):** `GET /api/v1/admin/mail` (Status mit Zählern pro Empfänger), `GET /api/v1/admin/mail/outbox?status=failed&q=…`, `GET /api/v1/admin/mail/outbox/{id}` (mit Empfängern und letzter Serverantwort).
+- **Versandgrenzen (Administration, Hauptseite):** `GET /api/v1/admin/mail/limits` (die Grenzen mit den Zählern des laufenden Zeitraums, je höchstens 20 Schlüssel), `POST` mit `{"scope": "all|sender|source", "key", "max", "warn_at", "period_seconds", "enabled", "note"}` (`201`), `PUT /api/v1/admin/mail/limits/{id}`, `DELETE …/{id}` (`204`). Änderungen brauchen eine frische Anmeldung; Audit `mail.limit.create|update|delete`. Andere Sites: `403`.
 
 ## Aktionsregister
 
@@ -682,6 +683,10 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/mail/outbox/{id}` |
 | `POST` | `/api/v1/admin/mail/outbox/{id}/retry` |
 | `DELETE` | `/api/v1/admin/mail/outbox/{id}` |
+| `GET` | `/api/v1/admin/mail/limits` |
+| `POST` | `/api/v1/admin/mail/limits` |
+| `PUT` | `/api/v1/admin/mail/limits/{id}` |
+| `DELETE` | `/api/v1/admin/mail/limits/{id}` |
 | `GET` | `/api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}` |
 | `POST` | `/api/v1/mail/unsubscribe/{plugin}/{sub}/{mark}` |
 | `GET` | `/api/v1/admin/privacy` |

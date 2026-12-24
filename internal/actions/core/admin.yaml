@@ -973,6 +973,89 @@ actions:
         as: member
         body_json: '{"to": "test@example.com"}'
         expect_json: '{"status": "sent"}'
+  - id: core.mail.limits.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/mail/limits
+    success_status: 200
+    summary:
+      text:
+        en: List the limits of sending with what they counted in their current period
+        de: Die Versandgrenzen mit dem Stand ihres aktuellen Zeitraums auflisten
+    permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [mail, limits, list]}
+    ui: {entry: /app/admin/mail}
+    examples:
+      - name: default
+        as: admin
+      - name: refused
+        as: outsider
+        status: 403
+  - id: core.mail.limits.create
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/mail/limits
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["scope", "max", "period_seconds"], "properties": {"scope": {"type": "string", "enum": ["all", "sender", "source"]}, "key": {"type": "string", "maxLength": 320}, "max": {"type": "integer", "minimum": 1, "maximum": 100000000}, "warn_at": {"type": "integer", "minimum": 0}, "period_seconds": {"type": "integer", "minimum": 60, "maximum": 2592000}, "enabled": {"type": "boolean"}, "note": {"type": "string", "maxLength": 500}}}'
+    success_status: 201
+    summary:
+      text:
+        en: Add a limit of sending (recipients per period, for all e-mail, a sender or a source)
+        de: Eine Versandgrenze hinzufügen (Empfänger je Zeitraum, für alle E-Mails, einen Absender oder eine Quelle)
+    permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true, recent_sign_in: true, audit_event: mail.limit.create}
+    cli: {command: [mail, limits, add]}
+    ui: {entry: /app/admin/mail, control: {text: {en: Add limit, de: Grenze hinzufügen}}}
+    examples:
+      - name: default
+        as: admin
+        body_json: '{"scope": "source", "key": "example.notes", "max": 1000, "warn_at": 800, "period_seconds": 3600, "note": "Example"}'
+        expect_json: '{"scope": "source", "key": "example.notes", "max": 1000, "enabled": true}'
+      - name: warning_after_limit
+        as: admin
+        body_json: '{"scope": "all", "max": 10, "warn_at": 10, "period_seconds": 60}'
+        status: 400
+  - id: core.mail.limits.update
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/mail/limits/{id}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["scope", "max", "period_seconds"], "properties": {"scope": {"type": "string", "enum": ["all", "sender", "source"]}, "key": {"type": "string", "maxLength": 320}, "max": {"type": "integer", "minimum": 1, "maximum": 100000000}, "warn_at": {"type": "integer", "minimum": 0}, "period_seconds": {"type": "integer", "minimum": 60, "maximum": 2592000}, "enabled": {"type": "boolean"}, "note": {"type": "string", "maxLength": 500}}}'
+    success_status: 200
+    summary:
+      text:
+        en: Change a limit of sending
+        de: Eine Versandgrenze ändern
+    permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true, recent_sign_in: true, audit_event: mail.limit.update}
+    cli: {command: [mail, limits, set]}
+    ui: {entry: /app/admin/mail, control: {text: {en: Save limit, de: Grenze speichern}}}
+    examples:
+      - name: default
+        given: ['core.mail.limits.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.mail.limits.create#default.id}"}'
+        body_json: '{"scope": "source", "key": "example.notes", "max": 2000, "period_seconds": 86400, "enabled": false}'
+        expect_json: '{"max": 2000, "enabled": false}'
+  - id: core.mail.limits.delete
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/admin/mail/limits/{id}
+    success_status: 204
+    summary:
+      text:
+        en: Remove a limit of sending (e-mail that waited for it goes out)
+        de: Eine Versandgrenze entfernen (E-Mails, die auf sie warteten, gehen hinaus)
+    permission: {key: core.mail.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true, recent_sign_in: true, audit_event: mail.limit.delete}
+    cli: {command: [mail, limits, remove]}
+    ui: {entry: /app/admin/mail, control: {text: {en: Remove limit, de: Grenze entfernen}}}
+    examples:
+      - name: default
+        given: ['core.mail.limits.create#default']
+        as: admin
+        path_params_json: '{"id": "${given.core.mail.limits.create#default.id}"}'
+        status: 204
   - id: core.privacy.register
     category: CATEGORY_ACTION
     method: GET

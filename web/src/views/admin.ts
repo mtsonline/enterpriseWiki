@@ -13,6 +13,7 @@ import { licenseAdmin, licenseNotice, type LicenseStatus } from './adminLicense'
 import { importAdmin } from './adminImport';
 import { keysAdmin } from './adminKeys';
 import { limitsAdmin } from './adminLimits';
+import { mailLimitsSection, type MailLimit } from './adminMailLimits';
 import { overviewAdmin } from './adminOverview';
 import { dataAdmin } from './adminData';
 import { consentAdmin } from './adminConsent';
@@ -976,6 +977,8 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
     api.get<{ config: { mail: MailConfig }; path: string; locked?: string[] }>('admin/settings'), api.get<MailStatus>('admin/mail'),
     api.get<OutboxEntry[]>(`admin/mail/outbox${qs({ status: filter, q, limit: 100 })}`), api.get<string[]>('admin/jobs')]);
   const signer = await api.get<MailSignerView>('admin/mail/signer');
+  // the limits of sending belong to the instance: shown on the main site only
+  const limits = state.site.site === 'main' || isInstanceAdmin() ? await api.get<MailLimit[]>('admin/mail/limits').catch(() => null) : null;
   const m = cfg.config.mail;
   const enabled = checkbox(t('mail.enabled'), m.enabled !== false, { help: t('mail.enabled_help') });
   const transport = select(['auto', 'smtp', 'sendmail', 'log', 'none'].map((x) => ({ value: x, label: t(`mail.transport.${x}`) })), m.transport || 'auto');
@@ -1085,7 +1088,7 @@ async function mailAdmin(panel: HTMLElement, query: URLSearchParams): Promise<vo
       ...['pending', 'sent', 'failed'].flatMap((k) => [h('dt', null, t(`mail.rcount.${k}`)), h('dd', null, String(st.recipients[k] ?? 0))]),
       h('dt', null, t('mail.held_messages')), h('dd', null, String(st.counts.held ?? 0)),
       h('dt', null, t('mail.bounce')), h('dd', null, st.bounces ? t('mail.bounce_on') : t('mail.bounce_off'))),
-    testForm, signerForm(signer, reload), form,
+    testForm, signerForm(signer, reload), limits ? mailLimitsSection(limits, reload) : null, form,
     h('section', { class: 'ew-section', 'aria-labelledby': 'ew-ob-h' }, h('h2', { id: 'ew-ob-h' }, t('mail.outbox')),
       filterForm, h('div', { class: 'ew-actions' }, button(t('mail.send_now'), () => void runJob('mail')), st.bounces ? button(t('mail.bounces_now'), () => void runJob('mail.bounces')) : null,
         m.inbound?.imap_host ? button(t('mail.inbound_now'), () => void runJob('plugin.mail.fetch')) : null),

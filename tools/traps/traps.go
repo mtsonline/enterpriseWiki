@@ -10011,4 +10011,25 @@ var traps = []trap{
 		New:  "nothing updated ($plog.log)\"; write_state probe-failed \"$version\" ;;\n\t\t*)",
 		Pkg:  "./internal/pluginmgr/", Tests: "^TestUpdateDockerScript$",
 	},
+	{
+		ID: "mail.limit-ignored", About: "a worker sends a message without reserving it against the limits of sending",
+		File: "internal/mail/service.go",
+		Old:  "\t\t\tif err := s.reserveFor(ctx, m); err != nil {",
+		New:  "\t\t\tif err := error(nil); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestMailLimits",
+	},
+	{
+		ID: "mail.limit-race", About: "workers that reserve at the same time pass a limit of sending together",
+		File: "internal/mail/limits.go",
+		Old:  "\t\t\t\t\t\tWHERE u.count + EXCLUDED.count <= $5",
+		New:  "\t\t\t\t\t\tWHERE $5 > 0",
+		Pkg:  "./internal/server/", Tests: "^TestMailLimitsConcurrent$",
+	},
+	{
+		ID: "mail.limit-sender-shared", About: "a limit for each sender counts all senders together",
+		File: "internal/mail/limits.go",
+		Old:  "\t\t\tcase LimitSender:\n\t\t\t\tkey = from\n",
+		New:  "\t\t\tcase LimitSender:\n\t\t\t\tkey = \"\"\n",
+		Pkg:  "./internal/server/", Tests: "^TestMailLimits$",
+	},
 }
