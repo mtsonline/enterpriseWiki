@@ -1550,6 +1550,30 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.0.0' });
   await panel.getByRole('row', { name: /example\.package 1\.1\.0/ }).filter({ hasText: /(replaced|ersetzt)/i }).first().waitFor();
 
+  // 1.2.0 brings a database of its own with a migration (plan P5e): its
+  // check also runs 1.0.0 on the migrated data, so going back stays possible
+  await panel.getByLabel(/^(package to hand in|einzureichendes paket)/i).setInputFiles(file.replace(/\.ewp$/, '-1.2.0.ewp'));
+  await panel.getByRole('button', { name: /^(hand in|einreichen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /example\.package 1\.2\.0/ }).first().waitFor();
+  await idle();
+  await panel.getByRole('button', { name: /^(install|installieren:) example\.package 1\.2\.0$/i }).click();
+  const mig = page.locator('dialog[open]');
+  await mig.getByText(/(changes stored data|ändert gespeicherte daten)/i).first().waitFor();
+  await mig.getByRole('checkbox', { name: /(i confirm: this version changes stored data|ich bestätige: diese version ändert gespeicherte daten)/i }).check();
+  await a11y('consent to an update that changes stored data');
+  await mig.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor({ timeout: 300_000 });
+  await idle();
+  assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.2.0' });
+  const v120 = panel.getByRole('row', { name: /example\.package 1\.2\.0/ }).filter({ hasText: /(active|aktiv)/i });
+  await v120.getByText(/(the check showed that version 1\.0\.0 runs with it|die prüfung hat gezeigt, dass version 1\.0\.0 damit läuft)/i).waitFor();
+  await a11y('going back after proven migrations');
+  await v120.getByRole('button', { name: /^(go back from example\.package to version 1\.0\.0|example\.package auf version 1\.0\.0 zurücksetzen)$/i }).click();
+  await page.locator('dialog[open]').locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /example\.package (runs again in version 1\.0\.0|läuft wieder in version 1\.0\.0)/i }).first().waitFor();
+  await idle();
+  assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.0.0' });
+
   // removed: it stops, its data stays
   await panel.getByRole('button', { name: /^(remove example\.package 1\.0\.0|example\.package 1\.0\.0 entfernen)$/i }).click();
   const rm = page.locator('dialog[open]');

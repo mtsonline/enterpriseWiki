@@ -218,7 +218,8 @@ CREATE TABLE sdk_packages (
     dir          text NOT NULL DEFAULT '',       -- where the package is unpacked
     stop_before  boolean NOT NULL DEFAULT false, -- updating in a cluster with migrations: every node stops the version before first
     error        text NOT NULL DEFAULT '',       -- why the installation failed
-    verify       jsonb                           -- the latest check with its examples (plan P5e): result, grants, version of the wiki, time; NULL: never checked
+    verify       jsonb,                          -- the latest check with its examples (plan P5e): result, grants, version of the wiki, time; NULL: never checked
+    tolerate_migrations jsonb NOT NULL DEFAULT '[]' -- migrations of the plugin's database this version lacks but runs with: set only by going back after a check proved it (plan P5e)
 );
 -- the same package waits at most once
 CREATE UNIQUE INDEX sdk_packages_pending ON sdk_packages(sha256) WHERE state = 'pending';

@@ -249,10 +249,14 @@ func runnerOf(c *config.Config, check bool) config.PluginRunner {
 // pluginDatabase is the own database schema of an SDK plugin (see
 // internal/plugindb), with the limits of the expert settings as they are
 // when the plugin starts.
-func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKinds, emits []string) sdkhost.Database {
+func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKinds, emits []string, tolerate []config.ToleratedMigration) sdkhost.Database {
 	c := in.Config.Get()
 	opts := c.Plugins.SDKOptions[pluginID]
-	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations,
+	var tol []plugindb.Migration
+	for _, m := range tolerate {
+		tol = append(tol, plugindb.Migration{Version: m.Version, Name: m.Name, Sum: m.Sum})
+	}
+	return &plugindb.Plugin{Pool: in.Shared, Box: in.Secrets, URL: c.Database.URL, ID: pluginID, Migrations: migrations, Tolerate: tol,
 		Outbound: plugindb.Outbound{Grants: grants, NotifyKinds: notifyKinds, MailExternal: opts.MailExternal, MailHTML: opts.MailHTML,
 			MailAttachments: opts.MailAttachments, MailBulk: opts.MailBulk, Emits: emits},
 		Outbox: in.startOutbox,

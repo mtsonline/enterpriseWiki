@@ -1102,6 +1102,20 @@ type SDKDevPlugin struct {
 	// (such as audit.write, notify.send); one the manifest does not ask
 	// for is refused. What is not confirmed, the plugin does not get.
 	Grants []string `yaml:"grants,omitempty" json:"grants"`
+	// TolerateMigrations are migrations of the plugin's own database that
+	// the program does not have but may still run with (going back after
+	// an update whose check proved it, plan P5e): same version and same
+	// sum, nothing else. Installed packages get them from their record;
+	// in the development mode only config.yaml sets them.
+	TolerateMigrations []ToleratedMigration `yaml:"tolerate_migrations,omitempty" json:"tolerate_migrations,omitempty"`
+}
+
+// ToleratedMigration is a migration a plugin may run with although its
+// program lacks it (see SDKDevPlugin.TolerateMigrations).
+type ToleratedMigration struct {
+	Version int    `yaml:"version" json:"version"`
+	Name    string `yaml:"name" json:"name"`
+	Sum     string `yaml:"sum" json:"sum"` // SHA-256 of the file, hex
 }
 
 // SourceCredential is the access data for the sources below an https
@@ -2235,9 +2249,31 @@ func validateSDKDev(list []SDKDevPlugin) error {
 				return fmt.Errorf("plugins.sdk_dev[%d]: grant %q: a key of the manifest's grants other than net: (those go into net)", i, g)
 			}
 		}
+		if err := ValidateTolerated(p.TolerateMigrations); err != nil {
+			return fmt.Errorf("plugins.sdk_dev[%d]: %w", i, err)
+		}
 	}
 	return nil
 }
+
+// ValidateTolerated checks the form of tolerated migrations: at most 100,
+// each with a version, the file name of a migration and a SHA-256 sum.
+func ValidateTolerated(list []ToleratedMigration) error {
+	if len(list) > 100 {
+		return errors.New("tolerate_migrations: at most 100")
+	}
+	for _, m := range list {
+		if m.Version < 1 || !toleratedNameRe.MatchString(m.Name) || !sha256HexRe.MatchString(m.Sum) {
+			return fmt.Errorf("tolerate_migrations: %q needs a version, the file name of a migration and its SHA-256 sum (64 hex digits)", m.Name)
+		}
+	}
+	return nil
+}
+
+var (
+	toleratedNameRe = regexp.MustCompile(`^[0-9]{4}_[a-z0-9_]{1,80}\.sql$`) // as plugindb names them
+	sha256HexRe     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
 
 func validateKeyStore(s Secrets) error {
 	if p := s.PKCS11; p.Socket != "" || p.HelperUID != 0 {

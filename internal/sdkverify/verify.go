@@ -38,6 +38,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mtsonline/enterprisewiki/internal/actions"
 	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/config"
@@ -162,67 +163,208 @@ func Run(ctx context.Context, in Input, log *slog.Logger) (*Result, error) {
 	if err := os.Setenv(app.SDKCheckEnv, "1"); err != nil {
 		return nil, err
 	}
-	cfgPath := filepath.Join(dir, "config.yaml")
-	fileDoc, settings, err := config.SplitDocuments(c)
+	adminPW, err := secret()
+	if err != nil {
+		return nil, err
+	}
+	adminPW = "Check-" + adminPW[:24] + "!" // the password rules want several kinds of characters
+	ph := &phase{c: c, dir: dir, pluginID: in.PluginID, adminPW: adminPW, log: log}
+
+	// the version to check
+	var tolerate []config.ToleratedMigration
+	if in.Previous != nil {
+		if tolerate, err = newMigrations(in.Manifest, in.Previous.Manifest); err != nil {
+			return nil, err
+		}
+	}
+	newPlugin := config.SDKDevPlugin{Program: in.Program, Manifest: in.Manifest, Grants: in.Grants}
+	res, err := ph.run(ctx, newPlugin, acts)
+	if err != nil || !res.Passed || len(tolerate) == 0 {
+		return res, err
+	}
+	rb, err := checkRollback(ctx, in, c, dir, adminPW, newPlugin, tolerate, log)
+	if err != nil {
+		return nil, err
+	}
+	res.Rollback = rb
+	return res, nil
+}
+
+// checkRollback checks going back after an update's migrations, on a
+// database of its own: the new version starts once, which migrates the
+// plugin's own database, then the installed version runs its examples on
+// it, tolerating exactly the update's migrations it lacks. The data of the
+// examples of the update stay out, so that the installed version's
+// examples find the state they expect.
+func checkRollback(ctx context.Context, in Input, base *config.Config, dir, adminPW string, newPlugin config.SDKDevPlugin,
+	tolerate []config.ToleratedMigration, log *slog.Logger) (*contract.Rollback, error) {
+	prevManifest, err := os.ReadFile(in.Previous.Manifest) // #nosec G304 -- the manifest of the installed package
+	if err != nil {
+		return nil, err
+	}
+	prevActs, err := ManifestActions(prevManifest, in.PluginID)
+	if err != nil {
+		return nil, err
+	}
+	dbURL, drop, err := throwawayDatabase(ctx, in.DatabaseURL)
+	if err != nil {
+		return nil, err
+	}
+	defer drop()
+	backDir := filepath.Join(dir, "back")
+	if err := os.Mkdir(backDir, 0o700); err != nil {
+		return nil, err
+	}
+	c := *base
+	c.Database.URL = dbURL
+	c.Storage.Path = filepath.Join(backDir, "data")
+	ph := &phase{c: &c, dir: backDir, pluginID: in.PluginID, adminPW: adminPW, log: log}
+
+	rb := &contract.Rollback{}
+	for _, m := range tolerate {
+		rb.Migrations = append(rb.Migrations, contract.Migration{Version: m.Version, Name: m.Name, Sum: m.Sum})
+	}
+	// the new version migrates (it runs no examples here)
+	migrated, err := ph.run(ctx, newPlugin, nil)
+	if err != nil {
+		return nil, err
+	}
+	if !migrated.Passed {
+		rb.Checks = migrated.Checks
+		return rb, nil
+	}
+	back, err := ph.run(ctx, config.SDKDevPlugin{Program: in.Previous.Program, Manifest: in.Previous.Manifest, Grants: in.Previous.Grants,
+		TolerateMigrations: tolerate}, prevActs)
+	if err != nil {
+		return nil, err
+	}
+	rb.Passed, rb.Checks = back.Passed, back.Checks
+	return rb, nil
+}
+
+// newMigrations are the migrations of the plugin's own database in the
+// package of manifest that the package of previous lacks (by version).
+func newMigrations(manifest, previous string) ([]config.ToleratedMigration, error) {
+	cur, err := readMigrations(manifest)
+	if err != nil {
+		return nil, err
+	}
+	old, err := readMigrations(previous)
+	if err != nil {
+		return nil, err
+	}
+	known := map[int]bool{}
+	for _, m := range old {
+		known[m.Version] = true
+	}
+	var out []config.ToleratedMigration
+	for _, m := range cur {
+		if !known[m.Version] {
+			out = append(out, config.ToleratedMigration{Version: m.Version, Name: m.Name, Sum: m.Sum})
+		}
+	}
+	return out, nil
+}
+
+// readMigrations reads the migrations next to a manifest (none: none).
+func readMigrations(manifest string) ([]plugindb.Migration, error) {
+	dir := filepath.Join(filepath.Dir(manifest), "migrations")
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return plugindb.ReadMigrations(dir)
+}
+
+// phase is one wiki of the check on its databases: the version to check
+// and, after an update's migrations, the installed version on the same
+// data. Each phase opens the wiki anew with its plugin in the development
+// mode; the accounts and data of the phase before stay.
+type phase struct {
+	c        *config.Config
+	dir      string
+	pluginID string
+	adminPW  string
+	log      *slog.Logger
+	n        int // phases so far
+}
+
+// run starts the wiki with plugin, runs the examples of acts and closes
+// the wiki again. The plugin's own database is dropped afterwards, except
+// after a phase without examples (acts nil): that one only migrates it for
+// the next phase.
+func (ph *phase) run(ctx context.Context, plugin config.SDKDevPlugin, acts []actions.Action) (*Result, error) {
+	ph.n++
+	c := *ph.c
+	c.Plugins.SDKDev = []config.SDKDevPlugin{plugin}
+	cfgPath := filepath.Join(ph.dir, "config.yaml")
+	fileDoc, settings, err := config.SplitDocuments(&c)
 	if err != nil {
 		return nil, err
 	}
 	if err := config.WriteDocument(cfgPath, fileDoc); err != nil {
 		return nil, err
 	}
-	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: log, Migrate: true, Settings: settings})
+	a, err := app.New(ctx, app.Options{ConfigPath: cfgPath, Log: ph.log, Migrate: true, Settings: settings})
 	if err != nil {
 		return nil, fmt.Errorf("the wiki of the check: %w", err)
 	}
 	defer a.Close()
 	// the plugin's own database of the check (made at its first start)
-	defer func() { _ = plugindb.Drop(context.WithoutCancel(ctx), a.Instance.Shared, in.PluginID) }()
+	drop := true
+	defer func() {
+		if drop {
+			_ = plugindb.Drop(context.WithoutCancel(ctx), a.Instance.Shared, ph.pluginID)
+		}
+	}()
 
-	adminPW, err := secret()
-	if err != nil {
-		return nil, err
-	}
-	adminPW = "Check-" + adminPW[:24] + "!" // the password rules want several kinds of characters
-	cctx := identity.With(ctx, identity.CLI())
-	rid, err := a.Auth.EnsureRole(cctx, "Administrators", "", true)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := a.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "admin", Password: adminPW, DisplayName: "Admin", Roles: []int64{rid}}); err != nil {
-		return nil, err
+	if ph.n == 1 {
+		cctx := identity.With(ctx, identity.CLI())
+		rid, err := a.Auth.EnsureRole(cctx, "Administrators", "", true)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := a.Auth.CreateLocalUserUnchecked(cctx, auth.NewUser{Username: "admin", Password: ph.adminPW, DisplayName: "Admin", Roles: []int64{rid}}); err != nil {
+			return nil, err
+		}
 	}
 
 	// the wiki on a socket only this process reaches
-	sock := filepath.Join(dir, "wiki.sock")
+	sock := filepath.Join(ph.dir, fmt.Sprintf("wiki-%d.sock", ph.n))
 	lis, err := net.Listen("unix", sock)
 	if err != nil {
 		return nil, err
 	}
 	web := fstest.MapFS{"index.html": {Data: []byte("<!DOCTYPE html><html><head><title>check</title></head><body><main id=\"app\"></main></body></html>")}}
-	srv := server.NewInstance(a.Instance, web, pluginmgr.New(dir, a.Config, nil))
+	srv := server.NewInstance(a.Instance, web, pluginmgr.New(ph.dir, a.Config, nil))
 	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	safe.Go(log, "sdk check: wiki", func() { _ = hs.Serve(lis) })
+	safe.Go(ph.log, "sdk check: wiki", func() { _ = hs.Serve(lis) })
 	defer hs.Close()
 
 	a.Instance.SDK.Start()
 	defer a.Instance.SDK.Stop()
 	wctx, cancel := context.WithTimeout(ctx, time.Minute)
-	err = a.Instance.SDK.WaitRunning(wctx, in.PluginID)
+	err = a.Instance.SDK.WaitRunning(wctx, ph.pluginID)
 	cancel()
 	if err != nil {
-		return &Result{Checks: []Check{{Action: in.PluginID, State: Failed, Code: contract.CodeNoStart, Detail: err.Error()}}}, nil
+		return &Result{Checks: []Check{{Action: ph.pluginID, State: Failed, Code: contract.CodeNoStart, Detail: err.Error()}}}, nil
 	}
 
 	// the command-line way reads the same configuration
 	if err := os.Setenv("EWIKI_CONFIG", cfgPath); err != nil {
 		return nil, err
 	}
-	r := newRunner(a, sock, dir, adminPW, acts)
-	if err := r.admin.login("admin", adminPW); err != nil {
+	r := newRunner(a, sock, ph.dir, ph.adminPW, acts)
+	if err := r.admin.login("admin", ph.adminPW); err != nil {
 		return nil, err
 	}
-	return r.all(ctx), nil
+	res := r.all(ctx)
+	drop = acts != nil
+	return res, nil
 }
+
+// databaseMade, when set (only by the tests), learns the name of every
+// database of a check made, so that they can see it is dropped again.
+var databaseMade func(name string)
 
 // throwawayDatabase makes a database for the check next to the wiki's and
 // returns its address and how to drop it.
@@ -244,6 +386,9 @@ func throwawayDatabase(ctx context.Context, wikiURL string) (string, func(), err
 	if _, err := pool.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
 		pool.Close()
 		return "", nil, fmt.Errorf("the database of the check (the wiki's database user needs CREATEDB): %w", err)
+	}
+	if databaseMade != nil {
+		databaseMade(name)
 	}
 	drop := func() {
 		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)

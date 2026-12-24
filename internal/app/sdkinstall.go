@@ -161,7 +161,7 @@ func (a *App) installSDK(ctx context.Context, rec *SDKPackage, view *SDKPackageV
 	// sync of this process.
 	a.Instance.sdkSyncMu.Lock()
 	defer a.Instance.sdkSyncMu.Unlock()
-	it := installedOf(rec.ID, view.Signature.Level, dir, prog, progSum, in)
+	it := installedOf(rec.ID, view.Signature.Level, dir, prog, progSum, in, nil)
 	if _, err := a.Instance.SDK.Add(it); err != nil {
 		return err
 	}
@@ -184,9 +184,13 @@ func (a *App) installSDK(ctx context.Context, rec *SDKPackage, view *SDKPackageV
 	})
 }
 
-func installedOf(pkgID int64, level, dir, prog, progSum string, in SDKInstallInput) sdkplugins.Installed {
+// tolerate are the migrations the version runs with although it lacks
+// them (the record's tolerate_migrations; never from an administrator's
+// input).
+func installedOf(pkgID int64, level, dir, prog, progSum string, in SDKInstallInput, tolerate []config.ToleratedMigration) sdkplugins.Installed {
 	return sdkplugins.Installed{SDKDevPlugin: config.SDKDevPlugin{Program: filepath.Join(dir, filepath.FromSlash(prog)),
-		Manifest: filepath.Join(dir, pkg.ManifestYAML), Net: slices.Clone(in.Net), AllowInternal: in.AllowInternal, Grants: slices.Clone(in.Grants)},
+		Manifest: filepath.Join(dir, pkg.ManifestYAML), Net: slices.Clone(in.Net), AllowInternal: in.AllowInternal, Grants: slices.Clone(in.Grants),
+		TolerateMigrations: slices.Clone(tolerate)},
 		Package: pkgID, Level: level, ProgramSHA256: progSum}
 }
 
@@ -342,7 +346,7 @@ func (a *App) SetSDKPackageActive(ctx context.Context, id int64, on bool) (*SDKP
 			}
 		}
 		if _, err := a.Instance.SDK.Add(installedOf(rec.ID, view.Signature.Level, rec.dir, prog, sum,
-			SDKInstallInput{Grants: rec.Grants, Net: rec.Net, AllowInternal: rec.AllowInternal})); err != nil {
+			SDKInstallInput{Grants: rec.Grants, Net: rec.Net, AllowInternal: rec.AllowInternal}, rec.TolerateMigrations)); err != nil {
 			return nil, apperr.BadRequest("%s", err.Error())
 		}
 		wctx, cancel := context.WithTimeout(ctx, sdkInstallWait)
@@ -394,7 +398,7 @@ func installedSDKPlugins(ctx context.Context, q db.Querier) ([]sdkplugins.Instal
 				sum = f.SHA256
 			}
 		}
-		out = append(out, installedOf(p.ID, p.Level, p.dir, prog, sum, SDKInstallInput{Grants: p.Grants, Net: p.Net, AllowInternal: p.AllowInternal}))
+		out = append(out, installedOf(p.ID, p.Level, p.dir, prog, sum, SDKInstallInput{Grants: p.Grants, Net: p.Net, AllowInternal: p.AllowInternal}, p.TolerateMigrations))
 	}
 	return out, rows.Err()
 }

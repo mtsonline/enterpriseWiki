@@ -31,6 +31,10 @@ type Plugin struct {
 	// grants and the notification kinds of its manifest.
 	Outbound Outbound
 	Limits   Limits
+	// Tolerate are applied migrations the plugin's package does not have
+	// that it may still run with: proven by the check of the update that
+	// brought them (see Migrate). Empty for every ordinary start.
+	Tolerate []Migration
 	Log      *slog.Logger
 	// Outbox starts the worker that takes over the plugin's outbox, once
 	// its database is ready (nil: none, e.g. in tests of the host).
@@ -59,7 +63,7 @@ func (p *Plugin) Prepare(ctx context.Context) error {
 	if err != nil {
 		return refusal(err)
 	}
-	applied, err := Migrate(ctx, p.URL, acct, list)
+	applied, err := Migrate(ctx, p.URL, acct, list, p.Tolerate)
 	for _, name := range applied {
 		p.Log.Info("plugin migration applied", "plugin", p.ID, "migration", name)
 	}
