@@ -47,11 +47,21 @@ const maxVerifyOutput = 4 << 20
 // SDKVerifyRecord is the latest check of a package, kept with it: the
 // result, the grants it ran with, the version of the wiki and when.
 type SDKVerifyRecord struct {
-	Result  *contract.Result `json:"result"`
-	Grants  []string         `json:"grants"`
-	Version string           `json:"version"`
-	Commit  string           `json:"commit"`
-	At      time.Time        `json:"at"`
+	Result *contract.Result `json:"result"`
+	// Previous: the version going back was checked to (an update with
+	// migrations, plan P5e); nil: none was.
+	Previous *SDKVerifyPrevious `json:"previous,omitempty"`
+	Grants   []string           `json:"grants"`
+	Version  string             `json:"version"`
+	Commit   string             `json:"commit"`
+	At       time.Time          `json:"at"`
+}
+
+// SDKVerifyPrevious names the version a check ran going back to: its
+// record and package.
+type SDKVerifyPrevious struct {
+	ID     int64  `json:"id"`
+	SHA256 string `json:"sha256"`
 }
 
 // sdkVerifyReuse is how long a passed check counts for installing the same
@@ -60,10 +70,14 @@ type SDKVerifyRecord struct {
 const sdkVerifyReuse = time.Hour
 
 // fresh: the record is a passed check of exactly these grants on this
-// program of the wiki, recent enough to install without running it again.
-func (v *SDKVerifyRecord) fresh(grants []string) bool {
+// program of the wiki, recent enough to install without running it again,
+// and, when going back to prev is to be checked, one that checked it.
+func (v *SDKVerifyRecord) fresh(grants []string, prev *SDKPackage) bool {
 	if v == nil || v.Result == nil || !v.Result.Passed || v.Version != version.Version || v.Commit != version.Commit ||
 		time.Since(v.At) > sdkVerifyReuse {
+		return false
+	}
+	if prev != nil && (v.Previous == nil || v.Previous.ID != prev.ID || v.Previous.SHA256 != prev.SHA256) {
 		return false
 	}
 	a, b := slices.Clone(v.Grants), slices.Clone(grants)
@@ -77,7 +91,11 @@ func (v *SDKVerifyRecord) fresh(grants []string) bool {
 // hour counts, otherwise it runs now. A package that does not pass is not
 // installed; the result stays with it.
 func (a *App) requireSDKCheck(ctx context.Context, rec *SDKPackage, grants []string) error {
-	if rec.Verify.fresh(grants) {
+	prev, err := a.checkPrevious(ctx, rec)
+	if err != nil {
+		return err
+	}
+	if rec.Verify.fresh(grants, prev) {
 		return nil
 	}
 	res, err := a.VerifySDKPackage(ctx, rec.ID, grants)
@@ -88,6 +106,34 @@ func (a *App) requireSDKCheck(ctx context.Context, rec *SDKPackage, grants []str
 		return apperr.Conflict("the plugin did not pass the check with its examples; the results are shown at the package")
 	}
 	return nil
+}
+
+// checkPrevious is the version going back to is checked with the package
+// rec (plan P5e): for a waiting package the installed version, for an
+// installed one its previous version, and only when rec brings migrations
+// of the plugin's own database that version lacks. nil: none.
+func (a *App) checkPrevious(ctx context.Context, rec *SDKPackage) (*SDKPackage, error) {
+	var states []string
+	switch rec.State {
+	case "pending":
+		states = []string{"active", "disabled"}
+	case "active", "disabled":
+		states = []string{"previous"}
+	default:
+		return nil, nil
+	}
+	prev, err := scanSDKPackage(a.DB.QueryRow(ctx, `SELECT `+sdkPackageCols+` FROM sdk_packages
+		WHERE plugin_id=$1 AND state = ANY($2) AND id <> $3 ORDER BY id DESC LIMIT 1`, rec.PluginID, states, rec.ID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(newMigrations(prev.View, rec.View)) == 0 {
+		return nil, nil
+	}
+	return prev, nil
 }
 
 // VerifySDKPackage checks the plugin of a package (waiting or installed)
@@ -145,11 +191,34 @@ func (a *App) VerifySDKPackage(ctx context.Context, id int64, grants []string) (
 		return nil, err
 	}
 	prog := filepath.Join(unpacked, filepath.FromSlash(path.Join("bin", "linux-"+runtime.GOARCH, view.ID)))
-	res, err := a.runSDKCheck(ctx, contract.Input{PluginID: view.ID, Program: prog, Manifest: filepath.Join(unpacked, pkg.ManifestYAML), Grants: grants})
+	in := contract.Input{PluginID: view.ID, Program: prog, Manifest: filepath.Join(unpacked, pkg.ManifestYAML), Grants: grants}
+	// going back after its migrations: the version before, unpacked too
+	prev, err := a.checkPrevious(ctx, rec)
 	if err != nil {
 		return nil, err
 	}
-	rec2, err := json.Marshal(SDKVerifyRecord{Result: res, Grants: grants, Version: version.Version, Commit: version.Commit, At: time.Now()})
+	var checked *SDKVerifyPrevious
+	if prev != nil {
+		pv, err := a.readSDKPackageFile(ctx, a.sdkPackagePath(prev.SHA256))
+		if err != nil {
+			return nil, err
+		}
+		if pv.ID != prev.PluginID || pv.Version != prev.Version {
+			return nil, apperr.BadRequest("the package file of version %s no longer matches its record", prev.Version)
+		}
+		before := filepath.Join(dir, "previous")
+		if err := a.unpackSDKPackage(a.sdkPackagePath(prev.SHA256), before); err != nil {
+			return nil, err
+		}
+		in.Previous = &contract.Previous{Program: filepath.Join(before, filepath.FromSlash(path.Join("bin", "linux-"+runtime.GOARCH, pv.ID))),
+			Manifest: filepath.Join(before, pkg.ManifestYAML), Grants: slices.Clone(prev.Grants)}
+		checked = &SDKVerifyPrevious{ID: prev.ID, SHA256: prev.SHA256}
+	}
+	res, err := a.runSDKCheck(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	rec2, err := json.Marshal(SDKVerifyRecord{Result: res, Previous: checked, Grants: grants, Version: version.Version, Commit: version.Commit, At: time.Now()})
 	if err != nil {
 		return nil, err
 	}

@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/worker"
@@ -315,7 +316,11 @@ type SDKPackage struct {
 	// Verify is the latest check with its examples (plan P5e); nil: never
 	// checked
 	Verify *SDKVerifyRecord `json:"verify,omitempty"`
-	dir    string
+	// TolerateMigrations: migrations of the plugin's own database this
+	// version lacks but runs with, set when it became active again by
+	// going back after a check proved it (plan P5e)
+	TolerateMigrations []config.ToleratedMigration `json:"tolerate_migrations"`
+	dir                string
 }
 
 // sdkPackageDir is where the package files lie: below the file storage,
@@ -471,13 +476,13 @@ func (a *App) SubmitSDKPackage(ctx context.Context, r io.Reader, source string, 
 }
 
 const sdkPackageCols = `id, plugin_id, version, sha256, size, level, state, reason, source, view, submitted_at, submitted_by, decided_at, decided_by,
-	grants, net, allow_internal, dir, error, verify`
+	grants, net, allow_internal, dir, error, verify, tolerate_migrations`
 
 func scanSDKPackage(row pgx.Row) (*SDKPackage, error) {
 	var p SDKPackage
-	var raw, verify []byte
+	var raw, verify, tolerate []byte
 	if err := row.Scan(&p.ID, &p.PluginID, &p.Version, &p.SHA256, &p.Size, &p.Level, &p.State, &p.Reason, &p.Source, &raw,
-		&p.SubmittedAt, &p.SubmittedBy, &p.DecidedAt, &p.DecidedBy, &p.Grants, &p.Net, &p.AllowInternal, &p.dir, &p.Error, &verify); err != nil {
+		&p.SubmittedAt, &p.SubmittedBy, &p.DecidedAt, &p.DecidedBy, &p.Grants, &p.Net, &p.AllowInternal, &p.dir, &p.Error, &verify, &tolerate); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(raw, &p.View); err != nil {
@@ -487,6 +492,12 @@ func scanSDKPackage(row pgx.Row) (*SDKPackage, error) {
 		if err := json.Unmarshal(verify, &p.Verify); err != nil {
 			return nil, err
 		}
+	}
+	if err := json.Unmarshal(tolerate, &p.TolerateMigrations); err != nil {
+		return nil, err
+	}
+	if p.TolerateMigrations == nil {
+		p.TolerateMigrations = []config.ToleratedMigration{}
 	}
 	return &p, nil
 }

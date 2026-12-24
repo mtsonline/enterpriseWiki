@@ -162,7 +162,7 @@ interface HandedIn {
   update?: { from_version: string; from_state: string; grants: string[]; net: string[]; allow_internal: boolean; migrations: string[]; newer: boolean;
     signer_changed: boolean; from_level: string };
   /** For an installed package: the previous version it can go back to. */
-  rollback?: { to_id: number; to_version: string; migrations: string[] };
+  rollback?: { to_id: number; to_version: string; migrations: string[]; proven: boolean };
   /** The latest check with its examples (plan P5e). */
   verify?: { result: VerifyResult; grants: string[]; at: string };
 }
@@ -304,11 +304,13 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
   /** Going back: a button, or why it is possible only through the backup. */
   const back = (p: HandedIn): HTMLElement[] => {
     if (!p.rollback) return [];
-    if (p.rollback.migrations.length) {
+    if (p.rollback.migrations.length && !p.rollback.proven) {
       return [h('div', { class: 'ew-help' }, t('plugins.packages.rollback_backup', { to: p.rollback.to_version }))];
     }
-    return [button(t('plugins.packages.rollback'), () => rollback(p), {
-      variant: 'secondary', ariaLabel: t('plugins.packages.rollback_label', { id: p.plugin_id, to: p.rollback.to_version }) })];
+    const go = button(t('plugins.packages.rollback'), () => rollback(p), {
+      variant: 'secondary', ariaLabel: t('plugins.packages.rollback_label', { id: p.plugin_id, to: p.rollback.to_version }) });
+    // after migrations only because the check proved it: say so
+    return p.rollback.migrations.length ? [h('div', { class: 'ew-help' }, t('plugins.packages.rollback_proven', { to: p.rollback.to_version })), go] : [go];
   };
   /** The check of an installed plugin, with its confirmed grants. */
   const check = (p: HandedIn): HTMLElement => verifyControl(p.plugin_id,

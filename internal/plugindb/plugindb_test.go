@@ -420,11 +420,11 @@ func TestMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	applied, err := Migrate(ctx, e.url, acct, list)
+	applied, err := Migrate(ctx, e.url, acct, list, nil)
 	if err != nil || len(applied) != 2 {
 		t.Fatalf("applied %v, %v", applied, err)
 	}
-	if applied, err = Migrate(ctx, e.url, acct, list); err != nil || len(applied) != 0 {
+	if applied, err = Migrate(ctx, e.url, acct, list, nil); err != nil || len(applied) != 0 {
 		t.Fatalf("second run applied %v, %v", applied, err)
 	}
 	var n int
@@ -440,7 +440,7 @@ func TestMigrations(t *testing.T) {
 	// a broken migration: nothing of it stays, the plugin is refused
 	write("0003_broken.sql", `CREATE TABLE later (i int); SELECT * FROM missing;`)
 	list, _ = ReadMigrations(dir)
-	if _, err := Migrate(ctx, e.url, acct, list); !errors.Is(err, ErrRefused) {
+	if _, err := Migrate(ctx, e.url, acct, list, nil); !errors.Is(err, ErrRefused) {
 		t.Fatalf("broken: %v", err)
 	}
 	var later bool
@@ -450,7 +450,7 @@ func TestMigrations(t *testing.T) {
 	// a migration reaching beyond the schema fails like any other
 	write("0003_broken.sql", `CREATE TABLE public.escape (i int);`)
 	list, _ = ReadMigrations(dir)
-	if _, err := Migrate(ctx, e.url, acct, list); !errors.Is(err, ErrRefused) {
+	if _, err := Migrate(ctx, e.url, acct, list, nil); !errors.Is(err, ErrRefused) {
 		t.Fatalf("beyond the schema: %v", err)
 	}
 	if err := os.Remove(filepath.Join(dir, "0003_broken.sql")); err != nil {
@@ -460,14 +460,27 @@ func TestMigrations(t *testing.T) {
 	// changed after it was applied
 	write("0001_notes.sql", `CREATE TABLE notes (id int PRIMARY KEY);`)
 	list, _ = ReadMigrations(dir)
-	if _, err := Migrate(ctx, e.url, acct, list); !errors.Is(err, ErrRefused) {
+	if _, err := Migrate(ctx, e.url, acct, list, nil); !errors.Is(err, ErrRefused) {
 		t.Fatalf("changed: %v", err)
 	}
 	// an older package that lacks an applied migration
 	write("0001_notes.sql", `CREATE TABLE notes (id int PRIMARY KEY, text text NOT NULL);`)
 	list, _ = ReadMigrations(dir)
-	if _, err := Migrate(ctx, e.url, acct, list[:1]); !errors.Is(err, ErrRefused) {
+	if _, err := Migrate(ctx, e.url, acct, list[:1], nil); !errors.Is(err, ErrRefused) {
 		t.Fatalf("older package: %v", err)
+	}
+	// ... unless a check proved the older package runs with exactly that
+	// migration (same version, same sum); any other sum is refused
+	if _, err := Migrate(ctx, e.url, acct, list[:1], list[1:2]); err != nil {
+		t.Fatalf("older package with the proven migration: %v", err)
+	}
+	other := list[1]
+	other.Sum = strings.Repeat("0", 64)
+	if _, err := Migrate(ctx, e.url, acct, list[:1], []Migration{other}); !errors.Is(err, ErrRefused) {
+		t.Fatalf("older package with another sum tolerated: %v", err)
+	}
+	if _, err := Migrate(ctx, e.url, acct, list[:1], []Migration{list[0]}); !errors.Is(err, ErrRefused) {
+		t.Fatalf("older package with another migration tolerated: %v", err)
 	}
 
 	// names

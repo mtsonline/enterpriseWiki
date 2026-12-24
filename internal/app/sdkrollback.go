@@ -12,14 +12,18 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
 
@@ -29,8 +33,48 @@ type SDKRollbackInfo struct {
 	ToID      int64  `json:"to_id"`
 	ToVersion string `json:"to_version"`
 	// Migrations: the installed version brought these; going back is then
-	// possible only through the backup.
+	// possible only through the backup, unless Proven: the check of the
+	// installed version showed that the previous one runs with exactly
+	// these migrations (plan P5e).
 	Migrations []string `json:"migrations"`
+	Proven     bool     `json:"proven"`
+}
+
+// rollbackProof is what going back from the installed package cur to the
+// previous one prev tolerates: the migrations cur brought (file name,
+// version and sum, from cur's package), when cur's latest check proved
+// that exactly prev (same record, same package) runs with exactly these.
+// nil: not proven (or nothing to tolerate).
+func rollbackProof(cur, prev *SDKPackage) []config.ToleratedMigration {
+	v := cur.Verify
+	if v == nil || v.Result == nil || !v.Result.Passed || v.Result.Rollback == nil || !v.Result.Rollback.Passed ||
+		v.Previous == nil || v.Previous.ID != prev.ID || v.Previous.SHA256 != prev.SHA256 || cur.View == nil {
+		return nil
+	}
+	sums := map[string]string{}
+	for _, f := range cur.View.Files {
+		sums[f.Path] = f.SHA256
+	}
+	var want []config.ToleratedMigration
+	for _, p := range newMigrations(prev.View, cur.View) {
+		name := path.Base(p)
+		ver, err := strconv.Atoi(strings.SplitN(name, "_", 2)[0])
+		if err != nil {
+			return nil
+		}
+		want = append(want, config.ToleratedMigration{Version: ver, Name: name, Sum: sums[p]})
+	}
+	got := make([]config.ToleratedMigration, 0, len(v.Result.Rollback.Migrations))
+	for _, m := range v.Result.Rollback.Migrations {
+		got = append(got, config.ToleratedMigration{Version: m.Version, Name: m.Name, Sum: m.Sum})
+	}
+	order := func(a, b config.ToleratedMigration) int { return a.Version - b.Version }
+	slices.SortFunc(want, order)
+	slices.SortFunc(got, order)
+	if len(want) == 0 || !slices.Equal(want, got) || config.ValidateTolerated(want) != nil {
+		return nil
+	}
+	return want
 }
 
 // RollbackSDKPackage makes the previous version of the installed package
@@ -50,13 +94,18 @@ func (a *App) RollbackSDKPackage(ctx context.Context, id int64) (*SDKPackage, er
 	if cur.Rollback == nil {
 		return nil, apperr.Conflict("there is no previous version of %s to go back to", cur.PluginID)
 	}
-	if len(cur.Rollback.Migrations) > 0 {
-		return nil, apperr.Conflict("version %s changed stored data (%s); going back to version %s is possible only through the backup",
-			cur.Version, strings.Join(cur.Rollback.Migrations, ", "), cur.Rollback.ToVersion)
-	}
 	prev, err := a.SDKPackage(ctx, cur.Rollback.ToID)
 	if err != nil {
 		return nil, err
+	}
+	// after migrations only when the check proved it, tolerating exactly
+	// those migrations
+	var tolerate []config.ToleratedMigration
+	if len(cur.Rollback.Migrations) > 0 {
+		if tolerate = rollbackProof(cur, prev); tolerate == nil {
+			return nil, apperr.Conflict("version %s changed stored data (%s); going back to version %s is possible only through the backup",
+				cur.Version, strings.Join(cur.Rollback.Migrations, ", "), cur.Rollback.ToVersion)
+		}
 	}
 	// checked again: keys may have been removed or revoked since
 	view, err := a.readSDKPackageFile(ctx, a.sdkPackagePath(prev.SHA256))
@@ -80,7 +129,7 @@ func (a *App) RollbackSDKPackage(ctx context.Context, id int64) (*SDKPackage, er
 		return nil, apperr.BadRequest("the package has no program for this server (%s)", prog)
 	}
 	back := SDKInstallInput{Grants: prev.Grants, Net: prev.Net, AllowInternal: prev.AllowInternal}
-	if err := a.switchBack(ctx, cur, prev, view, prog, sum, back); err != nil {
+	if err := a.switchBack(ctx, cur, prev, view, prog, sum, back, tolerate); err != nil {
 		return nil, err
 	}
 	return a.SDKPackage(ctx, prev.ID)
@@ -89,7 +138,7 @@ func (a *App) RollbackSDKPackage(ctx context.Context, id int64) (*SDKPackage, er
 // switchBack stops the installed version, starts the previous one and
 // records the switch; if the previous one does not start, the installed
 // version runs again as it did.
-func (a *App) switchBack(ctx context.Context, cur, prev *SDKPackage, view *SDKPackageView, prog, sum string, back SDKInstallInput) error {
+func (a *App) switchBack(ctx context.Context, cur, prev *SDKPackage, view *SDKPackageView, prog, sum string, back SDKInstallInput, tolerate []config.ToleratedMigration) error {
 	a.Instance.sdkSyncMu.Lock()
 	defer a.Instance.sdkSyncMu.Unlock()
 	restore := func() {
@@ -105,12 +154,12 @@ func (a *App) switchBack(ctx context.Context, cur, prev *SDKPackage, view *SDKPa
 			}
 		}
 		if _, err := a.Instance.SDK.Add(installedOf(cur.ID, cur.Level, cur.dir, curProg, curSum,
-			SDKInstallInput{Grants: cur.Grants, Net: cur.Net, AllowInternal: cur.AllowInternal})); err != nil {
+			SDKInstallInput{Grants: cur.Grants, Net: cur.Net, AllowInternal: cur.AllowInternal}, cur.TolerateMigrations)); err != nil {
 			a.Log.Error("SDK plugin: bringing back the installed version after a failed going back", "plugin", cur.PluginID, "err", err)
 		}
 	}
 	a.Instance.SDK.Remove(view.ID)
-	if _, err := a.Instance.SDK.Add(installedOf(prev.ID, view.Signature.Level, prev.dir, prog, sum, back)); err != nil {
+	if _, err := a.Instance.SDK.Add(installedOf(prev.ID, view.Signature.Level, prev.dir, prog, sum, back, tolerate)); err != nil {
 		restore()
 		return apperr.BadRequest("version %s cannot be loaded: %s; version %s runs as before", prev.Version, err.Error(), cur.Version)
 	}
@@ -128,7 +177,14 @@ func (a *App) switchBack(ctx context.Context, cur, prev *SDKPackage, view *SDKPa
 		if tag.RowsAffected() == 0 {
 			return apperr.Conflict("the installed version %s changed meanwhile", cur.Version)
 		}
-		if tag, err = tx.Exec(ctx, `UPDATE sdk_packages SET state='active', error='' WHERE id=$1 AND state='previous'`, prev.ID); err != nil {
+		tol, err := json.Marshal(tolerate)
+		if err != nil {
+			return err
+		}
+		if tolerate == nil {
+			tol = []byte("[]")
+		}
+		if tag, err = tx.Exec(ctx, `UPDATE sdk_packages SET state='active', error='', tolerate_migrations=$2 WHERE id=$1 AND state='previous'`, prev.ID, tol); err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
