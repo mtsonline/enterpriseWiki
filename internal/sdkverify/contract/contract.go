@@ -23,6 +23,19 @@ type Input struct {
 	Grants   []string `json:"grants"`
 	// SandboxOff as plugins.sandbox: off of the wiki.
 	SandboxOff bool `json:"sandbox_off"`
+	// Runner: the wiki's runner of SDK plugins (plugins.runner); empty:
+	// the check starts the plugin itself. With a runner, the plugin runs
+	// in the directory of the check <data>/.verify/<Token>/<plugin-id>.
+	Runner Runner `json:"runner"`
+	Token  string `json:"token"`
+}
+
+// Runner is plugins.runner of the wiki.
+type Runner struct {
+	Socket     string `json:"socket"`
+	SecretFile string `json:"secret_file"`
+	Data       string `json:"data"`
+	Programs   string `json:"programs"`
 }
 
 // State of one check.
@@ -34,11 +47,12 @@ const (
 
 // Codes of known findings.
 const (
-	CodeNoExample   = "no_example"   // the action has no example
-	CodeNeedsSystem = "needs_system" // the example needs another system (Detail names it)
-	CodeNoStart     = "no_start"     // the plugin did not start
-	CodeNoUpload    = "no_upload"    // the command line of plugins sends no uploads yet
-	CodeInbound     = "inbound"      // an inbound endpoint: only another system calls it, signed
+	CodeNoExample    = "no_example"    // the action has no example
+	CodeNeedsSystem  = "needs_system"  // the example needs another system (Detail names it)
+	CodeNoStart      = "no_start"      // the plugin did not start
+	CodeNoUpload     = "no_upload"     // the command line of plugins sends no uploads yet
+	CodeInbound      = "inbound"       // an inbound endpoint: only another system calls it, signed
+	CodeInvalidInput = "invalid_input" // inputs the schemas forbid; never a 5xx (Detail: how many, or what failed)
 )
 
 // Check is the result of one example on one way, or of an action.

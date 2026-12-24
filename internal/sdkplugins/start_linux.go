@@ -23,7 +23,12 @@ func runnerSpawner(r config.PluginRunner) (sdkhost.Spawner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("plugins.runner: secret: %w", err)
 	}
-	return pluginrunner.NewClient(r.Socket, secret)
+	c, err := pluginrunner.NewClient(r.Socket, secret)
+	if err != nil {
+		return nil, err
+	}
+	c.Check = r.Check
+	return c, nil
 }
 
 // RunnerFiles reaches the runner for the files of its plugins, which

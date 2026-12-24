@@ -114,6 +114,8 @@ type FileKeeper interface {
 	Files(ctx context.Context, id string, w io.Writer) (found bool, err error)
 	// EmptyFiles deletes them; the directory itself stays.
 	EmptyFiles(ctx context.Context, id string) error
+	// EmptyVerify deletes what the plugin wrote during the check token.
+	EmptyVerify(ctx context.Context, token, id string) error
 }
 
 // ActionInfo is a declared action as the administration shows it.

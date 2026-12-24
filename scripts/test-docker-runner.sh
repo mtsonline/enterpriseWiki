@@ -6,6 +6,8 @@
 #      administration lists it as running in the runner, confined
 #   2b. a package installed through the administration runs in the
 #      runner: the wiki unpacks it into the runner's programs directory
+#   2c. the check of a plugin with its examples runs it through the runner,
+#      in a directory of the check that is gone afterwards
 #   3. through the wiki's API the probe tries what it must never do, and
 #      every attempt fails: it runs as the runner's user, not the wiki's;
 #      the wiki's files are not there; the runner's secret cannot be read;
@@ -111,6 +113,16 @@ for _ in $(seq 30); do
 done
 grep -q '"installed": *true' <<<"$status" || fail "the installed package does not answer through the runner: $status"
 
+check() { # the probe has actions without examples: it starts, and does not pass
+	local o
+	o="$(wiki plugin sdk verify --dev test.probe 2>&1)" || fail "the check: $o"
+	grep -q '"code": *"no_example"' <<<"$o" || fail "the check did not run the probe: $o"
+	! grep -q '"code": *"no_start"' <<<"$o" || fail "the probe did not start in the check: $o"
+	[ -z "$(ls -A data/plugins/data/.verify 2>/dev/null)" ] || fail "the directory of a check is left: $(ls -A data/plugins/data/.verify)"
+}
+echo "== 2c. the check of a plugin through the runner"
+check
+
 probe() { wiki api GET "/api/v1/x/test.probe/probe?op=$1&target=$2" 2>&1; }
 must_fail() { # OP TARGET WHAT
 	local o
@@ -158,5 +170,6 @@ st="/proc/$pid/status"
 grep -Eq "^Uid:\s+$ruid\s+$ruid\s+$ruid\s+$ruid$" "$st" || fail "the runner is not its own user: $(grep ^Uid: "$st")"
 grep -q '^CapEff:\s*00000000000000c0$' "$st" && grep -q '^CapPrm:\s*00000000000000c0$' "$st" || fail "the runner's capabilities: $(grep ^Cap "$st")"
 never
+check
 
 echo "OK: the runner starts plugins as another user (also one of their own each), without network, and refuses everything else"

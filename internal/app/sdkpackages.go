@@ -312,7 +312,10 @@ type SDKPackage struct {
 	// to (plan P5d)
 	Update   *SDKUpdateInfo   `json:"update,omitempty"`
 	Rollback *SDKRollbackInfo `json:"rollback,omitempty"`
-	dir      string
+	// Verify is the latest check with its examples (plan P5e); nil: never
+	// checked
+	Verify *SDKVerifyRecord `json:"verify,omitempty"`
+	dir    string
 }
 
 // sdkPackageDir is where the package files lie: below the file storage,
@@ -468,17 +471,22 @@ func (a *App) SubmitSDKPackage(ctx context.Context, r io.Reader, source string, 
 }
 
 const sdkPackageCols = `id, plugin_id, version, sha256, size, level, state, reason, source, view, submitted_at, submitted_by, decided_at, decided_by,
-	grants, net, allow_internal, dir, error`
+	grants, net, allow_internal, dir, error, verify`
 
 func scanSDKPackage(row pgx.Row) (*SDKPackage, error) {
 	var p SDKPackage
-	var raw []byte
+	var raw, verify []byte
 	if err := row.Scan(&p.ID, &p.PluginID, &p.Version, &p.SHA256, &p.Size, &p.Level, &p.State, &p.Reason, &p.Source, &raw,
-		&p.SubmittedAt, &p.SubmittedBy, &p.DecidedAt, &p.DecidedBy, &p.Grants, &p.Net, &p.AllowInternal, &p.dir, &p.Error); err != nil {
+		&p.SubmittedAt, &p.SubmittedBy, &p.DecidedAt, &p.DecidedBy, &p.Grants, &p.Net, &p.AllowInternal, &p.dir, &p.Error, &verify); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(raw, &p.View); err != nil {
 		return nil, err
+	}
+	if verify != nil {
+		if err := json.Unmarshal(verify, &p.Verify); err != nil {
+			return nil, err
+		}
 	}
 	return &p, nil
 }

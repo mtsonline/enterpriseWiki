@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -225,6 +226,58 @@ func (s *Server) helper(ctx context.Context, user *sdkhost.ProcessUser, args ...
 		cmd.SysProcAttr.Credential = &syscall.Credential{Uid: uint32(user.UID), Gid: uint32(user.GID), Groups: []uint32{}} // #nosec G115 -- a user id of the range (below 2^31)
 	}
 	return cmd
+}
+
+// The check of a plugin before its installation (internal/sdkverify) runs
+// it in a directory of its own, below <data>/.verify/<token>/<plugin-id>,
+// so it never touches the data of a version that runs. The plugin has the
+// same user there as in its own directory.
+
+// verifyToken names the directory of one check.
+var verifyToken = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// runDirectory checks that dir is the plugin's own directory or one of a
+// check of it (verify).
+func (s *Server) runDirectory(id, dir string) (verify, ok bool) {
+	dir = filepath.Clean(dir)
+	if dir == filepath.Join(s.cfg.Data, id) {
+		return false, true
+	}
+	parent, base := filepath.Split(dir)
+	tok := filepath.Base(parent)
+	if base == id && verifyToken.MatchString(tok) && filepath.Clean(parent) == filepath.Join(s.cfg.Data, ".verify", tok) {
+		return true, true
+	}
+	return false, false
+}
+
+// emptyVerify removes what a plugin wrote in the directory of a check, as
+// the plugin's user; the wiki then removes the directories it made.
+func (s *Server) emptyVerify(w http.ResponseWriter, r *http.Request) {
+	tok, id := r.PathValue("token"), r.PathValue("id")
+	if !verifyToken.MatchString(tok) || !pluginID.MatchString(id) || strings.HasPrefix(id, "core.") {
+		http.Error(w, "token or plugin id", http.StatusForbidden)
+		return
+	}
+	user, err := s.pluginUser(id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	cmd := s.helper(r.Context(), user, "empty", filepath.Join(s.cfg.Data, ".verify", tok, id))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		http.Error(w, strings.TrimSpace(err.Error()+": "+string(limit(out, 4096))), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, struct{}{})
+}
+
+// EmptyVerify removes what plugin id wrote during the check token.
+func (c *Client) EmptyVerify(ctx context.Context, token, id string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	_, err := c.call(ctx, http.MethodPost, "/v1/verify/"+token+"/"+id+"/empty", nil, nil)
+	return err
 }
 
 // filesHelper is the helper for op on the directory of plugin id, as the

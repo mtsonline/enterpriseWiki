@@ -5419,5 +5419,8 @@
  "sdkverify.code.needs_system": "Braucht {detail}. Nicht geprüft, bis es einen Testmodus mit nachgebauten Systemen gibt.",
  "sdkverify.code.no_start": "Das Plugin ist nicht gestartet: {detail}",
  "sdkverify.code.no_upload": "Die Kommandozeile der Plugins sendet noch keine Uploads. Nicht geprüft.",
- "sdkverify.code.inbound": "Ein eingehender Endpunkt: Nur ein anderes System ruft ihn auf, mit seiner Signatur. Nicht mit Beispielen geprüft."
+ "sdkverify.code.inbound": "Ein eingehender Endpunkt: Nur ein anderes System ruft ihn auf, mit seiner Signatur. Nicht mit Beispielen geprüft.",
+ "sdkverify.code.invalid_input": "Eingaben, die die Schemas verbieten ({detail}). Ein Plugin darf sie ablehnen oder annehmen, aber nie mit einem Serverfehler antworten.",
+ "sdkverify.last_passed": "Prüfung bestanden ({at})",
+ "sdkverify.last_failed": "Prüfung nicht bestanden ({at})"
 }

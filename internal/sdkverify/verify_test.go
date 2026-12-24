@@ -24,8 +24,9 @@ func TestMain(m *testing.M) {
 }
 
 // packagePlugin builds the SDK's example plugin example.package and
-// writes its manifest, changed by change.
-func packagePlugin(t *testing.T, change func(string) string) (program, manifest string) {
+// writes its manifest, changed by change; changeMain, when not nil,
+// changes its program too.
+func packagePlugin(t *testing.T, change, changeMain func(string) string) (program, manifest string) {
 	t.Helper()
 	dir := t.TempDir()
 	orig, err := filepath.Abs("../../sdk/examples/package/plugin.yaml")
@@ -42,7 +43,20 @@ func packagePlugin(t *testing.T, change func(string) string) (program, manifest 
 	}
 	// the program carries the sum of its manifest: built with the changed one
 	overlay := filepath.Join(dir, "overlay.json")
-	b, _ := json.Marshal(map[string]any{"Replace": map[string]string{orig: manifest}})
+	replace := map[string]string{orig: manifest}
+	if changeMain != nil {
+		origMain := filepath.Join(filepath.Dir(orig), "main.go")
+		src, err := os.ReadFile(origMain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed := filepath.Join(dir, "main.go")
+		if err := os.WriteFile(changed, []byte(changeMain(string(src))), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		replace[origMain] = changed
+	}
+	b, _ := json.Marshal(map[string]any{"Replace": replace})
 	if err := os.WriteFile(overlay, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -70,15 +84,16 @@ func TestVerify(t *testing.T) {
 	}
 	before := checkDatabases(t, url)
 	log := slog.New(slog.DiscardHandler)
-	run := func(change func(string) string) *Result {
+	runCode := func(change, changeMain func(string) string) *Result {
 		t.Helper()
-		program, manifest := packagePlugin(t, change)
+		program, manifest := packagePlugin(t, change, changeMain)
 		res, err := Run(context.Background(), Input{DatabaseURL: url, PluginID: "example.package", Program: program, Manifest: manifest}, log)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return res
 	}
+	run := func(change func(string) string) *Result { t.Helper(); return runCode(change, nil) }
 	same := func(s string) string { return s }
 	res := run(same)
 	if !res.Passed || len(res.Checks) != 2 {
@@ -117,6 +132,22 @@ func TestVerify(t *testing.T) {
 	})
 	if unknown.Passed || !strings.Contains(unknown.Checks[0].Detail, "neither the plugin nor the core") {
 		t.Fatalf("an unknown given: %+v", unknown)
+	}
+
+	// invalid inputs from the schemas: the host refuses them before the
+	// plugin sees them (sdkplugins/route.go), even where the plugin itself
+	// would fail with a server error
+	query := func(s string) string {
+		return strings.Replace(s, "    response:\n", "    query:\n      json: '{\"type\": \"object\", \"properties\": {\"n\": {\"type\": \"integer\"}}}'\n    response:\n", 1)
+	}
+	fails := func(s string) string {
+		return strings.Replace(s, `w.Header().Set("Content-Type", "application/json")`,
+			`if r.URL.Query().Get("n") == "x" { http.Error(w, "n", http.StatusInternalServerError); return }
+		w.Header().Set("Content-Type", "application/json")`, 1)
+	}
+	shielded := runCode(query, fails)
+	if !shielded.Passed || len(shielded.Checks) != 3 || shielded.Checks[2].Code != "invalid_input" || shielded.Checks[2].State != Passed || shielded.Checks[2].Detail != "1" {
+		t.Fatalf("invalid inputs: %+v", shielded)
 	}
 
 	// no database of a check is left

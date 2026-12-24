@@ -217,7 +217,8 @@ CREATE TABLE sdk_packages (
     allow_internal boolean NOT NULL DEFAULT false,
     dir          text NOT NULL DEFAULT '',       -- where the package is unpacked
     stop_before  boolean NOT NULL DEFAULT false, -- updating in a cluster with migrations: every node stops the version before first
-    error        text NOT NULL DEFAULT ''        -- why the installation failed
+    error        text NOT NULL DEFAULT '',       -- why the installation failed
+    verify       jsonb                           -- the latest check with its examples (plan P5e): result, grants, version of the wiki, time; NULL: never checked
 );
 -- the same package waits at most once
 CREATE UNIQUE INDEX sdk_packages_pending ON sdk_packages(sha256) WHERE state = 'pending';

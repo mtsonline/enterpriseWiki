@@ -6492,9 +6492,9 @@ var traps = []trap{
 	},
 	{
 		ID: "pluginrunner.dir", About: "the runner of SDK plugins starts a plugin in another plugin's directory",
-		File: "internal/pluginrunner/runner.go",
-		Old:  "\tif filepath.Clean(req.Dir) != filepath.Join(s.cfg.Data, req.ID) {",
-		New:  "\tif !strings.HasPrefix(filepath.Clean(req.Dir), s.cfg.Data) {",
+		File: "internal/pluginrunner/files.go",
+		Old:  "\tif dir == filepath.Join(s.cfg.Data, id) {",
+		New:  "\tif strings.HasPrefix(dir, s.cfg.Data) {",
 		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerRefuses$",
 	},
 	{
@@ -9926,5 +9926,40 @@ var traps = []trap{
 		Old:  "\tif r := a.Config.Get().Plugins.Runner; r.Socket != \"\" && r.Programs == \"\" {",
 		New:  "\tif r := a.Config.Get().Plugins.Runner; r.Socket == \"-\" && r.Programs == \"\" {",
 		Pkg:  "./internal/app/", Tests: "^TestSDKInstallPlace$",
+	},
+	{
+		ID: "sdkverify.install-without-check", About: "a package is installed although its check with its examples did not pass",
+		File: "internal/app/sdkverify.go",
+		Old:  "\tif !res.Passed {\n\t\treturn apperr.Conflict(\"the plugin did not pass the check with its examples; the results are shown at the package\")",
+		New:  "\tif _ = res; false {\n\t\treturn apperr.Conflict(\"the plugin did not pass the check with its examples; the results are shown at the package\")",
+		Pkg:  "./internal/server/", Tests: "^TestSDKVerifyRequired$",
+	},
+	{
+		ID: "pluginrunner.verify-directory-anywhere", About: "the runner starts a plugin in a directory of a check without a valid token",
+		File: "internal/pluginrunner/files.go",
+		Old:  "\tif base == id && verifyToken.MatchString(tok) && ",
+		New:  "\tif base == id && ",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunDirectory$",
+	},
+	{
+		ID: "sdkverify.invalid-5xx-passes", About: "the check lets a server error on an invalid input pass",
+		File: "internal/sdkverify/invalid.go",
+		Old:  "\t\tif st == 0 || st >= 500 {",
+		New:  "\t\tif st == 0 {",
+		Pkg:  "./internal/sdkverify/", Tests: "^TestInvalidServerError$",
+	},
+	{
+		ID: "pluginrunner.check-without-mark", About: "the runner starts a plugin in a check's directory without the check's mark",
+		File: "internal/pluginrunner/runner.go",
+		Old:  "!ok || check != req.Check {",
+		New:  "!ok || (check && false) {",
+		Pkg:  "./internal/pluginrunner/", Tests: "^TestRunnerRefuses$",
+	},
+	{
+		ID: "app.runner-check-mark-lost", About: "the instance of a check starts plugins in the runner without the check's mark",
+		File: "internal/app/instance.go",
+		Old:  "\tr.Check = check && r.Socket != \"\"",
+		New:  "\tr.Check = check && false",
+		Pkg:  "./internal/app/", Tests: "^TestRunnerCheckMark$",
 	},
 }

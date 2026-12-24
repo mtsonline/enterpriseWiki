@@ -157,17 +157,23 @@ func TestRunnerRefuses(t *testing.T) {
 		"no process limit":     func(r *SpawnRequest) { r.Processes = 0 },
 		"huge process limit":   func(r *SpawnRequest) { r.Processes = 1 << 30 },
 		"not executable":       func(r *SpawnRequest) { r.Program = cfg.Programs },
+		// a check's directory only with the check's mark, and the mark only there
+		"check's dir unmarked": func(r *SpawnRequest) { r.Dir = filepath.Join(cfg.Data, ".verify", checkToken, "example.hello") },
+		"marked own dir":       func(r *SpawnRequest) { r.Check = true },
 	} {
 		r := ok
 		change(&r)
-		body := fmt.Sprintf(`{"id":%q,"program":%q,"dir":%q,"open_files":%d,"memory_bytes":%d,"file_bytes":%d,"processes":%d}`,
-			r.ID, r.Program, r.Dir, r.OpenFiles, r.MemoryBytes, r.FileBytes, r.Processes)
+		body := fmt.Sprintf(`{"id":%q,"program":%q,"dir":%q,"check":%t,"open_files":%d,"memory_bytes":%d,"file_bytes":%d,"processes":%d}`,
+			r.ID, r.Program, r.Dir, r.Check, r.OpenFiles, r.MemoryBytes, r.FileBytes, r.Processes)
 		code, err := c.call(context.Background(), http.MethodPost, "/v1/spawn", []byte(body), nil)
 		if err == nil || code != http.StatusForbidden {
 			t.Errorf("%s: %d %v", name, code, err)
 		}
 	}
 }
+
+// checkToken is a token of a check of the tests.
+const checkToken = "0123456789abcdef0123456789abcdef"
 
 // TestRunnerAuth: without the secret, with an old or a repeated request,
 // the runner answers nothing.

@@ -701,14 +701,19 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await calBox.check();
   await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
   assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.find((c) => c.provider === 'service-key').chosen, true);
-  // unticked: no calendar any more; ticked again for what follows
-  const savedCount = await page.locator('.ew-toasts .ew-toast').count();
+  // unticked: no calendar any more; ticked again for what follows. The
+  // state is read back until it is saved: a toast from before may still be
+  // shown, so a toast proves nothing here
+  const chosen = async () => (await call('GET', '/api/v1/me/calendar')).calendars.find((c) => c.provider === 'service-key').chosen;
+  const savedAs = async (want) => {
+    for (let i = 0; i < 50 && (await chosen()) !== want; i++) await page.waitForTimeout(100);
+    return chosen();
+  };
   await calBox.uncheck();
-  await page.waitForFunction((n) => document.querySelectorAll('.ew-toasts .ew-toast').length > n, savedCount);
+  assert.equal(await savedAs(false), false, 'unticked, no calendar is chosen');
   assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.some((c) => c.chosen), false, 'unticked, no calendar is chosen');
   await calBox.check();
-  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
-  assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.find((c) => c.provider === 'service-key').chosen, true);
+  assert.equal(await savedAs(true), true, 'ticked again, the calendar is chosen');
   // an event the example service refuses ("[fail]"): with one attempt it is
   // kept as failed for the administration, tried again, then discarded
   const evCal = await call('POST', '/api/v1/elements', { category_id: await m6Category(), type: 'content.events', title: `Calendar sync ${run}`, body: { view: 'list' } });
@@ -1528,7 +1533,8 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   await upd.getByText(/(version 1\.0\.0 is installed|version 1\.0\.0 ist installiert)/i).waitFor();
   await a11y('consent to an update');
   await upd.locator('button[type=submit]').click();
-  await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor();
+  // installing runs the check with its examples first (plan P5e): it takes a while
+  await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor({ timeout: 300_000 });
   await idle();
   assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.1.0' });
   await panel.getByRole('row', { name: /example\.package 1\.0\.0/ }).filter({ hasText: /(previous version|vorige version)/i }).first().waitFor();

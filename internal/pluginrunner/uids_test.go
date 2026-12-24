@@ -82,3 +82,25 @@ func TestRunUID(t *testing.T) {
 		}
 	}
 }
+
+// TestRunDirectory: a plugin runs in its own directory or in the directory
+// of a check of it, nowhere else.
+func TestRunDirectory(t *testing.T) {
+	s := &Server{cfg: Config{Data: "/var/lib/p/data"}}
+	tok := checkToken
+	for dir, want := range map[string][2]bool{
+		"/var/lib/p/data/acme.board":                         {false, true},
+		"/var/lib/p/data/.verify/" + tok + "/acme.board":     {true, true},
+		"/var/lib/p/data/.verify/" + tok + "/acme.other":     {false, false},
+		"/var/lib/p/data/.verify/short/acme.board":           {false, false},
+		"/var/lib/p/data/.verify/" + tok + "/../acme.board":  {false, false}, // cleaned: .verify/acme.board
+		"/var/lib/p/data/x/.verify/" + tok + "/acme.board":   {false, false},
+		"/var/lib/p/data/.verify/" + tok + "/acme.board/sub": {false, false},
+		"/var/lib/p/data/.verify/" + tok + "/../../etc":      {false, false},
+	} {
+		verify, ok := s.runDirectory("acme.board", dir)
+		if verify != want[0] || ok != want[1] {
+			t.Errorf("%s: verify %v ok %v, want %v", dir, verify, ok, want)
+		}
+	}
+}
