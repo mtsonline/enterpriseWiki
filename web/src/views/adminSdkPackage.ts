@@ -164,7 +164,9 @@ interface HandedIn {
   /** For an installed package: the previous version it can go back to. */
   rollback?: { to_id: number; to_version: string; migrations: string[]; proven: boolean };
   /** The latest check with its examples (plan P5e). */
-  verify?: { result: VerifyResult; grants: string[]; at: string };
+  verify?: { result?: VerifyResult; grants?: string[]; at?: string;
+    /** the probe by the program of this wiki before the update to it */
+    probe?: { result: VerifyResult; version: string; at: string } };
 }
 
 /** Grants that see all data of an area (only for signed packages). */
@@ -346,9 +348,14 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
         h('td', null, h('span', null, t(`plugins.packages.state.${p.state}`)), p.reason ? h('div', { class: 'ew-help' }, p.reason) : null,
           p.error ? h('div', { class: 'ew-help' }, p.error) : null,
           // the latest check, with its results to open
-          p.verify ? h('details', { class: 'ew-help' },
-            h('summary', null, t(p.verify.result.passed ? 'sdkverify.last_passed' : 'sdkverify.last_failed', { at: fmtDate(p.verify.at, state.lang) })),
-            verifyReport(p.verify.result, p.plugin_id)) : null),
+          p.verify?.result ? h('details', { class: 'ew-help' },
+            h('summary', null, t(p.verify.result.passed ? 'sdkverify.last_passed' : 'sdkverify.last_failed', { at: fmtDate(p.verify.at ?? '', state.lang) })),
+            verifyReport(p.verify.result, p.plugin_id)) : null,
+          // the probe before the update of the wiki to this version
+          p.verify?.probe ? h('details', { class: 'ew-help' },
+            h('summary', null, t(p.verify.probe.result.passed ? 'sdkverify.probe_passed' : 'sdkverify.probe_failed',
+              { version: p.verify.probe.version, at: fmtDate(p.verify.probe.at, state.lang) })),
+            verifyReport(p.verify.probe.result, p.plugin_id)) : null),
         h('td', null, fmtDate(p.submitted_at, state.lang)),
         h('td', { class: 'ew-actions' }, ...actions(p))))))
       : h('p', null, t('plugins.packages.empty')));

@@ -219,6 +219,7 @@ func (in *Instance) Close() {
 // processes start a plugin only when a request needs it. The server also
 // starts the jobs of the plugins when they are due.
 func (in *Instance) StartSDKPlugins() {
+	in.TakeSDKProbe(context.Background())
 	in.SDK.Start()
 	in.followSDKPackages()
 	in.followSDKJobs()

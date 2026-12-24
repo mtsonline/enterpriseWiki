@@ -9990,4 +9990,25 @@ var traps = []trap{
 		New:  "\t\tTolerateMigrations: nil}, prevActs)",
 		Pkg:  "./internal/sdkverify/", Tests: "^TestVerifyRollback$",
 	},
+	{
+		ID: "app.probe-of-another-program", About: "the wiki keeps the result of a probe by another program with the packages",
+		File: "internal/app/sdkprobe.go",
+		Old:  "\tif p.Version != version.Version || p.Commit != version.Commit {",
+		New:  "\tif _ = version.Version; false {",
+		Pkg:  "./internal/sdkverify/", Tests: "^TestProbe$",
+	},
+	{
+		ID: "scripts.update-probe-ignored", About: "update.sh switches over although a plugin did not pass the probe",
+		File: "scripts/update.sh",
+		Old:  "if [ \"$rc\" -ne 0 ] && {",
+		New:  "if false && {",
+		Pkg:  "./internal/pluginmgr/", Tests: "^TestUpdateScriptProbe$",
+	},
+	{
+		ID: "scripts.update-docker-probe-ignored", About: "update-docker.sh updates although a plugin did not pass the probe",
+		File: "scripts/update-docker.sh",
+		Old:  "nothing updated ($plog.log)\"; write_state probe-failed \"$version\"; return 1 ;;\n\t\t*)",
+		New:  "nothing updated ($plog.log)\"; write_state probe-failed \"$version\" ;;\n\t\t*)",
+		Pkg:  "./internal/pluginmgr/", Tests: "^TestUpdateDockerScript$",
+	},
 }

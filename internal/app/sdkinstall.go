@@ -237,6 +237,13 @@ func (a *App) readSDKPackageFile(ctx context.Context, file string) (*SDKPackageV
 // reader allows only the paths of the layout; every path is checked again
 // to stay inside.
 func (a *App) unpackSDKPackage(file, dest string) error {
+	return UnpackSDKPackage(file, dest, a.sdkRunnerUnpack(), a.sdkPackageLimits())
+}
+
+// UnpackSDKPackage unpacks the package file into dest (which must not
+// exist), checking it as it is read; forRunner: for the runner, whose
+// plugins of users of their own pass through and run the program.
+func UnpackSDKPackage(file, dest string, forRunner bool, lim pkg.Limits) error {
 	f, err := os.Open(file) // #nosec G304 -- a package file below the wiki's storage, named by its SHA-256
 	if err != nil {
 		return err
@@ -245,7 +252,7 @@ func (a *App) unpackSDKPackage(file, dest string) error {
 	// with the runner, plugins of users of their own pass through and run
 	// the program: x for others (no reading, no listing)
 	dirMode, progMode := os.FileMode(0o750), os.FileMode(0o550)
-	if a.sdkRunnerUnpack() {
+	if forRunner {
 		dirMode, progMode = 0o751, 0o551
 	}
 	if err := os.MkdirAll(filepath.Dir(dest), dirMode); err != nil {
@@ -286,7 +293,7 @@ func (a *App) unpackSDKPackage(file, dest string) error {
 		}
 		return out.Close()
 	}
-	p, err := pkg.Read(f, a.sdkPackageLimits(), func(name string, _ int64, executable bool, r io.Reader) error {
+	p, err := pkg.Read(f, lim, func(name string, _ int64, executable bool, r io.Reader) error {
 		mode := os.FileMode(0o440)
 		if executable {
 			mode = progMode

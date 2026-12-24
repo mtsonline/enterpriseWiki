@@ -123,6 +123,21 @@ check() { # the probe has actions without examples: it starts, and does not pass
 echo "== 2c. the check of a plugin through the runner"
 check
 
+echo "== 2d. the probe of the installed plugins before an update"
+# as update-docker.sh runs it: the image's program in a container of its own
+out="$(docker compose run --rm --no-deps -T wiki __ewiki-sdk-probe 2>&1)" || fail "the probe: $out"
+grep -q '"passed":true' <<<"$out" && grep -q '"plugin_id":"example.package"' <<<"$out" || fail "the probe did not pass the package: $out"
+# below the wiki's storage path (./data/wiki/data in the compose layout)
+pf="$(find data/wiki -maxdepth 3 -name sdk-probe.json | head -n 1)"
+[ -n "$pf" ] && [ -s "$pf" ] || fail "the probe left no result for the wiki"
+[ -z "$(ls -A data/plugins/data/.verify 2>/dev/null)" ] || fail "the directory of the probe's check is left: $(ls -A data/plugins/data/.verify)"
+# the wiki of this program keeps it with the package at its start
+docker compose restart wiki >/dev/null 2>&1
+for _ in $(seq 60); do wiki version >/dev/null 2>&1 && break; sleep 2; done
+for _ in $(seq 30); do [ ! -e "$pf" ] && break; sleep 2; done
+[ ! -e "$pf" ] || fail "the wiki did not take the result of the probe"
+wiki plugin sdk packages 2>&1 | grep -q '"probe"' || fail "the result of the probe is not at the package"
+
 probe() { wiki api GET "/api/v1/x/test.probe/probe?op=$1&target=$2" 2>&1; }
 must_fail() { # OP TARGET WHAT
 	local o

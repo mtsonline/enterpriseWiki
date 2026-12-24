@@ -106,3 +106,33 @@ type Result struct {
 	// it does not decide whether the update may be installed.
 	Rollback *Rollback `json:"rollback,omitempty"`
 }
+
+// ProbeArg is the first argument with which an update script starts the
+// new program of the wiki to check the installed plugins with it before
+// switching over (sdkverify.ProbeMain).
+const ProbeArg = "__ewiki-sdk-probe"
+
+// ProbeFile is the name of the file below the storage path in which the
+// probe leaves its result for the new wiki to keep with the packages.
+const ProbeFile = "sdk-probe.json"
+
+// Probe is the result of the probe before an update of the wiki: every
+// installed plugin, checked by the new program.
+type Probe struct {
+	// Version and Commit of the program that probed (the new wiki).
+	Version string   `json:"version"`
+	Commit  string   `json:"commit"`
+	At      string   `json:"at"` // RFC 3339
+	Passed  bool     `json:"passed"`
+	Plugins []Probed `json:"plugins"`
+}
+
+// Probed is one installed package as the probe checked it.
+type Probed struct {
+	PackageID int64    `json:"package_id"`
+	PluginID  string   `json:"plugin_id"`
+	Version   string   `json:"version"`
+	SHA256    string   `json:"sha256"`
+	Grants    []string `json:"grants"`
+	Result    *Result  `json:"result"`
+}

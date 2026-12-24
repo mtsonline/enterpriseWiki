@@ -174,6 +174,10 @@ case "$*" in
 "compose exec -T wiki printenv EWIKI_IMAGE_ORIGIN") echo published ;;
 "compose exec -T postgres pg_dump"*) [ -z "${FAKE_DUMP_FAIL:-}" ] || exit 1; echo DUMP ;;
 "compose exec -T wiki ewiki version") echo "ewiki v${FAKE_VERSION:-7.6.0} (abc)" ;;
+"compose pull wiki") echo "pulled tag ${EWIKI_IMAGE_TAG:-configured}" >> "$FAKE_CALLS" ;;
+"compose run --rm --no-deps -T wiki __ewiki-sdk-probe") echo "probed with tag $EWIKI_IMAGE_TAG" >> "$FAKE_CALLS"
+	if [ -n "${FAKE_PROBE_FAIL:-}" ]; then echo "probe: acme.board 1.0.0 (package 4): NOT PASSED" >&2; exit 1; fi
+	echo '{"passed":true}' ;;
 *) ;;
 esac
 `
@@ -229,7 +233,7 @@ esac
 		dir, run := setup(t)
 		marker(t, dir, "7.6.0")
 		r := run()
-		if r.code != 0 || !strings.Contains(r.calls, "compose pull wiki\ncompose up -d\n") || !strings.Contains(r.out, "security update") {
+		if r.code != 0 || !strings.Contains(r.calls, "compose pull wiki\npulled tag configured\ncompose up -d\n") || !strings.Contains(r.out, "security update") {
 			t.Fatalf("%+v", r)
 		}
 		// the backup comes before the new image
@@ -292,6 +296,45 @@ esac
 		}
 		if dumps, _ := filepath.Glob(filepath.Join(dir, "data", "backups", "*")); len(dumps) != 0 {
 			t.Fatalf("partial backup kept: %v", dumps)
+		}
+	})
+	t.Run("probe", func(t *testing.T) {
+		// the probe runs the new release by its version tag before the
+		// configured tag moves; the full image by its own tag
+		dir, run := setup(t)
+		marker(t, dir, "7.6.0")
+		r := run()
+		if r.code != 0 || !strings.Contains(r.calls, "compose pull wiki\npulled tag 7.6.0\ncompose run --rm --no-deps -T wiki __ewiki-sdk-probe\nprobed with tag 7.6.0\n") ||
+			!strings.Contains(r.calls, "probed with tag 7.6.0\ncompose pull wiki\npulled tag configured\ncompose up -d\n") {
+			t.Fatalf("%+v", r)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(fmt.Sprintf("EWIKI_UID=%d\nEWIKI_GID=%d\nEWIKI_IMAGE_TAG=full\n", os.Getuid(), os.Getgid())), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		marker(t, dir, "7.6.0")
+		if r := run(); r.code != 0 || !strings.Contains(r.calls, "probed with tag 7.6.0-full") {
+			t.Fatalf("full: %+v", r)
+		}
+	})
+	t.Run("probe fails", func(t *testing.T) {
+		dir, run := setup(t)
+		marker(t, dir, "7.6.0")
+		r := run("FAKE_PROBE_FAIL=1")
+		if r.code == 0 || strings.Contains(r.calls, "compose up") || strings.Contains(r.calls, "pulled tag configured") {
+			t.Fatalf("%+v", r)
+		}
+		if st := state(t, dir); st.LastResult != "probe-failed" || st.LastVersion != "7.6.0" {
+			t.Fatalf("%+v", st)
+		}
+		if !exists(filepath.Join(dir, "data", "wiki", MarkerFile)) {
+			t.Fatal("the notice of the release is gone after a failed probe")
+		}
+		logs, _ := filepath.Glob(filepath.Join(dir, "data", "backups", "probe-*.log"))
+		if len(logs) != 1 {
+			t.Fatalf("the probe's output: %v", logs)
+		}
+		if b, _ := os.ReadFile(logs[0]); !strings.Contains(string(b), "NOT PASSED") {
+			t.Fatalf("the probe's output: %s", b)
 		}
 	})
 	t.Run("version not reached", func(t *testing.T) {

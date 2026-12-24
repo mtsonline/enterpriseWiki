@@ -114,7 +114,7 @@ type TimerState struct {
 // timerResults are the results the helper may report.
 var timerResults = map[string]bool{
 	"": true, "no-update": true, "updated": true, "failed": true, "backup-failed": true,
-	"invalid-marker": true, "self-built": true, "not-reached": true, "busy": true,
+	"invalid-marker": true, "self-built": true, "not-reached": true, "busy": true, "probe-failed": true,
 }
 
 // maxTimerFile limits what the wiki reads of update-timer.json.

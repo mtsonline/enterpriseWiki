@@ -7,6 +7,7 @@
 ```bash
 sudo /opt/enterprisewiki/scripts/update.sh            # to the newest release tag (v*)
 sudo /opt/enterprisewiki/scripts/update.sh --ref v7.1.0
+sudo /opt/enterprisewiki/scripts/update.sh --plugins-off   # switch off SDK plugins that do not pass the probe, instead of stopping
 sudo /opt/enterprisewiki/scripts/update.sh --enable-timer   # weekly, automatically (Sun 03:30 ± 1h)
 ```
 
@@ -15,9 +16,10 @@ Procedure and safety net:
 1. get the new state (`git fetch --tags`), check out the target,
 2. build frontend and backend into `bin/ewiki.new`. On an error everything stays unchanged,
 3. self-test of the new binary,
-4. database backup with `pg_dump` into `backups/`, also of the own databases of SDK plugins (one file each),
-5. swap the binary (the old one stays as `bin/ewiki.prev`), restart the service,
-6. health check `/readyz`. If it fails, the old binary and the old source state are **restored automatically** and the service is restarted.
+4. **probe of the installed SDK plugins** with the new binary: each one is checked like before installing (its examples on the API and the command line, in a database of its own; the wiki's database is only read). If one does not pass, the update stops and the running version stays (the result in `backups/probe-*.json` and `.log`). With `--plugins-off` the update goes on, and these plugins are switched off after the restart; their data stays. The new wiki keeps the result with each package (*Probe before the update to version …* in the list of packages),
+5. database backup with `pg_dump` into `backups/`, also of the own databases of SDK plugins (one file each),
+6. swap the binary (the old one stays as `bin/ewiki.prev`), restart the service,
+7. health check `/readyz`. If it fails, the old binary and the old source state are **restored automatically** and the service is restarted.
 
 Database migrations run automatically on start, once and in transactions. With several instances a database lock prevents parallel migrations. Migrations only add structures, so the previous version can keep running after a rollback. For a complete way back there is the backup.
 
@@ -82,8 +84,9 @@ How it works:
 2. The helper runs daily as the user who runs the wiki (`EWIKI_UID`). Without `update-available` it does nothing. It treats the file as untrusted: it only takes a version of the form `1.2.3` and executes nothing from it.
 3. With a self-built image (`docker-compose.build.yml`) it changes nothing and only reports it: update it with `git pull && docker compose -f docker-compose.build.yml up -d --build`.
 4. It backs up the database first (`pg_dump` into `./data/backups/before-update-*.dump`, the own databases of SDK plugins each into a file next to it; the newest 10 backups are kept). If the backup fails, nothing is updated.
-5. Then `docker compose pull wiki` and `docker compose up -d`; it waits until the wiki is ready and compares the version. A fixed version in `EWIKI_IMAGE_TAG` (for example `7.5`) can keep the new release out; the helper reports that.
-6. It writes `./data/wiki/update-timer.json` (next run, last run and its result) and logs to `./data/update-docker.log`. The overview of the administration shows the next run from it; the wiki checks the file strictly and ignores it when it is old.
+5. It probes the installed SDK plugins with the new release before anything changes. It pulls the release's image by its version tag (for example `7.6.0` or `7.6.0-full`), so the configured tag does not move yet, and runs its probe in a container of its own (`docker compose run --rm --no-deps wiki __ewiki-sdk-probe`). If a plugin does not pass, nothing is updated; the overview shows *an SDK plugin did not pass the probe*, the details are in `./data/backups/probe-*.log`. Update or remove that plugin, then the next run tries again.
+6. Then `docker compose pull wiki` and `docker compose up -d`; it waits until the wiki is ready and compares the version. A fixed version in `EWIKI_IMAGE_TAG` (for example `7.5`) can keep the new release out; the helper reports that.
+7. It writes `./data/wiki/update-timer.json` (next run, last run and its result) and logs to `./data/update-docker.log`. The overview of the administration shows the next run from it; the wiki checks the file strictly and ignores it when it is old.
 
 Runs never overlap, and a run installs at most one update.
 
