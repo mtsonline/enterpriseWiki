@@ -9962,4 +9962,32 @@ var traps = []trap{
 		New:  "\tr.Check = check && false",
 		Pkg:  "./internal/app/", Tests: "^TestRunnerCheckMark$",
 	},
+	{
+		ID: "plugindb.tolerate-any-sum", About: "an older plugin starts with a tolerated migration whose file differs",
+		File: "internal/plugindb/migrate.go",
+		Old:  "\t\tif sum, ok := tolerated[r.v]; !known[r.v] && (!ok || sum != r.sum) {",
+		New:  "\t\tif _, ok := tolerated[r.v]; !known[r.v] && !ok {",
+		Pkg:  "./internal/plugindb/", Tests: "^TestMigrations$",
+	},
+	{
+		ID: "app.rollback-proof-other-previous", About: "going back after migrations counts a proof for another previous version",
+		File: "internal/app/sdkrollback.go",
+		Old:  "v.Previous == nil || v.Previous.ID != prev.ID || v.Previous.SHA256 != prev.SHA256 || cur.View == nil {",
+		New:  "v.Previous == nil || cur.View == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRollback$",
+	},
+	{
+		ID: "app.rollback-without-proof", About: "going back after migrations without a passed check of it",
+		File: "internal/app/sdkrollback.go",
+		Old:  "if v == nil || v.Result == nil || !v.Result.Passed || v.Result.Rollback == nil || !v.Result.Rollback.Passed ||",
+		New:  "if v == nil || v.Result == nil || !v.Result.Passed || v.Result.Rollback == nil ||",
+		Pkg:  "./internal/server/", Tests: "^TestSDKRollback$",
+	},
+	{
+		ID: "sdkverify.rollback-tolerates-nothing", About: "the check of going back starts the older version without tolerating the update's migrations",
+		File: "internal/sdkverify/verify.go",
+		Old:  "\t\tTolerateMigrations: tolerate}, prevActs)",
+		New:  "\t\tTolerateMigrations: nil}, prevActs)",
+		Pkg:  "./internal/sdkverify/", Tests: "^TestVerifyRollback$",
+	},
 }
