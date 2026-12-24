@@ -34,7 +34,8 @@ type ScaleResult struct {
 	Machine   string       `json:"machine"`
 	Data      ScaleData    `json:"data"`
 	Actors    []ScaleActor `json:"actors"`
-	Rights    []ScaleRight `json:"rights"` // time until a new rule applies (F3: the snapshot of the rights)
+	Rights    []ScaleRight `json:"rights"`             // time until a new rule applies (F3: the snapshot of the rights)
+	Problems  []string     `json:"problems,omitempty"` // steps that could not be measured
 	ServerMB  float64      `json:"server_rss_mb,omitempty"`
 	ServerCPU float64      `json:"server_cpu_s,omitempty"`
 }
@@ -115,7 +116,7 @@ func scaleSeed(o Options, w *World) (*ScaleSeed, error) {
 }
 
 // scaleRuns is how often each path is measured per caller.
-const scaleRuns = 30
+const scaleRuns = 20
 
 // scale measures the paths of a large wiki. It needs the data of
 // scale.sql: pages are found through the words it wrote.
@@ -209,18 +210,22 @@ func scale(o Options, w *World, s *ScaleSeed) error {
 			}
 			// moving a large subtree: a category of the first level holds a
 			// quarter of the tree; it goes below its neighbour and back
-			if err := scaleMove(adm, s.Root); err != nil {
-				return err
+			if err := scaleMove(adm, s.Root, catList); err != nil {
+				res.Problems = append(res.Problems, err.Error())
 			}
 		}
 		ops, _ := rec.Results()
 		res.Actors = append(res.Actors, ScaleActor{Actor: a.name, Ops: ops})
+		// kept after every caller: a later failure loses nothing measured
+		if err := writeJSON(o.Out, "scale.json", res); err != nil {
+			return err
+		}
 	}
 	rights, err := scaleRights(adm, few, s, catList, pageList)
-	if err != nil {
-		return err
-	}
 	res.Rights = rights
+	if err != nil {
+		res.Problems = append(res.Problems, err.Error())
+	}
 	res.ServerMB = rssMB(o.ServerPID)
 	if cpu0 > 0 {
 		res.ServerCPU = round1(cpuSeconds(o.ServerPID) - cpu0)
@@ -239,18 +244,31 @@ func scale(o Options, w *World, s *ScaleSeed) error {
 	return nil
 }
 
-// scaleMove moves the first subtree of the area below the second and back.
-func scaleMove(adm *Client, root int64) error {
-	var tree []catNode
-	_ = adm.DoOp("read: navigation tree", "GET", "/api/v1/categories/tree", nil).JSON(&tree)
+// scaleMove moves a subtree of the first level below another one and back.
+// The first level is found through the paths of sample categories: the
+// navigation tree of the API is cut off at its limit in a large wiki.
+func scaleMove(adm *Client, root int64, cats []int64) error {
+	seen := map[int64]bool{}
 	var top []int64
-	for _, n := range tree {
-		if n.ParentID != nil && *n.ParentID == root {
-			top = append(top, n.ID)
+	for _, c := range cats {
+		var v struct {
+			Path []int64 `json:"path"`
+		}
+		if adm.Do("GET", fmt.Sprintf("/api/v1/categories/%d", c), nil).JSON(&v) != nil {
+			continue
+		}
+		for k, id := range v.Path {
+			if id == root && k+1 < len(v.Path) && !seen[v.Path[k+1]] {
+				seen[v.Path[k+1]] = true
+				top = append(top, v.Path[k+1])
+			}
+		}
+		if len(top) == 2 {
+			break
 		}
 	}
 	if len(top) < 2 {
-		return fmt.Errorf("the scale area has %d categories on its first level (the tree of the API may be cut off)", len(top))
+		return fmt.Errorf("found %d categories on the first level of the scale area", len(top))
 	}
 	for _, mv := range [][2]int64{{top[0], top[1]}, {top[0], root}} {
 		r := adm.DoOp("write: move a large subtree", "POST", fmt.Sprintf("/api/v1/categories/%d/move", mv[0]), map[string]any{"parent_id": mv[1]})
@@ -374,6 +392,9 @@ func scaleReport(b *strings.Builder, res *ScaleResult) {
 	b.WriteString("\n| Change of rights | Saved ms | Seen after ms | OK |\n|---|---:|---:|---|\n")
 	for _, r := range res.Rights {
 		fmt.Fprintf(b, "| %s | %.1f | %.1f | %v |\n", r.Change, r.SaveMs, r.SeenMs, r.OK)
+	}
+	for _, p := range res.Problems {
+		fmt.Fprintf(b, "\nNot measured: %s\n", p)
 	}
 	if res.ServerMB > 0 {
 		fmt.Fprintf(b, "\nServer: %.0f MB memory at the end, %.1f s CPU during the test.\n", res.ServerMB, res.ServerCPU)

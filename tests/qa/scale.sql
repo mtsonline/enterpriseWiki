@@ -48,6 +48,7 @@ SELECT 'scale-u' || i, 'local', 'scale-u' || i, 'Scale person ' || i FROM genera
 INSERT INTO groups (name, description)
 SELECT 'scale-g' || i, 'scale test' FROM generate_series(1, :groups) i;
 CREATE TEMP TABLE scale_groups AS SELECT id, row_number() OVER (ORDER BY id) AS n FROM groups WHERE name LIKE 'scale-g%';
+CREATE UNIQUE INDEX ON scale_groups (n);
 INSERT INTO user_groups (user_id, group_id)
 SELECT DISTINCT u.id, g.id FROM users u CROSS JOIN LATERAL generate_series(1, 3) k
 JOIN scale_groups g ON g.n = 1 + ((u.id * 7 + k * 13) % :groups)
@@ -86,6 +87,8 @@ DO $$ DECLARE lvl int; BEGIN
   END LOOP;
 END $$;
 UPDATE scale_cats s SET n = x.n FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM scale_cats) x WHERE x.id = s.id;
+CREATE UNIQUE INDEX ON scale_cats (n);
+ANALYZE scale_cats;
 INSERT INTO path_slugs (target_type, target_id, lang, parent_id, slug)
 SELECT 'category', c.id, l, c.parent_id, 'c' || c.id FROM categories c JOIN scale_cats s ON s.id = c.id CROSS JOIN (VALUES ('en'), ('de')) v(l);
 
@@ -95,6 +98,7 @@ CREATE TEMP TABLE scale_pages AS
 SELECT nextval('elements_id_seq') AS id, i, (SELECT id FROM scale_cats WHERE n = 1 + (i % (SELECT count(*) FROM scale_cats))) AS cat
 FROM generate_series(1, :pages) i;
 CREATE INDEX ON scale_pages (i);
+ANALYZE scale_pages;
 INSERT INTO elements (id, category_id, type, position, original_lang, titles, created_by, updated_by, created_at, updated_at)
 SELECT p.id, p.cat, t.type, p.i, t.original_lang,
        CASE WHEN p.i % 2 = 0 THEN jsonb_build_object('en', 'Scale page ' || p.i, 'de', 'Umfangseite ' || p.i) ELSE jsonb_build_object('en', 'Scale page ' || p.i) END,
@@ -131,7 +135,7 @@ JOIN scale_cats s ON s.n = 1 + ((k * 7919) % (SELECT count(*) FROM scale_cats))
 CROSS JOIN LATERAL (SELECT
     CASE WHEN k % 10 = 0 THEN 'user' ELSE 'group' END AS subject_type,
     CASE WHEN k % 5 = 0 THEN :readers
-         WHEN k % 10 = 0 THEN (SELECT id FROM users WHERE username = 'scale-u' || (1 + k % :users))
+         WHEN k % 10 = 0 THEN (SELECT id FROM users WHERE provider = 'local' AND username = 'scale-u' || (1 + k % :users))
          ELSE (SELECT id FROM scale_groups WHERE n = 1 + k % :groups) END AS subject_id,
     CASE WHEN k % 3 = 0 THEN 3 ELSE 1 END AS permissions) x
 WHERE NOT (k % 5 = 0 AND k % 10 = 0);
