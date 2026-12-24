@@ -39,8 +39,20 @@ export EWIKI_QA_ADMIN_PASSWORD=…          # Passwort des Administrators
 | `static` | `govulncheck`, `gosec`, `npm audit`, `go vet` (wie in der CI) | `static.json` |
 | `report` | Bericht aus allen Ergebnisdateien | `report.md` |
 | `cleanup` | entfernt QA-Bereich, Konten und Gruppen | |
+| `scale-seed`, `scale` | der Test eines sehr großen Wikis, nur über `local.sh scale` (siehe unten) | `scale-seed.json`, `scale.json` |
 
 `all` führt `functional`, `load`, `pentest`, `static` und `report` aus, jeweils nach einem frischen `seed`. Der Penetrationstest kommt zuletzt, weil er gesperrte Konten und große Protokolleinträge hinterlässt.
+
+## Ein sehr großes Wiki (`local.sh scale`)
+
+```bash
+tests/qa/local.sh scale                       # 100 000 Kategorien, 500 000 Seiten, 2 Millionen Versionen
+EWIKI_QA_SCALE=0.1 tests/qa/local.sh scale    # ein Zehntel davon (braucht etwa ein Zehntel des Platzes)
+```
+
+Wie das Wiki antwortet, wenn es sehr groß ist. `qa scale-seed` legt über die API einen Bereich, eine Vorlagen-Seite mit Eigenschaften und die Regeln an. `scale.sql` vervielfältigt diese Zeilen direkt in der Datenbank: Kategorien in bis zu 10 Ebenen, Seiten mit je 4 Versionen und einer deutschen Übersetzung jeder zweiten Seite, den Suchindex, 5000 Personen in 200 Gruppen, 20 000 Regeln (ein Fünftel für die QA-Lesenden) und Regeln einzelner Seiten, Eigenschaften. Danach startet das Wiki neu, und `qa scale` misst als Gast, als Person mit wenigen Rechten und als Administrator: Seite, Kategorie, ihre Seiten, neueste Seiten des ganzen Bereichs, Suche, zuletzt geändert, Dashboard, Eigenschaften-Bericht, Navigationsbaum, Anlegen und Speichern einer Seite, Verschieben eines großen Teilbaums und wie lange eine neue oder entfernte Regel braucht, bis sie wirkt.
+
+`scale.sql` schreibt direkt in die Tabellen, mit abgeschalteten Triggern, und lehnt einen zweiten Lauf ab: nur für die Wegwerf-Datenbank von `local.sh`, nie für ein echtes Wiki. Mit eigener PostgreSQL-Instanz schreibt `local.sh` dazu `scale-queries.txt` (die 20 teuersten Anweisungen, `pg_stat_statements`) und `scale-plans.txt` (Pläne der Anweisungen über 250 ms, `auto_explain`). Der Bericht bekommt den Abschnitt „Large wiki“.
 
 ## Wichtige Schalter
 
