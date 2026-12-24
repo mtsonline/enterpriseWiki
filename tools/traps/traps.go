@@ -6822,8 +6822,8 @@ var traps = []trap{
 	{
 		ID: "plugindb.migration-older", About: "an older version of an SDK plugin starts on data of a newer one",
 		File: "internal/plugindb/migrate.go",
-		Old:  "\t\tif !known[r.v] {",
-		New:  "\t\tif !known[r.v] && false {",
+		Old:  "\t\tif sum, ok := tolerated[r.v]; !known[r.v] && (!ok || sum != r.sum) {",
+		New:  "\t\tif sum, ok := tolerated[r.v]; !known[r.v] && (!ok || sum != r.sum) && false {",
 		Pkg:  "./internal/plugindb/", Tests: "^TestMigrations$",
 	},
 	{
