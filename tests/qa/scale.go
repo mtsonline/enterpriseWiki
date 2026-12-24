@@ -172,7 +172,7 @@ func scale(o Options, w *World, s *ScaleSeed) error {
 	if r := few.Login(reader.Name, QAPassword()); r.Status != 200 {
 		return fmt.Errorf("sign-in of %s: %d", reader.Name, r.Status)
 	}
-	rnd := rand.New(rand.NewPCG(1, 2))
+	rnd := rand.New(rand.NewPCG(1, 2)) // #nosec G404 -- picks test samples; a fixed seed keeps runs comparable
 	for _, a := range []struct {
 		name string
 		c    *Client
