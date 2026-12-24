@@ -184,6 +184,8 @@ func scale(o Options, w *World, s *ScaleSeed) error {
 			a.c.DoOp("read: page", "GET", fmt.Sprintf("/api/v1/elements/%d", pg), nil)
 			a.c.DoOp("read: category", "GET", fmt.Sprintf("/api/v1/categories/%d", ct), nil)
 			a.c.DoOp("read: pages of a category", "GET", fmt.Sprintf("/api/v1/elements?category=%d&limit=20", ct), nil)
+			a.c.DoOp("read: overview of a category", "GET", fmt.Sprintf("/api/v1/categories/%d/overview", ct), nil)
+			a.c.DoOp("read: overview of the whole area", "GET", fmt.Sprintf("/api/v1/categories/%d/overview", s.Root), nil)
 			a.c.DoOp("read: latest pages of the whole area", "GET", fmt.Sprintf("/api/v1/elements?category=%d&recursive=1&sort=updated&limit=20", s.Root), nil)
 			a.c.DoOp("read: search", "GET", fmt.Sprintf("/api/v1/search?q=scaleword%d", rnd.IntN(1000)), nil)
 			a.c.DoOp("read: search in German", "GET", fmt.Sprintf("/api/v1/search?q=umfangwort%d&lang=de", rnd.IntN(1000)), nil)
@@ -252,15 +254,18 @@ func scaleMove(adm *Client, root int64, cats []int64) error {
 	var top []int64
 	for _, c := range cats {
 		var v struct {
-			Path []int64 `json:"path"`
+			Category struct {
+				Path []int64 `json:"path"`
+			} `json:"category"`
 		}
-		if adm.Do("GET", fmt.Sprintf("/api/v1/categories/%d", c), nil).JSON(&v) != nil {
+		if adm.DoOp("read: category", "GET", fmt.Sprintf("/api/v1/categories/%d", c), nil).JSON(&v) != nil {
 			continue
 		}
-		for k, id := range v.Path {
-			if id == root && k+1 < len(v.Path) && !seen[v.Path[k+1]] {
-				seen[v.Path[k+1]] = true
-				top = append(top, v.Path[k+1])
+		path := v.Category.Path
+		for k, id := range path {
+			if id == root && k+1 < len(path) && !seen[path[k+1]] {
+				seen[path[k+1]] = true
+				top = append(top, path[k+1])
 			}
 		}
 		if len(top) == 2 {
