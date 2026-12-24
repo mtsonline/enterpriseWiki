@@ -51,10 +51,13 @@ type SDKVerifyRecord struct {
 	// Previous: the version going back was checked to (an update with
 	// migrations, plan P5e); nil: none was.
 	Previous *SDKVerifyPrevious `json:"previous,omitempty"`
-	Grants   []string           `json:"grants"`
-	Version  string             `json:"version"`
-	Commit   string             `json:"commit"`
-	At       time.Time          `json:"at"`
+	// Probe: the probe of the package by the program of this wiki before
+	// the update to it (sdkprobe.go); nil: none.
+	Probe   *SDKProbeRecord `json:"probe,omitempty"`
+	Grants  []string        `json:"grants"`
+	Version string          `json:"version"`
+	Commit  string          `json:"commit"`
+	At      time.Time       `json:"at"`
 }
 
 // SDKVerifyPrevious names the version a check ran going back to: its
@@ -314,6 +317,15 @@ func (a *App) runSDKCheck(ctx context.Context, in contract.Input) (*contract.Res
 // data: what the plugin wrote (the runner, as the plugin's user), then the
 // directories the check made.
 func (a *App) removeCheckDirectory(ctx context.Context, r config.PluginRunner, token, pluginID string) {
+	if err := RemoveCheckDirectory(ctx, r, token, pluginID); err != nil {
+		a.Log.Warn("the directory of a check of an SDK plugin is left", "err", err)
+	}
+}
+
+// RemoveCheckDirectory removes the directory of a check in the runner's
+// data: what the plugin wrote (the runner, as the plugin's user), then the
+// directories the check made.
+func RemoveCheckDirectory(ctx context.Context, r config.PluginRunner, token, pluginID string) error {
 	dir := filepath.Join(r.Data, ".verify", token)
 	keeper, err := sdkplugins.RunnerFiles(r)
 	if err == nil {
@@ -323,8 +335,9 @@ func (a *App) removeCheckDirectory(ctx context.Context, r config.PluginRunner, t
 		err = os.RemoveAll(dir)
 	}
 	if err != nil {
-		a.Log.Warn("the directory of a check of an SDK plugin is left", "dir", dir, "err", err)
+		return fmt.Errorf("%s: %w", dir, err)
 	}
+	return nil
 }
 
 // dropCheckDatabases drops databases of checks that were left behind (a

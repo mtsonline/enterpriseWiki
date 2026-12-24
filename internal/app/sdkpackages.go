@@ -90,7 +90,11 @@ type SDKPackageView struct {
 
 // sdkPackageLimits are the limits of the expert settings for packages.
 func (a *App) sdkPackageLimits() pkg.Limits {
-	c := a.Config.Get()
+	return SDKPackageLimits(a.Config.Get())
+}
+
+// SDKPackageLimits are the limits of reading a package (expert settings).
+func SDKPackageLimits(c *config.Config) pkg.Limits {
 	return pkg.Limits{Files: int(limits.Value(c, limits.SDKPackageFiles)), // #nosec G115 -- bounded limit
 		FileBytes: limits.Bytes(c, limits.SDKPackageFileMB), Bytes: limits.Bytes(c, limits.SDKPackageMB)}
 }
@@ -366,7 +370,13 @@ func (a *App) checkSDKInstallPlace() error {
 
 // sdkPackagePath is the file of a package, named by its SHA-256.
 func (a *App) sdkPackagePath(sum string) string {
-	return filepath.Join(a.sdkPackageDir(), "files", sum[:2], sum+".ewp")
+	return SDKPackagePath(a.Config.Get().Storage.Path, sum)
+}
+
+// SDKPackagePath is where the package file of sum is kept below the
+// storage path.
+func SDKPackagePath(storage, sum string) string {
+	return filepath.Join(storage, "sdk-packages", "files", sum[:2], sum+".ewp")
 }
 
 // SubmitSDKPackage reads a package from r, checks it as installing will

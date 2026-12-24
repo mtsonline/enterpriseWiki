@@ -5423,5 +5423,7 @@
  "sdkverify.code.inbound": "An inbound endpoint: only another system calls it, with its signature. Not checked with examples.",
  "sdkverify.code.invalid_input": "Inputs that the schemas forbid ({detail}). A plugin may refuse or accept them, but never answer with a server error.",
  "sdkverify.last_passed": "Check passed ({at})",
- "sdkverify.last_failed": "Check not passed ({at})"
+ "sdkverify.last_failed": "Check not passed ({at})",
+ "sdkverify.probe_passed": "Probe before the update to version {version} passed ({at})",
+ "sdkverify.probe_failed": "Probe before the update to version {version} not passed ({at})"
 }

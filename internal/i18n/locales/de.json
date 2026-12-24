@@ -5423,5 +5423,7 @@
  "sdkverify.code.inbound": "Ein eingehender Endpunkt: Nur ein anderes System ruft ihn auf, mit seiner Signatur. Nicht mit Beispielen geprüft.",
  "sdkverify.code.invalid_input": "Eingaben, die die Schemas verbieten ({detail}). Ein Plugin darf sie ablehnen oder annehmen, aber nie mit einem Serverfehler antworten.",
  "sdkverify.last_passed": "Prüfung bestanden ({at})",
- "sdkverify.last_failed": "Prüfung nicht bestanden ({at})"
+ "sdkverify.last_failed": "Prüfung nicht bestanden ({at})",
+ "sdkverify.probe_passed": "Probe vor dem Update auf Version {version} bestanden ({at})",
+ "sdkverify.probe_failed": "Probe vor dem Update auf Version {version} nicht bestanden ({at})"
 }
