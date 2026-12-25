@@ -1258,6 +1258,47 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const greetedBack = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting') && r.request().method() === 'GET');
   await island.getByRole('button', { name: /^(greet back|zurückgrüßen)$/i }).click();
   assert.equal((await greetedBack).status(), 200, 'the button of the live block calls the action of its plugin');
+  // a public form of the plugin (public_forms): the wiki draws it and the
+  // application sends it, guests too; then the confirmation page behind
+  // the link of the wish, which changes something only with its button
+  const wishCat = await call('POST', '/api/v1/categories', { titles: { en: `Wishes ${run}` } });
+  await call('POST', `/api/v1/categories/${wishCat.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const wishPage = await call('POST', '/api/v1/elements', { category_id: wishCat.id, type: 'core.html', title: `Wish box ${run}`,
+    body: { format: 'markdown', source: 'Wishes:\n\n::example.hello.wish{box="e2e"}\n' } });
+  const wishCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const wishGuest = await wishCtx.newPage();
+  wishGuest.on('pageerror', (e) => errors.push(`public form: ${e.message}`));
+  await wishGuest.goto(`${BASE}/e/${wishPage.id}`);
+  const wishForm = wishGuest.locator('main form.ew-public-form-form');
+  const wishSend = wishForm.getByRole('button', { name: /^(send wish|wunsch senden)$/i });
+  // the button is enabled once the application has taken the form over
+  await wishForm.locator('button[type="submit"]:not([disabled])').waitFor();
+  await a11y('a public form of an SDK plugin, as a guest', wishGuest);
+  // the browser checks the fields first and names what is missing
+  await wishSend.click();
+  await wishForm.locator('[role="status"]', { hasText: /^(please check the marked fields|bitte prüfen sie die markierten felder)/i }).waitFor();
+  assert.equal(await wishForm.getByLabel(/^(your wish|ihr wunsch)/i).getAttribute('aria-invalid'), 'true', 'the empty field is marked');
+  await wishForm.getByLabel(/^(your wish|ihr wunsch)/i).fill(`More light ${run}`);
+  await wishForm.getByRole('checkbox', { name: /^(others may read it|andere dürfen ihn lesen)$/i }).check();
+  const wishSent = wishGuest.waitForResponse((r) => r.url().endsWith('/api/v1/plugins/forms/example.hello/wish') && r.request().method() === 'POST');
+  await wishSend.click();
+  assert.equal((await wishSent).status(), 200, 'the public form is sent');
+  await wishGuest.locator('main .ew-public-form').getByText(/^(thank you\. your wish has arrived\.|danke\. ihr wunsch ist angekommen\.)$/i).waitFor();
+  await a11y('a public form of an SDK plugin after sending', wishGuest);
+  const wishes = (await call('GET', '/api/v1/x/example.hello/wishes')).wishes;
+  const myWish = wishes.find((w) => w.wish === `More light ${run}`);
+  assert.ok(myWish && myWish.box === 'e2e' && myWish.public && !myWish.confirmed && myWish.link.includes('/app/confirm/example.hello/wish?token='), 'the wish arrived with its link');
+  await wishGuest.goto(BASE + new URL(myWish.link).pathname + new URL(myWish.link).search);
+  await wishGuest.getByRole('heading', { level: 1, name: /^(confirm a wish|einen wunsch bestätigen)$/i }).waitFor();
+  assert.ok(!wishGuest.url().includes('token='), 'the token leaves the address bar');
+  await a11y('a confirmation page of an SDK plugin', wishGuest);
+  assert.ok(!(await call('GET', '/api/v1/x/example.hello/wishes')).wishes.find((w) => w.wish === `More light ${run}`).confirmed, 'opening the link changes nothing');
+  const confirmed = wishGuest.waitForResponse((r) => r.url().endsWith('/api/v1/plugins/confirm/example.hello/wish') && r.request().method() === 'POST');
+  await wishGuest.getByRole('button', { name: /^(confirm|bestätigen)$/i }).click();
+  assert.equal((await confirmed).status(), 200, 'the confirmation is sent');
+  await wishGuest.getByText(/^(the wish is confirmed\.|der wunsch ist bestätigt\.)$/i).waitFor();
+  assert.ok((await call('GET', '/api/v1/x/example.hello/wishes')).wishes.find((w) => w.wish === `More light ${run}`).confirmed, 'the wish is confirmed');
+  await wishCtx.close();
   // an export of the page in a format of the plugin (grant content.read):
   // asked for in the menu of the page, made in the background, then in
   // the profile for the person to download
