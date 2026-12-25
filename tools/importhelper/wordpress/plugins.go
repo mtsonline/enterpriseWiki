@@ -174,7 +174,8 @@ func (c *catalogue) taxonomy(name string) *Plugin {
 // without settings and without an end. Other names in square brackets
 // without settings count as shortcodes only when they hold "_" or "-":
 // "[note]" in a text stays text.
-var bareShortcodes = map[string]bool{"toc": true, "lwptoc": true, "sitemap": true, "gtranslate": true, "products": true, "jobs": true, "addtoany": true, "wedocs": true}
+var bareShortcodes = map[string]bool{"toc": true, "lwptoc": true, "sitemap": true, "gtranslate": true, "products": true, "jobs": true, "addtoany": true, "wedocs": true,
+	"tabbyending": true, "subpages": true, "siblings": true, "pagelist": true, "childpages": true, "latexpage": true, "postexpirator": true}
 
 // knownShortcode reports whether a name in square brackets without
 // settings and without an end is a shortcode of the mapping or of a plugin

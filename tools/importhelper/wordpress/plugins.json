@@ -1,5 +1,5 @@
 {
- "version": "2026-12-04.6",
+ "version": "2026-12-25.1",
  "plugins": [
   {
    "id": "wordpress-seo",
@@ -1460,8 +1460,8 @@
    "draft_types": [],
    "restrict_meta": [],
    "export": "events, venues and organizers as items with their settings",
-   "state": "design",
-   "wiki": "The wiki has events as an element type (content.events) and the block events. Events arrive as pages with their description; start, end, venue and organizer are settings (_EventStartDate …) that are carried over as properties. Turning them into events of a calendar of the wiki waits for the decision on calendars (question 38)."
+   "state": "partial",
+   "wiki": "Events arrive twice, so that nothing is lost: as a page (text, pictures, comments, old address, with start and end as properties) and as an event of a calendar that points to that page. The calendar is a container with one calendar per category of events. Carried over: start, end, whole days, time zone, place (the venue with its address), organizers (in the description), cost, the address of the event, and a series when its rule is understood in full (daily, weekly with days, monthly by date or by weekday, yearly; single dates left out). A series whose rule is not understood is never simplified: its first event arrives and the case is counted. Events that are not public stay draft pages. Lost: venues and organizers as entries of their own, tickets and registrations (they live in tables of the plugin), further categories of an event. Confirmed against the code and documentation of the plugin, not yet against an export of a real site."
   },
   {
    "id": "events-manager",
@@ -1503,8 +1503,8 @@
    "draft_types": [],
    "restrict_meta": [],
    "export": "events and locations as items; dates also in tables",
-   "state": "design",
-   "wiki": "The wiki has events as an element type (content.events) and the block events. Events arrive as pages with their description; dates are settings (_event_start …). Bookings are personal data and are not in the export."
+   "state": "partial",
+   "wiki": "Events arrive as pages and, when the export gives their moments in UTC (settings _event_start and _event_end, written by current versions of the plugin), also as events of a calendar that point to the page: start, end, whole days, time zone, place (the location with its address). Each event of a series is an item of its own and arrives as its own event. Bookings live in tables of the plugin and are not carried over. Confirmed against the documentation of the plugin, not yet against an export."
   },
   {
    "id": "modern-events-calendar-lite",
@@ -4746,6 +4746,1311 @@
    "export": "none: widgets live in the options",
    "state": "missing",
    "wiki": "Widgets and sidebars are not in the export. The wiki places such content with elements in areas of the page."
+  },
+  {
+   "id": "3d-flipbook-dflip-lite",
+   "name": "3D FlipBook (dFlip)",
+   "group": "media",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "dflip",
+     "flipbook",
+     "real3dflipbook"
+    ],
+    "types": [
+     "dflip"
+    ],
+    "meta": [
+     "_dflip_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content; books as items",
+   "state": "design",
+   "wiki": "Shows a PDF as a book to leaf through. The file is kept as a link in a marked block. The wiki shows PDF files in its viewer (block pdf); a book to leaf through is missing."
+  },
+  {
+   "id": "cryptx",
+   "name": "CryptX",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "cryptx"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode around an address; most addresses are hidden by the plugin without a mark in the content",
+   "state": "partial",
+   "wiki": "Hides e-mail addresses from robots. The addresses arrive as they are written. The wiki has no such function yet (on the list of needed functions)."
+  },
+  {
+   "id": "page-list",
+   "name": "Page List",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "pagelist",
+     "subpages",
+     "siblings",
+     "pagelist_ext"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcodes in the content",
+   "state": "partial",
+   "wiki": "Lists of pages: the pages below this one become the block children, the tree of all pages the block pagetree; lists of siblings and lists with pictures and excerpts stay marked blocks. Order, depth and exclusions are kept as settings for later."
+  },
+  {
+   "id": "post-expirator",
+   "name": "PublishPress Future",
+   "group": "editorial",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "postexpirator",
+     "post-expirator"
+    ],
+    "types": [],
+    "meta": [
+     "_expiration-date"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "date and action as settings of each item",
+   "state": "partial",
+   "wiki": "Takes a post back, moves or changes it at a date. The date arrives as the property expires_at of the page and is counted; the wiki does not act on it by itself (expiry per page is on the list of needed functions). The action (draft, trash, change of category) is not carried over."
+  },
+  {
+   "id": "reusable-text-blocks",
+   "name": "Reusable Text Blocks",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "text-blocks",
+     "text_block"
+    ],
+    "types": [
+     "text-blocks"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [
+    "text-blocks"
+   ],
+   "restrict_meta": [],
+   "export": "text blocks as items; shortcode with the number or name in the content",
+   "state": "design",
+   "wiki": "A text used on several pages. Each text block arrives as a draft page; the place in a page stays a marked block with its number. The wiki has shared blocks and the block include; joining the two needs the import to know which page the block became."
+  },
+  {
+   "id": "visualizer",
+   "name": "Visualizer",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "visualizer"
+    ],
+    "types": [
+     "visualizer"
+    ],
+    "meta": [
+     "visualizer-"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "charts as items (series and settings as stored lists); shortcode with the number in the content",
+   "state": "design",
+   "wiki": "Charts and tables from data. The place stays a marked block with the number of the chart; the chart itself is not converted yet. The wiki has the block chart (bar, line, pie from a table)."
+  },
+  {
+   "id": "wp-media-library-categories",
+   "name": "Media Library Categories",
+   "group": "media",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "categories at files as terms of the items",
+   "state": "missing",
+   "wiki": "Sorts files into categories. All files arrive, their categories are not carried over; the wiki keeps files in the categories of its media library."
+  },
+  {
+   "id": "content-aware-sidebars",
+   "name": "Content Aware Sidebars",
+   "group": "menus",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "sidebar",
+     "sidebar_group"
+    ],
+    "meta": [
+     "_ca_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "sidebars as items; their widgets live in the options and are not in the export",
+   "state": "missing",
+   "wiki": "Sidebars that depend on the page. Not carried over; the wiki places blocks per category, page and element type."
+  },
+  {
+   "id": "easy-custom-sidebars",
+   "name": "Easy Custom Sidebars",
+   "group": "menus",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "sidebar_instance"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "sidebars as items; their widgets are not in the export",
+   "state": "missing",
+   "wiki": "Sidebars per page. Not carried over; the wiki places blocks per category, page and element type."
+  },
+  {
+   "id": "capability-manager-enhanced",
+   "name": "PublishPress Capabilities",
+   "group": "access",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: roles live in the options",
+   "state": "nothing",
+   "wiki": "Roles and what they may do. Nothing to carry over from an export; the wiki has its own rights. Who had which role is not in the export."
+  },
+  {
+   "id": "publishpress-authors",
+   "name": "PublishPress Authors",
+   "group": "editorial",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "publishpress_authors_box",
+     "publishpress_authors_data"
+    ],
+    "types": [],
+    "meta": [
+     "ppma_"
+    ],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "authors as terms of the items",
+   "state": "partial",
+   "wiki": "Several authors of one post. The first author is the author of the page in the wiki; further authors are counted and not carried over yet."
+  },
+  {
+   "id": "tinymce-advanced",
+   "name": "Advanced Editor Tools",
+   "group": "editorial",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none",
+   "state": "nothing",
+   "wiki": "Only changes the editor of the old site. Nothing to carry over."
+  },
+  {
+   "id": "cms-tree-page-view",
+   "name": "CMS Tree Page View",
+   "group": "editorial",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none",
+   "state": "nothing",
+   "wiki": "Only changes the administration of the old site. Nothing to carry over."
+  },
+  {
+   "id": "enable-media-replace",
+   "name": "Enable Media Replace",
+   "group": "media",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none",
+   "state": "nothing",
+   "wiki": "Replaces a file and keeps its address. Nothing to carry over; the wiki keeps versions of files."
+  },
+  {
+   "id": "post-type-switcher",
+   "name": "Post Type Switcher",
+   "group": "editorial",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none",
+   "state": "nothing",
+   "wiki": "Changes the type of a post. Nothing to carry over."
+  },
+  {
+   "id": "simple-image-sizes",
+   "name": "Simple Image Sizes",
+   "group": "media",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: sizes live in the options",
+   "state": "nothing",
+   "wiki": "Own sizes of pictures. The original files arrive; smaller copies of the old site are not carried over."
+  },
+  {
+   "id": "display-posts-shortcode",
+   "name": "Display Posts",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "display-posts"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content",
+   "state": "design",
+   "wiki": "List of posts chosen by category, tag, type, author or date. Kept as a marked block with its settings; the wiki has lists (blog, recent, properties)."
+  },
+  {
+   "id": "list-category-posts",
+   "name": "List Category Posts",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "catlist"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content",
+   "state": "design",
+   "wiki": "List of the posts of a category. Kept as a marked block with its settings; the wiki has lists (blog, recent, properties)."
+  },
+  {
+   "id": "content-views-query-and-display-post-page",
+   "name": "Content Views",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "pt_view"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode with the number of a view; the views live in the options",
+   "state": "design",
+   "wiki": "Grid or list of posts. Kept as a marked block; what the view shows is not in the export."
+  },
+  {
+   "id": "post-grid",
+   "name": "Post Grid",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "post_grid",
+     "the-post-grid"
+    ],
+    "types": [
+     "post_grid",
+     "post_grid_layout"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "layouts as items; shortcode with the number in the content",
+   "state": "design",
+   "wiki": "Grid of posts. Kept as a marked block."
+  },
+  {
+   "id": "wp-show-posts",
+   "name": "WP Show Posts",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wp_show_posts"
+    ],
+    "types": [
+     "wp_show_posts"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "lists as items; shortcode with the number in the content",
+   "state": "design",
+   "wiki": "List of posts. Kept as a marked block."
+  },
+  {
+   "id": "recent-posts-widget-extended",
+   "name": "Recent Posts Widget Extended",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "rpwe"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content",
+   "state": "design",
+   "wiki": "List of the newest posts. Kept as a marked block; the wiki has the block recent."
+  },
+  {
+   "id": "wordpress-popular-posts",
+   "name": "WordPress Popular Posts",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wpp"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content; the numbers of visits live in tables of the plugin",
+   "state": "missing",
+   "wiki": "List of the posts read most. Kept as a marked block; the wiki does not count visits of pages for readers."
+  },
+  {
+   "id": "iframe",
+   "name": "iframe",
+   "group": "media",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "iframe"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content",
+   "state": "design",
+   "wiki": "Embeds a page of another site. Never embedded without a decision: the address stays as a link in a marked block. The wiki has the block embed for addresses an administrator allowed."
+  },
+  {
+   "id": "advanced-iframe",
+   "name": "Advanced iFrame",
+   "group": "media",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "advanced_iframe"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content",
+   "state": "design",
+   "wiki": "Embeds a page of another site, with many settings. Never embedded without a decision: the address stays as a link in a marked block."
+  },
+  {
+   "id": "jquery-collapse-o-matic",
+   "name": "Collapse-O-Matic",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "expand",
+     "expandsub1",
+     "expandsub2",
+     "expandsub3"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content",
+   "state": "partial",
+   "wiki": "A text that opens on a click becomes the block expand."
+  },
+  {
+   "id": "tabby-responsive-tabs",
+   "name": "Tabby Responsive Tabs",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "tabby",
+     "tabbyending"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcodes in the content, one per tab, without an end",
+   "state": "partial",
+   "wiki": "Tabs. Each title becomes a heading and the contents follow one after another: the source does not say where a tab ends other than by the next one, and the block tabs of the wiki needs its parts."
+  },
+  {
+   "id": "accordion-shortcodes",
+   "name": "Accordion Shortcodes",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "accordion",
+     "accordion-item"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcodes in the content",
+   "state": "partial",
+   "wiki": "An accordion becomes the block accordion."
+  },
+  {
+   "id": "easy-accordion-free",
+   "name": "Easy Accordion",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "sp_easyaccordion"
+    ],
+    "types": [
+     "sp_easy_accordion"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "accordions as items; shortcode with the number in the content",
+   "state": "design",
+   "wiki": "Accordion managed apart from the pages. Kept as a marked block."
+  },
+  {
+   "id": "maxbuttons",
+   "name": "MaxButtons",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "maxbutton"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode with the number; the buttons live in a table of the plugin",
+   "state": "design",
+   "wiki": "Buttons designed once. Kept as a marked block; text and target of the button are not in the export."
+  },
+  {
+   "id": "mathjax-latex",
+   "name": "MathJax-LaTeX and other formula plugins",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "latex",
+     "katex",
+     "mathjax",
+     "latexpage",
+     "nomathjax"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode around a formula, or marks like $$ … $$ in the text",
+   "state": "partial",
+   "wiki": "Formulas in the notation of TeX. A formula in a shortcode becomes the block math. Formulas written between marks in the text ($$ … $$, \\( … \\)) stay text."
+  },
+  {
+   "id": "simple-download-monitor",
+   "name": "Simple Download Monitor",
+   "group": "downloads",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "sdm_download",
+     "sdm_show_dl_from_category"
+    ],
+    "types": [
+     "sdm_downloads"
+    ],
+    "meta": [
+     "sdm_"
+    ],
+    "taxonomies": [
+     "sdm_categories",
+     "sdm_tags"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [
+    "sdm_downloads"
+   ],
+   "restrict_meta": [],
+   "export": "downloads as items with the address of the file as a setting",
+   "state": "design",
+   "wiki": "Downloads with counters. Each download arrives as a draft page; the place in a page stays a marked block. The files arrive when they are in the uploads folder."
+  },
+  {
+   "id": "insert-php-code-snippet",
+   "name": "Insert PHP Code Snippet and Insert HTML Snippet",
+   "group": "code",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "xyz-ips",
+     "xyz-ihs"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode with the name of a snippet; the snippets live in tables of the plugin",
+   "state": "nothing",
+   "wiki": "SECURITY: code of the old site. Never carried over as something that runs; the place stays a marked block that only editors see."
+  },
+  {
+   "id": "shortcoder",
+   "name": "Shortcoder",
+   "group": "code",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "sc"
+    ],
+    "types": [
+     "shortcoder"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "snippets as items; shortcode with the name in the content",
+   "state": "nothing",
+   "wiki": "SECURITY: snippets of HTML or scripts of the old site. Never carried over as something that runs; the place stays a marked block that only editors see, the snippets are listed as skipped."
+  },
+  {
+   "id": "wp-sitemap-page",
+   "name": "Sitemap pages",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wp_sitemap_page",
+     "simple-sitemap",
+     "html_sitemap"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content",
+   "state": "partial",
+   "wiki": "A page that lists all pages becomes the block pagetree."
+  },
+  {
+   "id": "osm",
+   "name": "OpenStreetMap",
+   "group": "maps",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "osm_map_v3",
+     "osm_map"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content with place, zoom and markers",
+   "state": "design",
+   "wiki": "A map. Kept as a marked block with its settings; the wiki has the block map (one place, shown after a click)."
+  },
+  {
+   "id": "booking",
+   "name": "Booking Calendar",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "booking",
+     "bookingcalendar",
+     "bookingform"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content; bookings live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Booking of rooms or appointments. Kept as a marked block; the wiki has no booking."
+  },
+  {
+   "id": "ameliabooking",
+   "name": "Amelia",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "ameliabooking",
+     "ameliacatalog",
+     "ameliaevents"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content; everything lives in tables of the plugin",
+   "state": "missing",
+   "wiki": "Booking of appointments and events. Kept as a marked block; the wiki has no booking."
+  },
+  {
+   "id": "ics-calendar",
+   "name": "ICS Calendar",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "ics_calendar"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content with the address of a calendar",
+   "state": "design",
+   "wiki": "Shows a calendar read from an address outside. SECURITY: the address can contain a secret; the marked block is shown to editors only. The wiki can follow such a calendar as a source of a calendar element after a decision."
+  },
+  {
+   "id": "event-organiser",
+   "name": "Event Organiser",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "eo_events",
+     "eo_calendar",
+     "eo_fullcalendar"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": [
+     "event-venue",
+     "event-category",
+     "event-tag"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "events as items; their dates live in a table of the plugin",
+   "state": "missing",
+   "wiki": "Events. The texts arrive as pages; the dates are not in the export, so no event of a calendar can be made. With the tables of the plugin beside the export this can change."
+  },
+  {
+   "id": "my-calendar",
+   "name": "My Calendar",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "my_calendar",
+     "my_calendar_upcoming"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: everything lives in tables of the plugin",
+   "state": "missing",
+   "wiki": "Events. Nothing of them is in the export; the places in pages stay marked blocks."
+  },
+  {
+   "id": "wp-event-manager",
+   "name": "WP Event Manager",
+   "group": "events",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [],
+    "types": [
+     "event_listing"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "event_listing_category",
+     "event_listing_type"
+    ]
+   },
+   "content_types": [
+    "event_listing"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "events as items with their dates as settings (local time)",
+   "state": "design",
+   "wiki": "Events arrive as pages with their settings counted. They are not put into a calendar yet: the export gives local times without the time zone."
+  },
+  {
+   "id": "give",
+   "name": "GiveWP",
+   "group": "shop",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "give_form",
+     "give_goal",
+     "give_donor_wall",
+     "give_totals"
+    ],
+    "types": [
+     "give_forms",
+     "give_payment"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "forms as items; donations live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Donations. Kept as a marked block; the wiki has no payments."
+  },
+  {
+   "id": "mailin",
+   "name": "Brevo (Sendinblue)",
+   "group": "newsletter",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "sibwp_form"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode with the number of a form",
+   "state": "design",
+   "wiki": "Sign-up for a newsletter. Kept as a marked block; the wiki has the block newsletter-signup-external."
+  },
+  {
+   "id": "wp-statistics",
+   "name": "WP Statistics",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wpstatistics"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content; the numbers live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Numbers of visits. Kept as a marked block; not carried over."
+  },
+  {
+   "id": "search-filter",
+   "name": "Search & Filter",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "searchandfilter"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content",
+   "state": "design",
+   "wiki": "Search with filters. Kept as a marked block; the wiki has the block searchbox."
+  },
+  {
+   "id": "facetwp",
+   "name": "FacetWP",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "facetwp"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content; the filters live in the options",
+   "state": "missing",
+   "wiki": "Filters for lists. Kept as a marked block."
+  },
+  {
+   "id": "add-search-to-menu",
+   "name": "Ivory Search",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "ivory-search"
+    ],
+    "types": [
+     "is_search_form"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "search forms as items; shortcode with the number",
+   "state": "design",
+   "wiki": "Search fields. Kept as a marked block; the wiki has the block searchbox."
+  },
+  {
+   "id": "ajax-search-lite",
+   "name": "Ajax Search Lite",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wpdreams_ajaxsearchlite",
+     "wd_asp"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content",
+   "state": "design",
+   "wiki": "Search field. Kept as a marked block; the wiki has the block searchbox."
+  },
+  {
+   "id": "cool-timeline",
+   "name": "Cool Timeline",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "cool-timeline",
+     "cool-content-timeline"
+    ],
+    "types": [
+     "cool_timeline"
+    ],
+    "meta": [],
+    "taxonomies": [
+     "ctl-stories"
+    ]
+   },
+   "content_types": [],
+   "draft_types": [
+    "cool_timeline"
+   ],
+   "restrict_meta": [],
+   "export": "stories as items; shortcode in the content",
+   "state": "design",
+   "wiki": "A timeline of stories. Each story arrives as a draft page; the place stays a marked block. The wiki has the block timeline, whose entries are written in the page."
+  },
+  {
+   "id": "fv-wordpress-flowplayer",
+   "name": "FV Player and other video players",
+   "group": "video",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "fvplayer",
+     "flowplayer",
+     "arve",
+     "presto_player",
+     "videojs_video",
+     "video_player",
+     "lyte"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content with the address of the video",
+   "state": "design",
+   "wiki": "Video players. A video of another site is never embedded without a decision: the address stays as a link in a marked block. A video file of the uploads folder arrives as a file."
+  },
+  {
+   "id": "connections",
+   "name": "Connections Business Directory",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "connections"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: entries live in tables of the plugin",
+   "state": "missing",
+   "wiki": "Directory of people and organisations. Kept as a marked block; the wiki has the block people."
+  },
+  {
+   "id": "wpforo",
+   "name": "wpForo and Asgaros Forum",
+   "group": "forum",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "wpforo",
+     "forum",
+     "asgarosforum"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "none: everything lives in tables of the plugin",
+   "state": "missing",
+   "wiki": "Forum. Kept as a marked block; the wiki has no forum (question 46)."
+  },
+  {
+   "id": "email-encoder-bundle",
+   "name": "Email Encoder",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "eeb_mailto",
+     "eeb_content",
+     "eeb_protect_emails",
+     "encode",
+     "antispambot"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode around an address; most addresses are hidden without a mark",
+   "state": "partial",
+   "wiki": "Hides e-mail addresses from robots. The addresses arrive as they are written."
+  },
+  {
+   "id": "column-shortcodes",
+   "name": "Column Shortcodes and columns of themes",
+   "group": "builder",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "one_half",
+     "one_half_last",
+     "one_third",
+     "one_third_last",
+     "two_third",
+     "two_third_last",
+     "one_fourth",
+     "one_fourth_last",
+     "three_fourth",
+     "three_fourth_last",
+     "one_fifth",
+     "one_sixth"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcodes in the content",
+   "state": "partial",
+   "wiki": "Columns written as shortcodes. The contents are kept one after another; the columns are lost, because the source has no container that says which columns belong together."
+  },
+  {
+   "id": "insert-pages",
+   "name": "Insert Pages",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "insert",
+     "include-page",
+     "include_page",
+     "insert_page"
+    ],
+    "types": [],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content with the number or address of a page",
+   "state": "design",
+   "wiki": "Shows another page at this place. Kept as a marked block; the wiki has the block include."
+  },
+  {
+   "id": "feedzy-rss-feeds",
+   "name": "Feedzy and other feed plugins",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "feedzy-rss",
+     "wp-rss-aggregator",
+     "rss",
+     "feed"
+    ],
+    "types": [
+     "feedzy_imports",
+     "feedzy_categories",
+     "wprss_feed",
+     "wprss_feed_item"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content with the address of a feed",
+   "state": "design",
+   "wiki": "Shows entries of a feed of another site. Kept as a marked block; the wiki has the block news for feeds, which needs a decision because the server calls the address."
+  },
+  {
+   "id": "seriously-simple-podcasting",
+   "name": "Seriously Simple Podcasting and PowerPress",
+   "group": "media",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "ss_player",
+     "podcast_episode",
+     "podcast_playlist",
+     "powerpress",
+     "ss_podcast"
+    ],
+    "types": [
+     "podcast"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [
+    "podcast"
+   ],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "episodes as items with the address of the sound file as a setting",
+   "state": "design",
+   "wiki": "Podcasts. Episodes arrive as pages; the sound file is a link when it lies outside, a file when it is in the uploads folder. A player and a feed for podcast apps are missing in the wiki."
+  },
+  {
+   "id": "countdown-timer-ultimate",
+   "name": "Countdown plugins",
+   "group": "content",
+   "signs": {
+    "blocks": [],
+    "shortcodes": [
+     "ujicountdown",
+     "wpcdt-countdown",
+     "tminus",
+     "hurrytimer"
+    ],
+    "types": [
+     "wpcdt_countdown"
+    ],
+    "meta": [],
+    "taxonomies": []
+   },
+   "content_types": [],
+   "draft_types": [],
+   "restrict_meta": [],
+   "export": "shortcode in the content",
+   "state": "design",
+   "wiki": "Counts down to a date. Kept as a marked block; the wiki has the block countdown."
   }
  ]
 }

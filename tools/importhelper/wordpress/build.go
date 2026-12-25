@@ -59,6 +59,10 @@ type builder struct {
 	files     map[string]string // address of a file of the media library -> ref
 	hasFile   map[string]bool   // attachment -> its file is in the export
 	questions map[string]bool
+	// events: an event stored as one item of several of a series; the
+	// places of an events plugin by their number there
+	oneOfMany map[string]bool
+	locations map[string]*item
 	skipped   []importfile.Line
 	blocks    map[string]string // number of a shared block -> its content
 	types     map[string]bool   // types of items of plugins that become elements
@@ -753,6 +757,10 @@ func (b *builder) write(w *importfile.Writer) error {
 		if err := add(l); err != nil {
 			return err
 		}
+	}
+	// the events of events plugins, in calendars
+	if err := b.events(add); err != nil {
+		return err
 	}
 	// the entries of the menus, as links of the navigation of the site
 	for _, it := range s.ofType("nav_menu_item") {

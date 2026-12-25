@@ -1,5 +1,5 @@
 {
- "version": "2026-12-13.1",
+ "version": "2026-12-25.1",
  "entries": [
   {
    "source": "wp:paragraph",
@@ -3906,6 +3906,2187 @@
    "state": "missing",
    "as": "missing",
    "note": "Block of a block library. Built by a script in the browser or by the server on every view (form, map, counter, countdown, slider, popup): its saved content and its settings stay in a marked block. Forms of block libraries keep their recipients in the settings of the block; settings that hold a secret are left out. The names of the blocks follow the public source of the block library; no export has confirmed the HTML they save."
+  },
+  {
+   "source": "[expand]",
+   "state": "partial",
+   "as": "macro",
+   "target": "expand",
+   "params": {
+    "title": "title|swaptitle|trigtext|more_text"
+   },
+   "note": "A text that opens on a click becomes the block expand. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[expandsub1]",
+   "state": "partial",
+   "as": "macro",
+   "target": "expand",
+   "params": {
+    "title": "title|swaptitle|trigtext|more_text"
+   },
+   "note": "A text that opens on a click becomes the block expand. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[expandsub2]",
+   "state": "partial",
+   "as": "macro",
+   "target": "expand",
+   "params": {
+    "title": "title|swaptitle|trigtext|more_text"
+   },
+   "note": "A text that opens on a click becomes the block expand. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[expandsub3]",
+   "state": "partial",
+   "as": "macro",
+   "target": "expand",
+   "params": {
+    "title": "title|swaptitle|trigtext|more_text"
+   },
+   "note": "A text that opens on a click becomes the block expand. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[toggle]",
+   "state": "partial",
+   "as": "macro",
+   "target": "expand",
+   "params": {
+    "title": "title|swaptitle|trigtext|more_text"
+   },
+   "note": "A text that opens on a click becomes the block expand. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[su_expand]",
+   "state": "partial",
+   "as": "macro",
+   "target": "expand",
+   "params": {
+    "title": "title|swaptitle|trigtext|more_text"
+   },
+   "note": "A text that opens on a click becomes the block expand. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[showhide]",
+   "state": "partial",
+   "as": "macro",
+   "target": "expand",
+   "params": {
+    "title": "title|swaptitle|trigtext|more_text"
+   },
+   "note": "A text that opens on a click becomes the block expand. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[accordion]",
+   "state": "partial",
+   "as": "parts",
+   "target": "accordion",
+   "params": {
+    "title": "title"
+   },
+   "parts": "accordion-item|accordion_item|accordion-section|toggle|pane",
+   "note": "An accordion of shortcodes becomes the block accordion; each part keeps its title. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[accordions]",
+   "state": "partial",
+   "as": "parts",
+   "target": "accordion",
+   "params": {
+    "title": "title"
+   },
+   "parts": "accordion-item|accordion_item|accordion-section|toggle|pane",
+   "note": "An accordion of shortcodes becomes the block accordion; each part keeps its title. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[accordion-item]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title"
+   },
+   "note": "Part of an accordion outside its container: title, then content. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[accordion_item]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title"
+   },
+   "note": "Part of an accordion outside its container: title, then content. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[accordion-section]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title"
+   },
+   "note": "Part of an accordion outside its container: title, then content. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[pane]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title"
+   },
+   "note": "Part of an accordion outside its container: title, then content. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[tabs]",
+   "state": "partial",
+   "as": "parts",
+   "target": "tabs",
+   "params": {
+    "title": "title"
+   },
+   "parts": "tab",
+   "note": "Tabs of shortcodes become the block tabs. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[tabgroup]",
+   "state": "partial",
+   "as": "parts",
+   "target": "tabs",
+   "params": {
+    "title": "title"
+   },
+   "parts": "tab",
+   "note": "Tabs of shortcodes become the block tabs. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[tab]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title"
+   },
+   "note": "Tab outside its container: title, then content. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[tabby]",
+   "state": "partial",
+   "as": "titled",
+   "params": {
+    "title": "title"
+   },
+   "note": "Tabs written one after another (each shortcode starts a tab and has no end): each title becomes a heading, the contents follow one after another. The tabs themselves are lost. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[tabbyending]",
+   "state": "partial",
+   "as": "drop",
+   "note": "End mark of tabs written one after another; nothing to show."
+  },
+  {
+   "source": "[one_half]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_half_last]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_third]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_third_last]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[two_third]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[two_third_last]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[two_thirds]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[two_thirds_last]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_fourth]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_fourth_last]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[three_fourth]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[three_fourth_last]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_fifth]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_fifth_last]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_sixth]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_sixth_last]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[column]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[columns]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[col]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[row]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[full_width]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_half_first]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_third_first]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[one_fourth_first]",
+   "state": "partial",
+   "as": "html",
+   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[button]",
+   "state": "partial",
+   "as": "button",
+   "params": {
+    "link": "link|url|href"
+   },
+   "note": "Button: its text is the content. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[btn]",
+   "state": "partial",
+   "as": "button",
+   "params": {
+    "link": "link|url|href"
+   },
+   "note": "Button: its text is the content. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[note]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "note"
+   },
+   "note": "A note in a box becomes the block panel. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[alert]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "note"
+   },
+   "note": "A note in a box becomes the block panel. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[box]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "note"
+   },
+   "note": "A note in a box becomes the block panel. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[info]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "note"
+   },
+   "note": "A note in a box becomes the block panel. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[warning]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "note"
+   },
+   "note": "A note in a box becomes the block panel. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[success]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "note"
+   },
+   "note": "A note in a box becomes the block panel. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[error]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "note"
+   },
+   "note": "A note in a box becomes the block panel. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[notice]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "note"
+   },
+   "note": "A note in a box becomes the block panel. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[callout]",
+   "state": "partial",
+   "as": "macro",
+   "target": "panel",
+   "params": {
+    "title": "title"
+   },
+   "set": {
+    "type": "note"
+   },
+   "note": "A note in a box becomes the block panel. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[highlight]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "Decoration of a text: the text is kept, the decoration is lost. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[mark]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "Decoration of a text: the text is kept, the decoration is lost. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[dropcap]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "Decoration of a text: the text is kept, the decoration is lost. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[lead]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "Decoration of a text: the text is kept, the decoration is lost. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[divider]",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "A line between contents becomes the block divider."
+  },
+  {
+   "source": "[hr]",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "A line between contents becomes the block divider."
+  },
+  {
+   "source": "[separator]",
+   "state": "partial",
+   "as": "macro",
+   "target": "divider",
+   "note": "A line between contents becomes the block divider."
+  },
+  {
+   "source": "[spacer]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Only spacing; dropped."
+  },
+  {
+   "source": "[space]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Only spacing; dropped."
+  },
+  {
+   "source": "[clear]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Only spacing; dropped."
+  },
+  {
+   "source": "[clearfix]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Only spacing; dropped."
+  },
+  {
+   "source": "[gap]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Only spacing; dropped."
+  },
+  {
+   "source": "[br]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Only spacing; dropped."
+  },
+  {
+   "source": "[iframe]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "src|url"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[advanced_iframe]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "src|url"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[youtube]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[vimeo]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[dailymotion]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[video_embed]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[arve]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[fvplayer]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[flowplayer]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[presto_player]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[videojs_video]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[video_player]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[embedyt]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[lyte]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[soundcloud]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[spotify]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|link|href|mp4|id"
+   },
+   "note": "A page, video or map of another site is never embedded without a decision: the address stays as a link in a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[dflip]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "source|pdf|pdf-source|url"
+   },
+   "note": "A PDF shown as a book to leaf through. The file is kept as a link in a marked block; the wiki shows PDF files in its viewer (block pdf), a book to leaf through is missing. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[flipbook]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "source|pdf|pdf-source|url"
+   },
+   "note": "A PDF shown as a book to leaf through. The file is kept as a link in a marked block; the wiki shows PDF files in its viewer (block pdf), a book to leaf through is missing. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[real3dflipbook]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "source|pdf|pdf-source|url"
+   },
+   "note": "A PDF shown as a book to leaf through. The file is kept as a link in a marked block; the wiki shows PDF files in its viewer (block pdf), a book to leaf through is missing. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[pdf-embedder]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|file|viewer_url"
+   },
+   "note": "Shows a PDF or another document in the page. The file is kept as a link in a marked block; the wiki has the block pdf for files of its media library. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[pdfjs-viewer]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|file|viewer_url"
+   },
+   "note": "Shows a PDF or another document in the page. The file is kept as a link in a marked block; the wiki has the block pdf for files of its media library. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[embeddoc]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|file|viewer_url"
+   },
+   "note": "Shows a PDF or another document in the page. The file is kept as a link in a marked block; the wiki has the block pdf for files of its media library. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[pdf]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|file|viewer_url"
+   },
+   "note": "Shows a PDF or another document in the page. The file is kept as a link in a marked block; the wiki has the block pdf for files of its media library. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[pdfviewer]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|file|viewer_url"
+   },
+   "note": "Shows a PDF or another document in the page. The file is kept as a link in a marked block; the wiki has the block pdf for files of its media library. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wonderplugin_pdf]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|file|viewer_url"
+   },
+   "note": "Shows a PDF or another document in the page. The file is kept as a link in a marked block; the wiki has the block pdf for files of its media library. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[pdf_view]",
+   "state": "design",
+   "as": "embed",
+   "params": {
+    "address": "url|src|file|viewer_url"
+   },
+   "note": "Shows a PDF or another document in the page. The file is kept as a link in a marked block; the wiki has the block pdf for files of its media library. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[latex]",
+   "state": "partial",
+   "as": "math",
+   "note": "A formula in the notation of TeX becomes the block math. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[tex]",
+   "state": "partial",
+   "as": "math",
+   "note": "A formula in the notation of TeX becomes the block math. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[katex]",
+   "state": "partial",
+   "as": "math",
+   "note": "A formula in the notation of TeX becomes the block math. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[math]",
+   "state": "partial",
+   "as": "math",
+   "note": "A formula in the notation of TeX becomes the block math. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[mathjax]",
+   "state": "partial",
+   "as": "math",
+   "note": "A formula in the notation of TeX becomes the block math. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[latexpage]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Switch of a formula plugin for the whole page; nothing to show."
+  },
+  {
+   "source": "[nomathjax]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Switch of a formula plugin for the whole page; nothing to show."
+  },
+  {
+   "source": "[mathjax_disable]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Switch of a formula plugin for the whole page; nothing to show."
+  },
+  {
+   "source": "[subpages]",
+   "state": "partial",
+   "as": "macro",
+   "target": "children",
+   "note": "List of the pages below this one becomes the block children (a page with pages below it is a category in the wiki). Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[child_pages]",
+   "state": "partial",
+   "as": "macro",
+   "target": "children",
+   "note": "List of the pages below this one becomes the block children (a page with pages below it is a category in the wiki). Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[child-pages]",
+   "state": "partial",
+   "as": "macro",
+   "target": "children",
+   "note": "List of the pages below this one becomes the block children (a page with pages below it is a category in the wiki). Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[childpages]",
+   "state": "partial",
+   "as": "macro",
+   "target": "children",
+   "note": "List of the pages below this one becomes the block children (a page with pages below it is a category in the wiki). Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[list_subpages]",
+   "state": "partial",
+   "as": "macro",
+   "target": "children",
+   "note": "List of the pages below this one becomes the block children (a page with pages below it is a category in the wiki). Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpb_childpages]",
+   "state": "partial",
+   "as": "macro",
+   "target": "children",
+   "note": "List of the pages below this one becomes the block children (a page with pages below it is a category in the wiki). Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[children]",
+   "state": "partial",
+   "as": "macro",
+   "target": "children",
+   "note": "List of the pages below this one becomes the block children (a page with pages below it is a category in the wiki). Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[pagelist]",
+   "state": "partial",
+   "as": "macro",
+   "target": "pagetree",
+   "note": "Tree of all pages becomes the block pagetree. Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wp_sitemap_page]",
+   "state": "partial",
+   "as": "macro",
+   "target": "pagetree",
+   "note": "Tree of all pages becomes the block pagetree. Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[simple-sitemap]",
+   "state": "partial",
+   "as": "macro",
+   "target": "pagetree",
+   "note": "Tree of all pages becomes the block pagetree. Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[sitemap]",
+   "state": "partial",
+   "as": "macro",
+   "target": "pagetree",
+   "note": "Tree of all pages becomes the block pagetree. Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[html_sitemap]",
+   "state": "partial",
+   "as": "macro",
+   "target": "pagetree",
+   "note": "Tree of all pages becomes the block pagetree. Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wp_sitemap]",
+   "state": "partial",
+   "as": "macro",
+   "target": "pagetree",
+   "note": "Tree of all pages becomes the block pagetree. Settings for order, depth and what to leave out are kept for later. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[siblings]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[pagelist_ext]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[display-posts]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[catlist]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[pt_view]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[post_grid]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[the-post-grid]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[rpwe]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[recent-posts]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[recent_posts]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wp_show_posts]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[posts]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[latest_posts]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[list-pages]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[related_posts]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpp]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[popular_posts]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[ajax_load_more]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[loop]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[query]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of posts or pages chosen by category, tag, author, date or type. Kept as a marked block with its settings: the wiki has lists (blog, recent, properties), but which of them fits and how the choice translates is decided per site. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[searchandfilter]",
+   "state": "design",
+   "as": "missing",
+   "note": "Search field or filter of a search plugin. Kept as a marked block; the wiki has the block searchbox, the filters of the plugin have no counterpart. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[facetwp]",
+   "state": "design",
+   "as": "missing",
+   "note": "Search field or filter of a search plugin. Kept as a marked block; the wiki has the block searchbox, the filters of the plugin have no counterpart. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[ivory-search]",
+   "state": "design",
+   "as": "missing",
+   "note": "Search field or filter of a search plugin. Kept as a marked block; the wiki has the block searchbox, the filters of the plugin have no counterpart. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpdreams_ajaxsearchlite]",
+   "state": "design",
+   "as": "missing",
+   "note": "Search field or filter of a search plugin. Kept as a marked block; the wiki has the block searchbox, the filters of the plugin have no counterpart. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wd_asp]",
+   "state": "design",
+   "as": "missing",
+   "note": "Search field or filter of a search plugin. Kept as a marked block; the wiki has the block searchbox, the filters of the plugin have no counterpart. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[search_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Search field or filter of a search plugin. Kept as a marked block; the wiki has the block searchbox, the filters of the plugin have no counterpart. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpes_search_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Search field or filter of a search plugin. Kept as a marked block; the wiki has the block searchbox, the filters of the plugin have no counterpart. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[searchwp_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Search field or filter of a search plugin. Kept as a marked block; the wiki has the block searchbox, the filters of the plugin have no counterpart. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[relevanssi_search_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Search field or filter of a search plugin. Kept as a marked block; the wiki has the block searchbox, the filters of the plugin have no counterpart. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[xyz-ips]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[xyz-ihs]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[sc]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpcode]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[snippet]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[code_snippet]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[insert_php]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[php_everywhere]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wbcr_php_snippet]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wbcr_html_snippet]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wbcr_snippet]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[shortcoder]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[insert-html-snippet]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "SECURITY: place of a snippet of code or HTML stored in the old site (the snippet is not in the page and would run on the server or in the browser). Never carried over as something that runs; the place stays a marked block that names the snippet. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[maxbutton]",
+   "state": "design",
+   "as": "missing",
+   "note": "A button designed once and used by number. Its data live in tables of the plugin, not in the export. Kept as a marked block. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[visualizer]",
+   "state": "design",
+   "as": "missing",
+   "note": "A chart of a chart plugin, used by number; its data are an item of the plugin or live in its tables. Kept as a marked block; the wiki has the block chart (bar, line, pie from a table). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpbusinessintelligence]",
+   "state": "design",
+   "as": "missing",
+   "note": "A chart of a chart plugin, used by number; its data are an item of the plugin or live in its tables. Kept as a marked block; the wiki has the block chart (bar, line, pie from a table). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[amcharts]",
+   "state": "design",
+   "as": "missing",
+   "note": "A chart of a chart plugin, used by number; its data are an item of the plugin or live in its tables. Kept as a marked block; the wiki has the block chart (bar, line, pie from a table). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[m-chart]",
+   "state": "design",
+   "as": "missing",
+   "note": "A chart of a chart plugin, used by number; its data are an item of the plugin or live in its tables. Kept as a marked block; the wiki has the block chart (bar, line, pie from a table). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[chart]",
+   "state": "design",
+   "as": "missing",
+   "note": "A chart of a chart plugin, used by number; its data are an item of the plugin or live in its tables. Kept as a marked block; the wiki has the block chart (bar, line, pie from a table). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wp_charts]",
+   "state": "design",
+   "as": "missing",
+   "note": "A chart of a chart plugin, used by number; its data are an item of the plugin or live in its tables. Kept as a marked block; the wiki has the block chart (bar, line, pie from a table). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[easychart]",
+   "state": "design",
+   "as": "missing",
+   "note": "A chart of a chart plugin, used by number; its data are an item of the plugin or live in its tables. Kept as a marked block; the wiki has the block chart (bar, line, pie from a table). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[text-blocks]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[text_block]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[reusable]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[content_block]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[global_block]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[elementor-template]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[block]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wp_block]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[insert]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[page]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[insert_page]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[include-page]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[include_page]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows another item of the site at this place (a text block used on several pages, or a whole page). Kept as a marked block with the number or name; the wiki has shared blocks and the block include. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[booking]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[bookingcalendar]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[bookingform]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[ameliabooking]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[ameliacatalog]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[ameliaevents]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[bookly-form]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[ssa_booking]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[appointments]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[easy_appointments]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[latepoint_book_button]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[calendly]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Booking of appointments or rooms. Kept as a marked block; the wiki has no booking. Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[ics_calendar]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[ics]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[eo_events]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[eo_calendar]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[eo_fullcalendar]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[my_calendar]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[my_calendar_upcoming]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[calendar]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[gcal]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[google-calendar-events]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[simple_calendar]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[sc_events_calendar]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[sc_events_list]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[events_list]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[events_calendar]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[event-list]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[event_list]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[fullcalendar]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wcs]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[timetable]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[mptt]",
+   "state": "design",
+   "as": "missing",
+   "editors_only": true,
+   "note": "Calendar or list of events of an events plugin, or of a calendar read from an address outside. SECURITY: such an address can contain a secret, so the settings are shown to editors only. Kept as a marked block; the wiki has calendars (content.events) and the block events. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[give_form]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Donations or payments. Kept as a marked block; the wiki has no payments. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[give_goal]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Donations or payments. Kept as a marked block; the wiki has no payments. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[give_donor_wall]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Donations or payments. Kept as a marked block; the wiki has no payments. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[give_totals]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Donations or payments. Kept as a marked block; the wiki has no payments. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[charitable_donation_form]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Donations or payments. Kept as a marked block; the wiki has no payments. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[donate]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Donations or payments. Kept as a marked block; the wiki has no payments. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[paypal]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Donations or payments. Kept as a marked block; the wiki has no payments. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpedon]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Donations or payments. Kept as a marked block; the wiki has no payments. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wp_paypal_payment]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Donations or payments. Kept as a marked block; the wiki has no payments. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[sibwp_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-up for a newsletter. Kept as a marked block; the wiki has a block for the sign-up form of an outside service (newsletter-signup-external), which needs the address of that form. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[mc4wp_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-up for a newsletter. Kept as a marked block; the wiki has a block for the sign-up form of an outside service (newsletter-signup-external), which needs the address of that form. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[mailpoet_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-up for a newsletter. Kept as a marked block; the wiki has a block for the sign-up form of an outside service (newsletter-signup-external), which needs the address of that form. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[newsletter]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-up for a newsletter. Kept as a marked block; the wiki has a block for the sign-up form of an outside service (newsletter-signup-external), which needs the address of that form. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[newsletter_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-up for a newsletter. Kept as a marked block; the wiki has a block for the sign-up form of an outside service (newsletter-signup-external), which needs the address of that form. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[mailerlite_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-up for a newsletter. Kept as a marked block; the wiki has a block for the sign-up form of an outside service (newsletter-signup-external), which needs the address of that form. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[cleverreach_signup]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-up for a newsletter. Kept as a marked block; the wiki has a block for the sign-up form of an outside service (newsletter-signup-external), which needs the address of that form. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[rapidmail]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-up for a newsletter. Kept as a marked block; the wiki has a block for the sign-up form of an outside service (newsletter-signup-external), which needs the address of that form. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpstatistics]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Shows numbers of visits. Kept as a marked block; the numbers live in tables of the plugin and are not carried over. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wp_statistics]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Shows numbers of visits. Kept as a marked block; the numbers live in tables of the plugin and are not carried over. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[statistics]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Shows numbers of visits. Kept as a marked block; the numbers live in tables of the plugin and are not carried over. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[slimstat]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Shows numbers of visits. Kept as a marked block; the numbers live in tables of the plugin and are not carried over. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[page_views]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Shows numbers of visits. Kept as a marked block; the numbers live in tables of the plugin and are not carried over. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[post-views]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Shows numbers of visits. Kept as a marked block; the numbers live in tables of the plugin and are not carried over. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[post_views]",
+   "state": "missing",
+   "as": "missing",
+   "note": "Shows numbers of visits. Kept as a marked block; the numbers live in tables of the plugin and are not carried over. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[cool-timeline]",
+   "state": "design",
+   "as": "missing",
+   "note": "A timeline of items of a timeline plugin. Kept as a marked block; the wiki has the block timeline, whose entries are written in the page. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[cool-content-timeline]",
+   "state": "design",
+   "as": "missing",
+   "note": "A timeline of items of a timeline plugin. Kept as a marked block; the wiki has the block timeline, whose entries are written in the page. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[timeline_express]",
+   "state": "design",
+   "as": "missing",
+   "note": "A timeline of items of a timeline plugin. Kept as a marked block; the wiki has the block timeline, whose entries are written in the page. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[timeline]",
+   "state": "design",
+   "as": "missing",
+   "note": "A timeline of items of a timeline plugin. Kept as a marked block; the wiki has the block timeline, whose entries are written in the page. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[osm_map_v3]",
+   "state": "design",
+   "as": "missing",
+   "note": "A map with one or several places. Kept as a marked block with its settings; the wiki has the block map (one place, shown only after a click). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[osm_map]",
+   "state": "design",
+   "as": "missing",
+   "note": "A map with one or several places. Kept as a marked block with its settings; the wiki has the block map (one place, shown only after a click). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[googlemap]",
+   "state": "design",
+   "as": "missing",
+   "note": "A map with one or several places. Kept as a marked block with its settings; the wiki has the block map (one place, shown only after a click). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[googlemaps]",
+   "state": "design",
+   "as": "missing",
+   "note": "A map with one or several places. Kept as a marked block with its settings; the wiki has the block map (one place, shown only after a click). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[gmap]",
+   "state": "design",
+   "as": "missing",
+   "note": "A map with one or several places. Kept as a marked block with its settings; the wiki has the block map (one place, shown only after a click). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[google_map]",
+   "state": "design",
+   "as": "missing",
+   "note": "A map with one or several places. Kept as a marked block with its settings; the wiki has the block map (one place, shown only after a click). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[map]",
+   "state": "design",
+   "as": "missing",
+   "note": "A map with one or several places. Kept as a marked block with its settings; the wiki has the block map (one place, shown only after a click). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpsl]",
+   "state": "design",
+   "as": "missing",
+   "note": "A map with one or several places. Kept as a marked block with its settings; the wiki has the block map (one place, shown only after a click). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[store_locator]",
+   "state": "design",
+   "as": "missing",
+   "note": "A map with one or several places. Kept as a marked block with its settings; the wiki has the block map (one place, shown only after a click). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wp_google_map_plugin]",
+   "state": "design",
+   "as": "missing",
+   "note": "A map with one or several places. Kept as a marked block with its settings; the wiki has the block map (one place, shown only after a click). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[mapsvg]",
+   "state": "design",
+   "as": "missing",
+   "note": "A map with one or several places. Kept as a marked block with its settings; the wiki has the block map (one place, shown only after a click). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[connections]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of people of a directory plugin. Kept as a marked block; the wiki has the block people (members of a group). Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[staff-list]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of people of a directory plugin. Kept as a marked block; the wiki has the block people (members of a group). Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[staff_list]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of people of a directory plugin. Kept as a marked block; the wiki has the block people (members of a group). Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[team]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of people of a directory plugin. Kept as a marked block; the wiki has the block people (members of a group). Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[team_members]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of people of a directory plugin. Kept as a marked block; the wiki has the block people (members of a group). Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wp_team]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of people of a directory plugin. Kept as a marked block; the wiki has the block people (members of a group). Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[our-team]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of people of a directory plugin. Kept as a marked block; the wiki has the block people (members of a group). Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[tlp_team]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of people of a directory plugin. Kept as a marked block; the wiki has the block people (members of a group). Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[employee]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of people of a directory plugin. Kept as a marked block; the wiki has the block people (members of a group). Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[directory]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of people of a directory plugin. Kept as a marked block; the wiki has the block people (members of a group). Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[people]",
+   "state": "design",
+   "as": "missing",
+   "note": "List of people of a directory plugin. Kept as a marked block; the wiki has the block people (members of a group). Its data live in tables of the plugin, not in the export. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[forum]",
+   "state": "missing",
+   "as": "missing",
+   "note": "A forum. Kept as a marked block; the wiki has no forum (question 46). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpforo]",
+   "state": "missing",
+   "as": "missing",
+   "note": "A forum. Kept as a marked block; the wiki has no forum (question 46). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[asgarosforum]",
+   "state": "missing",
+   "as": "missing",
+   "note": "A forum. Kept as a marked block; the wiki has no forum (question 46). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[bbp-forum-index]",
+   "state": "missing",
+   "as": "missing",
+   "note": "A forum. Kept as a marked block; the wiki has no forum (question 46). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[bbp-single-forum]",
+   "state": "missing",
+   "as": "missing",
+   "note": "A forum. Kept as a marked block; the wiki has no forum (question 46). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[bbp-topic-index]",
+   "state": "missing",
+   "as": "missing",
+   "note": "A forum. Kept as a marked block; the wiki has no forum (question 46). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[sdm_download]",
+   "state": "design",
+   "as": "missing",
+   "note": "A download managed by a download plugin, used by number. Kept as a marked block; the files themselves arrive when they are in the uploads folder. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[sdm_show_dl_from_category]",
+   "state": "design",
+   "as": "missing",
+   "note": "A download managed by a download plugin, used by number. Kept as a marked block; the files themselves arrive when they are in the uploads folder. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[download_link]",
+   "state": "design",
+   "as": "missing",
+   "note": "A download managed by a download plugin, used by number. Kept as a marked block; the files themselves arrive when they are in the uploads folder. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpfd_category]",
+   "state": "design",
+   "as": "missing",
+   "note": "A download managed by a download plugin, used by number. Kept as a marked block; the files themselves arrive when they are in the uploads folder. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpfilebase]",
+   "state": "design",
+   "as": "missing",
+   "note": "A download managed by a download plugin, used by number. Kept as a marked block; the files themselves arrive when they are in the uploads folder. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[file]",
+   "state": "design",
+   "as": "missing",
+   "note": "A download managed by a download plugin, used by number. Kept as a marked block; the files themselves arrive when they are in the uploads folder. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[cryptx]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "An e-mail address hidden from robots: the address or text is kept as it is; hiding it from robots is lost (the wiki has no such function yet). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[encode]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "An e-mail address hidden from robots: the address or text is kept as it is; hiding it from robots is lost (the wiki has no such function yet). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[mailto]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "An e-mail address hidden from robots: the address or text is kept as it is; hiding it from robots is lost (the wiki has no such function yet). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[email]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "An e-mail address hidden from robots: the address or text is kept as it is; hiding it from robots is lost (the wiki has no such function yet). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[antispambot]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "An e-mail address hidden from robots: the address or text is kept as it is; hiding it from robots is lost (the wiki has no such function yet). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[eeb_mailto]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "An e-mail address hidden from robots: the address or text is kept as it is; hiding it from robots is lost (the wiki has no such function yet). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[eeb_content]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "An e-mail address hidden from robots: the address or text is kept as it is; hiding it from robots is lost (the wiki has no such function yet). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[eeb_protect_emails]",
+   "state": "partial",
+   "as": "html",
+   "inline": true,
+   "note": "An e-mail address hidden from robots: the address or text is kept as it is; hiding it from robots is lost (the wiki has no such function yet). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[postexpirator]",
+   "state": "partial",
+   "as": "drop",
+   "inline": true,
+   "note": "Shows the date at which the post expires; the date itself is carried over as the property expires_at of the page."
+  },
+  {
+   "source": "[post-expirator]",
+   "state": "partial",
+   "as": "drop",
+   "inline": true,
+   "note": "Shows the date at which the post expires; the date itself is carried over as the property expires_at of the page."
+  },
+  {
+   "source": "[tooltip]",
+   "state": "design",
+   "as": "missing",
+   "inline": true,
+   "note": "A text with an explanation that appears on hover. Kept as a marked block; the wiki has the block tooltip (text and explanation as settings). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[tippy]",
+   "state": "design",
+   "as": "missing",
+   "inline": true,
+   "note": "A text with an explanation that appears on hover. Kept as a marked block; the wiki has the block tooltip (text and explanation as settings). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[glossary]",
+   "state": "design",
+   "as": "missing",
+   "inline": true,
+   "note": "A text with an explanation that appears on hover. Kept as a marked block; the wiki has the block tooltip (text and explanation as settings). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[icon]",
+   "state": "design",
+   "as": "missing",
+   "inline": true,
+   "note": "An icon of an icon font. Kept as a marked block with its name; the wiki has the block icon with its own names of icons. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[fa]",
+   "state": "design",
+   "as": "missing",
+   "inline": true,
+   "note": "An icon of an icon font. Kept as a marked block with its name; the wiki has the block icon with its own names of icons. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[fontawesome]",
+   "state": "design",
+   "as": "missing",
+   "inline": true,
+   "note": "An icon of an icon font. Kept as a marked block with its name; the wiki has the block icon with its own names of icons. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[dashicon]",
+   "state": "design",
+   "as": "missing",
+   "inline": true,
+   "note": "An icon of an icon font. Kept as a marked block with its name; the wiki has the block icon with its own names of icons. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[genericon]",
+   "state": "design",
+   "as": "missing",
+   "inline": true,
+   "note": "An icon of an icon font. Kept as a marked block with its name; the wiki has the block icon with its own names of icons. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[countdown]",
+   "state": "design",
+   "as": "missing",
+   "note": "Counts down to a date. Kept as a marked block; the wiki has the block countdown. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[ujicountdown]",
+   "state": "design",
+   "as": "missing",
+   "note": "Counts down to a date. Kept as a marked block; the wiki has the block countdown. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wpcdt-countdown]",
+   "state": "design",
+   "as": "missing",
+   "note": "Counts down to a date. Kept as a marked block; the wiki has the block countdown. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[tminus]",
+   "state": "design",
+   "as": "missing",
+   "note": "Counts down to a date. Kept as a marked block; the wiki has the block countdown. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[hurrytimer]",
+   "state": "design",
+   "as": "missing",
+   "note": "Counts down to a date. Kept as a marked block; the wiki has the block countdown. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[rss]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows entries of a feed of another site. Kept as a marked block; the wiki has the block news for feeds, which calls the address from the server and so needs a decision. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[feed]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows entries of a feed of another site. Kept as a marked block; the wiki has the block news for feeds, which calls the address from the server and so needs a decision. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[feedzy-rss]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows entries of a feed of another site. Kept as a marked block; the wiki has the block news for feeds, which calls the address from the server and so needs a decision. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[wp-rss-aggregator]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows entries of a feed of another site. Kept as a marked block; the wiki has the block news for feeds, which calls the address from the server and so needs a decision. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[fetch_feed]",
+   "state": "design",
+   "as": "missing",
+   "note": "Shows entries of a feed of another site. Kept as a marked block; the wiki has the block news for feeds, which calls the address from the server and so needs a decision. The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+  },
+  {
+   "source": "[social]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Buttons to share the page on other sites; dropped (they load code of other sites)."
+  },
+  {
+   "source": "[share]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Buttons to share the page on other sites; dropped (they load code of other sites)."
+  },
+  {
+   "source": "[addtoany]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Buttons to share the page on other sites; dropped (they load code of other sites)."
+  },
+  {
+   "source": "[sharethis]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Buttons to share the page on other sites; dropped (they load code of other sites)."
+  },
+  {
+   "source": "[ssba]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Buttons to share the page on other sites; dropped (they load code of other sites)."
+  },
+  {
+   "source": "[sassy_social_share]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Buttons to share the page on other sites; dropped (they load code of other sites)."
+  },
+  {
+   "source": "[juiz_sps]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Buttons to share the page on other sites; dropped (they load code of other sites)."
+  },
+  {
+   "source": "[social_warfare]",
+   "state": "partial",
+   "as": "drop",
+   "note": "Buttons to share the page on other sites; dropped (they load code of other sites)."
+  },
+  {
+   "source": "[login_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-in, registration or profile form of the old site. Kept as a marked block; the wiki has its own sign-in (block login)."
+  },
+  {
+   "source": "[loginform]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-in, registration or profile form of the old site. Kept as a marked block; the wiki has its own sign-in (block login)."
+  },
+  {
+   "source": "[wp_login_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-in, registration or profile form of the old site. Kept as a marked block; the wiki has its own sign-in (block login)."
+  },
+  {
+   "source": "[register_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-in, registration or profile form of the old site. Kept as a marked block; the wiki has its own sign-in (block login)."
+  },
+  {
+   "source": "[password_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-in, registration or profile form of the old site. Kept as a marked block; the wiki has its own sign-in (block login)."
+  },
+  {
+   "source": "[profile]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-in, registration or profile form of the old site. Kept as a marked block; the wiki has its own sign-in (block login)."
+  },
+  {
+   "source": "[theme-my-login]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-in, registration or profile form of the old site. Kept as a marked block; the wiki has its own sign-in (block login)."
+  },
+  {
+   "source": "[user_registration_form]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-in, registration or profile form of the old site. Kept as a marked block; the wiki has its own sign-in (block login)."
+  },
+  {
+   "source": "[ur_login]",
+   "state": "design",
+   "as": "missing",
+   "note": "Sign-in, registration or profile form of the old site. Kept as a marked block; the wiki has its own sign-in (block login)."
   }
  ]
 }

@@ -789,6 +789,13 @@ func (c *converter) shortcode(b *strings.Builder, n *xhtml.Node, inline bool, de
 	}
 	var in strings.Builder
 	c.list(&in, inner, inline, depth+1)
+	if m := c.blocks["["+name+"]"]; m != nil && m.EditorsOnly {
+		// Security: the settings can name what only editors saw in the
+		// source (a snippet of code, an address with a secret)
+		c.lose("shortcode " + lossName(name) + " (kept as " + importfile.BlockMissing + ", shown to editors only)")
+		c.out(b, importfile.BlockMissing, map[string]any{"source": "shortcode " + name, "params": attrs, "restricted": true}, in.String(), inline)
+		return
+	}
 	c.lose("shortcode " + lossName(name) + " (kept as " + importfile.BlockMissing + ")")
 	c.out(b, importfile.BlockMissing, map[string]any{"source": "shortcode " + name, "params": attrs}, in.String(), inline)
 }

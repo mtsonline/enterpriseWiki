@@ -30,8 +30,11 @@ type Mapping struct {
 	// EditorsOnly marks a block whose settings may name what only editors
 	// saw in the source (the recipients of a form): the marked block it
 	// stays is shown to editors only until a person has decided.
-	EditorsOnly bool   `json:"editors_only,omitempty"`
-	Note        string `json:"note,omitempty"`
+	EditorsOnly bool `json:"editors_only,omitempty"`
+	// Inline marks a shortcode that stands in the middle of a sentence (a
+	// decorated word, a hidden e-mail address).
+	Inline bool   `json:"inline,omitempty"`
+	Note   string `json:"note,omitempty"`
 }
 
 // The ways of the conversion.
@@ -52,6 +55,7 @@ const (
 	AsGallery    = "gallery"    // pictures of the media library by their numbers
 	AsParts      = "parts"      // a block of the wiki with parts (tabs, accordion) from the shortcodes inside
 	AsCode       = "code"       // its content is code, shown as it is written
+	AsMath       = "math"       // its content is a formula in the notation of TeX
 )
 
 //go:embed mapping.json
@@ -87,7 +91,7 @@ func readMapping() (*MappingFile, map[string]*Mapping, error) {
 	}
 	states := map[string]bool{"mapped": true, "partial": true, "design": true, "missing": true}
 	ways := map[string]bool{AsHTML: true, AsDrop: true, AsGrid: true, AsButton: true, AsRaw: true, AsMacro: true, AsEmbed: true, AsMissing: true,
-		AsRestricted: true, AsHeading: true, AsTitled: true, AsImage: true, AsGallery: true, AsParts: true, AsCode: true}
+		AsRestricted: true, AsHeading: true, AsTitled: true, AsImage: true, AsGallery: true, AsParts: true, AsMath: true, AsCode: true}
 	by := map[string]*Mapping{}
 	for i := range f.Entries {
 		m := &f.Entries[i]

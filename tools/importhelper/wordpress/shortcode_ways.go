@@ -20,6 +20,9 @@ import (
 // a way cannot build falls back to the content of the shortcode, so the
 // text is never lost.
 
+// maxFormulaBytes limits one formula carried over.
+const maxFormulaBytes = 20_000
+
 var (
 	headingTag = regexp.MustCompile(`\bh([2-6])\b`)
 	numberForm = regexp.MustCompile(`^-?\d{1,9}(\.\d{1,6})?$`)
@@ -367,6 +370,18 @@ func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs ma
 		}
 		c.lose("shortcode " + safe + " (kept as " + importfile.BlockRawHTML + ")")
 		c.out(b, importfile.BlockRawHTML, map[string]any{"source": "shortcode " + name, "html": strings.ToValidUTF8(raw, "")}, "", inline)
+	case AsMath:
+		// the formula is text for the block math; it is never read as HTML
+		tex := strings.TrimSpace(plain(inner, 0))
+		if tex == "" || len(tex) > maxFormulaBytes || c.wiki.Macro("math") == nil {
+			return false
+		}
+		display := "block"
+		if inline {
+			display = "inline"
+		}
+		c.out(b, "math", map[string]any{"tex": tex, "display": display, "_import": map[string]any{"source": "shortcode " + name, "params": attrs}}, "", inline)
+		c.lose("shortcode " + safe + " (became math; how the old site drew the formula is not carried over)")
 	case AsMacro:
 		target := c.wiki.Macro(m.Target)
 		if target == nil || (inline && !target.Inline) {

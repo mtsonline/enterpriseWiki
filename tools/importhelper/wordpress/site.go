@@ -74,6 +74,15 @@ var keptMeta = map[string]bool{"_thumbnail_id": true, "_wp_attachment_image_alt"
 	"_genesis_title": true, "_genesis_description": true, "_genesis_noindex": true,
 	// a page that only leads to another address; dates of an event; a table
 	"_links_to": true, "_EventStartDateUTC": true, "_EventEndDateUTC": true, "_EventAllDay": true, "_EventURL": true, "_tablepress_table_options": true,
+	// a plugin that takes a post back at a date
+	"_expiration-date": true, "_expiration-date-status": true,
+	// events plugins: local dates, time zone, place, organizer, cost, series
+	"_EventStartDate": true, "_EventEndDate": true, "_EventTimezone": true, "_EventVenueID": true, "_EventOrganizerID": true,
+	"_EventCost": true, "_EventCurrencySymbol": true, "_EventRecurrence": true,
+	"_VenueAddress": true, "_VenueCity": true, "_VenueCountry": true, "_VenueProvince": true, "_VenueState": true, "_VenueStateProvince": true, "_VenueZip": true,
+	"_OrganizerPhone": true, "_OrganizerWebsite": true, "_OrganizerEmail": true,
+	"_event_start": true, "_event_end": true, "_event_start_date": true, "_event_end_date": true, "_event_all_day": true, "_event_timezone": true,
+	"_location_id": true, "_location_address": true, "_location_town": true, "_location_postcode": true, "_location_region": true, "_location_country": true,
 	// the language, written by the export add-on of a plugin for several languages
 	"_wpml_import_language_code": true, "_wpml_import_translation_group": true,
 	// a form of a form plugin: its template, its e-mail settings, its second number
@@ -203,7 +212,11 @@ func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, e
 				case "wp:postmeta":
 					key := k.Get("wp:meta_key")
 					if keptMeta[key] {
-						it.meta[key] = k.Get("wp:meta_value")
+						if v := k.Get("wp:meta_value"); key == "_EventOrganizerID" && it.meta[key] != "" {
+							it.meta[key] += "," + v // an event can have several organizers
+						} else {
+							it.meta[key] = v
+						}
 					}
 					// a custom field stores its value under its name and the
 					// key of its definition under "_" and its name
