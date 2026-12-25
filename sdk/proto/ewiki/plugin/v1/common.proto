@@ -138,6 +138,9 @@ message CallContext {
   google.protobuf.Timestamp deadline = 6;
   // Id of the action from the register, if the call belongs to one.
   string action_id = 7;
+  // Address of the site of the call ("https://wiki.example.com"), to build
+  // links for e-mail, for example to a confirmation page of the plugin.
+  string site_url = 8;
 }
 
 // ErrorInfo is attached to failed calls as a gRPC status detail, in both

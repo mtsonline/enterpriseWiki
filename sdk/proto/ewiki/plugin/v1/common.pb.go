@@ -522,7 +522,10 @@ type CallContext struct {
 	Language string                 `protobuf:"bytes,5,opt,name=language,proto3" json:"language,omitempty"`
 	Deadline *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=deadline,proto3" json:"deadline,omitempty"`
 	// Id of the action from the register, if the call belongs to one.
-	ActionId      string `protobuf:"bytes,7,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
+	ActionId string `protobuf:"bytes,7,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
+	// Address of the site of the call ("https://wiki.example.com"), to build
+	// links for e-mail, for example to a confirmation page of the plugin.
+	SiteUrl       string `protobuf:"bytes,8,opt,name=site_url,json=siteUrl,proto3" json:"site_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -602,6 +605,13 @@ func (x *CallContext) GetDeadline() *timestamppb.Timestamp {
 func (x *CallContext) GetActionId() string {
 	if x != nil {
 		return x.ActionId
+	}
+	return ""
+}
+
+func (x *CallContext) GetSiteUrl() string {
+	if x != nil {
+		return x.SiteUrl
 	}
 	return ""
 }
@@ -994,7 +1004,7 @@ const file_ewiki_plugin_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"KIND_GUEST\x10\x02\x12\x0f\n" +
 	"\vKIND_PLUGIN\x10\x03\x12\x0f\n" +
-	"\vKIND_SYSTEM\x10\x04\"\x8a\x02\n" +
+	"\vKIND_SYSTEM\x10\x04\"\xa5\x02\n" +
 	"\vCallContext\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x128\n" +
@@ -1004,7 +1014,8 @@ const file_ewiki_plugin_v1_common_proto_rawDesc = "" +
 	"\x04site\x18\x04 \x01(\tR\x04site\x12\x1a\n" +
 	"\blanguage\x18\x05 \x01(\tR\blanguage\x126\n" +
 	"\bdeadline\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\x12\x1b\n" +
-	"\taction_id\x18\a \x01(\tR\bactionId\"\x93\x01\n" +
+	"\taction_id\x18\a \x01(\tR\bactionId\x12\x19\n" +
+	"\bsite_url\x18\b \x01(\tR\asiteUrl\"\x93\x01\n" +
 	"\tErrorInfo\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x14\n" +
