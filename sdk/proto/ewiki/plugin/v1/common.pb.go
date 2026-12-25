@@ -525,6 +525,7 @@ type CallContext struct {
 	ActionId string `protobuf:"bytes,7,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
 	// Address of the site of the call ("https://wiki.example.com"), to build
 	// links for e-mail, for example to a confirmation page of the plugin.
+	// Set for calls of the plugin's actions (HandleHttp), empty elsewhere.
 	SiteUrl       string `protobuf:"bytes,8,opt,name=site_url,json=siteUrl,proto3" json:"site_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
