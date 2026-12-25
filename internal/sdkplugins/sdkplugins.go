@@ -107,6 +107,17 @@ type Info struct {
 	Package int64  `json:"package,omitempty"`
 }
 
+// FileKeeper backs up and deletes the files of a plugin in the runner,
+// as the owner of those files (pluginrunner.Client).
+type FileKeeper interface {
+	// Files writes them as tar into w; found false: there are none.
+	Files(ctx context.Context, id string, w io.Writer) (found bool, err error)
+	// EmptyFiles deletes them; the directory itself stays.
+	EmptyFiles(ctx context.Context, id string) error
+	// EmptyVerify deletes what the plugin wrote during the check token.
+	EmptyVerify(ctx context.Context, token, id string) error
+}
+
 // ActionInfo is a declared action as the administration shows it.
 type ActionInfo struct {
 	ID         string            `json:"id"`
@@ -269,7 +280,7 @@ type Options struct {
 	// Database gives a plugin whose manifest asks for it its own database
 	// schema; migrations is the directory of its SQL files. Nil: this
 	// process cannot (such a plugin does not start).
-	Database func(pluginID, migrations string, grants, notifyKinds, emits []string) sdkhost.Database
+	Database func(pluginID, migrations string, grants, notifyKinds, emits []string, tolerate []config.ToleratedMigration) sdkhost.Database
 }
 
 // LimitsFrom are the limits of the expert settings (memory, file size,
@@ -538,7 +549,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 			return errors.New("the plugin asks for its own database, which this process cannot give")
 		}
 		// the migrations lie next to the manifest (also in an unpacked package)
-		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest), emitNames(e.manifest))
+		spec.Database = o.Database(e.info.ID, filepath.Join(filepath.Dir(c.Manifest), "migrations"), slices.Clone(c.Grants), notifyKinds(e.manifest), emitNames(e.manifest), slices.Clone(c.TolerateMigrations))
 	}
 	if o.Runner.Socket != "" {
 		sp, err := runnerSpawner(o.Runner)

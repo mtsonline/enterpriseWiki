@@ -9,11 +9,12 @@ import { t } from '../core/i18n';
 import { toast } from '../core/announce';
 import { state } from '../core/state';
 import { button, checkbox, confirmDialog, errorText, field, select, textArea, textInput } from '../components/ui';
+import { verifyControl, type VerifyResult } from '../components/sdkverify';
 import { pluginSettingsForm, type SettingField } from '../components/settings';
 import { KIND_ORDER } from './pluginKinds';
 import { adminConnectionsSection } from './connections';
 
-interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string }
+interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string; uid?: number; own_user?: boolean }
 interface SdkAction { id: string; method: string; path: string; summary?: Record<string, string>; permission?: string; has_body: boolean; inbound?: string }
 interface SdkPlugin {
   id: string;
@@ -44,6 +45,8 @@ interface SdkPlugin {
   settings_per_site?: boolean;
   runner: boolean;
   database: boolean;
+  /** installed from a package (its level); empty in the development mode */
+  level?: string;
   events: string[] | null;
   jobs: string[] | null;
   kinds: string[] | null;
@@ -87,7 +90,10 @@ function stateCell(p: SdkPlugin): HTMLElement {
 function sandboxCell(p: SdkPlugin): HTMLElement {
   const s = p.status?.sandbox;
   // where it runs: in the runner (another Linux user, no network) or in the wiki's process
-  const where = h('div', { class: 'ew-muted' }, t(p.runner ? 'plugins.sdk.in_runner' : 'plugins.sdk.in_wiki'),
+  // with --uid-range of the runner: a Linux user of this plugin alone
+  const runs = p.status?.own_user && p.status.uid ? t('plugins.sdk.in_runner_own', { uid: String(p.status.uid) })
+    : t(p.runner ? 'plugins.sdk.in_runner' : 'plugins.sdk.in_wiki');
+  const where = h('div', { class: 'ew-muted' }, runs,
     // its own database schema, reached only through the wiki
     p.database ? h('div', null, t('plugins.sdk.database')) : null);
   if (!s) return h('td', null, '–', where);
@@ -661,6 +667,18 @@ async function settingsSection(p: SdkPlugin, lang: string): Promise<HTMLElement 
   return form.el;
 }
 
+/**
+ * verifySection checks a plugin of the development mode with its examples
+ * (not required there; packages are checked before they are installed).
+ */
+function verifySection(p: SdkPlugin): HTMLElement | null {
+  if (p.level || p.error) return null;
+  return h('section', { 'aria-labelledby': `ew-verify-${p.id}` },
+    h('h3', { id: `ew-verify-${p.id}` }, t('sdkverify.title', { name: p.id })),
+    h('p', { class: 'ew-help' }, t('sdkverify.help')),
+    verifyControl(p.id, () => api.post<VerifyResult>(`admin/plugins/sdk/${encodeURIComponent(p.id)}/verify`, {})));
+}
+
 /** sdkPlugins is the panel; null when no SDK plugin is configured. */
 export async function sdkPlugins(): Promise<HTMLElement | null> {
   const data = await api.get<{ plugins: SdkPlugin[] }>('admin/plugins/sdk');
@@ -697,6 +715,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => jobsSection(p, lang)))),
+    ...data.plugins.map((p) => verifySection(p)),
     ...(await Promise.all(data.plugins.filter((p) => !p.error).map((p) => adminConnectionsSection(p.id)))),
     ...data.plugins.map((p) => actionConsole(p, lang)));
 }

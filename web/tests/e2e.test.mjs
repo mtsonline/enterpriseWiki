@@ -701,14 +701,19 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await calBox.check();
   await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
   assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.find((c) => c.provider === 'service-key').chosen, true);
-  // unticked: no calendar any more; ticked again for what follows
-  const savedCount = await page.locator('.ew-toasts .ew-toast').count();
+  // unticked: no calendar any more; ticked again for what follows. The
+  // state is read back until it is saved: a toast from before may still be
+  // shown, so a toast proves nothing here
+  const chosen = async () => (await call('GET', '/api/v1/me/calendar')).calendars.find((c) => c.provider === 'service-key').chosen;
+  const savedAs = async (want) => {
+    for (let i = 0; i < 50 && (await chosen()) !== want; i++) await page.waitForTimeout(100);
+    return chosen();
+  };
   await calBox.uncheck();
-  await page.waitForFunction((n) => document.querySelectorAll('.ew-toasts .ew-toast').length > n, savedCount);
+  assert.equal(await savedAs(false), false, 'unticked, no calendar is chosen');
   assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.some((c) => c.chosen), false, 'unticked, no calendar is chosen');
   await calBox.check();
-  await page.locator('.ew-toasts', { hasText: /saved|gespeichert/i }).last().waitFor();
-  assert.equal((await call('GET', '/api/v1/me/calendar')).calendars.find((c) => c.provider === 'service-key').chosen, true);
+  assert.equal(await savedAs(true), true, 'ticked again, the calendar is chosen');
   // an event the example service refuses ("[fail]"): with one attempt it is
   // kept as failed for the administration, tried again, then discarded
   const evCal = await call('POST', '/api/v1/elements', { category_id: await m6Category(), type: 'content.events', title: `Calendar sync ${run}`, body: { view: 'list' } });
@@ -1463,6 +1468,17 @@ test('packages for installation: hand in a package, it waits, refuse it with a r
   await refusedRow.getByText(`Not needed ${run}`).waitFor();
 });
 
+test('checking an SDK plugin of the development mode with its examples', async () => {
+  await page.goto(BASE + '/app/admin/plugins');
+  await idle();
+  const section = page.locator('section', { has: page.getByRole('heading', { name: /^(check example\.hello|example\.hello prüfen)$/i }) });
+  await section.getByRole('button', { name: /^(check example\.hello with its examples|example\.hello mit seinen beispielen prüfen)$/i }).click();
+  await section.getByText(/(example\.hello passed the check|example\.hello hat die prüfung bestanden)/i).waitFor({ timeout: 300_000 });
+  // its inbound endpoint is called only by another system: not checked with examples
+  await section.getByText(/(an inbound endpoint|ein eingehender endpunkt)/i).first().waitFor();
+  await a11y('the check of a plugin of the development mode');
+});
+
 test('installing an SDK plugin from a package: consent, it runs, switched off and on', async () => {
   // packed by tests/plugins/sdk-dev.sh from sdk/examples/package
   const file = process.env.EWIKI_E2E_SDK_PACKAGE;
@@ -1479,6 +1495,12 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   await dlg.getByText(/(not signed|nicht signiert)/i).waitFor();
   await dlg.getByText(/(no grants and no network targets|keine freigaben und keine netz-ziele)/i).waitFor();
   await a11y('consent to an installation');
+  // the check (plan P5e): its examples on the API and the command line,
+  // against a wiki of their own
+  await dlg.getByRole('button', { name: /^(check example\.package with its examples|example\.package mit seinen beispielen prüfen)$/i }).click();
+  await dlg.getByText(/(example\.package passed the check|example\.package hat die prüfung bestanden)/i).waitFor({ timeout: 300_000 });
+  await dlg.getByRole('table', { name: /(results of the check of example\.package|ergebnisse der prüfung von example\.package)/i }).waitFor();
+  await a11y('the check of a package');
   await dlg.locator('button[type=submit]').click();
   await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor();
   await idle();
@@ -1511,7 +1533,8 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   await upd.getByText(/(version 1\.0\.0 is installed|version 1\.0\.0 ist installiert)/i).waitFor();
   await a11y('consent to an update');
   await upd.locator('button[type=submit]').click();
-  await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor();
+  // installing runs the check with its examples first (plan P5e): it takes a while
+  await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor({ timeout: 300_000 });
   await idle();
   assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.1.0' });
   await panel.getByRole('row', { name: /example\.package 1\.0\.0/ }).filter({ hasText: /(previous version|vorige version)/i }).first().waitFor();
@@ -1526,6 +1549,30 @@ test('installing an SDK plugin from a package: consent, it runs, switched off an
   await idle();
   assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.0.0' });
   await panel.getByRole('row', { name: /example\.package 1\.1\.0/ }).filter({ hasText: /(replaced|ersetzt)/i }).first().waitFor();
+
+  // 1.2.0 brings a database of its own with a migration (plan P5e): its
+  // check also runs 1.0.0 on the migrated data, so going back stays possible
+  await panel.getByLabel(/^(package to hand in|einzureichendes paket)/i).setInputFiles(file.replace(/\.ewp$/, '-1.2.0.ewp'));
+  await panel.getByRole('button', { name: /^(hand in|einreichen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /example\.package 1\.2\.0/ }).first().waitFor();
+  await idle();
+  await panel.getByRole('button', { name: /^(install|installieren:) example\.package 1\.2\.0$/i }).click();
+  const mig = page.locator('dialog[open]');
+  await mig.getByText(/(changes stored data|ändert gespeicherte daten)/i).first().waitFor();
+  await mig.getByRole('checkbox', { name: /(i confirm: this version changes stored data|ich bestätige: diese version ändert gespeicherte daten)/i }).check();
+  await a11y('consent to an update that changes stored data');
+  await mig.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /example\.package (is installed and runs|ist installiert und läuft)/i }).first().waitFor({ timeout: 300_000 });
+  await idle();
+  assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.2.0' });
+  const v120 = panel.getByRole('row', { name: /example\.package 1\.2\.0/ }).filter({ hasText: /(active|aktiv)/i });
+  await v120.getByText(/(the check showed that version 1\.0\.0 runs with it|die prüfung hat gezeigt, dass version 1\.0\.0 damit läuft)/i).waitFor();
+  await a11y('going back after proven migrations');
+  await v120.getByRole('button', { name: /^(go back from example\.package to version 1\.0\.0|example\.package auf version 1\.0\.0 zurücksetzen)$/i }).click();
+  await page.locator('dialog[open]').locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /example\.package (runs again in version 1\.0\.0|läuft wieder in version 1\.0\.0)/i }).first().waitFor();
+  await idle();
+  assert.deepEqual(await call('GET', '/api/v1/x/example.package/status'), { installed: true, version: '1.0.0' });
 
   // removed: it stops, its data stays
   await panel.getByRole('button', { name: /^(remove example\.package 1\.0\.0|example\.package 1\.0\.0 entfernen)$/i }).click();
@@ -5078,6 +5125,9 @@ test('templates: the overview has the tabs for all templates; "Edit" opens the t
     await page.goBack();
     await page.waitForURL((u) => !u.searchParams.has('edit'));
     await page.getByRole('tab', { name: /^(overview|übersicht)$/i, selected: true }).waitFor();
+    // wait until the overview is drawn and loaded: once the copy request
+    // never came when the button was clicked right after going back
+    await idle();
     // a copy of a template of data opens in its designer, the third tab
     const created = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/core.template/templates') && r.request().method() === 'POST');
     await page.getByRole('button', { name: /^(duplicate|kopieren|duplizieren): wiki \((data|daten)\)$/i }).click();
@@ -12143,6 +12193,52 @@ test('mail outbox: a failed message sent again, details, test message, delete, r
     await call('PUT', '/api/v1/admin/limits', { values: { 'core.watch.quiet_seconds': null } });
     await call('PUT', '/api/v1/admin/settings', { mail: prevMail.config.mail });
     smtp.close();
+  }
+});
+
+test('limits of sending: add a limit for one source, change it, see it in the list, remove it', async () => {
+  // changing the limits needs a fresh sign-in: an own session
+  const fresh = await freshSession('limits of sending');
+  const page = fresh.page;
+  const toastOn = (re) => page.locator('.ew-toast', { hasText: re }).first().waitFor();
+  const dialog = () => page.getByRole('dialog');
+  try {
+    const source = `limits${run}.example`;
+    const whom = new RegExp(`^(source|quelle) ${source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i');
+    await page.goto(`${BASE}/app/admin/mail`);
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('heading', { name: /^(limits of sending|versandgrenzen)$/i }).waitFor();
+    await page.getByRole('button', { name: /^(add limit|grenze hinzufügen)$/i }).click();
+    await dialog().getByLabel(/^(applies to|gilt für)/i).selectOption('source');
+    await dialog().getByLabel(/^(address or source|adresse oder quelle)/i).fill(source);
+    await dialog().getByLabel(/^(recipients at most|höchstens empfänger)/i).fill('250');
+    await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await toastOn(/settings saved|einstellungen gespeichert/i);
+    const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: whom }) });
+    await row.getByText(/^250 (recipients|empfänger) (per hour|je stunde)$/i).waitFor();
+    await a11y('limits of sending', page);
+    const made = (await call('GET', '/api/v1/admin/mail/limits')).find((l) => l.key === source);
+    assert.equal(made?.scope, 'source', 'the limit is stored for the source');
+    assert.equal(made.max, 250);
+    // change it: another number, with a warning level
+    await row.getByRole('button', { name: /^(edit|bearbeiten): /i }).click();
+    await dialog().getByLabel(/^(recipients at most|höchstens empfänger)/i).fill('500');
+    await dialog().getByLabel(/^(warn from|warnen ab)/i).fill('400');
+    await a11y('limit of sending dialog', page);
+    await dialog().getByRole('button', { name: /^(save|speichern)$/i }).click();
+    await toastOn(/settings saved|einstellungen gespeichert/i);
+    await row.getByText(/^500 (recipients|empfänger)/i).waitFor();
+    const changed = (await call('GET', '/api/v1/admin/mail/limits')).find((l) => l.id === made.id);
+    assert.equal(changed.max, 500);
+    assert.equal(changed.warn_at, 400);
+    // remove it
+    await row.getByRole('button', { name: /^(delete|löschen): /i }).click();
+    await dialog().getByRole('button', { name: /^(delete|löschen)$/i }).click();
+    await toastOn(/limit is removed|grenze ist entfernt/i);
+    await page.getByRole('rowheader', { name: whom }).waitFor({ state: 'detached' });
+    assert.ok(!(await call('GET', '/api/v1/admin/mail/limits')).some((l) => l.id === made.id), 'the limit is gone');
+  } finally {
+    await fresh.close();
   }
 });
 

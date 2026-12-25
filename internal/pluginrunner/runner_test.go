@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -23,6 +24,9 @@ func TestMain(m *testing.M) {
 	// the test program is also the sandbox launcher, like the runner's
 	if len(os.Args) > 1 && os.Args[1] == sdkhost.SandboxArg {
 		os.Exit(sdkhost.SandboxMain(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == FilesArg {
+		os.Exit(FilesMain(os.Args[2:]))
 	}
 	// wiki and runner are one user in the tests; the check that they
 	// differ is tested on its own (TestNewRefuses)
@@ -117,6 +121,10 @@ func TestRunnerStartsPlugin(t *testing.T) {
 	if st := p.Status(); st.State != sdkhost.StateRunning {
 		t.Fatalf("state %+v", st)
 	}
+	// no backup of its files while it runs: they would change
+	if _, err := c.Files(context.Background(), "example.hello", io.Discard); err == nil || !strings.Contains(err.Error(), "409") {
+		t.Fatalf("files of a running plugin: %v", err)
+	}
 	p.Stop()
 	if st := p.Status(); st.State != sdkhost.StateStopped {
 		t.Fatalf("after Stop: %+v", st)
@@ -149,17 +157,23 @@ func TestRunnerRefuses(t *testing.T) {
 		"no process limit":     func(r *SpawnRequest) { r.Processes = 0 },
 		"huge process limit":   func(r *SpawnRequest) { r.Processes = 1 << 30 },
 		"not executable":       func(r *SpawnRequest) { r.Program = cfg.Programs },
+		// a check's directory only with the check's mark, and the mark only there
+		"check's dir unmarked": func(r *SpawnRequest) { r.Dir = filepath.Join(cfg.Data, ".verify", checkToken, "example.hello") },
+		"marked own dir":       func(r *SpawnRequest) { r.Check = true },
 	} {
 		r := ok
 		change(&r)
-		body := fmt.Sprintf(`{"id":%q,"program":%q,"dir":%q,"open_files":%d,"memory_bytes":%d,"file_bytes":%d,"processes":%d}`,
-			r.ID, r.Program, r.Dir, r.OpenFiles, r.MemoryBytes, r.FileBytes, r.Processes)
+		body := fmt.Sprintf(`{"id":%q,"program":%q,"dir":%q,"check":%t,"open_files":%d,"memory_bytes":%d,"file_bytes":%d,"processes":%d}`,
+			r.ID, r.Program, r.Dir, r.Check, r.OpenFiles, r.MemoryBytes, r.FileBytes, r.Processes)
 		code, err := c.call(context.Background(), http.MethodPost, "/v1/spawn", []byte(body), nil)
 		if err == nil || code != http.StatusForbidden {
 			t.Errorf("%s: %d %v", name, code, err)
 		}
 	}
 }
+
+// checkToken is a token of a check of the tests.
+const checkToken = "0123456789abcdef0123456789abcdef"
 
 // TestRunnerAuth: without the secret, with an old or a repeated request,
 // the runner answers nothing.

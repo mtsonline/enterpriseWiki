@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
 	"github.com/mtsonline/enterprisewiki/internal/worker"
@@ -89,7 +90,11 @@ type SDKPackageView struct {
 
 // sdkPackageLimits are the limits of the expert settings for packages.
 func (a *App) sdkPackageLimits() pkg.Limits {
-	c := a.Config.Get()
+	return SDKPackageLimits(a.Config.Get())
+}
+
+// SDKPackageLimits are the limits of reading a package (expert settings).
+func SDKPackageLimits(c *config.Config) pkg.Limits {
 	return pkg.Limits{Files: int(limits.Value(c, limits.SDKPackageFiles)), // #nosec G115 -- bounded limit
 		FileBytes: limits.Bytes(c, limits.SDKPackageFileMB), Bytes: limits.Bytes(c, limits.SDKPackageMB)}
 }
@@ -312,7 +317,14 @@ type SDKPackage struct {
 	// to (plan P5d)
 	Update   *SDKUpdateInfo   `json:"update,omitempty"`
 	Rollback *SDKRollbackInfo `json:"rollback,omitempty"`
-	dir      string
+	// Verify is the latest check with its examples (plan P5e); nil: never
+	// checked
+	Verify *SDKVerifyRecord `json:"verify,omitempty"`
+	// TolerateMigrations: migrations of the plugin's own database this
+	// version lacks but runs with, set when it became active again by
+	// going back after a check proved it (plan P5e)
+	TolerateMigrations []config.ToleratedMigration `json:"tolerate_migrations"`
+	dir                string
 }
 
 // sdkPackageDir is where the package files lie: below the file storage,
@@ -326,12 +338,45 @@ func (a *App) sdkPackageDir() string {
 // again (after going back) while an older record of it still names its
 // directory.
 func (a *App) sdkInstallDir(pluginID, version, sum string, id int64) string {
-	return filepath.Join(a.sdkPackageDir(), "installed", pluginID, fmt.Sprintf("%s-%s-%d", version, sum[:12], id))
+	return filepath.Join(a.sdkInstalledBase(), pluginID, fmt.Sprintf("%s-%s-%d", version, sum[:12], id))
+}
+
+// sdkInstalledBase is where installed packages are unpacked: with the
+// runner below its programs directory (it starts only programs from
+// there), else in the wiki's storage.
+func (a *App) sdkInstalledBase() string {
+	if r := a.Config.Get().Plugins.Runner; r.Socket != "" && r.Programs != "" {
+		return filepath.Join(r.Programs, "installed")
+	}
+	return filepath.Join(a.sdkPackageDir(), "installed")
+}
+
+// sdkRunnerUnpack: packages go to the runner's programs directory, where
+// plugins of users of their own pass through and run the programs (x for
+// others; their content is a signed package, nothing secret).
+func (a *App) sdkRunnerUnpack() bool {
+	r := a.Config.Get().Plugins.Runner
+	return r.Socket != "" && r.Programs != ""
+}
+
+// checkSDKInstallPlace refuses an installation the runner could not start:
+// with a runner, plugins.runner.programs must be set.
+func (a *App) checkSDKInstallPlace() error {
+	if r := a.Config.Get().Plugins.Runner; r.Socket != "" && r.Programs == "" {
+		return apperr.Conflict("plugins.runner.programs is not set in config.yaml: the runner starts only programs from its programs directory, so the wiki cannot install packages for it")
+	}
+	return nil
 }
 
 // sdkPackagePath is the file of a package, named by its SHA-256.
 func (a *App) sdkPackagePath(sum string) string {
-	return filepath.Join(a.sdkPackageDir(), "files", sum[:2], sum+".ewp")
+	return SDKPackagePath(a.Config.Get().Storage.Path, sum)
+}
+
+// SDKPackagePath is where the package file of sum is kept below the
+// storage path.
+func SDKPackagePath(storage, sum string) string {
+	return filepath.Join(storage, "sdk-packages", "files", sum[:2], sum+".ewp")
 }
 
 // SubmitSDKPackage reads a package from r, checks it as installing will
@@ -441,17 +486,28 @@ func (a *App) SubmitSDKPackage(ctx context.Context, r io.Reader, source string, 
 }
 
 const sdkPackageCols = `id, plugin_id, version, sha256, size, level, state, reason, source, view, submitted_at, submitted_by, decided_at, decided_by,
-	grants, net, allow_internal, dir, error`
+	grants, net, allow_internal, dir, error, verify, tolerate_migrations`
 
 func scanSDKPackage(row pgx.Row) (*SDKPackage, error) {
 	var p SDKPackage
-	var raw []byte
+	var raw, verify, tolerate []byte
 	if err := row.Scan(&p.ID, &p.PluginID, &p.Version, &p.SHA256, &p.Size, &p.Level, &p.State, &p.Reason, &p.Source, &raw,
-		&p.SubmittedAt, &p.SubmittedBy, &p.DecidedAt, &p.DecidedBy, &p.Grants, &p.Net, &p.AllowInternal, &p.dir, &p.Error); err != nil {
+		&p.SubmittedAt, &p.SubmittedBy, &p.DecidedAt, &p.DecidedBy, &p.Grants, &p.Net, &p.AllowInternal, &p.dir, &p.Error, &verify, &tolerate); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(raw, &p.View); err != nil {
 		return nil, err
+	}
+	if verify != nil {
+		if err := json.Unmarshal(verify, &p.Verify); err != nil {
+			return nil, err
+		}
+	}
+	if err := json.Unmarshal(tolerate, &p.TolerateMigrations); err != nil {
+		return nil, err
+	}
+	if p.TolerateMigrations == nil {
+		p.TolerateMigrations = []config.ToleratedMigration{}
 	}
 	return &p, nil
 }

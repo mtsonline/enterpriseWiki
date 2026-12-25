@@ -8,6 +8,7 @@ import { toast } from '../core/announce';
 import { state } from '../core/state';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, textArea, textInput } from '../components/ui';
 import { requestAction } from './adminKeyApprovals';
+import { verifyControl, verifyReport, type VerifyResult } from '../components/sdkverify';
 
 interface PackageView {
   id: string; version: string; name: Record<string, string>; license: string; programs: Record<string, string>; database: boolean;
@@ -161,7 +162,11 @@ interface HandedIn {
   update?: { from_version: string; from_state: string; grants: string[]; net: string[]; allow_internal: boolean; migrations: string[]; newer: boolean;
     signer_changed: boolean; from_level: string };
   /** For an installed package: the previous version it can go back to. */
-  rollback?: { to_id: number; to_version: string; migrations: string[] };
+  rollback?: { to_id: number; to_version: string; migrations: string[]; proven: boolean };
+  /** The latest check with its examples (plan P5e). */
+  verify?: { result?: VerifyResult; grants?: string[]; at?: string;
+    /** the probe by the program of this wiki before the update to it */
+    probe?: { result: VerifyResult; version: string; at: string } };
 }
 
 /** Grants that see all data of an area (only for signed packages). */
@@ -210,18 +215,28 @@ function installDialog(p: HandedIn, reload: () => Promise<void>): void {
     plain.length ? group(t('plugins.packages.grants'), plain) : null,
     provider.length ? group(t('plugins.packages.provider_grants'), provider, h('p', { class: 'ew-notice ew-notice--warning' }, t('plugins.packages.provider_help'))) : null,
     nets.length ? group(t('plugins.packages.targets'), [...nets, { cb: internal }]) : null,
-    !boxes.length && !nets.length ? h('p', null, t('plugins.packages.no_grants')) : null),
+    !boxes.length && !nets.length ? h('p', null, t('plugins.packages.no_grants')) : null,
+    // the check with the grants as they are ticked now
+    h('h3', null, t('sdkverify.title', { name: p.plugin_id })), h('p', { class: 'ew-help' }, t('sdkverify.help')),
+    verifyControl(p.plugin_id, () => api.post<VerifyResult>(`admin/plugins/sdk/packages/${p.id}/verify`,
+      { grants: boxes.filter((b) => b.cb.input.checked).map((b) => b.key) }))),
   t(up ? 'plugins.packages.update' : 'plugins.packages.install'), async () => {
     if (changesData && !dataChange.input.checked) {
       dataChange.input.focus();
       throw new Error(t('plugins.packages.data_change_needed'));
     }
-    const res = await api.post<HandedIn>(`admin/plugins/sdk/packages/${p.id}/install`, {
-      grants: boxes.filter((b) => b.cb.input.checked).map((b) => b.key),
-      net: nets.filter((b) => b.cb.input.checked).map((b) => b.key),
-      allow_internal: nets.length > 0 && internal.input.checked,
-      data_change: changesData && dataChange.input.checked,
-    });
+    let res: HandedIn;
+    try {
+      res = await api.post<HandedIn>(`admin/plugins/sdk/packages/${p.id}/install`, {
+        grants: boxes.filter((b) => b.cb.input.checked).map((b) => b.key),
+        net: nets.filter((b) => b.cb.input.checked).map((b) => b.key),
+        allow_internal: nets.length > 0 && internal.input.checked,
+        data_change: changesData && dataChange.input.checked,
+      });
+    } catch (e) {
+      await reload(); // the list shows the result of the check that did not pass
+      throw e;
+    }
     toast(t(res.state === 'active' ? 'plugins.packages.installed' : 'plugins.packages.install_failed', { id: res.plugin_id, error: res.error ?? '' }),
       res.state === 'active' ? 'ok' : 'error');
     await reload();
@@ -291,12 +306,17 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
   /** Going back: a button, or why it is possible only through the backup. */
   const back = (p: HandedIn): HTMLElement[] => {
     if (!p.rollback) return [];
-    if (p.rollback.migrations.length) {
+    if (p.rollback.migrations.length && !p.rollback.proven) {
       return [h('div', { class: 'ew-help' }, t('plugins.packages.rollback_backup', { to: p.rollback.to_version }))];
     }
-    return [button(t('plugins.packages.rollback'), () => rollback(p), {
-      variant: 'secondary', ariaLabel: t('plugins.packages.rollback_label', { id: p.plugin_id, to: p.rollback.to_version }) })];
+    const go = button(t('plugins.packages.rollback'), () => rollback(p), {
+      variant: 'secondary', ariaLabel: t('plugins.packages.rollback_label', { id: p.plugin_id, to: p.rollback.to_version }) });
+    // after migrations only because the check proved it: say so
+    return p.rollback.migrations.length ? [h('div', { class: 'ew-help' }, t('plugins.packages.rollback_proven', { to: p.rollback.to_version })), go] : [go];
   };
+  /** The check of an installed plugin, with its confirmed grants. */
+  const check = (p: HandedIn): HTMLElement => verifyControl(p.plugin_id,
+    () => api.post<VerifyResult>(`admin/plugins/sdk/packages/${p.id}/verify`, { grants: p.grants }));
   const actions = (p: HandedIn): HTMLElement[] => {
     switch (p.state) {
       case 'pending':
@@ -309,10 +329,10 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
           button(t('plugins.packages.refuse'), () => refuse(p), { variant: 'secondary', ariaLabel: label('plugins.packages.refuse_label', p) })];
       case 'active':
         return [button(t('plugins.packages.disable'), () => toggle(p, false), { variant: 'secondary', ariaLabel: label('plugins.packages.disable_label', p) }), ...back(p),
-          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) })];
+          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) }), check(p)];
       case 'disabled':
         return [button(t('plugins.packages.enable'), () => toggle(p, true), { variant: 'secondary', ariaLabel: label('plugins.packages.enable_label', p) }), ...back(p),
-          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) })];
+          button(t('plugins.packages.remove'), () => remove(p), { variant: 'secondary', ariaLabel: label('plugins.packages.remove_label', p) }), check(p)];
     }
     return [];
   };
@@ -326,7 +346,16 @@ export async function packagesHandedIn(reload: () => Promise<void>): Promise<HTM
           p.update?.signer_changed ? h('div', { class: 'ew-help' }, t('plugins.packages.signer_changed', { from: p.update.from_version })) : null),
         h('td', null, t(`plugins.package.level_short.${p.level}`)),
         h('td', null, h('span', null, t(`plugins.packages.state.${p.state}`)), p.reason ? h('div', { class: 'ew-help' }, p.reason) : null,
-          p.error ? h('div', { class: 'ew-help' }, p.error) : null),
+          p.error ? h('div', { class: 'ew-help' }, p.error) : null,
+          // the latest check, with its results to open
+          p.verify?.result ? h('details', { class: 'ew-help' },
+            h('summary', null, t(p.verify.result.passed ? 'sdkverify.last_passed' : 'sdkverify.last_failed', { at: fmtDate(p.verify.at ?? '', state.lang) })),
+            verifyReport(p.verify.result, p.plugin_id)) : null,
+          // the probe before the update of the wiki to this version
+          p.verify?.probe ? h('details', { class: 'ew-help' },
+            h('summary', null, t(p.verify.probe.result.passed ? 'sdkverify.probe_passed' : 'sdkverify.probe_failed',
+              { version: p.verify.probe.version, at: fmtDate(p.verify.probe.at, state.lang) })),
+            verifyReport(p.verify.probe.result, p.plugin_id)) : null),
         h('td', null, fmtDate(p.submitted_at, state.lang)),
         h('td', { class: 'ew-actions' }, ...actions(p))))))
       : h('p', null, t('plugins.packages.empty')));

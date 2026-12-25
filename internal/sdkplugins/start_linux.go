@@ -23,5 +23,24 @@ func runnerSpawner(r config.PluginRunner) (sdkhost.Spawner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("plugins.runner: secret: %w", err)
 	}
-	return pluginrunner.NewClient(r.Socket, secret)
+	c, err := pluginrunner.NewClient(r.Socket, secret)
+	if err != nil {
+		return nil, err
+	}
+	c.Check = r.Check
+	return c, nil
+}
+
+// RunnerFiles reaches the runner for the files of its plugins, which
+// belong to the runner's user or the plugin's own (see pluginrunner/files.go).
+func RunnerFiles(r config.PluginRunner) (FileKeeper, error) {
+	sp, err := runnerSpawner(r)
+	if err != nil {
+		return nil, err
+	}
+	c, ok := sp.(*pluginrunner.Client)
+	if !ok {
+		return nil, fmt.Errorf("plugins.runner: not a runner")
+	}
+	return c, nil
 }

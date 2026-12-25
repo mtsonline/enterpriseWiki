@@ -171,6 +171,11 @@ Plugins
                                 targets you confirm (what you leave out it does not get);
                                 a newer version updates the installed one, --data-change
                                 confirms that it changes stored data
+  plugin sdk verify ID [--grant G]...
+                                check the plugin of a package with its examples on the
+                                API and the command line, against a wiki of their own
+  plugin sdk verify --dev PLUGIN
+                                the same for a plugin of the development mode
   plugin sdk disable|enable ID  switch an installed plugin off (its data stays) or on
   plugin sdk rollback ID        go back from an installed plugin to its previous version
                                 (not after a version that changed stored data)
@@ -198,7 +203,7 @@ Plugins
   plugin sdk delete-data PLUGIN --confirm PLUGIN [--own-backup]
                                 back up and delete what a removed SDK plugin left behind
                                 (instance administrators, recent sign-in)
-  plugin-runner --socket PATH --secret-file PATH --programs DIR --data DIR --wiki-uid UID [--sandbox off]
+  plugin-runner --socket PATH --secret-file PATH --programs DIR --data DIR --wiki-uid UID [--sandbox off] [--uid-range FIRST-LAST --uid-state FILE [--user UID:GID]]
                                 the runner of SDK plugins: a service of its own under
                                 another Linux user, without network (plugins.runner)
   plugin generate               regenerate plugins/all/zz_generated.go

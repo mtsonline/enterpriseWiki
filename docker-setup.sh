@@ -336,7 +336,21 @@ if [ "$(getvar EWIKI_PLUGINS)" = runner ]; then
 	setvar EWIKI_PLUGIN_RUNNER_SOCKET /plugins/run/runner.sock
 	setvar EWIKI_PLUGIN_RUNNER_SECRET_FILE /plugins/runner.secret
 	setvar EWIKI_PLUGIN_RUNNER_DATA /plugins/data
+	setvar EWIKI_PLUGIN_RUNNER_PROGRAMS /plugins/programs
 	say "SDK plugins: started by the runner (service plugins)"
+fi
+# each plugin as a user of its own (EWIKI_PLUGIN_UIDS=200000-265535 in .env;
+# off by default): docker-compose.plugin-users.yml joins COMPOSE_FILE
+files="$(getvar COMPOSE_FILE)"
+files="${files:-docker-compose.yml}"
+files="$(printf '%s' "$files" | tr ':' '\n' | grep -vx 'docker-compose.plugin-users.yml' | paste -sd: -)"
+if [ "$(getvar EWIKI_PLUGINS)" = runner ] && [ -n "$(getvar EWIKI_PLUGIN_UIDS)" ]; then
+	[[ "$(getvar EWIKI_PLUGIN_UIDS)" =~ ^[0-9]+-[0-9]+$ ]] || die "EWIKI_PLUGIN_UIDS: a range like 200000-265535"
+	files="$files:docker-compose.plugin-users.yml"
+	say "SDK plugins: each as a user of its own ($(getvar EWIKI_PLUGIN_UIDS))"
+fi
+if [ "$files" != "$(getvar COMPOSE_FILE)" ] && { [ -n "$(getvar COMPOSE_FILE)" ] || [ "$files" != docker-compose.yml ]; }; then
+	setvar COMPOSE_FILE "$files"
 fi
 # automatic updates (asked once; non-interactive: not set up). A self-built
 # image is updated from its source, so the question does not come up.
@@ -358,7 +372,7 @@ if [ "$(id -u)" = 0 ]; then chown "$uid:$gid" .env; fi
 
 # ---------------------------------------------------------------- folders
 dirs=(data data/postgres data/wiki data/caddy data/caddy/data data/caddy/config data/caddy/logs
-	data/plugins data/plugins/programs data/plugins/data data/plugins/run)
+	data/plugins data/plugins/programs data/plugins/data data/plugins/run data/plugins/state)
 for d in "${dirs[@]}"; do
 	[ -d "$d" ] || { mkdir -p "$d"; say "created $d"; }
 done
@@ -366,14 +380,14 @@ done
 # (data/postgres/data: empty mount point that Docker creates for the images up to PostgreSQL 17;
 # data/crowdsec: CrowdSec runs as root in its container and keeps its own files)
 # (data/plugins/data and data/plugins/run: files of the plugins' runner, another user of the group)
-own_data() { find data \( -path data/postgres/data -o -path data/crowdsec -o -path data/plugins/data -o -path data/plugins/run \) -prune -o \( ! -uid "$uid" -o ! -gid "$gid" \) "$@"; }
+own_data() { find data \( -path data/postgres/data -o -path data/crowdsec -o -path data/plugins/data -o -path data/plugins/run -o -path data/plugins/state \) -prune -o \( ! -uid "$uid" -o ! -gid "$gid" \) "$@"; }
 foreign="$(own_data -print -quit 2>/dev/null || true)"
 if [ -n "$foreign" ]; then
 	say "files in ./data belong to another user (e.g. $foreign) – changing the owner to $owner"
 	if [ "$(id -u)" = 0 ]; then
 		own_data -exec chown -h "$uid:$gid" {} +
 	elif command -v sudo >/dev/null; then
-		sudo find data \( -path data/postgres/data -o -path data/crowdsec -o -path data/plugins/data -o -path data/plugins/run \) -prune -o \( ! -uid "$uid" -o ! -gid "$gid" \) -exec chown -h "$uid:$gid" {} +
+		sudo find data \( -path data/postgres/data -o -path data/crowdsec -o -path data/plugins/data -o -path data/plugins/run -o -path data/plugins/state \) -prune -o \( ! -uid "$uid" -o ! -gid "$gid" \) -exec chown -h "$uid:$gid" {} +
 	else
 		die "please run (as root): chown -R $uid:$gid $(pwd)/data"
 	fi
@@ -382,7 +396,12 @@ chmod 700 data/postgres data/caddy
 # SDK plugins: the wiki puts programs there (the runner reads them); data
 # and sockets belong to the group of the wiki and the runner
 chmod 2750 data/plugins/programs
-chmod 2770 data/plugins/data data/plugins/run
+chmod 2770 data/plugins/data data/plugins/run data/plugins/state
+if [ -n "$(getvar EWIKI_PLUGIN_UIDS)" ]; then
+	# plugins of their own users pass through (x for others), never list
+	chmod 2751 data/plugins/programs
+	chmod 2771 data/plugins/data
+fi
 if [ ! -s data/plugins/runner.secret ]; then
 	(umask 077; random 48 > data/plugins/runner.secret)
 fi
@@ -391,7 +410,7 @@ fi
 chmod 440 data/plugins/runner.secret
 if [ "$(id -u)" = 0 ]; then
 	# the directories themselves (not the runner's files in them)
-	chown "$uid:$gid" data/plugins data/plugins/programs data/plugins/data data/plugins/run data/plugins/runner.secret
+	chown "$uid:$gid" data/plugins data/plugins/programs data/plugins/data data/plugins/run data/plugins/state data/plugins/runner.secret
 fi
 if [ "$(getvar EWIKI_SECURITY)" = crowdsec ]; then
 	# CrowdSec runs as root in its container (its own files)

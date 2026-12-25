@@ -18,7 +18,7 @@ func TestDumpDrop(t *testing.T) {
 	ctx := context.Background()
 	acct := e.account(t, DefaultLimits())
 	if _, err := Migrate(ctx, e.url, acct, []Migration{{Version: 1, Name: "0001_notes.sql", Sum: "x",
-		SQL: "CREATE TABLE notes (id bigint PRIMARY KEY, text text); INSERT INTO notes VALUES (1, 'kept in the backup');"}}); err != nil {
+		SQL: "CREATE TABLE notes (id bigint PRIMARY KEY, text text); INSERT INTO notes VALUES (1, 'kept in the backup');"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	base := filepath.Join(t.TempDir(), "backup")

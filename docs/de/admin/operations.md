@@ -7,6 +7,7 @@
 ```bash
 sudo /opt/enterprisewiki/scripts/update.sh            # auf das neueste Release-Tag (v*)
 sudo /opt/enterprisewiki/scripts/update.sh --ref v7.1.0
+sudo /opt/enterprisewiki/scripts/update.sh --plugins-off   # SDK-Plugins, die die Probe nicht bestehen, ausschalten statt anhalten
 sudo /opt/enterprisewiki/scripts/update.sh --enable-timer   # wöchentlich automatisch (So 03:30 ± 1h)
 ```
 
@@ -15,9 +16,10 @@ Ablauf und Sicherheitsnetz:
 1. neuen Stand holen (`git fetch --tags`), Ziel auschecken,
 2. Frontend und Backend nach `bin/ewiki.new` bauen. Bei einem Fehler bleibt alles unverändert,
 3. Selbsttest der neuen Binärdatei,
-4. Datenbank-Backup mit `pg_dump` nach `backups/`, auch der eigenen Datenbanken von SDK-Plugins (je eine Datei),
-5. Binärdatei tauschen (die alte bleibt als `bin/ewiki.prev`), Dienst neu starten,
-6. Health-Check `/readyz`. Schlägt er fehl, werden alte Binärdatei und alter Quellstand **automatisch wiederhergestellt** und der Dienst neu gestartet.
+4. **Probe der installierten SDK-Plugins** mit der neuen Binärdatei: Jedes wird geprüft wie vor dem Installieren (seine Beispiele über API und Kommandozeile, in einer eigenen Datenbank; die Datenbank des Wikis wird nur gelesen). Besteht eines nicht, hält das Update an und die laufende Version bleibt (das Ergebnis in `backups/probe-*.json` und `.log`). Mit `--plugins-off` läuft das Update weiter, und diese Plugins werden nach dem Neustart ausgeschaltet; ihre Daten bleiben. Das neue Wiki hält das Ergebnis an jedem Paket fest (*Probe vor dem Update auf Version …* in der Liste der Pakete),
+5. Datenbank-Backup mit `pg_dump` nach `backups/`, auch der eigenen Datenbanken von SDK-Plugins (je eine Datei),
+6. Binärdatei tauschen (die alte bleibt als `bin/ewiki.prev`), Dienst neu starten,
+7. Health-Check `/readyz`. Schlägt er fehl, werden alte Binärdatei und alter Quellstand **automatisch wiederhergestellt** und der Dienst neu gestartet.
 
 Datenbank-Migrationen laufen beim Start automatisch, einmalig und in Transaktionen. Bei mehreren Instanzen verhindert eine Datenbank-Sperre parallele Migrationen. Migrationen fügen nur Strukturen hinzu, daher kann die vorige Version nach einem Rollback weiterlaufen. Für einen vollständigen Rückweg gibt es das Backup.
 
@@ -82,8 +84,9 @@ So funktioniert es:
 2. Der Helfer läuft täglich als der Benutzer, unter dem das Wiki läuft (`EWIKI_UID`). Ohne `update-available` tut er nichts. Er behandelt die Datei als nicht vertrauenswürdig: Er übernimmt nur eine Version der Form `1.2.3` und führt nichts daraus aus.
 3. Bei einem selbst gebauten Image (`docker-compose.build.yml`) ändert er nichts und meldet das nur: Aktualisieren Sie es mit `git pull && docker compose -f docker-compose.build.yml up -d --build`.
 4. Zuerst sichert er die Datenbank (`pg_dump` nach `./data/backups/before-update-*.dump`, die eigenen Datenbanken von SDK-Plugins je in eine Datei daneben; die neuesten 10 Sicherungen bleiben). Schlägt die Sicherung fehl, wird nichts aktualisiert.
-5. Dann `docker compose pull wiki` und `docker compose up -d`; er wartet, bis das Wiki bereit ist, und vergleicht die Version. Eine feste Version in `EWIKI_IMAGE_TAG` (zum Beispiel `7.5`) kann das neue Release verhindern; das meldet der Helfer.
-6. Er schreibt `./data/wiki/update-timer.json` (nächster Lauf, letzter Lauf und sein Ergebnis) und protokolliert nach `./data/update-docker.log`. Die Übersicht der Administration zeigt daraus den nächsten Lauf; das Wiki prüft die Datei streng und übergeht sie, wenn sie alt ist.
+5. Er prüft die installierten SDK-Plugins mit dem neuen Release, bevor sich etwas ändert. Dazu holt er das Image des Releases über sein Versions-Tag (zum Beispiel `7.6.0` oder `7.6.0-full`), damit das eingestellte Tag noch nicht weiterrückt, und lässt dessen Probe in einem eigenen Container laufen (`docker compose run --rm --no-deps wiki __ewiki-sdk-probe`). Besteht ein Plugin nicht, wird nichts aktualisiert; die Übersicht zeigt *Ein SDK-Plugin hat die Probe nicht bestanden*, die Einzelheiten stehen in `./data/backups/probe-*.log`. Aktualisieren oder entfernen Sie dieses Plugin; der nächste Lauf versucht es dann erneut.
+6. Dann `docker compose pull wiki` und `docker compose up -d`; er wartet, bis das Wiki bereit ist, und vergleicht die Version. Eine feste Version in `EWIKI_IMAGE_TAG` (zum Beispiel `7.5`) kann das neue Release verhindern; das meldet der Helfer.
+7. Er schreibt `./data/wiki/update-timer.json` (nächster Lauf, letzter Lauf und sein Ergebnis) und protokolliert nach `./data/update-docker.log`. Die Übersicht der Administration zeigt daraus den nächsten Lauf; das Wiki prüft die Datei streng und übergeht sie, wenn sie alt ist.
 
 Läufe überschneiden sich nie, und ein Lauf spielt höchstens ein Update ein.
 

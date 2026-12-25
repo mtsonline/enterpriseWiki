@@ -159,6 +159,29 @@ func (s *Server) routesSDKPackages() {
 				"grants": p.Grants, "net": p.Net, "allow_internal": p.AllowInternal, "error": p.Error})
 		return p, nil
 	})
+	// action: core.plugins.sdk.packages.verify (check the plugin of a package: its examples on the API and the command line, against a wiki of their own)
+	s.handle("POST /api/v1/admin/plugins/sdk/packages/{id}/verify", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Grants []string `json:"grants"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		res, err := s.app.VerifySDKPackage(r.Context(), id, in.Grants)
+		if err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.package.verify", "sdk_package", id, nil,
+			map[string]any{"passed": res.Passed, "checks": len(res.Checks), "grants": in.Grants})
+		return res, nil
+	})
 	// action: core.plugins.sdk.packages.disable (switch an installed plugin off; its data stays)
 	s.handle("POST /api/v1/admin/plugins/sdk/packages/{id}/disable", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return s.setSDKPackageActive(r, false)

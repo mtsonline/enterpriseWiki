@@ -4,6 +4,7 @@
 #
 #   tests/qa/local.sh                 everything (about 25 minutes)
 #   tests/qa/local.sh functional      one part: functional | load | pentest (after a seed)
+#   tests/qa/local.sh scale           a very large wiki (tests/qa/scale.sql) and its response times
 #
 # Environment:
 #   EWIKI_QA_WORK      working directory (default /tmp/ewiki-qa); results in $EWIKI_QA_WORK/results
@@ -17,6 +18,8 @@
 #   EWIKI_QA_USERS     QA accounts (default 100)
 #   EWIKI_QA_SKIP_BUILD=1  use the existing bin/ewiki
 #   EWIKI_QA_KEEP=1    leave wiki and database running afterwards
+#   EWIKI_QA_SCALE     scale test: share of the full size (default 1: 100 000 categories,
+#                      500 000 pages, 2 million revisions; 0.1 needs about a tenth of the space)
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 WORK="${EWIKI_QA_WORK:-/tmp/ewiki-qa}"
@@ -52,7 +55,10 @@ if [ -z "${EWIKI_QA_DATABASE_URL:-}" ]; then
   [ "$(id -u)" = 0 ] && chown postgres "$WORK/pg"
   echo "==> PostgreSQL cluster in $WORK/pg (port $PGPORT)"
   as_pg "$PGBIN/initdb -D $WORK/pg -A trust -U postgres >/dev/null"
-  as_pg "$PGBIN/pg_ctl -D $WORK/pg -w -l $WORK/pg/log -o '-c listen_addresses=127.0.0.1 -c port=$PGPORT -c max_connections=200 -c shared_buffers=256MB -c unix_socket_directories=$WORK/pg' start >/dev/null"
+  PGOPTS="-c listen_addresses=127.0.0.1 -c port=$PGPORT -c max_connections=200 -c shared_buffers=256MB -c unix_socket_directories=$WORK/pg"
+  # the scale test: statistics of every statement and the plans of slow ones in the log
+  [ "$CMD" = scale ] && PGOPTS="$PGOPTS -c shared_preload_libraries=pg_stat_statements,auto_explain -c auto_explain.log_min_duration=250ms -c auto_explain.log_analyze=on -c pg_stat_statements.track=all"
+  as_pg "$PGBIN/pg_ctl -D $WORK/pg -w -l $WORK/pg/log -o '$PGOPTS' start >/dev/null"
   PGPID=1
   as_pg "$PGBIN/createdb -h 127.0.0.1 -p $PGPORT -U postgres wiki"
   EWIKI_QA_DATABASE_URL="postgres://postgres@127.0.0.1:$PGPORT/wiki?sslmode=disable"
@@ -77,10 +83,14 @@ echo "==> installing the instance in $INST"
 # holds an empty list that could be replaced)
 export EWIKI_TRUSTED_PROXIES=127.0.0.1
 ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
-(cd "$INST" && EWIKI_DATABASE_URL="$EWIKI_QA_DATABASE_URL" exec "$REPO/bin/ewiki" serve >"$WORK/server.log" 2>&1) &
-WIKIPID=$!
-for _ in $(seq 60); do curl -fs --noproxy '*' "http://127.0.0.1:$PORT/readyz" >/dev/null 2>&1 && break; sleep 0.5; done
-curl -fs --noproxy '*' "http://127.0.0.1:$PORT/readyz" >/dev/null || { echo "the wiki does not start:" >&2; tail -20 "$WORK/server.log" >&2; exit 1; }
+start_wiki() {
+  (cd "$INST" && EWIKI_DATABASE_URL="$EWIKI_QA_DATABASE_URL" exec "$REPO/bin/ewiki" serve >>"$WORK/server.log" 2>&1) &
+  WIKIPID=$!
+  for _ in $(seq 120); do curl -fs --noproxy '*' "http://127.0.0.1:$PORT/readyz" >/dev/null 2>&1 && break; sleep 0.5; done
+  curl -fs --noproxy '*' "http://127.0.0.1:$PORT/readyz" >/dev/null || { echo "the wiki does not start:" >&2; tail -20 "$WORK/server.log" >&2; exit 1; }
+}
+: >"$WORK/server.log"
+start_wiki
 
 if [ "$PROXY" = caddy ]; then
   # The proxy as in docker/caddy/Caddyfile (same handler: compression, reverse proxy,
@@ -125,6 +135,32 @@ ARGS=(-base "$BASE" -out "$WORK/results" -spoof-ips -server-pid "$WIKIPID" -user
   -stages "${EWIKI_QA_STAGES:-100,500,1000,2500,5000,10000}" -hold "${EWIKI_QA_HOLD:-40s}" -spike "${EWIKI_QA_SPIKE:-10000}")
 echo "==> qa $CMD (wiki pid $WIKIPID, version $VERSION)"
 if [ "$CMD" != all ] && [ "$CMD" != seed ]; then "$WORK/qa" seed "${ARGS[@]}"; fi
-"$WORK/qa" "$CMD" "${ARGS[@]}"
+if [ "$CMD" = scale ]; then
+  # the area and template rows through the API, multiplied in the database,
+  # then the wiki starts again with the large data (its caches built anew)
+  LINE="$("$WORK/qa" scale-seed "${ARGS[@]}" | grep '^scale-seed:')"
+  eval "$(printf '%s' "$LINE" | sed -n 's/^scale-seed: root=\([0-9]*\) tpl=\([0-9]*\) admin=\([0-9]*\) readers=\([0-9]*\)$/S_ROOT=\1 S_TPL=\2 S_ADMIN=\3 S_READERS=\4/p')"
+  [ -n "${S_ROOT:-}" ] || { echo "scale-seed gave no ids: $LINE" >&2; exit 1; }
+  F="${EWIKI_QA_SCALE:-1}"
+  n() { awk -v f="$F" -v x="$1" 'BEGIN { v = int(x * f); if (v < 1) v = 1; print v }'; }
+  PSQL="psql"; [ -n "${PGBIN:-}" ] && PSQL="$PGBIN/psql"
+  echo "==> scale data (share $F): $(n 100000) categories, $(n 500000) pages"
+  "$PSQL" "$EWIKI_QA_DATABASE_URL" -q -v seed=0.42 -v root="$S_ROOT" -v tpl="$S_TPL" -v admin="$S_ADMIN" -v readers="$S_READERS" \
+    -v cats="$(n 100000)" -v pages="$(n 500000)" -v revs=4 -v users="$(n 5000)" -v groups="$(n 200)" -v rules="$(n 20000)" \
+    -v erules="$(n 5000)" -v props="$(n 100000)" -f "$REPO/tests/qa/scale.sql" | tee "$WORK/scale-data.log"
+  kill "$WIKIPID"; wait "$WIKIPID" 2>/dev/null || true
+  [ -n "$PGPID" ] && "$PSQL" "$EWIKI_QA_DATABASE_URL" -qc "CREATE EXTENSION IF NOT EXISTS pg_stat_statements; SELECT pg_stat_statements_reset();" >/dev/null
+  start_wiki
+  ARGS+=(-server-pid "$WIKIPID")
+  "$WORK/qa" scale "${ARGS[@]}"
+  mkdir -p "$WORK/results"
+  cp "$WORK/scale-data.log" "$WORK/results/scale-data.txt"
+  if [ -n "$PGPID" ]; then
+    "$PSQL" "$EWIKI_QA_DATABASE_URL" -c "SELECT calls, round(mean_exec_time::numeric, 1) AS mean_ms, round(max_exec_time::numeric, 1) AS max_ms, round(total_exec_time::numeric) AS total_ms, left(regexp_replace(query, '\s+', ' ', 'g'), 300) AS query FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20" >"$WORK/results/scale-queries.txt"
+    grep -A40 'duration: .* plan:' "$WORK/pg/log" >"$WORK/results/scale-plans.txt" || true
+  fi
+else
+  "$WORK/qa" "$CMD" "${ARGS[@]}"
+fi
 if [ "$CMD" != all ]; then "$WORK/qa" report "${ARGS[@]}"; fi
 echo "==> results: $WORK/results (report.md, *.json), server log: $WORK/server.log"

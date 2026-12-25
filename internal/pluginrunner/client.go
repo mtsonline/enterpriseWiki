@@ -34,6 +34,9 @@ type Client struct {
 	socket string
 	secret []byte
 	http   *http.Client
+	// Check marks the plugins it starts as plugins of a check (see
+	// SpawnRequest.Check).
+	Check bool
 }
 
 // NewClient talks to the runner at socket with the shared secret.
@@ -52,33 +55,44 @@ func NewClient(socket string, secret []byte) (*Client, error) {
 	return c, nil
 }
 
-// call sends one signed request; out (if not nil) gets the JSON answer.
-func (c *Client) call(ctx context.Context, method, path string, body []byte, out any) (int, error) {
+// send sends one signed request and returns the open answer.
+func (c *Client) send(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
 	nonce := make([]byte, 24)
 	if _, err := rand.Read(nonce); err != nil {
-		return 0, err
+		return nil, err
 	}
 	ts := time.Now().Unix()
 	n := hex.EncodeToString(nonce)
 	req, err := http.NewRequestWithContext(ctx, method, "http://runner"+path, bytes.NewReader(body))
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	req.Header.Set(HeaderAuth, strconv.FormatInt(ts, 10)+":"+n+":"+Sign(c.secret, ts, n, method, path, body))
-	res, err := c.http.Do(req)
+	return c.http.Do(req)
+}
+
+// answerError is the error of an answer that is not a success.
+func answerError(res *http.Response) error {
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	err := fmt.Errorf("runner: %s: %s", res.Status, bytes.TrimSpace(raw))
+	if res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest {
+		// the runner will never do this: not worth trying again
+		err = fmt.Errorf("%w: %v", sdkhost.ErrSpawnRefused, err)
+	}
+	return err
+}
+
+// call sends one signed request; out (if not nil) gets the JSON answer.
+func (c *Client) call(ctx context.Context, method, path string, body []byte, out any) (int, error) {
+	res, err := c.send(ctx, method, path, body)
 	if err != nil {
 		return 0, err
 	}
 	defer res.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode >= 300 {
-		err := fmt.Errorf("runner: %s: %s", res.Status, bytes.TrimSpace(raw))
-		if res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusBadRequest {
-			// the runner will never do this: not worth trying again
-			err = fmt.Errorf("%w: %v", sdkhost.ErrSpawnRefused, err)
-		}
-		return res.StatusCode, err
+		return res.StatusCode, answerError(res)
 	}
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if out != nil && res.StatusCode == http.StatusOK {
 		if err := json.Unmarshal(raw, out); err != nil {
 			return res.StatusCode, fmt.Errorf("runner: %w", err)
@@ -139,13 +153,18 @@ func (c *Client) Spawn(s sdkhost.SpawnSpec) (sdkhost.Process, error) {
 		// the operator decides about the sandbox in both places alike
 		return nil, errors.New("runner: its sandbox setting differs from the wiki's (plugins.sandbox)")
 	}
-	body, _ := json.Marshal(SpawnRequest{ID: s.ID, Program: s.Binary, Dir: s.Dir,
+	body, _ := json.Marshal(SpawnRequest{ID: s.ID, Program: s.Binary, Dir: s.Dir, Check: c.Check,
 		OpenFiles: s.Limits.OpenFiles, MemoryBytes: s.Limits.MemoryBytes, FileBytes: s.Limits.FileBytes, Processes: s.Limits.Processes})
 	var res SpawnResponse
 	if _, err := c.call(ctx, http.MethodPost, "/v1/spawn", body, &res); err != nil {
 		return nil, err
 	}
-	p := &remoteProcess{c: c, handle: res.Handle, uid: st.UID, exited: make(chan error, 1), ended: make(chan struct{})}
+	uid, err := runUID(st, res)
+	if err != nil {
+		c.endRefused(res.Handle)
+		return nil, err
+	}
+	p := &remoteProcess{c: c, handle: res.Handle, uid: uid, exited: make(chan error, 1), ended: make(chan struct{})}
 	// a panic while waiting must still end the run for the wiki
 	safe.Go(nil, "plugin runner: waiting", func() {
 		if err := safe.Do(nil, "plugin runner: waiting", func() error { p.watch(); return nil }); err != nil {
@@ -154,6 +173,58 @@ func (c *Client) Spawn(s sdkhost.SpawnSpec) (sdkhost.Process, error) {
 		}
 	})
 	return p, nil
+}
+
+// runUID is the only user the wiki accepts at the sockets of a run:
+// without own users the runner's, with them the plugin's own from the
+// runner's range (which never holds root). Never the wiki's own user.
+func runUID(st StatusResponse, res SpawnResponse) (int, error) {
+	uid := res.UID
+	if st.PluginUIDs == "" {
+		if uid == 0 {
+			uid = st.UID // a runner that does not name the user yet
+		}
+		if uid != st.UID {
+			return 0, fmt.Errorf("runner: the plugin runs as user %d, not as the runner's user %d", uid, st.UID)
+		}
+	} else {
+		r, err := ParseUIDRange(st.PluginUIDs)
+		if err != nil || !r.Contains(uid) {
+			return 0, fmt.Errorf("runner: the plugin's user %d is not in the runner's range %s", uid, st.PluginUIDs)
+		}
+	}
+	if uid < 0 || (uid == os.Getuid() && !sameUserForTests) {
+		return 0, fmt.Errorf("runner: the plugin may not run as user %d", uid)
+	}
+	return uid, nil
+}
+
+// endRefused ends a run the wiki will not talk to.
+func (c *Client) endRefused(handle string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, _ = c.call(ctx, http.MethodPost, "/v1/kill/"+handle, nil, nil)
+}
+
+// PluginUser is the user id a plugin will run as, before its start: the
+// wiki opens the plugin's directory and sockets to exactly this user. Nil:
+// the runner starts plugins as its own user (the shared group decides).
+func (c *Client) PluginUser(id string) (*sdkhost.ProcessUser, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	st, err := c.Status(ctx)
+	if err != nil || st.PluginUIDs == "" {
+		return nil, err
+	}
+	body, _ := json.Marshal(UserRequest{ID: id})
+	var res UserResponse
+	if _, err := c.call(ctx, http.MethodPost, "/v1/user", body, &res); err != nil {
+		return nil, err
+	}
+	if _, err := runUID(st, SpawnResponse{UID: res.UID}); err != nil {
+		return nil, err
+	}
+	return &sdkhost.ProcessUser{UID: res.UID, GID: res.UID, Keeper: st.UID}, nil
 }
 
 type remoteProcess struct {
@@ -200,7 +271,8 @@ func (p *remoteProcess) Stdin() io.WriteCloser { return remoteStdin{p} }
 func (p *remoteProcess) Exited() <-chan error  { return p.exited }
 
 // Peer: the wiki cannot see the runner's processes; the plugin is any
-// process of the runner's user, told apart by the start secret.
+// process of its user (the runner's, or the plugin's own), told apart by
+// the start secret.
 func (p *remoteProcess) Peer() sdkhost.Peer { return sdkhost.Peer{UID: p.uid} }
 
 func (p *remoteProcess) LastLines() []string {

@@ -202,6 +202,34 @@ actions:
         path_params_json: '{"id": "1"}'
         body_json: '{"grants": [], "net": []}'
         status: 403
+  - id: core.plugins.sdk.packages.verify
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/packages/{id}/verify
+    summary:
+      text:
+        en: Check the plugin of a package with its examples on the API and the command line, with the grants you would confirm
+        de: Das Plugin eines Pakets mit seinen Beispielen über API und Kommandozeile prüfen, mit den Freigaben, die Sie bestätigen würden
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    safety: {audit_event: plugin.sdk.package.verify}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "properties": {"grants": {"type": "array", "items": {"type": "string"}}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, verify], args: [id], builtin: true}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Check, de: Prüfen}}}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "999999"}'
+        body_json: '{"grants": []}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "1"}'
+        body_json: '{"grants": []}'
+        status: 403
   - id: core.plugins.sdk.packages.disable
     category: CATEGORY_ACTION
     method: POST
@@ -1258,6 +1286,30 @@ actions:
         as: outsider
         path_params_json: '{"id": "example.none"}'
         body_json: '{"policies": {}}'
+        status: 403
+  - id: core.plugins.sdk.verify
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/plugins/sdk/{id}/verify
+    summary:
+      text:
+        en: Check an SDK plugin of the development mode with its examples on the API and the command line
+        de: Ein SDK-Plugin des Entwicklungsmodus mit seinen Beispielen über API und Kommandozeile prüfen
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    safety: {audit_event: plugin.sdk.verify}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, verify], args: [id], builtin: true}
+    ui: {entry: /app/admin/plugins, control: {text: {en: Check, de: Prüfen}}}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
         status: 403
   - id: core.plugins.sdk.options.get
     category: CATEGORY_ACTION

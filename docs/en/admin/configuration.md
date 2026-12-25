@@ -220,6 +220,8 @@ mail:
 - Several server instances can send at the same time: messages are reserved with `FOR UPDATE SKIP LOCKED` and a lease. If a process aborts, another one takes over after the lease expires.
 - Delivery uses one SMTP connection for many messages and `concurrency` parallel connections. New messages are triggered at once; a background job also checks every 10 seconds.
 
+**Limits of sending.** Under *Administration → E-mail → Limits of sending* you set how many recipients may be sent to per period (1 minute to 30 days), for example to stay within the quota of your mail provider. A limit applies to all e-mail, to each sender address (the `From` address) or to each source (a plugin or a part of the wiki, as the outbox shows it). It can also name one sender address or one source. Every recipient counts once. Over a limit, e-mail is held in the outbox and goes out when the period allows it again; nothing is dropped. The wiki checks held e-mail again every minute, so a limit that you raise, switch off or remove lets it go at once. A message with more recipients than a limit ever allows waits until you change the limit; the outbox names the reason. At the warning level and when a limit is reached, the administration and everyone who manages e-mail get a notification, once per period, and the audit log notes it (`mail.limit.warning`, `mail.limit.reached`). Limits belong to the whole instance and are managed on the main site; the expert setting `core.mail.limits_max` bounds their number (default 100). Changes need a recent sign-in and are logged. Test messages (*Send test*) are not counted. `rate_per_minute` stays a separate brake for the connection to the mail server. API `/api/v1/admin/mail/limits`, CLI `ewiki mail limits list|add|set|remove`.
+
 With `transport: auto`:
 
 1. If `smtp.host` is set, mail is sent through this SMTP server (recommended: the mail server or relay of your organisation, Microsoft 365, Google Workspace, Mailjet …).
@@ -488,6 +490,7 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `core.live.connections_per_person` | windows or devices of one person on the same page | 5 |
 | `core.audit.search_days` | how far back the text search in the before/after values of the audit log reaches when no start date is given (with a start date: any period) | 90 days |
 | `core.rollback.structure_changes` | most moves and orders since the chosen point in time that one rollback of a category with its structure undoes; more are refused | 10,000 |
+| `core.mail.limits_max` | how many limits of sending the administration may set (each is checked before every e-mail) | 100 |
 | `core.watch.quiet_seconds` | how long an immediate watch notification waits after the last change of an object, so several saves become one e-mail | 120 seconds |
 | `core.reactions.per_person` | plugin *Reactions*: different emojis of one person per target | 10 |
 | `core.comments.guest_per_hour` | plugin *Comments*: comments of guests per network (IPv4 /24, IPv6 /48) and hour, where their rules allow commenting; they always wait for approval. 0: guests never comment | 5 |

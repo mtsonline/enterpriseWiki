@@ -26,6 +26,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
+	"github.com/mtsonline/enterprisewiki/internal/version"
 	"github.com/mtsonline/enterprisewiki/sdk/pkg"
 )
 
@@ -765,6 +766,12 @@ func TestSDKClusterUpdate(t *testing.T) {
 			if _, err := e.app.Instance.Shared.Exec(ctx, `INSERT INTO sdk_package_nodes(package_id, node, ok, stopped) VALUES ($1,$2,true,$3)`, id, other, otherStops); err != nil {
 				t.Fatal(err)
 			}
+			// node-b stays running: a node counts only while it reported
+			// within two minutes, and the check of a package can take that
+			// long on a busy machine
+			if _, err := e.app.Instance.Shared.Exec(ctx, `UPDATE config_nodes SET seen_at = now() WHERE node = $1`, other); err != nil {
+				t.Fatal(err)
+			}
 			return id
 		}
 		var rec map[string]any
@@ -859,9 +866,19 @@ func helloPackageOf(t *testing.T, manifest, program string, migration bool) []by
 // set apart from the migration.
 func helloPackageWith(t *testing.T, manifest, program string, migration, database bool) []byte {
 	t.Helper()
+	return helloPackageEdited(t, manifest, program, migration, database, nil)
+}
+
+// helloPackageEdited is helloPackageWith with the manifest changed by
+// edit (in the package and in the program).
+func helloPackageEdited(t *testing.T, manifest, program string, migration, database bool, edit func([]byte) []byte) []byte {
+	t.Helper()
 	raw, err := os.ReadFile("../../sdk/examples/hello/plugin.yaml")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if edit != nil {
+		raw = edit(raw)
 	}
 	// with a migration the plugin asks for a database of its own (else
 	// the package is refused: the migration would never run)
@@ -989,6 +1006,13 @@ func TestSDKUpdate(t *testing.T) {
 		t.Fatalf("migrations: %v", up)
 	}
 	install(v120, map[string]any{}, 400)
+	// the check with its examples (plan P5e) refuses a plugin that does not
+	// start, before anything changes
+	install(v120, map[string]any{"data_change": true}, 409)
+	checkFailed(t, e, v120, "no_start")
+	// a plugin that passes the check but fails at its start in the wiki
+	// (for example on the real data): the failure path of the update
+	markChecked(t, e, v120)
 	if rec := install(v120, map[string]any{"data_change": true}, 200); rec["state"] != "failed" {
 		t.Fatalf("1.2.0: %v", rec)
 	}
@@ -1000,6 +1024,7 @@ func TestSDKUpdate(t *testing.T) {
 
 	// a failed update without migrations: 1.1.0 runs again
 	v130 := submit(helloPackageOf(t, "1.3.0", "1.1.0", false), 201)
+	markChecked(t, e, v130)
 	if rec := install(v130, map[string]any{}, 200); rec["state"] != "failed" {
 		t.Fatalf("1.3.0: %v", rec)
 	}
@@ -1022,6 +1047,107 @@ func TestSDKUpdate(t *testing.T) {
 	dirs, _ := filepath.Glob(filepath.Join(e.app.Config.Get().Storage.Path, "sdk-packages", "installed", "example.hello", "*"))
 	if len(dirs) != 2 || running() != "1.4.0" {
 		t.Fatalf("kept versions: %v, running %q", dirs, running())
+	}
+}
+
+// TestSDKVerifyRequired (plan P5e): a package is installed only after its
+// check with its examples passed; the result stays with the package, and a
+// check passed in the dialog just before counts for the installation.
+func TestSDKVerifyRequired(t *testing.T) {
+	e := setupWith(t, func(c *config.Config) { c.Plugins.SDKUnsigned = true })
+	admin := e.client()
+	admin.login("admin", adminPW)
+	const base = "/api/v1/admin/plugins/sdk/packages"
+	// an action without an example
+	noExample := helloPackageEdited(t, "1.0.0", "1.0.0", false, false, func(m []byte) []byte {
+		return bytes.Replace(m, []byte("    examples:\n      - name: default\n        expect_json: '{\"hello\": \"admin\"}'\n"), nil, 1)
+	})
+	code, v := admin.upload2(t, base, "package", noExample)
+	if code != 201 {
+		t.Fatalf("submit: %d %v", code, v)
+	}
+	admin.must("POST", fmt.Sprintf("%s/%d/install", base, int64(v["id"].(float64))), map[string]any{}, nil, 409)
+	checkFailed(t, e, v, "no_example")
+	if n := len(e.app.Instance.SDK.List()); n != 0 {
+		t.Fatalf("a plugin that did not pass runs: %d", n)
+	}
+
+	// the good package: checked in the dialog, then installed with the same
+	// grants without a second check
+	code, v = admin.upload2(t, base, "package", helloPackage(t))
+	if code != 201 {
+		t.Fatalf("submit: %d %v", code, v)
+	}
+	id := int64(v["id"].(float64))
+	var res struct {
+		Passed bool `json:"passed"`
+	}
+	admin.must("POST", fmt.Sprintf("%s/%d/verify", base, id), map[string]any{"grants": []string{}}, &res, 200)
+	if !res.Passed {
+		t.Fatal("the example plugin did not pass")
+	}
+	var at time.Time
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT (verify->>'at')::timestamptz FROM sdk_packages WHERE id=$1`, id).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	var rec map[string]any
+	admin.must("POST", fmt.Sprintf("%s/%d/install", base, id), map[string]any{}, &rec, 200)
+	if rec["state"] != "active" {
+		t.Fatalf("installed: %v", rec)
+	}
+	var again time.Time
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT (verify->>'at')::timestamptz FROM sdk_packages WHERE id=$1`, id).Scan(&again); err != nil || !again.Equal(at) {
+		t.Fatalf("the check ran again: %v %v (%v)", at, again, err)
+	}
+	if v, ok := rec["verify"].(map[string]any); !ok || v["result"].(map[string]any)["passed"] != true {
+		t.Fatalf("the record shows no check: %v", rec["verify"])
+	}
+}
+
+// markChecked records a passed check with its examples for the package of
+// v (no grants, this program of the wiki): the installation does not run
+// it again. For tests of what happens after the check.
+func markChecked(t *testing.T, e *env, v map[string]any) {
+	t.Helper()
+	// an update with migrations is checked together with going back to
+	// the installed version (plan P5e): the record names it
+	var prev map[string]any
+	var pid int64
+	var psum string
+	err := e.app.DB.QueryRow(t.Context(), `SELECT p.id, p.sha256 FROM sdk_packages p JOIN sdk_packages r ON r.plugin_id = p.plugin_id
+		WHERE r.id=$1 AND p.state IN ('active','disabled') AND p.id <> r.id ORDER BY p.id DESC LIMIT 1`, int64(v["id"].(float64))).Scan(&pid, &psum)
+	if err == nil {
+		prev = map[string]any{"id": pid, "sha256": psum}
+	}
+	rec, _ := json.Marshal(map[string]any{"result": map[string]any{"passed": true, "checks": []any{}}, "grants": []string{}, "previous": prev,
+		"version": version.Version, "commit": version.Commit, "at": time.Now()})
+	if _, err := e.app.DB.Exec(t.Context(), `UPDATE sdk_packages SET verify=$2 WHERE id=$1`, int64(v["id"].(float64)), rec); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checkFailed: the package of v did not pass its latest check, with a
+// finding of code.
+func checkFailed(t *testing.T, e *env, v map[string]any, code string) {
+	t.Helper()
+	var raw []byte
+	if err := e.app.DB.QueryRow(t.Context(), `SELECT verify FROM sdk_packages WHERE id=$1`, int64(v["id"].(float64))).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var rec struct {
+		Result struct {
+			Passed bool `json:"passed"`
+			Checks []struct {
+				Code string `json:"code"`
+			} `json:"checks"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &rec); err != nil || rec.Result.Passed || !slices.ContainsFunc(rec.Result.Checks, func(c struct {
+		Code string `json:"code"`
+	}) bool {
+		return c.Code == code
+	}) {
+		t.Fatalf("the check of package %v: %s", v["id"], raw)
 	}
 }
 
@@ -1243,15 +1369,48 @@ func TestSDKRollback(t *testing.T) {
 		t.Fatalf("the installation after pruning: %v, running %q", rec, running())
 	}
 
-	// a version with migrations: going back only through the backup
+	// a version with migrations: its check also ran version 1.1.0 on the
+	// migrated data (plan P5e), so going back is possible and tolerates
+	// exactly that migration
 	v120 := install(helloPackageOf(t, "1.2.0", "1.2.0", true), map[string]any{"data_change": true})
-	if rb := record(v120)["rollback"].(map[string]any); len(rb["migrations"].([]any)) != 1 {
+	rb := record(v120)["rollback"].(map[string]any)
+	if len(rb["migrations"].([]any)) != 1 || rb["proven"] != true {
 		t.Fatalf("rollback info with migrations: %v", rb)
 	}
-	rollback(v120, 409)
+	if prev := record(v120)["verify"].(map[string]any)["previous"].(map[string]any); int64(prev["id"].(float64)) != again {
+		t.Fatalf("the check went back to %v, not to %d", prev, again)
+	}
+	if rec := rollback(v120, 200); rec["version"] != "1.1.0" || running() != "1.1.0" {
+		t.Fatalf("went back after proven migrations: %v, running %q", rec, running())
+	}
+	tol, _ := record(again)["tolerate_migrations"].([]any)
+	if len(tol) != 1 || tol[0].(map[string]any)["name"] != "0001_notes.sql" {
+		t.Fatalf("tolerated migrations of 1.1.0: %v", record(again)["tolerate_migrations"])
+	}
+	// switched off and on, it starts again with them
+	admin.must("POST", fmt.Sprintf("%s/%d/disable", base, again), nil, nil, 200)
+	admin.must("POST", fmt.Sprintf("%s/%d/enable", base, again), nil, nil, 200)
+	if running() != "1.1.0" {
+		t.Fatalf("1.1.0 switched on again: %q", running())
+	}
+
+	// not proven (the part going back failed): only through the backup
+	v120b := install(helloPackageOf(t, "1.2.0", "1.2.0", true), map[string]any{"data_change": true})
+	if _, err := e.app.DB.Exec(ctx, `UPDATE sdk_packages SET verify = jsonb_set(verify, '{result,rollback,passed}', 'false') WHERE id=$1`, v120b); err != nil {
+		t.Fatal(err)
+	}
+	if rb := record(v120b)["rollback"].(map[string]any); rb["proven"] != false {
+		t.Fatalf("rollback info, not proven: %v", rb)
+	}
+	rollback(v120b, 409)
 	if running() != "1.2.0" {
 		t.Fatalf("after a refused going back: %q", running())
 	}
+	// proven for another previous version: not proven either
+	if _, err := e.app.DB.Exec(ctx, `UPDATE sdk_packages SET verify = jsonb_set(jsonb_set(verify, '{result,rollback,passed}', 'true'), '{previous,id}', '0') WHERE id=$1`, v120b); err != nil {
+		t.Fatal(err)
+	}
+	rollback(v120b, 409)
 }
 
 // TestSDKRemove (plan P5d, part 3): removing stops an installed plugin and

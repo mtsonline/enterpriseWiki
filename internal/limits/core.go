@@ -42,6 +42,7 @@ const (
 	PeoplePerHour              = "core.people.views_per_hour"
 	RollbackChanges            = "core.rollback.structure_changes"
 	WatchQuietSeconds          = "core.watch.quiet_seconds"
+	MailLimitsMax              = "core.mail.limits_max"
 	PlacementRows              = "core.placements.rows"
 	InventoryInstances         = "core.content.inventory_instances"
 	ElementRules               = "core.elements.rules"
@@ -81,6 +82,7 @@ const (
 	SDKPackageFiles            = "core.plugins.sdk_package_files"
 	SDKPackageKeepDays         = "core.plugins.sdk_package_keep_days"
 	SDKClusterWait             = "core.plugins.sdk_cluster_wait_seconds"
+	SDKVerifySeconds           = "core.plugins.sdk_verify_seconds"
 	SDKNotifyRecipients        = "core.plugins.sdk_notify_recipients"
 	SDKMailRecipients          = "core.plugins.sdk_mail_recipients"
 	SDKBulkPortion             = "core.plugins.sdk_bulk_portion"
@@ -194,6 +196,8 @@ func init() {
 			Label: "Connections per person and page", Help: "How many windows or devices of one person edit the same page at once."},
 		Def{Key: NotifyPopups, Group: "mail", Unit: "count", Default: 3, Min: 1, Max: 20,
 			Label: "Pop-ups per page load", Help: "How many unread pop-up notifications a person sees at most when a page loads; further ones follow on the next page loads."},
+		Def{Key: MailLimitsMax, Group: "mail", Unit: "count", Default: 100, Min: 1, Max: 1000,
+			Label: "Limits of sending", Help: "How many limits of sending the administration may set. Each one is checked before every e-mail."},
 		Def{Key: WatchQuietSeconds, Group: "mail", Unit: "seconds", Default: 120, Min: 0, Max: 3600,
 			Label: "Quiet period of watch notifications", Help: "How long after the last change of an object an immediate watch notification waits, so that several saves in a row become one e-mail."},
 		Def{Key: RollbackChanges, Group: "database", Unit: "count", Default: 10000, Min: 100, Max: 1000000,
@@ -366,6 +370,8 @@ func init() {
 			Label: "How long refused packages of SDK plugins stay", Help: "A refused package of an SDK plugin stays visible for this many days; then it and its file are deleted."},
 		Def{Key: SDKClusterWait, Group: "plugins", Unit: "seconds", Default: 120, Min: 10, Max: 3600,
 			Label: "Waiting for the nodes when installing an SDK plugin", Help: "In a cluster, how long installing a package waits for every node to check it. A node that does not answer in time makes the installation fail."},
+		Def{Key: SDKVerifySeconds, Group: "plugins", Unit: "seconds", Default: 300, Min: 30, Max: 3600,
+			Label: "Time for the check of an SDK plugin", Help: "How long the check of an SDK plugin before its installation may take. Then it is ended and counts as failed."},
 		Def{Key: SDKDBTempMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 1, Max: 1048576,
 			Label: "Temporary files of an SDK plugin", Help: "How large the temporary files of one database session of an SDK plugin may get (large sorts, for example). Needs a database user of the wiki that may set temp_file_limit. Applies from the next start of the plugin."},
 		Def{Key: SettingsCheck, Group: "database", Unit: "seconds", Default: 30, Min: 5, Max: 3600,

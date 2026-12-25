@@ -235,6 +235,7 @@ func (a *App) withVersions(ctx context.Context, list []*SDKPackage) error {
 			if p.Rollback.Migrations == nil {
 				p.Rollback.Migrations = []string{}
 			}
+			p.Rollback.Proven = len(p.Rollback.Migrations) > 0 && rollbackProof(p, b) != nil
 		}
 	}
 	return nil
@@ -258,8 +259,12 @@ func (a *App) updateSDKPackage(ctx context.Context, rec, cur *SDKPackage, view *
 	added := newMigrations(cur.View, view)
 	if len(added) > 0 {
 		if !in.DataChange {
-			return nil, apperr.BadRequest("this version changes stored data (%s); afterwards going back to version %s is possible only through the backup. Confirm this (data_change)", strings.Join(added, ", "), cur.Version)
+			return nil, apperr.BadRequest("this version changes stored data (%s). Going back to version %s is then possible only if the check shows that it runs with the changed data. Otherwise only the backup helps. Confirm this (data_change)", strings.Join(added, ", "), cur.Version)
 		}
+	}
+	// the check with its examples, before anything changes (plan P5e)
+	if err := a.requireSDKCheck(ctx, rec, in.Grants); err != nil {
+		return nil, err
 	}
 	tag, err := a.DB.Exec(ctx, `UPDATE sdk_packages SET state='updating', decided_at=now(), decided_by=$2,
 		grants=$3, net=$4, allow_internal=$5 WHERE id=$1 AND state='pending'`, rec.ID, by, in.Grants, in.Net, in.AllowInternal)
@@ -311,7 +316,7 @@ func (a *App) switchSDK(ctx context.Context, rec, cur *SDKPackage, view *SDKPack
 	a.Instance.sdkSyncMu.Lock()
 	defer a.Instance.sdkSyncMu.Unlock()
 	a.Instance.SDK.Remove(view.ID)
-	if _, err := a.Instance.SDK.Add(installedOf(rec.ID, view.Signature.Level, dir, prog, progSum, in)); err != nil {
+	if _, err := a.Instance.SDK.Add(installedOf(rec.ID, view.Signature.Level, dir, prog, progSum, in, nil)); err != nil {
 		return nil, err
 	}
 	wctx, cancel := context.WithTimeout(ctx, sdkInstallWait)
@@ -394,8 +399,14 @@ func (a *App) failUpdate(ctx context.Context, rec, cur *SDKPackage, view *SDKPac
 // removeInstallDir removes the unpacked files of a retired version (only
 // below the directory of installed packages).
 func (a *App) removeInstallDir(dir string) {
-	base := filepath.Join(a.sdkPackageDir(), "installed") + string(filepath.Separator)
-	if dir == "" || !strings.HasPrefix(filepath.Clean(dir), base) {
+	// below one of the places of installed packages (the place may have
+	// changed since, with the runner's programs directory)
+	clean := filepath.Clean(dir)
+	inside := false
+	for _, b := range []string{filepath.Join(a.sdkPackageDir(), "installed"), a.sdkInstalledBase()} {
+		inside = inside || strings.HasPrefix(clean, b+string(filepath.Separator))
+	}
+	if dir == "" || !inside {
 		return
 	}
 	if err := os.RemoveAll(dir); err != nil {

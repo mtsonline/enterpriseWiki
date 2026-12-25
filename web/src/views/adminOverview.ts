@@ -69,7 +69,7 @@ function autoInstallText(up: NonNullable<Overview['updates']>): HTMLElement {
   }
   if (timer?.last_run) {
     const r = timer.last_result ?? '';
-    const bad = ['failed', 'backup-failed', 'invalid-marker', 'not-reached'].includes(r);
+    const bad = ['failed', 'backup-failed', 'probe-failed', 'invalid-marker', 'not-reached'].includes(r);
     p(t('overview.timer_last', { date: fmtDate(timer.last_run, L) }), ' ',
       badge(bad ? 'error' : r === 'updated' ? 'ok' : 'info', t(`overview.timer_result_${r.replace(/-/g, '_') || 'none'}`, { version: timer.last_version ?? '' })));
   }

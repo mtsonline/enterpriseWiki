@@ -46,6 +46,20 @@ func (s *Server) routesPlugins() {
 		}
 		return map[string]any{"plugins": m.List()}, nil
 	})
+	// action: core.plugins.sdk.verify (check an SDK plugin of the development mode: its examples on the API and the command line, against a wiki of their own)
+	s.handle("POST /api/v1/admin/plugins/sdk/{id}/verify", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id := r.PathValue("id")
+		res, err := s.app.VerifySDKDev(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		_ = audit.Log(r.Context(), s.app.DB, "plugin.sdk.verify", "plugin", 0, nil,
+			map[string]any{"plugin": id, "passed": res.Passed, "checks": len(res.Checks)})
+		return res, nil
+	})
 	// action: core.plugins.sdk.outbox.list (waiting or failed entries of an SDK plugin's outbox)
 	s.handle("GET /api/v1/admin/plugins/sdk/{id}/outbox", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if err := requireInstance(r); err != nil {

@@ -23,3 +23,6 @@ actions:
     response:
       json: '{"type": "object", "properties": {"installed": {"type": "boolean"}, "version": {"type": "string"}}}'
     success_status: 200
+    examples:
+      - name: default
+        expect_json: '{"installed": true}'

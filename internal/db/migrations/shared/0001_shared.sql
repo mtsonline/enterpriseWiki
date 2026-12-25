@@ -217,7 +217,9 @@ CREATE TABLE sdk_packages (
     allow_internal boolean NOT NULL DEFAULT false,
     dir          text NOT NULL DEFAULT '',       -- where the package is unpacked
     stop_before  boolean NOT NULL DEFAULT false, -- updating in a cluster with migrations: every node stops the version before first
-    error        text NOT NULL DEFAULT ''        -- why the installation failed
+    error        text NOT NULL DEFAULT '',       -- why the installation failed
+    verify       jsonb,                          -- the latest check with its examples (plan P5e): result, grants, version of the wiki, time; NULL: never checked
+    tolerate_migrations jsonb NOT NULL DEFAULT '[]' -- migrations of the plugin's database this version lacks but runs with: set only by going back after a check proved it (plan P5e)
 );
 -- the same package waits at most once
 CREATE UNIQUE INDEX sdk_packages_pending ON sdk_packages(sha256) WHERE state = 'pending';
@@ -293,3 +295,36 @@ CREATE TABLE plugin_connection_clients (
     updated_at    timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (plugin_id, name)
 );
+
+-- Limits of sending (decision of 08.12.2026): at most max recipients per
+-- period, for all e-mail, per sender address or per source (the plugin or
+-- part of the wiki that sent it); key '' with sender or source: each one
+-- on its own. Over the limit, e-mail waits in the queue until the period
+-- allows it again (nothing is dropped). For the whole instance: every site
+-- sends through the same way of sending.
+CREATE TABLE mail_limits (
+    id             bigserial PRIMARY KEY,
+    scope          text NOT NULL CHECK (scope IN ('all', 'sender', 'source')),
+    key            text NOT NULL DEFAULT '' CHECK (length(key) <= 320 AND (scope <> 'all' OR key = '')),
+    max            int NOT NULL CHECK (max BETWEEN 1 AND 100000000),
+    warn_at        int NOT NULL DEFAULT 0 CHECK (warn_at >= 0 AND warn_at < max),
+    period_seconds int NOT NULL CHECK (period_seconds BETWEEN 60 AND 2592000),
+    enabled        boolean NOT NULL DEFAULT true,
+    note           text NOT NULL DEFAULT '' CHECK (length(note) <= 500),
+    created_by     bigint REFERENCES users(id) ON DELETE SET NULL,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    updated_at     timestamptz NOT NULL DEFAULT now()
+);
+
+-- What a limit counted in one period (fixed windows from the epoch); warned
+-- and reached: the administrators were told once in this window.
+CREATE TABLE mail_limit_usage (
+    limit_id     bigint NOT NULL REFERENCES mail_limits(id) ON DELETE CASCADE,
+    key          text NOT NULL,
+    window_start timestamptz NOT NULL,
+    count        int NOT NULL DEFAULT 0 CHECK (count >= 0),
+    warned       boolean NOT NULL DEFAULT false,
+    reached      boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (limit_id, key, window_start)
+);
+CREATE INDEX mail_limit_usage_window ON mail_limit_usage(window_start);

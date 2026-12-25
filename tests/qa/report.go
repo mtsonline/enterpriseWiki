@@ -170,7 +170,9 @@ func report(dir, title, version string) error {
 	hasPt := readJSON(dir, "pentest.json", &pt) == nil
 	hasLd := readJSON(dir, "load.json", &ld) == nil
 	hasSt := readJSON(dir, "static.json", &st) == nil
-	if !hasFn && !hasPt && !hasLd {
+	var sc ScaleResult
+	hasSc := readJSON(dir, "scale.json", &sc) == nil
+	if !hasFn && !hasPt && !hasLd && !hasSc {
 		return fmt.Errorf("no result files in %s", dir)
 	}
 	var b strings.Builder
@@ -443,6 +445,9 @@ func report(dir, title, version string) error {
 			}
 			w("")
 		}
+	}
+	if hasSc {
+		scaleReport(&b, &sc)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte(b.String()), 0o600); err != nil {
 		return err
