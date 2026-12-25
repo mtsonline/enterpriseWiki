@@ -42,6 +42,9 @@ type resolver interface {
 	// shared returns the content of a block that several posts share
 	// (a synced pattern), by its number.
 	shared(id string) (string, bool)
+	// tableByNumber returns a table of the table plugin by its number, as
+	// HTML of the source, when the number is known.
+	tableByNumber(number string) (string, bool)
 	// form returns the form element a form of a form plugin became, named
 	// by its number or its title, and whether all of it was converted.
 	form(id, title string) (ref string, complete bool)
@@ -65,6 +68,7 @@ type converter struct {
 	res      resolver
 	losses   map[string]int
 	needs    map[string]bool
+	inTable  int // depth of tables written into pages (a table can show a table)
 	// embeds counts the blocks marked as something of another site
 	embeds int
 	uses   map[string]*use
@@ -829,6 +833,22 @@ func (c *converter) shortcode(b *strings.Builder, n *xhtml.Node, inline bool, de
 			c.lose("shortcode gallery (the pictures follow one after another; layout of the gallery lost)")
 			b.WriteString(pics.String())
 			return
+		}
+	}
+	if name == "table" || name == "tablepress" {
+		if content, ok := c.res.tableByNumber(attrs["id"]); ok && !inline && c.inTable < 3 {
+			// the table is written where the page showed it; it is content
+			// of the source and goes through the conversion like any other
+			c.inTable++
+			nodes, err := xhtml.ParseFragment(strings.NewReader(newlines.Replace(markShortcodes(content))), &xhtml.Node{Type: xhtml.ElementNode, Data: "body", DataAtom: atom.Body})
+			if err == nil {
+				c.list(b, nodes, false, depth+1)
+			}
+			c.inTable--
+			if err == nil {
+				c.lose("shortcode table (the table is written into the page; sorting, search and paging of the plugin are lost)")
+				return
+			}
 		}
 	}
 	if (name == "contact-form-7" || name == "wpforms") && c.formLink(b, "shortcode "+name, attrs["id"], attrs["title"], attrs, inline) {

@@ -62,6 +62,8 @@ type builder struct {
 	// events: an event stored as one item of several of a series; the
 	// places of an events plugin by their number there
 	oneOfMany map[string]bool
+	// tables of the table plugin a page shows by number: content and options
+	tableRaw  map[string][2]string
 	locations map[string]*item
 	skipped   []importfile.Line
 	blocks    map[string]string // number of a shared block -> its content
@@ -139,6 +141,20 @@ func (b *builder) attached(post string) []string {
 		}
 	}
 	return out
+}
+
+// tableByNumber returns the table of the table plugin with this number as
+// HTML of the source. The numbers are known only from the tables of the
+// database.
+func (b *builder) tableByNumber(number string) (string, bool) {
+	if b.e.db == nil {
+		return "", false
+	}
+	raw, ok := b.tableRaw[b.e.db.tableItem[strings.TrimSpace(number)]]
+	if !ok {
+		return "", false
+	}
+	return b.table(raw[0], raw[1]), true
 }
 
 func (b *builder) shared(id string) (string, bool) {
@@ -334,6 +350,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	// the blocks several posts share are kept: a post that uses one gets
 	// its content
 	shared, sharedBytes := map[string]string{}, 0
+	tableRaw := map[string][2]string{}
 	formUsed, pageForms := map[string]bool{}, map[string]*form{}
 	s, _, err := readSite(e, func(it *item, x *Elem) error {
 		if it.carried() && it.state() != "" {
@@ -345,6 +362,14 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		if it.carried() && it.state() == "current" {
 			for _, m := range formUse.FindAllStringSubmatch(x.Get("content:encoded"), -1) {
 				formUsed[m[1]+m[2]] = true
+			}
+		}
+		if it.typ == "tablepress_table" && it.status == "publish" && e.db != nil {
+			// a table a page shows by its number: kept to be written into
+			// that page (the numbers are only in the tables of the database)
+			if body := x.Get("content:encoded"); sharedBytes+len(body) <= maxSharedBytes {
+				tableRaw[it.id] = [2]string{body, it.meta["_tablepress_table_options"]}
+				sharedBytes += len(body)
 			}
 		}
 		if it.typ == "wp_block" && it.status == "publish" {
@@ -363,6 +388,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	if b.cat, err = plugins(); err != nil {
 		return nil, err
 	}
+	b.tableRaw = tableRaw
 	b.conv = newConverter(wiki, blocks, b)
 	for _, a := range s.authors {
 		ref := "u-" + shortHash(a.login)

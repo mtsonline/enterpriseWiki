@@ -1,5 +1,5 @@
 {
- "version": "2026-12-25.1",
+ "version": "2026-12-26.1",
  "plugins": [
   {
    "id": "wordpress-seo",
@@ -1707,8 +1707,8 @@
    "draft_types": [],
    "restrict_meta": [],
    "export": "none in a plain export: languages live in tables of the plugin",
-   "state": "missing",
-   "wiki": "Several languages. The wiki keeps the languages of an element in its revisions (field lang). A plain export does not say which language an item has. With the add-on for exports of the plugin each item carries the settings _wpml_import_language_code and _wpml_import_translation_group, which are read like the ones above. Without them all languages arrive side by side as separate pages."
+   "state": "partial",
+   "wiki": "Several languages. The wiki keeps the languages of an element in its revisions (field lang). A plain export does not say which language an item has. With the tables of the database beside the export (-plugin-tables, table icl_translations) or with the add-on for exports of the plugin each item gets its language and the group of its translations (property translation_group). Without them all languages arrive side by side as separate pages without a language. Joining the translations of a group into one element with several languages is a decision of the import (question 45)."
   },
   {
    "id": "translatepress-multilingual",
@@ -1827,7 +1827,7 @@
    "restrict_meta": [],
    "export": "tables as items (cells as JSON); the numbers of the tables live in the options",
    "state": "partial",
-   "wiki": "Tables. The wiki has HTML tables in content. Each table arrives as a draft page with its cells as an HTML table. A page that shows a table by number ([table id=…]) keeps a marked block: which table has which number is not in the export. Sorting, search and paging of the table in the browser need a table block in the wiki."
+   "wiki": "Tables. The wiki has HTML tables in content. Each table arrives as a draft page with its cells as an HTML table. A page that shows a table by number ([table id=…]): which table has which number is only in the options of the old site. With the tables of the database beside the export (-plugin-tables) the table is written into the page where it was shown; without them the place keeps a marked block. Sorting, search and paging of the table in the browser need a table block in the wiki."
   },
   {
    "id": "wpdatatables",
@@ -2694,7 +2694,7 @@
    "restrict_meta": [],
    "export": "none: rules live in tables of the plugin",
    "state": "missing",
-   "wiki": "Limits who may see content. SECURITY: The export does not say which posts are limited. When this plugin is found the report warns and the import must ask. The wiki decides access by rights on categories and elements; the rules of the plugin are never turned into rights without a person deciding (question protected)."
+   "wiki": "Limits who may see content. SECURITY: The export does not say which posts are limited. Without more, the report warns and the import must ask. With the tables of the database beside the export (-plugin-tables) the rules are read: a post from which reading is taken from anybody, a post in such a category, the pages below such a page, and every post of a type of which visitors see only a list, arrive as drafts, so that nobody sees more than on the old site; the kinds of rules are counted. Who may read instead is not carried over yet: the rights must be set after the import (the wiki has no rule that forbids; question to the owner). A rule that cannot be worked out per post is a warning of its own."
   },
   {
    "id": "sfwd-lms",

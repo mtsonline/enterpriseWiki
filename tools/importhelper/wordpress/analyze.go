@@ -20,6 +20,7 @@ func (nobody) file(string) string                       { return "" }
 func (nobody) fileByID(string) string                   { return "" }
 func (nobody) attached(string) []string                 { return nil }
 func (nobody) shared(string) (string, bool)             { return "", false }
+func (nobody) tableByNumber(string) (string, bool)      { return "", false }
 func (nobody) form(string, string) (string, bool)       { return "", false }
 func (nobody) layoutForm(string, string) (string, bool) { return "", false }
 
@@ -290,6 +291,26 @@ func Analyze(e *Export) (*report.Report, error) {
 		}
 	}
 	find("warning", "access-rules-not-in-export", "SECURITY: a plugin that shows content to some people only left traces, but its rules are not in the export. Which pages were protected cannot be seen; at the import a person must decide who may read", hidden)
+	if db := e.db; db != nil {
+		unknown := 0
+		for _, pl := range r.Plugins {
+			if pl.State == "unknown" {
+				unknown++
+			}
+		}
+		find("warning", "active-plugins-unknown", "plugins active on the old site that the catalogue of this program does not know; the list of plugins names each", unknown)
+		limited := 0
+		for _, it := range s.items {
+			if it.restricted == "publishpress-permissions" && it.carried() {
+				limited++
+			}
+		}
+		find("warning", "limited-by-rules-of-the-database", "posts the rules of the plugin for permissions limit (read from the tables of the database); they arrive as drafts, so that nobody sees more than on the old site, and the rights must be set after the import", limited)
+		find("warning", "rules-not-worked-out", "SECURITY: rules of the plugin for permissions that cannot be worked out per post (a group limited to a list, a rule for a post or term the tables do not name); at the import a person must decide who may read", db.unresolved)
+		for _, kind := range sortedKeys(db.ruleKinds) {
+			find("info", "rule:"+kind, "rules of the plugin for permissions of this kind (operation, kind, by post or by term)", db.ruleKinds[kind])
+		}
+	}
 	find("warning", "builder-layout-not-read", "settings of a page builder that keeps its layout outside the content; the copy in the content field is carried over (it can be empty)", layout)
 	find("info", "shared-blocks", "blocks shared by several posts; the content is copied into every post that uses one", types["wp_block"])
 	for _, c := range report.SortedCounts(other) {
@@ -349,11 +370,27 @@ func foundPlugins(cat *catalogue, s *site, uses map[string]*use) []report.Plugin
 	for tax, n := range s.terms {
 		add(cat.taxonomy(tax), "terms", n)
 	}
+	// the list of active plugins of the old site, when the tables of its
+	// database were given: exact, where traces are only a guess
+	known := map[string]bool{}
+	for _, slug := range s.active {
+		if p := cat.byID[slug]; p != nil {
+			add(p, "active", 1)
+			known[slug] = true
+		}
+	}
 	out := []report.Plugin{}
 	for i := range cat.file.Plugins {
 		p := &cat.file.Plugins[i]
 		if ev := found[p]; ev != nil {
 			out = append(out, report.Plugin{ID: p.ID, Name: p.Name, Group: p.Group, Evidence: ev, Export: p.Export, State: p.State, Wiki: p.Wiki})
+		}
+	}
+	for _, slug := range s.active {
+		if !known[slug] {
+			// the name of a plugin is no content of the site
+			out = append(out, report.Plugin{ID: slug, Name: slug, Group: "unknown", Evidence: map[string]int{"active": 1}, Export: "unknown",
+				State: "unknown", Wiki: "Active on the old site and not in the catalogue of this program: what it does and what of it is in the export needs research."})
 		}
 	}
 	return out

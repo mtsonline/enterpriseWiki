@@ -50,6 +50,7 @@ type Export struct {
 	xml     *zip.File            // the XML file inside the zip
 	uploads map[string]*zip.File // path below the folder uploads -> file
 	entries int
+	db      *tables // tables of the database beside the export, or nil
 }
 
 // uploadsMarkers are the folders that hold the media library.

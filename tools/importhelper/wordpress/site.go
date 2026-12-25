@@ -42,6 +42,7 @@ type item struct {
 }
 
 type site struct {
+	active                         []string // slugs of the active plugins, from the tables of the database
 	title, link, language, version string
 	hosts                          map[string]bool // names of the old site, lower case
 	authors                        []author
@@ -247,6 +248,18 @@ func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, e
 			if v := it.meta["_wpml_import_translation_group"]; it.group == "" && groupForm.MatchString(v) {
 				it.group = v
 			}
+			if db := e.db; db != nil {
+				// what the tables of the database say about this post
+				if it.lang == "" {
+					it.lang = db.lang[it.id]
+				}
+				if it.group == "" {
+					it.group = db.group[it.id]
+				}
+				if it.restricted == "" && db.limited(it) {
+					it.restricted = "publishpress-permissions"
+				}
+			}
 			s.items = append(s.items, it)
 			s.byID[it.id] = it
 			if content != nil {
@@ -255,6 +268,9 @@ func readSite(e *Export, content func(it *item, x *Elem) error) (*site, int64, e
 		}
 		return nil
 	})
+	if e.db != nil {
+		s.active = e.db.active
+	}
 	return s, n, err
 }
 

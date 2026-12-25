@@ -8,10 +8,19 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/report"
 )
 
 // buildWXR builds the import file of an export made of the given items.
 func buildWXR(t *testing.T, items string) (*importfile.Manifest, []importfile.Line) {
+	t.Helper()
+	m, lines, _ := buildWXRWith(t, items, "")
+	return m, lines
+}
+
+// buildWXRWith does the same with a folder of tables of the database
+// beside the export, and returns the report as well.
+func buildWXRWith(t *testing.T, items, tables string) (*importfile.Manifest, []importfile.Line, *report.Report) {
 	t.Helper()
 	xml := `<?xml version="1.0" encoding="UTF-8" ?>
 <rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
@@ -28,12 +37,21 @@ func buildWXR(t *testing.T, items string) (*importfile.Manifest, []importfile.Li
 		t.Fatal(err)
 	}
 	defer e.Close()
+	if tables != "" {
+		if err := e.UsePluginTables(tables); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := Analyze(e)
+	if err != nil {
+		t.Fatal(err)
+	}
 	out := filepath.Join(t.TempDir(), "out.ewikiimport")
 	if _, err := Build(e, out, true); err != nil {
 		t.Fatal(err)
 	}
 	m, lines, _ := readImport(t, out)
-	return m, lines
+	return m, lines, rep
 }
 
 func lost(m *importfile.Manifest, part string) int {

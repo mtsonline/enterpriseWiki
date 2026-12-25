@@ -426,6 +426,9 @@ func (b *builder) events(add func(importfile.Line) error) error {
 				zone = z
 			}
 		}
+		if zone == "" && b.e.db != nil {
+			zone = b.e.db.zone // the time zone of the site, from the tables of the database
+		}
 		b.conv.needs["kind:calendar"] = true
 		b.questions[calendarQuestion] = true
 		src := func(kind, id string) *importfile.Source { return &importfile.Source{Kind: kind, ID: id} }
