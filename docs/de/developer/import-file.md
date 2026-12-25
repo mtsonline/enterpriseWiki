@@ -176,6 +176,7 @@ Das Wiki braucht für `import-missing` einen Block, der den Inhalt zeigt, für B
 | `users` | Zuordnung der Personen und Gruppen zu Konten des Wikis (nach E-Mail, nach Name, anlegen, einem Platzhalter zuordnen). |
 | `permissions` | Rechte übernehmen oder die des Ziels gelten lassen. |
 | `raw_html` | Rohes HTML: bereinigt übernehmen, vollständig in einem abgeschotteten Rahmen übernehmen (mit Warnung), oder weglassen. |
+| `embeds` | Dinge anderer Sites, die die Quelle in ihren Seiten zeigte (eingebettete Seiten, Videos, Ton, Dokumente, Karten, Feeds). Jedes steht als Block `import-missing` mit `embed` (Art: `page`, `video`, `audio`, `document`, `map`, `feed`) und `address` (Adresse außerhalb) in der Seite; der Inhalt des Blocks ist ein Link dorthin. Der Import listet sie vor dem Schreiben; eine Person entscheidet je Eintrag oder für alle, ob daraus wieder ein Baustein wird, der die Adresse zeigt (`embed`). Vorgabe: nichts einbetten. Ohne Zustimmung bleibt der Block mit dem Link stehen, und der Bericht nennt jeden, damit er später nachgezogen werden kann. |
 | `inline_comments` | Kommentare zu Textstellen: als Kommentare zur Seite mit Zitat übernehmen, solange das Wiki keine Kommentare zu Textstellen hat. |
 | `drafts`, `trash` | Entwürfe und Papierkorb übernehmen oder nicht. |
 | `form_mail` | Importierte Formulare senden Einsendungen per E-Mail an Adressen aus der Quelle. Übernehmen oder nur im Wiki speichern (Vorgabe: nur speichern). |

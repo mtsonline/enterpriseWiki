@@ -402,6 +402,11 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	for need := range b.conv.needs {
 		m.Needs = append(m.Needs, need)
 	}
+	if b.conv.embeds > 0 {
+		// things of other sites the old site showed inside its pages: the
+		// import lists them, a person decides which become embeds again
+		b.questions["embeds"] = true
+	}
 	for q := range b.questions {
 		m.Questions = append(m.Questions, q)
 	}

@@ -350,6 +350,7 @@ func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs ma
 		} else if safeURL(src) {
 			params["address"], link = src, `<a href="`+esc(src)+`">`+esc(src)+`</a>`
 		}
+		c.embed(params, embedKind(name))
 		c.lose("shortcode " + safe + " (kept as " + importfile.BlockMissing + " with a link)")
 		c.out(b, importfile.BlockMissing, params, link, inline)
 	case AsRaw:

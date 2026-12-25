@@ -65,7 +65,9 @@ type converter struct {
 	res      resolver
 	losses   map[string]int
 	needs    map[string]bool
-	uses     map[string]*use
+	// embeds counts the blocks marked as something of another site
+	embeds int
+	uses   map[string]*use
 	// inMissing counts the marked blocks around the place being written:
 	// a block without a counterpart inside one is part of it and gets no
 	// mark of its own
@@ -315,6 +317,7 @@ func (c *converter) element(b *strings.Builder, n *xhtml.Node, inline bool, dept
 				params[a] = v
 			}
 		}
+		c.embed(params, map[string]string{"iframe": "page", "video": "video", "audio": "audio"}[name])
 		c.lose("element " + name + " (kept as " + importfile.BlockMissing + " with a link)")
 		c.out(b, importfile.BlockMissing, params, link, inline)
 		return
@@ -685,10 +688,15 @@ func (c *converter) block(b *strings.Builder, name string, attrs map[string]any,
 		// a page of another site is never embedded without a decision
 		address, _ := attrs["url"].(string)
 		link := ""
+		params := map[string]any{"source": "block " + name, "params": attrs}
 		if safeURL(address) {
 			link = `<p><a href="` + esc(address) + `">` + esc(address) + `</a></p>`
+			params["address"] = address
+			kind, _ := attrs["type"].(string)
+			c.embed(params, embedKind(kind+" "+name))
 		}
-		c.missing(b, "block "+name, attrs, link)
+		c.lose("block " + name + " (kept as " + importfile.BlockMissing + ")")
+		c.out(b, importfile.BlockMissing, params, link, false)
 	default:
 		c.inMissing++
 		body := render()
@@ -700,6 +708,48 @@ func (c *converter) block(b *strings.Builder, name string, attrs map[string]any,
 		}
 		c.missing(b, "block "+name, attrs, body)
 	}
+}
+
+// embed marks a block that stands for something of another site the old
+// site showed inside the page. The import can list these blocks before it
+// writes and turn the ones a person approves into what they were; kind is
+// "page", "video", "audio", "document", "map" or "feed". Only a block with
+// an address outside is marked: a file of the export is no embed.
+func (c *converter) embed(params map[string]any, kind string) {
+	if _, ok := params["address"]; !ok {
+		return
+	}
+	if kind == "" {
+		kind = "page"
+	}
+	params["embed"] = kind
+	c.embeds++
+}
+
+// embedKind guesses the kind of an embed from the name of what wrote it.
+func embedKind(name string) string {
+	name = strings.ToLower(name)
+	has := func(words ...string) bool {
+		for _, w := range words {
+			if strings.Contains(name, w) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("youtube", "vimeo", "video", "player", "arve", "dailymotion", "embedyt", "lyte", "tiktok", "videopress"):
+		return "video"
+	case has("soundcloud", "spotify", "audio", "mixcloud", "podcast"):
+		return "audio"
+	case has("pdf", "flip", "doc", "scribd", "slideshare", "issuu"):
+		return "document"
+	case has("map"):
+		return "map"
+	case has("rss", "feed"):
+		return "feed"
+	}
+	return "page"
 }
 
 func (c *converter) missing(b *strings.Builder, what string, params any, body string) {

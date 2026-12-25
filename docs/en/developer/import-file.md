@@ -176,6 +176,7 @@ For `import-missing` the wiki needs a block that shows the content, carries the 
 | `users` | Mapping of people and groups to accounts of the wiki (by e-mail, by name, create, map to a placeholder). |
 | `permissions` | Carry over the rights or let those of the target apply. |
 | `raw_html` | Raw HTML: carry over cleaned, carry over completely in a sandboxed frame (with a warning), or leave out. |
+| `embeds` | Things of other sites the source showed inside its pages (embedded pages, videos, sound, documents, maps, feeds). Each is a block `import-missing` with `embed` (kind: `page`, `video`, `audio`, `document`, `map`, `feed`) and `address` (an address outside) in the page; the content of the block is a link to it. The import lists them before it writes; a person decides per entry or for all whether it becomes a block again that shows the address (`embed`). Default: embed nothing. Without consent the block with the link stays, and the report names each one, so that it can be done later. |
 | `inline_comments` | Comments on a piece of text: carry over as comments on the page with a quote, as long as the wiki has no comments on a piece of text. |
 | `drafts`, `trash` | Carry over drafts and the trash or not. |
 | `form_mail` | Imported forms send submissions by e-mail to addresses from the source. Carry that over or only store in the wiki (default: only store). |

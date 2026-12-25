@@ -56,7 +56,7 @@ Write to [cryptx]office@example.org[/cryptx] please.
 		"### A\n\nin a",
 		`Formula :math[]{`, `display=inline tex="E = mc^2 < 3"} inline.`,
 		`display=block tex="\\sum_{i=1}^n i"}`,
-		":::import-missing{address=https://video.example.org/embed/1",
+		":::import-missing{address=https://video.example.org/embed/1 embed=page",
 		"::children{", "::pagetree{",
 		`source="shortcode display-posts"}`,
 		`restricted=true source="shortcode xyz-ips"}`,
@@ -75,6 +75,10 @@ Write to [cryptx]office@example.org[/cryptx] please.
 	}
 	if t.Failed() {
 		t.Log(got)
+	}
+	// what the old site embedded is marked, and the import must ask
+	if !contains(m.Questions, "embeds") {
+		t.Errorf("questions: %v", m.Questions)
 	}
 	// the date at which the old site would have taken the page back
 	found := false
