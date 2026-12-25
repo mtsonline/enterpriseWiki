@@ -125,6 +125,19 @@ func TestTablesFolderMustHoldSomething(t *testing.T) {
 	}
 }
 
+// A list of active plugins that cannot be read is said, not passed over.
+func TestUnreadableListOfPluginsIsReported(t *testing.T) {
+	dir := writeTables(t, map[string]string{"options.tsv": "option_name\toption_value\nactive_plugins\ta:1:{i:0;s:99:\"too/short.php\";}\n"})
+	_, _, rep := buildWXRWith(t, wxrItem("10", "page", "publish", "0", "Page", "p", "text", ""), dir)
+	found := false
+	for _, f := range rep.Findings {
+		found = found || f.Code == "active-plugins-unreadable"
+	}
+	if !found {
+		t.Errorf("findings: %+v", rep.Findings)
+	}
+}
+
 func TestValuesOfTheDatabaseClient(t *testing.T) {
 	if got := unescapeTSV(`a\tb\nc\\d\0\x`); got != "a\tb\nc\\d\x00\\x" {
 		t.Errorf("%q", got)

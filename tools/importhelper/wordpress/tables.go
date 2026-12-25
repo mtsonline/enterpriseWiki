@@ -62,9 +62,11 @@ type TableRead struct {
 type tables struct {
 	read []TableRead
 
-	active   []string // slugs of the active plugins
-	zone     string
-	hasRules bool // the tables of the plugin for permissions were given
+	active []string // slugs of the active plugins
+	// activeUnread: the list of active plugins was given and not understood
+	activeUnread bool
+	zone         string
+	hasRules     bool // the tables of the plugin for permissions were given
 
 	// limits on who may read: posts, terms (taxonomy and slug), and types
 	// of which only the listed posts are open
@@ -257,7 +259,10 @@ func (t *tables) options(rows []map[string]string) {
 		switch r["option_name"] {
 		case "active_plugins":
 			// a stored list of "folder/file.php"
-			if list, ok := phpValue(v); ok {
+			list, ok := phpValue(v)
+			// a list that cannot be read must not look like "no plugins"
+			t.activeUnread = !ok || (len(v) > 6 && phpList(list) == nil)
+			if ok {
 				for _, p := range phpList(list) {
 					slug := strings.TrimSuffix(strings.SplitN(phpText(p), "/", 2)[0], ".php")
 					if slugForm.MatchString(slug) {

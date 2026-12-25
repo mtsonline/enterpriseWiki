@@ -299,6 +299,9 @@ func Analyze(e *Export) (*report.Report, error) {
 				unknown++
 			}
 		}
+		if db.activeUnread {
+			find("warning", "active-plugins-unreadable", "the list of active plugins in the tables of the database could not be read; the plugins are told by their traces only", 1)
+		}
 		find("warning", "active-plugins-unknown", "plugins active on the old site that the catalogue of this program does not know; the list of plugins names each", unknown)
 		limited := 0
 		for _, it := range s.items {

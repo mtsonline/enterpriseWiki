@@ -532,6 +532,7 @@ func (c *converter) widget(b *strings.Builder, name string, set layoutSettings, 
 		} else if safeURL(src) {
 			params["address"], link = src, `<a href="`+esc(src)+`">`+esc(src)+`</a>`
 		}
+		c.embed(params, "video")
 		c.lose("widget video of a page builder (kept as " + importfile.BlockMissing + " with a link)")
 		c.out(b, importfile.BlockMissing, params, link, false)
 	case "html":
