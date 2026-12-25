@@ -37,7 +37,8 @@ var tableColumns = map[string][]string{
 	"ppc_exception_items": {"exception_id", "item_id", "assign_for"},
 	"icl_translations":    {"element_type", "element_id", "trid", "language_code"},
 	// known, counted, not used yet
-	"users": nil, "user_roles": nil, "pp_group_members": nil, "ppc_roles": nil, "redirection_items": nil, "tec_events": nil, "tec_occurrences": nil,
+	"users": nil, "user_roles": nil, "pp_group_members": nil, "ppc_roles": nil, "tec_events": nil, "tec_occurrences": nil,
+	"redirection_items": {"url", "regex", "status", "action_type", "action_data", "match_type"},
 }
 
 // optionsRead are the only options ever taken from the file of options.
@@ -77,6 +78,17 @@ type tables struct {
 	group map[string]string // post -> group of translations
 	// number of a table of the table plugin -> its item
 	tableItem map[string]string
+	// redirects kept by hand in a plugin for redirects
+	redirects []handRedirect
+}
+
+// handRedirect is one redirect of a plugin for redirects. plain is false
+// for a redirect this program does not carry over; why says the reason
+// (a kind, never an address).
+type handRedirect struct {
+	from, to string
+	plain    bool
+	why      string
 }
 
 // unescapeTSV undoes what the client of the database escapes in a value.
@@ -207,6 +219,22 @@ func (e *Export) UsePluginTables(dir string) error {
 				t.group[r["element_id"]] = "wpml-" + r["trid"]
 			}
 		}
+	}
+	for _, r := range rows["redirection_items"] {
+		h := handRedirect{from: r["url"], to: r["action_data"], plain: true}
+		switch {
+		case r["status"] != "" && r["status"] != "enabled":
+			continue // switched off on the old site: no redirect
+		case r["regex"] == "1":
+			h.plain, h.why = false, "a pattern instead of one address"
+		case r["action_type"] != "url":
+			h.plain, h.why = false, "it does something else than lead to an address (an error page, a random post)"
+		case r["match_type"] != "url":
+			h.plain, h.why = false, "it depends on who asks (signed in, where from, which browser)"
+		case len(h.from) > 2000 || len(h.to) > 2000 || strings.HasPrefix(strings.TrimSpace(h.to), "a:"):
+			h.plain, h.why = false, "its target is not one address"
+		}
+		t.redirects = append(t.redirects, h)
 	}
 	_, t.hasRules = rows["ppc_exceptions"]
 	t.rules(rows)

@@ -139,6 +139,10 @@ func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs ma
 	case AsHTML:
 		b.WriteString(render(inner))
 		c.lose("shortcode " + safe + " (content kept, layout of the page builder lost)")
+	case AsColumn:
+		// a column alone (its neighbours are handled as a row before)
+		b.WriteString(render(inner))
+		c.lose("shortcode " + safe + " (content kept, the columns are lost)")
 	case AsDrop:
 		c.lose("shortcode " + safe + " (only spacing or decoration; dropped)")
 	case AsRestricted:

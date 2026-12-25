@@ -12,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -831,6 +832,37 @@ func (b *builder) write(w *importfile.Writer) error {
 		if key, _, ok := s.addressKey(it.link); ok && key != "" {
 			if err := add(importfile.Line{Kind: "redirect", To: "e-" + it.id, Source: &importfile.Source{Kind: it.typ, ID: it.id, Path: key}}); err != nil {
 				return err
+			}
+		}
+	}
+	// redirects people kept by hand on the old site (from the tables of
+	// the database): only from one address of the old site to something
+	// that arrives, never to an address outside
+	if b.e.db != nil {
+		taken := map[string]bool{}
+		for _, it := range s.items {
+			if key, _, ok := s.addressKey(it.link); ok && b.isElement[it.id] {
+				taken[key] = true
+			}
+		}
+		for i, h := range b.e.db.redirects {
+			if !h.plain {
+				b.conv.lose("redirect of the old site that is not carried over: " + h.why)
+				continue
+			}
+			from, _, ok := s.addressKey(h.from)
+			target, _, ok2 := s.addressKey(h.to)
+			to := b.paths[target]
+			switch {
+			case !ok || from == "" || taken[from]:
+				b.conv.lose("redirect of the old site that is not carried over: its address is the address of a post, or is not an address of the site")
+			case !ok2 || to == "":
+				b.conv.lose("redirect of the old site that is not carried over: its target is outside the site or does not arrive")
+			default:
+				taken[from] = true
+				if err := add(importfile.Line{Kind: "redirect", To: to, Source: &importfile.Source{Kind: "redirect", ID: strconv.Itoa(i + 1), Path: from}}); err != nil {
+					return err
+				}
 			}
 		}
 	}

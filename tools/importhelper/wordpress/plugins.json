@@ -1,5 +1,5 @@
 {
- "version": "2026-12-26.1",
+ "version": "2026-12-26.2",
  "plugins": [
   {
    "id": "wordpress-seo",
@@ -1538,8 +1538,8 @@
    "draft_types": [],
    "restrict_meta": [],
    "export": "events as items; dates also in tables",
-   "state": "design",
-   "wiki": "The wiki has events as an element type (content.events) and the block events. Events arrive as pages with their description; dates are settings (mec_start_date …)."
+   "state": "partial",
+   "wiki": "Events arrive as pages. The plugin stores local times only: with the time zone of the site (from the tables of the database, -plugin-tables) each event also becomes an event of a calendar that points to its page (start, end, whole days, the location by its name); without it only events of whole days do. Series, bookings and the fields of locations live in tables and options of the plugin and are not carried over. Confirmed against the documentation of the plugin, not yet against an export."
   },
   {
    "id": "all-in-one-event-calendar",
@@ -3618,7 +3618,7 @@
    "restrict_meta": [],
    "export": "none: redirects live in tables of the plugin",
    "state": "missing",
-   "wiki": "Addresses. The import file carries redirects from every old address to the new element. Redirects set by hand are not in the export; they need the export of the plugin itself (CSV or JSON)."
+   "wiki": "Addresses. The import file carries redirects from every old address to the new element. Redirects set by hand are not in the export; they need the export of the plugin itself (CSV or JSON). With the tables of the database beside the export (-plugin-tables) a redirect that is switched on and leads from one address of the old site to something that arrives is carried over; patterns, targets outside and conditional redirects are counted with the reason."
   },
   {
    "id": "safe-redirect-manager",
@@ -5646,8 +5646,8 @@
    "draft_types": [],
    "restrict_meta": [],
    "export": "events as items with their dates as settings (local time)",
-   "state": "design",
-   "wiki": "Events arrive as pages with their settings counted. They are not put into a calendar yet: the export gives local times without the time zone."
+   "state": "partial",
+   "wiki": "Events arrive as pages. With the time zone of the event or of the site (from the tables of the database, -plugin-tables) each event also becomes an event of a calendar that points to its page (start, end, venue and address as text). Without a time zone they stay pages: the export gives local times. Confirmed against the documentation of the plugin, not yet against an export."
   },
   {
    "id": "give",
@@ -5946,7 +5946,7 @@
    "restrict_meta": [],
    "export": "shortcodes in the content",
    "state": "partial",
-   "wiki": "Columns written as shortcodes. The contents are kept one after another; the columns are lost, because the source has no container that says which columns belong together."
+   "wiki": "Columns written as shortcodes without a container. Columns that follow one another become one row of the block grid; a column alone keeps its content. The widths are lost."
   },
   {
    "id": "insert-pages",

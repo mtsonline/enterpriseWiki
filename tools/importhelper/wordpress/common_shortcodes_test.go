@@ -15,7 +15,10 @@ func TestCommonShortcodesOfPlugins(t *testing.T) {
 
 [accordion][accordion-item title="One"]first[/accordion-item][accordion-item title="Two"]second[/accordion-item][/accordion]
 
-[one_half]left[/one_half][one_half_last]right[/one_half_last]
+[one_half]left[/one_half]
+[one_half_last]right[/one_half_last]
+
+[one_third]alone in a column[/one_third]
 
 [tabby title="A"]
 in a
@@ -52,7 +55,8 @@ Write to [cryptx]office@example.org[/cryptx] please.
 	for _, want := range []string{
 		":::expand{", "title=More}", "hidden **text**",
 		":::accordion\n### One\n\nfirst\n\n---\n\n### Two",
-		"left right",
+		":::grid{desktop=2}\nleft\n\n---\n\nright\n:::",
+		"alone in a column",
 		"### A\n\nin a",
 		`Formula :math[]{`, `display=inline tex="E = mc^2 < 3"} inline.`,
 		`display=block tex="\\sum_{i=1}^n i"}`,

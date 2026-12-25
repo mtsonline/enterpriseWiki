@@ -167,3 +167,78 @@ func TestTableShownByNumberIsWrittenIntoThePage(t *testing.T) {
 		}
 	}
 }
+
+// Redirects kept by hand in a plugin: one old address that leads to a
+// post of the export is carried over; a pattern, a target outside, a
+// redirect that depends on who asks, and one switched off are not.
+func TestRedirectsKeptByHand(t *testing.T) {
+	dir := writeTables(t, map[string]string{
+		"redirection_items.tsv": "id\turl\tmatch_url\tregex\tstatus\taction_type\taction_code\taction_data\tmatch_type\ttitle\n" +
+			"1\t/old-name/\t/old-name\t0\tenabled\turl\t301\t/p10/\turl\t\n" +
+			"2\t/go/(.*)\t\t1\tenabled\turl\t301\t/p10/\turl\t\n" +
+			"3\t/out/\t\t0\tenabled\turl\t301\thttps://partner.example.org/\turl\t\n" +
+			"4\t/members/\t\t0\tenabled\turl\t301\ta:2:{s:9:\"logged_in\";s:5:\"/p10/\";}\tlogin\t\n" +
+			"5\t/off/\t\t0\tdisabled\turl\t301\t/p10/\turl\t\n" +
+			"6\t/p10/\t\t0\tenabled\turl\t301\t/p10/\turl\t\n" +
+			"7\t/gone/\t\t0\tenabled\terror\t410\t\turl\t\n",
+	})
+	m, lines, _ := buildWXRWith(t, wxrItem("10", "page", "publish", "0", "Page", "p10", "text", ""), dir)
+	var by []string
+	for _, l := range ofKind(lines, "redirect") {
+		by = append(by, l.Source.Kind+" "+l.Source.Path+" -> "+l.To)
+	}
+	if strings.Join(by, "; ") != "page /p10 -> e-10; redirect /old-name -> e-10" {
+		t.Errorf("redirects: %v", by)
+	}
+	n := 0
+	for _, l := range m.Losses {
+		if strings.HasPrefix(l.What, "redirect of the old site that is not carried over") {
+			n += l.Count
+		}
+	}
+	if n != 5 {
+		t.Errorf("redirects not carried over: %d, %+v", n, m.Losses)
+	}
+}
+
+// Two events plugins store local times only. With the time zone of the
+// site (from the options) their events become events of a calendar;
+// without it they stay pages, because a guessed zone would move them.
+func TestEventsWithLocalTimesNeedTheZoneOfTheSite(t *testing.T) {
+	items := wxrItem("80", "mec-events", "publish", "0", "Evening", "events/evening", "text",
+		meta("mec_start_date", "2026-01-15")+meta("mec_end_date", "2026-01-15")+meta("mec_start_time_hour", "7")+meta("mec_start_time_minutes", "30")+meta("mec_start_time_ampm", "PM")+
+			meta("mec_end_time_hour", "9")+meta("mec_end_time_minutes", "0")+meta("mec_end_time_ampm", "PM")+`<category domain="mec_location" nicename="hall">`+cdata("Main Hall")+`</category>`) +
+		wxrItem("81", "mec-events", "publish", "0", "Day", "events/day", "text", meta("mec_start_date", "2026-07-01")+meta("mec_end_date", "2026-07-02")+meta("mec_allday", "1")) +
+		wxrItem("82", "event_listing", "publish", "0", "Listing", "event/listing", "text",
+			meta("_event_start_date", "2026-07-01 18:00:00")+meta("_event_end_date", "2026-07-01 20:00:00")+meta("_event_location", "Example Street 1"))
+	dir := writeTables(t, map[string]string{"options.tsv": "option_name\toption_value\ntimezone_string\tEurope/Vienna\n"})
+	_, lines, _ := buildWXRWith(t, items, dir)
+	events := map[string][2]string{}
+	place := map[string]string{}
+	for _, l := range ofKind(lines, "event") {
+		events[l.Source.ID], place[l.Source.ID] = [2]string{l.Start, l.End}, l.Location
+	}
+	want := map[string][2]string{
+		"80": {"2026-01-15T18:30:00Z", "2026-01-15T20:00:00Z"}, // winter: one hour ahead of UTC
+		"81": {"2026-07-01T00:00:00Z", "2026-07-03T00:00:00Z"},
+		"82": {"2026-07-01T16:00:00Z", "2026-07-01T18:00:00Z"}, // summer: two hours
+	}
+	for id, w := range want {
+		if events[id] != w {
+			t.Errorf("event %s: %v, want %v", id, events[id], w)
+		}
+	}
+	if place["80"] != "Main Hall" || place["82"] != "Example Street 1" {
+		t.Errorf("places: %v", place)
+	}
+	for _, c := range ofKind(lines, "calendar") {
+		if c.TimeZone != "Europe/Vienna" {
+			t.Errorf("calendar %s: zone %q", c.Ref, c.TimeZone)
+		}
+	}
+	// without the zone only the event of whole days has a moment
+	m, lines, _ := buildWXRWith(t, items, "")
+	if n := len(ofKind(lines, "event")); n != 1 || lost(m, "local time and no time zone of the site") != 2 {
+		t.Errorf("without a zone: %d events, %+v", n, m.Losses)
+	}
+}

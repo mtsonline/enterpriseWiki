@@ -187,6 +187,12 @@ func (c *converter) list(b *strings.Builder, nodes []*xhtml.Node, inline bool, d
 		case xhtml.TextNode:
 			b.WriteString(esc(n.Data))
 		case xhtml.ElementNode:
+			if run := c.columnRun(nodes[i:]); run > 0 && !inline {
+				// columns written one after another, without a container
+				c.columns(b, nodes[i:i+run], depth)
+				i += run - 1
+				continue
+			}
 			c.element(b, n, inline, depth)
 		case xhtml.CommentNode:
 			name, attrs, kind := blockComment(n.Data)
@@ -712,6 +718,77 @@ func (c *converter) block(b *strings.Builder, name string, attrs map[string]any,
 		}
 		c.missing(b, "block "+name, attrs, body)
 	}
+}
+
+// columnOf returns the mapping of a node that is a column written as a
+// shortcode without a container, or nil.
+func (c *converter) columnOf(n *xhtml.Node) *Mapping {
+	if !isShortcode(n) {
+		return nil
+	}
+	if m := c.blocks["["+attrOf(n, "name")+"]"]; m != nil && m.As == AsColumn {
+		return m
+	}
+	return nil
+}
+
+// columnRun returns how many nodes from the start form one row of such
+// columns: two to six columns with nothing but space between them. A
+// column whose name ends in "_last" closes the row.
+func (c *converter) columnRun(nodes []*xhtml.Node) int {
+	if len(nodes) == 0 || c.columnOf(nodes[0]) == nil || c.wiki.Macro("grid") == nil {
+		return 0
+	}
+	cols, end := 0, 0
+	for i, n := range nodes {
+		if n.Type == xhtml.TextNode && strings.TrimSpace(n.Data) == "" {
+			continue
+		}
+		if c.columnOf(n) == nil || cols == 6 {
+			break
+		}
+		cols, end = cols+1, i+1
+		if strings.HasSuffix(attrOf(n, "name"), "_last") {
+			break
+		}
+	}
+	if cols < 2 {
+		return 0
+	}
+	return end
+}
+
+// columns writes a row of columns as the block grid.
+func (c *converter) columns(b *strings.Builder, nodes []*xhtml.Node, depth int) {
+	var parts []string
+	for _, n := range nodes {
+		if c.columnOf(n) == nil {
+			continue
+		}
+		name := attrOf(n, "name")
+		c.used("["+name+"]", sortedNames(shortcodeAttrs(n)))
+		var in strings.Builder
+		c.list(&in, siblings(n), false, depth+1)
+		// a line inside a column would be read as the end of the part
+		if part := strings.TrimSpace(in.String()); part != "" && !strings.Contains(part, "<hr") {
+			parts = append(parts, part)
+		} else if part != "" {
+			parts = nil
+			break
+		}
+	}
+	if len(parts) < 2 {
+		// not a row the grid can hold: the contents follow one another
+		for _, n := range nodes {
+			if c.columnOf(n) != nil {
+				c.list(b, siblings(n), false, depth+1)
+				c.lose("shortcode " + lossName(attrOf(n, "name")) + " (content kept, the columns are lost)")
+			}
+		}
+		return
+	}
+	c.out(b, "grid", map[string]any{"desktop": strconv.Itoa(min(len(parts), 5))}, strings.Join(parts, "<hr>"), false)
+	c.lose("columns written as shortcodes (became grid; their widths are lost)")
 }
 
 // embed marks a block that stands for something of another site the old

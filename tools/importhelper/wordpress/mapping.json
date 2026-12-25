@@ -1,5 +1,5 @@
 {
- "version": "2026-12-25.1",
+ "version": "2026-12-26.1",
  "entries": [
   {
    "source": "wp:paragraph",
@@ -4084,98 +4084,98 @@
   {
    "source": "[one_half]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[one_half_last]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[one_third]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[one_third_last]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[two_third]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[two_third_last]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[two_thirds]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[two_thirds_last]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[one_fourth]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[one_fourth_last]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[three_fourth]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[three_fourth_last]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[one_fifth]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[one_fifth_last]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[one_sixth]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[one_sixth_last]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[column]",
@@ -4210,20 +4210,20 @@
   {
    "source": "[one_half_first]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[one_third_first]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[one_fourth_first]",
    "state": "partial",
-   "as": "html",
-   "note": "Column of a theme or a columns plugin: its content is kept, the columns are lost (the source has no container that says which columns belong together). The name and its settings follow the public documentation of the plugin and are not confirmed by an export."
+   "as": "column",
+   "note": "Column of a theme or a columns plugin, written without a container. Columns that follow one another become one row of the block grid (a column whose name ends in _last closes the row); a column alone keeps its content. The widths are lost. The names follow the public documentation of the plugins and are not confirmed by an export."
   },
   {
    "source": "[button]",

@@ -56,6 +56,7 @@ const (
 	AsParts      = "parts"      // a block of the wiki with parts (tabs, accordion) from the shortcodes inside
 	AsCode       = "code"       // its content is code, shown as it is written
 	AsMath       = "math"       // its content is a formula in the notation of TeX
+	AsColumn     = "column"     // a column without a container: neighbours become the parts of a grid
 )
 
 //go:embed mapping.json
@@ -91,7 +92,7 @@ func readMapping() (*MappingFile, map[string]*Mapping, error) {
 	}
 	states := map[string]bool{"mapped": true, "partial": true, "design": true, "missing": true}
 	ways := map[string]bool{AsHTML: true, AsDrop: true, AsGrid: true, AsButton: true, AsRaw: true, AsMacro: true, AsEmbed: true, AsMissing: true,
-		AsRestricted: true, AsHeading: true, AsTitled: true, AsImage: true, AsGallery: true, AsParts: true, AsMath: true, AsCode: true}
+		AsRestricted: true, AsHeading: true, AsTitled: true, AsImage: true, AsGallery: true, AsParts: true, AsMath: true, AsColumn: true, AsCode: true}
 	by := map[string]*Mapping{}
 	for i := range f.Entries {
 		m := &f.Entries[i]

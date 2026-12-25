@@ -44,6 +44,9 @@ type eventData struct {
 var eventTypes = map[string]*eventType{
 	"tribe_events": {typ: "tribe_events", taxonomy: "tribe_events_cat", read: tribeEvent},
 	"event":        {typ: "event", taxonomy: "event-categories", read: managerEvent},
+	// these two store local times only; they need the time zone of the site
+	"mec-events":    {typ: "mec-events", taxonomy: "mec_category", read: modernEvent},
+	"event_listing": {typ: "event_listing", taxonomy: "event_listing_category", read: listingEvent},
 }
 
 const calendarQuestion = "calendars"
@@ -350,6 +353,128 @@ func managerEvent(b *builder, it *item) (eventData, bool) {
 	return ev, true
 }
 
+// siteZone returns the time zone local times of the site are in: the one
+// the event names, else the one of the site from the tables of the
+// database. Without one a local time cannot become a moment.
+func (b *builder) siteZone(own string) (*time.Location, string) {
+	if loc := zoneOf(own); loc != nil {
+		return loc, strings.TrimSpace(own)
+	}
+	if b.e.db != nil {
+		if loc := zoneOf(b.e.db.zone); loc != nil {
+			return loc, b.e.db.zone
+		}
+	}
+	return nil, ""
+}
+
+// clock reads an hour of a twelve-hour clock with "AM" or "PM".
+func clock(hour, minutes, half string) (h, m int, ok bool) {
+	h, err1 := strconv.Atoi(strings.TrimSpace(hour))
+	m, err2 := strconv.Atoi(strings.TrimSpace(minutes))
+	if minutes == "" {
+		m, err2 = 0, nil
+	}
+	if err1 != nil || err2 != nil || h < 0 || h > 23 || m < 0 || m > 59 {
+		return 0, 0, false
+	}
+	switch strings.ToUpper(strings.TrimSpace(half)) {
+	case "PM":
+		if h < 12 {
+			h += 12
+		}
+	case "AM":
+		if h == 12 {
+			h = 0
+		}
+	}
+	return h, m, true
+}
+
+// modernEvent reads an event of Modern Events Calendar: a date and a time
+// on a twelve-hour clock, in the local time of the site.
+func modernEvent(b *builder, it *item) (eventData, bool) {
+	var ev eventData
+	ds, err1 := time.Parse("2006-01-02", strings.TrimSpace(it.meta["mec_start_date"]))
+	de, err2 := time.Parse("2006-01-02", strings.TrimSpace(it.meta["mec_end_date"]))
+	if err1 != nil {
+		return ev, false
+	}
+	if err2 != nil || de.Before(ds) {
+		de = ds
+	}
+	for _, t := range it.terms {
+		if t.domain == "mec_location" && ev.location == "" {
+			ev.location = clip(t.name, 500)
+		}
+	}
+	if v := strings.TrimSpace(it.meta["mec_read_more"]); safeURL(v) {
+		ev.url = v
+	}
+	if it.meta["mec_allday"] == "1" {
+		ev.allDay, ev.start, ev.end = true, ds, de.AddDate(0, 0, 1)
+		return ev, true
+	}
+	loc, zone := b.siteZone("")
+	sh, sm, ok1 := clock(it.meta["mec_start_time_hour"], it.meta["mec_start_time_minutes"], it.meta["mec_start_time_ampm"])
+	eh, em, ok2 := clock(it.meta["mec_end_time_hour"], it.meta["mec_end_time_minutes"], it.meta["mec_end_time_ampm"])
+	if loc == nil || !ok1 {
+		return ev, false
+	}
+	if !ok2 {
+		eh, em = sh, sm
+	}
+	ev.zone = zone
+	ev.start = time.Date(ds.Year(), ds.Month(), ds.Day(), sh, sm, 0, 0, loc).UTC()
+	ev.end = time.Date(de.Year(), de.Month(), de.Day(), eh, em, 0, 0, loc).UTC()
+	if ev.end.Before(ev.start) {
+		ev.end = ev.start
+	}
+	return ev, true
+}
+
+// localMoment reads "2026-05-01 14:00:00" or a date with a separate time
+// ("14:00", "14:00:00") in a time zone.
+func localMoment(date, clockTime string, loc *time.Location) (time.Time, bool) {
+	date, clockTime = strings.TrimSpace(date), strings.TrimSpace(clockTime)
+	for _, layout := range []string{"2006-01-02 15:04:05", "2006-01-02 15:04"} {
+		if t, err := time.ParseInLocation(layout, date, loc); err == nil {
+			return t.UTC(), true
+		}
+	}
+	d, err := time.ParseInLocation("2006-01-02", date, loc)
+	if err != nil {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{"15:04:05", "15:04"} {
+		if c, err := time.Parse(layout, clockTime); err == nil {
+			return time.Date(d.Year(), d.Month(), d.Day(), c.Hour(), c.Minute(), c.Second(), 0, loc).UTC(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+// listingEvent reads an event of WP Event Manager: local start and end,
+// with the time zone of the event or of the site.
+func listingEvent(b *builder, it *item) (eventData, bool) {
+	var ev eventData
+	loc, zone := b.siteZone(it.meta["_event_timezone"])
+	if loc == nil {
+		return ev, false
+	}
+	start, ok := localMoment(it.meta["_event_start_date"], it.meta["_event_start_time"], loc)
+	if !ok {
+		return ev, false
+	}
+	end, ok := localMoment(it.meta["_event_end_date"], it.meta["_event_end_time"], loc)
+	if !ok || end.Before(start) {
+		end = start
+	}
+	ev.start, ev.end, ev.zone = start, end, zone
+	ev.location = place(it.meta["_event_venue_name"], it.meta["_event_location"])
+	return ev, true
+}
+
 // planEvents finds what the events need before the lines are written.
 func (b *builder) planEvents() {
 	b.oneOfMany, b.locations = map[string]bool{}, map[string]*item{}
@@ -371,6 +496,8 @@ func (b *builder) planEvents() {
 // events writes the calendars and events of the events plugins.
 func (b *builder) events(add func(importfile.Line) error) error {
 	b.planEvents()
+	// the file wants every calendar before the first event
+	var pending []importfile.Line
 	for _, typ := range sortedKeys(eventTypes) {
 		et := eventTypes[typ]
 		type found struct {
@@ -387,7 +514,7 @@ func (b *builder) events(add func(importfile.Line) error) error {
 			ev, ok := et.read(b, it)
 			if !ok {
 				if it.state() == "current" {
-					b.conv.lose("event without a readable start (stays a page, not put into the calendar)")
+					b.conv.lose("event without a readable start, or with a local time and no time zone of the site (stays a page, not put into the calendar)")
 				}
 				continue
 			}
@@ -473,9 +600,12 @@ func (b *builder) events(add func(importfile.Line) error) error {
 			if l.Title == "" {
 				l.Title = typ
 			}
-			if err := add(l); err != nil {
-				return err
-			}
+			pending = append(pending, l)
+		}
+	}
+	for _, l := range pending {
+		if err := add(l); err != nil {
+			return err
 		}
 	}
 	return nil

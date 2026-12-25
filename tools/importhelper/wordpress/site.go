@@ -75,6 +75,10 @@ var keptMeta = map[string]bool{"_thumbnail_id": true, "_wp_attachment_image_alt"
 	"_genesis_title": true, "_genesis_description": true, "_genesis_noindex": true,
 	// a page that only leads to another address; dates of an event; a table
 	"_links_to": true, "_EventStartDateUTC": true, "_EventEndDateUTC": true, "_EventAllDay": true, "_EventURL": true, "_tablepress_table_options": true,
+	// two more events plugins, which store local times
+	"mec_start_date": true, "mec_end_date": true, "mec_start_time_hour": true, "mec_start_time_minutes": true, "mec_start_time_ampm": true,
+	"mec_end_time_hour": true, "mec_end_time_minutes": true, "mec_end_time_ampm": true, "mec_allday": true, "mec_read_more": true,
+	"_event_start_time": true, "_event_end_time": true, "_event_venue_name": true, "_event_location": true,
 	// a plugin that takes a post back at a date
 	"_expiration-date": true, "_expiration-date-status": true,
 	// events plugins: local dates, time zone, place, organizer, cost, series
