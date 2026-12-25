@@ -195,6 +195,16 @@ func run(args []string) error {
 				}
 				fmt.Println()
 			}
+			// what apps keep in tables of their own and nothing reads yet
+			if apps, more := exp.SQLDumpPluginTables(); len(apps) > 0 {
+				fmt.Printf("  tables of apps with rows that are not carried over: %d\n", len(apps)+more)
+				for _, t := range apps {
+					fmt.Printf("    %-40s %d rows\n", t.Name, t.Rows)
+				}
+				if more > 0 {
+					fmt.Printf("    … and %d more\n", more)
+				}
+			}
 		}
 	}
 	if *anonymize == "" {
