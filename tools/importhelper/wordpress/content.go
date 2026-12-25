@@ -36,6 +36,9 @@ type resolver interface {
 	file(src string) string
 	// fileByID does the same for the number of an attachment.
 	fileByID(id string) string
+	// altOf returns the alternative text the media library keeps for a
+	// file, by its address inside the import file, or "".
+	altOf(ref string) string
 	// attached returns the pictures that belong to a post, in the order
 	// of the media library.
 	attached(post string) []string
@@ -327,7 +330,11 @@ func (c *converter) element(b *strings.Builder, n *xhtml.Node, inline bool, dept
 				params[a] = v
 			}
 		}
-		c.embed(params, map[string]string{"iframe": "page", "video": "video", "audio": "audio"}[name])
+		kind := map[string]string{"video": "video", "audio": "audio"}[name]
+		if kind == "" {
+			kind = embedKind(src) // a frame: what it shows is told by its address
+		}
+		c.embed(params, kind)
 		c.lose("element " + name + " (kept as " + importfile.BlockMissing + " with a link)")
 		c.out(b, importfile.BlockMissing, params, link, inline)
 		return
@@ -897,13 +904,13 @@ func (c *converter) shortcode(b *strings.Builder, n *xhtml.Node, inline bool, de
 		var pics strings.Builder
 		for _, id := range strings.Split(attrs["ids"]+","+attrs["include"], ",") {
 			if ref := c.res.fileByID(strings.TrimSpace(id)); ref != "" {
-				pics.WriteString(`<figure><img alt="" src="` + esc(ref) + `"></figure>`)
+				pics.WriteString(`<figure><img alt="` + esc(c.res.altOf(ref)) + `" src="` + esc(ref) + `"></figure>`)
 			}
 		}
 		if attrs["ids"] == "" && attrs["include"] == "" {
 			// without numbers the gallery shows the pictures of its post
 			for _, ref := range c.res.attached(c.post) {
-				pics.WriteString(`<figure><img alt="" src="` + esc(ref) + `"></figure>`)
+				pics.WriteString(`<figure><img alt="` + esc(c.res.altOf(ref)) + `" src="` + esc(ref) + `"></figure>`)
 			}
 		}
 		if pics.Len() > 0 {

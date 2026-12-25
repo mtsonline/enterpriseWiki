@@ -1,6 +1,10 @@
 package wordpress
 
 import (
+	"archive/zip"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -124,5 +128,47 @@ func TestTitlesAndTagsFitTheWiki(t *testing.T) {
 	}
 	if lost(m, "post without a title") != 1 || lost(m, "changed to fit the tags of the wiki") != 2 {
 		t.Errorf("losses: %+v", m.Losses)
+	}
+}
+
+// A file of the media library that belongs to no post goes to the post
+// that shows it (a public one before a draft); only a file nobody uses
+// stays with the list of the media library, which is a draft.
+func TestFileWithoutAPostGoesToThePostThatShowsIt(t *testing.T) {
+	att := func(id, parent, name string) string {
+		return wxrItem(id, "attachment", "inherit", parent, name, name, "", "<wp:attachment_url>"+cdata("https://old.example.org/wp-content/uploads/2024/03/"+name)+"</wp:attachment_url>")
+	}
+	link := `<a href="https://old.example.org/wp-content/uploads/2024/03/paper.pdf">paper</a>`
+	xml := wxrItem("9", "post", "draft", "0", "Draft", "draft", link, "") + wxrItem("10", "page", "publish", "0", "Page", "page", link, "") +
+		att("31", "0", "paper.pdf") + att("32", "0", "unused.pdf") + att("33", "10", "own.pdf")
+	dir := t.TempDir()
+	name := filepath.Join(dir, "export.zip")
+	f, err := os.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	for n, c := range map[string]string{"export.xml": wxrDocument(xml), "wp-content/uploads/2024/03/paper.pdf": "a", "wp-content/uploads/2024/03/unused.pdf": "b", "wp-content/uploads/2024/03/own.pdf": "c"} {
+		w, _ := zw.Create(n)
+		_, _ = io.WriteString(w, c)
+	}
+	_ = zw.Close()
+	_ = f.Close()
+	e, err := Open(name, DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	out := filepath.Join(dir, "out.ewikiimport")
+	if _, err := Build(e, out, true); err != nil {
+		t.Fatal(err)
+	}
+	_, lines, _ := readImport(t, out)
+	owner := map[string]string{}
+	for _, l := range ofKind(lines, "file") {
+		owner[l.Name] = l.Element
+	}
+	if owner["paper.pdf"] != "e-10" || owner["unused.pdf"] != "e-media" || owner["own.pdf"] != "e-10" {
+		t.Errorf("owners: %v", owner)
 	}
 }

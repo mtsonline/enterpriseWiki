@@ -434,7 +434,7 @@ func TestConvertContent(t *testing.T) {
 			"<p>SECRET first line<br>\nsecond line</p>", "<h2>SECRET heading</h2>",
 			`<a href="/.ewiki-import/ref/e-10">the page</a>`, `one bad and one <a href="/.ewiki-import/ref/e-11">by number</a>`,
 			`<figure><img alt="SECRET alt" height="200" src="/.ewiki-import/file/f-30" width="300"><figcaption>SECRET caption</figcaption></figure>`,
-			`<figure><img alt="" src="/.ewiki-import/file/f-30"></figure><figure><img alt="" src="/.ewiki-import/file/f-30"></figure>`,
+			`<figure><img alt="SECRET alt" src="/.ewiki-import/file/f-30"></figure><figure><img alt="SECRET alt" src="/.ewiki-import/file/f-30"></figure>`,
 			"stay [sic] and [1].",
 			`<span data-macro="import-missing" data-params="` + q(`{"params":{"id":"7","title":"SECRET form"},"source":"shortcode orderform"}`) + `"></span>`,
 			q(`"address":"https://video.example.org/embed/1"`), q(`"source":"element iframe"`), `<a href="https://video.example.org/embed/1">`,

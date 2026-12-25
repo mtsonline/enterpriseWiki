@@ -63,7 +63,12 @@ type builder struct {
 	// events: an event stored as one item of several of a series; the
 	// places of an events plugin by their number there
 	oneOfMany map[string]bool
-	untitled  int // posts without a title, which got one
+	// current is the post whose content is being converted; fileUser the
+	// first post that uses a file; public the posts everybody sees
+	current  string
+	fileUser map[string]string
+	public   map[string]bool
+	untitled int // posts without a title, which got one
 	// tables of the table plugin a page shows by number: content and options
 	tableRaw  map[string][2]string
 	locations map[string]*item
@@ -123,13 +128,27 @@ func (b *builder) file(src string) string {
 		p = p[i+3:]
 	}
 	if ref := b.files[p]; ref != "" {
+		b.noteUse(ref)
 		return importfile.RefPrefix + "file/" + ref
 	}
 	ext := path.Ext(p)
 	if ref := b.files[sizeSuffix.ReplaceAllString(strings.TrimSuffix(p, ext), "")+ext]; ref != "" {
+		b.noteUse(ref)
 		return importfile.RefPrefix + "file/" + ref
 	}
 	return ""
+}
+
+// noteUse remembers the first post whose content uses a file; a post that
+// everybody sees wins over a draft. A file of the media library that
+// belongs to no post is attached to the post that uses it.
+func (b *builder) noteUse(ref string) {
+	if b.current == "" {
+		return
+	}
+	if cur, ok := b.fileUser[ref]; !ok || (!b.public[cur] && b.public[b.current]) {
+		b.fileUser[ref] = b.current
+	}
 }
 
 // pictures are the endings of files a gallery shows.
@@ -169,7 +188,17 @@ const maxSharedBytes = 64 << 20
 
 func (b *builder) fileByID(id string) string {
 	if b.hasFile[id] {
+		b.noteUse("f-" + id)
 		return importfile.RefPrefix + "file/f-" + id
+	}
+	return ""
+}
+
+// altOf returns the alternative text of a file of the media library.
+func (b *builder) altOf(ref string) string {
+	id := strings.TrimPrefix(ref, importfile.RefPrefix+"file/f-")
+	if it := b.s.byID[id]; id != ref && it != nil && it.typ == "attachment" {
+		return clip(strings.TrimSpace(it.meta["_wp_attachment_image_alt"]), 300)
 	}
 	return ""
 }
@@ -397,6 +426,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		return nil, err
 	}
 	b.tableRaw = tableRaw
+	b.fileUser, b.public = map[string]string{}, map[string]bool{}
 	b.conv = newConverter(wiki, blocks, b)
 	for _, a := range s.authors {
 		ref := "u-" + shortHash(a.login)
@@ -698,6 +728,9 @@ func (b *builder) write(w *importfile.Writer) error {
 		if !b.isElement[it.id] {
 			return nil
 		}
+		b.current = it.id
+		b.public[it.id] = it.state() == "current"
+		defer func() { b.current = "" }()
 		at := it.modified
 		if at == "" {
 			at = it.date
@@ -773,6 +806,9 @@ func (b *builder) write(w *importfile.Writer) error {
 		owner := mediaRef
 		if b.isElement[it.parent] {
 			owner = "e-" + it.parent
+		} else if user := b.fileUser["f-"+it.id]; user != "" {
+			// it belongs to no post: it goes to the post that shows it
+			owner = "e-" + user
 		}
 		name := path.Base(fileAddress(it.attachment))
 		if err := add(importfile.Line{Kind: "file", Ref: "f-" + it.id, Element: owner, Name: name, MediaType: mime.TypeByExtension(path.Ext(name)),

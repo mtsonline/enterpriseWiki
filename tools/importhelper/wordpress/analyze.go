@@ -21,6 +21,7 @@ func (nobody) fileByID(string) string                   { return "" }
 func (nobody) attached(string) []string                 { return nil }
 func (nobody) shared(string) (string, bool)             { return "", false }
 func (nobody) tableByNumber(string) (string, bool)      { return "", false }
+func (nobody) altOf(string) string                      { return "" }
 func (nobody) form(string, string) (string, bool)       { return "", false }
 func (nobody) layoutForm(string, string) (string, bool) { return "", false }
 

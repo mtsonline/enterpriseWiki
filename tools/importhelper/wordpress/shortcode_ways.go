@@ -275,7 +275,7 @@ func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs ma
 			b.WriteString("<strong>" + esc(title) + "</strong> ")
 		}
 		if pic := c.picture(setting(m, attrs, "image")); pic != "" {
-			b.WriteString(`<img alt="" src="` + esc(pic) + `">`)
+			b.WriteString(`<img alt="` + esc(c.res.altOf(pic)) + `" src="` + esc(pic) + `">`)
 		}
 		b.WriteString(render(inner))
 		if text, link := setting(m, attrs, "text"), c.address(setting(m, attrs, "link")); text != "" && link != "" {
@@ -332,7 +332,7 @@ func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs ma
 		if len(ids) <= 8000 && idList.MatchString(ids) {
 			for _, id := range strings.Split(ids, ",") {
 				if ref := c.res.fileByID(strings.TrimSpace(id)); ref != "" {
-					pics.WriteString(`<figure><img alt="" src="` + esc(ref) + `"></figure>`)
+					pics.WriteString(`<figure><img alt="` + esc(c.res.altOf(ref)) + `" src="` + esc(ref) + `"></figure>`)
 				}
 			}
 		}

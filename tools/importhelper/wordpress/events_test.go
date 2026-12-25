@@ -18,16 +18,21 @@ func buildWXR(t *testing.T, items string) (*importfile.Manifest, []importfile.Li
 	return m, lines
 }
 
-// buildWXRWith does the same with a folder of tables of the database
-// beside the export, and returns the report as well.
-func buildWXRWith(t *testing.T, items, tables string) (*importfile.Manifest, []importfile.Line, *report.Report) {
-	t.Helper()
-	xml := `<?xml version="1.0" encoding="UTF-8" ?>
+// wxrDocument puts items into an export file.
+func wxrDocument(items string) string {
+	return `<?xml version="1.0" encoding="UTF-8" ?>
 <rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
 <channel><title>Site</title><link>https://old.example.org</link><language>de-AT</language><wp:wxr_version>1.2</wp:wxr_version>
 <wp:base_site_url>https://old.example.org</wp:base_site_url>
 <wp:author><wp:author_id>5</wp:author_id><wp:author_login>` + cdata("secret.editor") + `</wp:author_login><wp:author_email>` + cdata("editor@example.org") + `</wp:author_email><wp:author_display_name>` + cdata("Editor") + `</wp:author_display_name></wp:author>
 ` + items + `</channel></rss>`
+}
+
+// buildWXRWith does the same with a folder of tables of the database
+// beside the export, and returns the report as well.
+func buildWXRWith(t *testing.T, items, tables string) (*importfile.Manifest, []importfile.Line, *report.Report) {
+	t.Helper()
+	xml := wxrDocument(items)
 	name := filepath.Join(t.TempDir(), "export.xml")
 	if err := os.WriteFile(name, []byte(xml), 0o600); err != nil {
 		t.Fatal(err)
