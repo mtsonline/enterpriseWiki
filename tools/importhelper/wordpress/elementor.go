@@ -563,6 +563,12 @@ func (c *converter) widget(b *strings.Builder, name string, set layoutSettings, 
 		// only editors saw on the old site (the recipient of a form, rules
 		// for members). The block is shown to editors only until a person
 		// has decided; settings that hold a secret are left out altogether.
+		if text := c.addonTexts(name, set); text != "" {
+			// a widget of a collection of content widgets: its texts stay
+			// in the page for readers; the widget itself follows below
+			b.WriteString(text)
+			c.lose("widget of an add-on of a page builder that this program does not know by name (its texts are kept for readers, in the order of the names of its settings; layout lost)")
+		}
 		var params any = keys
 		if len(raw) <= maxWidgetSettings {
 			params = map[string]any(set) // the plain type: the check for secrets reads it
