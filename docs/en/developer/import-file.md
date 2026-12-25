@@ -47,7 +47,7 @@ Every line has `kind`. The kinds come in this order: `user`, `group`, `category`
 | `user` | `ref`, `username`, `display_name`, `email`. Also people the export only mentions; then fields are missing. |
 | `group` | `ref`, `name`, `members` (references to `user`). |
 | `category` | `ref`, `parent` (category), `title`, `position`, `archived`, `personal`, `source`. |
-| `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `properties`, `source`. |
+| `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags` (as the wiki takes them: letters, digits and `_ . + # -`, at most 50 characters, at most 30 per element; the program replaces spaces by `-`, leaves out other signs and counts every change: `TagName` and `Tags` in `internal/importfile/tagname.go`), `properties`, `source`. |
 | `revision` | `element`, `number` (from 1, without gaps, oldest first), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. The highest number is the current state. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (each `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
 | `comment` | `ref`, `element` or `file`, `parent` (comment), `author` or `author_name` (name of a visitor without an account; nothing else about them), `at`, `body`. A comment on a piece of text also has `anchor`, `quote`, `resolved`. |

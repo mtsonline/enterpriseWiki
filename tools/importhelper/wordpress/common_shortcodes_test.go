@@ -106,3 +106,23 @@ func TestLessThanInTextDoesNotHideShortcodes(t *testing.T) {
 		t.Errorf("%q", out)
 	}
 }
+
+// Found in a test import into a wiki: the wiki takes no element without a
+// title and no tag with a space; both made it refuse the whole post.
+func TestTitlesAndTagsFitTheWiki(t *testing.T) {
+	m, lines := buildWXR(t, wxrItem("10", "post", "publish", "0", "", "untitled", "text",
+		`<category domain="category" nicename="post-formats">`+cdata("Post Formats")+`</category><category domain="post_tag" nicename="x">`+cdata("content περιεχόμενο")+`</category>`))
+	for _, l := range ofKind(lines, "revision") {
+		if l.Element == "e-10" && l.Title != "(no title)" {
+			t.Errorf("title of the revision: %q", l.Title)
+		}
+	}
+	for _, l := range ofKind(lines, "element") {
+		if l.Ref == "e-10" && strings.Join(l.Tags, ",") != "Post-Formats,content-περιεχόμενο" {
+			t.Errorf("tags: %v", l.Tags)
+		}
+	}
+	if lost(m, "post without a title") != 1 || lost(m, "changed to fit the tags of the wiki") != 2 {
+		t.Errorf("losses: %+v", m.Losses)
+	}
+}

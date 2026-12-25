@@ -47,7 +47,7 @@ Jede Zeile hat `kind`. Die Arten kommen in dieser Reihenfolge: `user`, `group`, 
 | `user` | `ref`, `username`, `display_name`, `email`. Auch Personen, die der Export nur nennt; dann fehlen Felder. |
 | `group` | `ref`, `name`, `members` (Verweise auf `user`). |
 | `category` | `ref`, `parent` (Kategorie), `title`, `position`, `archived`, `personal`, `source`. |
-| `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags`, `properties`, `source`. |
+| `element` | `ref`, `category`, `type`, `start_page`, `state` (`current`, `draft`, `trash`), `position`, `created_by`, `created_at`, `tags` (wie das Wiki sie annimmt: Buchstaben, Ziffern und `_ . + # -`, höchstens 50 Zeichen, höchstens 30 je Element; das Programm ersetzt Leerzeichen durch `-`, lässt andere Zeichen weg und zählt jede Änderung: `TagName` und `Tags` in `internal/importfile/tagname.go`), `properties`, `source`. |
 | `revision` | `element`, `number` (ab 1, lückenlos, älteste zuerst), `lang`, `title`, `body`, `author`, `at`, `comment`, `source`. Die höchste Nummer ist der aktuelle Stand. |
 | `file` | `ref`, `element`, `name`, `media_type`, `tags`, `versions` (je `number`, `sha256`, `bytes`, `author`, `at`, `comment`). |
 | `comment` | `ref`, `element` oder `file`, `parent` (Kommentar), `author` oder `author_name` (Name eines Besuchers ohne Konto; sonst nichts über ihn), `at`, `body`. Bei einem Kommentar zu einer Textstelle zusätzlich `anchor`, `quote`, `resolved`. |

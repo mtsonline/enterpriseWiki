@@ -356,7 +356,7 @@ func TestBuildImportFile(t *testing.T) {
 	}
 	if len(el) != 8 || !el["e-10"].StartPage || el["e-10"].Category != "c-10" || el["e-11"].Category != "c-10" || el["e-20"].Category != "c-blog" ||
 		el["e-blog"].Type != "content.blog" || el["e-20"].CreatedBy != users[0].Ref || el["e-20"].CreatedAt != "2024-03-01T10:00:00Z" ||
-		strings.Join(el["e-20"].Tags, ",") != "SECRET News,SECRET Tag" || el["e-media"].State != "draft" {
+		strings.Join(el["e-20"].Tags, ",") != "SECRET-News,SECRET-Tag" || el["e-media"].State != "draft" {
 		t.Fatalf("elements: %+v", el)
 	}
 	// Security: a post behind a password or a private one never arrives as public

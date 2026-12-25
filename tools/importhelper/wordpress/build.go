@@ -63,6 +63,7 @@ type builder struct {
 	// events: an event stored as one item of several of a series; the
 	// places of an events plugin by their number there
 	oneOfMany map[string]bool
+	untitled  int // posts without a title, which got one
 	// tables of the table plugin a page shows by number: content and options
 	tableRaw  map[string][2]string
 	locations map[string]*item
@@ -282,6 +283,12 @@ func (b *builder) plan() {
 		switch {
 		case it.carried() && it.state() != "":
 			b.isElement[it.id] = true
+			if strings.TrimSpace(it.title) == "" {
+				// the old site shows such a post as "(no title)"; the wiki
+				// takes no element without a title
+				it.title = "(no title)"
+				b.untitled++
+			}
 			if it.pluginType {
 				b.types[it.typ] = true
 			}
@@ -402,6 +409,9 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		b.userRef(it.creator)
 	}
 	b.plan()
+	if b.untitled > 0 {
+		b.conv.losses["post without a title (arrives with the title “(no title)”, as the old site shows it)"] += b.untitled
+	}
 	// Security: where rules on who may read are not in the export, or
 	// content was shown to some people only, a person must decide
 	for _, f := range rep.Findings {
@@ -491,14 +501,20 @@ func (b *builder) skip(kind, id, reason string) {
 }
 
 // tags are the terms of an item: its tags and its categories.
-func tags(it *item) []string {
-	var out []string
-	seen := map[string]bool{}
+func (b *builder) tags(it *item) []string {
+	var names []string
 	for _, t := range it.terms {
-		if (t.domain == "post_tag" || t.domain == "category") && t.name != "" && !seen[strings.ToLower(t.name)] {
-			seen[strings.ToLower(t.name)] = true
-			out = append(out, t.name)
+		if (t.domain == "post_tag" || t.domain == "category") && t.name != "" {
+			names = append(names, t.name)
 		}
+	}
+	// the wiki takes tags without spaces and signs, and a limited number
+	out, renamed, left := importfile.Tags(names)
+	if renamed > 0 {
+		b.conv.losses["name of a category or tag changed to fit the tags of the wiki (spaces become -, other signs are left out)"] += renamed
+	}
+	if left > 0 {
+		b.conv.losses["category or tag that found no place as a tag (nothing of its name fits, or more than the wiki keeps at one element)"] += left
 	}
 	return out
 }
@@ -608,7 +624,7 @@ func (b *builder) write(w *importfile.Writer) error {
 			continue
 		}
 		l := importfile.Line{Kind: "element", Ref: "e-" + it.id, Category: b.categoryOf(it), Type: "core.html", State: it.state(), Position: it.order,
-			StartPage: b.category[it.id] != "", CreatedBy: b.userRef(it.creator), CreatedAt: it.date, Tags: tags(it),
+			StartPage: b.category[it.id] != "", CreatedBy: b.userRef(it.creator), CreatedAt: it.date, Tags: b.tags(it),
 			Source: &importfile.Source{Kind: it.typ, ID: it.id, Title: it.title}}
 		for _, t := range it.terms {
 			if t.domain == "category" {
@@ -676,6 +692,9 @@ func (b *builder) write(w *importfile.Writer) error {
 	var comments []comment
 	unapproved, pings := 0, 0
 	if _, _, err := readSite(b.e, func(it *item, x *Elem) error {
+		if b.isElement[it.id] && strings.TrimSpace(it.title) == "" {
+			it.title = "(no title)" // as in plan(): this reading has its own items
+		}
 		if !b.isElement[it.id] {
 			return nil
 		}

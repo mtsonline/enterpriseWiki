@@ -936,6 +936,14 @@ func (b *builder) tags(id string) []string {
 		}
 	}
 	sort.Strings(out)
+	// the wiki takes tags without spaces and signs, and a limited number
+	out, renamed, left := importfile.Tags(out)
+	if renamed > 0 {
+		b.conv.losses["name of a label changed to fit the tags of the wiki (signs the wiki does not take are left out)"] += renamed
+	}
+	if left > 0 {
+		b.conv.losses["label that found no place as a tag (nothing of its name fits, or more than the wiki keeps at one element)"] += left
+	}
 	return out
 }
 
