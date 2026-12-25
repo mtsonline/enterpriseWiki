@@ -12,9 +12,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/quotedprintable"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -193,11 +196,38 @@ func TestNewsletterInWiki(t *testing.T) {
 		t.Fatalf("list mail in the outbox: %+v", outbox)
 	}
 
+	// a contact leaves with one click on the address in its message, as a
+	// mail program sends it: the wiki tells the plugin, the contact ends
+	leave := leaveLink(t, "second@example.com")
+	req, _ := http.NewRequest("POST", admin.base+leave, strings.NewReader("List-Unsubscribe=One-Click"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode >= 300 {
+		t.Fatalf("leaving with one click: %d", res.StatusCode)
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+		if list.Active == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the contact did not leave: %+v", list)
+		}
+	}
+	admin.must("GET", nlPath+"/contacts?q=second", nil, &list, 200)
+	if len(list.Contacts) != 0 {
+		t.Fatalf("the contact that left is still listed: %+v", list)
+	}
+
 	// removing a contact keeps only the hash of its address
 	admin.must("DELETE", fmt.Sprintf("%s/contacts/%d", nlPath, c1.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("%s/contacts/%d", nlPath, c1.ID), nil, nil, 404)
 	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
-	if list.Active != 1 {
+	if list.Active != 0 {
 		t.Fatalf("after removing: %+v", list)
 	}
 
@@ -208,4 +238,31 @@ func TestNewsletterInWiki(t *testing.T) {
 	admin.must("POST", nlPath+"/issues", map[string]string{"subject": "Second", "body": "x"}, &draft, 201)
 	admin.must("DELETE", fmt.Sprintf("%s/issues/%d", nlPath, draft.ID), nil, nil, 204)
 	admin.must("DELETE", isPath, nil, nil, 409)
+}
+
+// leaveLink waits for a message to addr in the mail directory of the test
+// wiki (EWIKI_PRO_MAIL_DIR) and returns the path of its address to leave
+// the list.
+func leaveLink(t *testing.T, addr string) string {
+	t.Helper()
+	dir := os.Getenv("EWIKI_PRO_MAIL_DIR")
+	if dir == "" {
+		t.Skip("EWIKI_PRO_MAIL_DIR is not set: run tests/pro/wiki.sh")
+	}
+	link := regexp.MustCompile(`/api/v1/mail/unsubscribe/pro\.newsletter/[0-9]+/[0-9a-f]{32}`)
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
+		files, _ := filepath.Glob(filepath.Join(dir, "*.eml"))
+		for _, f := range files {
+			raw, err := os.ReadFile(f)
+			if err != nil || !bytes.Contains(raw, []byte(addr)) {
+				continue
+			}
+			text, _ := io.ReadAll(quotedprintable.NewReader(bytes.NewReader(raw)))
+			if m := link.Find(text); m != nil {
+				return string(m)
+			}
+		}
+	}
+	t.Fatalf("no message with an address to leave for %s", addr)
+	return ""
 }

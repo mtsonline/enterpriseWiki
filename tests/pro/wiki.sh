@@ -5,7 +5,8 @@
 # (plugins.sdk_dev) with every grant its manifest asks for, the wiki
 # starts, and each plugin's tests with the build tag "wiki" run against it
 # (go test -tags wiki), with the address and the administrator in
-# EWIKI_PRO_URL, EWIKI_PRO_ADMIN and EWIKI_PRO_PASSWORD. Used by the CI job
+# EWIKI_PRO_URL, EWIKI_PRO_ADMIN and EWIKI_PRO_PASSWORD; mail goes to files
+# in EWIKI_PRO_MAIL_DIR (a sendmail of the test). Used by the CI job
 # "Pro plugins".
 #
 #   EWIKI_PRO_WIKI_DB=postgres://…/empty_db EWIKI_BIN=bin/ewiki tests/pro/wiki.sh pro
@@ -64,6 +65,15 @@ if [ "${#entries[@]}" = 0 ]; then
 	echo "no Pro plugins yet: nothing to run in a wiki"
 	exit 0
 fi
+# mail goes to files (a sendmail of the test), so the tests can follow
+# the address to leave a list like a person would
+mkdir -p "$work/mails"
+printf '#!/bin/sh\ncat >"%s/$(date +%%s%%N).eml"\n' "$work/mails" >"$work/sendmail"
+chmod 700 "$work/sendmail"
+for kv in "mail.transport sendmail" "mail.sendmail $work/sendmail" "mail.from wiki@example.com"; do
+	# shellcheck disable=SC2086
+	EWIKI_DATABASE_URL="$db" "$bin" config set $kv >/dev/null
+done
 EWIKI_DATABASE_URL="$db" "$bin" config set plugins.sdk_dev "[$(IFS=,; echo "${entries[*]}")]" >/dev/null
 (EWIKI_DATABASE_URL="$db" exec "$bin" serve >"$work/server.log" 2>&1) &
 pid=$!
@@ -77,7 +87,8 @@ for mod in "$pro"/plugins/*/go.mod; do
 	(
 		cd "$src"
 		export GOWORK="$work/go.work.$(basename "$src")"
-		EWIKI_PRO_URL="http://127.0.0.1:$port" EWIKI_PRO_ADMIN=admin EWIKI_PRO_PASSWORD="$password" go test -tags wiki -race -count=1 ./...
+		EWIKI_PRO_URL="http://127.0.0.1:$port" EWIKI_PRO_ADMIN=admin EWIKI_PRO_PASSWORD="$password" EWIKI_PRO_MAIL_DIR="$work/mails" \
+			go test -tags wiki -race -count=1 ./...
 	) || status=1
 done
 if [ "$status" != 0 ]; then
