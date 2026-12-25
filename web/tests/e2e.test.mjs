@@ -1261,11 +1261,13 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   // a public form of the plugin (public_forms): the wiki draws it and the
   // application sends it, guests too; then the confirmation page behind
   // the link of the wish, which changes something only with its button
-  const wishCat = await call('POST', '/api/v1/categories', { titles: { en: `Wishes ${run}` } });
+  // below the category of the summary: a space more would push others out of
+  // the list of spaces later in the run
+  const wishCat = await call('POST', '/api/v1/categories', { titles: { en: `Wishes ${run}` }, parent_id: sumCat.id });
   await call('POST', `/api/v1/categories/${wishCat.id}/acl`, { subject_type: 'guest', permissions: 1 });
   const wishPage = await call('POST', '/api/v1/elements', { category_id: wishCat.id, type: 'core.html', title: `Wish box ${run}`,
     body: { format: 'markdown', source: 'Wishes:\n\n::example.hello.wish{box="e2e"}\n' } });
-  const wishCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const wishCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true }); // axe is added as a script
   const wishGuest = await wishCtx.newPage();
   wishGuest.on('pageerror', (e) => errors.push(`public form: ${e.message}`));
   await wishGuest.goto(`${BASE}/e/${wishPage.id}`);
