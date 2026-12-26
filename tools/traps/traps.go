@@ -10207,4 +10207,11 @@ var traps = []trap{
 		New:  "_ = hex.EncodeToString(sum[:0])\n\t\t\tok, wait = s.limits.take(\"wt:\",",
 		Pkg:  "./internal/server/", Tests: "^TestOfficeRateLimit$",
 	},
+	{
+		ID: "files.gc-drafts", About: "the clean-up of the file store deletes files that only a draft or a template refers to",
+		File: "internal/storage/storage.go",
+		Old:  "var coreRefs = [][2]string{{\"element_revisions\", \"body\"}, {\"element_drafts\", \"body\"}, {\"element_templates\", \"body\"}}",
+		New:  "var coreRefs = [][2]string{{\"element_revisions\", \"body\"}}",
+		Pkg:  "./internal/server/", Tests: "^TestFilesKeptByDraftsAndTemplates$",
+	},
 }

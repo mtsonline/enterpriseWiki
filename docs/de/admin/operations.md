@@ -425,7 +425,7 @@ Umzug des Servers: „nur lesen“ einschalten, Datenbank und Datenverzeichnis k
 Stündlich läuft automatisch (im Cluster nur auf einer Instanz):
 
 - abgelaufene Sessions, SSH-Challenges und SSO-Anfragen löschen,
-- nicht mehr referenzierte Dateien entfernen (älter als ein Tag),
+- Dateien entfernen, auf die nichts mehr verweist: keine Version, kein Entwurf und keine Vorlage eines Elements und keine Einstellung (älter als ein Tag),
 - Aufbewahrungsregeln anwenden (alte Versionen, Papierkorb, Protokoll, siehe [configuration.md](configuration.md#retention)).
 
 Außerdem laufen Hintergrundjobs (Liste und „jetzt ausführen“ unter *Administration → E-Mail*, per API `GET /api/v1/admin/jobs`, `POST /api/v1/admin/jobs/{name}/run`):
