@@ -23,6 +23,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 )
 
 // Query selects elements by their properties. Everything is checked
@@ -111,9 +112,12 @@ type Group struct {
 
 // Result of a query.
 type Result struct {
-	Rows    []Row          `json:"rows,omitempty"`
-	Groups  []Group        `json:"groups,omitempty"`
-	Total   int            `json:"total"`
+	Rows   []Row   `json:"rows,omitempty"`
+	Groups []Group `json:"groups,omitempty"`
+	Total  int     `json:"total"`
+	// More: there are more than Total (rows are counted only up to
+	// core.request.count_ahead beyond the page)
+	More    bool           `json:"more,omitempty"`
 	Columns []Column       `json:"columns"`
 	Refs    map[string]Ref `json:"refs"`
 }
@@ -198,8 +202,10 @@ func (p *Plugin) scope(ctx context.Context, q *Query) (*scope, error) {
 				flat = append(flat, r)
 			}
 		}
-		rows, err = p.host.DB.Query(ctx, `SELECT c.id FROM categories c WHERE c.deleted_at IS NULL AND (c.id = ANY($1)
-			OR EXISTS (SELECT 1 FROM categories t WHERE t.id = ANY($2) AND c.path <@ t.path))`, flat, subRoots)
+		// the subtrees through the index on the path (a join, not a check
+		// of every category)
+		rows, err = p.host.DB.Query(ctx, `SELECT c.id FROM categories c WHERE c.deleted_at IS NULL AND c.id = ANY($1)
+			UNION SELECT c.id FROM categories t JOIN categories c ON c.path <@ t.path WHERE t.id = ANY($2) AND c.deleted_at IS NULL`, flat, subRoots)
 	} else {
 		rows, err = p.host.DB.Query(ctx, `SELECT id FROM categories WHERE deleted_at IS NULL`)
 	}
@@ -566,13 +572,13 @@ func builtinCond(b *qb, f Filter, lang string, me int64) (string, error) {
 // where builds the conditions of a query on elements e.
 func (p *Plugin) where(ctx context.Context, q *Query, sc *scope, b *qb) (string, error) {
 	me := identity.From(ctx).ID()
-	parts := []string{"e.deleted_at IS NULL", "e.category_id = ANY(" + b.arg(sc.all) + ")", sc.elems.SQLWith("e", b.arg)}
+	parts := []string{"e.deleted_at IS NULL", acl.InList("e.category_id", b.arg(sc.all), "bigint"), sc.elems.SQLWith("e", b.arg)}
 	// hidden elements: only for those who may edit them
 	editable, err := p.host.ACL.Filter(ctx, identity.From(ctx), sc.cats, acl.Edit)
 	if err != nil {
 		return "", err
 	}
-	parts = append(parts, "(NOT e.hidden OR e.category_id = ANY("+b.arg(editable)+"))")
+	parts = append(parts, "(NOT e.hidden OR "+acl.InList("e.category_id", b.arg(editable), "bigint")+")")
 	if q.Exclude > 0 {
 		parts = append(parts, "e.id <> "+b.arg(q.Exclude))
 	}
@@ -696,6 +702,20 @@ func (p *Plugin) Run(ctx context.Context, q *Query) (*Result, error) {
 	if q.Offset < 0 || q.Offset > 100000 {
 		q.Offset = 0
 	}
+	from := sc.from(b)
+	// count only up to core.request.count_ahead beyond this page (with the
+	// arguments so far: those of the conditions); counting all rows of a
+	// large wiki costs more than finding the page
+	ahead := q.Offset + int(limits.Value(p.host.Config.Get(), limits.ListCountAhead))
+	cb := &qb{args: slices.Clone(b.args)}
+	// acl: filtered (scope.elems: ElementFilter in where)
+	if err := p.host.DB.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM `+from+` WHERE `+where+` LIMIT `+cb.arg(ahead+1)+`) x`,
+		acl.Planned(cb.args)...).Scan(&res.Total); err != nil {
+		return nil, err
+	}
+	if res.Total > ahead {
+		res.Total, res.More = ahead, true
+	}
 	// sorting (by properties: the visible value, empty ones last)
 	var joins, order []string
 	if len(q.Sort) > 5 {
@@ -729,15 +749,15 @@ func (p *Plugin) Run(ctx context.Context, q *Query) (*Result, error) {
 	}
 	// acl: filtered (scope.elems: ElementFilter in where)
 	sql := `SELECT e.id, COALESCE(e.titles->>` + b.arg(q.Lang) + `, e.titles->>e.original_lang, ''), e.type, e.category_id, e.tags, e.created_at, e.updated_at,
-		e.created_by, e.updated_by, ` + blockCol + `, count(*) OVER () FROM ` + sc.from(b) + ` ` + strings.Join(joins, " ") + ` WHERE ` + where +
+		e.created_by, e.updated_by, ` + blockCol + ` FROM ` + from + ` ` + strings.Join(joins, " ") + ` WHERE ` + where +
 		` ORDER BY ` + strings.Join(order, ", ") + ` LIMIT ` + b.arg(q.Limit) + ` OFFSET ` + b.arg(q.Offset)
-	rows, err := p.host.DB.Query(ctx, sql, b.args...)
+	rows, err := p.host.DB.Query(ctx, sql, acl.Planned(b.args)...)
 	if err != nil {
 		return nil, err
 	}
 	res.Rows, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Row, error) {
 		var x Row
-		err := r.Scan(&x.ID, &x.Title, &x.Type, &x.CategoryID, &x.Tags, &x.CreatedAt, &x.UpdatedAt, &x.CreatedBy, &x.UpdatedBy, &x.Block, &res.Total)
+		err := r.Scan(&x.ID, &x.Title, &x.Type, &x.CategoryID, &x.Tags, &x.CreatedAt, &x.UpdatedAt, &x.CreatedBy, &x.UpdatedBy, &x.Block)
 		x.Link = "/e/" + strconv.FormatInt(x.ID, 10)
 		x.Values = map[string]json.RawMessage{}
 		return x, err
@@ -974,7 +994,7 @@ func (p *Plugin) groups(ctx context.Context, q *Query, sc *scope, res *Result) (
 	}
 	sql := `SELECT k1, k2, ` + agg + `, count(DISTINCT eid) FROM (SELECT DISTINCT ` + g1 + ` AS k1, ` + g2 + ` AS k2, ` + rowID + ` AS eid, ` + num + ` AS n
 		FROM ` + sc.from(b) + ` ` + strings.Join(joins, " ") + ` WHERE ` + where + `) t GROUP BY 1, 2 ORDER BY 1 NULLS LAST, 2 NULLS LAST LIMIT ` + strconv.Itoa(maxGroups+1)
-	rows, err := p.host.DB.Query(ctx, sql, b.args...)
+	rows, err := p.host.DB.Query(ctx, sql, acl.Planned(b.args)...)
 	if err != nil {
 		return nil, err
 	}
@@ -1217,8 +1237,8 @@ func (p *Plugin) routesQuery() {
 		b := &qb{}
 		// acl: filtered (scope.elems: ElementFilter)
 		rows, err := host.DB.Query(ctx, `SELECT v.key, min(v.type), max(v.label), count(*) FROM plugin_prop_values v JOIN elements e ON e.id = v.element_id
-			WHERE e.deleted_at IS NULL AND v.block = '' AND e.category_id = ANY(`+b.arg(sc.all)+`) AND `+sc.elems.SQLWith("e", b.arg)+` AND `+sc.visCond(b, "v")+`
-			GROUP BY v.key ORDER BY count(*) DESC, v.key LIMIT 200`, b.args...)
+			WHERE e.deleted_at IS NULL AND v.block = '' AND `+acl.InList("e.category_id", b.arg(sc.all), "bigint")+` AND `+sc.elems.SQLWith("e", b.arg)+` AND `+sc.visCond(b, "v")+`
+			GROUP BY v.key ORDER BY count(*) DESC, v.key LIMIT 200`, acl.Planned(b.args)...)
 		if err != nil {
 			return nil, err
 		}

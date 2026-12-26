@@ -47,7 +47,11 @@ type User struct {
 	Name string `json:"name"`
 }
 
-// Hub holds the rooms (one per document).
+// Hub holds the rooms (one per document). Its lock guards only the map of
+// rooms (joining and leaving); each room has its own lock for its peers, so
+// the messages of one room never wait for another room (the load test of
+// live collaboration: one lock for all rooms let thousands of working
+// groups wait for each other). Lock order: Hub.mu before room.mu.
 type Hub struct {
 	mu    sync.Mutex
 	rooms map[string]*room
@@ -61,11 +65,13 @@ type Hub struct {
 func NewHub() *Hub { return &Hub{rooms: map[string]*room{}} }
 
 type room struct {
+	mu    sync.Mutex
 	peers map[*peer]bool
 }
 
 type peer struct {
 	user User
+	room *room // the room it joined (fixed for its life)
 	seq  uint64
 	// Yjs client id and last awareness clock (see stampAwareness)
 	client, clock uint64
@@ -95,11 +101,14 @@ var ErrFull = errors.New("too many editors of this document")
 // Peers returns the number of editors in a room.
 func (h *Hub) Peers(key string) int {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	if r := h.rooms[key]; r != nil {
-		return len(r.peers)
+	r := h.rooms[key]
+	h.mu.Unlock()
+	if r == nil {
+		return 0
 	}
-	return 0
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.peers)
 }
 
 func (h *Hub) join(key string, u User) (*peer, error) {
@@ -110,6 +119,8 @@ func (h *Hub) join(key string, u User) (*peer, error) {
 		r = &room{peers: map[*peer]bool{}}
 		h.rooms[key] = r
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	// S-06: persons are counted, not connections; one person cannot fill
 	// a room with connections
 	mine, persons := 0, map[int64]bool{}
@@ -130,7 +141,7 @@ func (h *Hub) join(key string, u User) (*peer, error) {
 		return nil, ErrFull
 	}
 	h.seq++
-	p := &peer{user: u, seq: h.seq, send: make(chan frame, queueSize), quit: make(chan struct{})}
+	p := &peer{user: u, room: r, seq: h.seq, send: make(chan frame, queueSize), quit: make(chan struct{})}
 	r.peers[p] = true
 	h.announce(r)
 	return p, nil
@@ -139,14 +150,18 @@ func (h *Hub) join(key string, u User) (*peer, error) {
 func (h *Hub) leave(key string, p *peer) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	r := h.rooms[key]
-	if r == nil || !r.peers[p] {
+	r := p.room
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.peers[p] {
 		return
 	}
 	delete(r.peers, p)
 	p.close()
 	if len(r.peers) == 0 {
-		delete(h.rooms, key)
+		if h.rooms[key] == r {
+			delete(h.rooms, key)
+		}
 		return
 	}
 	if p.bound {
@@ -170,7 +185,7 @@ type control struct {
 	Users  []User `json:"users"`
 }
 
-// announce sends every peer the list of the others (h.mu held).
+// announce sends every peer the list of the others (r.mu held).
 func (h *Hub) announce(r *room) {
 	all := make([]*peer, 0, len(r.peers))
 	for p := range r.peers {
@@ -198,13 +213,12 @@ func (h *Hub) deliver(p *peer, f frame) {
 	}
 }
 
-func (h *Hub) broadcast(key string, from *peer, data []byte) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	r := h.rooms[key]
-	if r == nil {
-		return
-	}
+// broadcast sends data to every other peer of the room of from (only that
+// room is locked).
+func (h *Hub) broadcast(from *peer, data []byte) {
+	r := from.room
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	for p := range r.peers {
 		if p != from {
 			h.deliver(p, frame{websocket.MessageBinary, data})
@@ -285,18 +299,18 @@ func (h *Hub) Serve(ctx context.Context, c *websocket.Conn, key string, u User, 
 		}
 		switch data[0] {
 		case MsgSync:
-			h.broadcast(key, p, data)
+			h.broadcast(p, data)
 		case MsgSaved:
 			// [3, rev, user]: the user is the sender, not what it claims
 			if rev, _, err := readVarUint(data[1:]); err == nil {
-				h.broadcast(key, p, appendVarUint(appendVarUint([]byte{MsgSaved}, rev), uint64(max(p.user.ID, 0))))
+				h.broadcast(p, appendVarUint(appendVarUint([]byte{MsgSaved}, rev), uint64(max(p.user.ID, 0))))
 			}
 		case MsgAwareness:
-			h.mu.Lock() // client and clock of p are read by leave
+			p.room.mu.Lock() // client and clock of p are read by leave
 			out, ok := p.stampAwareness(data)
-			h.mu.Unlock()
+			p.room.mu.Unlock()
 			if ok {
-				h.broadcast(key, p, out)
+				h.broadcast(p, out)
 			}
 		}
 	}

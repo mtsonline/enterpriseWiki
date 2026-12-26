@@ -20,12 +20,16 @@ const (
 	AuditValue                 = "core.audit.value_bytes"
 	WaitNoticeSeconds          = "core.ui.wait_notice_s"
 	ReadabilityKB              = "core.ui.readability_kb"
+	ListCountAhead             = "core.request.count_ahead"
+	CategoryPickerAll          = "core.ui.category_picker_all"
 	RateUser                   = "core.rate.user_per_second"
 	RateUserBurst              = "core.rate.user_burst"
 	RateGuest                  = "core.rate.guest_per_second"
 	RateGuestBurst             = "core.rate.guest_burst"
 	RateExpensive              = "core.rate.expensive_per_second"
 	RateExpensiveBurst         = "core.rate.expensive_burst"
+	WOPIRate                   = "core.office.wopi_rate"
+	WOPIBurst                  = "core.office.wopi_burst"
 	LivePersons                = "core.live.persons"
 	LivePerPerson              = "core.live.connections_per_person"
 	AuditSearchDays            = "core.audit.search_days"
@@ -76,6 +80,8 @@ const (
 	SDKOutboxPerMinute         = "core.plugins.sdk_outbox_per_minute"
 	SDKInboundPerMinute        = "core.plugins.sdk_inbound_per_minute"
 	SDKInboundReplayHours      = "core.plugins.sdk_inbound_replay_hours"
+	SDKPublicFormHour          = "core.plugins.sdk_public_form_hour"
+	SDKPublicFormsHour         = "core.plugins.sdk_public_forms_hour"
 	SDKOutboxAttempts          = "core.plugins.sdk_outbox_attempts"
 	SDKPackageMB               = "core.plugins.sdk_package_mb"
 	SDKPackageFileMB           = "core.plugins.sdk_package_file_mb"
@@ -134,6 +140,14 @@ const LargeBody = 1 << 20
 
 func init() {
 	MustRegister("core",
+		// how far lists and reports count beyond the entries shown: counting
+		// all of 500 000 pages takes half a second, "more than …" does not
+		Def{Key: ListCountAhead, Group: "requests", Unit: "count", Default: 1000, Min: 100, Max: 1000000,
+			Label: "Entries counted ahead", Help: "How many entries beyond the current page lists and reports count. With more, they show \"more than\" this number."},
+		// up to how many categories a picker gets the whole tree; above, the
+		// upper levels and a search on the server (large wikis)
+		Def{Key: CategoryPickerAll, Group: "requests", Unit: "count", Default: 2000, Min: 1, Max: 5000,
+			Label: "Whole list of categories at once", Help: "Up to how many categories the menu editor gets them all in one answer. With more, it gets the upper levels and finds the others by a search. The tree of the category pickers reads level by level and is not limited by it."},
 		Def{Key: RequestGuestKB, Group: "requests", Unit: "kb", Default: 64, Min: 4, Max: 4096,
 			Label: "Request size without sign-in", Help: "Largest body of a request that carries no session and no API key (sign-in, forms of guests)."},
 		Def{Key: RequestBodyKB, Group: "requests", Unit: "kb", Default: 1024, Min: 64, Max: 65536,
@@ -190,6 +204,10 @@ func init() {
 			Label: "Expensive requests", Help: "Searches, previews, exports and uploads per second of an account or address, on top of the general limit."},
 		Def{Key: RateExpensiveBurst, Group: "rate", Unit: "count", Default: 50, Min: 1, Max: 100000,
 			Label: "Reserve for expensive requests", Help: "Expensive requests an account or address may send at once."},
+		Def{Key: WOPIRate, Group: "rate", Unit: "per_second", Default: 20, Min: 1, Max: 100000,
+			Label: "Requests of an office server per document and person", Help: "Requests per second an office server may send with one access token in the long run. A token stands for one person and one document."},
+		Def{Key: WOPIBurst, Group: "rate", Unit: "count", Default: 200, Min: 1, Max: 1000000,
+			Label: "Reserve of an office server per document and person", Help: "Requests an office server may send at once with one access token (opening a document sends several)."},
 		Def{Key: LivePersons, Group: "live", Unit: "count", Default: 50, Min: 2, Max: 1000,
 			Label: "Persons per page", Help: "How many persons edit one page together at the same time. Further ones see the page and are told that it is full."},
 		Def{Key: LivePerPerson, Group: "live", Unit: "count", Default: 5, Min: 1, Max: 50,
@@ -265,6 +283,12 @@ func init() {
 			Label: "Requests to an inbound endpoint per minute", Help: "How many requests another system may send to one inbound endpoint of an SDK plugin per minute, on each server. More get the answer 429."},
 		Def{Key: SDKInboundReplayHours, Group: "plugins", Unit: "hours", Default: 24, Min: 1, Max: 720,
 			Label: "Memory against repeated requests", Help: "How long the wiki remembers the signature of a request to an inbound endpoint without a timestamp. The same request within this time is refused."},
+		// public forms and confirmation pages of SDK plugins, open to guests
+		// (per node): per address, and per form for all addresses together
+		Def{Key: SDKPublicFormHour, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 10000,
+			Label: "Public forms sent per address and hour", Help: "How often one address may send a public form of an SDK plugin or confirm a link per hour. This holds on each server. More get the answer 429."},
+		Def{Key: SDKPublicFormsHour, Group: "plugins", Unit: "count", Default: 1000, Min: 1, Max: 1000000,
+			Label: "Public forms sent per form and hour", Help: "How often one public form of an SDK plugin may be sent per hour, by all addresses together. This holds on each server. More get the answer 429."},
 		Def{Key: SDKOutboxAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 100,
 			Label: "Attempts for an outbox entry of an SDK plugin", Help: "How often the wiki tries to take over an entry of an SDK plugin's outbox, with a growing wait in between. After that the entry is failed: never lost, an administrator retries or discards it. Applies from the next start of the plugin."},
 		Def{Key: SDKNotifyRecipients, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,

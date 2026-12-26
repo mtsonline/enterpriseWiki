@@ -120,7 +120,7 @@ func (s *Service) ListIn(ctx context.Context, o ListOptions) ([]ListedElement, i
 		order = "c.path, e.position, e.id"
 	}
 	// where the elements come from: categories (permission checked by the caller) or sources
-	where, wargs := "e.category_id = ANY($1)", []any{o.Categories}
+	where, wargs := acl.InList("e.category_id", "$1", "bigint"), []any{o.Categories}
 	if o.Sources != nil {
 		where, wargs = sourceCond(o.Sources, 1)
 	}
@@ -147,7 +147,7 @@ func (s *Service) ListIn(ctx context.Context, o ListOptions) ([]ListedElement, i
 	var total int
 	// acl: filtered (ElementFilter in where)
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM elements e WHERE e.deleted_at IS NULL AND NOT e.hidden AND `+where+`
-		AND (`+arg(1)+` = '' OR `+arg(1)+` = ANY(e.tags)) AND e.id <> `+arg(2), append(wargs, o.Tag, o.Exclude)...).Scan(&total); err != nil {
+		AND (`+arg(1)+` = '' OR `+arg(1)+` = ANY(e.tags)) AND e.id <> `+arg(2), acl.Planned(append(wargs, o.Tag, o.Exclude))...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id, e.type, d.lang, d.title, left(d.body_text, `+arg(2)+`), e.tags, e.position,
@@ -157,7 +157,7 @@ func (s *Service) ListIn(ctx context.Context, o ListOptions) ([]ListedElement, i
 			ORDER BY (lang = `+arg(1)+`) DESC LIMIT 1) d ON true
 		LEFT JOIN users u ON u.id = e.created_by
 		WHERE e.deleted_at IS NULL AND NOT e.hidden AND `+where+` AND (`+arg(3)+` = '' OR `+arg(3)+` = ANY(e.tags)) AND e.id <> `+arg(6)+`
-		ORDER BY `+order+` LIMIT `+arg(4)+` OFFSET `+arg(5), append(wargs, o.Lang, o.SummaryLen+1, o.Tag, o.Limit, o.Offset, o.Exclude)...)
+		ORDER BY `+order+` LIMIT `+arg(4)+` OFFSET `+arg(5), acl.Planned(append(wargs, o.Lang, o.SummaryLen+1, o.Tag, o.Limit, o.Offset, o.Exclude))...)
 	if err != nil {
 		return nil, 0, err
 	}

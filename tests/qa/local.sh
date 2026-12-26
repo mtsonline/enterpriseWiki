@@ -5,6 +5,7 @@
 #   tests/qa/local.sh                 everything (about 25 minutes)
 #   tests/qa/local.sh functional      one part: functional | load | pentest (after a seed)
 #   tests/qa/local.sh scale           a very large wiki (tests/qa/scale.sql) and its response times
+#   tests/qa/local.sh live            live collaboration of many working groups (editors, whiteboards)
 #
 # Environment:
 #   EWIKI_QA_WORK      working directory (default /tmp/ewiki-qa); results in $EWIKI_QA_WORK/results
@@ -16,6 +17,9 @@
 #   EWIKI_QA_HOLD      measured time per stage (default 40s)
 #   EWIKI_QA_SPIKE     simultaneous requests of the spike test (default 10000, 0: none)
 #   EWIKI_QA_USERS     QA accounts (default 100)
+#   EWIKI_QA_LIVE_STAGES  live: pages x instances x persons per stage (default 1x1x5,1x20x6,10x10x6,50x10x6)
+#   EWIKI_QA_LIVE_HOLD    live: measured time per stage (default 60s)
+#   EWIKI_QA_LIVE_OFFICE  live: office documents x persons per stage (default 10x4,50x4)
 #   EWIKI_QA_SKIP_BUILD=1  use the existing bin/ewiki
 #   EWIKI_QA_KEEP=1    leave wiki and database running afterwards
 #   EWIKI_QA_SCALE     scale test: share of the full size (default 1: 100 000 categories,
@@ -132,7 +136,9 @@ fi
 VERSION="$(cd "$REPO" && git describe --tags --always --dirty 2>/dev/null || echo dev)"
 ARGS=(-base "$BASE" -out "$WORK/results" -spoof-ips -server-pid "$WIKIPID" -users "${EWIKI_QA_USERS:-100}"
   -routes "$REPO/docs/en/developer/api.md" -repo "$REPO" -version "$VERSION"
-  -stages "${EWIKI_QA_STAGES:-100,500,1000,2500,5000,10000}" -hold "${EWIKI_QA_HOLD:-40s}" -spike "${EWIKI_QA_SPIKE:-10000}")
+  -stages "${EWIKI_QA_STAGES:-100,500,1000,2500,5000,10000}" -hold "${EWIKI_QA_HOLD:-40s}" -spike "${EWIKI_QA_SPIKE:-10000}"
+  -live-stages "${EWIKI_QA_LIVE_STAGES:-1x1x5,1x20x6,10x10x6,50x10x6}" -live-hold "${EWIKI_QA_LIVE_HOLD:-60s}"
+  -live-office "${EWIKI_QA_LIVE_OFFICE:-10x4,50x4}")
 echo "==> qa $CMD (wiki pid $WIKIPID, version $VERSION)"
 if [ "$CMD" != all ] && [ "$CMD" != seed ]; then "$WORK/qa" seed "${ARGS[@]}"; fi
 if [ "$CMD" = scale ]; then

@@ -40,6 +40,7 @@ export EWIKI_QA_ADMIN_PASSWORD=…          # Passwort des Administrators
 | `report` | Bericht aus allen Ergebnisdateien | `report.md` |
 | `cleanup` | entfernt QA-Bereich, Konten und Gruppen | |
 | `scale-seed`, `scale` | der Test eines sehr großen Wikis, nur über `local.sh scale` (siehe unten) | `scale-seed.json`, `scale.json` |
+| `live` | Live-Zusammenarbeit vieler Arbeitsgruppen: Editoren und Whiteboards in Seiten, auf vielen Seiten zugleich (`local.sh live`, siehe unten) | `live.json` |
 
 `all` führt `functional`, `load`, `pentest`, `static` und `report` aus, jeweils nach einem frischen `seed`. Der Penetrationstest kommt zuletzt, weil er gesperrte Konten und große Protokolleinträge hinterlässt.
 
@@ -53,6 +54,18 @@ EWIKI_QA_SCALE=0.1 tests/qa/local.sh scale    # ein Zehntel davon (braucht etwa 
 Wie das Wiki antwortet, wenn es sehr groß ist. `qa scale-seed` legt über die API einen Bereich, eine Vorlagen-Seite mit Eigenschaften und die Regeln an. `scale.sql` vervielfältigt diese Zeilen direkt in der Datenbank: Kategorien in bis zu 10 Ebenen, Seiten mit je 4 Versionen und einer deutschen Übersetzung jeder zweiten Seite, den Suchindex, 5000 Personen in 200 Gruppen, 20 000 Regeln (ein Fünftel für die QA-Lesenden) und Regeln einzelner Seiten, Eigenschaften. Danach startet das Wiki neu, und `qa scale` misst als Gast, als Person mit wenigen Rechten und als Administrator: Seite, Kategorie, ihre Seiten, neueste Seiten des ganzen Bereichs, Suche, zuletzt geändert, Dashboard, Eigenschaften-Bericht, Navigationsbaum, Anlegen und Speichern einer Seite, Verschieben eines großen Teilbaums und wie lange eine neue oder entfernte Regel braucht, bis sie wirkt.
 
 `scale.sql` schreibt direkt in die Tabellen, mit abgeschalteten Triggern, und lehnt einen zweiten Lauf ab: nur für die Wegwerf-Datenbank von `local.sh`, nie für ein echtes Wiki. Mit eigener PostgreSQL-Instanz schreibt `local.sh` dazu `scale-queries.txt` (die 20 teuersten Anweisungen, `pg_stat_statements`) und `scale-plans.txt` (Pläne der Anweisungen über 250 ms, `auto_explain`). Der Bericht bekommt den Abschnitt „Large wiki“.
+
+## Live-Zusammenarbeit unter Last (`local.sh live`)
+
+```bash
+tests/qa/local.sh live
+EWIKI_QA_LIVE_STAGES=1x50x6,200x10x6 EWIKI_QA_LIVE_HOLD=10m tests/qa/local.sh live
+EWIKI_QA_LIVE_OFFICE=50x4,200x4 tests/qa/local.sh live
+```
+
+Wie in einer großen Firma arbeiten viele Arbeitsgruppen gleichzeitig live, jede in ihrer eigenen Instanz einer Seite: dem Editor der Seite und den Whiteboards (Zeichnungen) darin, und das auf vielen Seiten zugleich. Eine Stufe ist *Seiten* x *Instanzen je Seite* x *Personen je Instanz* (`-live-stages`, Vorgabe `1x1x5,1x20x6,10x10x6,50x10x6`). Jede Person hält eine Verbindung zum Raum ihrer Instanz und schreibt während `-live-hold` (Vorgabe 60 s) ohne Pause: Änderungen (`-live-rate`, 3 je Sekunde im Editor) und den Cursor oder Zeiger. Gemessen je Stufe: die Zeit von einer Änderung bis zu jeder anderen Person der Gruppe (p50, p95, p99, Maximum), Änderungen, die nie ankamen (jeder Absender nummeriert sie), Lücken von mehr als einer Sekunde im Strom einer Person, Verbindungen, die nicht zustande kamen oder abbrachen, CPU und Speicher des Wikis. Eine Stufe besteht mit p95 ≤ 100 ms, p99 ≤ 250 ms, Maximum ≤ 1 s und ohne Verlust, ohne Lücke und ohne abgebrochene Verbindung. Der Bericht bekommt den Abschnitt „Live-Zusammenarbeit“.
+
+Office-Dokumente (`-live-office`, Vorgabe `10x4,50x4`: *Dokumente* x *Personen je Dokument*): Die Routine startet einen eigenen kleinen Office-Server (Discovery und Prüfschlüssel) und richtet ihn für die Dauer des Tests im Wiki ein. Jede Person öffnet das Dokument; der Office-Server spricht danach mit dem Wiki wie ein echter über WOPI: CheckFileInfo je Person, Lock, GetFile, alle 2 Sekunden ein Speichern (PutFile), RefreshLock, Unlock. Am Ende muss das Wiki genau die zuletzt gespeicherte Fassung ausgeben. Eine Stufe besteht ohne fehlgeschlagene Anfrage und ohne verlorenes Speichern. Mehrere Cluster-Knoten folgen (Plan vom 25.12.2026).
 
 ## Wichtige Schalter
 

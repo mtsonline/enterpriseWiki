@@ -97,6 +97,31 @@ async function pickPerson(scope, text) {
   await scope.getByRole('option', { name: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().click();
 }
 
+// chooses a category in the tree of a category picker: the button named
+// label opens the tree, the search finds the title, the match is chosen
+async function pickCategory(scope, label, title) {
+  await scope.getByRole('button', { name: label }).click();
+  const tree = page.locator('dialog[open].ew-cattree-dialog');
+  await tree.getByRole('searchbox').fill(title);
+  const item = tree.getByRole('treeitem', { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first();
+  await item.click();
+  await tree.getByRole('button', { name: /^(choose|auswählen)$/i }).click();
+  await tree.waitFor({ state: 'detached' });
+}
+
+// the first space of the wiki (a top-level category that is no personal
+// space); a new wiki has none yet, so one is created
+async function firstSpace() {
+  const [space] = (await call('GET', '/api/v1/categories?parent=0')).filter((c) => !c.personal_root);
+  return space ?? call('POST', '/api/v1/categories', { titles: { en: 'Handbook', de: 'Handbuch' } });
+}
+
+// waits until the element of loc has the focus
+async function expectFocus(loc) {
+  const el = await loc.elementHandle();
+  await page.waitForFunction((x) => x === document.activeElement, el);
+}
+
 // chooses an entry of a choice of several: a checkbox (short lists) or the filter and the option of the list
 async function chooseEntry(scope, label, name) {
   const box = scope.getByRole('checkbox', { name, exact: true });
@@ -274,7 +299,8 @@ test('create a subcategory: the current category is preselected as parent', asyn
   await page.getByRole('button', { name: /new subcategory|neue unterkategorie/i }).click();
   const dialog = page.locator('dialog[open]');
   await dialog.waitFor();
-  const selected = await dialog.locator('select').first().evaluate((s) => s.options[s.selectedIndex].text);
+  await dialog.locator('.ew-catpick-value').first().filter({ hasText: /\S/ }).waitFor();
+  const selected = await dialog.locator('.ew-catpick-value').first().innerText();
   assert.match(selected, new RegExp(currentTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   await a11y('new category dialog');
   await dialog.locator('input[lang="en"]').first().fill(`E2E ${run}`);
@@ -1258,6 +1284,49 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const greetedBack = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting') && r.request().method() === 'GET');
   await island.getByRole('button', { name: /^(greet back|zurückgrüßen)$/i }).click();
   assert.equal((await greetedBack).status(), 200, 'the button of the live block calls the action of its plugin');
+  // a public form of the plugin (public_forms): the wiki draws it and the
+  // application sends it, guests too; then the confirmation page behind
+  // the link of the wish, which changes something only with its button
+  // below the category of the summary: a space more would push others out of
+  // the list of spaces later in the run
+  const wishCat = await call('POST', '/api/v1/categories', { titles: { en: `Wishes ${run}` }, parent_id: sumCat.id });
+  await call('POST', `/api/v1/categories/${wishCat.id}/acl`, { subject_type: 'guest', permissions: 1 });
+  const wishPage = await call('POST', '/api/v1/elements', { category_id: wishCat.id, type: 'core.html', title: `Wish box ${run}`,
+    body: { format: 'markdown', source: 'Wishes:\n\n::example.hello.wish{box="e2e"}\n' } });
+  const wishCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true }); // axe is added as a script
+  const wishGuest = await wishCtx.newPage();
+  wishGuest.on('pageerror', (e) => errors.push(`public form: ${e.message}`));
+  await wishGuest.goto(`${BASE}/e/${wishPage.id}`);
+  const wishForm = wishGuest.locator('main form.ew-public-form-form');
+  const wishSend = wishForm.getByRole('button', { name: /^(send wish|wunsch senden)$/i });
+  // the button is enabled once the application has taken the form over
+  await wishForm.locator('button[type="submit"]:not([disabled])').waitFor();
+  await a11y('a public form of an SDK plugin, as a guest', wishGuest);
+  // the browser checks the fields first and names what is missing
+  await wishSend.click();
+  await wishForm.locator('[role="status"]', { hasText: /^(please check the marked fields|bitte prüfen sie die markierten felder)/i }).waitFor();
+  assert.equal(await wishForm.getByLabel(/^(your wish|ihr wunsch)/i).getAttribute('aria-invalid'), 'true', 'the empty field is marked');
+  await wishForm.getByLabel(/^(your wish|ihr wunsch)/i).fill(`More light ${run}`);
+  await wishForm.getByRole('checkbox', { name: /^(others may read it|andere dürfen ihn lesen)$/i }).check();
+  const wishSent = wishGuest.waitForResponse((r) => r.url().endsWith('/api/v1/plugins/forms/example.hello/wish') && r.request().method() === 'POST');
+  await wishSend.click();
+  assert.equal((await wishSent).status(), 200, 'the public form is sent');
+  await wishGuest.locator('main .ew-public-form').getByText(/^(thank you\. your wish has arrived\.|danke\. ihr wunsch ist angekommen\.)$/i).waitFor();
+  await a11y('a public form of an SDK plugin after sending', wishGuest);
+  const wishes = (await call('GET', '/api/v1/x/example.hello/wishes')).wishes;
+  const myWish = wishes.find((w) => w.wish === `More light ${run}`);
+  assert.ok(myWish && myWish.box === 'e2e' && myWish.public && !myWish.confirmed && myWish.link.includes('/app/confirm/example.hello/wish?token='), 'the wish arrived with its link');
+  await wishGuest.goto(BASE + new URL(myWish.link).pathname + new URL(myWish.link).search);
+  await wishGuest.getByRole('heading', { level: 1, name: /^(confirm a wish|einen wunsch bestätigen)$/i }).waitFor();
+  assert.ok(!wishGuest.url().includes('token='), 'the token leaves the address bar');
+  await a11y('a confirmation page of an SDK plugin', wishGuest);
+  assert.ok(!(await call('GET', '/api/v1/x/example.hello/wishes')).wishes.find((w) => w.wish === `More light ${run}`).confirmed, 'opening the link changes nothing');
+  const confirmed = wishGuest.waitForResponse((r) => r.url().endsWith('/api/v1/plugins/confirm/example.hello/wish') && r.request().method() === 'POST');
+  await wishGuest.getByRole('button', { name: /^(confirm|bestätigen)$/i }).click();
+  assert.equal((await confirmed).status(), 200, 'the confirmation is sent');
+  await wishGuest.getByText(/^(the wish is confirmed\.|der wunsch ist bestätigt\.)$/i).waitFor();
+  assert.ok((await call('GET', '/api/v1/x/example.hello/wishes')).wishes.find((w) => w.wish === `More light ${run}`).confirmed, 'the wish is confirmed');
+  await wishCtx.close();
   // an export of the page in a format of the plugin (grant content.read):
   // asked for in the menu of the page, made in the background, then in
   // the profile for the person to download
@@ -4259,6 +4328,61 @@ test('a scheduled draft: its schedule cancelled in the editor, then the draft di
   assert.equal(gone, 404, 'the draft is gone');
 });
 
+// the tree of the category pickers (decision of the project owner of
+// 26.12.2026): every category of a level can be reached with the keyboard
+// and the mouse, also beyond the first page of a large level
+test('the tree of a category picker: keyboard, mouse and a level larger than one page', async () => {
+  // below an existing category: a new space would push others out of the list of spaces
+  const space = await firstSpace();
+  const top = await call('POST', '/api/v1/categories', { parent_id: space.id, titles: { en: `Tree top ${run}`, de: `Baum oben ${run}` } });
+  for (let i = 0; i < 205; i++) await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: `Branch ${String(i).padStart(3, '0')} ${run}`, de: `Zweig ${String(i).padStart(3, '0')} ${run}` } });
+  const last = (await call('GET', `/api/v1/categories?parent=${top.id}`)).at(-1);
+  const leaf = await call('POST', '/api/v1/categories', { parent_id: last.id, titles: { en: `Leaf ${run}`, de: `Blatt ${run}` } });
+  const el = await call('POST', '/api/v1/elements', { category_id: top.id, type: 'core.html', title: `Tree page ${run}`, body: { format: 'html', source: '<p>text</p>' } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  await page.getByRole('button', { name: /^(move|verschieben)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  // the button names the field and the chosen category with the way to it
+  const pick = dlg.getByRole('button', { name: /^(target category|zielkategorie)/i });
+  await pick.click();
+  const tree = page.locator('dialog[open].ew-cattree-dialog');
+  const treeEl = tree.getByRole('tree');
+  // the search has the focus; Tab goes to the chosen category in the tree
+  const chosen = tree.getByRole('treeitem', { selected: true });
+  await chosen.waitFor();
+  assert.match(await chosen.textContent(), new RegExp(`(tree top|baum oben) ${run}`, 'i'), 'the category of the page is chosen');
+  await page.keyboard.press('Tab');
+  await expectFocus(chosen);
+  const below = `[role=treeitem][aria-level="${Number(await chosen.getAttribute('aria-level')) + 1}"]`; // its level
+  await a11y('category tree');
+  // keyboard: right opens the level, down goes through it; at the end of a
+  // page the next one comes, nothing ends while there are more
+  await page.keyboard.press('ArrowRight');
+  await treeEl.locator(below).first().waitFor();
+  assert.equal(await chosen.getAttribute('aria-expanded'), 'true', 'the level is open');
+  for (let i = 0; i < 201; i++) await page.keyboard.press('ArrowDown'); // 200 categories, then "load more"
+  await tree.getByRole('status').filter({ hasText: /5 more categor|5 weitere kategor/i }).waitFor();
+  assert.equal(await treeEl.locator(below).count(), 205, 'every category of the level');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+  const lastItem = treeEl.locator(below).last();
+  await expectFocus(lastItem);
+  assert.equal(await lastItem.getAttribute('aria-setsize'), '205', 'the size of the level once it is complete');
+  // mouse: the arrow opens the level of the last category, a click selects, a double click chooses
+  await lastItem.locator('.ew-cattree-twisty').click();
+  const leafItem = treeEl.getByRole('treeitem', { name: new RegExp(`^(leaf|blatt) ${run}`, 'i') });
+  await leafItem.waitFor();
+  await leafItem.dblclick();
+  await tree.waitFor({ state: 'detached' });
+  await pick.filter({ hasText: new RegExp(`(leaf|blatt) ${run}`, 'i') }).waitFor();
+  await a11y('category picker chosen');
+  await dlg.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /page moved|seite verschoben/i }).first().waitFor();
+  assert.equal((await call('GET', `/api/v1/elements/${el.id}`)).category_id, leaf.id, 'moved into the chosen category');
+});
+
 test('a page duplicated, the copy moved to another category, an older version viewed and restored', async () => {
   const from = (await call('POST', '/api/v1/categories', { titles: { en: `From ${run}`, de: `Von ${run}` } })).id;
   const to = (await call('POST', '/api/v1/categories', { titles: { en: `To ${run}`, de: `Nach ${run}` } })).id;
@@ -4279,7 +4403,8 @@ test('a page duplicated, the copy moved to another category, an older version vi
   // move the copy
   await page.getByRole('button', { name: /^(move|verschieben)$/i }).click();
   const dlg = page.locator('dialog[open]');
-  await dlg.getByLabel(/^(target category|zielkategorie)/i).selectOption(String(to));
+  const de = (await page.evaluate(() => document.documentElement.lang)).startsWith('de');
+  await pickCategory(dlg, /^(target category|zielkategorie)/i, de ? `Nach ${run}` : `To ${run}`);
   await a11y('move a page');
   await dlg.locator('button[type=submit]').click();
   await page.locator('.ew-toast', { hasText: /page moved|seite verschoben/i }).first().waitFor();
@@ -4362,7 +4487,7 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await a11y('import report');
   // the import: where it goes, a test run that writes nothing, then the import
   const write = page.locator('section[aria-labelledby="ew-import-write-h"]');
-  await write.getByLabel(/^(import into|importieren nach)/i).selectOption({ label: intoName });
+  await pickCategory(write, /^(import into|importieren nach)/i, intoName);
   // calendars are carried over unless the box is unticked
   assert.equal(await write.getByRole('checkbox', { name: /^(carry over calendars and events|kalender und termine übernehmen)$/i }).isChecked(), true, 'calendars by default');
   await write.getByRole('button', { name: /^(start test run|testlauf starten)$/i }).click();
@@ -4910,7 +5035,10 @@ test('menus, blocks and positions', async () => {
   await item.locator('button[type=submit]').click();
   // a target is required
   await page.waitForFunction(() => /target|ziel/i.test([...document.querySelectorAll('dialog[open] .ew-form-alert')].pop()?.textContent ?? ''));
-  await item.locator('.ewm-target select').first().selectOption({ index: 1 });
+  const menuCat = `Menu target ${run}`;
+  const menuSpace = await firstSpace();
+  await call('POST', '/api/v1/categories', { parent_id: menuSpace.id, titles: { en: menuCat, de: menuCat } });
+  await pickCategory(item, /^(category|kategorie)\b/i, menuCat);
   await item.locator('button[type=submit]').click();
   await dlg.locator('.ewm-edit-title', { hasText: `Item ${run}` }).waitFor();
   await a11y('menu dialog');
@@ -5332,7 +5460,7 @@ test('default blocks of a template: the wishes with their state, created and pla
     const box = page.getByRole('region', { name: /^(default blocks|standard-bausteine)$/i });
     await box.getByText(/footer links|links im fuß/i).waitFor();
     assert.ok(await box.getByText(/^(to create|wird angelegt)$/i).count() >= 2, 'the wishes are open');
-    await box.locator('select').selectOption(String(cat.id));
+    await pickCategory(box, /^(category of the content blocks|kategorie der inhaltsblöcke)/i, `Site parts ${run}`);
     await a11y('default blocks of a template');
     await box.getByRole('button', { name: /^(create default blocks|standard-bausteine anlegen)$/i }).click();
     const dlg = page.locator('dialog[open]');
@@ -11091,9 +11219,8 @@ test('a view of an SDK plugin on the page of a file: read with the rights of the
   await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
   const dlg = page.getByRole('dialog');
   await dlg.locator('input[type=file]').setInputFiles({ name: `lines-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('one\ntwo\nthree\n') });
-  const cat = dlg.locator('select').first();
-  const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
-  await cat.selectOption(values[0]);
+  // the first category the user may add files to is preselected
+  await dlg.locator('.ew-catpick-value').first().filter({ hasText: /\S/ }).waitFor();
   await dlg.getByLabel(/^(Title|Titel)/).fill(`Lines ${run}`);
   await dlg.locator('form').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
   const tile = page.getByRole('button', { name: new RegExp(`^Lines ${run}`) });
@@ -11116,10 +11243,8 @@ test('media library: upload with rights options, details, image editor', async (
   await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
   const dlg = page.getByRole('dialog');
   await dlg.locator('input[type=file]').setInputFiles({ name: `pic-${run}.png`, mimeType: 'image/png', buffer: png });
-  // first category the user may add files to
-  const cat = dlg.locator('select').first();
-  const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
-  await cat.selectOption(values[0]);
+  // the first category the user may add files to is preselected
+  await dlg.locator('.ew-catpick-value').first().filter({ hasText: /\S/ }).waitFor();
   await dlg.getByLabel(/^(Title|Titel)/).fill(`Pic ${run}`);
   await dlg.getByLabel(/^(Alternative text|Alternativtext)/).fill('Coloured test pattern');
   await dlg.getByLabel(/^(Watermark|Wasserzeichen)$/).selectOption('viewer_view');
@@ -12937,7 +13062,7 @@ test('category administration: a permission for a person takes effect and ends, 
     await idle();
     await moreAction(/^(move|verschieben)$/i);
     dlg = page.getByRole('dialog');
-    await dlg.locator('select').selectOption(String(one));
+    await pickCategory(dlg, /^(new parent category|neue übergeordnete kategorie)/i, `One changed ${run}`);
     await dlg.getByRole('button', { name: /^(move|verschieben)$/i }).click();
     await toastOn(/category moved|kategorie verschoben/i);
     assert.equal((await call('GET', `/api/v1/categories/${two}`)).category.parent_id, one);
@@ -12945,7 +13070,7 @@ test('category administration: a permission for a person takes effect and ends, 
     await idle();
     await moreAction(/^(duplicate|duplizieren)$/i);
     dlg = page.getByRole('dialog');
-    await dlg.locator('select').selectOption(String(top));
+    await pickCategory(dlg, /^(target category|zielkategorie)/i, `Admin ${run}`);
     const duplicated = page.waitForResponse((r) => r.url().endsWith(`/api/v1/categories/${one}/duplicate`) && r.status() < 300);
     await dlg.getByRole('button', { name: /^(duplicate|duplizieren)$/i }).click();
     await toastOn(/category duplicated|kategorie dupliziert/i);
@@ -14714,6 +14839,36 @@ test('search engines: an own redirect added and removed on the administration pa
   await imp.getByRole('button', { name: /^(import redirects|weiterleitungen einlesen)$/i }).click();
   await table.getByRole('rowheader', { name: `/imp-${run}.html` }).waitFor();
   assert.equal((await page.request.get(`${BASE}/imp-${run}.html`, { maxRedirects: 0 })).status(), 302);
+});
+
+test('category picker: a search on the server finds a deep category with the way to it, and the list follows the choice', async () => {
+  const top = await call('POST', '/api/v1/categories', { titles: { en: `Picker ${run}` } });
+  const two = await call('POST', '/api/v1/categories', { titles: { en: `Picker two ${run}` }, parent_id: top.id });
+  const three = await call('POST', '/api/v1/categories', { titles: { en: `Picker three ${run}` }, parent_id: two.id });
+  const deep = await call('POST', '/api/v1/categories', { titles: { en: `Needle deep ${run}` }, parent_id: three.id });
+  try {
+    await page.goto(`${BASE}/app/admin/elements`);
+    await page.getByRole('tab', { name: /^(all elements|alle elemente)$/i }).click();
+    await page.getByRole('button', { name: /^(in category|in kategorie)/i }).click();
+    const tree = page.locator('dialog[open].ew-cattree-dialog');
+    const asked = page.waitForResponse((r) => r.url().includes('/api/v1/categories/picker?q=needle') && r.status() === 200);
+    await tree.getByRole('searchbox').fill(`needle deep ${run}`);
+    await asked;
+    // the match shows the way to it, so equal titles can be told apart
+    const match = tree.getByRole('treeitem', { name: new RegExp(`^Needle deep ${run}`) });
+    await match.waitFor();
+    assert.match(await match.textContent(), new RegExp(`Picker ${run} › Picker two ${run} › Picker three ${run}`), 'the way to the match');
+    await tree.getByRole('status').filter({ hasText: /1 category found|1 kategorie gefunden/i }).waitFor();
+    await a11y('category picker with a search');
+    // Enter chooses; the list follows the category found
+    const listed = page.waitForResponse((r) => r.url().includes('/api/v1/elements?') && r.url().includes(`category=${deep.id}`));
+    await match.focus();
+    await page.keyboard.press('Enter');
+    assert.equal((await listed).status(), 200, 'the list follows the category found');
+    await page.getByRole('button', { name: new RegExp(`(in category|in kategorie).*Needle deep ${run}`, 'i') }).waitFor();
+  } finally {
+    await call('DELETE', `/api/v1/categories/${top.id}`);
+  }
 });
 
 test('no JavaScript errors occurred', () => {

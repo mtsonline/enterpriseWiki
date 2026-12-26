@@ -1,0 +1,97 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"sync"
+
+	"github.com/mtsonline/enterprisewiki/sdk/plugin"
+)
+
+// The wish box: a public form and a confirmation page (manifest:
+// public_forms and confirm_pages). Guests leave a wish through a block the
+// wiki draws; each wish gets a token, and the list of wishes (for people
+// with example.hello.use) shows the link of the confirmation page, built
+// from the address of the site the call names. The wishes stay only in the
+// memory of this process, at most maxWishes.
+
+const maxWishes = 100
+
+type wish struct {
+	Box       string `json:"box"`
+	Wish      string `json:"wish"`
+	Public    bool   `json:"public"`
+	Confirmed bool   `json:"confirmed"`
+	Link      string `json:"link,omitempty"`
+	token     string
+}
+
+type wishBox struct {
+	mu     sync.Mutex
+	wishes []*wish
+}
+
+func (b *wishBox) routes(mux *http.ServeMux) {
+	// POST wishes/{box}: the wiki checked the fields against the form and
+	// filled {box} from the settings of the block
+	mux.HandleFunc("POST /wishes/{box}", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Fields struct {
+				Wish   string `json:"wish"`
+				Public bool   `json:"public"`
+			} `json:"fields"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "bad body", http.StatusBadRequest)
+			return
+		}
+		raw := make([]byte, 32)
+		_, _ = rand.Read(raw)
+		b.mu.Lock()
+		b.wishes = append(b.wishes, &wish{Box: r.PathValue("box"), Wish: in.Fields.Wish, Public: in.Fields.Public, token: hex.EncodeToString(raw)})
+		if len(b.wishes) > maxWishes {
+			b.wishes = b.wishes[len(b.wishes)-maxWishes:]
+		}
+		b.mu.Unlock()
+		w.WriteHeader(http.StatusAccepted)
+	})
+	mux.HandleFunc("GET /wishes", func(w http.ResponseWriter, r *http.Request) {
+		site := plugin.Call(r.Context()).GetSiteUrl()
+		b.mu.Lock()
+		out := make([]wish, 0, len(b.wishes))
+		for _, x := range b.wishes {
+			c := *x
+			if !c.Confirmed && site != "" {
+				c.Link = site + "/app/confirm/example.hello/wish?token=" + url.QueryEscape(x.token)
+			}
+			out = append(out, c)
+		}
+		b.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"wishes": out})
+	})
+	// POST wish-confirmations: a token is used once
+	mux.HandleFunc("POST /wish-confirmations", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Token string `json:"token"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "bad body", http.StatusBadRequest)
+			return
+		}
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		for _, x := range b.wishes {
+			if !x.Confirmed && subtle.ConstantTimeCompare([]byte(x.token), []byte(in.Token)) == 1 {
+				x.Confirmed = true
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		http.Error(w, "unknown token", http.StatusNotFound)
+	})
+}

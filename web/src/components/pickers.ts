@@ -3,122 +3,140 @@
 // (exported via the SDK).
 import { api, qs } from '../core/api';
 import { h, uid } from '../core/dom';
-import { pick, t } from '../core/i18n';
+import { t } from '../core/i18n';
 import { isAdmin, hasPerm, state } from '../core/state';
 import type { ElementView } from '../core/types';
 import { toast } from '../core/announce';
 import { button, field, formDialog, langFields, select, textInput } from './ui';
+import { categoryPath, categoryTitle, chooseCategory } from './categorytree';
 import { invalidateTree, langName, type TreeNode } from './widgets';
 import { typeLabel } from '../coreplugin';
 
-// the tree is shared by all pickers on a page for a few seconds
-let tree: { at: number; p: Promise<TreeNode[]> } | null = null;
-function getTree(): Promise<TreeNode[]> {
-  if (!tree || Date.now() - tree.at > 5000) {
-    const p = api.get<TreeNode[]>('categories/tree');
-    tree = { at: Date.now(), p };
-    p.catch(() => { tree = null; });
+/**
+ * The categories of a picker (GET categories/picker): the whole tree of a
+ * small wiki (complete), or in a large one the upper levels and the way to
+ * the chosen category; further ones come from a search in their titles.
+ */
+interface PickerTree { nodes: TreeNode[]; complete: boolean }
+
+// shared by all pickers on a page for a few seconds (per chosen category)
+let tree: { at: number; around: number; p: Promise<PickerTree> } | null = null;
+function getTree(around: number): Promise<PickerTree> {
+  if (!tree || Date.now() - tree.at > 5000 || (tree.around !== around && !treeComplete)) {
+    const p = api.get<PickerTree>(`categories/picker${qs({ around: around || undefined })}`);
+    tree = { at: Date.now(), around, p };
+    p.then((x) => { treeComplete = x.complete; }, () => { tree = null; });
   }
   return tree.p;
 }
+let treeComplete = false;
 
 const L = () => state.lang;
-const D = () => state.site.default_language;
-const norm = (s: string) => s.toLocaleLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Element types whose entries come from a category (they ask for the source). */
 const SOURCE_TYPES = new Set(['content.blog', 'content.faq']);
 
 export interface CategorySelect {
-  /** filter, select and the "new category" button */
+  /** the button that opens the tree and the "new category" button */
   el: HTMLElement;
-  select: HTMLSelectElement;
+  /**
+   * The control: a button that names the chosen category and opens the
+   * tree. Its value is the id of the chosen category ('' for none); it
+   * fires "change" when the choice changes.
+   */
+  control: HTMLButtonElement;
   value(): number;
   set(id: number): void;
-  /** reloads the categories (keeps the selection) */
+  /** reloads the name of the chosen category */
   reload(): Promise<void>;
-  /** a labelled form field (label bound to the select, filter and button next to it) */
+  /** a labelled form field (label and chosen category name the button, "new category" next to it) */
   field(label: string, opts?: { help?: string; required?: boolean }): HTMLElement;
+  /** names the button without a field: the name is read before the chosen category */
+  label(text: string): void;
 }
 
 /**
- * A category select. perm is the permission needed to choose a category
- * ("view" to link to it, "create" to add things to it). With many
- * categories a filter field narrows the list (matches keep their parents).
- * With allowCreate a button creates a new category.
+ * A category picker (decision of the project owner of 26.12.2026): a
+ * button names the chosen category with the way to it and opens the tree
+ * of the categories (components/categorytree.ts), where every category of
+ * a level can be reached, however many there are. perm is the permission
+ * needed to choose a category ("view" to link to it, "create" to add
+ * things to it). With allowCreate a button creates a new category.
+ * exclude leaves out a category and everything below it (a category
+ * cannot move into itself).
  */
-export async function categorySelect(opts: { selected?: number; perm?: string; noneLabel?: string; allowCreate?: boolean; onChange?: (id: number) => void } = {}): Promise<CategorySelect> {
+export async function categorySelect(opts: { selected?: number; perm?: string; noneLabel?: string; allowCreate?: boolean; exclude?: number; onChange?: (id: number) => void } = {}): Promise<CategorySelect> {
   const perm = opts.perm ?? 'view';
-  const sel = h('select', { class: 'ew-input' }) as HTMLSelectElement;
-  let nodes: TreeNode[] = [];
-  let term = '';
-  const draw = (selected: number) => {
-    const words = norm(term).split(/\s+/).filter(Boolean);
-    const title = (n: TreeNode) => pick(n.titles, L(), D());
-    // keep matches and their ancestors (tree order: parents come first)
-    const keep = new Set<number>();
-    if (words.length) {
-      const stack: TreeNode[] = [];
-      for (const n of nodes) {
-        while (stack.length && stack[stack.length - 1].depth >= n.depth) stack.pop();
-        stack.push(n);
-        if (words.every((w) => norm(title(n)).includes(w))) stack.forEach((x) => keep.add(x.id));
-      }
+  let selected = opts.selected ?? 0;
+  // without an entry for "none" the first category that may be chosen is
+  // preselected, as the list did before (in tree order)
+  if (!selected && opts.noneLabel === undefined) selected = await firstCategory(perm, opts.exclude);
+  const shown = h('span', { class: 'ew-catpick-value', id: uid('catval') });
+  const control = h('button', { type: 'button', class: 'ew-input ew-catpick', 'aria-haspopup': 'dialog' },
+    shown, h('span', { class: 'ew-catpick-open', 'aria-hidden': 'true' }, '▾')) as HTMLButtonElement;
+  let label = '';
+  // the name of the chosen category with the way to it
+  const name = async () => {
+    let text = opts.noneLabel ?? t('picker.choose_category');
+    if (selected) {
+      const way = await categoryPath(selected);
+      text = way.length ? way.map(categoryTitle).join(' › ') : t('picker.unknown_category', { id: selected });
     }
-    sel.replaceChildren();
-    if (opts.noneLabel !== undefined) sel.append(h('option', { value: '' }, opts.noneLabel));
-    for (const n of nodes) {
-      if (words.length && !keep.has(n.id) && n.id !== selected) continue;
-      const ok = isAdmin() || n.permissions.includes(perm);
-      sel.append(h('option', { value: String(n.id), selected: n.id === selected, disabled: !ok }, `${'— '.repeat(n.depth - 1)}${title(n)}`));
-    }
-    if (words.length && !selected) {
-      const first = Array.from(sel.options).find((o) => o.value && !o.disabled && words.every((w) => norm(o.text).includes(w)));
-      if (first) first.selected = true;
-    } else if (!selected && opts.noneLabel === undefined) {
-      const first = Array.from(sel.options).find((o) => !o.disabled);
-      if (first) first.selected = true;
-    }
+    shown.textContent = text;
+    control.value = selected ? String(selected) : '';
   };
-  const fill = async (selected: number) => {
-    nodes = await getTree();
-    draw(selected);
-  };
-  await fill(opts.selected ?? 0);
-  sel.addEventListener('change', () => opts.onChange?.(Number(sel.value) || 0));
-  const wrap = h('div', { class: 'ew-picker' });
-  let filter: HTMLInputElement | null = null;
-  if (nodes.length > 12) {
-    filter = textInput({ type: 'search', placeholder: t('picker.filter') });
-    filter.classList.add('ew-picker-filter');
-    filter.setAttribute('aria-label', t('picker.filter_categories'));
-    filter.addEventListener('input', () => {
-      term = filter!.value;
-      const before = sel.value;
-      draw(0);
-      if (sel.value !== before) opts.onChange?.(Number(sel.value) || 0);
+  const change = (id: number) => {
+    if (id === selected) return;
+    selected = id;
+    void name().then(() => {
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+      opts.onChange?.(id);
     });
-  }
+  };
+  control.addEventListener('click', () => {
+    void chooseCategory({ title: label || t('picker.category'), selected, perm, noneLabel: opts.noneLabel, exclude: opts.exclude })
+      .then((id) => { if (id !== null) change(id); });
+  });
+  await name();
+  const wrap = h('div', { class: 'ew-picker' }, control);
   const api_: CategorySelect = {
     el: wrap,
-    select: sel,
-    value: () => Number(sel.value) || 0,
-    set: (id) => { term = ''; if (filter) filter.value = ''; draw(id); },
-    reload: () => fill(Number(sel.value) || 0),
-    field: (label, o = {}) => {
-      const f = field(label, sel, o);
-      if (filter) sel.insertAdjacentElement('beforebegin', filter);
-      sel.insertAdjacentElement('afterend', wrap); // wrap now holds only the buttons
+    control,
+    value: () => selected,
+    set: (id) => { selected = id; void name(); },
+    reload: () => name(),
+    field: (text, o = {}) => {
+      label = text;
+      const f = field(text, control, o);
+      // the label and the chosen category name the button
+      const lab = f.querySelector('label');
+      const names = [shown.id];
+      if (lab) {
+        lab.id ||= uid('catlab');
+        names.unshift(lab.id);
+      }
+      if (o.required) {
+        // a button cannot carry aria-required: its name says it, and the
+        // form checks data-required (formDialog)
+        control.removeAttribute('aria-required');
+        control.dataset.required = 'true';
+        const req = h('span', { class: 'sr-only', id: uid('catreq') }, t('picker.required'));
+        f.append(req);
+        names.push(req.id);
+      }
+      control.setAttribute('aria-labelledby', names.join(' '));
+      control.insertAdjacentElement('afterend', wrap); // wrap now holds only the button "new category"
       return f;
     },
+    label: (text) => {
+      label = text;
+      control.prepend(h('span', { class: 'sr-only' }, `${text}: `));
+    },
   };
-  if (filter) wrap.append(filter);
-  wrap.append(sel);
   if (opts.allowCreate) {
-    wrap.append(button(t('picker.new_category'), () => newCategory(api_.value(), async (id) => {
-      await fill(id);
-      opts.onChange?.(id);
-      sel.focus();
+    wrap.append(button(t('picker.new_category'), () => newCategory(selected, async (id) => {
+      change(id);
+      control.focus();
     }), { variant: 'secondary' }));
   }
   return api_;
@@ -212,12 +230,25 @@ export async function elementSelect(opts: { selected?: number; allowCreate?: boo
   return { el: wrap, value: () => selected };
 }
 
-/** The category new elements go to when nothing else is known. */
-async function defaultCategory(): Promise<number> {
-  const nodes = await getTree();
-  const can = (n: TreeNode) => isAdmin() || n.permissions.includes('create');
-  return nodes.find(can)?.id ?? 0;
+/**
+ * The first category in tree order that may be chosen with perm (a large
+ * wiki sends the upper levels, where it usually is); 0 if none. exclude
+ * leaves out a category and everything below it.
+ */
+async function firstCategory(perm: string, exclude?: number): Promise<number> {
+  const { nodes } = await getTree(0);
+  let skip = 0;
+  for (const n of nodes) {
+    if (skip && n.depth > skip) continue;
+    skip = 0;
+    if (exclude && n.id === exclude) { skip = n.depth; continue; }
+    if (isAdmin() || n.permissions.includes(perm)) return n.id;
+  }
+  return 0;
 }
+
+/** The category new elements go to when nothing else is known. */
+const defaultCategory = (): Promise<number> => firstCategory('create');
 
 /**
  * Dialog: creates an element and calls done with its id. Only what the type

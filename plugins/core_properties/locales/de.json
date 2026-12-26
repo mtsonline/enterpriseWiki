@@ -258,6 +258,8 @@
  "props.all_values": "Alle: {name}",
  "props.filter_by": "Filtern nach {name}",
  "props.shown_of": "{from}–{to} von {total}",
+ "props.shown_of_more": "{from}–{to} von mehr als {total}",
+ "props.db.count_more": "Mehr als {n} Einträge",
  "props.prev_page": "Zurück",
  "props.next_page": "Weiter",
  "props.prev_month": "Vorheriger Monat",

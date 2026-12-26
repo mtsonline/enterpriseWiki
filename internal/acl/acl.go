@@ -802,6 +802,13 @@ func (s *Service) PermsMap(ctx context.Context, p *identity.Principal, ids []int
 // restrict their query with it, so that matches someone may see are never
 // crowded out by matches they may not see.
 func (s *Service) Visible(ctx context.Context, p *identity.Principal) (ids []int64, all bool, err error) {
+	return s.WithAny(ctx, p, View)
+}
+
+// WithAny returns the categories on which p has at least one of the
+// permissions any (for example View|Manage: the categories a picker
+// shows), sorted; all is true for administrators (ids is nil then).
+func (s *Service) WithAny(ctx context.Context, p *identity.Principal, any Perm) (ids []int64, all bool, err error) {
 	if p != nil && p.IsAdmin && p.Via != "apikey" {
 		return nil, true, nil
 	}
@@ -811,7 +818,7 @@ func (s *Service) Visible(ctx context.Context, p *identity.Principal) (ids []int
 	}
 	ids = make([]int64, 0, len(sn.ancestors))
 	for id := range sn.ancestors {
-		if s.perms(sn, p, id)&View != 0 {
+		if s.perms(sn, p, id)&any != 0 {
 			ids = append(ids, id)
 		}
 	}

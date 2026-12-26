@@ -420,7 +420,7 @@ Moving the server: switch on read-only, copy database and data directory, start 
 Every hour the following runs automatically (in a cluster only on one instance):
 
 - delete expired sessions, SSH challenges and SSO requests,
-- remove files that are no longer referenced (older than one day),
+- remove files that nothing refers to any more: no version, draft or template of an element and no setting (older than one day),
 - apply retention rules (old versions, trash, log, see [configuration.md](configuration.md#retention)).
 
 Background jobs also run (list and "run now" under *Administration → E-mail*, through the API `GET /api/v1/admin/jobs`, `POST /api/v1/admin/jobs/{name}/run`):

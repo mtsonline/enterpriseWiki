@@ -22,6 +22,8 @@ const usage = `usage: qa <command> [flags]
   cleanup      remove the QA area, accounts and groups
   scale-seed   the area and template rows of the scale test        -> scale-seed.json
   scale        response times of a very large wiki (data of scale.sql) -> scale.json
+  live         live collaboration of many working groups: editors and
+               whiteboards in pages, on many pages at once        -> live.json
   all          seed, functional, load, pentest, static, report
 
 Flags (all commands):
@@ -55,6 +57,11 @@ func main() {
 	fs.BoolVar(&o.SpoofIPs, "spoof-ips", false, "")
 	fs.BoolVar(&o.Force, "force", false, "")
 	var lo LoadOptions
+	var lv LiveOptions
+	fs.StringVar(&lv.Stages, "live-stages", "1x1x5,1x20x6,10x10x6,50x10x6", "live: pages x instances per page x persons per instance, per stage")
+	fs.DurationVar(&lv.Hold, "live-hold", 60*time.Second, "live: measuring time per stage")
+	fs.StringVar(&lv.Office, "live-office", "10x4,50x4", "live: office documents x persons per document, per stage (the generator plays the office server)")
+	fs.Float64Var(&lv.Rate, "live-rate", 3, "live: changes per second and person in the editor (whiteboards: the pointer twice as often)")
 	fs.StringVar(&lo.Stages, "stages", "100,500,1000,2500,5000,10000", "load: concurrent virtual users per stage")
 	fs.DurationVar(&lo.Hold, "hold", 40*time.Second, "load: duration of a stage")
 	fs.DurationVar(&lo.Think, "think", 5*time.Second, "load: mean think time between two requests of a user (0: none)")
@@ -124,6 +131,8 @@ func main() {
 		fail(writeJSON(o.Out, "scale-seed.json", sd))
 		// one line for tests/qa/local.sh, which passes it to scale.sql
 		fmt.Printf("scale-seed: root=%d tpl=%d admin=%d readers=%d\n", sd.Root, sd.Tpl, sd.Admin, sd.Readers)
+	case "live":
+		fail(live(o, lv, world()))
 	case "scale":
 		var sd ScaleSeed
 		if err := readJSON(o.Out, "scale-seed.json", &sd); err != nil || sd.Base != o.Base {

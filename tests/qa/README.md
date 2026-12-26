@@ -40,6 +40,7 @@ export EWIKI_QA_ADMIN_PASSWORD=…          # password of the administrator
 | `report` | report from all result files | `report.md` |
 | `cleanup` | removes QA area, accounts and groups | |
 | `scale-seed`, `scale` | the scale test of a very large wiki, only through `local.sh scale` (see below) | `scale-seed.json`, `scale.json` |
+| `live` | live collaboration of many working groups: editors and whiteboards in pages, on many pages at once (`local.sh live`, see below) | `live.json` |
 
 `all` runs `functional`, `load`, `pentest`, `static` and `report`, each after a fresh `seed`. The penetration test comes last because it leaves locked accounts and large log entries behind.
 
@@ -53,6 +54,18 @@ EWIKI_QA_SCALE=0.1 tests/qa/local.sh scale    # a tenth of it (needs about a ten
 How the wiki answers when it is very large. `qa scale-seed` creates an area, a template page with properties and the rules through the API. `scale.sql` multiplies these rows directly in the database: categories in up to 10 levels, pages with 4 revisions each and a German translation of every second page, the search index, 5000 people in 200 groups, 20 000 rules (a fifth for the QA readers) and rules of single pages, properties. Then the wiki starts again, and `qa scale` measures as a guest, as a person with few rights and as an administrator: page, category, its pages, latest pages of the whole area, search, recently changed, dashboard, properties report, navigation tree, creating and saving a page, moving a large subtree, and how long a new or removed rule takes until it applies.
 
 `scale.sql` writes directly into the tables with triggers switched off and refuses a second run: only for the throw-away database of `local.sh`, never for a real wiki. With its own PostgreSQL instance, `local.sh` also writes `scale-queries.txt` (the 20 most expensive statements, `pg_stat_statements`) and `scale-plans.txt` (plans of statements over 250 ms, `auto_explain`). The report gets the section "Large wiki".
+
+## Live collaboration under load (`local.sh live`)
+
+```bash
+tests/qa/local.sh live
+EWIKI_QA_LIVE_STAGES=1x50x6,200x10x6 EWIKI_QA_LIVE_HOLD=10m tests/qa/local.sh live
+EWIKI_QA_LIVE_OFFICE=50x4,200x4 tests/qa/local.sh live
+```
+
+As in a large company, many working groups work live at the same time, each in its own instance of a page: the editor of the page and the whiteboards (drawings) shown in it, and on many pages at once. A stage is *pages* x *instances per page* x *persons per instance* (`-live-stages`, default `1x1x5,1x20x6,10x10x6,50x10x6`). Every person keeps a connection to the room of their instance and writes without pause for `-live-hold` (default 60 s): changes (`-live-rate`, 3 a second in the editor) and the cursor or pointer. Measured per stage: the time from a change to each other person of the group (p50, p95, p99, maximum), changes that never arrived (each sender numbers them), gaps of more than a second in the stream of a person, connections that failed or broke off, CPU and memory of the wiki. A stage passes with p95 ≤ 100 ms, p99 ≤ 250 ms, maximum ≤ 1 s and nothing lost, no gap and no broken connection. The report gets the section "Live collaboration".
+
+Office documents (`-live-office`, default `10x4,50x4`: *documents* x *persons per document*): the routine starts a small office server of its own (discovery and proof key) and sets it up in the wiki for the time of the test. Each person opens the document; the office server then talks to the wiki as a real one does over WOPI: CheckFileInfo for each person, Lock, GetFile, a save every 2 seconds (PutFile), RefreshLock, Unlock. At the end the wiki must hand out exactly the last saved version. A stage passes without a failed request and without a lost save. Several cluster nodes follow (plan of 25.12.2026).
 
 ## Important switches
 

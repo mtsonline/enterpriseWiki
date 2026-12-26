@@ -39,6 +39,7 @@ auf eine passende Datei öffnet sie sofort dort. Die anderen Programme bietet di
 - Mit **API-Schlüsseln** und der Kommandozeile ohne `--as` lassen sich keine Zugangsschlüssel erzeugen (sie hätten
   sonst die vollen Rechte des Benutzers statt der Grenzen des API-Schlüssels).
 - Der WOPI-Endpunkt (`/api/v1/wopi/files/…`) wertet keine Sitzungen oder API-Schlüssel aus, nur den Zugangsschlüssel.
+- **Grenzen für Anfragen:** Alle, die mit einem Office-Server arbeiten, kommen von seiner einen Adresse. Deshalb zählen die Anfragen eines Office-Servers nicht gegen die Grenze für Gäste dieser Adresse, sondern je Zugangsschlüssel, also je Person und Dokument (`core.office.wopi_rate`, 20 je Sekunde, und `core.office.wopi_burst`, 200 auf einmal; *Verwaltung → Experteneinstellungen*). Eine Anfrage mit unbekanntem oder abgelaufenem Schlüssel zählt wie ein Gast gegen die Adresse (`core.rate.guest_per_second`, `core.rate.guest_burst`); hat die Adresse diese aufgebraucht, bekommt sie 429, ohne dass der Schlüssel nachgeschlagen wird. So bleibt das Raten von Schlüsseln langsam. Dasselbe gilt für die Pfade von OnlyOffice.
 - **Proof-Keys:** Mit `verify_proof: true` (Standard) nimmt das Wiki nur WOPI-Anfragen an, die der Office-Server
   mit seinem Schlüssel aus der Discovery signiert hat (Zeitstempel höchstens 20 Minuten alt; Schlüsselwechsel werden
   automatisch erkannt). Dafür muss `server.base_url` genau die öffentliche Adresse sein, unter der der

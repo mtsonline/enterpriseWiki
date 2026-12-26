@@ -216,7 +216,7 @@ func (s *Service) CategoryOverviewWith(ctx context.Context, id int64, lang strin
 	// the category itself, with subcategories those below that are neither
 	// hidden nor archived (on every level up to the category); the filter
 	// also checks the permissions of every subcategory
-	where := `e.deleted_at IS NULL AND e.id <> ALL($4::bigint[]) AND (e.category_id = $1 AND ($2 OR NOT e.hidden)
+	where := `e.deleted_at IS NULL AND NOT ` + acl.InList("e.id", "$4", "bigint") + ` AND (e.category_id = $1 AND ($2 OR NOT e.hidden)
 		OR $3 AND NOT e.hidden AND e.category_id IN (
 			SELECT c.id FROM categories c, categories top WHERE top.id = $1 AND c.path <@ top.path AND c.id <> top.id
 			AND NOT EXISTS (SELECT 1 FROM categories a WHERE a.path @> c.path AND a.path <@ top.path AND a.id <> top.id
@@ -224,7 +224,7 @@ func (s *Service) CategoryOverviewWith(ctx context.Context, id int64, lang strin
 		AND ` + f.SQL("e", &args)
 	var total int
 	// acl: filtered (ElementFilter)
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM elements e WHERE `+where, args...).Scan(&total); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM elements e WHERE `+where, acl.Planned(args)...).Scan(&total); err != nil {
 		return nil, err
 	}
 	order := "e.position, e.id"
@@ -241,7 +241,7 @@ func (s *Service) CategoryOverviewWith(ctx context.Context, id int64, lang strin
 	n := len(args)
 	// acl: filtered (ElementFilter)
 	rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id, e.type, e.titles, e.original_lang, e.preview_image, e.created_at, e.updated_at, e.hidden
-		FROM elements e WHERE `+where+` ORDER BY `+order+` LIMIT $`+strconv.Itoa(n-1)+` OFFSET $`+strconv.Itoa(n), args...)
+		FROM elements e WHERE `+where+` ORDER BY `+order+` LIMIT $`+strconv.Itoa(n-1)+` OFFSET $`+strconv.Itoa(n), acl.Planned(args)...)
 	if err != nil {
 		return nil, err
 	}
