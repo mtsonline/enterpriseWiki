@@ -10088,4 +10088,11 @@ var traps = []trap{
 		New:  "\t\tcase a.GetInbound() != nil:",
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckPublicForms$",
 	},
+	{
+		ID: "collab.rooms-shared", About: "the rooms of live editing share their lock, so one busy room holds up the others",
+		File: "internal/collab/hub.go",
+		Old:  "\tr := h.rooms[key]\n\tif r == nil {\n\t\tr = &room{peers: map[*peer]bool{}}",
+		New:  "\tr := h.rooms[key]\n\tfor _, x := range h.rooms {\n\t\tr = x\n\t}\n\tif r == nil {\n\t\tr = &room{peers: map[*peer]bool{}}",
+		Pkg:  "./internal/collab/", Tests: "^TestRoomsIndependent$",
+	},
 }
