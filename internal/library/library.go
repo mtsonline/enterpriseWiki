@@ -72,7 +72,8 @@ type File struct {
 	Name      string    `json:"name"`
 	Mime      string    `json:"mime"`
 	Size      int64     `json:"size"`
-	CreatedAt time.Time `json:"created_at"`
+	CreatedAt time.Time `json:"created_at"` // when the wiki first stored it
+	UpdatedAt time.Time `json:"updated_at"` // the newest of its places (see ListInput.Sort)
 	Places    []Place   `json:"places"`
 }
 
@@ -149,7 +150,9 @@ type ListInput struct {
 	Recursive  bool
 	Query      string // part of the name of the file or the title of a place
 	Type       string // image, video, audio, pdf, document, other
-	// Sort: "created" (newest first, default), "name", "size".
+	// Sort: "updated" (the newest place first: the last change of a
+	// medium, page or draft, or when a plugin's place got the file;
+	// default), "name", "size".
 	Sort   string
 	Limit  int
 	Offset int
@@ -200,20 +203,20 @@ func (s *Service) List(ctx context.Context, in ListInput) (*Page, error) {
 	// category, or the author), checked exactly below; media and places
 	// of plugins below.
 	places := `SELECT v.hash, '` + KindMedia + `' AS kind, m.id, NULL::text AS ref, m.category_id AS cat,
-			CASE WHEN m.title <> '' THEN m.title ELSE m.name END AS title, '' AS etype
+			CASE WHEN m.title <> '' THEN m.title ELSE m.name END AS title, '' AS etype, m.updated_at AS at
 		FROM media m JOIN media_versions v ON v.media_id = m.id AND v.version = m.current WHERE m.deleted_at IS NULL
 	UNION ALL
 	SELECT r.hash, CASE WHEN e.type = 'core.attachment' THEN '` + KindAttachment + `' ELSE '` + KindPage + `' END, e.id, NULL, e.category_id,
-			COALESCE(e.titles->>e.original_lang, ''), e.type
+			COALESCE(e.titles->>e.original_lang, ''), e.type, e.updated_at
 		FROM file_refs r JOIN elements e ON e.id = r.element_id WHERE e.deleted_at IS NULL AND ` + view.SQLWith("e", arg) + `
 	UNION ALL
-	SELECT r.hash, '` + KindDraft + `', d.id, NULL, d.category_id, d.title, d.type
+	SELECT r.hash, '` + KindDraft + `', d.id, NULL, d.category_id, d.title, d.type, d.updated_at
 		FROM file_refs r JOIN element_drafts d ON d.id = r.draft_id LEFT JOIN elements e ON e.id = d.element_id
 		WHERE ` + arg(uid) + `::bigint > 0 AND (d.via IS NOT NULL OR d.created_by = ` + arg(uid) + `::bigint
 			OR (e.id IS NOT NULL AND ` + edit.SQLWith("e", arg) + `)
 			OR (e.id IS NULL AND ` + acl.InList("d.category_id", arg(edit.Cats), "bigint") + `))
 	UNION ALL
-	SELECT r.hash, r.plugin, 0, r.plugin_ref, 0, '', '' FROM file_refs r WHERE r.plugin IS NOT NULL`
+	SELECT r.hash, r.plugin, 0, r.plugin_ref, 0, '', '', r.created_at FROM file_refs r WHERE r.plugin IS NOT NULL`
 	where := []string{"TRUE"}
 	if len(in.Kinds) > 0 {
 		for _, k := range in.Kinds {
@@ -251,9 +254,9 @@ func (s *Service) List(ctx context.Context, in ListInput) (*Page, error) {
 	default:
 		return nil, apperr.BadRequest("unknown type %q", in.Type)
 	}
-	order := "f.created_at DESC, f.hash"
+	order := "max(p.at) DESC, f.hash"
 	switch in.Sort {
-	case "", "created":
+	case "", "updated":
 	case "name":
 		order = "lower(f.name), f.hash"
 	case "size":
@@ -261,7 +264,7 @@ func (s *Service) List(ctx context.Context, in ListInput) (*Page, error) {
 	default:
 		return nil, apperr.BadRequest("unknown order %q", in.Sort)
 	}
-	q := `SELECT f.hash, f.name, f.mime, f.size, f.created_at,
+	q := `SELECT f.hash, f.name, f.mime, f.size, f.created_at, max(p.at),
 			json_agg(json_build_object('kind', p.kind, 'id', p.id, 'ref', p.ref, 'cat', p.cat, 'title', p.title, 'type', p.etype))
 		FROM (` + places + `) p JOIN files f ON f.hash = p.hash
 		WHERE ` + strings.Join(where, " AND ") + `
@@ -324,7 +327,7 @@ type rawPlace struct {
 func scanFile(r pgx.CollectableRow) (row, error) {
 	var f row
 	var places []byte
-	if err := r.Scan(&f.Hash, &f.Name, &f.Mime, &f.Size, &f.CreatedAt, &places); err != nil {
+	if err := r.Scan(&f.Hash, &f.Name, &f.Mime, &f.Size, &f.CreatedAt, &f.UpdatedAt, &places); err != nil {
 		return f, err
 	}
 	if err := json.Unmarshal(places, &f.all); err != nil {

@@ -178,4 +178,12 @@ func TestMediaLibraryAllFiles(t *testing.T) {
 	if got = list(bc, "").places(); !slices.Equal(got["closed.png"], []string{"page"}) {
 		t.Fatalf("history: %v", got)
 	}
+	// the newest place first: a file stored long ago comes first when it is
+	// put into the media library now (the same content as closed.png)
+	if c, _ := admin.uploadMedium(t, "/api/v1/media", map[string]any{"category_id": open.ID, "title": "Again"}, "again.png", testPNG(8, 8)); c != 201 {
+		t.Fatalf("medium again: %d", c)
+	}
+	if first := list(admin, "").Files[0]; first.Hash != png.Hash {
+		t.Fatalf("the file with the newest place is not first: %+v", first)
+	}
 }

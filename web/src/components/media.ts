@@ -682,7 +682,7 @@ export function pickMedium(opts: { categoryId?: number; type?: string } = {}): P
 /** A place where a stored file is shown (GET /api/v1/media/files). */
 export interface FilePlace { kind: string; id?: number; ref?: string; title: string; category_id?: number; type?: string; url: string; file?: string; view_only?: boolean; label?: string }
 /** A stored file with the places the viewer may see. */
-export interface LibraryFile { hash: string; name: string; mime: string; size: number; created_at: string; places: FilePlace[] }
+export interface LibraryFile { hash: string; name: string; mime: string; size: number; created_at: string; updated_at: string; places: FilePlace[] }
 
 const CORE_SOURCES = ['media', 'attachment', 'page', 'draft'] as const;
 

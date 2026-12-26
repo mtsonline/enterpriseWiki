@@ -17,7 +17,7 @@ import (
 
 const mediaUsage = `usage: ewiki media list [--category ID] [--recursive] [--q TEXT] [--type image|pdf|document|video|audio]
        ewiki media files [--source media,attachment,page,draft,PLUGIN] [--category ID] [--recursive] [--q TEXT]
-                         [--type image|pdf|document|video|audio|other] [--sort created|name|size] [--offset N]
+                         [--type image|pdf|document|video|audio|other] [--sort updated|name|size] [--offset N]
                          (all stored files of every source, each with the places you may see)
        ewiki media upload FILE --category ID [--title T] [--alt A] [--description D] [--no-download]
                          [--watermark none|uploader_only|uploader_view|viewer_view|viewer_all]
