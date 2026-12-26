@@ -68,6 +68,9 @@ export interface CategorySelect {
 export async function categorySelect(opts: { selected?: number; perm?: string; noneLabel?: string; allowCreate?: boolean; exclude?: number; onChange?: (id: number) => void } = {}): Promise<CategorySelect> {
   const perm = opts.perm ?? 'view';
   let selected = opts.selected ?? 0;
+  // without an entry for "none" the first category that may be chosen is
+  // preselected, as the list did before (in tree order)
+  if (!selected && opts.noneLabel === undefined) selected = await firstCategory(perm, opts.exclude);
   const shown = h('span', { class: 'ew-catpick-value', id: uid('catval') });
   const control = h('button', { type: 'button', class: 'ew-input ew-catpick', 'aria-haspopup': 'dialog' },
     shown, h('span', { class: 'ew-catpick-open', 'aria-hidden': 'true' }, '▾')) as HTMLButtonElement;
@@ -227,13 +230,25 @@ export async function elementSelect(opts: { selected?: number; allowCreate?: boo
   return { el: wrap, value: () => selected };
 }
 
-/** The category new elements go to when nothing else is known. */
-async function defaultCategory(): Promise<number> {
-  // in tree order; a large wiki sends the upper levels, where it usually is
+/**
+ * The first category in tree order that may be chosen with perm (a large
+ * wiki sends the upper levels, where it usually is); 0 if none. exclude
+ * leaves out a category and everything below it.
+ */
+async function firstCategory(perm: string, exclude?: number): Promise<number> {
   const { nodes } = await getTree(0);
-  const can = (n: TreeNode) => isAdmin() || n.permissions.includes('create');
-  return nodes.find(can)?.id ?? 0;
+  let skip = 0;
+  for (const n of nodes) {
+    if (skip && n.depth > skip) continue;
+    skip = 0;
+    if (exclude && n.id === exclude) { skip = n.depth; continue; }
+    if (isAdmin() || n.permissions.includes(perm)) return n.id;
+  }
+  return 0;
 }
+
+/** The category new elements go to when nothing else is known. */
+const defaultCategory = (): Promise<number> => firstCategory('create');
 
 /**
  * Dialog: creates an element and calls done with its id. Only what the type
