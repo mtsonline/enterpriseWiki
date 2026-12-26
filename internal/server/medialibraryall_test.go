@@ -109,6 +109,33 @@ func TestMediaLibraryAllFiles(t *testing.T) {
 		t.Fatalf("guest: %v", got)
 	}
 
+	// bob's own draft, then bob may only view again: its file is hidden
+	_, own := bc.upload(t, "own.png", testPNG(3, 3))
+	var bobDraft struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "user", "subject_id": bob.ID, "permissions": 5}, nil, 201)
+	bc.must("POST", "/api/v1/drafts", map[string]any{"category_id": open.ID, "type": "core.html", "lang": "en", "title": "Bob's page",
+		"body": htmlBody(fmt.Sprintf(`<p><img src="/api/v1/files/%s" alt="Bob"></p>`, own.Hash))}, &bobDraft, 201)
+	if got = list(bc, "").places(); !slices.Equal(got["own.png"], []string{"draft"}) {
+		t.Fatalf("bob's own draft: %v", got)
+	}
+	// the rules of the category replaced: bob may only view
+	admin.must("PUT", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"rules": []map[string]any{{"subject_type": "user", "subject_id": bob.ID, "permissions": 1}}}, nil, 200)
+	if got = list(bc, "").places(); got["own.png"] != nil || got["draft.txt"] != nil {
+		t.Fatalf("bob without the right to edit sees drafts: %v", got)
+	}
+	// a file of the media library in the closed category: not for bob
+	if c, _ := admin.uploadMedium(t, "/api/v1/media", map[string]any{"category_id": hidden.ID, "title": "Secret"}, "secret.png", testPNG(7, 7)); c != 201 {
+		t.Fatalf("closed medium: %d", c)
+	}
+	if got = list(bc, "").places(); got["secret.png"] != nil {
+		t.Fatalf("bob sees a medium of a closed category: %v", got)
+	}
+	if got = list(admin, "").places(); !slices.Equal(got["secret.png"], []string{"media"}) {
+		t.Fatalf("admin misses the closed medium: %v", got)
+	}
+
 	// filters
 	if got = list(admin, "?source=attachment&source=draft").places(); len(got) != 2 || got["report.pdf"] == nil || got["draft.txt"] == nil {
 		t.Fatalf("source filter: %v", got)
@@ -116,7 +143,7 @@ func TestMediaLibraryAllFiles(t *testing.T) {
 	if got = list(admin, "?type=image&q=closed").places(); len(got) != 1 || got["closed.png"] == nil {
 		t.Fatalf("type and search: %v", got)
 	}
-	if got = list(admin, fmt.Sprintf("?category=%d", hidden.ID)).places(); len(got) != 1 || !slices.Equal(got["closed.png"], []string{"page"}) {
+	if got = list(admin, fmt.Sprintf("?category=%d", hidden.ID)).places(); len(got) != 2 || !slices.Equal(got["closed.png"], []string{"page"}) || got["secret.png"] == nil {
 		t.Fatalf("category filter: %v", got)
 	}
 	if code := admin.do("GET", "/api/v1/media/files?type=nonsense", nil, nil); code != 400 {

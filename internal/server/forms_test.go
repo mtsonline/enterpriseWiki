@@ -210,6 +210,10 @@ func TestForms(t *testing.T) {
 		t.Fatalf("after delete: %d", list.Total)
 	}
 	// with the submission its file leaves the media library
+	var kept int
+	if err := e.app.DB.QueryRow(context.Background(), `SELECT count(*) FROM file_refs WHERE plugin='content.forms' AND plugin_ref=$1`, fmt.Sprint(sid)).Scan(&kept); err != nil || kept != 0 {
+		t.Fatalf("places of a deleted submission: %d %v", kept, err)
+	}
 	admin.must("GET", "/api/v1/media/files?source=content.forms", nil, &lib, 200)
 	for _, f := range lib.Files {
 		for _, pl := range f.Places {
