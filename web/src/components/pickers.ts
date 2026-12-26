@@ -107,10 +107,21 @@ export async function categorySelect(opts: { selected?: number; perm?: string; n
       const f = field(text, control, o);
       // the label and the chosen category name the button
       const lab = f.querySelector('label');
+      const names = [shown.id];
       if (lab) {
         lab.id ||= uid('catlab');
-        control.setAttribute('aria-labelledby', `${lab.id} ${shown.id}`);
+        names.unshift(lab.id);
       }
+      if (o.required) {
+        // a button cannot carry aria-required: its name says it, and the
+        // form checks data-required (formDialog)
+        control.removeAttribute('aria-required');
+        control.dataset.required = 'true';
+        const req = h('span', { class: 'sr-only', id: uid('catreq') }, t('picker.required'));
+        f.append(req);
+        names.push(req.id);
+      }
+      control.setAttribute('aria-labelledby', names.join(' '));
       control.insertAdjacentElement('afterend', wrap); // wrap now holds only the button "new category"
       return f;
     },

@@ -1240,6 +1240,7 @@
  "cattree.found_more_one": "{n} category found, more follow at the end of the list.",
  "cattree.found_more_other": "{n} categories found, more follow at the end of the list.",
  "picker.unknown_category": "Category {id} (not visible to you)",
+ "picker.required": "required",
  "picker.new_category": "New category",
  "picker.new_element": "New element",
  "picker.choose_element": "– choose element –",

@@ -227,7 +227,7 @@ export function formDialog(title: string, fields: Child, submitLabel: string, on
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     alert.textContent = '';
-    for (const el of Array.from(form.querySelectorAll<HTMLInputElement>('[aria-required="true"]'))) {
+    for (const el of Array.from(form.querySelectorAll<HTMLInputElement>('[aria-required="true"], [data-required="true"]'))) {
       if (el.closest('[hidden]')) continue; // fields that do not apply right now
       if (!el.value.trim()) {
         setFieldError(el, t('error.required'));

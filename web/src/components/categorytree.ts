@@ -81,6 +81,7 @@ export function chooseCategory(o: TreeOptions): Promise<number | null> {
     const d = openDialog(o.title, h('div', { class: 'ew-cattree-wrap' }, search, help, tree, empty, status),
       [button(t('common.cancel'), () => d.close()), chooseBtn],
       { wide: true, onClose: () => resolve(result) });
+    d.dialog.classList.add('ew-cattree-dialog');
 
     const allowed = (n: PickerNode) => isAdmin() || n.permissions.includes(o.perm);
     let items: Item[] = []; // the visible entries in order
@@ -126,6 +127,9 @@ export function chooseCategory(o: TreeOptions): Promise<number | null> {
       };
       walk(top);
       items = out;
+      // drawing anew takes the entries out of the page for a moment: the
+      // focus stays where it was
+      const hadFocus = tree.contains(document.activeElement);
       tree.replaceChildren(...out.map((x) => x.li));
       // set size and position within each level (unknown while a level has more)
       const sizes = new Map<Level, number>();
@@ -145,6 +149,7 @@ export function chooseCategory(o: TreeOptions): Promise<number | null> {
       if (current && !out.includes(current)) current = null;
       if (!current && out.length) select(out[0], false);
       else if (current) select(current, false);
+      if (hadFocus) (current?.li ?? search).focus({ preventScroll: true });
     };
 
     const select = (it: Item, move = true) => {

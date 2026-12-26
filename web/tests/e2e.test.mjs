@@ -101,7 +101,7 @@ async function pickPerson(scope, text) {
 // label opens the tree, the search finds the title, the match is chosen
 async function pickCategory(scope, label, title) {
   await scope.getByRole('button', { name: label }).click();
-  const tree = page.locator('dialog[open]').last();
+  const tree = page.locator('dialog[open].ew-cattree-dialog');
   await tree.getByRole('searchbox').fill(title);
   const item = tree.getByRole('treeitem', { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first();
   await item.click();
@@ -292,7 +292,8 @@ test('create a subcategory: the current category is preselected as parent', asyn
   await page.getByRole('button', { name: /new subcategory|neue unterkategorie/i }).click();
   const dialog = page.locator('dialog[open]');
   await dialog.waitFor();
-  const selected = await dialog.locator('select').first().evaluate((s) => s.options[s.selectedIndex].text);
+  await dialog.locator('.ew-catpick-value').first().filter({ hasText: /\S/ }).waitFor();
+  const selected = await dialog.locator('.ew-catpick-value').first().innerText();
   assert.match(selected, new RegExp(currentTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   await a11y('new category dialog');
   await dialog.locator('input[lang="en"]').first().fill(`E2E ${run}`);
@@ -4338,7 +4339,7 @@ test('the tree of a category picker: keyboard, mouse and a level larger than one
   // the button names the field and the chosen category with the way to it
   const pick = dlg.getByRole('button', { name: /^(target category|zielkategorie)/i });
   await pick.click();
-  const tree = page.locator('dialog[open]').last();
+  const tree = page.locator('dialog[open].ew-cattree-dialog');
   const treeEl = tree.getByRole('tree');
   // the search has the focus; Tab goes to the chosen category in the tree
   const chosen = tree.getByRole('treeitem', { selected: true });
@@ -5024,7 +5025,9 @@ test('menus, blocks and positions', async () => {
   await item.locator('button[type=submit]').click();
   // a target is required
   await page.waitForFunction(() => /target|ziel/i.test([...document.querySelectorAll('dialog[open] .ew-form-alert')].pop()?.textContent ?? ''));
-  await item.locator('.ewm-target select').first().selectOption({ index: 1 });
+  const menuCat = `Menu target ${run}`;
+  await call('POST', '/api/v1/categories', { titles: { en: menuCat, de: menuCat } });
+  await pickCategory(item, /^(category|kategorie)\b/i, menuCat);
   await item.locator('button[type=submit]').click();
   await dlg.locator('.ewm-edit-title', { hasText: `Item ${run}` }).waitFor();
   await a11y('menu dialog');
@@ -5446,7 +5449,7 @@ test('default blocks of a template: the wishes with their state, created and pla
     const box = page.getByRole('region', { name: /^(default blocks|standard-bausteine)$/i });
     await box.getByText(/footer links|links im fuß/i).waitFor();
     assert.ok(await box.getByText(/^(to create|wird angelegt)$/i).count() >= 2, 'the wishes are open');
-    await box.locator('select').selectOption(String(cat.id));
+    await pickCategory(box, /^(category of the content blocks|kategorie der inhaltsblöcke)/i, `Site parts ${run}`);
     await a11y('default blocks of a template');
     await box.getByRole('button', { name: /^(create default blocks|standard-bausteine anlegen)$/i }).click();
     const dlg = page.locator('dialog[open]');
@@ -13051,7 +13054,7 @@ test('category administration: a permission for a person takes effect and ends, 
     await idle();
     await moreAction(/^(move|verschieben)$/i);
     dlg = page.getByRole('dialog');
-    await dlg.locator('select').selectOption(String(one));
+    await pickCategory(dlg, /^(new parent category|neue übergeordnete kategorie)/i, `One changed ${run}`);
     await dlg.getByRole('button', { name: /^(move|verschieben)$/i }).click();
     await toastOn(/category moved|kategorie verschoben/i);
     assert.equal((await call('GET', `/api/v1/categories/${two}`)).category.parent_id, one);
@@ -13059,7 +13062,7 @@ test('category administration: a permission for a person takes effect and ends, 
     await idle();
     await moreAction(/^(duplicate|duplizieren)$/i);
     dlg = page.getByRole('dialog');
-    await dlg.locator('select').selectOption(String(top));
+    await pickCategory(dlg, /^(target category|zielkategorie)/i, `Admin ${run}`);
     const duplicated = page.waitForResponse((r) => r.url().endsWith(`/api/v1/categories/${one}/duplicate`) && r.status() < 300);
     await dlg.getByRole('button', { name: /^(duplicate|duplizieren)$/i }).click();
     await toastOn(/category duplicated|kategorie dupliziert/i);

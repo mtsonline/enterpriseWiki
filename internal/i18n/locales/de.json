@@ -1240,6 +1240,7 @@
  "cattree.found_more_one": "{n} Kategorie gefunden, weitere folgen am Ende der Liste.",
  "cattree.found_more_other": "{n} Kategorien gefunden, weitere folgen am Ende der Liste.",
  "picker.unknown_category": "Kategorie {id} (für Sie nicht sichtbar)",
+ "picker.required": "Pflichtfeld",
  "picker.new_category": "Neue Kategorie",
  "picker.new_element": "Neues Element",
  "picker.choose_element": "– Element wählen –",
