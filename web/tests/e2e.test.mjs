@@ -11235,6 +11235,47 @@ test('a view of an SDK plugin on the page of a file: read with the rights of the
   await details.waitFor({ state: 'detached' });
 });
 
+test('media library: files of every source with their places, filter by source', async () => {
+  await page.goto(`${BASE}/app/media`);
+  await idle();
+  const space = await firstSpace();
+  const cat = await call('POST', '/api/v1/categories', { parent_id: space.id, titles: { en: `Sources ${run}` } });
+  const up = async (name, text) => (await page.request.post(`${BASE}/api/v1/files`, { headers: { 'X-Requested-With': 'ewiki' },
+    multipart: { file: { name, mimeType: 'text/plain', buffer: Buffer.from(text) } } })).json();
+  const att = await up(`attached-${run}.txt`, `attached ${run}`);
+  const drafted = await up(`drafted-${run}.txt`, `drafted ${run}`);
+  const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.attachment', title: `Attached ${run}`, body: { file: { hash: att.hash, name: att.name } } });
+  const draft = await call('POST', '/api/v1/drafts', { category_id: cat.id, type: 'core.attachment', title: `Drafted ${run}`, body: { file: { hash: drafted.hash, name: drafted.name } } });
+  await page.goto(`${BASE}/app/media?category=${cat.id}`);
+  await idle();
+  const attTile = page.getByRole('button', { name: new RegExp(`^attached-${run}\\.txt`) });
+  const draftTile = page.getByRole('button', { name: new RegExp(`^drafted-${run}\\.txt`) });
+  await attTile.waitFor();
+  await draftTile.waitFor();
+  // the source is shown as text on the tile
+  await attTile.getByText(/^(Attachment|Anhang)$/).waitFor();
+  await draftTile.getByText(/^(Draft|Entwurf)$/).waitFor();
+  await a11y('media library with files of every source');
+  // only drafts: the attachment goes, the draft stays (keyboard)
+  const sources = page.getByRole('group', { name: /^(Source|Quelle)$/ });
+  for (const name of [/^(Media library|Medienbibliothek)$/, /^(Attachment|Anhang)$/, /^(Page|Seite)$/]) {
+    await sources.getByRole('checkbox', { name }).focus();
+    await page.keyboard.press('Space');
+  }
+  await attTile.waitFor({ state: 'detached' });
+  await draftTile.waitFor();
+  await sources.getByRole('checkbox', { name: /^(Attachment|Anhang)$/ }).check();
+  // the details name the places; the link leads there
+  await attTile.click();
+  const det = page.getByRole('dialog', { name: `attached-${run}.txt` });
+  await det.getByRole('heading', { name: /^(Where the file is used|Wo die Datei vorkommt)$/ }).waitFor();
+  await det.getByRole('link', { name: /^(Open the file|Datei öffnen)$/ }).waitFor();
+  await a11y('details of a file of an attachment');
+  await det.getByRole('link', { name: `Attached ${run}` }).click();
+  await page.waitForURL(new RegExp(`/e/${el.id}$`));
+  await call('DELETE', `/api/v1/drafts/${draft.id}`);
+});
+
 test('media library: upload with rights options, details, image editor', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAXUlEQVR4nAXBMQEAMAgEsVfCjIiKYK6SV3IzIiqCGUVNJBHiiCssEE+skJJITnITJyQv2UQqojjFLVxQvGILyYQ55hobzDNrpCaa09zGDc1rtpGGGM5wBw8Mb9jhA/3OQpEMoO8GAAAAAElFTkSuQmCC', 'base64');
   await page.goto(`${BASE}/app/media`);

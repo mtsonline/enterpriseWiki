@@ -12,6 +12,7 @@
  "perm.content.forms.external_help": "Send submissions to any e-mail address and to webhooks (without it only to members of the wiki).",
  "forms.required_note": "Fields marked with * are required.",
  "forms.required": "required",
+ "forms.media_source": "Form submission",
  "forms.submit": "Submit",
  "forms.choose": "Please choose",
  "forms.stars": "{n} stars",

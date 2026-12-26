@@ -2395,6 +2395,22 @@ actions:
       - name: default
         given: ['core.media.upload#default']
         as: admin
+  - id: core.media.files
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/media/files
+    success_status: 200
+    summary:
+      text:
+        en: List all stored files of every source (media library, attachments, pages, drafts, plugins) with the places you may see
+        de: "Alle gespeicherten Dateien aus allen Quellen auflisten (Medienbibliothek, Anhänge, Seiten, Entwürfe, Plugins), mit den Stellen, die Sie sehen dürfen"
+    signed_in: true
+    cli: {command: [media, files], builtin: true}
+    ui: {entry: /app/media}
+    examples:
+      - name: default
+        given: ['core.media.upload#default']
+        as: admin
   - id: core.media.upload
     category: CATEGORY_ACTION
     method: POST

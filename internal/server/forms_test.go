@@ -147,6 +147,19 @@ func TestForms(t *testing.T) {
 	if code != 200 || !bytes.Equal(data, letter) || !strings.HasPrefix(hdr.Get("Content-Disposition"), "attachment") {
 		t.Fatalf("download: %d, %d bytes, %v", code, len(data), hdr)
 	}
+	// the file is a place of the media library: for whoever sees the
+	// submissions, with the address of its download; not for others
+	var lib filesPage
+	admin.must("GET", "/api/v1/media/files?source=content.forms", nil, &lib, 200)
+	if len(lib.Files) != 1 || len(lib.Files[0].Places) != 1 || lib.Files[0].Places[0].Kind != "content.forms" ||
+		lib.Files[0].Places[0].File != fmt.Sprintf("/api/v1/x/content.forms/submissions/%d/files/0", sid) || lib.Files[0].Places[0].URL != fmt.Sprintf("/e/%d", form.ID) {
+		t.Fatalf("form file in the media library: %+v", lib)
+	}
+	var carlLib filesPage
+	carl.must("GET", "/api/v1/media/files?source=content.forms", nil, &carlLib, 200)
+	if len(carlLib.Files) != 0 {
+		t.Fatalf("carl sees a file sent with a form: %+v", carlLib)
+	}
 	code, data, _ = admin.fetch(t, fmt.Sprintf("/api/v1/x/content.forms/elements/%d/submissions.csv", form.ID))
 	if code != 200 || !strings.Contains(string(data), `'=HYPERLINK`) || !strings.Contains(string(data), "IT") {
 		t.Fatalf("csv: %d %s", code, data)
@@ -195,6 +208,15 @@ func TestForms(t *testing.T) {
 	admin.must("GET", fmt.Sprintf("/api/v1/x/content.forms/elements/%d/submissions", form.ID), nil, &list, 200)
 	if list.Total != 1 {
 		t.Fatalf("after delete: %d", list.Total)
+	}
+	// with the submission its file leaves the media library
+	admin.must("GET", "/api/v1/media/files?source=content.forms", nil, &lib, 200)
+	for _, f := range lib.Files {
+		for _, pl := range f.Places {
+			if pl.File == fmt.Sprintf("/api/v1/x/content.forms/submissions/%d/files/0", sid) {
+				t.Fatalf("the file of a deleted submission is still listed: %+v", lib)
+			}
+		}
 	}
 	formSubmissionRights(t, admin, carl, c.ID, form.ID, list.Items[0].ID)
 }

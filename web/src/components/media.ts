@@ -676,3 +676,118 @@ export function pickMedium(opts: { categoryId?: number; type?: string } = {}): P
     })();
   });
 }
+
+// ---------------------------------------------------------------- all files of every source
+
+/** A place where a stored file is shown (GET /api/v1/media/files). */
+export interface FilePlace { kind: string; id?: number; ref?: string; title: string; category_id?: number; type?: string; url: string; file?: string; view_only?: boolean; label?: string }
+/** A stored file with the places the viewer may see. */
+export interface LibraryFile { hash: string; name: string; mime: string; size: number; created_at: string; places: FilePlace[] }
+
+const CORE_SOURCES = ['media', 'attachment', 'page', 'draft'] as const;
+
+/** Name of the kind of a place (plugins: their translation, else their id). */
+function sourceLabel(p: FilePlace): string {
+  return (CORE_SOURCES as readonly string[]).includes(p.kind) ? t(`media.source.${p.kind}`) : p.label ? t(p.label) : p.kind;
+}
+
+/** Thumbnail of a file of any source: pictures where a place delivers them. */
+function fileThumb(f: LibraryFile): HTMLElement {
+  const medium = f.places.find((p) => p.kind === 'media' && p.id);
+  const pic = isImage(f) ? (medium ? mediaURL({ id: medium.id! }, { w: 200 }) : f.places.find((p) => p.file?.startsWith('/api/v1/files/'))?.file) : undefined;
+  if (pic) {
+    const img = h('img', { src: pic, alt: '', loading: 'lazy', width: 200, height: 200, draggable: medium?.view_only ? 'false' : 'true' });
+    return medium?.view_only ? protect(img) : img;
+  }
+  const ext = (f.name.split('.').pop() ?? '').slice(0, 5).toUpperCase();
+  return h('span', { class: 'ew-media-icon', 'aria-hidden': 'true' }, isPDF(f) ? 'PDF' : ext || '?');
+}
+
+/** Details of a file that is not (only) in the media library: its places with links. */
+function fileDetails(f: LibraryFile, changed: () => void): void {
+  const medium = f.places.find((p) => p.kind === 'media' && p.id);
+  const open = f.places.find((p) => p.file);
+  const list = h('ul', { class: 'ew-media-places' }, ...f.places.map((p) => h('li', null,
+    h('span', { class: 'ew-media-source' }, `${sourceLabel(p)}: `),
+    h('a', { href: p.url }, p.title || t('media.untitled')))));
+  const dlg = openDialog(f.name, h('div', null,
+    h('p', null, `${f.mime} · ${humanSize(f.size)} · ${fmtDate(f.created_at, state.lang)}`),
+    h('h3', null, t('media.places')), list,
+    open?.file ? h('p', null, h('a', { href: open.file, class: 'ew-btn ew-btn--secondary', target: '_blank', rel: 'noopener' }, t('media.file_open'))) : null),
+  [medium ? button(t('media.open_in_library'), async () => {
+    dlg.close();
+    const m = await api.get<Medium>(`media/${medium.id}`).catch(() => null);
+    if (m) void openMedium(m, changed);
+  }) : null, button(t('common.close'), () => dlg.close(), { variant: 'subtle' })].filter((b): b is HTMLButtonElement => b !== null));
+  list.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => dlg.close()));
+}
+
+/** The media library: the files of every source (media library,
+ * attachments, pages, drafts, plugins) with filters for source, category,
+ * type and name; each file shows where it is used. */
+export async function fileLibrary(opts: { categoryId?: number } = {}): Promise<HTMLElement> {
+  const cat = await categorySelect({ selected: opts.categoryId, perm: 'view', noneLabel: t('media.all_categories'), onChange: () => void load() });
+  const q = textInput({ type: 'search', placeholder: t('media.search') });
+  const type = select(['', 'image', 'pdf', 'document', 'video', 'audio', 'other'].map((v) => ({ value: v, label: t(`media.type.${v || 'all'}`) })), '');
+  const sources = CORE_SOURCES.map((k) => ({ kind: k, box: checkbox(t(`media.source.${k}`), true) }));
+  const sourceSet = h('fieldset', { class: 'ew-fieldset ew-media-sources' }, h('legend', null, t('media.source.label')), ...sources.map((s) => s.box.el));
+  const grid = h('ul', { class: 'ew-media-grid' });
+  const status = h('p', { class: 'ew-help', role: 'status' });
+  let shown: LibraryFile[] = [];
+  let offset = 0;
+  const more = button(t('media.more'), () => void load(true));
+  more.hidden = true;
+  let timer = 0;
+  const fresh = newest();
+  const tile = (f: LibraryFile): HTMLElement => {
+    // a file of the media library is named by its title and opens its details
+    const medium = f.places.find((p) => p.kind === 'media' && p.id);
+    const name = medium?.title || f.name;
+    const b = h('button', { type: 'button', class: 'ew-media-tile' },
+      h('span', { class: 'ew-media-thumb', 'aria-hidden': 'true' }, fileThumb(f)),
+      // the name comes from the visible text (WCAG 2.5.3); type and view-only for screen readers
+      h('span', { class: 'ew-media-name', title: name }, name),
+      f.name.includes('.') ? h('span', { class: 'sr-only' }, ` (${f.name.split('.').pop()!.toUpperCase()})`) : null,
+      medium?.view_only ? h('span', { class: 'sr-only' }, ` (${t('media.view_only')})`) : null,
+      // the source as text, not only as a symbol (WCAG 1.4.1)
+      h('span', { class: 'ew-media-source' }, [...new Set(f.places.map(sourceLabel))].join(', ')));
+    b.addEventListener('click', async () => {
+      if (medium && f.places.length === 1) {
+        const m = await api.get<Medium>(`media/${medium.id}`).catch(() => null);
+        if (m) void openMedium(m, () => void load());
+      } else fileDetails(f, () => void load());
+    });
+    return h('li', { class: 'ew-media-item' }, b);
+  };
+  const load = async (next = false) => {
+    const current = fresh();
+    const chosen = sources.filter((s) => s.box.input.checked).map((s) => s.kind);
+    if (!next) offset = 0;
+    status.textContent = t('common.loading');
+    try {
+      // all core sources checked: no filter, so places of plugins are listed too
+      const params = new URLSearchParams(qs({ category: cat.value() || undefined, recursive: cat.value() ? 1 : undefined, q: q.value.trim() || undefined,
+        type: type.value || undefined, limit: 120, offset: offset || undefined }).slice(1));
+      if (chosen.length < sources.length) chosen.forEach((k) => params.append('source', k));
+      const page = chosen.length === 0 ? { files: [], more: false } : await api.get<{ files: LibraryFile[]; more: boolean }>(`media/files?${params.toString()}`);
+      if (!current()) return;
+      shown = next ? [...shown, ...page.files] : page.files;
+      offset += page.files.length;
+      if (next) append(grid, page.files.map(tile)); else grid.replaceChildren(...page.files.map(tile));
+      more.hidden = !page.more;
+      status.textContent = shown.length ? t(page.more ? 'media.count_more' : 'media.count', { n: String(shown.length) }) : t('media.none');
+    } catch (e) {
+      if (current()) status.textContent = errorText(e);
+    }
+  };
+  q.addEventListener('input', () => { clearTimeout(timer); timer = window.setTimeout(() => void load(), 300); });
+  type.addEventListener('change', () => void load());
+  sources.forEach((s) => s.box.input.addEventListener('change', () => void load()));
+  const up = button(t('media.upload'), async () => {
+    if (await uploadDialog({ categoryId: cat.value() || opts.categoryId })) void load();
+  }, { variant: 'primary' });
+  void load();
+  return h('div', { class: 'ew-media-browser' },
+    h('div', { class: 'ew-media-toolbar' }, cat.field(t('media.category')), field(t('media.search'), q), field(t('media.type.label'), type), up),
+    sourceSet, status, grid, more);
+}

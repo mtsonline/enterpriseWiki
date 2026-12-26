@@ -16,6 +16,9 @@ import (
 )
 
 const mediaUsage = `usage: ewiki media list [--category ID] [--recursive] [--q TEXT] [--type image|pdf|document|video|audio]
+       ewiki media files [--source media,attachment,page,draft,PLUGIN] [--category ID] [--recursive] [--q TEXT]
+                         [--type image|pdf|document|video|audio|other] [--sort created|name|size] [--offset N]
+                         (all stored files of every source, each with the places you may see)
        ewiki media upload FILE --category ID [--title T] [--alt A] [--description D] [--no-download]
                          [--watermark none|uploader_only|uploader_view|viewer_view|viewer_all]
                          [--wm-user] [--wm-date] [--wm-comment TEXT] [--acl JSON] [--attach PAGE-ID]
@@ -58,6 +61,9 @@ func (e *env) media(args []string) error {
 	out := fs.String("o", "", "output file")
 	viewer := fs.String("viewer", "", "office program (plugin id)")
 	mode := fs.String("mode", "", "edit or view")
+	source := fs.String("source", "", "sources, separated by commas")
+	sortBy := fs.String("sort", "", "order")
+	offset := fs.Int("offset", 0, "files to skip")
 	var pos []string
 	for len(args) > 0 {
 		if err := fs.Parse(args); err != nil {
@@ -95,6 +101,29 @@ func (e *env) media(args []string) error {
 		}
 		v.Set("limit", "200")
 		return e.apiBody("GET", "/api/v1/media?"+v.Encode(), nil, *as)
+	case "files":
+		v := url.Values{}
+		for _, k := range strings.Split(*source, ",") {
+			if k = strings.TrimSpace(k); k != "" {
+				v.Add("source", k)
+			}
+		}
+		if *cat > 0 {
+			v.Set("category", strconv.FormatInt(*cat, 10))
+		}
+		if *recursive {
+			v.Set("recursive", "1")
+		}
+		for k, x := range map[string]string{"q": *q, "type": *typ, "sort": *sortBy} {
+			if x != "" {
+				v.Set(k, x)
+			}
+		}
+		if *offset > 0 {
+			v.Set("offset", strconv.Itoa(*offset))
+		}
+		v.Set("limit", "200")
+		return e.apiBody("GET", "/api/v1/media/files?"+v.Encode(), nil, *as)
 	case "info", "versions", "usage", "acl":
 		i, err := id()
 		if err != nil {

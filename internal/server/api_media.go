@@ -13,6 +13,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/feedfetch"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/library"
 	"github.com/mtsonline/enterprisewiki/internal/media"
 	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
@@ -102,6 +103,16 @@ func (s *Server) routesMedia() {
 		}
 		return m().List(r.Context(), media.ListInput{CategoryID: cat, Recursive: q.Get("recursive") == "1", Query: q.Get("q"),
 			Type: q.Get("type"), UsedBy: usedBy, Sort: q.Get("sort"), Limit: qInt(r, "limit"), Offset: qInt(r, "offset")})
+	})
+	// action: core.media.files
+	s.handle("GET /api/v1/media/files", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		cat, _ := strconv.ParseInt(q.Get("category"), 10, 64)
+		if len(q["source"]) > 20 {
+			return nil, apperr.BadRequest("too many sources")
+		}
+		return s.app.Library.List(r.Context(), library.ListInput{Kinds: q["source"], CategoryID: cat, Recursive: q.Get("recursive") == "1",
+			Query: q.Get("q"), Type: q.Get("type"), Sort: q.Get("sort"), Limit: qInt(r, "limit"), Offset: qInt(r, "offset")})
 	})
 	// action: core.media.upload
 	s.handle("POST /api/v1/media", func(w http.ResponseWriter, r *http.Request) (any, error) {
