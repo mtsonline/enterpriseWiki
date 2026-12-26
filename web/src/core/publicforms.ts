@@ -21,6 +21,9 @@ export function hydratePublicForms(root: ParentNode): void {
     const status = form.querySelector<HTMLElement>('.ew-public-form-status');
     if (!plugin || !name || element < 1 || index < 1 || !submit || !status) return;
     const lang = form.closest<HTMLElement>('[lang]')?.getAttribute('lang') || state.lang;
+    // the application checks the fields itself and says what is missing in
+    // the status line (the browser's own bubbles stay without JavaScript)
+    form.noValidate = true;
     status.textContent = '';
     submit.disabled = false;
     form.addEventListener('submit', (ev) => {
