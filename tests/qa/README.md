@@ -60,6 +60,7 @@ How the wiki answers when it is very large. `qa scale-seed` creates an area, a t
 ```bash
 tests/qa/local.sh live
 EWIKI_QA_LIVE_STAGES=1x50x6,200x10x6 EWIKI_QA_LIVE_HOLD=10m tests/qa/local.sh live
+EWIKI_QA_LIVE_OFFICE=50x4,200x4 tests/qa/local.sh live
 ```
 
 As in a large company, many working groups work live at the same time, each in its own instance of a page: the editor of the page and the whiteboards (drawings) shown in it, and on many pages at once. A stage is *pages* x *instances per page* x *persons per instance* (`-live-stages`, default `1x1x5,1x20x6,10x10x6,50x10x6`). Every person keeps a connection to the room of their instance and writes without pause for `-live-hold` (default 60 s): changes (`-live-rate`, 3 a second in the editor) and the cursor or pointer. Measured per stage: the time from a change to each other person of the group (p50, p95, p99, maximum), changes that never arrived (each sender numbers them), gaps of more than a second in the stream of a person, connections that failed or broke off, CPU and memory of the wiki. A stage passes with p95 ≤ 100 ms, p99 ≤ 250 ms, maximum ≤ 1 s and nothing lost, no gap and no broken connection. The report gets the section "Live collaboration".

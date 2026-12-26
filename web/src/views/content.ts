@@ -340,7 +340,7 @@ document.addEventListener('ewiki:new-top-category', () => newCategoryDialog(0));
 export function newCategoryDialog(parent: number): void {
   void (async () => {
     const parentPick = await categorySelect({ selected: parent, perm: 'manage', noneLabel: hasPerm('core.categories.create_top') ? t('category.top_level') : undefined });
-    const parentSel = parentPick.select;
+    const parentSel = parentPick.control;
     const titles = langFields(t('common.title'), {}, { required: true });
     const descs = langFields(t('common.description'), {}, { multiline: true });
     const tags = textInput({ name: 'tags' });

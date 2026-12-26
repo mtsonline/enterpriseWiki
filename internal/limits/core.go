@@ -28,6 +28,8 @@ const (
 	RateGuestBurst             = "core.rate.guest_burst"
 	RateExpensive              = "core.rate.expensive_per_second"
 	RateExpensiveBurst         = "core.rate.expensive_burst"
+	WOPIRate                   = "core.office.wopi_rate"
+	WOPIBurst                  = "core.office.wopi_burst"
 	LivePersons                = "core.live.persons"
 	LivePerPerson              = "core.live.connections_per_person"
 	AuditSearchDays            = "core.audit.search_days"
@@ -145,7 +147,7 @@ func init() {
 		// up to how many categories a picker gets the whole tree; above, the
 		// upper levels and a search on the server (large wikis)
 		Def{Key: CategoryPickerAll, Group: "requests", Unit: "count", Default: 2000, Min: 1, Max: 5000,
-			Label: "Whole tree in category pickers", Help: "Up to how many categories a category picker lists them all. With more, it lists the upper levels and finds the others by a search on the server."},
+			Label: "Whole list of categories at once", Help: "Up to how many categories the menu editor gets them all in one answer. With more, it gets the upper levels and finds the others by a search. The tree of the category pickers reads level by level and is not limited by it."},
 		Def{Key: RequestGuestKB, Group: "requests", Unit: "kb", Default: 64, Min: 4, Max: 4096,
 			Label: "Request size without sign-in", Help: "Largest body of a request that carries no session and no API key (sign-in, forms of guests)."},
 		Def{Key: RequestBodyKB, Group: "requests", Unit: "kb", Default: 1024, Min: 64, Max: 65536,
@@ -202,6 +204,10 @@ func init() {
 			Label: "Expensive requests", Help: "Searches, previews, exports and uploads per second of an account or address, on top of the general limit."},
 		Def{Key: RateExpensiveBurst, Group: "rate", Unit: "count", Default: 50, Min: 1, Max: 100000,
 			Label: "Reserve for expensive requests", Help: "Expensive requests an account or address may send at once."},
+		Def{Key: WOPIRate, Group: "rate", Unit: "per_second", Default: 20, Min: 1, Max: 100000,
+			Label: "Requests of an office server per document and person", Help: "Requests per second an office server may send with one access token in the long run. A token stands for one person and one document."},
+		Def{Key: WOPIBurst, Group: "rate", Unit: "count", Default: 200, Min: 1, Max: 1000000,
+			Label: "Reserve of an office server per document and person", Help: "Requests an office server may send at once with one access token (opening a document sends several)."},
 		Def{Key: LivePersons, Group: "live", Unit: "count", Default: 50, Min: 2, Max: 1000,
 			Label: "Persons per page", Help: "How many persons edit one page together at the same time. Further ones see the page and are told that it is full."},
 		Def{Key: LivePerPerson, Group: "live", Unit: "count", Default: 5, Min: 1, Max: 50,

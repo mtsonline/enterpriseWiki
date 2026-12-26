@@ -210,6 +210,15 @@ func PrepareSource(ctx context.Context, svc *content.Service, parent int64, lang
 	if id, ok := m["category_id"].(float64); ok && id > 0 {
 		return body, nil
 	}
+	if content.Importing(ctx) {
+		// an import creates only what its file names: the file names the
+		// category of the entries (a category line of its own), and the
+		// test run writes nothing at all
+		if content.ImportTesting(ctx) {
+			return body, nil // Normalize reports the missing category
+		}
+		return nil, apperr.BadRequest("the settings name no category for the entries")
+	}
 	c, err := svc.CreateCategory(ctx, content.CategoryInput{ParentID: &parent, Titles: map[string]string{lang: title}})
 	if err != nil {
 		return nil, err
