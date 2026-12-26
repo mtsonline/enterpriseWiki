@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
@@ -264,7 +266,29 @@ func (f ElementFilter) SQLWith(alias string, arg func(any) string) string {
 		return "TRUE"
 	}
 	a, b, c := arg(f.Cats), arg(f.Hide), arg(f.Extra)
-	return "((" + alias + ".category_id = ANY(" + a + "::bigint[]) AND NOT (" + alias + ".id = ANY(" + b + "::bigint[]))) OR " + alias + ".id = ANY(" + c + "::bigint[]))"
+	return "((" + InList(alias+".category_id", a, "bigint") + " AND NOT " + InList(alias+".id", b, "bigint") + ") OR " + InList(alias+".id", c, "bigint") + ")"
+}
+
+// Planned returns the arguments of a query with lists of InList for
+// pgx, asking PostgreSQL for a plan made for these values
+// (pgx.QueryExecModeExec) instead of the generic plan of a prepared
+// statement. Only then does the planner know how long the lists are: a
+// generic plan assumes 10 values and, with 100 000 categories, checks the
+// pages one category at a time (5 times slower in the load test of large
+// wikis). Planning each time costs well under a millisecond; use it for
+// queries over many pages (search, lists, reports), not for single rows.
+func Planned(args []any) []any { return append([]any{pgx.QueryExecModeExec}, args...) }
+
+// InList is the condition "col is one of the values of the array ph" (a
+// placeholder; typ is the type of the values, for example "bigint"). It is
+// written as IN over unnest instead of col = ANY(ph): for an array given as
+// a parameter (the generic plan of a prepared statement) PostgreSQL walks
+// the whole array for every row, which takes seconds with the tens of
+// thousands of categories of a large wiki, while the subquery is hashed
+// once (load test of large wikis, 24.12.2026). The array holds no NULL, so
+// NOT InList is the plain opposite.
+func InList(col, ph, typ string) string {
+	return "(" + col + " IN (SELECT unnest(" + ph + "::" + typ + "[])))"
 }
 
 // Allows reports whether the filter lets an element through (for results

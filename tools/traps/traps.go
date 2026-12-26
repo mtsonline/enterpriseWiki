@@ -204,8 +204,8 @@ var traps = []trap{
 	{
 		ID: "acl.element-hidden", About: "elements with rules of their own are shown to everybody who may see the category",
 		File: "internal/acl/element.go",
-		Old:  `".id = ANY(" + b + "::bigint[]))) OR "`,
-		New:  `".id = ANY(" + b + "::bigint[]) AND FALSE)) OR "`,
+		Old:  `" AND NOT " + InList(alias+".id", b, "bigint") + ") OR "`,
+		New:  `" AND NOT (" + InList(alias+".id", b, "bigint") + " AND FALSE)) OR "`,
 		Pkg:  "./internal/server/", Tests: "^TestElementRights$",
 	},
 	{
@@ -2795,7 +2795,7 @@ var traps = []trap{
 	{
 		ID: "category.element-lists-itself", About: "an element that shows a category does not list itself",
 		File: "internal/content/categoryview.go",
-		Old:  "where := `e.deleted_at IS NULL AND e.id <> ALL($4::bigint[]) AND",
+		Old:  "where := `e.deleted_at IS NULL AND NOT ` + acl.InList(\"e.id\", \"$4\", \"bigint\") + ` AND",
 		New:  "where := `e.deleted_at IS NULL AND cardinality($4::bigint[]) >= 0 AND",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryElements$",
 	},
@@ -10031,6 +10031,20 @@ var traps = []trap{
 		Old:  "\t\t\tcase LimitSender:\n\t\t\t\tkey = from\n",
 		New:  "\t\t\tcase LimitSender:\n\t\t\t\tkey = \"\"\n",
 		Pkg:  "./internal/server/", Tests: "^TestMailLimits$",
+	},
+	{
+		ID: "content.recent-by-me-one-batch", About: "my latest pages read only the newest batch of revisions and miss older pages",
+		File: "internal/content/search.go",
+		Old:  "\t\tif len(revs) < batch {\n\t\t\tbreak\n\t\t}\n\t}\n\treturn out, nil",
+		New:  "\t\tif len(revs) <= batch {\n\t\t\tbreak\n\t\t}\n\t}\n\treturn out, nil",
+		Pkg:  "./internal/server/", Tests: "^TestRecentlyEditedByMe$",
+	},
+	{
+		ID: "search.category-quick-look-always", About: "the quick look at the titles as JSON text hides categories whose titles hold a quote",
+		File: "internal/content/search.go",
+		Old:  "\tquick := strings.IndexFunc(like, func(r rune) bool { return r == '\"' || r == '\\\\' || r < 0x20 }) < 0",
+		New:  "\tquick := like != \"\"",
+		Pkg:  "./internal/server/", Tests: "^TestSearchCategoryTitles$",
 	},
 	{
 		ID: "sdk.public-form-other-block", About: "a public form is sent although the block the browser names is another block",
