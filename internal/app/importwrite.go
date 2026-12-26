@@ -38,10 +38,10 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/importer"
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
-	"github.com/mtsonline/enterprisewiki/internal/storage"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/media"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
 // JobImportWrite is the job that runs test runs and writings.
@@ -1442,11 +1442,15 @@ func (w *importWriter) draftFile(n int, l *importfile.Line) error {
 		}
 	} else {
 		var f *storage.File
-		if err = open(func(r io.Reader) error { var err error; f, err = w.a.Files.Put(storage.ForOwner(w.ctx, owner), r, l.Name); return err }); err == nil {
+		if err = open(func(r io.Reader) error {
+			var err error
+			f, err = w.a.Files.Put(storage.ForOwner(w.ctx, owner), r, l.Name)
+			return err
+		}); err == nil {
 			author, name := w.author(v.Author)
 			body, _ := json.Marshal(map[string]any{"file": map[string]string{"hash": f.Hash, "name": l.Name}, "description": ""})
 			_, err = w.a.Content.ImportDraft(w.ctx, content.ImportedDraft{Run: w.run, CategoryID: cat, Type: "core.attachment",
-				Revision: content.ImportedRevision{Title: l.Name, Body: body, Author: &author, AuthorName: name, At: importTime(v.At)},
+				Revision:  content.ImportedRevision{Title: l.Name, Body: body, Author: &author, AuthorName: name, At: importTime(v.At)},
 				CreatedBy: &author, CreatedAt: importTime(l.Versions[0].At), InTx: w.keepRef(l.Ref, "draft")})
 		}
 	}
