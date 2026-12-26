@@ -60,6 +60,7 @@ func main() {
 	var lv LiveOptions
 	fs.StringVar(&lv.Stages, "live-stages", "1x1x5,1x20x6,10x10x6,50x10x6", "live: pages x instances per page x persons per instance, per stage")
 	fs.DurationVar(&lv.Hold, "live-hold", 60*time.Second, "live: measuring time per stage")
+	fs.StringVar(&lv.Office, "live-office", "10x4,50x4", "live: office documents x persons per document, per stage (the generator plays the office server)")
 	fs.Float64Var(&lv.Rate, "live-rate", 3, "live: changes per second and person in the editor (whiteboards: the pointer twice as often)")
 	fs.StringVar(&lo.Stages, "stages", "100,500,1000,2500,5000,10000", "load: concurrent virtual users per stage")
 	fs.DurationVar(&lo.Hold, "hold", 40*time.Second, "load: duration of a stage")

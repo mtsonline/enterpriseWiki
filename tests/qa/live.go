@@ -30,6 +30,8 @@ type LiveOptions struct {
 	Stages string        // pages x instances per page x persons per instance, e.g. "1x1x5,1x20x6,20x10x6"
 	Hold   time.Duration // measuring time per stage
 	Rate   float64       // changes per second and person in the editor
+	// Office: documents x persons per document, per stage (office.go)
+	Office string
 }
 
 // LiveStage is one stage of the live load.
@@ -56,13 +58,14 @@ type LiveStage struct {
 
 // LiveResult is written to live.json.
 type LiveResult struct {
-	Started time.Time   `json:"started"`
-	Target  string      `json:"target"`
-	Hold    float64     `json:"hold_s"`
-	Rate    float64     `json:"rate"`
-	Machine string      `json:"machine"`
-	Stages  []LiveStage `json:"stages"`
-	Notes   []string    `json:"notes"`
+	Started time.Time     `json:"started"`
+	Target  string        `json:"target"`
+	Hold    float64       `json:"hold_s"`
+	Rate    float64       `json:"rate"`
+	Machine string        `json:"machine"`
+	Stages  []LiveStage   `json:"stages"`
+	Office  []OfficeStage `json:"office,omitempty"`
+	Notes   []string      `json:"notes"`
 }
 
 // Targets of the live load: relay p95 within 100 ms, p99 within 250 ms,
@@ -125,8 +128,50 @@ func live(o Options, lo LiveOptions, w *World) error {
 		}
 		time.Sleep(5 * time.Second)
 	}
+	if err := liveOffice(o, lo, w, adm, res, cookies, editors); err != nil {
+		return err
+	}
 	res.Notes = append(res.Notes, "Wiki, database and load generator ran on the same machine ("+res.Machine+"). The generator needs part of the CPU itself, so the numbers are a lower bound for this hardware.")
 	return writeJSON(o.Out, "live.json", res)
+}
+
+// liveOffice runs the stages of office documents (office.go): the load
+// generator plays the office server for the time of the stages.
+func liveOffice(o Options, lo LiveOptions, w *World, adm *Client, res *LiveResult, cookies []string, editors []int) error {
+	type stage struct{ docs, group int }
+	var stages []stage
+	for _, s := range strings.Split(lo.Office, ",") {
+		var st stage
+		if n, _ := fmt.Sscanf(strings.TrimSpace(s), "%dx%d", &st.docs, &st.group); n == 2 && st.docs > 0 && st.group > 0 {
+			stages = append(stages, st)
+		}
+	}
+	if len(stages) == 0 {
+		return nil
+	}
+	office, err := startOfficeServer()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = office.srv.Close() }()
+	reset, err := useOffice(adm, office)
+	if err != nil {
+		return err
+	}
+	defer reset()
+	for _, st := range stages {
+		st2 := officeStage(o, adm, office, w, st.docs, st.group, lo.Hold, cookies, editors)
+		res.Office = append(res.Office, st2)
+		fmt.Printf("live: %4d office documents x %2d persons: %d saves, %d failed requests, %d documents with a lost save; wiki %.1f cores; targets met: %v\n",
+			st2.Documents, st2.Group, st2.Saves, st2.Failed, st2.Lost, st2.WikiCPU, st2.Met)
+		if st2.First != "" {
+			fmt.Printf("live: first failure: %s\n", st2.First)
+		}
+		if err := writeJSON(o.Out, "live.json", res); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // livePages creates pages with instances live instances each: the page
@@ -357,6 +402,22 @@ func liveTable(b *strings.Builder, r *LiveResult) {
 		}
 		fmt.Fprintf(b, "| %d | %d | %d | %d | %d | %d | %.1f | %.1f | %.1f | %.1f | %d | %d | %.1f / %.1f / %.1f of %d | %.0f | %s |\n",
 			s.Pages, s.Instances, s.Group, s.Connections, s.Failed, s.Broken, s.Relay.P50, s.Relay.P95, s.Relay.P99, s.Relay.Max, s.Lost, s.Gaps, s.WikiCPU, s.GenCPU, s.SystemCPU, s.Cores, s.WikiRSS, met)
+	}
+	if len(r.Office) > 0 {
+		b.WriteString("\nOffice documents (the load generator plays the office server; the wiki checks every request with its proof key):\n\n")
+		b.WriteString("| Documents | Persons per document | Saves | Failed requests | Lost saves | Wiki CPU cores | Targets |\n|---:|---:|---:|---:|---:|---:|---|\n")
+		for _, s := range r.Office {
+			met := "no"
+			if s.Met {
+				met = "yes"
+			}
+			fmt.Fprintf(b, "| %d | %d | %d | %d | %d | %.1f | %s |\n", s.Documents, s.Group, s.Saves, s.Failed, s.Lost, s.WikiCPU, met)
+		}
+		b.WriteString("\n| WOPI request | Count | p50 ms | p95 ms | p99 ms | max ms |\n|---|---:|---:|---:|---:|---:|\n")
+		last := r.Office[len(r.Office)-1]
+		for _, op := range last.Ops {
+			fmt.Fprintf(b, "| %s | %d | %.1f | %.1f | %.1f | %.1f |\n", op.Op, op.Count, op.P50, op.P95, op.P99, op.Max)
+		}
 	}
 	b.WriteString("\nTargets: relay p95 ≤ " + strconv.Itoa(liveP95) + " ms, p99 ≤ " + strconv.Itoa(liveP99) + " ms, max ≤ " + strconv.Itoa(liveMax) + " ms; no lost change, no gap of more than a second, no failed or broken connection.\n")
 }
