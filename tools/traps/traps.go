@@ -10045,6 +10045,8 @@ var traps = []trap{
 		Old:  "\tquick := strings.IndexFunc(like, func(r rune) bool { return r == '\"' || r == '\\\\' || r < 0x20 }) < 0",
 		New:  "\tquick := like != \"\"",
 		Pkg:  "./internal/server/", Tests: "^TestSearchCategoryTitles$",
+	},
+	{
 		ID: "sdk.public-form-other-block", About: "a public form is sent although the block the browser names is another block",
 		File: "internal/app/sdkpublicforms.go",
 		Old:  "\tif found.Name != block.Name() {",
