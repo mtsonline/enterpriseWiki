@@ -484,6 +484,7 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `core.rate.user_per_second`, `core.rate.user_burst` | requests per account: sustained rate and reserve for short peaks | 50 / 500 |
 | `core.rate.guest_per_second`, `core.rate.guest_burst` | requests per address without sign-in (IPv6 per /64 network) | 20 / 200 |
 | `core.rate.expensive_per_second`, `core.rate.expensive_burst` | additionally for search, preview, export and upload | 5 / 50 |
+| `core.office.wopi_rate`, `core.office.wopi_burst` | requests of an office server per access key (one person and one document) instead of per address; see [Office](office.md) | 20 / 200 |
 | `core.auth.passkey_autofill_per_5min` | passkey requests of the user name field per address in 5 minutes (sign-in page) | 600 |
 | `core.auth.register_per_hour`, `core.auth.registrations_pending` | registrations per address in one hour; registrations waiting at the same time | 10 / 10,000 |
 | `core.auth.password_reset_per_hour` | “Forgot your password?” per sender address in one hour | 10 |
