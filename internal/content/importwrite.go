@@ -314,6 +314,21 @@ func importKept(file, stored any) bool {
 	return reflect.DeepEqual(file, stored)
 }
 
+// ImportDraftAllowed checks what writing a draft of type typ in category
+// needs (the right to create there and the checks of the type, for an
+// attachment the permission to add files), without writing it: the test run
+// of a draft whose content does not exist yet (the file of an attachment is
+// stored only when writing).
+func (s *Service) ImportDraftAllowed(ctx context.Context, categoryID int64, typ string) error {
+	if err := s.require(ctx, categoryID, acl.Create); err != nil {
+		return err
+	}
+	if s.Type(typ) == nil {
+		return apperr.BadRequest("unknown or disabled element type %q", typ)
+	}
+	return s.guardCreate(ctx, typ, categoryID)
+}
+
 // ImportedCategory is a category of the full import.
 type ImportedCategory struct {
 	Run      int64

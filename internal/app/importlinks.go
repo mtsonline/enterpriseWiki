@@ -92,6 +92,36 @@ func (w *importWriter) resolveLinks() error {
 			w.item(&w.res.Review, it)
 		}
 	}
+	// the drafts of the run, in the order they were written
+	var drafts []el
+	for ref, t := range l.targets {
+		if _, done := w.written["links:"+ref]; t.kind == "draft" && !done {
+			drafts = append(drafts, el{ref, t.id})
+		}
+	}
+	slices.SortFunc(drafts, func(a, b el) int { return cmp.Compare(a.id, b.id) })
+	for _, d := range drafts {
+		l.missing, l.review = nil, nil
+		key := "links:" + d.ref
+		_, err := w.a.Content.ImportRelinkDraft(w.ctx, w.run, d.id, l.body, func(ctx context.Context, tx pgx.Tx) error {
+			return w.keepRef(key, "links")(ctx, tx, d.id)
+		})
+		if err != nil {
+			if isFatal(err) {
+				return err
+			}
+			w.refuse(0, d.ref, "links", "", err)
+			continue
+		}
+		w.written[key] = d.id
+		for _, a := range uniq(l.missing) {
+			w.item(&w.res.Review, ImportItem{Ref: d.ref, Kind: "draft", Code: "link_missing", Detail: a})
+		}
+		for _, it := range l.review {
+			it.Ref = d.ref
+			w.item(&w.res.Review, it)
+		}
+	}
 	// the comments of the run (only Markdown, no blocks)
 	for ref, t := range l.targets {
 		key := "links:" + ref
@@ -298,6 +328,10 @@ func (l *importLinker) path(kind, ref string) string {
 	switch {
 	case kind == "file" && t.kind == "file":
 		return "/api/v1/media/" + n + "/view"
+	case kind == "file" && t.kind == "draft":
+		// the file of a page that arrived as a draft: the draft of an
+		// attachment (draftFile); after publishing it leads to its element
+		return "/api/v1/x/core.attachment/drafts/" + n + "/file?inline=1"
 	case kind == "ref" && t.kind == "element":
 		return "/e/" + n
 	case kind == "ref" && t.kind == "category":

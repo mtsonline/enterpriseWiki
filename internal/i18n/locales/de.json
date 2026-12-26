@@ -5294,6 +5294,7 @@
  "import.item.link_missing": "Link auf etwas nicht Importiertes",
  "import.item.query_incomplete": "Liste mit unvollständiger Frage",
  "import.item.placeholder": "Platzhalter der Quelle",
+ "import.item.draft_file_versions": "Datei eines Entwurfs: frühere Fassungen der Quelle nicht übernommen (ein Entwurf hat einen Stand; Anzahl im Detail)",
  "import.kind.link": "Eingesetzte Adressen",
  "import.more_items": "{n} weitere Einträge sind nicht aufgeführt.",
  "import.nothing_refused": "Nichts wurde abgelehnt.",

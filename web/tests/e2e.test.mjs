@@ -4383,6 +4383,27 @@ test('the tree of a category picker: keyboard, mouse and a level larger than one
   assert.equal((await call('GET', `/api/v1/elements/${el.id}`)).category_id, leaf.id, 'moved into the chosen category');
 });
 
+// the file of the draft of a new attachment can be downloaded from its
+// editor by whoever may see the draft (decision of the project owner of 26.12.2026)
+test('the draft of an attachment: its file is downloaded from the editor', async () => {
+  const target = await firstSpace();
+  const up = await page.request.post(`${BASE}/api/v1/files`, { headers: { 'X-Requested-With': 'ewiki' },
+    multipart: { file: { name: `draft-file-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`draft file ${run}\n`) } } });
+  assert.equal(up.status(), 201, 'the file is stored');
+  const f = await up.json();
+  const d = await call('POST', '/api/v1/drafts', { category_id: target.id, type: 'core.attachment', title: `Draft file ${run}`,
+    body: { file: { hash: f.hash, name: f.name }, description: '' } });
+  await page.goto(`${BASE}/app/d/${d.id}/edit`);
+  await idle();
+  const link = page.getByRole('link', { name: /^(download|herunterladen)$/i });
+  await link.waitFor();
+  assert.equal(await link.getAttribute('href'), `/api/v1/x/core.attachment/drafts/${d.id}/file`);
+  await a11y('the draft of an attachment');
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  assert.equal(await download.failure(), null, 'the file of the draft is downloaded');
+  await call('DELETE', `/api/v1/drafts/${d.id}`);
+});
+
 test('a page duplicated, the copy moved to another category, an older version viewed and restored', async () => {
   const from = (await call('POST', '/api/v1/categories', { titles: { en: `From ${run}`, de: `Von ${run}` } })).id;
   const to = (await call('POST', '/api/v1/categories', { titles: { en: `To ${run}`, de: `Nach ${run}` } })).id;

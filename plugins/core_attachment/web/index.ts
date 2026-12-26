@@ -9,11 +9,15 @@ export function register(): void {
   registerEditor('core.attachment', (container, body, ctx) => {
     const b = (body ?? {}) as Partial<Body>;
     let file: UploadedFile | null = b.file ?? null;
+    const saved = b.file?.hash; // the file the saved draft holds
     const status = h('p', { class: 'ewa-status', role: 'status' });
     const showStatus = () => {
       status.replaceChildren(file ? t('core.attachment.current', { name: file.name, size: humanSize(file.size) }) : t('core.attachment.none'));
       if (file && ctx.elementId) {
         status.append(' ', h('a', { href: `/api/v1/x/core.attachment/elements/${ctx.elementId}/file?hash=${file.hash}`, download: '' }, t('core.attachment.download')));
+      } else if (file && ctx.draftId && file.hash === saved) {
+        // the file of the draft as saved (a new upload is not part of it yet)
+        status.append(' ', h('a', { href: `/api/v1/x/core.attachment/drafts/${ctx.draftId}/file`, download: '' }, t('core.attachment.download')));
       }
     };
     const input = h('input', { type: 'file', class: 'ew-input' });

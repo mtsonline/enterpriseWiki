@@ -109,6 +109,53 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		}
 		return h.Handled{}, nil
 	})
+	// GET /api/v1/x/core.attachment/drafts/{id}/file?inline=1
+	// Delivers the file of the draft of an attachment to whoever may see the
+	// draft (decision of the project owner of 26.12.2026). A draft that was
+	// published leads to the file of its element, with the rights of the
+	// element: links to the draft keep working.
+	// action: core.attachment.draft_file
+	host.Handle("GET", "/drafts/{id}/file", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := h.PathID(r, "id")
+		if err != nil {
+			return nil, err
+		}
+		ctx := r.Context()
+		d, err := host.Content.GetDraft(ctx, id)
+		if err != nil {
+			if st, _, _ := apperr.Status(err); st != http.StatusNotFound {
+				return nil, err
+			}
+			// gone: published (its element decides) or never visible
+			el, serr := host.Content.DraftSuccessor(ctx, id)
+			if serr != nil || el == 0 {
+				return nil, err
+			}
+			to := fmt.Sprintf("/api/v1/x/core.attachment/elements/%d/file", el)
+			if r.URL.Query().Get("inline") == "1" {
+				to += "?inline=1"
+			}
+			http.Redirect(w, r, to, http.StatusFound)
+			return h.Handled{}, nil
+		}
+		if d.Type != "core.attachment" {
+			return nil, apperr.NotFound("file")
+		}
+		// strictly confidential places: no downloads without the permission to manage
+		if _, noDL := host.ACL.FileProtection(ctx, d.CategoryID); noDL && !host.ACL.Can(ctx, identity.From(ctx), d.CategoryID, acl.Manage) {
+			return nil, apperr.Forbidden("strictly confidential files cannot be downloaded")
+		}
+		b, err := decode(d.Body)
+		if err != nil || b.File == nil {
+			return nil, apperr.NotFound("file")
+		}
+		f, err := host.Files.Get(ctx, b.File.Hash)
+		if err != nil {
+			return nil, err
+		}
+		host.Files.Serve(w, r, f, b.File.Name, r.URL.Query().Get("inline") == "1")
+		return h.Handled{}, nil
+	})
 	return nil
 }
 

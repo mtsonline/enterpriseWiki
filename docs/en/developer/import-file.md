@@ -177,7 +177,7 @@ For `import-missing` the wiki needs a block that shows the content, carries the 
 | `permissions` | Carry over the rights or let those of the target apply. |
 | `raw_html` | Raw HTML: carry over cleaned, carry over completely in a sandboxed frame (with a warning), or leave out. |
 | `inline_comments` | Comments on a piece of text: carry over as comments on the page with a quote, as long as the wiki has no comments on a piece of text. |
-| `drafts`, `trash` | Carry over drafts and the trash or not. |
+| `drafts`, `trash` | Carry over drafts and the trash or not. The files of a page that arrives as a draft become drafts of attachments (`core.attachment`) in its category, with the newest version and the author and time of the source; earlier versions are named in the result (`draft_file_versions`). Only who may see the drafts there gets them, never the readers of the category. Links in the draft lead to them; once such a draft is published, its address leads to the element. |
 | `form_mail` | Imported forms send submissions by e-mail to addresses from the source. Carry that over or only store in the wiki (default: only store). |
 | `calendars` | Where calendars and events of the source go, or whether they are left out. |
 | `calendar_subscriptions` | Calendars that follow an address outside: carry over or not. Default: do not subscribe. The address can hold a secret, and the wiki would call it. |

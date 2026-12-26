@@ -621,6 +621,15 @@ CREATE TABLE element_drafts (
     fields          jsonb NOT NULL DEFAULT '{}',   -- fields of plugins (e.g. properties) to store on publishing
     via             bigint REFERENCES elements(id) ON DELETE CASCADE -- new element on behalf of this instance
 );
+
+-- the element a published draft became: an address of the draft (for
+-- example the file of the draft of an attachment, linked from another
+-- draft) leads there afterwards, with the rights of the element
+CREATE TABLE draft_successors (
+    draft_id     bigint PRIMARY KEY,
+    element_id   bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
+    published_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE UNIQUE INDEX element_drafts_element ON element_drafts(element_id, lang) WHERE element_id IS NOT NULL;
 CREATE INDEX element_drafts_category ON element_drafts(category_id);
 CREATE INDEX element_drafts_due ON element_drafts(publish_at) WHERE publish_at IS NOT NULL;

@@ -17,3 +17,15 @@ actions:
         given: ['core.elements.create#attachment']
         as: member
         path_params_json: '{"id": "${given.core.elements.create#attachment.id}"}'
+  - id: core.attachment.draft_file
+    category: CATEGORY_ACTION
+    method: GET
+    path: "drafts/{id}/file"
+    success_status: 200
+    summary:
+      text:
+        en: Download the file of the draft of an attachment (whoever may see the draft; a published draft leads to its element)
+        de: Datei des Entwurfs eines Anhangs herunterladen (wer den Entwurf sehen darf; ein veröffentlichter Entwurf führt zu seinem Element)
+    signed_in: true
+    cli: {command: [attachment, draft-download], args: [id]}
+    ui: {entry: /app/d/:id/edit}

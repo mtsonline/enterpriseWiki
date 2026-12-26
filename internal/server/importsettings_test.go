@@ -168,3 +168,145 @@ func TestImportSettingsAndLanguages(t *testing.T) {
 	}
 	admin.must("POST", fmt.Sprintf("/api/v1/admin/imports/%d/undo", run.ID), nil, nil, 200)
 }
+
+// TestImportDraftFiles (import section 36.4, decision of the project owner
+// of 26.12.2026): the files of a page that arrives as a draft become drafts
+// of attachments in its category, with the newest version (earlier ones
+// are named); the links in the draft lead to them; who may see the draft
+// gets the file, a reader of the category does not; the test run writes
+// nothing; once published, the address of the draft leads to the element.
+func TestImportDraftFiles(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var rita struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "rita", "password": "Draft-Files-Pw-1", "display_name": "Rita"}, &rita, 201)
+	path := filepath.Join(t.TempDir(), "draftfiles.ewikiimport")
+	w, err := importfile.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sumOld, sizeOld, err := w.AddFile(strings.NewReader("picture, first version\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sumNew, sizeNew, err := w.AddFile(strings.NewReader("picture, newest version\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sumDoc, sizeDoc, err := w.AddFile(strings.NewReader("a document\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const r = importfile.RefPrefix
+	const at = "2025-01-02T03:04:05Z"
+	md := func(s string) *importfile.Body { return &importfile.Body{Format: importfile.FormatMarkdown, Source: s} }
+	for _, l := range []importfile.Line{
+		{Kind: "category", Ref: "c-1", Title: "Draft files"},
+		{Kind: "element", Ref: "e-1", Category: "c-1", Type: "core.html", CreatedAt: at, State: "draft"},
+		{Kind: "revision", Element: "e-1", Number: 1, Title: "Unpublished", Body: md("See [the picture](" + r + "file/f-1) and [the document](" + r + "file/f-2).\n"), At: at},
+		{Kind: "file", Ref: "f-1", Element: "e-1", Name: "picture.txt", MediaType: "text/plain", Versions: []importfile.FileVersion{
+			{Number: 1, SHA256: sumOld, Bytes: sizeOld, At: at}, {Number: 2, SHA256: sumNew, Bytes: sizeNew, At: "2025-01-03T03:04:05Z"}}},
+		{Kind: "file", Ref: "f-2", Element: "e-1", Name: "document.txt", MediaType: "text/plain", Versions: []importfile.FileVersion{
+			{Number: 1, SHA256: sumDoc, Bytes: sizeDoc, At: at}}},
+	} {
+		if err := w.Add(&l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"type:core.html"}}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- a file of the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(raw)
+	run := uploadImport(t, e, admin, path, hex.EncodeToString(h[:]))
+	if run.State != "checked" {
+		t.Fatalf("dry run: %s %s", run.State, run.Report)
+	}
+	top := int64(0)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/imports/%d/answers", run.ID), map[string]any{"target": top, "drafts": true}, &run, 200)
+	count := func(q string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := e.app.DB.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	drafts, files := count(`SELECT count(*) FROM element_drafts`), count(`SELECT count(*) FROM files`)
+	check := func(res app.ImportResult, what string) {
+		t.Helper()
+		if len(res.Skipped) != 0 || len(res.Refused) != 0 || res.Counts["file"] != 2 {
+			t.Fatalf("%s: %+v", what, res)
+		}
+		named := false
+		for _, it := range res.Review {
+			named = named || (it.Ref == "f-1" && it.Code == "draft_file_versions" && it.Detail == "1")
+		}
+		if !named {
+			t.Fatalf("%s: the earlier version is not named: %+v", what, res.Review)
+		}
+	}
+	_, res := runImport(t, e, admin, run.ID, "test")
+	check(res, "test run")
+	if count(`SELECT count(*) FROM element_drafts`) != drafts || count(`SELECT count(*) FROM files`) != files {
+		t.Fatal("the test run wrote")
+	}
+	run, res = runImport(t, e, admin, run.ID, "write")
+	if run.State != "written" {
+		t.Fatalf("writing: %s %s", run.State, run.Error)
+	}
+	check(res, "writing")
+	ref := func(x string) int64 {
+		t.Helper()
+		var id int64
+		if err := e.app.DB.QueryRow(ctx, `SELECT target_id FROM import_refs WHERE run_id = $1 AND ref = $2`, run.ID, x).Scan(&id); err != nil {
+			t.Fatalf("%s: %v", x, err)
+		}
+		return id
+	}
+	page, pic, doc := ref("e-1"), ref("f-1"), ref("f-2")
+	var typ string
+	var cat, picCat int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT d.type, d.category_id, p.category_id FROM element_drafts d, element_drafts p WHERE d.id = $1 AND p.id = $2`, pic, page).Scan(&typ, &picCat, &cat); err != nil || typ != "core.attachment" || cat != picCat {
+		t.Fatalf("the file as the draft of an attachment: %q %d %d %v", typ, picCat, cat, err)
+	}
+	// the links of the draft lead to the drafts of the files
+	var body string
+	if err := e.app.DB.QueryRow(ctx, `SELECT body::text FROM element_drafts WHERE id = $1`, page).Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{pic, doc} {
+		if !strings.Contains(body, fmt.Sprintf("/api/v1/x/core.attachment/drafts/%d/file?inline=1", id)) {
+			t.Fatalf("link to the draft file %d missing: %s", id, body)
+		}
+	}
+	// who may see the drafts gets the newest version; a reader of the category nothing
+	file := fmt.Sprintf("/api/v1/x/core.attachment/drafts/%d/file", pic)
+	if code, b, _ := admin.fetch(t, file); code != 200 || string(b) != "picture, newest version\n" {
+		t.Fatalf("the file of the draft: %d %q", code, b)
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat), map[string]any{"subject_type": "user", "subject_id": rita.ID, "permissions": 1}, nil, 201)
+	rc := e.client()
+	rc.login("rita", "Draft-Files-Pw-1")
+	if code, _, _ := rc.fetch(t, file); code != 404 {
+		t.Fatalf("a reader of the category got the file of a draft: %d", code)
+	}
+	if code, _, _ := e.client().fetch(t, file); code == 200 {
+		t.Fatalf("a guest got the file of a draft: %d", code)
+	}
+	// published: the address of the draft leads to the element, with its rights
+	admin.must("POST", fmt.Sprintf("/api/v1/drafts/%d/publish", pic), map[string]any{}, nil, 200)
+	if code, b, _ := rc.fetch(t, file); code != 200 || string(b) != "picture, newest version\n" {
+		t.Fatalf("the address of the published draft: %d %q", code, b)
+	}
+	if code, _, _ := e.client().fetch(t, file); code == 200 {
+		t.Fatal("a guest followed the address of the draft to an element of a closed category")
+	}
+}

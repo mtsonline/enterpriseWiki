@@ -24,6 +24,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,6 +38,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/importer"
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
+	"github.com/mtsonline/enterprisewiki/internal/storage"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/media"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
@@ -1360,6 +1362,9 @@ func (w *importWriter) file(n int, l *importfile.Line) error {
 		w.res.Counts["file"]++
 		return nil
 	}
+	if w.kinds[l.Element] == "draft" {
+		return w.draftFile(n, l)
+	}
 	page, cat, ok := w.pageOf(l.Element)
 	if !ok {
 		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Name, Code: "parent"})
@@ -1393,6 +1398,72 @@ func (w *importWriter) file(n int, l *importfile.Line) error {
 	w.res.Counts["file_version"] += len(l.Versions)
 	if !w.test {
 		w.written[l.Ref] = 0 // the id is in import_refs; a later line names it by ref
+	}
+	return nil
+}
+
+// draftFile writes a file of a page that arrives as a draft (decision of
+// the project owner of 26.12.2026): a draft of an attachment element in the
+// category of the page, with its author and time, so that only who may see
+// the drafts there sees it, never the readers of the category. A draft
+// holds one state: the newest version of the file; earlier versions are
+// named in the result. Links in the draft of the page lead to it.
+func (w *importWriter) draftFile(n int, l *importfile.Line) error {
+	if !w.answers.Drafts {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Name, Code: "answer_drafts"})
+		return nil
+	}
+	// the draft of the page must be there (the test run writes none)
+	cat, ok := w.written[w.elemCat[l.Element]]
+	if _, page := w.written[l.Element]; !ok || (!w.test && !page) {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Name, Code: "parent"})
+		return nil
+	}
+	if len(l.Versions) == 0 {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Name, Code: "invalid", Detail: "no version"})
+		return nil
+	}
+	v := l.Versions[len(l.Versions)-1]
+	owner := w.people[l.Versions[0].Author]
+	open := func(fn func(io.Reader) error) error {
+		rc, _, err := w.pkg.OpenFile(v.SHA256)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rc.Close() }()
+		return fn(rc)
+	}
+	var err error
+	if w.test {
+		// the file passes the checks of an upload; the draft the checks of
+		// creating it (rights, the permission to add files); nothing is stored
+		if err = open(func(r io.Reader) error { _, err := w.a.Files.Check(w.ctx, r, l.Name); return err }); err == nil {
+			err = w.a.Content.ImportDraftAllowed(w.ctx, cat, "core.attachment")
+		}
+	} else {
+		var f *storage.File
+		if err = open(func(r io.Reader) error { var err error; f, err = w.a.Files.Put(storage.ForOwner(w.ctx, owner), r, l.Name); return err }); err == nil {
+			author, name := w.author(v.Author)
+			body, _ := json.Marshal(map[string]any{"file": map[string]string{"hash": f.Hash, "name": l.Name}, "description": ""})
+			_, err = w.a.Content.ImportDraft(w.ctx, content.ImportedDraft{Run: w.run, CategoryID: cat, Type: "core.attachment",
+				Revision: content.ImportedRevision{Title: l.Name, Body: body, Author: &author, AuthorName: name, At: importTime(v.At)},
+				CreatedBy: &author, CreatedAt: importTime(l.Versions[0].At), InTx: w.keepRef(l.Ref, "draft")})
+		}
+	}
+	if err != nil {
+		if isFatal(err) {
+			return err
+		}
+		w.refuse(n, l.Ref, l.Kind, l.Name, err)
+		return nil
+	}
+	w.res.Counts["file"]++
+	w.res.Counts["file_version"]++
+	if earlier := len(l.Versions) - 1; earlier > 0 {
+		w.item(&w.res.Review, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Name, Code: "draft_file_versions", Detail: strconv.Itoa(earlier)})
+	}
+	if !w.test {
+		w.written[l.Ref] = 0 // the id is in import_refs
 	}
 	return nil
 }

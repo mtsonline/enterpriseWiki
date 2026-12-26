@@ -829,6 +829,8 @@ export interface EditorContext {
   labelId: string;
   /** Id of the element being edited (undefined while creating). */
   elementId?: number;
+  /** Id of the draft of a new element being edited (undefined otherwise). */
+  draftId?: number;
   /** Live editing: another editor saved revision rev (the base of the next save). */
   onRemoteSave?: (rev: number, by?: string) => void;
 }

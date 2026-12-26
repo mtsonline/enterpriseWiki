@@ -989,11 +989,11 @@ function sdkTypeEditor(info: ElementTypeInfo): EditorFactory | undefined {
   };
 }
 
-function mountEditor(container: HTMLElement, type: string, body: unknown, lang: string, labelId: string, toolbarHost: HTMLElement, tools: string[] | undefined, elementId?: number, onRemoteSave?: (rev: number, by?: string) => void): EditorInstance {
+function mountEditor(container: HTMLElement, type: string, body: unknown, lang: string, labelId: string, toolbarHost: HTMLElement, tools: string[] | undefined, elementId?: number, onRemoteSave?: (rev: number, by?: string) => void, draftId?: number): EditorInstance {
   const info = state.site.element_types?.find((x) => x.id === type);
   const f = getEditor(type) ?? (info?.extends ? sdkTypeEditor(info) : undefined);
   toolbarHost.replaceChildren(); // the toolbar of an editor mounted before
-  return f ? f(container, body, { lang, type, labelId, elementId, onRemoteSave, toolbarHost, tools }) : jsonEditor(container, body, labelId);
+  return f ? f(container, body, { lang, type, labelId, elementId, draftId, onRemoteSave, toolbarHost, tools }) : jsonEditor(container, body, labelId);
 }
 
 /** The buttons of the formatting toolbar for a category (its choice, else the site's). */
@@ -1395,7 +1395,7 @@ async function newOrDraftView({ params, query, main }: RouteCtx, draft: Draft | 
     }));
   mount(main, form);
   const empty = draft?.body ?? types.find((x) => x.id === typeId)?.empty_body ?? {};
-  editor = mountEditor(editorBox, typeId, empty, lang, labelId, formatHost, toolsOf(cat.category));
+  editor = mountEditor(editorBox, typeId, empty, lang, labelId, formatHost, toolsOf(cat.category), undefined, undefined, draft?.id);
   const keep = keepChanges(form, current, draftNow);
   if (!draft) {
     const applyTemplate = (tpl: Template) => {

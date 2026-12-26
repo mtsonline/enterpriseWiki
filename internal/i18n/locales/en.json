@@ -5294,6 +5294,7 @@
  "import.item.link_missing": "Link to something not imported",
  "import.item.query_incomplete": "List whose question is not complete",
  "import.item.placeholder": "Placeholder of the source",
+ "import.item.draft_file_versions": "File of a draft: earlier versions of the source not carried over (a draft holds one state; number in the detail)",
  "import.kind.link": "Addresses put in place",
  "import.more_items": "{n} more entries are not listed.",
  "import.nothing_refused": "Nothing was refused.",

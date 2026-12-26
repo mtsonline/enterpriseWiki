@@ -610,7 +610,10 @@ func (s *Service) publish(ctx context.Context, d *Draft, target int64, in Publis
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.pool.Exec(ctx, `DELETE FROM element_drafts WHERE id=$1`, d.ID); err != nil {
+	// the draft is gone; what it became is remembered with it, so that its
+	// addresses lead to the element
+	if _, err := s.pool.Exec(ctx, `WITH gone AS (DELETE FROM element_drafts WHERE id=$1 RETURNING id)
+		INSERT INTO draft_successors(draft_id, element_id) SELECT id, $2 FROM gone ON CONFLICT (draft_id) DO NOTHING`, d.ID, el.ID); err != nil {
 		return nil, err
 	}
 	_ = audit.Log(ctx, s.pool, "draft.publish", "element", el.ID, map[string]any{"draft": d.ID}, map[string]any{"lang": d.Lang, "title": d.Title})
@@ -625,6 +628,19 @@ func (s *Service) publish(ctx context.Context, d *Draft, target int64, in Publis
 		}
 	}
 	return &PublishResult{Element: el}, nil
+}
+
+// DraftSuccessor returns the element a published draft became (0 if the
+// draft was not published, or still exists). It names only the number: the
+// element is shown with its own rights.
+func (s *Service) DraftSuccessor(ctx context.Context, draftID int64) (int64, error) {
+	var id int64
+	// acl: internal – a number only; whoever follows it meets the rights of the element
+	err := s.pool.QueryRow(ctx, `SELECT element_id FROM draft_successors WHERE draft_id = $1`, draftID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
 }
 
 // baseRev: 0 (a draft of a new translation) means no conflict check.

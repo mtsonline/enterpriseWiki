@@ -177,7 +177,7 @@ Das Wiki braucht für `import-missing` einen Block, der den Inhalt zeigt, für B
 | `permissions` | Rechte übernehmen oder die des Ziels gelten lassen. |
 | `raw_html` | Rohes HTML: bereinigt übernehmen, vollständig in einem abgeschotteten Rahmen übernehmen (mit Warnung), oder weglassen. |
 | `inline_comments` | Kommentare zu Textstellen: als Kommentare zur Seite mit Zitat übernehmen, solange das Wiki keine Kommentare zu Textstellen hat. |
-| `drafts`, `trash` | Entwürfe und Papierkorb übernehmen oder nicht. |
+| `drafts`, `trash` | Entwürfe und Papierkorb übernehmen oder nicht. Die Dateien einer Seite, die als Entwurf ankommt, werden Entwürfe von Anhängen (`core.attachment`) in ihrer Kategorie, mit der neuesten Fassung und Autor und Zeit der Quelle; frühere Fassungen stehen im Ergebnis (`draft_file_versions`). Nur wer dort Entwürfe sehen darf, bekommt sie, nie die Leser der Kategorie. Links im Entwurf führen zu ihnen; ist ein solcher Entwurf veröffentlicht, führt seine Adresse zum Element. |
 | `form_mail` | Importierte Formulare senden Einsendungen per E-Mail an Adressen aus der Quelle. Übernehmen oder nur im Wiki speichern (Vorgabe: nur speichern). |
 | `calendars` | Wohin Kalender und Termine der Quelle kommen, oder ob sie wegbleiben. |
 | `calendar_subscriptions` | Kalender, die einer Adresse außerhalb folgen: übernehmen oder nicht. Vorgabe: nicht abonnieren. Die Adresse kann ein Geheimnis enthalten, und das Wiki würde sie aufrufen. |
