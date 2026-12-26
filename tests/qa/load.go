@@ -231,32 +231,8 @@ func load(o Options, lo LoadOptions, w *World) error {
 	res := &LoadResult{Started: time.Now(), Target: o.Base, Think: lo.Think.Seconds(), Hold: lo.Hold.Seconds(), Targets: targets, Machine: machine()}
 
 	// sessions of all QA accounts (signing in is measured in the functional test)
-	e.cookies = make([]string, len(w.Users))
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 8)
-	for i, u := range w.Users {
-		wg.Add(1)
-		go func(i int, u QAUser) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			c := newClient(o.Base, u.Name)
-			if o.SpoofIPs {
-				c.IP = vuIP(i + 1)
-			}
-			if c.Login(u.Name, QAPassword()).Status == 200 {
-				e.cookies[i] = c.Cookie
-			}
-		}(i, u)
-	}
-	wg.Wait()
-	for i, u := range w.Users {
-		if e.cookies[i] == "" {
-			return fmt.Errorf("sign-in of %s failed (limit of sign-ins per address? use -spoof-ips with server.trusted_proxies)", u.Name)
-		}
-		if u.Role == "editor" {
-			e.editors = append(e.editors, i)
-		}
+	if e.cookies, e.editors, err = signInAll(o, w); err != nil {
+		return err
 	}
 	// pages to save and rooms for live editing
 	mk := func(cat int64, title string) int64 {
@@ -326,6 +302,39 @@ func load(o Options, lo LoadOptions, w *World) error {
 }
 
 func isWrite(op string) bool { return strings.HasPrefix(op, "write:") }
+
+// signInAll signs in every QA account (8 at a time) and returns their
+// session cookies and the indexes of the editors.
+func signInAll(o Options, w *World) (cookies []string, editors []int, err error) {
+	cookies = make([]string, len(w.Users))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for i, u := range w.Users {
+		wg.Add(1)
+		go func(i int, u QAUser) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			c := newClient(o.Base, u.Name)
+			if o.SpoofIPs {
+				c.IP = vuIP(i + 1)
+			}
+			if c.Login(u.Name, QAPassword()).Status == 200 {
+				cookies[i] = c.Cookie
+			}
+		}(i, u)
+	}
+	wg.Wait()
+	for i, u := range w.Users {
+		if cookies[i] == "" {
+			return nil, nil, fmt.Errorf("sign-in of %s failed (limit of sign-ins per address? use -spoof-ips with server.trusted_proxies)", u.Name)
+		}
+		if u.Role == "editor" {
+			editors = append(editors, i)
+		}
+	}
+	return cookies, editors, nil
+}
 
 // stage runs n virtual users for the hold time and returns the measurements.
 func (e *loadEnv) stage(n int) StageResult {
