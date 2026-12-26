@@ -131,20 +131,31 @@ func officeStage(o Options, adm *Client, office *officeServer, w *World, docs, g
 		failed.Add(1)
 		first.Do(func() { st.First = fmt.Sprintf("%s: status %d %.200s", what, r.Status, r.Body) })
 	}
+	// the documents first, one after the other: uploads have the limit of
+	// one account, which is not what is measured; a limited upload waits
+	uc := adm.clone() // Upload sets the headers of its client
+	uc.Patient = true
+	ids := make([]int64, docs)
+	for d := range docs {
+		var m idObj
+		up := uc.Upload("", "/api/v1/media", map[string]string{"meta": fmt.Sprintf(`{"category_id":%d,"title":"QA office %d"}`, w.Collab, d+1)},
+			fmt.Sprintf("qa-office-%d-%d.docx", time.Now().UnixNano(), d), []byte("PK qa office v0"))
+		if up.JSON(&m) != nil || m.ID == 0 {
+			fail("upload", up)
+			continue
+		}
+		ids[d] = m.ID
+	}
 	cpu0, t0 := cpuSeconds(o.ServerPID), time.Now()
 	var wg sync.WaitGroup
 	for d := range docs {
+		if ids[d] == 0 {
+			continue
+		}
 		wg.Add(1)
 		go func(d int) {
 			defer wg.Done()
-			var m idObj
-			// a client of its own: Upload sets the headers of its client
-			up := adm.clone().Upload("", "/api/v1/media", map[string]string{"meta": fmt.Sprintf(`{"category_id":%d,"title":"QA office %d"}`, w.Collab, d+1)},
-				fmt.Sprintf("qa-office-%d-%d.docx", time.Now().UnixNano(), d), []byte("PK qa office v0"))
-			if up.JSON(&m) != nil || m.ID == 0 {
-				fail("upload", up)
-				return
-			}
+			m := idObj{ID: ids[d]}
 			// every person opens the document: a token of their own
 			var tokens []string
 			src := ""
