@@ -10148,7 +10148,7 @@ var traps = []trap{
 		ID: "import.settings-dropped", About: "a setting of the import file that the wiki drops or changes counts as kept",
 		File: "internal/content/importwrite.go",
 		Old:  "\t\t\tif !ok || !importKept(v, sv) {\n\t\t\t\treturn false\n\t\t\t}",
-		New:  "\t\t\t_, _ = sv, ok",
+		New:  "\t\t\t_, _, _ = v, sv, ok",
 		Pkg:  "./internal/server/", Tests: "^TestImportSettingsAndLanguages$",
 	},
 	{
