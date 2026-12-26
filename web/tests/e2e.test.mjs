@@ -109,6 +109,13 @@ async function pickCategory(scope, label, title) {
   await tree.waitFor({ state: 'detached' });
 }
 
+// the first space of the wiki (a top-level category that is no personal
+// space); a new wiki has none yet, so one is created
+async function firstSpace() {
+  const [space] = (await call('GET', '/api/v1/categories?parent=0')).filter((c) => !c.personal_root);
+  return space ?? call('POST', '/api/v1/categories', { titles: { en: 'Handbook', de: 'Handbuch' } });
+}
+
 // waits until the element of loc has the focus
 async function expectFocus(loc) {
   const el = await loc.elementHandle();
@@ -4325,7 +4332,9 @@ test('a scheduled draft: its schedule cancelled in the editor, then the draft di
 // 26.12.2026): every category of a level can be reached with the keyboard
 // and the mouse, also beyond the first page of a large level
 test('the tree of a category picker: keyboard, mouse and a level larger than one page', async () => {
-  const top = await call('POST', '/api/v1/categories', { titles: { en: `Tree top ${run}`, de: `Baum oben ${run}` } });
+  // below an existing category: a new space would push others out of the list of spaces
+  const space = await firstSpace();
+  const top = await call('POST', '/api/v1/categories', { parent_id: space.id, titles: { en: `Tree top ${run}`, de: `Baum oben ${run}` } });
   for (let i = 0; i < 205; i++) await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: `Branch ${String(i).padStart(3, '0')} ${run}`, de: `Zweig ${String(i).padStart(3, '0')} ${run}` } });
   const last = (await call('GET', `/api/v1/categories?parent=${top.id}`)).at(-1);
   const leaf = await call('POST', '/api/v1/categories', { parent_id: last.id, titles: { en: `Leaf ${run}`, de: `Blatt ${run}` } });
@@ -4347,17 +4356,18 @@ test('the tree of a category picker: keyboard, mouse and a level larger than one
   assert.match(await chosen.textContent(), new RegExp(`(tree top|baum oben) ${run}`, 'i'), 'the category of the page is chosen');
   await page.keyboard.press('Tab');
   await expectFocus(chosen);
+  const below = `[role=treeitem][aria-level="${Number(await chosen.getAttribute('aria-level')) + 1}"]`; // its level
   await a11y('category tree');
   // keyboard: right opens the level, down goes through it; at the end of a
   // page the next one comes, nothing ends while there are more
   await page.keyboard.press('ArrowRight');
-  await treeEl.locator('[role=treeitem][aria-level="2"]').first().waitFor();
+  await treeEl.locator(below).first().waitFor();
   assert.equal(await chosen.getAttribute('aria-expanded'), 'true', 'the level is open');
   for (let i = 0; i < 201; i++) await page.keyboard.press('ArrowDown'); // 200 categories, then "load more"
   await tree.getByRole('status').filter({ hasText: /5 more categor|5 weitere kategor/i }).waitFor();
-  assert.equal(await treeEl.locator('[role=treeitem][aria-level="2"]').count(), 205, 'every category of the level');
+  assert.equal(await treeEl.locator(below).count(), 205, 'every category of the level');
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
-  const lastItem = treeEl.locator('[role=treeitem][aria-level="2"]').last();
+  const lastItem = treeEl.locator(below).last();
   await expectFocus(lastItem);
   assert.equal(await lastItem.getAttribute('aria-setsize'), '205', 'the size of the level once it is complete');
   // mouse: the arrow opens the level of the last category, a click selects, a double click chooses
@@ -5026,7 +5036,8 @@ test('menus, blocks and positions', async () => {
   // a target is required
   await page.waitForFunction(() => /target|ziel/i.test([...document.querySelectorAll('dialog[open] .ew-form-alert')].pop()?.textContent ?? ''));
   const menuCat = `Menu target ${run}`;
-  await call('POST', '/api/v1/categories', { titles: { en: menuCat, de: menuCat } });
+  const menuSpace = await firstSpace();
+  await call('POST', '/api/v1/categories', { parent_id: menuSpace.id, titles: { en: menuCat, de: menuCat } });
   await pickCategory(item, /^(category|kategorie)\b/i, menuCat);
   await item.locator('button[type=submit]').click();
   await dlg.locator('.ewm-edit-title', { hasText: `Item ${run}` }).waitFor();
@@ -11208,9 +11219,8 @@ test('a view of an SDK plugin on the page of a file: read with the rights of the
   await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
   const dlg = page.getByRole('dialog');
   await dlg.locator('input[type=file]').setInputFiles({ name: `lines-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('one\ntwo\nthree\n') });
-  const cat = dlg.locator('select').first();
-  const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
-  await cat.selectOption(values[0]);
+  // the first category the user may add files to is preselected
+  await dlg.locator('.ew-catpick-value').first().filter({ hasText: /\S/ }).waitFor();
   await dlg.getByLabel(/^(Title|Titel)/).fill(`Lines ${run}`);
   await dlg.locator('form').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
   const tile = page.getByRole('button', { name: new RegExp(`^Lines ${run}`) });
@@ -11233,10 +11243,8 @@ test('media library: upload with rights options, details, image editor', async (
   await page.locator('.ew-media-toolbar').getByRole('button', { name: /^(Upload|Hochladen)$/ }).click();
   const dlg = page.getByRole('dialog');
   await dlg.locator('input[type=file]').setInputFiles({ name: `pic-${run}.png`, mimeType: 'image/png', buffer: png });
-  // first category the user may add files to
-  const cat = dlg.locator('select').first();
-  const values = await cat.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => v && v !== '0'));
-  await cat.selectOption(values[0]);
+  // the first category the user may add files to is preselected
+  await dlg.locator('.ew-catpick-value').first().filter({ hasText: /\S/ }).waitFor();
   await dlg.getByLabel(/^(Title|Titel)/).fill(`Pic ${run}`);
   await dlg.getByLabel(/^(Alternative text|Alternativtext)/).fill('Coloured test pattern');
   await dlg.getByLabel(/^(Watermark|Wasserzeichen)$/).selectOption('viewer_view');
@@ -14833,33 +14841,32 @@ test('search engines: an own redirect added and removed on the administration pa
   assert.equal((await page.request.get(`${BASE}/imp-${run}.html`, { maxRedirects: 0 })).status(), 302);
 });
 
-test('category picker of a large wiki: the upper levels, a hint, and a search on the server finds a deep category', async () => {
+test('category picker: a search on the server finds a deep category with the way to it, and the list follows the choice', async () => {
   const top = await call('POST', '/api/v1/categories', { titles: { en: `Picker ${run}` } });
   const two = await call('POST', '/api/v1/categories', { titles: { en: `Picker two ${run}` }, parent_id: top.id });
   const three = await call('POST', '/api/v1/categories', { titles: { en: `Picker three ${run}` }, parent_id: two.id });
   const deep = await call('POST', '/api/v1/categories', { titles: { en: `Needle deep ${run}` }, parent_id: three.id });
-  // the wiki counts as large: the pickers get the upper levels only
-  await call('PUT', '/api/v1/admin/limits', { values: { 'core.ui.category_picker_all': 1 } });
   try {
     await page.goto(`${BASE}/app/admin/elements`);
     await page.getByRole('tab', { name: /^(all elements|alle elemente)$/i }).click();
-    const filter = page.getByRole('searchbox', { name: /^(filter categories|kategorien filtern)$/i });
-    await filter.waitFor();
-    await page.getByText(/^(not every category is in the list|nicht jede kategorie steht in der liste)/i).waitFor();
-    const select = page.locator('select:has(option[value=""])').filter({ has: page.locator(`option[value="${two.id}"]`) }).first();
-    assert.equal(await select.locator(`option[value="${deep.id}"]`).count(), 0, 'a deep category is not listed at first');
-    await a11y('category picker of a large wiki');
+    await page.getByRole('button', { name: /^(in category|in kategorie)/i }).click();
+    const tree = page.locator('dialog[open].ew-cattree-dialog');
     const asked = page.waitForResponse((r) => r.url().includes('/api/v1/categories/picker?q=needle') && r.status() === 200);
-    await filter.fill(`needle deep ${run}`);
+    await tree.getByRole('searchbox').fill(`needle deep ${run}`);
     await asked;
-    await select.locator(`option[value="${deep.id}"]`).waitFor({ state: 'attached' });
-    assert.ok((await select.locator('option').allTextContents()).some((x) => x.includes(`Picker three ${run}`)), 'the categories above the match come along');
-    await select.selectOption(String(deep.id));
-    const listed = page.waitForResponse((r) => r.url().includes(`/api/v1/elements?`) && r.url().includes(`category=${deep.id}`));
-    await select.dispatchEvent('change');
+    // the match shows the way to it, so equal titles can be told apart
+    const match = tree.getByRole('treeitem', { name: new RegExp(`^Needle deep ${run}`) });
+    await match.waitFor();
+    assert.match(await match.textContent(), new RegExp(`Picker ${run} › Picker two ${run} › Picker three ${run}`), 'the way to the match');
+    await tree.getByRole('status').filter({ hasText: /1 category found|1 kategorie gefunden/i }).waitFor();
+    await a11y('category picker with a search');
+    // Enter chooses; the list follows the category found
+    const listed = page.waitForResponse((r) => r.url().includes('/api/v1/elements?') && r.url().includes(`category=${deep.id}`));
+    await match.focus();
+    await page.keyboard.press('Enter');
     assert.equal((await listed).status(), 200, 'the list follows the category found');
+    await page.getByRole('button', { name: new RegExp(`(in category|in kategorie).*Needle deep ${run}`, 'i') }).waitFor();
   } finally {
-    await call('PUT', '/api/v1/admin/limits', { values: { 'core.ui.category_picker_all': 2000 } });
     await call('DELETE', `/api/v1/categories/${top.id}`);
   }
 });
