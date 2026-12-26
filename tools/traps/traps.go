@@ -10116,4 +10116,11 @@ var traps = []trap{
 		New:  "\t\t\t\tAND ($3 OR cardinality($4::bigint[]) >= 0)",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryPicker$",
 	},
+	{
+		ID: "collab.rooms-shared", About: "the rooms of live editing share their lock, so one busy room holds up the others",
+		File: "internal/collab/hub.go",
+		Old:  "\tr := h.rooms[key]\n\tif r == nil {\n\t\tr = &room{peers: map[*peer]bool{}}",
+		New:  "\tr := h.rooms[key]\n\tfor _, x := range h.rooms {\n\t\tr = x\n\t}\n\tif r == nil {\n\t\tr = &room{peers: map[*peer]bool{}}",
+		Pkg:  "./internal/collab/", Tests: "^TestRoomsIndependent$",
+	},
 }
