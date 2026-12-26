@@ -10032,4 +10032,11 @@ var traps = []trap{
 		New:  "\t\t\tcase LimitSender:\n\t\t\t\tkey = \"\"\n",
 		Pkg:  "./internal/server/", Tests: "^TestMailLimits$",
 	},
+	{
+		ID: "content.recent-by-me-one-batch", About: "my latest pages read only the newest batch of revisions and miss older pages",
+		File: "internal/content/search.go",
+		Old:  "\t\tif len(revs) < batch {\n\t\t\tbreak\n\t\t}\n\t}\n\treturn out, nil",
+		New:  "\t\tif len(revs) <= batch {\n\t\t\tbreak\n\t\t}\n\t}\n\treturn out, nil",
+		Pkg:  "./internal/server/", Tests: "^TestRecentlyEditedByMe$",
+	},
 }
