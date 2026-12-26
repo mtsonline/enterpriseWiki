@@ -124,7 +124,8 @@ type ImportResult struct {
 	// Review: what somebody should look at after the import: links to
 	// something not imported (link_missing, the address in Detail), lists
 	// whose question the wiki could not ask in full (query_incomplete),
-	// placeholders of the source (placeholder).
+	// placeholders of the source (placeholder), posts the source planned
+	// for later (scheduled, the planned date in Detail).
 	Review []ImportItem `json:"review"`
 	// More counts the entries beyond the lists.
 	More int `json:"more"`
@@ -849,6 +850,11 @@ func (w *importWriter) flush() error {
 		}
 		id, err = w.a.Content.ImportDraft(w.ctx, content.ImportedDraft{Run: w.run, CategoryID: cat, Type: l.Type, Tags: l.Tags, Revision: last,
 			CreatedBy: &creator, CreatedAt: createdAt, Choice: choice, Test: w.test, InTx: w.keepRef(l.Ref, "draft")})
+		if err == nil && last.At.After(time.Now()) {
+			// planned for later in the source: a draft that nobody publishes
+			// by itself; the planned date is named for review
+			w.item(&w.res.Review, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: title, Code: "scheduled", Detail: last.At.UTC().Format(time.RFC3339)})
+		}
 	} else {
 		var pos *int
 		if l.Position != 0 {
