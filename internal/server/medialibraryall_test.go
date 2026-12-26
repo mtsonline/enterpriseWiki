@@ -123,6 +123,21 @@ func TestMediaLibraryAllFiles(t *testing.T) {
 		t.Fatalf("unknown type: %d", code)
 	}
 
+	// a draft that no longer shows a picture: the picture leaves with it
+	_, drafted := admin.upload(t, "drafted.png", testPNG(5, 5))
+	var pdraft struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/drafts", map[string]any{"category_id": open.ID, "type": "core.html", "lang": "en", "title": "Draft page",
+		"body": htmlBody(fmt.Sprintf(`<p><img src="/api/v1/files/%s" alt="Drafted"></p>`, drafted.Hash))}, &pdraft, 201)
+	if got = list(admin, "").places(); !slices.Equal(got["drafted.png"], []string{"draft"}) {
+		t.Fatalf("picture of a draft: %v", got)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/drafts/%d", pdraft.ID), map[string]any{"title": "Draft page", "body": htmlBody(`<p>no picture</p>`)}, nil, 200)
+	if got = list(admin, "").places(); got["drafted.png"] != nil {
+		t.Fatalf("a draft keeps a picture it no longer shows: %v", got)
+	}
+
 	// places that are gone: the draft is discarded, the attachment is in the trash
 	admin.must("DELETE", fmt.Sprintf("/api/v1/drafts/%d", draft.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("/api/v1/elements/%d", att.ID), nil, nil, 204)
