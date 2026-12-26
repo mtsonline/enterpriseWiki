@@ -10039,4 +10039,11 @@ var traps = []trap{
 		New:  "\t\tif len(revs) <= batch {\n\t\t\tbreak\n\t\t}\n\t}\n\treturn out, nil",
 		Pkg:  "./internal/server/", Tests: "^TestRecentlyEditedByMe$",
 	},
+	{
+		ID: "search.category-quick-look-always", About: "the quick look at the titles as JSON text hides categories whose titles hold a quote",
+		File: "internal/content/search.go",
+		Old:  "\tquick := strings.IndexFunc(like, func(r rune) bool { return r == '\"' || r == '\\\\' || r < 0x20 }) < 0",
+		New:  "\tquick := like != \"\"",
+		Pkg:  "./internal/server/", Tests: "^TestSearchCategoryTitles$",
+	},
 }

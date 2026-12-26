@@ -224,7 +224,7 @@ func (s *Service) CategoryOverviewWith(ctx context.Context, id int64, lang strin
 		AND ` + f.SQL("e", &args)
 	var total int
 	// acl: filtered (ElementFilter)
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM elements e WHERE `+where, args...).Scan(&total); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM elements e WHERE `+where, acl.Planned(args)...).Scan(&total); err != nil {
 		return nil, err
 	}
 	order := "e.position, e.id"
@@ -241,7 +241,7 @@ func (s *Service) CategoryOverviewWith(ctx context.Context, id int64, lang strin
 	n := len(args)
 	// acl: filtered (ElementFilter)
 	rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id, e.type, e.titles, e.original_lang, e.preview_image, e.created_at, e.updated_at, e.hidden
-		FROM elements e WHERE `+where+` ORDER BY `+order+` LIMIT $`+strconv.Itoa(n-1)+` OFFSET $`+strconv.Itoa(n), args...)
+		FROM elements e WHERE `+where+` ORDER BY `+order+` LIMIT $`+strconv.Itoa(n-1)+` OFFSET $`+strconv.Itoa(n), acl.Planned(args)...)
 	if err != nil {
 		return nil, err
 	}

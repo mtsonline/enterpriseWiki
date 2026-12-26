@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
@@ -266,6 +268,16 @@ func (f ElementFilter) SQLWith(alias string, arg func(any) string) string {
 	a, b, c := arg(f.Cats), arg(f.Hide), arg(f.Extra)
 	return "((" + InList(alias+".category_id", a, "bigint") + " AND NOT " + InList(alias+".id", b, "bigint") + ") OR " + InList(alias+".id", c, "bigint") + ")"
 }
+
+// Planned returns the arguments of a query with lists of InList for
+// pgx, asking PostgreSQL for a plan made for these values
+// (pgx.QueryExecModeExec) instead of the generic plan of a prepared
+// statement. Only then does the planner know how long the lists are: a
+// generic plan assumes 10 values and, with 100 000 categories, checks the
+// pages one category at a time (5 times slower in the load test of large
+// wikis). Planning each time costs well under a millisecond; use it for
+// queries over many pages (search, lists, reports), not for single rows.
+func Planned(args []any) []any { return append([]any{pgx.QueryExecModeExec}, args...) }
 
 // InList is the condition "col is one of the values of the array ph" (a
 // placeholder; typ is the type of the values, for example "bigint"). It is

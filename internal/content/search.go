@@ -109,7 +109,7 @@ func (s *Service) SearchIn(ctx context.Context, q string, tags []string, lang st
 				AND ($4::bigint[] IS NULL OR d.category_id = ANY($4))
 				AND `+f.SQL("e", &args)+`
 				AND ($4::bigint[] IS NOT NULL OR (e.classification < 3 AND NOT EXISTS (SELECT 1 FROM categories hc JOIN categories hx ON hx.id = d.category_id WHERE (hc.hidden OR hc.archived_at IS NOT NULL OR hc.classification >= 3) AND hx.path <@ hc.path))) -- hidden categories only when searched explicitly
-			ORDER BY ts_rank(d.tsv, q) DESC, (d.lang = $3) DESC LIMIT 1000`, args...)
+			ORDER BY ts_rank(d.tsv, q) DESC, (d.lang = $3) DESC LIMIT 1000`, acl.Planned(args)...)
 	} else {
 		args := []any{tags, lang, scope}
 		// acl: filtered (ElementFilter)
@@ -118,7 +118,7 @@ func (s *Service) SearchIn(ctx context.Context, q string, tags []string, lang st
 			WHERE e.deleted_at IS NULL AND NOT e.hidden AND e.tags @> $1 AND ($3::bigint[] IS NULL OR d.category_id = ANY($3))
 				AND `+f.SQL("e", &args)+`
 				AND ($3::bigint[] IS NOT NULL OR (e.classification < 3 AND NOT EXISTS (SELECT 1 FROM categories hc JOIN categories hx ON hx.id = d.category_id WHERE (hc.hidden OR hc.archived_at IS NOT NULL OR hc.classification >= 3) AND hx.path <@ hc.path)))
-			ORDER BY e.updated_at DESC, (d.lang = $2) DESC LIMIT 1000`, args...)
+			ORDER BY e.updated_at DESC, (d.lang = $2) DESC LIMIT 1000`, acl.Planned(args)...)
 	}
 	if err != nil {
 		return nil, err
@@ -163,12 +163,19 @@ func (s *Service) searchCategories(ctx context.Context, q string, tags []string,
 		res.Elements[i].Snippet = sn
 	}
 	p := identity.From(ctx)
-	like := "%" + strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(q), "%", ""), "_", "") + "%"
+	// a backslash is the escape of LIKE: written twice, it stands for itself
+	like := "%" + strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(q), "%", ""), "_", ""), `\`, `\\`) + "%"
+	// titles::text ILIKE first: a quick look at the whole titles as text
+	// leaves out most categories before each title is read on its own
+	// (half the time with 100 000 categories). The text of JSON writes ",
+	// \ and control characters with a backslash, so a term with these
+	// skips the quick look.
+	quick := strings.IndexFunc(like, func(r rune) bool { return r == '"' || r == '\\' || r < 0x20 }) < 0
 	crow, err := s.pool.Query(ctx, `SELECT id, titles, tags FROM categories WHERE deleted_at IS NULL AND (
-			($1 <> '%%' AND EXISTS (SELECT 1 FROM jsonb_each_text(titles) t WHERE t.value ILIKE $1))
+			($1 <> '%%' AND (NOT $4 OR titles::text ILIKE $1) AND EXISTS (SELECT 1 FROM jsonb_each_text(titles) t WHERE t.value ILIKE $1))
 			OR (cardinality($2::text[]) > 0 AND tags @> $2)) AND ($3::bigint[] IS NULL OR id = ANY($3))
 			AND ($3::bigint[] IS NOT NULL OR NOT EXISTS (SELECT 1 FROM categories hc WHERE (hc.hidden OR hc.archived_at IS NOT NULL OR hc.classification >= 3) AND categories.path <@ hc.path))
-			ORDER BY nlevel(path), position LIMIT 200`, like, tags, scope)
+			ORDER BY nlevel(path), position LIMIT 200`, like, tags, scope, quick)
 	if err != nil {
 		return nil, err
 	}
@@ -679,7 +686,7 @@ func (s *Service) Recent(ctx context.Context, category int64, limit int) ([]Rece
 		WHERE e.deleted_at IS NULL AND NOT e.hidden AND c.deleted_at IS NULL
 		AND ($1::bigint = 0 OR c.path <@ (SELECT path FROM categories WHERE id=$1::bigint))
 		AND `+f.SQL("e", &args)+`
-		ORDER BY e.updated_at DESC LIMIT $2`, args...)
+		ORDER BY e.updated_at DESC LIMIT $2`, acl.Planned(args)...)
 	if err != nil {
 		return nil, err
 	}

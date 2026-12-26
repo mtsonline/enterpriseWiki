@@ -69,12 +69,12 @@ func (s *Service) FindElements(ctx context.Context, o FindOptions) ([]FoundEleme
 	cw := f.SQL("e", &cargs)
 	var total int
 	// acl: filtered (ElementFilter)
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM elements e WHERE `+where+` AND `+cw, cargs...).Scan(&total); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM elements e WHERE `+where+` AND `+cw, acl.Planned(cargs)...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	// acl: filtered (ElementFilter)
 	rows, err := s.pool.Query(ctx, `SELECT `+elemCols+`, COALESCE(NULLIF(e.titles->>$5, ''), e.titles->>e.original_lang, '')
-		FROM elements e WHERE `+where+` AND `+fw+` ORDER BY `+order+` LIMIT $4 OFFSET $6`, args...)
+		FROM elements e WHERE `+where+` AND `+fw+` ORDER BY `+order+` LIMIT $4 OFFSET $6`, acl.Planned(args)...)
 	if err != nil {
 		return nil, 0, err
 	}
