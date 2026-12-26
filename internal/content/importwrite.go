@@ -39,6 +39,20 @@ func importRun(ctx context.Context) int64 {
 	return run
 }
 
+// Importing reports whether ctx writes for the full import. Element types
+// use it to create nothing on their own while preparing an imported body
+// (see catlist.PrepareSource): what an import creates is named in its file.
+func Importing(ctx context.Context) bool { return importRun(ctx) > 0 }
+
+type importTestKey struct{}
+
+// ImportTesting reports whether ctx belongs to the test run of the full
+// import, which checks everything and writes nothing.
+func ImportTesting(ctx context.Context) bool {
+	t, _ := ctx.Value(importTestKey{}).(bool)
+	return t
+}
+
 // ErrImportChanged marks a body of an import file that storing would
 // change: an error of the file, never changed quietly.
 var ErrImportChanged = errors.New("storing would change the content")
@@ -95,6 +109,9 @@ func (s *Service) ImportElement(ctx context.Context, in ImportedElement) (int64,
 		return 0, apperr.BadRequest("an imported element needs its run and a version")
 	}
 	ctx = WithImporting(WithPolicyDecision(ctx, PolicyDecision{AcceptWarnings: true, OverrideReason: in.Choice.OverrideReason}), in.Run)
+	if in.Test {
+		ctx = context.WithValue(ctx, importTestKey{}, true)
+	}
 	first := in.Revisions[0]
 	plan, err := s.prepareElement(ctx, ElementInput{CategoryID: in.CategoryID, Type: in.Type, Lang: first.Lang, Title: first.Title,
 		Body: first.Body, Tags: in.Tags, Position: in.Position, Comment: first.Comment})
@@ -104,6 +121,10 @@ func (s *Service) ImportElement(ctx context.Context, in ImportedElement) (int64,
 	if err := s.importUnchanged(plan.t, first.Body, plan.body, in.Choice); err != nil {
 		return 0, err
 	}
+	// a version without a language has the language of the target, as the
+	// first one got it in prepareElement (the format of the import file
+	// says so); the later versions are counted per language with it
+	first.Lang = plan.in.Lang
 	if in.Trash {
 		if err := s.require(ctx, in.CategoryID, acl.Delete); err != nil {
 			return 0, err
@@ -119,6 +140,9 @@ func (s *Service) ImportElement(ctx context.Context, in ImportedElement) (int64,
 	revs := []checked{{ImportedRevision: first, title: plan.title, body: plan.body, policy: plan.policy}}
 	last := map[string]json.RawMessage{first.Lang: plan.body}
 	for _, r := range in.Revisions[1:] {
+		if r.Lang == "" {
+			r.Lang = first.Lang
+		}
 		if !s.validLang(r.Lang) {
 			return 0, apperr.BadRequest("language %q is not enabled", r.Lang)
 		}
@@ -246,11 +270,48 @@ func (s *Service) importUnchanged(t ElementType, raw, stored json.RawMessage, ch
 		}
 		return nil
 	}
+	// Settings (format config) name what differs from the defaults and the
+	// type fills in the rest: nothing the file says may be changed or
+	// dropped, what the type adds is no change. A page body names all of
+	// its few keys, so the same check is equality there.
 	var a, b any
-	if json.Unmarshal(raw, &a) != nil || json.Unmarshal(stored, &b) != nil || !reflect.DeepEqual(a, b) {
+	if json.Unmarshal(raw, &a) != nil || json.Unmarshal(stored, &b) != nil || !importKept(a, b) {
 		return fmt.Errorf("%w: the cleaning of the wiki changes the content", ErrImportChanged)
 	}
 	return nil
+}
+
+// importKept reports whether everything of file is in stored unchanged:
+// every key of an object with its value, every entry of a list at its
+// place (a list keeps its length; an added, dropped or moved entry is a
+// change).
+func importKept(file, stored any) bool {
+	switch f := file.(type) {
+	case map[string]any:
+		s, ok := stored.(map[string]any)
+		if !ok {
+			return false
+		}
+		for k, v := range f {
+			sv, ok := s[k]
+			if !ok || !importKept(v, sv) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		s, ok := stored.([]any)
+		if !ok || len(s) != len(f) {
+			return false
+		}
+		for i := range f {
+			if !importKept(f[i], s[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	return reflect.DeepEqual(file, stored)
 }
 
 // ImportedCategory is a category of the full import.
@@ -335,6 +396,10 @@ func (s *Service) ImportDraft(ctx context.Context, in ImportedDraft) (int64, err
 		return 0, err
 	}
 	r := in.Revision
+	if r.Lang == "" {
+		// without a language the draft has the language of the target
+		r.Lang = s.spaceLanguage(ctx, in.CategoryID)
+	}
 	if !s.validLang(r.Lang) {
 		return 0, apperr.BadRequest("language %q is not enabled", r.Lang)
 	}
