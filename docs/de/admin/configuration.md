@@ -478,6 +478,7 @@ Die Grenzwerte gelten für die ganze Instanz; in weiteren Sites ändern sie nur 
 | `core.import.line_kb` | größtes Objekt (Zeile) in einer Import-Datei | 8192 kB |
 | `core.import.entries` | höchste Zahl der Einträge einer Import-Datei | 1000000 |
 | `core.request.large_parallel` | Anfragen über 1 MB, die zugleich verarbeitet werden (Uploads werden durchgereicht und zählen nicht) | 4 |
+| `core.ui.category_picker_all` | bis zu wie vielen Kategorien die Kategorie-Auswahl alle auflistet; bei mehr listet sie die oberen Ebenen und findet die anderen über eine Suche auf dem Server | 2000 |
 | `core.request.large_wait_s` | so lange wartet eine große Anfrage auf einen freien Platz, dann `503` (nichts gespeichert, wiederholbar) | 30 s |
 | `core.rate.user_per_second`, `core.rate.user_burst` | Anfragen je Konto: Dauerrate und Vorrat für kurze Spitzen | 50 / 500 |
 | `core.rate.guest_per_second`, `core.rate.guest_burst` | Anfragen je Adresse ohne Anmeldung (IPv6 je /64-Netz) | 20 / 200 |

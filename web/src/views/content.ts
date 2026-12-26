@@ -12,7 +12,8 @@ import { firstInstanceRulesEditor, type FirstInstanceRule } from '../components/
 import { tabs } from '../components/tabs';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, loading, openDialog, pageHeader, textArea, textInput, select } from '../components/ui';
 import { moreActions } from '../components/moreActions';
-import { breadcrumbs, can, canAnyPart, canPart, categoryPicker, ctx, currentCategory, invalidateTree, langName, setContext, setParts, setSpace } from '../components/widgets';
+import { categorySelect } from '../components/pickers';
+import { breadcrumbs, can, canAnyPart, canPart, ctx, currentCategory, invalidateTree, langName, setContext, setParts, setSpace } from '../components/widgets';
 import { watchButton } from '../components/watch';
 import { elementRightsDialog, elementRightsNote } from '../components/elementRights';
 import { shortOnlyBox, shortURLInput } from '../components/shorturl';
@@ -338,7 +339,8 @@ document.addEventListener('ewiki:new-top-category', () => newCategoryDialog(0));
 
 export function newCategoryDialog(parent: number): void {
   void (async () => {
-    const parentSel = await categoryPicker('manage', parent, { allowRoot: 'create' });
+    const parentPick = await categorySelect({ selected: parent, perm: 'manage', noneLabel: hasPerm('core.categories.create_top') ? t('category.top_level') : undefined });
+    const parentSel = parentPick.select;
     const titles = langFields(t('common.title'), {}, { required: true });
     const descs = langFields(t('common.description'), {}, { multiline: true });
     const tags = textInput({ name: 'tags' });
@@ -363,7 +365,7 @@ export function newCategoryDialog(parent: number): void {
     from.addEventListener('change', sync);
     parentSel.addEventListener('change', sync);
     sync();
-    const general = h('div', null, field(t('category.parent'), parentSel),
+    const general = h('div', null, parentPick.field(t('category.parent')),
       templates.length ? field(t('space.from_template'), from, { help: t('space.from_template_help') }) : null, templates.length ? pages.el : null,
       titles.el, descs.el, tagsField);
     const tabbed = tabs(t('category.tabs'), [{ label: t('category.tab_general'), panel: general }, { label: t('category.tab_rights'), panel: h('div', null, rules.el, fromTemplate) }]);
@@ -437,9 +439,9 @@ export function splitTags(s: string): string[] {
 
 function moveCategoryDialog(c: Category): void {
   void (async () => {
-    const sel = await categoryPicker('create', c.parent_id ?? 0, { allowRoot: 'arrange', exclude: c.id });
-    formDialog(t('category.move_title', { title: pick(c.titles, L(), D()) }), field(t('category.new_parent'), sel), t('common.move'), async () => {
-      await api.post(`categories/${c.id}/move`, { parent_id: Number(sel.value) });
+    const pickTarget = await categorySelect({ selected: c.parent_id ?? 0, perm: 'create', noneLabel: hasPerm('core.categories.arrange_top') ? t('category.top_level') : undefined, exclude: c.id });
+    formDialog(t('category.move_title', { title: pick(c.titles, L(), D()) }), pickTarget.field(t('category.new_parent')), t('common.move'), async () => {
+      await api.post(`categories/${c.id}/move`, { parent_id: pickTarget.value() });
       invalidateTree();
       toast(t('category.moved'));
       navigate(`/c/${c.id}`);
@@ -449,10 +451,10 @@ function moveCategoryDialog(c: Category): void {
 
 function duplicateCategoryDialog(c: Category): void {
   void (async () => {
-    const sel = await categoryPicker('create', c.parent_id ?? 0, { allowRoot: 'arrange' });
+    const pickTarget = await categorySelect({ selected: c.parent_id ?? 0, perm: 'create', noneLabel: hasPerm('core.categories.arrange_top') ? t('category.top_level') : undefined });
     formDialog(t('category.duplicate_title', { title: pick(c.titles, L(), D()) }),
-      [h('p', null, t('category.duplicate_help')), field(t('category.target'), sel)], t('common.duplicate'), async () => {
-        const n = await api.post<Category>(`categories/${c.id}/duplicate`, { parent_id: Number(sel.value) });
+      [h('p', null, t('category.duplicate_help')), pickTarget.field(t('category.target'))], t('common.duplicate'), async () => {
+        const n = await api.post<Category>(`categories/${c.id}/duplicate`, { parent_id: pickTarget.value() });
         invalidateTree();
         toast(t('category.duplicated'));
         navigate(`/c/${n.id}`);
@@ -871,12 +873,12 @@ const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 6
 async function expiryDialog(el: ElementView, current: Lifecycle | null, done: (l: Lifecycle | null) => void): Promise<void> {
   const due = textInput({ type: 'datetime-local', value: localInput(current ? new Date(current.due_at) : new Date(Date.now() + 30 * 86400000)), required: true });
   const action = select(['hide', 'move', 'tag', 'trash'].map((v) => ({ value: v, label: t(`lifecycle.choice_${v}`) })), current?.action ?? 'hide');
-  const target = await categoryPicker('create', current?.target_category ?? el.category_id);
+  const target = await categorySelect({ selected: current?.target_category ?? el.category_id, perm: 'create' });
   const tag = textInput({ value: current?.tag ?? '' });
   const days = textInput({ type: 'number', value: String(current?.notify_days ?? 7) });
   days.min = '0';
   days.max = '365';
-  const targetField = field(t('lifecycle.target'), target);
+  const targetField = target.field(t('lifecycle.target'));
   const tagField = field(t('lifecycle.tag'), tag);
   const show = () => { targetField.hidden = action.value !== 'move'; tagField.hidden = action.value !== 'tag'; };
   action.addEventListener('change', show);
@@ -893,7 +895,7 @@ async function expiryDialog(el: ElementView, current: Lifecycle | null, done: (l
     field(t('lifecycle.action'), action), targetField, tagField, field(t('lifecycle.notify_days'), days), remove ? h('p', null, remove) : null].filter((x): x is HTMLElement => !!x), t('common.save'), async () => {
     const at = new Date(due.value);
     const r = await api.put<{ lifecycle: Lifecycle }>(`elements/${el.id}/lifecycle`, {
-      due_at: at.toISOString(), action: action.value, target_category: action.value === 'move' ? Number(target.value) : 0,
+      due_at: at.toISOString(), action: action.value, target_category: action.value === 'move' ? target.value() : 0,
       tag: action.value === 'tag' ? tag.value.trim() : '', notify_days: Number(days.value) || 0,
     });
     toast(t('lifecycle.saved'));
@@ -903,9 +905,9 @@ async function expiryDialog(el: ElementView, current: Lifecycle | null, done: (l
 
 function moveElementDialog(el: ElementView): void {
   void (async () => {
-    const sel = await categoryPicker('create', el.category_id);
-    formDialog(t('element.move_title', { title: el.title }), field(t('category.target'), sel), t('common.move'), async () => {
-      await api.post(`elements/${el.id}/move`, { category_id: Number(sel.value) });
+    const pickTarget = await categorySelect({ selected: el.category_id, perm: 'create' });
+    formDialog(t('element.move_title', { title: el.title }), pickTarget.field(t('category.target')), t('common.move'), async () => {
+      await api.post(`elements/${el.id}/move`, { category_id: pickTarget.value() });
       toast(t('element.moved'));
       navigate(`/e/${el.id}`, { replace: true });
     });
