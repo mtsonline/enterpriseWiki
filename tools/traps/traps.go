@@ -10088,4 +10088,18 @@ var traps = []trap{
 		New:  "\t\tcase a.GetInbound() != nil:",
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestCheckPublicForms$",
 	},
+	{
+		ID: "properties.count-ahead-ignored", About: "the query of properties reports a count beyond the limit as exact",
+		File: "plugins/core_properties/query.go",
+		Old:  "\tif res.Total > ahead {\n\t\tres.Total, res.More = ahead, true\n\t}",
+		New:  "\tif res.Total > ahead+1 {\n\t\tres.Total, res.More = ahead, true\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesCountAhead$",
+	},
+	{
+		ID: "elements.count-ahead-ignored", About: "the list of elements says there are no more although it stopped counting",
+		File: "internal/content/find.go",
+		Old:  "\tif total > ahead {\n\t\ttotal, more = ahead, true\n\t}",
+		New:  "\tif total > ahead {\n\t\ttotal = ahead\n\t}",
+		Pkg:  "./internal/server/", Tests: "^TestPropertiesCountAhead$",
+	},
 }

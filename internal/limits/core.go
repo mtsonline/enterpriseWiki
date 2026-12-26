@@ -20,6 +20,7 @@ const (
 	AuditValue                 = "core.audit.value_bytes"
 	WaitNoticeSeconds          = "core.ui.wait_notice_s"
 	ReadabilityKB              = "core.ui.readability_kb"
+	ListCountAhead             = "core.request.count_ahead"
 	RateUser                   = "core.rate.user_per_second"
 	RateUserBurst              = "core.rate.user_burst"
 	RateGuest                  = "core.rate.guest_per_second"
@@ -136,6 +137,10 @@ const LargeBody = 1 << 20
 
 func init() {
 	MustRegister("core",
+		// how far lists and reports count beyond the entries shown: counting
+		// all of 500 000 pages takes half a second, "more than …" does not
+		Def{Key: ListCountAhead, Group: "requests", Unit: "count", Default: 1000, Min: 100, Max: 1000000,
+			Label: "Entries counted ahead", Help: "How many entries beyond the current page lists and reports count. With more, they show \"more than\" this number."},
 		Def{Key: RequestGuestKB, Group: "requests", Unit: "kb", Default: 64, Min: 4, Max: 4096,
 			Label: "Request size without sign-in", Help: "Largest body of a request that carries no session and no API key (sign-in, forms of guests)."},
 		Def{Key: RequestBodyKB, Group: "requests", Unit: "kb", Default: 1024, Min: 64, Max: 65536,
