@@ -303,6 +303,7 @@ func (s *Server) routes() {
 	s.routesSettingsTransfer()
 	s.routesPlugins()
 	s.routesSDKPlugins()
+	s.routesSDKPublicForms()
 	s.routesSDKPackages()
 	s.routesImports()
 }

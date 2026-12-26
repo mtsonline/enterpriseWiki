@@ -410,6 +410,58 @@ actions:
 # every reader); the wiki checks the settings and cleans the HTML
     examples:
       - name: default
+  # a public form (public_forms: wish, below): guests too. The wiki draws
+  # the form, checks the fields, fills {box} from the settings of the block
+  # and sends {"settings", "fields"}; the person sees only the texts of the
+  # manifest, never this answer
+  - id: example.hello.wish
+    category: CATEGORY_ACTION
+    method: POST
+    path: wishes/{box}
+    summary: {text: {en: Leave a wish (a public form), de: Einen Wunsch hinterlassen (ein öffentliches Formular)}}
+    public: true
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "additionalProperties": false, "required": ["box"], "properties": {"box": {"type": "string", "pattern": "^[a-z0-9-]{1,40}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["settings", "fields"], "properties": {"settings": {"type": "object"}, "fields": {"type": "object", "additionalProperties": false, "required": ["wish"], "properties": {"wish": {"type": "string", "minLength": 1, "maxLength": 200}, "public": {"type": "boolean"}}}}}'
+    success_status: 202
+    examples:
+      - name: default
+        as: guest
+        path_params_json: '{"box": "office"}'
+        body_json: '{"settings": {"box": "office"}, "fields": {"wish": "More plants"}}'
+  # the wishes waiting, with the link of the confirmation page (confirm_pages:
+  # wish) built from the address of the site the call names (site_url)
+  - id: example.hello.wishes
+    category: CATEGORY_ACTION
+    method: GET
+    path: wishes
+    summary: {text: {en: List the wishes with their confirmation links, de: Die Wünsche mit ihren Bestätigungslinks auflisten}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    response:
+      json: '{"type": "object", "properties": {"wishes": {"type": "array"}}}'
+    success_status: 200
+    examples:
+      - name: default
+        as: member
+  # the action of the confirmation page: the wiki sends {"token"} after the
+  # button on its page was pressed (opening the link changes nothing)
+  - id: example.hello.wish.confirm
+    category: CATEGORY_ACTION
+    method: POST
+    path: wish-confirmations
+    summary: {text: {en: Confirm a wish (a confirmation page), de: Einen Wunsch bestätigen (eine Bestätigungsseite)}}
+    public: true
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["token"], "properties": {"token": {"type": "string", "minLength": 16, "maxLength": 512}}}'
+    success_status: 204
+    examples:
+      - name: unknown
+        as: guest
+        body_json: '{"token": "0000000000000000"}'
+        status: 404
 serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider, MailSigner]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
@@ -698,3 +750,25 @@ macros:
       json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
     rendering: RENDERING_LIVE
     island: greeting-island
+# public forms: blocks the wiki draws itself from plain fields (text,
+# e-mail, yes/no) and sends to a public action; and confirmation pages for
+# links in e-mails, at /app/confirm/<plugin>/<name>?token=…
+public_forms:
+  - name: wish
+    label: {text: {en: Wish box (example plugin), de: Wunschbox (Beispiel-Plugin)}}
+    description: {text: {en: Leave a wish. Someone confirms it before it counts., de: "Hinterlassen Sie einen Wunsch. Jemand bestätigt ihn, bevor er zählt."}}
+    fields:
+      json: '{"type": "object", "additionalProperties": false, "required": ["wish"], "properties": {"wish": {"type": "string", "minLength": 1, "maxLength": 200, "title": "Your wish", "description": "Please write no names or other personal data.", "x-ewiki-i18n": {"de": {"title": "Ihr Wunsch", "description": "Bitte schreiben Sie keine Namen und keine anderen persönlichen Daten."}}}, "public": {"type": "boolean", "title": "Others may read it", "x-ewiki-i18n": {"de": {"title": "Andere dürfen ihn lesen"}}}}}'
+    settings:
+      json: '{"type": "object", "additionalProperties": false, "required": ["box"], "properties": {"box": {"type": "string", "pattern": "^[a-z0-9-]{1,40}$", "title": "Box", "x-ewiki-i18n": {"de": {"title": "Box"}}}}}'
+    action: example.hello.wish
+    submit: {text: {en: Send wish, de: Wunsch senden}}
+    done: {text: {en: Thank you. Your wish has arrived., de: Danke. Ihr Wunsch ist angekommen.}}
+confirm_pages:
+  - name: wish
+    title: {text: {en: Confirm a wish, de: Einen Wunsch bestätigen}}
+    text: {text: {en: "Do you want to confirm this wish?", de: "Wollen Sie diesen Wunsch bestätigen?"}}
+    button: {text: {en: Confirm, de: Bestätigen}}
+    action: example.hello.wish.confirm
+    done: {text: {en: The wish is confirmed., de: Der Wunsch ist bestätigt.}}
+    failed: {text: {en: This link is no longer valid., de: Dieser Link ist nicht mehr gültig.}}

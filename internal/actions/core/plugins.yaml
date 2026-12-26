@@ -922,6 +922,77 @@ actions:
         path_params_json: '{"id": "example.none", "macro": "example.none.block"}'
         body_json: '{"values": {}}'
         status: 404
+  - id: core.plugins.sdk.forms.submit
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/plugins/forms/{plugin}/{form}
+    summary:
+      text:
+        en: Send a public form of an SDK plugin (a block of a page; guests too)
+        de: Ein öffentliches Formular eines SDK-Plugins absenden (ein Baustein einer Seite; auch Gäste)
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "form"], "properties": {"plugin": {"type": "string"}, "form": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["element", "index", "fields"], "properties": {"element": {"type": "integer", "minimum": 1}, "index": {"type": "integer", "minimum": 1, "maximum": 200}, "lang": {"type": "string", "maxLength": 16}, "fields": {"type": "object"}}}'
+    response:
+      json: '{"type": "object", "properties": {"message": {"type": "string"}}}'
+    public: true
+    safety: {changes: true}
+    success_status: 200
+    cli: {command: [plugin, forms, submit], args: [plugin, form, element, index, fields]}
+    ui: {entry: /e/:id}
+    examples:
+      - name: default
+        as: guest
+        path_params_json: '{"plugin": "example.none", "form": "none"}'
+        body_json: '{"element": 1, "index": 1, "fields": {}}'
+        status: 404
+  - id: core.plugins.sdk.confirm.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/plugins/confirm/{plugin}/{name}
+    summary:
+      text:
+        en: The texts of a confirmation page of an SDK plugin (changes nothing)
+        de: Die Texte einer Bestätigungsseite eines SDK-Plugins (ändert nichts)
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "name"], "properties": {"plugin": {"type": "string"}, "name": {"type": "string"}}}'
+    response:
+      json: '{"type": "object", "properties": {"title": {"type": "string"}, "text": {"type": "string"}, "button": {"type": "string"}}}'
+    public: true
+    success_status: 200
+    cli: {command: [plugin, confirm, show], args: [plugin, name]}
+    ui: {entry: /app/confirm/:plugin/:name}
+    examples:
+      - name: default
+        as: guest
+        path_params_json: '{"plugin": "example.none", "name": "none"}'
+        status: 404
+  - id: core.plugins.sdk.confirm.post
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/plugins/confirm/{plugin}/{name}
+    summary:
+      text:
+        en: Confirm a link of an SDK plugin from an e-mail (guests too)
+        de: Einen Link eines SDK-Plugins aus einer E-Mail bestätigen (auch Gäste)
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "name"], "properties": {"plugin": {"type": "string"}, "name": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["token"], "properties": {"token": {"type": "string", "minLength": 16, "maxLength": 512}}}'
+    response:
+      json: '{"type": "object", "properties": {"confirmed": {"type": "boolean"}, "message": {"type": "string"}}}'
+    public: true
+    safety: {changes: true}
+    success_status: 200
+    cli: {command: [plugin, confirm, send], args: [plugin, name, token]}
+    ui: {entry: /app/confirm/:plugin/:name}
+    examples:
+      - name: default
+        as: guest
+        path_params_json: '{"plugin": "example.none", "name": "none"}'
+        body_json: '{"token": "0000000000000000"}'
+        status: 404
   - id: core.plugins.sdk.fileviews.list
     category: CATEGORY_ACTION
     method: GET

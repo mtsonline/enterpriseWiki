@@ -413,8 +413,11 @@ type Call struct {
 	RequestID string
 	Principal *pluginv1.Principal
 	Site      string
-	Language  string
-	ActionID  string
+	// SiteURL is the address of the site (its base URL), for links the
+	// plugin puts into e-mails.
+	SiteURL  string
+	Language string
+	ActionID string
 	// Path below /api/v1/x/<plugin-id>/ (without the leading slash).
 	Path           string
 	PathParamsJSON string

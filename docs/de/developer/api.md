@@ -549,6 +549,9 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/plugins/views/{id}/{view}/images/{name}` |
 | `GET` | `/api/v1/plugins/views/{id}/{view}/media/{media}` |
 | `POST` | `/api/v1/plugins/macros/{id}/{macro}/settings` |
+| `POST` | `/api/v1/plugins/forms/{plugin}/{form}` |
+| `GET` | `/api/v1/plugins/confirm/{plugin}/{name}` |
+| `POST` | `/api/v1/plugins/confirm/{plugin}/{name}` |
 | `GET` | `/api/v1/media/{id}/views` |
 | `GET` | `/api/v1/media/{id}/views/{plugin}/{handler}` |
 | `GET` | `/api/v1/plugins/frames/{token}` |

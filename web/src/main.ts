@@ -4,6 +4,7 @@ import { registerExports } from './views/exports';
 import { dashboardView, registerDashboardTiles } from './views/dashboard';
 import { verifyEmailView } from './views/identity';
 import { unsubscribeView } from './views/unsubscribe';
+import { pluginConfirmView } from './views/pluginConfirm';
 import { registerConfirmView, registerView } from './views/register';
 import { resetConfirmView, resetView } from './views/passwordReset';
 import './styles/base.css';
@@ -77,6 +78,7 @@ function registerCore(): void {
   route('/app/logout', logoutView);
   route('/app/verify-email', verifyEmailView);
   route('/app/unsubscribe/:plugin/:sub/:mark', unsubscribeView);
+  route('/app/confirm/:plugin/:name', pluginConfirmView);
   route('/app/register', registerView);
   route('/app/register/confirm', registerConfirmView);
   route('/app/password-reset', resetView);
