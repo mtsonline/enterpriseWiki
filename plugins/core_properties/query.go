@@ -23,6 +23,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 )
 
 // Query selects elements by their properties. Everything is checked
@@ -111,9 +112,12 @@ type Group struct {
 
 // Result of a query.
 type Result struct {
-	Rows    []Row          `json:"rows,omitempty"`
-	Groups  []Group        `json:"groups,omitempty"`
-	Total   int            `json:"total"`
+	Rows   []Row   `json:"rows,omitempty"`
+	Groups []Group `json:"groups,omitempty"`
+	Total  int     `json:"total"`
+	// More: there are more than Total (rows are counted only up to
+	// core.request.count_ahead beyond the page)
+	More    bool           `json:"more,omitempty"`
 	Columns []Column       `json:"columns"`
 	Refs    map[string]Ref `json:"refs"`
 }
@@ -698,6 +702,20 @@ func (p *Plugin) Run(ctx context.Context, q *Query) (*Result, error) {
 	if q.Offset < 0 || q.Offset > 100000 {
 		q.Offset = 0
 	}
+	from := sc.from(b)
+	// count only up to core.request.count_ahead beyond this page (with the
+	// arguments so far: those of the conditions); counting all rows of a
+	// large wiki costs more than finding the page
+	ahead := q.Offset + int(limits.Value(p.host.Config.Get(), limits.ListCountAhead))
+	cb := &qb{args: slices.Clone(b.args)}
+	// acl: filtered (scope.elems: ElementFilter in where)
+	if err := p.host.DB.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM `+from+` WHERE `+where+` LIMIT `+cb.arg(ahead+1)+`) x`,
+		acl.Planned(cb.args)...).Scan(&res.Total); err != nil {
+		return nil, err
+	}
+	if res.Total > ahead {
+		res.Total, res.More = ahead, true
+	}
 	// sorting (by properties: the visible value, empty ones last)
 	var joins, order []string
 	if len(q.Sort) > 5 {
@@ -731,7 +749,7 @@ func (p *Plugin) Run(ctx context.Context, q *Query) (*Result, error) {
 	}
 	// acl: filtered (scope.elems: ElementFilter in where)
 	sql := `SELECT e.id, COALESCE(e.titles->>` + b.arg(q.Lang) + `, e.titles->>e.original_lang, ''), e.type, e.category_id, e.tags, e.created_at, e.updated_at,
-		e.created_by, e.updated_by, ` + blockCol + `, count(*) OVER () FROM ` + sc.from(b) + ` ` + strings.Join(joins, " ") + ` WHERE ` + where +
+		e.created_by, e.updated_by, ` + blockCol + ` FROM ` + from + ` ` + strings.Join(joins, " ") + ` WHERE ` + where +
 		` ORDER BY ` + strings.Join(order, ", ") + ` LIMIT ` + b.arg(q.Limit) + ` OFFSET ` + b.arg(q.Offset)
 	rows, err := p.host.DB.Query(ctx, sql, acl.Planned(b.args)...)
 	if err != nil {
@@ -739,7 +757,7 @@ func (p *Plugin) Run(ctx context.Context, q *Query) (*Result, error) {
 	}
 	res.Rows, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Row, error) {
 		var x Row
-		err := r.Scan(&x.ID, &x.Title, &x.Type, &x.CategoryID, &x.Tags, &x.CreatedAt, &x.UpdatedAt, &x.CreatedBy, &x.UpdatedBy, &x.Block, &res.Total)
+		err := r.Scan(&x.ID, &x.Title, &x.Type, &x.CategoryID, &x.Tags, &x.CreatedAt, &x.UpdatedAt, &x.CreatedBy, &x.UpdatedBy, &x.Block)
 		x.Link = "/e/" + strconv.FormatInt(x.ID, 10)
 		x.Values = map[string]json.RawMessage{}
 		return x, err
