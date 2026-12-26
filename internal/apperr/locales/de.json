@@ -612,6 +612,7 @@
  "invalid network %q (use e.g. 10.0.0.0/8 or 2001:db8::/32)": "Ungültiges Netzwerk %q (z. B. 10.0.0.0/8 oder 2001:db8::/32)",
  "invalid or expired access token": "Ungültiger oder abgelaufener Zugangstoken",
  "invalid parameters": "Ungültige Angaben",
+ "invalid parent": "Ungültige übergeordnete Kategorie",
  "invalid parent comment": "Ungültiger übergeordneter Kommentar",
  "invalid position": "Ungültige Position",
  "invalid property key %q": "Ungültiger Eigenschaftsschlüssel %q",

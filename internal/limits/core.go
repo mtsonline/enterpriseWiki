@@ -145,7 +145,7 @@ func init() {
 		// up to how many categories a picker gets the whole tree; above, the
 		// upper levels and a search on the server (large wikis)
 		Def{Key: CategoryPickerAll, Group: "requests", Unit: "count", Default: 2000, Min: 1, Max: 5000,
-			Label: "Whole tree in category pickers", Help: "Up to how many categories a category picker lists them all. With more, it lists the upper levels and finds the others by a search on the server."},
+			Label: "Whole list of categories at once", Help: "Up to how many categories the menu editor gets them all in one answer. With more, it gets the upper levels and finds the others by a search. The tree of the category pickers reads level by level and is not limited by it."},
 		Def{Key: RequestGuestKB, Group: "requests", Unit: "kb", Default: 64, Min: 4, Max: 4096,
 			Label: "Request size without sign-in", Help: "Largest body of a request that carries no session and no API key (sign-in, forms of guests)."},
 		Def{Key: RequestBodyKB, Group: "requests", Unit: "kb", Default: 1024, Min: 64, Max: 65536,

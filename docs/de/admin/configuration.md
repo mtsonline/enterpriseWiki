@@ -479,7 +479,7 @@ Die Grenzwerte gelten für die ganze Instanz; in weiteren Sites ändern sie nur 
 | `core.import.entries` | höchste Zahl der Einträge einer Import-Datei | 1000000 |
 | `core.request.large_parallel` | Anfragen über 1 MB, die zugleich verarbeitet werden (Uploads werden durchgereicht und zählen nicht) | 4 |
 | `core.request.count_ahead` | wie viele Einträge nach der aktuellen Seite Listen und Berichte zählen (Liste der Elemente, Abfrage der Eigenschaften); bei mehr zeigen sie „mehr als“ diese Zahl | 1000 |
-| `core.ui.category_picker_all` | bis zu wie vielen Kategorien die Kategorie-Auswahl alle auflistet; bei mehr listet sie die oberen Ebenen und findet die anderen über eine Suche auf dem Server | 2000 |
+| `core.ui.category_picker_all` | bis zu wie vielen Kategorien `GET /api/v1/categories/picker` ohne `parent` alle auflistet (zum Beispiel für den Menü-Editor); bei mehr listet es die oberen Ebenen und findet die anderen über eine Suche. Der Baum der Kategorie-Auswahl liest Ebene für Ebene und wird dadurch nicht begrenzt. | 2000 |
 | `core.request.large_wait_s` | so lange wartet eine große Anfrage auf einen freien Platz, dann `503` (nichts gespeichert, wiederholbar) | 30 s |
 | `core.rate.user_per_second`, `core.rate.user_burst` | Anfragen je Konto: Dauerrate und Vorrat für kurze Spitzen | 50 / 500 |
 | `core.rate.guest_per_second`, `core.rate.guest_burst` | Anfragen je Adresse ohne Anmeldung (IPv6 je /64-Netz) | 20 / 200 |

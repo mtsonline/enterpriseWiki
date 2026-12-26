@@ -3,11 +3,12 @@
 // (exported via the SDK).
 import { api, qs } from '../core/api';
 import { h, uid } from '../core/dom';
-import { pick, t } from '../core/i18n';
+import { t } from '../core/i18n';
 import { isAdmin, hasPerm, state } from '../core/state';
 import type { ElementView } from '../core/types';
 import { toast } from '../core/announce';
 import { button, field, formDialog, langFields, select, textInput } from './ui';
+import { categoryPath, categoryTitle, chooseCategory } from './categorytree';
 import { invalidateTree, langName, type TreeNode } from './widgets';
 import { typeLabel } from '../coreplugin';
 
@@ -31,144 +32,108 @@ function getTree(around: number): Promise<PickerTree> {
 let treeComplete = false;
 
 const L = () => state.lang;
-const D = () => state.site.default_language;
-const norm = (s: string) => s.toLocaleLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 /** Element types whose entries come from a category (they ask for the source). */
 const SOURCE_TYPES = new Set(['content.blog', 'content.faq']);
 
 export interface CategorySelect {
-  /** filter, select and the "new category" button */
+  /** the button that opens the tree and the "new category" button */
   el: HTMLElement;
-  select: HTMLSelectElement;
+  /**
+   * The control: a button that names the chosen category and opens the
+   * tree. Its value is the id of the chosen category ('' for none); it
+   * fires "change" when the choice changes.
+   */
+  control: HTMLButtonElement;
   value(): number;
   set(id: number): void;
-  /** reloads the categories (keeps the selection) */
+  /** reloads the name of the chosen category */
   reload(): Promise<void>;
-  /** a labelled form field (label bound to the select, filter and button next to it) */
+  /** a labelled form field (label and chosen category name the button, "new category" next to it) */
   field(label: string, opts?: { help?: string; required?: boolean }): HTMLElement;
+  /** names the button without a field: the name is read before the chosen category */
+  label(text: string): void;
 }
 
 /**
- * A category select. perm is the permission needed to choose a category
- * ("view" to link to it, "create" to add things to it). With many
- * categories a filter field narrows the list (matches keep their parents).
- * With allowCreate a button creates a new category. exclude leaves out a
- * category and everything below it (a category cannot move into itself).
+ * A category picker (decision of the project owner of 26.12.2026): a
+ * button names the chosen category with the way to it and opens the tree
+ * of the categories (components/categorytree.ts), where every category of
+ * a level can be reached, however many there are. perm is the permission
+ * needed to choose a category ("view" to link to it, "create" to add
+ * things to it). With allowCreate a button creates a new category.
+ * exclude leaves out a category and everything below it (a category
+ * cannot move into itself).
  */
 export async function categorySelect(opts: { selected?: number; perm?: string; noneLabel?: string; allowCreate?: boolean; exclude?: number; onChange?: (id: number) => void } = {}): Promise<CategorySelect> {
   const perm = opts.perm ?? 'view';
-  const sel = h('select', { class: 'ew-input' }) as HTMLSelectElement;
-  let nodes: TreeNode[] = [];
-  let complete = true;
-  let term = '';
-  const draw = (selected: number) => {
-    const words = norm(term).split(/\s+/).filter(Boolean);
-    const title = (n: TreeNode) => pick(n.titles, L(), D());
-    // keep matches and their ancestors (tree order: parents come first)
-    const keep = new Set<number>();
-    if (words.length) {
-      const stack: TreeNode[] = [];
-      for (const n of nodes) {
-        while (stack.length && stack[stack.length - 1].depth >= n.depth) stack.pop();
-        stack.push(n);
-        if (words.every((w) => norm(title(n)).includes(w))) stack.forEach((x) => keep.add(x.id));
-      }
+  let selected = opts.selected ?? 0;
+  const shown = h('span', { class: 'ew-catpick-value', id: uid('catval') });
+  const control = h('button', { type: 'button', class: 'ew-input ew-catpick', 'aria-haspopup': 'dialog' },
+    shown, h('span', { class: 'ew-catpick-open', 'aria-hidden': 'true' }, '▾')) as HTMLButtonElement;
+  let label = '';
+  // the name of the chosen category with the way to it
+  const name = async () => {
+    let text = opts.noneLabel ?? t('picker.choose_category');
+    if (selected) {
+      const way = await categoryPath(selected);
+      text = way.length ? way.map(categoryTitle).join(' › ') : t('picker.unknown_category', { id: selected });
     }
-    sel.replaceChildren();
-    if (opts.noneLabel !== undefined) sel.append(h('option', { value: '' }, opts.noneLabel));
-    let skipDepth = 0;
-    for (const n of nodes) {
-      if (skipDepth && n.depth > skipDepth) continue;
-      skipDepth = 0;
-      if (opts.exclude && n.id === opts.exclude) {
-        skipDepth = n.depth;
-        continue;
-      }
-      if (words.length && !keep.has(n.id) && n.id !== selected) continue;
-      const ok = isAdmin() || n.permissions.includes(perm);
-      sel.append(h('option', { value: String(n.id), selected: n.id === selected, disabled: !ok }, `${'— '.repeat(n.depth - 1)}${title(n)}`));
-    }
-    if (words.length && !selected) {
-      const first = Array.from(sel.options).find((o) => o.value && !o.disabled && words.every((w) => norm(o.text).includes(w)));
-      if (first) first.selected = true;
-    } else if (!selected && opts.noneLabel === undefined) {
-      const first = Array.from(sel.options).find((o) => !o.disabled);
-      if (first) first.selected = true;
-    }
+    shown.textContent = text;
+    control.value = selected ? String(selected) : '';
   };
-  const fill = async (selected: number) => {
-    const res = await getTree(selected);
-    nodes = res.nodes;
-    complete = res.complete;
-    draw(selected);
-  };
-  await fill(opts.selected ?? 0);
-  // a large wiki: the filter searches the titles on the server; the chosen
-  // category stays in the list
-  let asked = 0;
-  const search = async () => {
-    const mine = ++asked;
-    const selected = Number(sel.value) || 0;
-    const keep = nodes.filter((n) => n.id === selected);
-    const words = term.trim();
-    const res = words.length >= 2
-      ? await api.get<PickerTree>(`categories/picker${qs({ q: words })}`)
-      : await getTree(selected);
-    if (mine !== asked) return; // a newer search is under way
-    nodes = res.nodes.some((n) => n.id === selected) ? res.nodes : [...keep, ...res.nodes];
-    draw(selected);
-  };
-  sel.addEventListener('change', () => opts.onChange?.(Number(sel.value) || 0));
-  const wrap = h('div', { class: 'ew-picker' });
-  let filter: HTMLInputElement | null = null;
-  let hint: HTMLElement | null = null;
-  if (nodes.length > 12 || !complete) {
-    filter = textInput({ type: 'search', placeholder: t('picker.filter') });
-    filter.classList.add('ew-picker-filter');
-    filter.setAttribute('aria-label', t('picker.filter_categories'));
-    let timer = 0;
-    filter.addEventListener('input', () => {
-      term = filter!.value;
-      const before = sel.value;
-      if (complete) {
-        draw(0);
-        if (sel.value !== before) opts.onChange?.(Number(sel.value) || 0);
-        return;
-      }
-      clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        void search().then(() => { if (sel.value !== before) opts.onChange?.(Number(sel.value) || 0); });
-      }, 250);
+  const change = (id: number) => {
+    if (id === selected) return;
+    selected = id;
+    void name().then(() => {
+      control.dispatchEvent(new Event('change', { bubbles: true }));
+      opts.onChange?.(id);
     });
-    if (!complete) {
-      // not every category is in the list: say how to find the others
-      hint = h('p', { class: 'ew-help', id: uid('pickhint') }, t('picker.partial'));
-      filter.setAttribute('aria-describedby', hint.id);
-      sel.setAttribute('aria-describedby', hint.id);
-    }
-  }
+  };
+  control.addEventListener('click', () => {
+    void chooseCategory({ title: label || t('picker.category'), selected, perm, noneLabel: opts.noneLabel, exclude: opts.exclude })
+      .then((id) => { if (id !== null) change(id); });
+  });
+  await name();
+  const wrap = h('div', { class: 'ew-picker' }, control);
   const api_: CategorySelect = {
     el: wrap,
-    select: sel,
-    value: () => Number(sel.value) || 0,
-    set: (id) => { term = ''; if (filter) filter.value = ''; draw(id); },
-    reload: () => fill(Number(sel.value) || 0),
-    field: (label, o = {}) => {
-      const f = field(label, sel, o);
-      if (filter) sel.insertAdjacentElement('beforebegin', filter);
-      sel.insertAdjacentElement('afterend', wrap); // wrap now holds only the buttons and the hint
+    control,
+    value: () => selected,
+    set: (id) => { selected = id; void name(); },
+    reload: () => name(),
+    field: (text, o = {}) => {
+      label = text;
+      const f = field(text, control, o);
+      // the label and the chosen category name the button
+      const lab = f.querySelector('label');
+      const names = [shown.id];
+      if (lab) {
+        lab.id ||= uid('catlab');
+        names.unshift(lab.id);
+      }
+      if (o.required) {
+        // a button cannot carry aria-required: its name says it, and the
+        // form checks data-required (formDialog)
+        control.removeAttribute('aria-required');
+        control.dataset.required = 'true';
+        const req = h('span', { class: 'sr-only', id: uid('catreq') }, t('picker.required'));
+        f.append(req);
+        names.push(req.id);
+      }
+      control.setAttribute('aria-labelledby', names.join(' '));
+      control.insertAdjacentElement('afterend', wrap); // wrap now holds only the button "new category"
       return f;
     },
+    label: (text) => {
+      label = text;
+      control.prepend(h('span', { class: 'sr-only' }, `${text}: `));
+    },
   };
-  if (filter) wrap.append(filter);
-  wrap.append(sel);
-  if (hint) wrap.append(hint);
   if (opts.allowCreate) {
-    wrap.append(button(t('picker.new_category'), () => newCategory(api_.value(), async (id) => {
-      await fill(id);
-      opts.onChange?.(id);
-      sel.focus();
+    wrap.append(button(t('picker.new_category'), () => newCategory(selected, async (id) => {
+      change(id);
+      control.focus();
     }), { variant: 'secondary' }));
   }
   return api_;

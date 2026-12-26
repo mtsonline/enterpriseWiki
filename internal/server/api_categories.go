@@ -25,7 +25,7 @@ func (s *Server) routesCategories() {
 	s.handle("GET /api/v1/categories/tree", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return s.app.Content.Tree(r.Context(), h.QueryInt(r, "limit", 5000))
 	})
-	// action: core.categories.picker (the categories of a picker: all, or in a large wiki the upper levels, the way to one and the matches of a search)
+	// action: core.categories.picker (the categories of a picker: all, or in a large wiki the upper levels, the way to one and the matches of a search; one level or the way to one category for the tree)
 	s.handle("GET /api/v1/categories/picker", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		q := r.URL.Query()
 		around, _ := strconv.ParseInt(q.Get("around"), 10, 64)
@@ -34,7 +34,17 @@ func (s *Server) routesCategories() {
 		}
 		// the expert setting decides; a request may ask for less
 		most := int(limits.Value(s.app.Config.Get(), limits.CategoryPickerAll))
-		return s.app.Content.CategoryPicker(r.Context(), content.PickerOptions{Limit: min(h.QueryInt(r, "limit", most), most), Around: around, Q: q.Get("q")})
+		opts := content.PickerOptions{Limit: min(h.QueryInt(r, "limit", most), most), Around: around, Q: q.Get("q")}
+		opts.After, _ = strconv.ParseInt(q.Get("after"), 10, 64)
+		opts.Path, _ = strconv.ParseInt(q.Get("path"), 10, 64)
+		if q.Has("parent") {
+			parent, err := strconv.ParseInt(q.Get("parent"), 10, 64)
+			if err != nil || parent < 0 {
+				return nil, apperr.BadRequest("invalid parent")
+			}
+			opts.Parent = &parent
+		}
+		return s.app.Content.CategoryPicker(r.Context(), opts)
 	})
 	// action: core.categories.create
 	s.handle("POST /api/v1/categories", func(w http.ResponseWriter, r *http.Request) (any, error) {
