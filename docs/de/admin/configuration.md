@@ -484,6 +484,7 @@ Die Grenzwerte gelten für die ganze Instanz; in weiteren Sites ändern sie nur 
 | `core.rate.user_per_second`, `core.rate.user_burst` | Anfragen je Konto: Dauerrate und Vorrat für kurze Spitzen | 50 / 500 |
 | `core.rate.guest_per_second`, `core.rate.guest_burst` | Anfragen je Adresse ohne Anmeldung (IPv6 je /64-Netz) | 20 / 200 |
 | `core.rate.expensive_per_second`, `core.rate.expensive_burst` | zusätzlich für Suche, Vorschau, Export und Upload | 5 / 50 |
+| `core.office.wopi_rate`, `core.office.wopi_burst` | Anfragen eines Office-Servers je Zugangsschlüssel (eine Person und ein Dokument) statt je Adresse; siehe [Office](office.md) | 20 / 200 |
 | `core.auth.passkey_autofill_per_5min` | Passkey-Anfragen des Benutzernamen-Felds je Adresse in 5 Minuten (Anmeldeseite) | 600 |
 | `core.auth.register_per_hour`, `core.auth.registrations_pending` | Registrierungen je Adresse in einer Stunde; gleichzeitig wartende Registrierungen | 10 / 10 000 |
 | `core.auth.password_reset_per_hour` | „Passwort vergessen?“ je Absender-Adresse in einer Stunde | 10 |

@@ -60,6 +60,7 @@ Wie das Wiki antwortet, wenn es sehr groß ist. `qa scale-seed` legt über die A
 ```bash
 tests/qa/local.sh live
 EWIKI_QA_LIVE_STAGES=1x50x6,200x10x6 EWIKI_QA_LIVE_HOLD=10m tests/qa/local.sh live
+EWIKI_QA_LIVE_OFFICE=50x4,200x4 tests/qa/local.sh live
 ```
 
 Wie in einer großen Firma arbeiten viele Arbeitsgruppen gleichzeitig live, jede in ihrer eigenen Instanz einer Seite: dem Editor der Seite und den Whiteboards (Zeichnungen) darin, und das auf vielen Seiten zugleich. Eine Stufe ist *Seiten* x *Instanzen je Seite* x *Personen je Instanz* (`-live-stages`, Vorgabe `1x1x5,1x20x6,10x10x6,50x10x6`). Jede Person hält eine Verbindung zum Raum ihrer Instanz und schreibt während `-live-hold` (Vorgabe 60 s) ohne Pause: Änderungen (`-live-rate`, 3 je Sekunde im Editor) und den Cursor oder Zeiger. Gemessen je Stufe: die Zeit von einer Änderung bis zu jeder anderen Person der Gruppe (p50, p95, p99, Maximum), Änderungen, die nie ankamen (jeder Absender nummeriert sie), Lücken von mehr als einer Sekunde im Strom einer Person, Verbindungen, die nicht zustande kamen oder abbrachen, CPU und Speicher des Wikis. Eine Stufe besteht mit p95 ≤ 100 ms, p99 ≤ 250 ms, Maximum ≤ 1 s und ohne Verlust, ohne Lücke und ohne abgebrochene Verbindung. Der Bericht bekommt den Abschnitt „Live-Zusammenarbeit“.

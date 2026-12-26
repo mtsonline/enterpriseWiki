@@ -39,6 +39,7 @@ on a fitting file opens it there at once. The detail view offers the other progr
 - **API keys** and the command line without `--as` cannot create access keys (they would
   otherwise have the full permissions of the user instead of the limits of the API key).
 - The WOPI endpoint (`/api/v1/wopi/files/…`) evaluates no sessions or API keys, only the access key.
+- **Limits of requests:** everybody working with one office server comes from its one address. So the requests of an office server do not count against the limit of guests of that address but per access key, that is per person and document (`core.office.wopi_rate`, 20 a second, and `core.office.wopi_burst`, 200 at once; *Administration → Expert settings*). A request with an unknown or expired key counts against the address like a guest (`core.rate.guest_per_second`, `core.rate.guest_burst`); once the address has used them up, it gets 429 without the key being looked up, so guessing keys stays slow. The same applies to the paths of OnlyOffice.
 - **Proof keys:** with `verify_proof: true` (default) the wiki only accepts WOPI requests that the office server
   signed with its key from the discovery (timestamp at most 20 minutes old; key changes are
   detected automatically). For this `server.base_url` must be exactly the public address under which the

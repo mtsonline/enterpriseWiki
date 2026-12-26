@@ -1,6 +1,8 @@
 package server
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"strconv"
 	"strings"
@@ -72,6 +74,54 @@ func expensive(r *http.Request) bool {
 		return true
 	}
 	return false
+}
+
+// peek reports whether key has a token left, without taking one.
+func (l *limiter) peek(key string, rate float64, burst int, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b := l.buckets[key]
+	return b == nil || min(float64(burst), b.tokens+now.Sub(b.last).Seconds()*rate) >= 1
+}
+
+// officeLimited applies the limits to the requests of office servers (WOPI
+// and the token paths of office plugins; decision of the project owner of
+// 26.12.2026). All the people working with one office server come from its
+// one address, so the limit of guests per address would refuse their saves
+// under load. A valid access token stands for one person and one file and
+// has its own bucket (core.office.wopi_rate); a refused token counts
+// against the address, as a guest would, so that guessing tokens stays
+// slow. Once the address has used up its refusals, it is answered without
+// looking the token up. true: the answer 429 is written.
+func (s *Server) officeLimited(w http.ResponseWriter, r *http.Request, cfg *config.Config) bool {
+	rl := cfg.Server.RateLimit
+	if rl.Disabled {
+		return false
+	}
+	now := time.Now()
+	bad := "wb:" + auth.LimitAddr(s.clientIP(r))
+	rate, burst := float64(limits.Value(cfg, limits.RateGuest)), int(limits.Value(cfg, limits.RateGuestBurst))
+	ok, wait := s.limits.peek(bad, rate, burst, now), time.Second
+	if ok {
+		tok := r.URL.Query().Get("access_token")
+		known, err := s.app.Media.TokenKnown(r.Context(), tok)
+		switch {
+		case err != nil:
+			httpx.WriteError(w, r, err)
+			return true
+		case known:
+			sum := sha256.Sum256([]byte(tok))
+			ok, wait = s.limits.take("wt:"+hex.EncodeToString(sum[:]), float64(limits.Value(cfg, limits.WOPIRate)), int(limits.Value(cfg, limits.WOPIBurst)), now)
+		default:
+			ok, wait = s.limits.take(bad, rate, burst, now) // the handler refuses the token
+		}
+	}
+	if ok {
+		return false
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
+	httpx.WriteError(w, r, apperr.TooMany("too many requests, try again shortly"))
+	return true
 }
 
 // rateLimited applies the limits of the setting server.rate_limit; true:

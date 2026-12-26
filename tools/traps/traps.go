@@ -10179,4 +10179,32 @@ var traps = []trap{
 		New:  "\t\t_ = detail",
 		Pkg:  "./internal/server/", Tests: "^TestImportSettingsAndLanguages$",
 	},
+	{
+		ID: "office.rate-per-address", About: "the requests of an office server count against the limit of guests of its address, so saves are refused under load",
+		File: "internal/server/middleware.go",
+		Old:  "\t\tif s.app.Media.TokenPath(r.URL.Path) {\n\t\t\t// office servers: counted per access token, refused tokens per address\n\t\t\tif s.officeLimited(sw, r, cfg) {",
+		New:  "\t\tif s.app.Media.TokenPath(r.URL.Path) {\n\t\t\t// office servers: counted per access token, refused tokens per address\n\t\t\tif s.rateLimited(sw, r, 0, cfg) {",
+		Pkg:  "./internal/server/", Tests: "^TestOfficeRateLimit$",
+	},
+	{
+		ID: "office.rate-unlimited", About: "the requests of an office server are not limited at all",
+		File: "internal/server/middleware.go",
+		Old:  "\t\t\tif s.officeLimited(sw, r, cfg) {",
+		New:  "\t\t\tif false {",
+		Pkg:  "./internal/server/", Tests: "^TestOfficeRateLimit$",
+	},
+	{
+		ID: "office.rate-guessing", About: "guessed access tokens are not counted against the address",
+		File: "internal/server/ratelimit.go",
+		Old:  "\t\t\tok, wait = s.limits.take(bad, rate, burst, now) // the handler refuses the token",
+		New:  "\t\t\t// the handler refuses the token",
+		Pkg:  "./internal/server/", Tests: "^TestOfficeRateLimit$",
+	},
+	{
+		ID: "office.rate-token-shared", About: "all access tokens share one bucket, so one busy document holds up the others",
+		File: "internal/server/ratelimit.go",
+		Old:  "ok, wait = s.limits.take(\"wt:\"+hex.EncodeToString(sum[:]),",
+		New:  "_ = hex.EncodeToString(sum[:0])\n\t\t\tok, wait = s.limits.take(\"wt:\",",
+		Pkg:  "./internal/server/", Tests: "^TestOfficeRateLimit$",
+	},
 }

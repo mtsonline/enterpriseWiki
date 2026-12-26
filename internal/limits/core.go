@@ -28,6 +28,8 @@ const (
 	RateGuestBurst             = "core.rate.guest_burst"
 	RateExpensive              = "core.rate.expensive_per_second"
 	RateExpensiveBurst         = "core.rate.expensive_burst"
+	WOPIRate                   = "core.office.wopi_rate"
+	WOPIBurst                  = "core.office.wopi_burst"
 	LivePersons                = "core.live.persons"
 	LivePerPerson              = "core.live.connections_per_person"
 	AuditSearchDays            = "core.audit.search_days"
@@ -202,6 +204,10 @@ func init() {
 			Label: "Expensive requests", Help: "Searches, previews, exports and uploads per second of an account or address, on top of the general limit."},
 		Def{Key: RateExpensiveBurst, Group: "rate", Unit: "count", Default: 50, Min: 1, Max: 100000,
 			Label: "Reserve for expensive requests", Help: "Expensive requests an account or address may send at once."},
+		Def{Key: WOPIRate, Group: "rate", Unit: "per_second", Default: 20, Min: 1, Max: 100000,
+			Label: "Requests of an office server per document and person", Help: "Requests per second an office server may send with one access token in the long run. A token stands for one person and one document."},
+		Def{Key: WOPIBurst, Group: "rate", Unit: "count", Default: 200, Min: 1, Max: 1000000,
+			Label: "Reserve of an office server per document and person", Help: "Requests an office server may send at once with one access token (opening a document sends several)."},
 		Def{Key: LivePersons, Group: "live", Unit: "count", Default: 50, Min: 2, Max: 1000,
 			Label: "Persons per page", Help: "How many persons edit one page together at the same time. Further ones see the page and are told that it is full."},
 		Def{Key: LivePerPerson, Group: "live", Unit: "count", Default: 5, Min: 1, Max: 50,
