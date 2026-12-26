@@ -10148,7 +10148,7 @@ var traps = []trap{
 		ID: "office.rate-token-shared", About: "all access tokens share one bucket, so one busy document holds up the others",
 		File: "internal/server/ratelimit.go",
 		Old:  "ok, wait = s.limits.take(\"wt:\"+hex.EncodeToString(sum[:]),",
-		New:  "_ = sum\n\t\t\tok, wait = s.limits.take(\"wt:\",",
+		New:  "_ = hex.EncodeToString(sum[:0])\n\t\t\tok, wait = s.limits.take(\"wt:\",",
 		Pkg:  "./internal/server/", Tests: "^TestOfficeRateLimit$",
 	},
 }
