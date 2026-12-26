@@ -10,10 +10,10 @@ import { personName } from '../components/person';
 import { fmtDate, h, mount } from '../core/dom';
 import { t } from '../core/i18n';
 import { navigate } from '../core/router';
-import { isAdmin, isInstanceAdmin, state } from '../core/state';
+import { hasPerm, isAdmin, isInstanceAdmin, state } from '../core/state';
 import { announce, toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, openDialog, pageHeader, select, textInput } from '../components/ui';
-import { categoryPicker } from '../components/widgets';
+import { categorySelect } from '../components/pickers';
 
 export interface ImportRun {
   id: number; created_by: number | null; created_by_name: string; file_name: string; sha256: string; bytes: number; received: number;
@@ -424,7 +424,7 @@ const passable = (code: string): keyof ImportAccept | null => code === 'changed'
 async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<ImportRun['report']>): Promise<HTMLElement> {
   const ans = r.answers ?? {};
   const running = busy(r);
-  const target = await categoryPicker('create', ans.target ?? 0, { allowRoot: 'create' });
+  const target = await categorySelect({ selected: ans.target ?? 0, perm: 'create', noneLabel: hasPerm('core.categories.create_top') ? t('category.top_level') : undefined });
   const drafts = checkbox(t('import.answer.drafts'), !!ans.drafts, { help: t('import.answer.drafts_help') });
   const trash = checkbox(t('import.answer.trash'), !!ans.trash, { help: t('import.answer.trash_help') });
   const needs = rep.problems.some((p) => p.code === 'need');
@@ -451,7 +451,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   const all: ImportAccept = { ...(ans.accept_all ?? {}) };
   const reason = textInput({ value: ans.override_reason ?? '', maxlength: 1000 });
   const answers = (): ImportAnswers => ({
-    target: Number(target.value), drafts: drafts.input.checked, trash: trash.input.checked, gaps: needs && gaps.input.checked, permissions: rights.value as 'target' | 'source', inline_resolved: inline.input.checked,
+    target: target.value(), drafts: drafts.input.checked, trash: trash.input.checked, gaps: needs && gaps.input.checked, permissions: rights.value as 'target' | 'source', inline_resolved: inline.input.checked,
     skip_marks: hasMarks && !marks.input.checked,
     skip_calendars: hasCalendars && !calendars.input.checked, calendar_subscriptions: rep.questions.includes('calendar_subscriptions') && subscriptions.input.checked, show_fields: showFields(), accept, accept_all: all, override_reason: reason.value.trim(),
   });
@@ -466,7 +466,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
     importBtn.disabled = differ || (r.state !== 'tested' && r.state !== 'write_failed');
     status.replaceChildren(differ ? h('p', null, t('import.answers_changed')) : '');
   };
-  for (const c of [target, drafts.input, trash.input, gaps.input, rights, inline.input, marks.input, calendars.input, subscriptions.input, reason, ...fields.map((f) => f.cb.input)]) c.addEventListener('change', changed);
+  for (const c of [target.select, drafts.input, trash.input, gaps.input, rights, inline.input, marks.input, calendars.input, subscriptions.input, reason, ...fields.map((f) => f.cb.input)]) c.addEventListener('change', changed);
   const testBtn = button(t('import.test_button'), async () => {
     if (Object.values(answers().accept ?? {}).some((a) => a.policy) || all.policy) {
       if (!reason.value.trim()) { reason.focus(); status.replaceChildren(h('p', { class: 'ew-form-alert' }, t('import.reason_needed'))); return; }
@@ -479,7 +479,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
   }, { variant: r.state === 'tested' ? 'secondary' : 'primary' });
 
   const form = h('form', { class: 'ew-form', novalidate: true, 'aria-labelledby': 'ew-import-write-h', onsubmit: (ev: Event) => ev.preventDefault() },
-    field(t('import.answer.target'), target, { help: t('import.answer.target_help'), required: true }),
+    target.field(t('import.answer.target'), { help: t('import.answer.target_help'), required: true }),
     drafts.el, trash.el, rep.questions.includes('inline_comments') ? inline.el : null, hasMarks ? marks.el : null, hasCalendars ? calendars.el : null, rep.questions.includes('calendar_subscriptions') ? subscriptions.el : null, field(t('import.answer.permissions'), rights, { help: t('import.answer.permissions_help') }), needs ? gaps.el : null,
     fields.length ? h('fieldset', null, h('legend', null, t('import.answer.show_fields')), h('p', { class: 'ew-help' }, t('import.answer.show_fields_help')), ...fields.map((f) => f.cb.el)) : null);
   return h('section', { 'aria-labelledby': 'ew-import-write-h', class: 'ew-import-write' },

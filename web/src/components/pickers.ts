@@ -11,16 +11,24 @@ import { button, field, formDialog, langFields, select, textInput } from './ui';
 import { invalidateTree, langName, type TreeNode } from './widgets';
 import { typeLabel } from '../coreplugin';
 
-// the tree is shared by all pickers on a page for a few seconds
-let tree: { at: number; p: Promise<TreeNode[]> } | null = null;
-function getTree(): Promise<TreeNode[]> {
-  if (!tree || Date.now() - tree.at > 5000) {
-    const p = api.get<TreeNode[]>('categories/tree');
-    tree = { at: Date.now(), p };
-    p.catch(() => { tree = null; });
+/**
+ * The categories of a picker (GET categories/picker): the whole tree of a
+ * small wiki (complete), or in a large one the upper levels and the way to
+ * the chosen category; further ones come from a search in their titles.
+ */
+interface PickerTree { nodes: TreeNode[]; complete: boolean }
+
+// shared by all pickers on a page for a few seconds (per chosen category)
+let tree: { at: number; around: number; p: Promise<PickerTree> } | null = null;
+function getTree(around: number): Promise<PickerTree> {
+  if (!tree || Date.now() - tree.at > 5000 || (tree.around !== around && !treeComplete)) {
+    const p = api.get<PickerTree>(`categories/picker${qs({ around: around || undefined })}`);
+    tree = { at: Date.now(), around, p };
+    p.then((x) => { treeComplete = x.complete; }, () => { tree = null; });
   }
   return tree.p;
 }
+let treeComplete = false;
 
 const L = () => state.lang;
 const D = () => state.site.default_language;
@@ -45,12 +53,14 @@ export interface CategorySelect {
  * A category select. perm is the permission needed to choose a category
  * ("view" to link to it, "create" to add things to it). With many
  * categories a filter field narrows the list (matches keep their parents).
- * With allowCreate a button creates a new category.
+ * With allowCreate a button creates a new category. exclude leaves out a
+ * category and everything below it (a category cannot move into itself).
  */
-export async function categorySelect(opts: { selected?: number; perm?: string; noneLabel?: string; allowCreate?: boolean; onChange?: (id: number) => void } = {}): Promise<CategorySelect> {
+export async function categorySelect(opts: { selected?: number; perm?: string; noneLabel?: string; allowCreate?: boolean; exclude?: number; onChange?: (id: number) => void } = {}): Promise<CategorySelect> {
   const perm = opts.perm ?? 'view';
   const sel = h('select', { class: 'ew-input' }) as HTMLSelectElement;
   let nodes: TreeNode[] = [];
+  let complete = true;
   let term = '';
   const draw = (selected: number) => {
     const words = norm(term).split(/\s+/).filter(Boolean);
@@ -67,7 +77,14 @@ export async function categorySelect(opts: { selected?: number; perm?: string; n
     }
     sel.replaceChildren();
     if (opts.noneLabel !== undefined) sel.append(h('option', { value: '' }, opts.noneLabel));
+    let skipDepth = 0;
     for (const n of nodes) {
+      if (skipDepth && n.depth > skipDepth) continue;
+      skipDepth = 0;
+      if (opts.exclude && n.id === opts.exclude) {
+        skipDepth = n.depth;
+        continue;
+      }
       if (words.length && !keep.has(n.id) && n.id !== selected) continue;
       const ok = isAdmin() || n.permissions.includes(perm);
       sel.append(h('option', { value: String(n.id), selected: n.id === selected, disabled: !ok }, `${'— '.repeat(n.depth - 1)}${title(n)}`));
@@ -81,23 +98,55 @@ export async function categorySelect(opts: { selected?: number; perm?: string; n
     }
   };
   const fill = async (selected: number) => {
-    nodes = await getTree();
+    const res = await getTree(selected);
+    nodes = res.nodes;
+    complete = res.complete;
     draw(selected);
   };
   await fill(opts.selected ?? 0);
+  // a large wiki: the filter searches the titles on the server; the chosen
+  // category stays in the list
+  let asked = 0;
+  const search = async () => {
+    const mine = ++asked;
+    const selected = Number(sel.value) || 0;
+    const keep = nodes.filter((n) => n.id === selected);
+    const words = term.trim();
+    const res = words.length >= 2
+      ? await api.get<PickerTree>(`categories/picker${qs({ q: words })}`)
+      : await getTree(selected);
+    if (mine !== asked) return; // a newer search is under way
+    nodes = res.nodes.some((n) => n.id === selected) ? res.nodes : [...keep, ...res.nodes];
+    draw(selected);
+  };
   sel.addEventListener('change', () => opts.onChange?.(Number(sel.value) || 0));
   const wrap = h('div', { class: 'ew-picker' });
   let filter: HTMLInputElement | null = null;
-  if (nodes.length > 12) {
+  let hint: HTMLElement | null = null;
+  if (nodes.length > 12 || !complete) {
     filter = textInput({ type: 'search', placeholder: t('picker.filter') });
     filter.classList.add('ew-picker-filter');
     filter.setAttribute('aria-label', t('picker.filter_categories'));
+    let timer = 0;
     filter.addEventListener('input', () => {
       term = filter!.value;
       const before = sel.value;
-      draw(0);
-      if (sel.value !== before) opts.onChange?.(Number(sel.value) || 0);
+      if (complete) {
+        draw(0);
+        if (sel.value !== before) opts.onChange?.(Number(sel.value) || 0);
+        return;
+      }
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void search().then(() => { if (sel.value !== before) opts.onChange?.(Number(sel.value) || 0); });
+      }, 250);
     });
+    if (!complete) {
+      // not every category is in the list: say how to find the others
+      hint = h('p', { class: 'ew-help', id: uid('pickhint') }, t('picker.partial'));
+      filter.setAttribute('aria-describedby', hint.id);
+      sel.setAttribute('aria-describedby', hint.id);
+    }
   }
   const api_: CategorySelect = {
     el: wrap,
@@ -108,12 +157,13 @@ export async function categorySelect(opts: { selected?: number; perm?: string; n
     field: (label, o = {}) => {
       const f = field(label, sel, o);
       if (filter) sel.insertAdjacentElement('beforebegin', filter);
-      sel.insertAdjacentElement('afterend', wrap); // wrap now holds only the buttons
+      sel.insertAdjacentElement('afterend', wrap); // wrap now holds only the buttons and the hint
       return f;
     },
   };
   if (filter) wrap.append(filter);
   wrap.append(sel);
+  if (hint) wrap.append(hint);
   if (opts.allowCreate) {
     wrap.append(button(t('picker.new_category'), () => newCategory(api_.value(), async (id) => {
       await fill(id);
@@ -214,7 +264,8 @@ export async function elementSelect(opts: { selected?: number; allowCreate?: boo
 
 /** The category new elements go to when nothing else is known. */
 async function defaultCategory(): Promise<number> {
-  const nodes = await getTree();
+  // in tree order; a large wiki sends the upper levels, where it usually is
+  const { nodes } = await getTree(0);
   const can = (n: TreeNode) => isAdmin() || n.permissions.includes('create');
   return nodes.find(can)?.id ?? 0;
 }

@@ -86,7 +86,7 @@ export async function databaseWidget(el: HTMLElement): Promise<void> {
       el.querySelector('.ewprop-fallback')?.remove();
       columns = res.columns;
       const cols = res.columns.filter((c) => c.key !== 'title');
-      count.textContent = t('props.db.count', { n: res.total });
+      count.textContent = t(res.more ? 'props.db.count_more' : 'props.db.count', { n: res.total });
       let node: HTMLElement;
       if (!res.rows?.length) node = h('p', { class: 'ew-muted' }, t('props.no_match'));
       else switch (view) {
@@ -106,7 +106,7 @@ export async function databaseWidget(el: HTMLElement): Promise<void> {
       const n = res.rows?.length ?? 0;
       const lim = cfg.per_page || 50;
       if (res.total > n || offset > 0) {
-        pager.append(h('span', null, t('props.shown_of', { from: offset + 1, to: offset + n, total: res.total })), ' ',
+        pager.append(h('span', null, t(res.more ? 'props.shown_of_more' : 'props.shown_of', { from: offset + 1, to: offset + n, total: res.total })), ' ',
           offset > 0 ? button(t('props.prev_page'), () => { offset = Math.max(0, offset - lim); void load(); }, { variant: 'subtle' }) : '',
           offset + n < res.total ? button(t('props.next_page'), () => { offset += lim; void load(); }, { variant: 'subtle' }) : '');
       }

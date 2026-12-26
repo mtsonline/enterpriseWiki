@@ -14759,6 +14759,37 @@ test('search engines: an own redirect added and removed on the administration pa
   assert.equal((await page.request.get(`${BASE}/imp-${run}.html`, { maxRedirects: 0 })).status(), 302);
 });
 
+test('category picker of a large wiki: the upper levels, a hint, and a search on the server finds a deep category', async () => {
+  const top = await call('POST', '/api/v1/categories', { titles: { en: `Picker ${run}` } });
+  const two = await call('POST', '/api/v1/categories', { titles: { en: `Picker two ${run}` }, parent_id: top.id });
+  const three = await call('POST', '/api/v1/categories', { titles: { en: `Picker three ${run}` }, parent_id: two.id });
+  const deep = await call('POST', '/api/v1/categories', { titles: { en: `Needle deep ${run}` }, parent_id: three.id });
+  // the wiki counts as large: the pickers get the upper levels only
+  await call('PUT', '/api/v1/admin/limits', { values: { 'core.ui.category_picker_all': 1 } });
+  try {
+    await page.goto(`${BASE}/app/admin/elements`);
+    await page.getByRole('tab', { name: /^(all elements|alle elemente)$/i }).click();
+    const filter = page.getByRole('searchbox', { name: /^(filter categories|kategorien filtern)$/i });
+    await filter.waitFor();
+    await page.getByText(/^(not every category is in the list|nicht jede kategorie steht in der liste)/i).waitFor();
+    const select = page.locator('select:has(option[value=""])').filter({ has: page.locator(`option[value="${two.id}"]`) }).first();
+    assert.equal(await select.locator(`option[value="${deep.id}"]`).count(), 0, 'a deep category is not listed at first');
+    await a11y('category picker of a large wiki');
+    const asked = page.waitForResponse((r) => r.url().includes('/api/v1/categories/picker?q=needle') && r.status() === 200);
+    await filter.fill(`needle deep ${run}`);
+    await asked;
+    await select.locator(`option[value="${deep.id}"]`).waitFor({ state: 'attached' });
+    assert.ok((await select.locator('option').allTextContents()).some((x) => x.includes(`Picker three ${run}`)), 'the categories above the match come along');
+    await select.selectOption(String(deep.id));
+    const listed = page.waitForResponse((r) => r.url().includes(`/api/v1/elements?`) && r.url().includes(`category=${deep.id}`));
+    await select.dispatchEvent('change');
+    assert.equal((await listed).status(), 200, 'the list follows the category found');
+  } finally {
+    await call('PUT', '/api/v1/admin/limits', { values: { 'core.ui.category_picker_all': 2000 } });
+    await call('DELETE', `/api/v1/categories/${top.id}`);
+  }
+});
+
 test('no JavaScript errors occurred', () => {
   assert.deepEqual(errors, []);
 });

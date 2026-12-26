@@ -31,6 +31,25 @@ actions:
     examples:
       - name: default
         as: guest
+  - id: core.categories.picker
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/categories/picker
+    success_status: 200
+    summary:
+      text:
+        en: "The categories of a picker: all of them, or in a large wiki the upper levels, the way to one category and the matches of a search (only what you may see)"
+        de: "Die Kategorien einer Auswahl: alle, oder in einem großen Wiki die oberen Ebenen, der Weg zu einer Kategorie und die Treffer einer Suche (nur, was Sie sehen dürfen)"
+    query:
+      json: '{"type": "object", "properties": {"q": {"type": "string", "maxLength": 200}, "around": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 1, "maximum": 5000}}}'
+    response:
+      json: '{"type": "object", "properties": {"nodes": {"type": "array"}, "complete": {"type": "boolean"}}}'
+    public: true
+    cli: {command: [category, picker]}
+    ui: {entry: /}
+    examples:
+      - name: default
+        as: guest
   - id: core.categories.get
     category: CATEGORY_ACTION
     method: GET
