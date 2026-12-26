@@ -24,8 +24,8 @@
     "axe-core": "4.14.1",
     "emojibase-data": "18.0.0",
     "esbuild": "0.28.2",
-    "playwright": "1.66.0",
-    "typescript": "7.0.2"
+    "playwright": "1.66.1",
+    "typescript": "7.1.2"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.1",
