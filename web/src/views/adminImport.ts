@@ -466,7 +466,7 @@ async function writeSection(panel: HTMLElement, r: ImportRun, rep: NonNullable<I
     importBtn.disabled = differ || (r.state !== 'tested' && r.state !== 'write_failed');
     status.replaceChildren(differ ? h('p', null, t('import.answers_changed')) : '');
   };
-  for (const c of [target.select, drafts.input, trash.input, gaps.input, rights, inline.input, marks.input, calendars.input, subscriptions.input, reason, ...fields.map((f) => f.cb.input)]) c.addEventListener('change', changed);
+  for (const c of [target.control, drafts.input, trash.input, gaps.input, rights, inline.input, marks.input, calendars.input, subscriptions.input, reason, ...fields.map((f) => f.cb.input)]) c.addEventListener('change', changed);
   const testBtn = button(t('import.test_button'), async () => {
     if (Object.values(answers().accept ?? {}).some((a) => a.policy) || all.policy) {
       if (!reason.value.trim()) { reason.focus(); status.replaceChildren(h('p', { class: 'ew-form-alert' }, t('import.reason_needed'))); return; }

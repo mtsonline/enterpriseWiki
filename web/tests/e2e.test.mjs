@@ -97,6 +97,24 @@ async function pickPerson(scope, text) {
   await scope.getByRole('option', { name: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().click();
 }
 
+// chooses a category in the tree of a category picker: the button named
+// label opens the tree, the search finds the title, the match is chosen
+async function pickCategory(scope, label, title) {
+  await scope.getByRole('button', { name: label }).click();
+  const tree = page.locator('dialog[open]').last();
+  await tree.getByRole('searchbox').fill(title);
+  const item = tree.getByRole('treeitem', { name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first();
+  await item.click();
+  await tree.getByRole('button', { name: /^(choose|auswählen)$/i }).click();
+  await tree.waitFor({ state: 'detached' });
+}
+
+// waits until the element of loc has the focus
+async function expectFocus(loc) {
+  const el = await loc.elementHandle();
+  await page.waitForFunction((x) => x === document.activeElement, el);
+}
+
 // chooses an entry of a choice of several: a checkbox (short lists) or the filter and the option of the list
 async function chooseEntry(scope, label, name) {
   const box = scope.getByRole('checkbox', { name, exact: true });
@@ -4302,6 +4320,58 @@ test('a scheduled draft: its schedule cancelled in the editor, then the draft di
   assert.equal(gone, 404, 'the draft is gone');
 });
 
+// the tree of the category pickers (decision of the project owner of
+// 26.12.2026): every category of a level can be reached with the keyboard
+// and the mouse, also beyond the first page of a large level
+test('the tree of a category picker: keyboard, mouse and a level larger than one page', async () => {
+  const top = await call('POST', '/api/v1/categories', { titles: { en: `Tree top ${run}`, de: `Baum oben ${run}` } });
+  for (let i = 0; i < 205; i++) await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: `Branch ${String(i).padStart(3, '0')} ${run}`, de: `Zweig ${String(i).padStart(3, '0')} ${run}` } });
+  const last = (await call('GET', `/api/v1/categories?parent=${top.id}`)).at(-1);
+  const leaf = await call('POST', '/api/v1/categories', { parent_id: last.id, titles: { en: `Leaf ${run}`, de: `Blatt ${run}` } });
+  const el = await call('POST', '/api/v1/elements', { category_id: top.id, type: 'core.html', title: `Tree page ${run}`, body: { format: 'html', source: '<p>text</p>' } });
+  await page.goto(`${BASE}/e/${el.id}`);
+  await idle();
+  const edit = page.locator('.ew-pos--header-tools button.ew-switch-btn[aria-pressed]');
+  if ((await edit.getAttribute('aria-pressed')) !== 'true') { await edit.click(); await idle(); }
+  await page.getByRole('button', { name: /^(move|verschieben)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  // the button names the field and the chosen category with the way to it
+  const pick = dlg.getByRole('button', { name: /^(target category|zielkategorie)/i });
+  await pick.click();
+  const tree = page.locator('dialog[open]').last();
+  const treeEl = tree.getByRole('tree');
+  // the search has the focus; Tab goes to the chosen category in the tree
+  const chosen = tree.getByRole('treeitem', { selected: true });
+  await chosen.waitFor();
+  assert.match(await chosen.textContent(), new RegExp(`(tree top|baum oben) ${run}`, 'i'), 'the category of the page is chosen');
+  await page.keyboard.press('Tab');
+  await expectFocus(chosen);
+  await a11y('category tree');
+  // keyboard: right opens the level, down goes through it; at the end of a
+  // page the next one comes, nothing ends while there are more
+  await page.keyboard.press('ArrowRight');
+  await treeEl.locator('[role=treeitem][aria-level="2"]').first().waitFor();
+  assert.equal(await chosen.getAttribute('aria-expanded'), 'true', 'the level is open');
+  for (let i = 0; i < 201; i++) await page.keyboard.press('ArrowDown'); // 200 categories, then "load more"
+  await tree.getByRole('status').filter({ hasText: /5 more categor|5 weitere kategor/i }).waitFor();
+  assert.equal(await treeEl.locator('[role=treeitem][aria-level="2"]').count(), 205, 'every category of the level');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+  const lastItem = treeEl.locator('[role=treeitem][aria-level="2"]').last();
+  await expectFocus(lastItem);
+  assert.equal(await lastItem.getAttribute('aria-setsize'), '205', 'the size of the level once it is complete');
+  // mouse: the arrow opens the level of the last category, a click selects, a double click chooses
+  await lastItem.locator('.ew-cattree-twisty').click();
+  const leafItem = treeEl.getByRole('treeitem', { name: new RegExp(`^(leaf|blatt) ${run}`, 'i') });
+  await leafItem.waitFor();
+  await leafItem.dblclick();
+  await tree.waitFor({ state: 'detached' });
+  await pick.filter({ hasText: new RegExp(`(leaf|blatt) ${run}`, 'i') }).waitFor();
+  await a11y('category picker chosen');
+  await dlg.locator('button[type=submit]').click();
+  await page.locator('.ew-toast', { hasText: /page moved|seite verschoben/i }).first().waitFor();
+  assert.equal((await call('GET', `/api/v1/elements/${el.id}`)).category_id, leaf.id, 'moved into the chosen category');
+});
+
 test('a page duplicated, the copy moved to another category, an older version viewed and restored', async () => {
   const from = (await call('POST', '/api/v1/categories', { titles: { en: `From ${run}`, de: `Von ${run}` } })).id;
   const to = (await call('POST', '/api/v1/categories', { titles: { en: `To ${run}`, de: `Nach ${run}` } })).id;
@@ -4322,7 +4392,8 @@ test('a page duplicated, the copy moved to another category, an older version vi
   // move the copy
   await page.getByRole('button', { name: /^(move|verschieben)$/i }).click();
   const dlg = page.locator('dialog[open]');
-  await dlg.getByLabel(/^(target category|zielkategorie)/i).selectOption(String(to));
+  const de = (await page.evaluate(() => document.documentElement.lang)).startsWith('de');
+  await pickCategory(dlg, /^(target category|zielkategorie)/i, de ? `Nach ${run}` : `To ${run}`);
   await a11y('move a page');
   await dlg.locator('button[type=submit]').click();
   await page.locator('.ew-toast', { hasText: /page moved|seite verschoben/i }).first().waitFor();
@@ -4405,7 +4476,7 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await a11y('import report');
   // the import: where it goes, a test run that writes nothing, then the import
   const write = page.locator('section[aria-labelledby="ew-import-write-h"]');
-  await write.getByLabel(/^(import into|importieren nach)/i).selectOption({ label: intoName });
+  await pickCategory(write, /^(import into|importieren nach)/i, intoName);
   // calendars are carried over unless the box is unticked
   assert.equal(await write.getByRole('checkbox', { name: /^(carry over calendars and events|kalender und termine übernehmen)$/i }).isChecked(), true, 'calendars by default');
   await write.getByRole('button', { name: /^(start test run|testlauf starten)$/i }).click();

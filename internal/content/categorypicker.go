@@ -70,6 +70,9 @@ type PickerTree struct {
 	// Next is where the next page continues (After).
 	More bool  `json:"more,omitempty"`
 	Next int64 `json:"next,omitempty"`
+	// Matches are the matches of a search among Nodes (the others are the
+	// categories above them), in the order of the search.
+	Matches []int64 `json:"matches,omitempty"`
 }
 
 // CategoryPicker returns the categories of a picker, in tree order, with
@@ -184,6 +187,15 @@ func (s *Service) CategoryPicker(ctx context.Context, o PickerOptions) (*PickerT
 		}
 		if out.Nodes, err = s.pickerNodes(ctx, ids); err != nil {
 			return nil, err
+		}
+		shown := map[int64]bool{}
+		for _, n := range out.Nodes {
+			shown[n.ID] = true
+		}
+		for _, id := range matches {
+			if shown[id] {
+				out.Matches = append(out.Matches, id)
+			}
 		}
 		return out, nil
 	}

@@ -156,8 +156,9 @@ func TestCategoryPickerLevels(t *testing.T) {
 			ParentID    *int64 `json:"parent_id"`
 			HasChildren bool   `json:"has_children"`
 		} `json:"nodes"`
-		More bool  `json:"more"`
-		Next int64 `json:"next"`
+		More    bool    `json:"more"`
+		Next    int64   `json:"next"`
+		Matches []int64 `json:"matches"`
 	}
 	// the whole level, page by page
 	var got []int64
@@ -214,13 +215,11 @@ func TestCategoryPickerLevels(t *testing.T) {
 	for after := int64(0); ; {
 		p = page{} // more and next are left out on the last page
 		r.must("GET", "/api/v1/categories/picker?q=needle&after="+fmt.Sprint(after), nil, &p, 200)
-		for _, n := range p.Nodes {
-			if n.ID != top {
-				if seen[n.ID] {
-					t.Fatalf("match %d twice", n.ID)
-				}
-				seen[n.ID] = true
+		for _, id := range p.Matches {
+			if seen[id] || id == top {
+				t.Fatalf("match %d twice or not a match", id)
 			}
+			seen[id] = true
 		}
 		if !p.More {
 			break
