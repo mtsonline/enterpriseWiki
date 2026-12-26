@@ -135,7 +135,7 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 			if r.URL.Query().Get("inline") == "1" {
 				to += "?inline=1"
 			}
-			http.Redirect(w, r, to, http.StatusFound)
+			http.Redirect(w, r, to, http.StatusFound) // #nosec G710 -- the address is built from a number of this wiki, never taken from the request
 			return h.Handled{}, nil
 		}
 		if d.Type != "core.attachment" {

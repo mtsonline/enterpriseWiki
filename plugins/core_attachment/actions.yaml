@@ -29,3 +29,8 @@ actions:
     signed_in: true
     cli: {command: [attachment, draft-download], args: [id]}
     ui: {entry: /app/d/:id/edit}
+    examples:
+      - name: default
+        given: ['core.drafts.create#attachment']
+        as: admin
+        path_params_json: '{"id": "${given.core.drafts.create#attachment.id}"}'

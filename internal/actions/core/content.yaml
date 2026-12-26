@@ -1833,6 +1833,11 @@ actions:
         as: admin
         body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "core.html", "lang": "en", "title": "Draft", "body": {"format": "html", "source": "<p>Draft</p>"}}'
         status: 201
+      - name: attachment
+        given: ['core.categories.create#default', 'core.files.upload#default']
+        as: admin
+        body_json: '{"category_id": ${given.core.categories.create#default.id}, "type": "core.attachment", "lang": "en", "title": "Draft file ${unique}", "body": {"file": {"hash": "${given.core.files.upload#default.hash}", "name": "notes.txt"}, "description": ""}}'
+        status: 201
   - id: core.drafts.update
     category: CATEGORY_ACTION
     method: PUT
