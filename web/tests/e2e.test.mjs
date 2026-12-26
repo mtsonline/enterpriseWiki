@@ -109,6 +109,13 @@ async function pickCategory(scope, label, title) {
   await tree.waitFor({ state: 'detached' });
 }
 
+// the first space of the wiki (a top-level category that is no personal
+// space); a new wiki has none yet, so one is created
+async function firstSpace() {
+  const [space] = (await call('GET', '/api/v1/categories?parent=0')).filter((c) => !c.personal_root);
+  return space ?? call('POST', '/api/v1/categories', { titles: { en: 'Handbook', de: 'Handbuch' } });
+}
+
 // waits until the element of loc has the focus
 async function expectFocus(loc) {
   const el = await loc.elementHandle();
@@ -4326,7 +4333,7 @@ test('a scheduled draft: its schedule cancelled in the editor, then the draft di
 // and the mouse, also beyond the first page of a large level
 test('the tree of a category picker: keyboard, mouse and a level larger than one page', async () => {
   // below an existing category: a new space would push others out of the list of spaces
-  const [space] = (await call('GET', '/api/v1/categories?parent=0')).filter((c) => !c.personal_root);
+  const space = await firstSpace();
   const top = await call('POST', '/api/v1/categories', { parent_id: space.id, titles: { en: `Tree top ${run}`, de: `Baum oben ${run}` } });
   for (let i = 0; i < 205; i++) await call('POST', '/api/v1/categories', { parent_id: top.id, titles: { en: `Branch ${String(i).padStart(3, '0')} ${run}`, de: `Zweig ${String(i).padStart(3, '0')} ${run}` } });
   const last = (await call('GET', `/api/v1/categories?parent=${top.id}`)).at(-1);
@@ -4349,17 +4356,18 @@ test('the tree of a category picker: keyboard, mouse and a level larger than one
   assert.match(await chosen.textContent(), new RegExp(`(tree top|baum oben) ${run}`, 'i'), 'the category of the page is chosen');
   await page.keyboard.press('Tab');
   await expectFocus(chosen);
+  const below = `[role=treeitem][aria-level="${Number(await chosen.getAttribute('aria-level')) + 1}"]`; // its level
   await a11y('category tree');
   // keyboard: right opens the level, down goes through it; at the end of a
   // page the next one comes, nothing ends while there are more
   await page.keyboard.press('ArrowRight');
-  await treeEl.locator('[role=treeitem][aria-level="2"]').first().waitFor();
+  await treeEl.locator(below).first().waitFor();
   assert.equal(await chosen.getAttribute('aria-expanded'), 'true', 'the level is open');
   for (let i = 0; i < 201; i++) await page.keyboard.press('ArrowDown'); // 200 categories, then "load more"
   await tree.getByRole('status').filter({ hasText: /5 more categor|5 weitere kategor/i }).waitFor();
-  assert.equal(await treeEl.locator('[role=treeitem][aria-level="2"]').count(), 205, 'every category of the level');
+  assert.equal(await treeEl.locator(below).count(), 205, 'every category of the level');
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
-  const lastItem = treeEl.locator('[role=treeitem][aria-level="2"]').last();
+  const lastItem = treeEl.locator(below).last();
   await expectFocus(lastItem);
   assert.equal(await lastItem.getAttribute('aria-setsize'), '205', 'the size of the level once it is complete');
   // mouse: the arrow opens the level of the last category, a click selects, a double click chooses
@@ -5028,7 +5036,7 @@ test('menus, blocks and positions', async () => {
   // a target is required
   await page.waitForFunction(() => /target|ziel/i.test([...document.querySelectorAll('dialog[open] .ew-form-alert')].pop()?.textContent ?? ''));
   const menuCat = `Menu target ${run}`;
-  const [menuSpace] = (await call('GET', '/api/v1/categories?parent=0')).filter((c) => !c.personal_root);
+  const menuSpace = await firstSpace();
   await call('POST', '/api/v1/categories', { parent_id: menuSpace.id, titles: { en: menuCat, de: menuCat } });
   await pickCategory(item, /^(category|kategorie)\b/i, menuCat);
   await item.locator('button[type=submit]').click();
