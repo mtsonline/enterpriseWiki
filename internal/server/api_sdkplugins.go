@@ -72,6 +72,13 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 	case err != nil:
 		return apperr.NotFound("action")
 	}
+	return s.forwardMatched(w, r, m, mt)
+}
+
+// forwardMatched checks a request for the action mt and hands it to the
+// plugin (forwardSDK, and the public forms of api_sdkpublicforms.go).
+func (s *Server) forwardMatched(w http.ResponseWriter, r *http.Request, m *sdkplugins.Manager, mt *sdkplugins.Match) error {
+	pluginID := r.PathValue("plugin")
 	a := mt.Action
 	if a.GetInbound() != nil {
 		// another system, never a person: only its signature decides
@@ -123,7 +130,7 @@ func (s *Server) forwardSDK(w http.ResponseWriter, r *http.Request) error {
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	params, _ := json.Marshal(mt.PathParams)
 	call := sdkhost.Call{
-		RequestID: newRequestID(), Principal: app.PluginPrincipal(p), Site: s.app.Site, Language: requestLanguage(r, p),
+		RequestID: newRequestID(), Principal: app.PluginPrincipal(p), Site: s.app.Site, SiteURL: c.Server.BaseURL, Language: requestLanguage(r, p),
 		ActionID: a.GetId(), Path: r.PathValue("path"), PathParamsJSON: string(params),
 		MaxBody: maxBody, MaxResponse: limits.Bytes(c, limits.SDKCallAnswer), Identity: p,
 	}

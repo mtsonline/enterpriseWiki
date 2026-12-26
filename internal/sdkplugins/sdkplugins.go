@@ -148,6 +148,8 @@ type entry struct {
 	settingsSums map[string][32]byte
 	// macros: the compiled parameters of each macro (macros.go)
 	macros map[string]*jsonschema.Schema
+	// forms: the checked public forms (publicforms.go)
+	forms map[string]publicFormEntry
 	// exporters: the compiled options of each format (exporters.go)
 	exporters map[string]*jsonschema.Schema
 	// sources: the compiled configuration of each source kind (sources.go)
@@ -360,6 +362,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if e.macros, err = checkMacros(mf); err != nil {
+		return err
+	}
+	if e.forms, err = checkPublicForms(mf); err != nil {
 		return err
 	}
 	if e.exporters, err = checkExporters(mf); err != nil {
@@ -779,6 +784,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		}
 	}
 	if _, err := checkMacros(mf); err != nil {
+		return err
+	}
+	if _, err := checkPublicForms(mf); err != nil {
 		return err
 	}
 	if _, err := checkExporters(mf); err != nil {

@@ -1145,3 +1145,12 @@ body.ewc-dark .ew-on-light { display: none; }
 .ew-find { border: 1px solid var(--ew-border); border-radius: var(--ew-radius); padding: .5rem .75rem; margin-block: .5rem; }
 .ew-find > summary { cursor: pointer; font-weight: 600; }
 .ew-find-people, .ew-find-free { list-style: none; padding: 0; margin: .25rem 0 .75rem; display: grid; gap: .25rem; }
+
+/* public forms of SDK plugins, drawn by the server (internal/app/sdkpublicforms.go) */
+.ew-public-form-form { display: grid; gap: .75rem; max-width: 36rem; }
+.ew-public-form-field { display: grid; gap: .25rem; margin: 0; }
+.ew-public-form-check { grid-template-columns: auto 1fr; align-items: start; column-gap: .5rem; }
+.ew-public-form-check input { width: 24px; height: 24px; margin: 0; }
+.ew-public-form-required { font-weight: 400; color: var(--ew-text-muted); }
+.ew-public-form-action, .ew-public-form-status { margin: 0; }
+.ew-public-form-form input[aria-invalid="true"] { outline: 2px solid var(--ew-danger); outline-offset: 2px; }
