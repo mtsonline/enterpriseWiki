@@ -120,7 +120,7 @@ func (s *Service) ListIn(ctx context.Context, o ListOptions) ([]ListedElement, i
 		order = "c.path, e.position, e.id"
 	}
 	// where the elements come from: categories (permission checked by the caller) or sources
-	where, wargs := "e.category_id = ANY($1)", []any{o.Categories}
+	where, wargs := acl.InList("e.category_id", "$1", "bigint"), []any{o.Categories}
 	if o.Sources != nil {
 		where, wargs = sourceCond(o.Sources, 1)
 	}

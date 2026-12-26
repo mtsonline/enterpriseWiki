@@ -216,7 +216,7 @@ func (s *Service) CategoryOverviewWith(ctx context.Context, id int64, lang strin
 	// the category itself, with subcategories those below that are neither
 	// hidden nor archived (on every level up to the category); the filter
 	// also checks the permissions of every subcategory
-	where := `e.deleted_at IS NULL AND e.id <> ALL($4::bigint[]) AND (e.category_id = $1 AND ($2 OR NOT e.hidden)
+	where := `e.deleted_at IS NULL AND NOT ` + acl.InList("e.id", "$4", "bigint") + ` AND (e.category_id = $1 AND ($2 OR NOT e.hidden)
 		OR $3 AND NOT e.hidden AND e.category_id IN (
 			SELECT c.id FROM categories c, categories top WHERE top.id = $1 AND c.path <@ top.path AND c.id <> top.id
 			AND NOT EXISTS (SELECT 1 FROM categories a WHERE a.path @> c.path AND a.path <@ top.path AND a.id <> top.id

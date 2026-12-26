@@ -434,7 +434,7 @@ func sourceCond(set *SourceSet, n int) (string, []any) {
 // SourceSQL returns the SQL condition for elements e of a resolved source
 // set; arg adds an argument and returns its placeholder.
 func SourceSQL(set *SourceSet, arg func(any) string) string {
-	cond := matchSQL(set, arg) + " AND e.category_id = ANY(" + arg(set.Viewable) + ")"
+	cond := matchSQL(set, arg) + " AND " + acl.InList("e.category_id", arg(set.Viewable), "bigint")
 	if set.Not != nil {
 		cond += " AND NOT " + matchSQL(set.Not, arg)
 	}
@@ -462,7 +462,7 @@ func matchSQL(set *SourceSet, arg func(any) string) string {
 	if ids == nil {
 		ids = []int64{}
 	}
-	return "(e.category_id = ANY(" + arg(cats) + ") OR e.tags && " + arg(tags) + " OR e.type = ANY(" + arg(types) + ") OR e.id = ANY(" + arg(ids) + "))"
+	return "(" + acl.InList("e.category_id", arg(cats), "bigint") + " OR e.tags && " + arg(tags) + " OR e.type = ANY(" + arg(types) + ") OR " + acl.InList("e.id", arg(ids), "bigint") + ")"
 }
 
 // searchIDs returns the elements matching a full-text search (PostgreSQL,

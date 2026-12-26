@@ -707,23 +707,79 @@ func (s *Service) RecentlyEditedByMe(ctx context.Context, limit int) ([]RecentIt
 	if err != nil {
 		return nil, err
 	}
-	args := []any{p.UserID, limit}
-	// acl: filtered (ElementFilter)
-	rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id, e.titles, max(r.created_at) AS at
-		FROM element_revisions r JOIN elements e ON e.id = r.element_id JOIN categories c ON c.id = e.category_id
-		WHERE r.created_by = $1 AND e.deleted_at IS NULL AND c.deleted_at IS NULL AND `+f.SQL("e", &args)+`
-		GROUP BY e.id, e.category_id, e.titles ORDER BY at DESC LIMIT $2`, args...)
-	if err != nil {
-		return nil, err
+	// The person's revisions newest first, through the index on
+	// (created_by, created_at), in batches: a person who imported or
+	// edited millions of revisions is not read in full (load test of large
+	// wikis, 24.12.2026). Each page counts once, at its newest own
+	// revision; pages the person may no longer see or that are deleted are
+	// skipped, so the result is the same as reading everything.
+	const batch = 1000
+	out := []RecentItem{}
+	seen := map[int64]bool{}
+	var curAt time.Time
+	var curID int64
+	for first := true; len(out) < limit; first = false {
+		rows, err := s.pool.Query(ctx, `SELECT id, element_id, created_at FROM element_revisions
+			WHERE created_by = $1 AND ($2 OR created_at < $3 OR (created_at = $3 AND id < $4))
+			ORDER BY created_at DESC, id DESC LIMIT $5`, p.UserID, first, curAt, curID, batch)
+		if err != nil {
+			return nil, err
+		}
+		type rev struct {
+			id, element int64
+			at          time.Time
+		}
+		revs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (rev, error) {
+			var x rev
+			return x, r.Scan(&x.id, &x.element, &x.at)
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(revs) == 0 {
+			break
+		}
+		curAt, curID = revs[len(revs)-1].at, revs[len(revs)-1].id
+		var ids []int64
+		at := map[int64]time.Time{}
+		for _, r := range revs {
+			if !seen[r.element] {
+				seen[r.element] = true
+				ids = append(ids, r.element)
+				at[r.element] = r.at
+			}
+		}
+		if len(ids) > 0 {
+			args := []any{ids}
+			// acl: filtered (ElementFilter)
+			rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id, e.titles FROM elements e JOIN categories c ON c.id = e.category_id
+				WHERE e.id = ANY($1) AND e.deleted_at IS NULL AND c.deleted_at IS NULL AND `+f.SQL("e", &args), args...)
+			if err != nil {
+				return nil, err
+			}
+			found, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (RecentItem, error) {
+				var x RecentItem
+				return x, r.Scan(&x.ID, &x.CategoryID, &x.Titles)
+			})
+			if err != nil {
+				return nil, err
+			}
+			byID := map[int64]RecentItem{}
+			for _, x := range found {
+				x.UpdatedAt = at[x.ID]
+				byID[x.ID] = x
+			}
+			for _, id := range ids { // in the order of the revisions
+				if x, ok := byID[id]; ok && len(out) < limit {
+					out = append(out, x)
+				}
+			}
+		}
+		if len(revs) < batch {
+			break
+		}
 	}
-	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (RecentItem, error) {
-		var x RecentItem
-		return x, r.Scan(&x.ID, &x.CategoryID, &x.Titles, &x.UpdatedAt)
-	})
-	if out == nil {
-		out = []RecentItem{}
-	}
-	return out, err
+	return out, nil
 }
 
 // searchExternal queries a search backend and applies tags, trash and

@@ -204,8 +204,8 @@ var traps = []trap{
 	{
 		ID: "acl.element-hidden", About: "elements with rules of their own are shown to everybody who may see the category",
 		File: "internal/acl/element.go",
-		Old:  `".id = ANY(" + b + "::bigint[]))) OR "`,
-		New:  `".id = ANY(" + b + "::bigint[]) AND FALSE)) OR "`,
+		Old:  `" AND NOT " + InList(alias+".id", b, "bigint") + ") OR "`,
+		New:  `" AND NOT (" + InList(alias+".id", b, "bigint") + " AND FALSE)) OR "`,
 		Pkg:  "./internal/server/", Tests: "^TestElementRights$",
 	},
 	{
@@ -2795,7 +2795,7 @@ var traps = []trap{
 	{
 		ID: "category.element-lists-itself", About: "an element that shows a category does not list itself",
 		File: "internal/content/categoryview.go",
-		Old:  "where := `e.deleted_at IS NULL AND e.id <> ALL($4::bigint[]) AND",
+		Old:  "where := `e.deleted_at IS NULL AND NOT ` + acl.InList(\"e.id\", \"$4\", \"bigint\") + ` AND",
 		New:  "where := `e.deleted_at IS NULL AND cardinality($4::bigint[]) >= 0 AND",
 		Pkg:  "./internal/server/", Tests: "^TestCategoryElements$",
 	},

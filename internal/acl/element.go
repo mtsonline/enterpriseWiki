@@ -264,7 +264,19 @@ func (f ElementFilter) SQLWith(alias string, arg func(any) string) string {
 		return "TRUE"
 	}
 	a, b, c := arg(f.Cats), arg(f.Hide), arg(f.Extra)
-	return "((" + alias + ".category_id = ANY(" + a + "::bigint[]) AND NOT (" + alias + ".id = ANY(" + b + "::bigint[]))) OR " + alias + ".id = ANY(" + c + "::bigint[]))"
+	return "((" + InList(alias+".category_id", a, "bigint") + " AND NOT " + InList(alias+".id", b, "bigint") + ") OR " + InList(alias+".id", c, "bigint") + ")"
+}
+
+// InList is the condition "col is one of the values of the array ph" (a
+// placeholder; typ is the type of the values, for example "bigint"). It is
+// written as IN over unnest instead of col = ANY(ph): for an array given as
+// a parameter (the generic plan of a prepared statement) PostgreSQL walks
+// the whole array for every row, which takes seconds with the tens of
+// thousands of categories of a large wiki, while the subquery is hashed
+// once (load test of large wikis, 24.12.2026). The array holds no NULL, so
+// NOT InList is the plain opposite.
+func InList(col, ph, typ string) string {
+	return "(" + col + " IN (SELECT unnest(" + ph + "::" + typ + "[])))"
 }
 
 // Allows reports whether the filter lets an element through (for results
