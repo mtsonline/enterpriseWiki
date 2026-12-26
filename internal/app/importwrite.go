@@ -823,6 +823,16 @@ func (w *importWriter) flush() error {
 		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Code: "invalid", Detail: "no version"})
 		return nil
 	}
+	for i := range revs {
+		body, missing := w.configCategory(revs[i].Body)
+		if missing != "" {
+			// the category of the entries is not in the wiki (refused or
+			// skipped): the element would show nothing
+			w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: title, Code: "parent", Detail: missing})
+			return nil
+		}
+		revs[i].Body = body
+	}
 	choice := w.choice(l.Ref)
 	createdAt, _ := time.Parse(time.RFC3339, l.CreatedAt)
 	creator, _ := w.author(l.CreatedBy)
@@ -976,7 +986,13 @@ func (w *importWriter) refuse(n int, ref, kind, title string, err error) {
 	case st == http.StatusForbidden || st == http.StatusUnauthorized || st == http.StatusNotFound:
 		code = "rights"
 	}
-	w.item(&w.res.Refused, ImportItem{Line: n, Ref: ref, Kind: kind, Title: title, Code: code, Detail: apperr.Localized(err, "en")})
+	detail := apperr.Localized(err, "en")
+	if code == "changed" {
+		// the reason says what storing would change (at most a short piece
+		// of the file of the person who imports), not an internal error
+		detail = err.Error()
+	}
+	w.item(&w.res.Refused, ImportItem{Line: n, Ref: ref, Kind: kind, Title: title, Code: code, Detail: detail})
 }
 
 // item adds an entry to a list of the result (bounded).
@@ -995,6 +1011,46 @@ func isFatal(err error) bool {
 	}
 	st, _, _ := apperr.Status(err)
 	return st >= 500 || st == 0
+}
+
+// testCategory stands in for a category the test run would create at the
+// top level: the test run writes nothing, so the settings that name such a
+// category are checked with a number no category has (it is never stored).
+const testCategory = int64(1) << 62
+
+// configCategory puts the category of settings (format config: a blog, a
+// FAQ) in place before the element is written: the file names it in
+// "category" with an address of the file, the element types take its
+// number in "category_id" (see the format of the import file, Blog).
+// missing is the address when the run has no such category.
+func (w *importWriter) configCategory(raw json.RawMessage) (json.RawMessage, string) {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil || m["category"] == nil || m["format"] != nil {
+		return raw, "" // a page body or settings without a category
+	}
+	var addr string
+	if json.Unmarshal(m["category"], &addr) != nil {
+		return raw, "" // the element type reports it
+	}
+	ref, ok := strings.CutPrefix(addr, importfile.RefPrefix+"ref/")
+	if !ok {
+		return raw, ""
+	}
+	id, ok := w.written[ref]
+	if _, element := w.kinds[ref]; !ok || element {
+		return raw, addr // not a category of the run
+	}
+	if id == 0 && w.test {
+		id = testCategory
+	}
+	num, _ := json.Marshal(id)
+	delete(m, "category")
+	m["category_id"] = num
+	out, err := json.Marshal(m)
+	if err != nil {
+		return raw, ""
+	}
+	return out, ""
 }
 
 // bodyJSON is a body of the file as the element types take it.
