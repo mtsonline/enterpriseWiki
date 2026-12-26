@@ -21,6 +21,7 @@ const (
 	WaitNoticeSeconds          = "core.ui.wait_notice_s"
 	ReadabilityKB              = "core.ui.readability_kb"
 	ListCountAhead             = "core.request.count_ahead"
+	CategoryPickerAll          = "core.ui.category_picker_all"
 	RateUser                   = "core.rate.user_per_second"
 	RateUserBurst              = "core.rate.user_burst"
 	RateGuest                  = "core.rate.guest_per_second"
@@ -141,6 +142,10 @@ func init() {
 		// all of 500 000 pages takes half a second, "more than …" does not
 		Def{Key: ListCountAhead, Group: "requests", Unit: "count", Default: 1000, Min: 100, Max: 1000000,
 			Label: "Entries counted ahead", Help: "How many entries beyond the current page lists and reports count. With more, they show \"more than\" this number."},
+		// up to how many categories a picker gets the whole tree; above, the
+		// upper levels and a search on the server (large wikis)
+		Def{Key: CategoryPickerAll, Group: "requests", Unit: "count", Default: 2000, Min: 1, Max: 5000,
+			Label: "Whole tree in category pickers", Help: "Up to how many categories a category picker lists them all. With more, it lists the upper levels and finds the others by a search on the server."},
 		Def{Key: RequestGuestKB, Group: "requests", Unit: "kb", Default: 64, Min: 4, Max: 4096,
 			Label: "Request size without sign-in", Help: "Largest body of a request that carries no session and no API key (sign-in, forms of guests)."},
 		Def{Key: RequestBodyKB, Group: "requests", Unit: "kb", Default: 1024, Min: 64, Max: 65536,

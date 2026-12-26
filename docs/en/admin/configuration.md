@@ -479,6 +479,7 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `core.import.entries` | most entries in an import file | 1000000 |
 | `core.request.large_parallel` | requests above 1 MB processed at the same time (uploads are streamed through and do not count) | 4 |
 | `core.request.count_ahead` | how many entries beyond the current page lists and reports count (the list of elements, the query of properties); with more they show "more than" this number | 1000 |
+| `core.ui.category_picker_all` | up to how many categories a category picker lists them all; with more it lists the upper levels and finds the others by a search on the server | 2000 |
 | `core.request.large_wait_s` | a large request waits this long for a free slot, then `503` (nothing stored, can be repeated) | 30 s |
 | `core.rate.user_per_second`, `core.rate.user_burst` | requests per account: sustained rate and reserve for short peaks | 50 / 500 |
 | `core.rate.guest_per_second`, `core.rate.guest_burst` | requests per address without sign-in (IPv6 per /64 network) | 20 / 200 |

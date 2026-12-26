@@ -10102,4 +10102,18 @@ var traps = []trap{
 		New:  "\tif total > ahead {\n\t\ttotal = ahead\n\t}",
 		Pkg:  "./internal/server/", Tests: "^TestPropertiesCountAhead$",
 	},
+	{
+		ID: "categories.picker-hidden", About: "a category picker lists categories the person may not see",
+		File: "internal/content/categorypicker.go",
+		Old:  "\t\t\tif byID[a] == nil || perms[a]&(acl.View|acl.Manage) == 0 {",
+		New:  "\t\t\tif byID[a] == nil {",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryPicker$",
+	},
+	{
+		ID: "categories.picker-crowded", About: "hidden categories crowd the visible ones out of a search of a picker",
+		File: "internal/content/categorypicker.go",
+		Old:  "\t\t\t\tAND ($3 OR `+acl.InList(\"id\", \"$4\", \"bigint\")+`)",
+		New:  "\t\t\t\tAND ($3 OR cardinality($4::bigint[]) >= 0)",
+		Pkg:  "./internal/server/", Tests: "^TestCategoryPicker$",
+	},
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/useragent"
 )
 
@@ -23,6 +24,17 @@ func (s *Server) routesCategories() {
 	// action: core.categories.tree
 	s.handle("GET /api/v1/categories/tree", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return s.app.Content.Tree(r.Context(), h.QueryInt(r, "limit", 5000))
+	})
+	// action: core.categories.picker (the categories of a picker: all, or in a large wiki the upper levels, the way to one and the matches of a search)
+	s.handle("GET /api/v1/categories/picker", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		around, _ := strconv.ParseInt(q.Get("around"), 10, 64)
+		if len(q.Get("q")) > 200 {
+			return nil, apperr.BadRequest("the search is too long")
+		}
+		// the expert setting decides; a request may ask for less
+		most := int(limits.Value(s.app.Config.Get(), limits.CategoryPickerAll))
+		return s.app.Content.CategoryPicker(r.Context(), content.PickerOptions{Limit: min(h.QueryInt(r, "limit", most), most), Around: around, Q: q.Get("q")})
 	})
 	// action: core.categories.create
 	s.handle("POST /api/v1/categories", func(w http.ResponseWriter, r *http.Request) (any, error) {
