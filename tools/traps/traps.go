@@ -10123,4 +10123,11 @@ var traps = []trap{
 		New:  "\tr := h.rooms[key]\n\tfor _, x := range h.rooms {\n\t\tr = x\n\t}\n\tif r == nil {\n\t\tr = &room{peers: map[*peer]bool{}}",
 		Pkg:  "./internal/collab/", Tests: "^TestRoomsIndependent$",
 	},
+	{
+		ID: "files.gc-drafts", About: "the clean-up of the file store deletes files that only a draft or a template refers to",
+		File: "internal/storage/storage.go",
+		Old:  "var coreRefs = [][2]string{{\"element_revisions\", \"body\"}, {\"element_drafts\", \"body\"}, {\"element_templates\", \"body\"}}",
+		New:  "var coreRefs = [][2]string{{\"element_revisions\", \"body\"}}",
+		Pkg:  "./internal/server/", Tests: "^TestFilesKeptByDraftsAndTemplates$",
+	},
 }
