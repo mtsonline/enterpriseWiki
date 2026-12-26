@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"slices"
 	"testing"
+
+	"github.com/mtsonline/enterprisewiki/internal/content"
 )
 
 // TestCategoryPicker: the categories of a picker. A small wiki gets its
@@ -109,4 +111,123 @@ func TestCategoryPicker(t *testing.T) {
 		t.Fatalf("search behind hidden matches: %v", ids)
 	}
 	_ = hidden
+}
+
+// TestCategoryPickerLevels: the tree of the pickers reads one level page
+// by page and every category of a level comes exactly once, in the order
+// of the tree, however large the level is; a level of a category the
+// caller may not see is empty; the way to one category comes with the
+// categories above it; a search with more matches than one page goes on
+// page by page until all matches came (decision of the project owner of
+// 26.12.2026: no list ends while there are further categories).
+func TestCategoryPickerLevels(t *testing.T) {
+	e := setup(t)
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var rita struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "rita", "password": "Picker-Pw-1234567", "display_name": "Rita"}, &rita, 201)
+	mk := func(parent int64, title string) int64 {
+		var c struct {
+			ID int64 `json:"id"`
+		}
+		in := map[string]any{"titles": map[string]string{"en": title}}
+		if parent != 0 {
+			in["parent_id"] = parent
+		}
+		admin.must("POST", "/api/v1/categories", in, &c, 201)
+		return c.ID
+	}
+	top := mk(0, "Wide top")
+	var wide []int64
+	for i := range content.PickerPage*2 + 5 {
+		wide = append(wide, mk(top, fmt.Sprintf("Wide needle %03d", i)))
+	}
+	deep := mk(wide[3], "Deep below")
+	closed := mk(0, "Closed wide")
+	mk(closed, "Behind closed")
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", top), map[string]any{"subject_type": "user", "subject_id": rita.ID, "permissions": 1}, nil, 201)
+	r := e.client()
+	r.login("rita", "Picker-Pw-1234567")
+	type page struct {
+		Nodes []struct {
+			ID          int64  `json:"id"`
+			ParentID    *int64 `json:"parent_id"`
+			HasChildren bool   `json:"has_children"`
+		} `json:"nodes"`
+		More bool  `json:"more"`
+		Next int64 `json:"next"`
+	}
+	// the whole level, page by page
+	var got []int64
+	pages := 0
+	for after := int64(0); ; pages++ {
+		var p page
+		r.must("GET", fmt.Sprintf("/api/v1/categories/picker?parent=%d&after=%d", top, after), nil, &p, 200)
+		for _, n := range p.Nodes {
+			if n.ParentID == nil || *n.ParentID != top {
+				t.Fatalf("not a child of the level: %+v", n)
+			}
+			if n.HasChildren != (n.ID == wide[3]) {
+				t.Fatalf("has_children of %d: %v", n.ID, n.HasChildren)
+			}
+			got = append(got, n.ID)
+		}
+		if !p.More {
+			break
+		}
+		if len(p.Nodes) != content.PickerPage || p.Next != p.Nodes[len(p.Nodes)-1].ID {
+			t.Fatalf("page %d: %d nodes, next %d", pages, len(p.Nodes), p.Next)
+		}
+		after = p.Next
+	}
+	if fmt.Sprint(got) != fmt.Sprint(wide) || pages != 2 {
+		t.Fatalf("the level page by page (%d pages): %d of %d categories", pages+1, len(got), len(wide))
+	}
+	// the top level: only what Rita may see
+	var p page
+	r.must("GET", "/api/v1/categories/picker?parent=0", nil, &p, 200)
+	if len(p.Nodes) != 1 || p.Nodes[0].ID != top || p.More {
+		t.Fatalf("top level: %+v", p)
+	}
+	// a level below a category Rita may not see: empty
+	p = page{}
+	r.must("GET", fmt.Sprintf("/api/v1/categories/picker?parent=%d", closed), nil, &p, 200)
+	if len(p.Nodes) != 0 || p.More {
+		t.Fatalf("level of a closed category: %+v", p)
+	}
+	r.must("GET", "/api/v1/categories/picker?parent=x", nil, nil, 400)
+	// the way to one category
+	p = page{}
+	r.must("GET", fmt.Sprintf("/api/v1/categories/picker?path=%d", deep), nil, &p, 200)
+	if len(p.Nodes) != 3 || p.Nodes[0].ID != top || p.Nodes[1].ID != wide[3] || p.Nodes[2].ID != deep {
+		t.Fatalf("way to the deep category: %+v", p.Nodes)
+	}
+	p = page{}
+	r.must("GET", fmt.Sprintf("/api/v1/categories/picker?path=%d", closed), nil, &p, 200)
+	if len(p.Nodes) != 0 {
+		t.Fatalf("way to a closed category: %+v", p.Nodes)
+	}
+	// a search with more matches than one page: every match once
+	seen := map[int64]bool{}
+	for after := int64(0); ; {
+		p = page{} // more and next are left out on the last page
+		r.must("GET", "/api/v1/categories/picker?q=needle&after="+fmt.Sprint(after), nil, &p, 200)
+		for _, n := range p.Nodes {
+			if n.ID != top {
+				if seen[n.ID] {
+					t.Fatalf("match %d twice", n.ID)
+				}
+				seen[n.ID] = true
+			}
+		}
+		if !p.More {
+			break
+		}
+		after = p.Next
+	}
+	if len(seen) != len(wide) {
+		t.Fatalf("matches page by page: %d of %d", len(seen), len(wide))
+	}
 }

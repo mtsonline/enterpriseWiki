@@ -3,6 +3,7 @@ package content
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
@@ -19,21 +20,39 @@ import (
 // it; further categories are found by a search in their titles, which
 // brings each match with the categories above it. So a wiki of 100 000
 // categories never sends them all, and no category is out of reach.
+//
+// The tree of the pickers reads the wiki level by level instead: each
+// level (Parent) and each search page by page, so a level is complete
+// however large it is (decision of the project owner of 26.12.2026: no
+// list may end while there are further categories).
 
 // PickerTreeMax is the most categories a picker gets in one answer.
 const PickerTreeMax = 5000
 
-// pickerMatches is the most categories one search of a picker finds.
+// pickerMatches is the most matches one page of a search brings.
 const pickerMatches = 200
 
 // pickerTopLevels are the levels a large wiki sends from the top.
 const pickerTopLevels = 2
 
+// PickerPage is the most categories one page of a level or of the matches
+// of a search brings; the next page continues after the last one, so a
+// level of any size is complete when it is read page by page.
+const PickerPage = 200
+
 // PickerOptions select the categories of a picker.
 type PickerOptions struct {
 	Limit  int    // the whole tree when there are at most this many categories (default 2000, at most PickerTreeMax)
 	Around int64  // the chosen category: the way to it and its siblings
-	Q      string // a search in the titles (at least 2 characters)
+	Q      string // a search in the titles (at least 2 characters), page by page
+	// Parent asks for one level of the tree, page by page: the children of
+	// the category (0: the top level) the caller may see.
+	Parent *int64
+	// After continues a level or a search after this category (the Next of
+	// the page before).
+	After int64
+	// Path asks for the way to one category: it and the categories above.
+	Path int64
 }
 
 // PickerNode is a category in a picker.
@@ -47,6 +66,10 @@ type PickerNode struct {
 type PickerTree struct {
 	Nodes    []PickerNode `json:"nodes"`
 	Complete bool         `json:"complete"`
+	// More: a level or a search has further categories after this page;
+	// Next is where the next page continues (After).
+	More bool  `json:"more,omitempty"`
+	Next int64 `json:"next,omitempty"`
 }
 
 // CategoryPicker returns the categories of a picker, in tree order, with
@@ -57,6 +80,12 @@ func (s *Service) CategoryPicker(ctx context.Context, o PickerOptions) (*PickerT
 		o.Limit = 2000
 	}
 	o.Limit = min(o.Limit, PickerTreeMax)
+	switch {
+	case o.Parent != nil:
+		return s.pickerLevel(ctx, *o.Parent, o.After)
+	case o.Path > 0:
+		return s.pickerPath(ctx, o.Path)
+	}
 	var total int
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM categories WHERE deleted_at IS NULL AND NOT site`).Scan(&total); err != nil {
 		return nil, err
@@ -123,21 +152,133 @@ func (s *Service) CategoryPicker(ctx context.Context, o PickerOptions) (*PickerT
 		if seen == nil {
 			seen = []int64{}
 		}
-		args := []any{like, pickerMatches, all, seen}
-		rows, err := s.pool.Query(ctx, `SELECT a.id FROM (SELECT path FROM categories WHERE deleted_at IS NULL AND NOT site
+		// one page of matches (one more tells whether there are further
+		// ones), in a fixed order: level, position, id; the next page
+		// continues after the last match
+		args := []any{like, pickerMatches + 1, all, seen, o.After}
+		rows, err := s.pool.Query(ctx, `SELECT id FROM categories WHERE deleted_at IS NULL AND NOT site
 				AND ($3 OR `+acl.InList("id", "$4", "bigint")+`)
-				AND EXISTS (SELECT 1 FROM jsonb_each_text(titles) t WHERE t.value ILIKE $1) ORDER BY nlevel(path), position LIMIT $2) m
-			JOIN categories a ON a.path @> m.path WHERE a.deleted_at IS NULL`, acl.Planned(args)...)
+				AND EXISTS (SELECT 1 FROM jsonb_each_text(titles) t WHERE t.value ILIKE $1)
+				AND ($5 = 0 OR (nlevel(path), position, id) > (SELECT nlevel(path), position, id FROM categories WHERE id = $5))
+			ORDER BY nlevel(path), position, id LIMIT $2`, acl.Planned(args)...)
+		if err != nil {
+			return nil, err
+		}
+		matches, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return nil, err
+		}
+		out := &PickerTree{}
+		if len(matches) > pickerMatches {
+			matches = matches[:pickerMatches]
+			out.More, out.Next = true, matches[len(matches)-1]
+		}
+		// the matches with the categories above them (the way to each)
+		rows, err = s.pool.Query(ctx, `SELECT a.id FROM categories m JOIN categories a ON a.path @> m.path
+			WHERE m.id = ANY($1) AND a.deleted_at IS NULL`, matches)
 		if err != nil {
 			return nil, err
 		}
 		if ids, err = pgx.CollectRows(rows, pgx.RowTo[int64]); err != nil {
 			return nil, err
 		}
+		if out.Nodes, err = s.pickerNodes(ctx, ids); err != nil {
+			return nil, err
+		}
+		return out, nil
 	}
 	nodes, err := s.pickerNodes(ctx, ids)
 	if err != nil {
 		return nil, err
+	}
+	return &PickerTree{Nodes: nodes}, nil
+}
+
+// pickerLevel returns one page of a level of the tree: the children of
+// parent (0: the top level) the caller may see, in the order of the tree,
+// after the category after. Only categories the caller may see fill the
+// page, so no page is cut short by others; a level the caller may not see
+// (parent or a category above it hidden from them) is empty.
+func (s *Service) pickerLevel(ctx context.Context, parent, after int64) (*PickerTree, error) {
+	out := &PickerTree{Nodes: []PickerNode{}}
+	var above []int64
+	if parent > 0 {
+		var p string
+		err := s.pool.QueryRow(ctx, `SELECT path::text FROM categories WHERE id = $1 AND deleted_at IS NULL AND NOT site`, parent).Scan(&p)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		above = parsePath(p) // the parent and the categories above it
+	}
+	seen, all, err := s.acl.WithAny(ctx, identity.From(ctx), acl.View|acl.Manage)
+	if err != nil {
+		return nil, err
+	}
+	if seen == nil {
+		seen = []int64{}
+	}
+	args := []any{parent, PickerPage + 1, all, seen, after}
+	rows, err := s.pool.Query(ctx, `SELECT id FROM categories WHERE deleted_at IS NULL AND NOT site
+			AND (($1 = 0 AND parent_id IS NULL) OR parent_id = $1)
+			AND ($3 OR `+acl.InList("id", "$4", "bigint")+`)
+			AND ($5 = 0 OR (personal_root, position, id) > (SELECT personal_root, position, id FROM categories WHERE id = $5))
+		ORDER BY personal_root, position, id LIMIT $2`, acl.Planned(args)...)
+	if err != nil {
+		return nil, err
+	}
+	children, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return nil, err
+	}
+	if len(children) > PickerPage {
+		children = children[:PickerPage]
+		out.More, out.Next = true, children[len(children)-1]
+	}
+	if len(children) == 0 {
+		out.More, out.Next = false, 0
+		return out, nil
+	}
+	// pickerNodes checks every category above as well; only the children
+	// are answered
+	nodes, err := s.pickerNodes(ctx, append(slices.Clone(above), children...))
+	if err != nil {
+		return nil, err
+	}
+	want := map[int64]bool{}
+	for _, id := range children {
+		want[id] = true
+	}
+	for _, n := range nodes {
+		if want[n.ID] {
+			out.Nodes = append(out.Nodes, n)
+		}
+	}
+	if len(out.Nodes) == 0 {
+		out.More, out.Next = false, 0 // the level is not visible to the caller
+	}
+	return out, nil
+}
+
+// pickerPath returns the way to one category: it and the categories above
+// it, if the caller may see all of them (else nothing).
+func (s *Service) pickerPath(ctx context.Context, id int64) (*PickerTree, error) {
+	var p string
+	err := s.pool.QueryRow(ctx, `SELECT path::text FROM categories WHERE id = $1 AND deleted_at IS NULL AND NOT site`, id).Scan(&p)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &PickerTree{Nodes: []PickerNode{}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	nodes, err := s.pickerNodes(ctx, parsePath(p))
+	if err != nil {
+		return nil, err
+	}
+	if len(nodes) == 0 || nodes[len(nodes)-1].ID != id {
+		return &PickerTree{Nodes: []PickerNode{}}, nil
 	}
 	return &PickerTree{Nodes: nodes}, nil
 }
