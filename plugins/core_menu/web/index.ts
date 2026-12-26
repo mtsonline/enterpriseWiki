@@ -188,16 +188,27 @@ const height = (n: MNode): number => 1 + Math.max(0, ...n.children.map(height));
 
 /** Titles of targets for the overview (loaded once per dialog). */
 class Titles {
-  private cats: Promise<Map<number, string>> | null = null;
+  private cats: Promise<{ titles: Map<number, string>; complete: boolean }> | null = null;
   private els = new Map<number, Promise<string>>();
   constructor(private all: Menu[]) {}
+  private named(nodes: TreeNode[]): Map<number, string> {
+    return new Map(nodes.map((n) => [n.id, pick(n.titles, state.lang, state.site.default_language)]));
+  }
   async of(d: Draft): Promise<string> {
     const own = pick(d.labels, state.lang, state.site.default_language);
     if (own) return own;
     if (d.type === 'category' && d.cat) {
-      this.cats ??= api.get<TreeNode[]>('categories/tree').then((ns) => new Map(ns.map((n) => [n.id, pick(n.titles, state.lang, state.site.default_language)])))
-        .catch(() => new Map<number, string>());
-      return (await this.cats).get(d.cat) ?? `#${d.cat}`;
+      // the categories of the pickers: in a small wiki all of them at once;
+      // in a large one each missing title with the way to its category
+      this.cats ??= api.get<{ nodes: TreeNode[]; complete: boolean }>('categories/picker').then((t) => ({ titles: this.named(t.nodes), complete: t.complete }))
+        .catch(() => ({ titles: new Map<number, string>(), complete: true }));
+      const known = await this.cats;
+      const title = known.titles.get(d.cat);
+      if (title || known.complete) return title ?? `#${d.cat}`;
+      const cat = d.cat;
+      const found = await api.get<{ nodes: TreeNode[] }>(`categories/picker?around=${cat}`).then((t) => this.named(t.nodes)).catch(() => new Map<number, string>());
+      found.forEach((v, k) => known.titles.set(k, v));
+      return found.get(cat) ?? `#${cat}`;
     }
     if (d.type === 'element' && d.el) {
       if (!this.els.has(d.el)) this.els.set(d.el, api.get<{ title: string }>(`elements/${d.el}`).then((e) => e.title).catch(() => `#${d.el}`));
