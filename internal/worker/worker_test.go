@@ -59,12 +59,18 @@ func TestClusterLocksKeepThePool(t *testing.T) {
 	const jobs = 6 // more than the pool has connections
 	var started sync.WaitGroup
 	started.Add(jobs)
+	all := make(chan struct{})
+	go func() { started.Wait(); close(all) }()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	for i := range jobs {
 		node1.Register(Job{Name: fmt.Sprintf("job-%d", i), Interval: time.Minute, Run: func(ctx context.Context) error {
 			started.Done()
-			started.Wait() // all run at the same time
+			select { // all run at the same time
+			case <-all:
+			case <-ctx.Done():
+				return fmt.Errorf("not all jobs started: %w", ctx.Err())
+			}
 			var one int
 			return pool.QueryRow(ctx, `SELECT 1`).Scan(&one)
 		}})
