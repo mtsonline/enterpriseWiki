@@ -2174,6 +2174,43 @@ test('insert macros with the macro dialog', async () => {
   await a11y('page with macros');
 });
 
+test('the block "file": upload in the block, the page shows name, kind and size, the file is downloaded', async () => {
+  await newPage('core.html', `File block ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('The minutes:');
+  await page.keyboard.press('Enter');
+  // the image of the toolbar opens the media library as a picker (its list of media)
+  await page.locator('.ewe-toolbar').getByRole('button', { name: /^(Image|Bild)$/ }).click();
+  const picker = page.getByRole('dialog', { name: /^(Choose a file|Datei auswählen)$/ });
+  await picker.locator('.ew-media-browser p[role=status]').filter({ hasText: /\d+ (files|Dateien)|(No files|Keine Dateien)/ }).waitFor();
+  await picker.getByRole('button', { name: /^(Cancel|Abbrechen)$/ }).click();
+  await picker.waitFor({ state: 'detached' });
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.press('Control+End');
+  const dlg = await insertBlock('file');
+  await dlg.getByText(/^(No file chosen yet\.|Noch keine Datei gewählt\.)$/).waitFor();
+  await dlg.locator('input[type=file]').setInputFiles({ name: `minutes-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`minutes ${run}`) });
+  await dlg.getByText(new RegExp(`^(Uploaded|Hochgeladen): minutes-${run}\\.txt`)).waitFor();
+  await dlg.getByLabel(/^(Shown name|Angezeigter Name)/).fill(`Minutes ${run}`);
+  await a11y('dialog of the block file');
+  await dlg.locator('button[type=submit]').click();
+  await page.waitForSelector('.ewe-prose .ewe-macro[data-macro="file"]');
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  const link = page.locator('.ew-content a.ewm-file-link', { hasText: `Minutes ${run}` });
+  await link.waitFor();
+  assert.match(await page.locator('.ew-content .ewm-file').innerText(), /\(Text, TXT, \d+ B\)/);
+  await a11y('page with the block file');
+  const href = await link.getAttribute('href');
+  assert.match(href, /^\/api\/v1\/files\/[0-9a-f]{64}\/download$/);
+  // the link downloads the file (the browser's own request)
+  const [dl] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  assert.equal(dl.suggestedFilename(), `minutes-${run}.txt`);
+  const chunks = [];
+  for await (const c of await dl.createReadStream()) chunks.push(c);
+  assert.equal(Buffer.concat(chunks).toString(), `minutes ${run}`, 'the content of the file');
+});
+
 test('editor: macros with parts, pictures of blocks, preview keeps the work, leaving asks, icon names, phone menu', async () => {
   await newPage('core.html', `Parts ${run}`);
   const ed = page.locator('.ewe-prose');
@@ -11264,6 +11301,47 @@ test('a view of an SDK plugin on the page of a file: read with the rights of the
   await a11y('a view of an SDK plugin for a file');
   await page.keyboard.press('Escape');
   await details.waitFor({ state: 'detached' });
+});
+
+test('media library: files of every source with their places, filter by source', async () => {
+  await page.goto(`${BASE}/app/media`);
+  await idle();
+  const space = await firstSpace();
+  const cat = await call('POST', '/api/v1/categories', { parent_id: space.id, titles: { en: `Sources ${run}` } });
+  const up = async (name, text) => (await page.request.post(`${BASE}/api/v1/files`, { headers: { 'X-Requested-With': 'ewiki' },
+    multipart: { file: { name, mimeType: 'text/plain', buffer: Buffer.from(text) } } })).json();
+  const att = await up(`attached-${run}.txt`, `attached ${run}`);
+  const drafted = await up(`drafted-${run}.txt`, `drafted ${run}`);
+  const el = await call('POST', '/api/v1/elements', { category_id: cat.id, type: 'core.attachment', title: `Attached ${run}`, body: { file: { hash: att.hash, name: att.name } } });
+  const draft = await call('POST', '/api/v1/drafts', { category_id: cat.id, type: 'core.attachment', title: `Drafted ${run}`, body: { file: { hash: drafted.hash, name: drafted.name } } });
+  await page.goto(`${BASE}/app/media?category=${cat.id}`);
+  await idle();
+  const attTile = page.getByRole('button', { name: new RegExp(`^attached-${run}\\.txt`) });
+  const draftTile = page.getByRole('button', { name: new RegExp(`^drafted-${run}\\.txt`) });
+  await attTile.waitFor();
+  await draftTile.waitFor();
+  // the source is shown as text on the tile
+  await attTile.getByText(/^(Attachment|Anhang)$/).waitFor();
+  await draftTile.getByText(/^(Draft|Entwurf)$/).waitFor();
+  await a11y('media library with files of every source');
+  // only drafts: the attachment goes, the draft stays (keyboard)
+  const sources = page.getByRole('group', { name: /^(Source|Quelle)$/ });
+  for (const name of [/^(Media library|Medienbibliothek)$/, /^(Attachment|Anhang)$/, /^(Page|Seite)$/]) {
+    await sources.getByRole('checkbox', { name }).focus();
+    await page.keyboard.press('Space');
+  }
+  await attTile.waitFor({ state: 'detached' });
+  await draftTile.waitFor();
+  await sources.getByRole('checkbox', { name: /^(Attachment|Anhang)$/ }).check();
+  // the details name the places; the link leads there
+  await attTile.click();
+  const det = page.getByRole('dialog', { name: `attached-${run}.txt` });
+  await det.getByRole('heading', { name: /^(Where the file is used|Wo die Datei vorkommt)$/ }).waitFor();
+  await det.getByRole('link', { name: /^(Open the file|Datei öffnen)$/ }).waitFor();
+  await a11y('details of a file of an attachment');
+  await det.getByRole('link', { name: `Attached ${run}` }).click();
+  await page.waitForURL(new RegExp(`/e/${el.id}$`));
+  await call('DELETE', `/api/v1/drafts/${draft.id}`);
 });
 
 test('media library: upload with rights options, details, image editor', async () => {

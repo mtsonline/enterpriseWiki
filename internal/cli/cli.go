@@ -87,7 +87,7 @@ Guest cache
   cache status | cache clear
 
 Media library
-  media list|upload|info|update|replace|edit|versions|purge-versions|restore|usage|acl|download|delete|viewers|open   (ewiki media for details)
+  media list|files|upload|info|update|replace|edit|versions|purge-versions|restore|usage|acl|download|delete|viewers|open   (ewiki media for details)
   demo status|create|remove|rebuild|settings|reset-site   demo content of all features (create --visitor: account demo/demo); rebuild it, daily with settings --rebuild-at HH:MM; reset the site
 
 License (Business Source License 1.1, free for private use of natural persons)

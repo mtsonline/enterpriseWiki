@@ -917,6 +917,38 @@ func (s *Service) canChangeTemplate(ctx context.Context, id int64) error {
 	return nil
 }
 
+// ChangeableTemplates reports which of the templates ids the caller may
+// change (the rules of canChangeTemplate, for all at once; for the list of
+// all files, internal/library).
+func (s *Service) ChangeableTemplates(ctx context.Context, ids []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	p := identity.From(ctx)
+	if len(ids) == 0 || p == nil || p.ID() <= 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id, owner_id, space_id FROM element_templates WHERE id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var owner, space *int64
+		if err := rows.Scan(&id, &owner, &space); err != nil {
+			return nil, err
+		}
+		switch {
+		case space != nil:
+			out[id] = s.require(ctx, *space, acl.View) == nil && s.requirePart(ctx, *space, "core.templates.manage") == nil
+		case owner == nil:
+			out[id] = perm.HasP(p, "core.templates.global")
+		default:
+			out[id] = *owner == p.ID()
+		}
+	}
+	return out, rows.Err()
+}
+
 // DeleteTemplate deletes a template (own ones, global ones with core.templates.global).
 func (s *Service) DeleteTemplate(ctx context.Context, id int64) error {
 	if identity.From(ctx) == nil {
@@ -929,4 +961,38 @@ func (s *Service) DeleteTemplate(ctx context.Context, id int64) error {
 		return err
 	}
 	return audit.Log(ctx, s.pool, "template.delete", "template", id, nil, nil)
+}
+
+// VisibleDrafts reports which of the drafts ids the caller may see (the
+// rules of canSeeDraft; for the list of all files, internal/library).
+func (s *Service) VisibleDrafts(ctx context.Context, ids []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(ids) == 0 || identity.From(ctx) == nil {
+		return out, nil
+	}
+	// acl: checked below (canSeeDraftOf)
+	rows, err := s.pool.Query(ctx, `SELECT `+draftCols+` FROM element_drafts d WHERE d.id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	all, err := pgx.CollectRows(rows, scanDraft)
+	if err != nil {
+		return nil, err
+	}
+	els := []int64{}
+	for _, d := range all {
+		if d.ElementID != nil {
+			els = append(els, *d.ElementID)
+		}
+	}
+	elems, err := s.loadElements(ctx, els)
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		if s.canSeeDraftOf(ctx, &all[i], elems) {
+			out[all[i].ID] = true
+		}
+	}
+	return out, nil
 }

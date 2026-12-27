@@ -12,6 +12,7 @@
  "perm.content.forms.external_help": "Einsendungen an beliebige E-Mail-Adressen und Webhooks senden (ohne dieses Recht nur an Mitglieder des Wikis).",
  "forms.required_note": "Mit * markierte Felder sind Pflichtfelder.",
  "forms.required": "Pflichtfeld",
+ "forms.media_source": "Formular-Einsendung",
  "forms.submit": "Absenden",
  "forms.choose": "Bitte wählen",
  "forms.stars": "{n} Sterne",
