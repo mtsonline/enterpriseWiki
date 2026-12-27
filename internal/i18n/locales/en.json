@@ -5349,6 +5349,7 @@
  "import.item.answer_subscriptions": "A subscription of an address outside: left out by your answer",
  "import.item.no_category": "No category to put it in (the top level holds no calendars; choose a category to import into)",
  "import.item.uid_changed": "The identifier of the event was taken; the event got a new one (subscribers of the old calendar see it as a new event)",
+ "import.item.uid_in_trash": "The identifier of the event belongs to an event in the trash (for example from an undone import). The event got a new identifier. If the trash is restored, the event is there twice.",
  "import.item.calendar_rights": "The source gave further rights on this calendar; here only who may see it is carried over",
  "import.answer.calendars": "Carry over calendars and events",
  "import.answer.calendars_help": "Each calendar of the source becomes a calendar; a collection of calendars becomes a calendar with them as sources. Nobody is notified or invited.",

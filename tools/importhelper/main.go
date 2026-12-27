@@ -52,7 +52,7 @@ func run(args []string) error {
 	allowGaps := fs.Bool("allow-gaps", false, "write the import file even when the wiki does not cover everything; what is missing is marked in the file")
 	verify := fs.String("verify", "", "check an import file completely and exit")
 	siteMapping := fs.String("site-mapping", "", "mapping for the macros of this site (user macros), in the form of the built-in mapping; kept outside the program")
-	pluginTables := fs.String("plugin-tables", "", "folder with tables of plugins exported from the database as CSV files (AO_….csv, column names in the first line), for data an export of a space does not hold")
+	pluginTables := fs.String("plugin-tables", "", "folder with tables exported from the database (Confluence: AO_….csv; WordPress: NAME.tsv from the queries; column names in the first line), for data an export of a space does not hold")
 	sqlDump := fs.String("sql-dump", "", "dump of the database of the source as SQL text (PostgreSQL, MySQL or MariaDB, SQL Server, Oracle), for data an export of a space does not hold; only the tables the program names are read, nothing is executed")
 	sqlTables := fs.String("sql-tables", "", "write the names of the tables of -sql-dump with their columns and counts of rows as JSON to this file (must not exist) and exit; holds no value of the dump")
 	values := fs.String("values", "", "print the values the parameters of this macro have in the current pages and exit; this is content of the export, shown on the screen only")
@@ -99,6 +99,20 @@ func run(args []string) error {
 			return err
 		}
 		defer exp.Close()
+		if *pluginTables != "" {
+			if err := exp.UsePluginTables(*pluginTables); err != nil {
+				return err
+			}
+			// names and counts only, never a value of a table
+			fmt.Printf("tables of the database: %d files\n", len(exp.PluginTablesRead()))
+			for _, t := range exp.PluginTablesRead() {
+				use := "read"
+				if !t.Used {
+					use = "not used by this program"
+				}
+				fmt.Printf("  %-24s %d rows, %s\n", t.Name, t.Rows, use)
+			}
+		}
 		rep, err := wordpress.Analyze(exp)
 		if err != nil {
 			return err
@@ -180,6 +194,16 @@ func run(args []string) error {
 					fmt.Printf(" (%d not readable)", t.Unreadable)
 				}
 				fmt.Println()
+			}
+			// what apps keep in tables of their own and nothing reads yet
+			if apps, more := exp.SQLDumpPluginTables(); len(apps) > 0 {
+				fmt.Printf("  tables of apps with rows that are not carried over: %d\n", len(apps)+more)
+				for _, t := range apps {
+					fmt.Printf("    %-40s %d rows\n", t.Name, t.Rows)
+				}
+				if more > 0 {
+					fmt.Printf("    … and %d more\n", more)
+				}
 			}
 		}
 	}
@@ -291,6 +315,20 @@ func buildFile(exp *confluence.Export, out string, allowGaps bool, lang string) 
 		return err
 	}
 	printBuild(res.Manifest, out, res.Bytes, res.SHA256, lang)
+	if tables := exp.PluginTablesRead(); len(tables) > 0 {
+		// names and counts only, never a value of a table
+		fmt.Printf("  plugin tables: %d files\n", len(tables))
+		for _, t := range tables {
+			use := "read"
+			if !t.Used {
+				use = "not used by this program"
+			}
+			fmt.Printf("    %-40s %d rows, %s\n", t.Name, t.Rows, use)
+		}
+	}
+	if res.Statuses > 0 {
+		fmt.Printf("  statuses of an app (all versions): %d, with the colours of its tables: %d\n", res.Statuses, res.StatusesColoured)
+	}
 	return nil
 }
 

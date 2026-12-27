@@ -5349,6 +5349,7 @@
  "import.item.answer_subscriptions": "Ein Abonnement einer Adresse außerhalb: durch Ihre Antwort ausgelassen",
  "import.item.no_category": "Keine Kategorie, in die er kommt (die oberste Ebene hat keine Kalender; wählen Sie eine Kategorie als Ziel)",
  "import.item.uid_changed": "Die Kennung des Termins war vergeben; der Termin hat eine neue bekommen (Abonnenten des alten Kalenders sehen ihn als neuen Termin)",
+ "import.item.uid_in_trash": "Die Kennung des Termins gehört einem Termin im Papierkorb (zum Beispiel aus einem rückgängig gemachten Import). Der Termin hat eine neue Kennung bekommen. Wird der Papierkorb wiederhergestellt, gibt es den Termin zweimal.",
  "import.item.calendar_rights": "Die Quelle gab weitere Rechte an diesem Kalender; hier wird nur übernommen, wer ihn sehen darf",
  "import.answer.calendars": "Kalender und Termine übernehmen",
  "import.answer.calendars_help": "Jeder Kalender der Quelle wird ein Kalender; eine Sammlung von Kalendern wird ein Kalender mit ihnen als Quellen. Niemand wird benachrichtigt oder eingeladen.",

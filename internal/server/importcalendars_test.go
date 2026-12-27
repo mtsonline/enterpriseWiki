@@ -165,17 +165,23 @@ func TestImportCalendars(t *testing.T) {
 		t.Fatalf("changes: %+v", plan.Changed)
 	}
 	admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", rule.ID), nil, nil, 204)
-	// undone and written again: the UID is taken by the event in the trash
+	// undone and written again: the UID is taken by the event in the trash;
+	// the old one stays there (restored, it is there twice) and the result
+	// names it (decision of the project owner of 27.12.2026)
 	admin.must("POST", fmt.Sprintf("/api/v1/admin/imports/%d/undo", run.ID), nil, nil, 200)
 	runImport(t, e, admin, run.ID, "test")
 	_, again := runImport(t, e, admin, run.ID, "write")
-	changed := false
+	inTrash := false
 	for _, it := range again.Review {
-		if it.Code == "uid_changed" && it.Ref == "ev-1" {
-			changed = true
+		if it.Code == "uid_in_trash" && it.Ref == "ev-1" {
+			inTrash = true
 		}
 	}
-	if !changed || again.Counts["event"] != 2 {
+	if !inTrash || again.Counts["event"] != 2 {
 		t.Fatalf("written again: %+v", again)
+	}
+	var events int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_events`).Scan(&events); err != nil || events != 4 {
+		t.Fatalf("events after writing again (the old ones stay in the trash): %d %v", events, err)
 	}
 }

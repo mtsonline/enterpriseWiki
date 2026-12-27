@@ -39,7 +39,7 @@ func shortcodeElement(name string) string {
 		return inlineShortcode
 	}
 	if _, by, err := LoadMapping(); err == nil {
-		if m := by["["+name+"]"]; m != nil && m.As != AsButton {
+		if m := by["["+name+"]"]; m != nil && m.As != AsButton && m.As != AsMath && !m.Inline {
 			return blockShortcode
 		}
 	}
@@ -108,6 +108,13 @@ func markShortcodes(s string) string {
 		}
 		b.WriteString(text(s[:i]))
 		s = s[i:]
+		// a "<" that starts no tag ("a < b", in a formula for example) is
+		// text; it is written as the HTML parser would read it
+		if len(s) < 2 || !(s[1] == '/' || s[1] == '!' || s[1] == '?' || (s[1] >= 'a' && s[1] <= 'z') || (s[1] >= 'A' && s[1] <= 'Z')) {
+			b.WriteString("&lt;")
+			s = s[1:]
+			continue
+		}
 		end := -1
 		switch {
 		case strings.HasPrefix(s, "<!--"):

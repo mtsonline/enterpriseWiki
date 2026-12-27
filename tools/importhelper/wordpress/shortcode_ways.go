@@ -20,6 +20,9 @@ import (
 // a way cannot build falls back to the content of the shortcode, so the
 // text is never lost.
 
+// maxFormulaBytes limits one formula carried over.
+const maxFormulaBytes = 20_000
+
 var (
 	headingTag = regexp.MustCompile(`\bh([2-6])\b`)
 	numberForm = regexp.MustCompile(`^-?\d{1,9}(\.\d{1,6})?$`)
@@ -136,6 +139,10 @@ func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs ma
 	case AsHTML:
 		b.WriteString(render(inner))
 		c.lose("shortcode " + safe + " (content kept, layout of the page builder lost)")
+	case AsColumn:
+		// a column alone (its neighbours are handled as a row before)
+		b.WriteString(render(inner))
+		c.lose("shortcode " + safe + " (content kept, the columns are lost)")
 	case AsDrop:
 		c.lose("shortcode " + safe + " (only spacing or decoration; dropped)")
 	case AsRestricted:
@@ -268,7 +275,7 @@ func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs ma
 			b.WriteString("<strong>" + esc(title) + "</strong> ")
 		}
 		if pic := c.picture(setting(m, attrs, "image")); pic != "" {
-			b.WriteString(`<img alt="" src="` + esc(pic) + `">`)
+			b.WriteString(`<img alt="` + esc(c.res.altOf(pic)) + `" src="` + esc(pic) + `">`)
 		}
 		b.WriteString(render(inner))
 		if text, link := setting(m, attrs, "text"), c.address(setting(m, attrs, "link")); text != "" && link != "" {
@@ -325,7 +332,7 @@ func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs ma
 		if len(ids) <= 8000 && idList.MatchString(ids) {
 			for _, id := range strings.Split(ids, ",") {
 				if ref := c.res.fileByID(strings.TrimSpace(id)); ref != "" {
-					pics.WriteString(`<figure><img alt="" src="` + esc(ref) + `"></figure>`)
+					pics.WriteString(`<figure><img alt="` + esc(c.res.altOf(ref)) + `" src="` + esc(ref) + `"></figure>`)
 				}
 			}
 		}
@@ -347,6 +354,7 @@ func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs ma
 		} else if safeURL(src) {
 			params["address"], link = src, `<a href="`+esc(src)+`">`+esc(src)+`</a>`
 		}
+		c.embed(params, embedKind(name))
 		c.lose("shortcode " + safe + " (kept as " + importfile.BlockMissing + " with a link)")
 		c.out(b, importfile.BlockMissing, params, link, inline)
 	case AsRaw:
@@ -367,6 +375,18 @@ func (c *converter) mapped(b *strings.Builder, m *Mapping, name string, attrs ma
 		}
 		c.lose("shortcode " + safe + " (kept as " + importfile.BlockRawHTML + ")")
 		c.out(b, importfile.BlockRawHTML, map[string]any{"source": "shortcode " + name, "html": strings.ToValidUTF8(raw, "")}, "", inline)
+	case AsMath:
+		// the formula is text for the block math; it is never read as HTML
+		tex := strings.TrimSpace(plain(inner, 0))
+		if tex == "" || len(tex) > maxFormulaBytes || c.wiki.Macro("math") == nil {
+			return false
+		}
+		display := "block"
+		if inline {
+			display = "inline"
+		}
+		c.out(b, "math", map[string]any{"tex": tex, "display": display, "_import": map[string]any{"source": "shortcode " + name, "params": attrs}}, "", inline)
+		c.lose("shortcode " + safe + " (became math; how the old site drew the formula is not carried over)")
 	case AsMacro:
 		target := c.wiki.Macro(m.Target)
 		if target == nil || (inline && !target.Inline) {

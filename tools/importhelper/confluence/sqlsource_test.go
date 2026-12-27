@@ -1,6 +1,7 @@
 package confluence
 
 import (
+	"github.com/mtsonline/enterprisewiki/tools/importhelper/sqldump"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,8 +64,8 @@ COPY public."AO_9437C1_STATUS_MACRO_ENTITY" ("ID", "STATUS") FROM stdin;
 		}
 	}
 	// the status is read and found by the number of its macro in a page
-	if look, ok := b.plugins.statuses.look("900", "Approved"); !ok || look.background != "#36B37E" || look.text != "#ffffff" {
-		t.Errorf("colours of the status of macro 900: %+v %v", look, ok)
+	if look, why := b.plugins.statuses.look("900", "Approved"); why != statusFound || look.background != "#36B37E" || look.text != "#ffffff" {
+		t.Errorf("colours of the status of macro 900: %+v %v", look, why)
 	}
 	read, skipped := e.SQLDumpRead()
 	if len(read) != 3 || skipped != 3 {
@@ -208,5 +209,18 @@ COPY public."AO_187CCC_SIDEBAR_LINK" ("ID", "SPACE_KEY", "CUSTOM_TITLE", "HARDCO
 	}
 	if hint != 1 {
 		t.Errorf("the calendar of another space shown here is counted %d times, want 1: %+v", hint, m.Losses)
+	}
+}
+
+// Tables of apps that the dump holds and nothing reads are named, the
+// largest first, so that it shows which data of apps do not arrive.
+func TestTablesOfAppsThatAreNotCarriedOverAreNamed(t *testing.T) {
+	e := &Export{sqlSeen: []sqldump.Table{
+		{Name: "AO_1234AB_SMALL", Rows: 2}, {Name: "ao_1234ab_big", Rows: 900}, {Name: "AO_9437C1_STATUS_ENTITY", Rows: 5, Read: true},
+		{Name: "AO_1234AB_EMPTY"}, {Name: "cwd_user", Rows: 40},
+	}}
+	tables, more := e.SQLDumpPluginTables()
+	if more != 0 || len(tables) != 2 || tables[0].Name != "ao_1234ab_big" || tables[1].Name != "AO_1234AB_SMALL" {
+		t.Errorf("tables: %+v, more %d", tables, more)
 	}
 }

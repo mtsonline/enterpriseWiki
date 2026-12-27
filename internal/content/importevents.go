@@ -66,6 +66,9 @@ type ImportedEventResult struct {
 	ID int64
 	// UIDChanged: the UID of the source was taken, the event got a new one
 	UIDChanged bool
+	// UIDInTrash: it was taken by an event of a calendar in the trash
+	// (restored, the event is there twice)
+	UIDInTrash bool
 }
 
 // EventImporter writes events of the full import; the plugin of calendars
