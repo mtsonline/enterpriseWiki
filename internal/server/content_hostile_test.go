@@ -357,6 +357,9 @@ func TestContentHostileParams(t *testing.T) {
 		"body": map[string]any{"alt": "A box", "scene": map[string]any{"type": "excalidraw", "version": 2, "elements": []map[string]any{
 			{"id": "a", "type": "rectangle", "x": 0, "y": 0, "width": 100, "height": 50}}}, "svg": string(svg)}}, &drawing, 201)
 	hostileSamples["drawing.id"] = itoa(drawing.ID)
+	// the block file shows a stored file only
+	_, stored := admin.upload(t, "hostile.txt", []byte("a stored file"))
+	hostileSamples["file.file"] = stored.Hash
 	for mi, m := range macros {
 		if m.Name == "shell" {
 			continue // runs only approved commands; its output: TestShellMacro
