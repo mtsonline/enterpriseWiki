@@ -191,6 +191,7 @@ Plugins
   plugin sdk events list PLUGIN [--state open|failed] | retry PLUGIN EVENT | discard PLUGIN EVENT
                                 the events of an SDK plugin: waiting or failed ones;
                                 deliver a failed one again or discard it (audit log)
+  plugin sdk files PLUGIN        the own file area of an SDK plugin: use and first files
   plugin sdk jobs PLUGIN         the jobs of an SDK plugin with their latest runs
   plugin sdk run-job PLUGIN JOB [--dry-run]
                                 start a job of an SDK plugin by hand (where its manifest

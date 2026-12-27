@@ -6,6 +6,8 @@ package main
 // checks every file as an upload before it stores it.
 
 import (
+	"bytes"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -20,6 +22,12 @@ import (
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
+
+// pictureMarker is the picture the plugin keeps in its file area for the
+// canvas of its view drawing (the same as ui/images/marker.png).
+//
+//go:embed ui/images/marker.png
+var pictureMarker []byte
 
 // greetingName is the name of a greeting file (without folder and ending).
 var greetingName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,40}$`)
@@ -70,22 +78,11 @@ func (h *hello) routeGreetingFiles(mux *http.ServeMux) {
 			http.Error(w, "text is missing", http.StatusBadRequest)
 			return
 		}
-		stream, err := h.host.Files.PutFile(r.Context())
-		if err != nil {
+		if err := h.putFile(r, greetingPath(n), []byte(in.Text)); err != nil {
 			hostError(w, err)
 			return
 		}
-		data := []byte(in.Text)
-		head := &pluginv1.PutFileHead{Path: greetingPath(n), ContentType: "text/plain", Size: int64(len(data)), Scan: true}
-		if err := stream.Send(&pluginv1.PutFilePart{Part: &pluginv1.PutFilePart_Head{Head: head}}); err != nil {
-			hostError(w, err)
-			return
-		}
-		if err := stream.Send(&pluginv1.PutFilePart{Part: &pluginv1.PutFilePart_Chunk{Chunk: &pluginv1.Chunk{Data: data}}}); err != nil && !errors.Is(err, io.EOF) {
-			hostError(w, err)
-			return
-		}
-		info, err := stream.CloseAndRecv()
+		info, err := h.host.Files.StatFile(r.Context(), &pluginv1.StatFileRequest{Path: greetingPath(n)})
 		if err != nil {
 			hostError(w, err)
 			return
@@ -148,6 +145,27 @@ func (h *hello) routeGreetingFiles(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"files": files, "next": res.GetPage().GetNextCursor()})
 	})
+	// the plugin's own picture for the canvas of its view drawing: stored in
+	// its file area when it is not there yet, then a link for the person,
+	// whose token the script hands to ewiki.image("file:<token>")
+	mux.HandleFunc("GET /picture/link", func(w http.ResponseWriter, r *http.Request) {
+		const path = "pictures/marker.png"
+		_, err := h.host.Files.StatFile(r.Context(), &pluginv1.StatFileRequest{Path: path})
+		if status.Code(err) == codes.NotFound {
+			err = h.putFile(r, path, pictureMarker)
+		}
+		if err != nil {
+			hostError(w, err)
+			return
+		}
+		res, err := h.host.Files.FileLink(plugin.ForCall(r.Context()), &pluginv1.FileLinkRequest{Path: path})
+		if err != nil {
+			hostError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"token": res.GetUrl()[strings.LastIndex(res.GetUrl(), "/")+1:]})
+	})
 	// a link for the browser of the person of the request (only theirs,
 	// for a few minutes, only while the greeting stays the same)
 	mux.HandleFunc("GET /files/{name}/link", func(w http.ResponseWriter, r *http.Request) {
@@ -163,4 +181,35 @@ func (h *hello) routeGreetingFiles(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"url": res.GetUrl(), "expires_at": res.GetExpiresAt().AsTime()})
 	})
+}
+
+// putFile stores data under path in the file area: the head with the
+// exact size, then the content in chunks.
+func (h *hello) putFile(r *http.Request, path string, data []byte) error {
+	stream, err := h.host.Files.PutFile(r.Context())
+	if err != nil {
+		return err
+	}
+	head := &pluginv1.PutFileHead{Path: path, Size: int64(len(data)), Scan: true}
+	if err := stream.Send(&pluginv1.PutFilePart{Part: &pluginv1.PutFilePart_Head{Head: head}}); err != nil && !errors.Is(err, io.EOF) {
+		_, err = stream.CloseAndRecv()
+		return err
+	}
+	rd := bytes.NewReader(data)
+	buf := make([]byte, 32<<10)
+	for {
+		n, rerr := rd.Read(buf)
+		if n > 0 {
+			if err := stream.Send(&pluginv1.PutFilePart{Part: &pluginv1.PutFilePart_Chunk{Chunk: &pluginv1.Chunk{Data: buf[:n]}}}); err != nil {
+				// the host ended the stream: its answer says why
+				_, err = stream.CloseAndRecv()
+				return err
+			}
+		}
+		if rerr != nil {
+			break
+		}
+	}
+	_, err = stream.CloseAndRecv()
+	return err
 }

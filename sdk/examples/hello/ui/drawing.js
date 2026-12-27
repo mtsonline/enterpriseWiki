@@ -4,8 +4,10 @@
 // bars and a button that adds one (everything the canvas does is there).
 // A picture of the package (ui/images/marker.png, named in the manifest)
 // stands in the corner; a picture of the media library, chosen by its
-// number in the form, in the other (grant media.read). The wiki fetches
-// both; the worker has no network.
+// number in the form, in the other (grant media.read). The plugin's own
+// picture from its file area (grants files.read and files.write) stands
+// beside the first, through a link the plugin makes for the person. The
+// wiki fetches all of them; the worker has no network.
 'use strict';
 var bars = 3;
 var marker = null; // ImageBitmap once loaded
@@ -13,6 +15,9 @@ var markerState = txt('Picture: loading', 'Bild: wird geladen');
 // a picture of the media library, by its number (grant media.read)
 var library = null;
 var libraryState = null;
+// the plugin's own picture from its file area
+var own = null;
+var ownState = txt('Own picture: loading', 'Eigenes Bild: wird geladen');
 
 function txt(en, de) { return { en: en, de: de }; }
 
@@ -30,6 +35,7 @@ function paint() {
     g.fillRect(i * w + 4, ewiki.size.height - h, Math.max(w - 8, 1), h);
   }
   if (marker) g.drawImage(marker, 4, 4, 24, 24);
+  if (own) g.drawImage(own, 32, 4, 24, 24);
   if (library) {
     var side = Math.min(96, ewiki.size.height - 8);
     var scale = Math.min(side / library.width, side / library.height);
@@ -42,6 +48,7 @@ function draw() {
     kind: 'stack', children: [
       { kind: 'text', text: txt('Bars: ' + bars, 'Balken: ' + bars) },
       { kind: 'text', text: markerState },
+      { kind: 'text', text: ownState },
       { kind: 'form', label: txt('A picture of the media library', 'Ein Bild der Medienbibliothek'), action: 'ewiki.event:library',
         submit: txt('Draw', 'Zeichnen'), fields: [
           { name: 'medium', label: txt('Number of the file', 'Nummer der Datei'), type: 'number', required: true }] },
@@ -62,6 +69,16 @@ ewiki.on(function (ev) {
       draw();
     }, function () {
       markerState = txt('Picture: not loaded', 'Bild: nicht geladen');
+      draw();
+    });
+    ewiki.call('example.hello.files.picture', {}).then(function (r) {
+      return ewiki.image('file:' + r.token);
+    }).then(function (bmp) {
+      own = bmp;
+      ownState = txt('Own picture: ' + bmp.width + ' × ' + bmp.height, 'Eigenes Bild: ' + bmp.width + ' × ' + bmp.height);
+      draw();
+    }, function () {
+      ownState = txt('Own picture: not available', 'Eigenes Bild: nicht verfügbar');
       draw();
     });
   } else if (ev.type === 'resize') {
