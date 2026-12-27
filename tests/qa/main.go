@@ -8,6 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -62,6 +64,9 @@ func main() {
 	fs.DurationVar(&lv.Hold, "live-hold", 60*time.Second, "live: measuring time per stage")
 	fs.StringVar(&lv.Office, "live-office", "10x4,50x4", "live: office documents x persons per document, per stage (the generator plays the office server)")
 	fs.Float64Var(&lv.Rate, "live-rate", 3, "live: changes per second and person in the editor (whiteboards: the pointer twice as often)")
+	liveNodes := fs.String("live-nodes", "", "live: base URLs of all nodes of a cluster, separated by commas (the persons of a room are spread over them)")
+	fs.StringVar(&lv.FailNode, "live-fail-node", "", "live: a last stage in which this node (one of -live-nodes) fails")
+	fs.IntVar(&lv.FailPID, "live-fail-pid", 0, "live: the process of -live-fail-node on this machine, stopped during the last stage")
 	fs.StringVar(&lo.Stages, "stages", "100,500,1000,2500,5000,10000", "load: concurrent virtual users per stage")
 	fs.DurationVar(&lo.Hold, "hold", 40*time.Second, "load: duration of a stage")
 	fs.DurationVar(&lo.Think, "think", 5*time.Second, "load: mean think time between two requests of a user (0: none)")
@@ -78,6 +83,15 @@ func main() {
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	_ = fs.Parse(os.Args[2:])
 	o.AdminPass = os.Getenv("EWIKI_QA_ADMIN_PASSWORD")
+	for _, n := range strings.Split(*liveNodes, ",") {
+		if n = strings.TrimRight(strings.TrimSpace(n), "/"); n != "" {
+			lv.Nodes = append(lv.Nodes, n)
+		}
+	}
+	if lv.FailNode != "" && (!slices.Contains(lv.Nodes, strings.TrimRight(lv.FailNode, "/")) || lv.FailPID <= 0 || len(lv.Nodes) < 2) {
+		fail(fmt.Errorf("-live-fail-node needs -live-fail-pid and must be one of at least two -live-nodes"))
+	}
+	lv.FailNode = strings.TrimRight(lv.FailNode, "/")
 	if *ca != "" {
 		fail(trustCA(*ca))
 	}

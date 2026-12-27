@@ -65,7 +65,18 @@ EWIKI_QA_LIVE_OFFICE=50x4,200x4 tests/qa/local.sh live
 
 Wie in einer großen Firma arbeiten viele Arbeitsgruppen gleichzeitig live, jede in ihrer eigenen Instanz einer Seite: dem Editor der Seite und den Whiteboards (Zeichnungen) darin, und das auf vielen Seiten zugleich. Eine Stufe ist *Seiten* x *Instanzen je Seite* x *Personen je Instanz* (`-live-stages`, Vorgabe `1x1x5,1x20x6,10x10x6,50x10x6`). Jede Person hält eine Verbindung zum Raum ihrer Instanz und schreibt während `-live-hold` (Vorgabe 60 s) ohne Pause: Änderungen (`-live-rate`, 3 je Sekunde im Editor) und den Cursor oder Zeiger. Gemessen je Stufe: die Zeit von einer Änderung bis zu jeder anderen Person der Gruppe (p50, p95, p99, Maximum), Änderungen, die nie ankamen (jeder Absender nummeriert sie), Lücken von mehr als einer Sekunde im Strom einer Person, Verbindungen, die nicht zustande kamen oder abbrachen, CPU und Speicher des Wikis. Eine Stufe besteht mit p95 ≤ 100 ms, p99 ≤ 250 ms, Maximum ≤ 1 s und ohne Verlust, ohne Lücke und ohne abgebrochene Verbindung. Der Bericht bekommt den Abschnitt „Live-Zusammenarbeit“.
 
-Office-Dokumente (`-live-office`, Vorgabe `10x4,50x4`: *Dokumente* x *Personen je Dokument*): Die Routine startet einen eigenen kleinen Office-Server (Discovery und Prüfschlüssel) und richtet ihn für die Dauer des Tests im Wiki ein. Jede Person öffnet das Dokument; der Office-Server spricht danach mit dem Wiki wie ein echter über WOPI: CheckFileInfo je Person, Lock, GetFile, alle 2 Sekunden ein Speichern (PutFile), RefreshLock, Unlock. Am Ende muss das Wiki genau die zuletzt gespeicherte Fassung ausgeben. Eine Stufe besteht ohne fehlgeschlagene Anfrage und ohne verlorenes Speichern. Mehrere Cluster-Knoten folgen (Plan vom 25.12.2026).
+Office-Dokumente (`-live-office`, Vorgabe `10x4,50x4`: *Dokumente* x *Personen je Dokument*): Die Routine startet einen eigenen kleinen Office-Server (Discovery und Prüfschlüssel) und richtet ihn für die Dauer des Tests im Wiki ein. Jede Person öffnet das Dokument; der Office-Server spricht danach mit dem Wiki wie ein echter über WOPI: CheckFileInfo je Person, Lock, GetFile, alle 2 Sekunden ein Speichern (PutFile), RefreshLock, Unlock. Am Ende muss das Wiki genau die zuletzt gespeicherte Fassung ausgeben. Eine Stufe besteht ohne fehlgeschlagene Anfrage und ohne verlorenes Speichern.
+
+## Live-Zusammenarbeit im Cluster (`local.sh cluster`)
+
+```bash
+tests/qa/local.sh cluster
+EWIKI_QA_LIVE_STAGES=10x10x6 EWIKI_QA_LIVE_HOLD=5m tests/qa/local.sh cluster
+```
+
+Die Routine startet drei Knoten eines Clusters auf diesem Rechner: dieselbe Datenbank und dieselben Dateien, jeder Knoten mit eigenem Port (`18080`–`18082`) und eigenem Port des Cluster-Netzes. Jeder Knoten tritt mit einem Token bei, wie es ein Administrator tut (`ewiki cluster token`, `ewiki cluster join`). Die Personen einer Gruppe verteilen sich auf die Knoten (`-live-nodes`), so geht jede Änderung von Knoten zu Knoten. Stufen und Schwellen sind die von `local.sh live`.
+
+Eine letzte Stufe (1 Seite x 10 Instanzen x 6 Personen) hält nach einem Drittel der Zeit den dritten Knoten an (`-live-fail-node`, `-live-fail-pid`). Jede Person, deren Verbindung abbrach, verbindet sich mit einem anderen Knoten. Die Stufe besteht, wenn zu Beginn keine Verbindung scheiterte, mindestens eine abbrach, jede abgebrochene zurückkam und die langsamste innerhalb von 10 Sekunden. Diese Stufe misst den Wechsel; Änderungen, die beim Wechsel verloren gehen, zählt sie nicht.
 
 ## Wichtige Schalter
 
