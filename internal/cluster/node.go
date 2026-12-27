@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // The files of a node in its directory (cluster.dir): its key never leaves
@@ -129,7 +131,7 @@ func (r *NodeRun) Start(ctx context.Context) error {
 	if err := r.Service.Beat(ctx, id, r.Advertise); err != nil {
 		return err
 	}
-	go func() {
+	safe.Go(r.Log, "cluster: signs of life", func() {
 		t := time.NewTicker(Beat)
 		defer t.Stop()
 		for {
@@ -143,7 +145,7 @@ func (r *NodeRun) Start(ctx context.Context) error {
 				r.Renew(ctx)
 			}
 		}
-	}()
+	})
 	return r.Network.Run(ctx, r.Listen)
 }
 

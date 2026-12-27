@@ -718,6 +718,10 @@ func checkRouteCoverage(t *testing.T) {
 		"/api/v1/auth/sso/{provider}/callback": true, // called by the identity provider
 		"/api/v1/auth/sso/{provider}/logout":   true, // called by the identity provider (single logout)
 		"/api/v1/plugins/connections/callback": true, // called by the service a plugin connects to (redirect after the sign-in)
+		// called by ewiki cluster join on the new node, where its key is made
+		// (tests/cluster/join-node.sh); never from the browser (decision of
+		// the project owner of 27.12.2026)
+		"/api/v1/instance/cluster/join": true,
 		// SCIM 2.0 service provider: called by directories (Entra ID, Okta)
 		"/app/scim/v2/ServiceProviderConfig": true, "/app/scim/v2/ResourceTypes": true, "/app/scim/v2/Schemas": true,
 		"/app/scim/v2/Users": true, "/app/scim/v2/Users/{id}": true, "/app/scim/v2/Groups": true, "/app/scim/v2/Groups/{id}": true,
