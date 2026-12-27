@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,6 +113,28 @@ func TestClusterAdministration(t *testing.T) {
 		t.Fatalf("audit: %d %v", events, err)
 	}
 
+	// a second node; its certificate is new, so it is not renewed
+	admin.must("POST", "/api/v1/instance/cluster/tokens", nil, &tok, 201)
+	dir2 := filepath.Join(t.TempDir(), "node2")
+	doc["cluster"] = map[string]any{"listen": "127.0.0.1:0", "advertise": "node-b.example.com:7443", "dir": dir2}
+	if out, err = yaml.Marshal(doc); err != nil {
+		t.Fatal(err)
+	}
+	nodeCfg2 := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(nodeCfg2, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, res := runCLI(t, nodeCfg2, "cluster", "join", tok.Token); code != 0 {
+		t.Fatalf("join of the second node: %d %s", code, res)
+	}
+	run := &cluster.NodeRun{Service: e.app.Instance.Cluster(), Dir: dir2, Log: slog.New(slog.DiscardHandler)}
+	if err := run.Prepare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if run.Renew(ctx) {
+		t.Fatal("a new certificate was renewed")
+	}
+
 	// the methods of the network: only post-quantum ones of the lists
 	if code := admin.do("PUT", "/api/v1/instance/cluster/security", map[string]any{"key_exchange": []string{"X25519"}, "signature": "ML-DSA-65"}, nil); code != 400 {
 		t.Fatalf("a classical key exchange was taken: %d", code)
@@ -151,5 +174,17 @@ func TestClusterAdministration(t *testing.T) {
 	cas, err := e.app.Instance.Cluster().Authorities(ctx)
 	if err != nil || len(cas) != 2 {
 		t.Fatalf("authorities trusted during the change: %d %v", len(cas), err)
+	}
+	// the node gets a certificate of the new authority with an ML-DSA-87
+	// key at once, and once only (not at every sign of life)
+	if !run.Renew(ctx) {
+		t.Fatal("the certificate of the old authority was not renewed")
+	}
+	nodeKey, _, err := cluster.LoadIdentity(dir2)
+	if err != nil || cluster.SignatureOf(nodeKey.PublicKey().Parameters()) != "ML-DSA-87" {
+		t.Fatalf("renewed identity: %v", err)
+	}
+	if run.Renew(ctx) {
+		t.Fatal("the certificate was renewed again at the next sign of life")
 	}
 }

@@ -140,58 +140,67 @@ func (r *NodeRun) Start(ctx context.Context) error {
 				if err := r.Service.Beat(ctx, id, r.Advertise); err != nil && ctx.Err() == nil {
 					r.Log.Warn("cluster: sign of life", "err", err)
 				}
-				r.renew(ctx)
+				r.Renew(ctx)
 			}
 		}
 	}()
 	return r.Network.Run(ctx, r.Listen)
 }
 
-// renew asks for a new certificate once the current one is RenewAfter old;
-// new connections use it, running ones keep theirs.
-func (r *NodeRun) renew(ctx context.Context) {
+// Renew asks for a new certificate once the current one is RenewAfter old
+// or a new authority signs; new connections use it, running ones keep
+// theirs. It reports whether the certificate was renewed.
+func (r *NodeRun) Renew(ctx context.Context) bool {
 	r.Network.mu.Lock()
 	ident := r.Network.Identity
 	r.Network.mu.Unlock()
 	// a new authority (action "renew the authority"): a new certificate at
-	// once, with a new key when its method changed
-	sig, since, err := r.Service.Current(ctx)
-	if err != nil {
-		return
+	// once, signed by it, with a new key when its method changed
+	// (whether it signed this certificate, not the times: a certificate
+	// starts a little before it is issued, so comparing the times renewed
+	// it on every sign of life)
+	ca, err := r.Service.CurrentCert(ctx)
+	if err != nil || ca == nil {
+		return false
 	}
-	newAuthority := !since.IsZero() && ident.Cert.NotBefore.Before(since)
+	caKey, ok := ca.PublicKey.(*mldsa.PublicKey)
+	if !ok {
+		return false
+	}
+	newAuthority := ident.Cert.CheckSignatureFrom(ca) != nil
 	if time.Since(ident.Cert.NotBefore) < RenewAfter && !newAuthority {
-		return
+		return false
 	}
 	key := ident.Key
-	if sig != "" && SignatureOf(key.PublicKey().Parameters()) != sig {
+	if sig := SignatureOf(caKey.Parameters()); sig != "" && SignatureOf(key.PublicKey().Parameters()) != sig {
 		if key, err = NewKeyFor(sig); err != nil {
-			return
+			return false
 		}
 	}
 	pub, err := x509.MarshalPKIXPublicKey(key.Public())
 	if err != nil {
-		return
+		return false
 	}
 	der, err := r.Service.Renew(ctx, ident.ID, pub)
 	if err != nil {
 		r.Log.Warn("cluster: renewing the certificate", "err", err)
-		return
+		return false
 	}
 	cert, err := x509.ParseCertificate(der)
 	if err != nil {
-		return
+		return false
 	}
 	if err := SaveIdentity(r.Dir, key, der); err != nil {
 		r.Log.Error("cluster: saving the renewed certificate", "err", err)
-		return
+		return false
 	}
 	cas, err := r.Service.Authorities(ctx)
 	if err != nil {
-		return
+		return false
 	}
 	r.Network.mu.Lock()
 	r.Network.Identity = &Identity{ID: ident.ID, Cert: cert, Key: key, CAs: cas, Trust: ident.Trust, Curves: ident.Curves}
 	r.Network.mu.Unlock()
 	r.Log.Info("cluster: certificate renewed", "until", cert.NotAfter)
+	return true
 }

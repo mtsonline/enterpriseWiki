@@ -140,6 +140,20 @@ func (s *Service) Current(ctx context.Context) (string, time.Time, error) {
 	return alg, at, err
 }
 
+// CurrentCert returns the certificate of the current authority (nil
+// without one yet).
+func (s *Service) CurrentCert(ctx context.Context) (*x509.Certificate, error) {
+	var der []byte
+	err := s.pool.QueryRow(ctx, `SELECT cert FROM cluster_authorities WHERE retired_at IS NULL ORDER BY id DESC LIMIT 1`).Scan(&der)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return x509.ParseCertificate(der)
+}
+
 // Authorities returns the certificates of the authorities nodes trust: the
 // current one and those retired less than a node lifetime ago (renewal).
 func (s *Service) Authorities(ctx context.Context) ([]*x509.Certificate, error) {
