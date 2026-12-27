@@ -53,7 +53,8 @@ type resolver interface {
 	// statusColours returns the colours (CSS) the source keeps outside the
 	// page for a status of an app, by the id of the macro and its text;
 	// "" when the export does not hold them.
-	statusColours(macroID, text string) (background, colour string)
+	// outline says the source draws the status as an outline.
+	statusColours(macroID, text string) (background, colour string, outline bool)
 	// user returns the ref of a person by key or by name.
 	user(key, name string) string
 	// space returns the ref of the category of a space.
@@ -94,9 +95,11 @@ type converter struct {
 	res         resolver
 	needs       map[string]bool
 	losses      map[string]int
-	rawHTML     bool
-	anchors     bool
-	icons       bool // a name of an icon of another set was carried over
+	// statuses of an app asked for their colours, and those that got them
+	statusSeen, statusColoured int
+	rawHTML                    bool
+	anchors                    bool
+	icons                      bool // a name of an icon of another set was carried over
 	// props are the page properties found in the body that is converted
 	props []importfile.Property
 	// forms are the forms found in the body; formPrefix makes their refs
@@ -1248,9 +1251,18 @@ func (c *converter) macro(b *strings.Builder, n *node, inline bool) {
 		// the app keeps the colours of its statuses in its own tables;
 		// when the export holds them, the status gets the nearest colour
 		// of the wiki, and the exact colours travel with the block
-		if bg, fg := c.res.statusColours(params["id"], params["Status"]); bg != "" {
+		bg, fg, outline := c.res.statusColours(params["id"], params["Status"])
+		c.statusSeen++
+		if bg != "" {
+			c.statusColoured++
 			out["color"] = statusColour(bg)
-			lost["background"], lost["colour"] = bg, fg
+			lost["background"] = bg
+			if fg != "" {
+				lost["colour"] = fg
+			}
+			if outline {
+				lost["outline"] = "true"
+			}
 		}
 	}
 	for to, d := range mm.Derived {
@@ -1686,9 +1698,9 @@ func (c *converter) details(n *node, params map[string]string) (names, keys []st
 	}
 	collect(table)
 	// the values are rendered a second time here: count their losses once
-	losses, needs := c.losses, c.needs
+	losses, needs, seen, coloured := c.losses, c.needs, c.statusSeen, c.statusColoured
 	c.losses, c.needs = map[string]int{}, map[string]bool{}
-	defer func() { c.losses, c.needs = losses, needs }()
+	defer func() { c.losses, c.needs, c.statusSeen, c.statusColoured = losses, needs, seen, coloured }()
 	add := func(name, value *node) {
 		if key := strings.Join(strings.Fields(name.plain()), " "); key != "" {
 			c.props = append(c.props, importfile.Property{Group: params["id"], Name: key, Value: strings.TrimSpace(c.inner(value, true)), Hidden: params["hidden"] == "true"})

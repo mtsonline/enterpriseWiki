@@ -34,6 +34,10 @@ type BuildResult struct {
 	Manifest *importfile.Manifest
 	SHA256   string // of the whole file; to be given to the import
 	Bytes    int64
+	// Statuses of an app whose colours live in tables outside the pages:
+	// how many the pages hold (all versions) and how many got their
+	// colours from such tables.
+	Statuses, StatusesColoured int
 }
 
 // ErrBlocked is returned when the report says that the wiki does not cover
@@ -286,7 +290,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &BuildResult{Manifest: m, SHA256: sum, Bytes: size}, nil
+	return &BuildResult{Manifest: m, SHA256: sum, Bytes: size, Statuses: b.conv.statusSeen, StatusesColoured: b.conv.statusColoured}, nil
 }
 
 func appendOnce(list []string, s string) []string {
@@ -643,12 +647,12 @@ func (b *builder) byID(id string) string {
 	return "e-" + id
 }
 
-func (b *builder) statusColours(macroID, text string) (background, colour string) {
-	l, ok := b.plugins.statuses.look(macroID, text)
-	if !ok {
-		return "", ""
+func (b *builder) statusColours(macroID, text string) (background, colour string, outline bool) {
+	l, why := b.plugins.statuses.look(macroID, text)
+	if why != statusFound && why != statusNoTables && b.conv != nil {
+		b.conv.lose(why)
 	}
-	return l.background, l.text
+	return l.background, l.text, l.background != "" && b.plugins.statuses.outline[macroID]
 }
 
 func (b *builder) post(space, title string) string {
@@ -932,6 +936,14 @@ func (b *builder) tags(id string) []string {
 		}
 	}
 	sort.Strings(out)
+	// the wiki takes tags without spaces and signs, and a limited number
+	out, renamed, left := importfile.Tags(out)
+	if renamed > 0 {
+		b.conv.losses["name of a label changed to fit the tags of the wiki (signs the wiki does not take are left out)"] += renamed
+	}
+	if left > 0 {
+		b.conv.losses["label that found no place as a tag (nothing of its name fits, or more than the wiki keeps at one element)"] += left
+	}
 	return out
 }
 

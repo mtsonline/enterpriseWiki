@@ -356,7 +356,7 @@ func TestBuildImportFile(t *testing.T) {
 	}
 	if len(el) != 8 || !el["e-10"].StartPage || el["e-10"].Category != "c-10" || el["e-11"].Category != "c-10" || el["e-20"].Category != "c-blog" ||
 		el["e-blog"].Type != "content.blog" || el["e-20"].CreatedBy != users[0].Ref || el["e-20"].CreatedAt != "2024-03-01T10:00:00Z" ||
-		strings.Join(el["e-20"].Tags, ",") != "SECRET News,SECRET Tag" || el["e-media"].State != "draft" {
+		strings.Join(el["e-20"].Tags, ",") != "SECRET-News,SECRET-Tag" || el["e-media"].State != "draft" {
 		t.Fatalf("elements: %+v", el)
 	}
 	// Security: a post behind a password or a private one never arrives as public
@@ -434,7 +434,7 @@ func TestConvertContent(t *testing.T) {
 			"<p>SECRET first line<br>\nsecond line</p>", "<h2>SECRET heading</h2>",
 			`<a href="/.ewiki-import/ref/e-10">the page</a>`, `one bad and one <a href="/.ewiki-import/ref/e-11">by number</a>`,
 			`<figure><img alt="SECRET alt" height="200" src="/.ewiki-import/file/f-30" width="300"><figcaption>SECRET caption</figcaption></figure>`,
-			`<figure><img alt="" src="/.ewiki-import/file/f-30"></figure><figure><img alt="" src="/.ewiki-import/file/f-30"></figure>`,
+			`<figure><img alt="SECRET alt" src="/.ewiki-import/file/f-30"></figure><figure><img alt="SECRET alt" src="/.ewiki-import/file/f-30"></figure>`,
 			"stay [sic] and [1].",
 			`<span data-macro="import-missing" data-params="` + q(`{"params":{"id":"7","title":"SECRET form"},"source":"shortcode orderform"}`) + `"></span>`,
 			q(`"address":"https://video.example.org/embed/1"`), q(`"source":"element iframe"`), `<a href="https://video.example.org/embed/1">`,

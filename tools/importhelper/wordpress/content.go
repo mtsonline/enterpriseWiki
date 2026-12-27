@@ -36,12 +36,18 @@ type resolver interface {
 	file(src string) string
 	// fileByID does the same for the number of an attachment.
 	fileByID(id string) string
+	// altOf returns the alternative text the media library keeps for a
+	// file, by its address inside the import file, or "".
+	altOf(ref string) string
 	// attached returns the pictures that belong to a post, in the order
 	// of the media library.
 	attached(post string) []string
 	// shared returns the content of a block that several posts share
 	// (a synced pattern), by its number.
 	shared(id string) (string, bool)
+	// tableByNumber returns a table of the table plugin by its number, as
+	// HTML of the source, when the number is known.
+	tableByNumber(number string) (string, bool)
 	// form returns the form element a form of a form plugin became, named
 	// by its number or its title, and whether all of it was converted.
 	form(id, title string) (ref string, complete bool)
@@ -65,7 +71,10 @@ type converter struct {
 	res      resolver
 	losses   map[string]int
 	needs    map[string]bool
-	uses     map[string]*use
+	inTable  int // depth of tables written into pages (a table can show a table)
+	// embeds counts the blocks marked as something of another site
+	embeds int
+	uses   map[string]*use
 	// inMissing counts the marked blocks around the place being written:
 	// a block without a counterpart inside one is part of it and gets no
 	// mark of its own
@@ -181,6 +190,12 @@ func (c *converter) list(b *strings.Builder, nodes []*xhtml.Node, inline bool, d
 		case xhtml.TextNode:
 			b.WriteString(esc(n.Data))
 		case xhtml.ElementNode:
+			if run := c.columnRun(nodes[i:]); run > 0 && !inline {
+				// columns written one after another, without a container
+				c.columns(b, nodes[i:i+run], depth)
+				i += run - 1
+				continue
+			}
 			c.element(b, n, inline, depth)
 		case xhtml.CommentNode:
 			name, attrs, kind := blockComment(n.Data)
@@ -315,6 +330,11 @@ func (c *converter) element(b *strings.Builder, n *xhtml.Node, inline bool, dept
 				params[a] = v
 			}
 		}
+		kind := map[string]string{"video": "video", "audio": "audio"}[name]
+		if kind == "" {
+			kind = embedKind(src) // a frame: what it shows is told by its address
+		}
+		c.embed(params, kind)
 		c.lose("element " + name + " (kept as " + importfile.BlockMissing + " with a link)")
 		c.out(b, importfile.BlockMissing, params, link, inline)
 		return
@@ -685,10 +705,15 @@ func (c *converter) block(b *strings.Builder, name string, attrs map[string]any,
 		// a page of another site is never embedded without a decision
 		address, _ := attrs["url"].(string)
 		link := ""
+		params := map[string]any{"source": "block " + name, "params": attrs}
 		if safeURL(address) {
 			link = `<p><a href="` + esc(address) + `">` + esc(address) + `</a></p>`
+			params["address"] = address
+			kind, _ := attrs["type"].(string)
+			c.embed(params, embedKind(kind+" "+name))
 		}
-		c.missing(b, "block "+name, attrs, link)
+		c.lose("block " + name + " (kept as " + importfile.BlockMissing + ")")
+		c.out(b, importfile.BlockMissing, params, link, false)
 	default:
 		c.inMissing++
 		body := render()
@@ -700,6 +725,119 @@ func (c *converter) block(b *strings.Builder, name string, attrs map[string]any,
 		}
 		c.missing(b, "block "+name, attrs, body)
 	}
+}
+
+// columnOf returns the mapping of a node that is a column written as a
+// shortcode without a container, or nil.
+func (c *converter) columnOf(n *xhtml.Node) *Mapping {
+	if !isShortcode(n) {
+		return nil
+	}
+	if m := c.blocks["["+attrOf(n, "name")+"]"]; m != nil && m.As == AsColumn {
+		return m
+	}
+	return nil
+}
+
+// columnRun returns how many nodes from the start form one row of such
+// columns: two to six columns with nothing but space between them. A
+// column whose name ends in "_last" closes the row.
+func (c *converter) columnRun(nodes []*xhtml.Node) int {
+	if len(nodes) == 0 || c.columnOf(nodes[0]) == nil || c.wiki.Macro("grid") == nil {
+		return 0
+	}
+	cols, end := 0, 0
+	for i, n := range nodes {
+		if n.Type == xhtml.TextNode && strings.TrimSpace(n.Data) == "" {
+			continue
+		}
+		if c.columnOf(n) == nil || cols == 6 {
+			break
+		}
+		cols, end = cols+1, i+1
+		if strings.HasSuffix(attrOf(n, "name"), "_last") {
+			break
+		}
+	}
+	if cols < 2 {
+		return 0
+	}
+	return end
+}
+
+// columns writes a row of columns as the block grid.
+func (c *converter) columns(b *strings.Builder, nodes []*xhtml.Node, depth int) {
+	var parts []string
+	for _, n := range nodes {
+		if c.columnOf(n) == nil {
+			continue
+		}
+		name := attrOf(n, "name")
+		c.used("["+name+"]", sortedNames(shortcodeAttrs(n)))
+		var in strings.Builder
+		c.list(&in, siblings(n), false, depth+1)
+		// a line inside a column would be read as the end of the part
+		if part := strings.TrimSpace(in.String()); part != "" && !strings.Contains(part, "<hr") {
+			parts = append(parts, part)
+		} else if part != "" {
+			parts = nil
+			break
+		}
+	}
+	if len(parts) < 2 {
+		// not a row the grid can hold: the contents follow one another
+		for _, n := range nodes {
+			if c.columnOf(n) != nil {
+				c.list(b, siblings(n), false, depth+1)
+				c.lose("shortcode " + lossName(attrOf(n, "name")) + " (content kept, the columns are lost)")
+			}
+		}
+		return
+	}
+	c.out(b, "grid", map[string]any{"desktop": strconv.Itoa(min(len(parts), 5))}, strings.Join(parts, "<hr>"), false)
+	c.lose("columns written as shortcodes (became grid; their widths are lost)")
+}
+
+// embed marks a block that stands for something of another site the old
+// site showed inside the page. The import can list these blocks before it
+// writes and turn the ones a person approves into what they were; kind is
+// "page", "video", "audio", "document", "map" or "feed". Only a block with
+// an address outside is marked: a file of the export is no embed.
+func (c *converter) embed(params map[string]any, kind string) {
+	if _, ok := params["address"]; !ok {
+		return
+	}
+	if kind == "" {
+		kind = "page"
+	}
+	params["embed"] = kind
+	c.embeds++
+}
+
+// embedKind guesses the kind of an embed from the name of what wrote it.
+func embedKind(name string) string {
+	name = strings.ToLower(name)
+	has := func(words ...string) bool {
+		for _, w := range words {
+			if strings.Contains(name, w) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("youtube", "vimeo", "video", "player", "arve", "dailymotion", "embedyt", "lyte", "tiktok", "videopress"):
+		return "video"
+	case has("soundcloud", "spotify", "audio", "mixcloud", "podcast"):
+		return "audio"
+	case has("pdf", "flip", "doc", "scribd", "slideshare", "issuu"):
+		return "document"
+	case has("map"):
+		return "map"
+	case has("rss", "feed"):
+		return "feed"
+	}
+	return "page"
 }
 
 func (c *converter) missing(b *strings.Builder, what string, params any, body string) {
@@ -766,19 +904,35 @@ func (c *converter) shortcode(b *strings.Builder, n *xhtml.Node, inline bool, de
 		var pics strings.Builder
 		for _, id := range strings.Split(attrs["ids"]+","+attrs["include"], ",") {
 			if ref := c.res.fileByID(strings.TrimSpace(id)); ref != "" {
-				pics.WriteString(`<figure><img alt="" src="` + esc(ref) + `"></figure>`)
+				pics.WriteString(`<figure><img alt="` + esc(c.res.altOf(ref)) + `" src="` + esc(ref) + `"></figure>`)
 			}
 		}
 		if attrs["ids"] == "" && attrs["include"] == "" {
 			// without numbers the gallery shows the pictures of its post
 			for _, ref := range c.res.attached(c.post) {
-				pics.WriteString(`<figure><img alt="" src="` + esc(ref) + `"></figure>`)
+				pics.WriteString(`<figure><img alt="` + esc(c.res.altOf(ref)) + `" src="` + esc(ref) + `"></figure>`)
 			}
 		}
 		if pics.Len() > 0 {
 			c.lose("shortcode gallery (the pictures follow one after another; layout of the gallery lost)")
 			b.WriteString(pics.String())
 			return
+		}
+	}
+	if name == "table" || name == "tablepress" {
+		if content, ok := c.res.tableByNumber(attrs["id"]); ok && !inline && c.inTable < 3 {
+			// the table is written where the page showed it; it is content
+			// of the source and goes through the conversion like any other
+			c.inTable++
+			nodes, err := xhtml.ParseFragment(strings.NewReader(newlines.Replace(markShortcodes(content))), &xhtml.Node{Type: xhtml.ElementNode, Data: "body", DataAtom: atom.Body})
+			if err == nil {
+				c.list(b, nodes, false, depth+1)
+			}
+			c.inTable--
+			if err == nil {
+				c.lose("shortcode table (the table is written into the page; sorting, search and paging of the plugin are lost)")
+				return
+			}
 		}
 	}
 	if (name == "contact-form-7" || name == "wpforms") && c.formLink(b, "shortcode "+name, attrs["id"], attrs["title"], attrs, inline) {
@@ -789,6 +943,13 @@ func (c *converter) shortcode(b *strings.Builder, n *xhtml.Node, inline bool, de
 	}
 	var in strings.Builder
 	c.list(&in, inner, inline, depth+1)
+	if m := c.blocks["["+name+"]"]; m != nil && m.EditorsOnly {
+		// Security: the settings can name what only editors saw in the
+		// source (a snippet of code, an address with a secret)
+		c.lose("shortcode " + lossName(name) + " (kept as " + importfile.BlockMissing + ", shown to editors only)")
+		c.out(b, importfile.BlockMissing, map[string]any{"source": "shortcode " + name, "params": attrs, "restricted": true}, in.String(), inline)
+		return
+	}
 	c.lose("shortcode " + lossName(name) + " (kept as " + importfile.BlockMissing + ")")
 	c.out(b, importfile.BlockMissing, map[string]any{"source": "shortcode " + name, "params": attrs}, in.String(), inline)
 }

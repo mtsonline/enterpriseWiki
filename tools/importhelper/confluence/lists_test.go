@@ -228,3 +228,24 @@ func TestListsThatWaitForTheSearchBlockStayOpen(t *testing.T) {
 		}
 	}
 }
+
+// The wiki gives the right "grant" at single elements only and the rights
+// "create" and "manage" at categories only; a rule with the wrong one is
+// refused as a whole when the import file is written (found in a test
+// import). The mapping must never produce such a rule.
+func TestRightsFitWhereTheyAreGiven(t *testing.T) {
+	perms, err := LoadPermissionMapping()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range perms {
+		for _, r := range p.Rights {
+			switch {
+			case p.Kind != "content" && r == "grant":
+				t.Errorf("%s %s: grant at a category", p.Kind, p.Type)
+			case p.Kind == "content" && (r == "create" || r == "manage"):
+				t.Errorf("%s %s: %s at an element", p.Kind, p.Type, r)
+			}
+		}
+	}
+}

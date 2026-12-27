@@ -12,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,6 +60,18 @@ type builder struct {
 	files     map[string]string // address of a file of the media library -> ref
 	hasFile   map[string]bool   // attachment -> its file is in the export
 	questions map[string]bool
+	// events: an event stored as one item of several of a series; the
+	// places of an events plugin by their number there
+	oneOfMany map[string]bool
+	// current is the post whose content is being converted; fileUser the
+	// first post that uses a file; public the posts everybody sees
+	current  string
+	fileUser map[string]string
+	public   map[string]bool
+	untitled int // posts without a title, which got one
+	// tables of the table plugin a page shows by number: content and options
+	tableRaw  map[string][2]string
+	locations map[string]*item
 	skipped   []importfile.Line
 	blocks    map[string]string // number of a shared block -> its content
 	types     map[string]bool   // types of items of plugins that become elements
@@ -115,13 +128,27 @@ func (b *builder) file(src string) string {
 		p = p[i+3:]
 	}
 	if ref := b.files[p]; ref != "" {
+		b.noteUse(ref)
 		return importfile.RefPrefix + "file/" + ref
 	}
 	ext := path.Ext(p)
 	if ref := b.files[sizeSuffix.ReplaceAllString(strings.TrimSuffix(p, ext), "")+ext]; ref != "" {
+		b.noteUse(ref)
 		return importfile.RefPrefix + "file/" + ref
 	}
 	return ""
+}
+
+// noteUse remembers the first post whose content uses a file; a post that
+// everybody sees wins over a draft. A file of the media library that
+// belongs to no post is attached to the post that uses it.
+func (b *builder) noteUse(ref string) {
+	if b.current == "" {
+		return
+	}
+	if cur, ok := b.fileUser[ref]; !ok || (!b.public[cur] && b.public[b.current]) {
+		b.fileUser[ref] = b.current
+	}
 }
 
 // pictures are the endings of files a gallery shows.
@@ -137,6 +164,20 @@ func (b *builder) attached(post string) []string {
 	return out
 }
 
+// tableByNumber returns the table of the table plugin with this number as
+// HTML of the source. The numbers are known only from the tables of the
+// database.
+func (b *builder) tableByNumber(number string) (string, bool) {
+	if b.e.db == nil {
+		return "", false
+	}
+	raw, ok := b.tableRaw[b.e.db.tableItem[strings.TrimSpace(number)]]
+	if !ok {
+		return "", false
+	}
+	return b.table(raw[0], raw[1]), true
+}
+
 func (b *builder) shared(id string) (string, bool) {
 	content, ok := b.blocks[id]
 	return content, ok
@@ -147,7 +188,17 @@ const maxSharedBytes = 64 << 20
 
 func (b *builder) fileByID(id string) string {
 	if b.hasFile[id] {
+		b.noteUse("f-" + id)
 		return importfile.RefPrefix + "file/f-" + id
+	}
+	return ""
+}
+
+// altOf returns the alternative text of a file of the media library.
+func (b *builder) altOf(ref string) string {
+	id := strings.TrimPrefix(ref, importfile.RefPrefix+"file/f-")
+	if it := b.s.byID[id]; id != ref && it != nil && it.typ == "attachment" {
+		return clip(strings.TrimSpace(it.meta["_wp_attachment_image_alt"]), 300)
 	}
 	return ""
 }
@@ -261,6 +312,12 @@ func (b *builder) plan() {
 		switch {
 		case it.carried() && it.state() != "":
 			b.isElement[it.id] = true
+			if strings.TrimSpace(it.title) == "" {
+				// the old site shows such a post as "(no title)"; the wiki
+				// takes no element without a title
+				it.title = "(no title)"
+				b.untitled++
+			}
 			if it.pluginType {
 				b.types[it.typ] = true
 			}
@@ -330,6 +387,7 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	// the blocks several posts share are kept: a post that uses one gets
 	// its content
 	shared, sharedBytes := map[string]string{}, 0
+	tableRaw := map[string][2]string{}
 	formUsed, pageForms := map[string]bool{}, map[string]*form{}
 	s, _, err := readSite(e, func(it *item, x *Elem) error {
 		if it.carried() && it.state() != "" {
@@ -341,6 +399,14 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		if it.carried() && it.state() == "current" {
 			for _, m := range formUse.FindAllStringSubmatch(x.Get("content:encoded"), -1) {
 				formUsed[m[1]+m[2]] = true
+			}
+		}
+		if it.typ == "tablepress_table" && it.status == "publish" && e.db != nil {
+			// a table a page shows by its number: kept to be written into
+			// that page (the numbers are only in the tables of the database)
+			if body := x.Get("content:encoded"); sharedBytes+len(body) <= maxSharedBytes {
+				tableRaw[it.id] = [2]string{body, it.meta["_tablepress_table_options"]}
+				sharedBytes += len(body)
 			}
 		}
 		if it.typ == "wp_block" && it.status == "publish" {
@@ -359,6 +425,8 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	if b.cat, err = plugins(); err != nil {
 		return nil, err
 	}
+	b.tableRaw = tableRaw
+	b.fileUser, b.public = map[string]string{}, map[string]bool{}
 	b.conv = newConverter(wiki, blocks, b)
 	for _, a := range s.authors {
 		ref := "u-" + shortHash(a.login)
@@ -371,6 +439,9 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 		b.userRef(it.creator)
 	}
 	b.plan()
+	if b.untitled > 0 {
+		b.conv.losses["post without a title (arrives with the title “(no title)”, as the old site shows it)"] += b.untitled
+	}
 	// Security: where rules on who may read are not in the export, or
 	// content was shown to some people only, a person must decide
 	for _, f := range rep.Findings {
@@ -397,6 +468,11 @@ func Build(e *Export, out string, allowGaps bool) (*BuildResult, error) {
 	}
 	for need := range b.conv.needs {
 		m.Needs = append(m.Needs, need)
+	}
+	if b.conv.embeds > 0 {
+		// things of other sites the old site showed inside its pages: the
+		// import lists them, a person decides which become embeds again
+		b.questions["embeds"] = true
 	}
 	for q := range b.questions {
 		m.Questions = append(m.Questions, q)
@@ -455,14 +531,20 @@ func (b *builder) skip(kind, id, reason string) {
 }
 
 // tags are the terms of an item: its tags and its categories.
-func tags(it *item) []string {
-	var out []string
-	seen := map[string]bool{}
+func (b *builder) tags(it *item) []string {
+	var names []string
 	for _, t := range it.terms {
-		if (t.domain == "post_tag" || t.domain == "category") && t.name != "" && !seen[strings.ToLower(t.name)] {
-			seen[strings.ToLower(t.name)] = true
-			out = append(out, t.name)
+		if (t.domain == "post_tag" || t.domain == "category") && t.name != "" {
+			names = append(names, t.name)
 		}
+	}
+	// the wiki takes tags without spaces and signs, and a limited number
+	out, renamed, left := importfile.Tags(names)
+	if renamed > 0 {
+		b.conv.losses["name of a category or tag changed to fit the tags of the wiki (spaces become -, other signs are left out)"] += renamed
+	}
+	if left > 0 {
+		b.conv.losses["category or tag that found no place as a tag (nothing of its name fits, or more than the wiki keeps at one element)"] += left
 	}
 	return out
 }
@@ -572,7 +654,7 @@ func (b *builder) write(w *importfile.Writer) error {
 			continue
 		}
 		l := importfile.Line{Kind: "element", Ref: "e-" + it.id, Category: b.categoryOf(it), Type: "core.html", State: it.state(), Position: it.order,
-			StartPage: b.category[it.id] != "", CreatedBy: b.userRef(it.creator), CreatedAt: it.date, Tags: tags(it),
+			StartPage: b.category[it.id] != "", CreatedBy: b.userRef(it.creator), CreatedAt: it.date, Tags: b.tags(it),
 			Source: &importfile.Source{Kind: it.typ, ID: it.id, Title: it.title}}
 		for _, t := range it.terms {
 			if t.domain == "category" {
@@ -640,9 +722,15 @@ func (b *builder) write(w *importfile.Writer) error {
 	var comments []comment
 	unapproved, pings := 0, 0
 	if _, _, err := readSite(b.e, func(it *item, x *Elem) error {
+		if b.isElement[it.id] && strings.TrimSpace(it.title) == "" {
+			it.title = "(no title)" // as in plan(): this reading has its own items
+		}
 		if !b.isElement[it.id] {
 			return nil
 		}
+		b.current = it.id
+		b.public[it.id] = it.state() == "current"
+		defer func() { b.current = "" }()
 		at := it.modified
 		if at == "" {
 			at = it.date
@@ -718,6 +806,9 @@ func (b *builder) write(w *importfile.Writer) error {
 		owner := mediaRef
 		if b.isElement[it.parent] {
 			owner = "e-" + it.parent
+		} else if user := b.fileUser["f-"+it.id]; user != "" {
+			// it belongs to no post: it goes to the post that shows it
+			owner = "e-" + user
 		}
 		name := path.Base(fileAddress(it.attachment))
 		if err := add(importfile.Line{Kind: "file", Ref: "f-" + it.id, Element: owner, Name: name, MediaType: mime.TypeByExtension(path.Ext(name)),
@@ -753,6 +844,10 @@ func (b *builder) write(w *importfile.Writer) error {
 		if err := add(l); err != nil {
 			return err
 		}
+	}
+	// the events of events plugins, in calendars
+	if err := b.events(add); err != nil {
+		return err
 	}
 	// the entries of the menus, as links of the navigation of the site
 	for _, it := range s.ofType("nav_menu_item") {
@@ -792,6 +887,37 @@ func (b *builder) write(w *importfile.Writer) error {
 		if key, _, ok := s.addressKey(it.link); ok && key != "" {
 			if err := add(importfile.Line{Kind: "redirect", To: "e-" + it.id, Source: &importfile.Source{Kind: it.typ, ID: it.id, Path: key}}); err != nil {
 				return err
+			}
+		}
+	}
+	// redirects people kept by hand on the old site (from the tables of
+	// the database): only from one address of the old site to something
+	// that arrives, never to an address outside
+	if b.e.db != nil {
+		taken := map[string]bool{}
+		for _, it := range s.items {
+			if key, _, ok := s.addressKey(it.link); ok && b.isElement[it.id] {
+				taken[key] = true
+			}
+		}
+		for i, h := range b.e.db.redirects {
+			if !h.plain {
+				b.conv.lose("redirect of the old site that is not carried over: " + h.why)
+				continue
+			}
+			from, _, ok := s.addressKey(h.from)
+			target, _, ok2 := s.addressKey(h.to)
+			to := b.paths[target]
+			switch {
+			case !ok || from == "" || taken[from]:
+				b.conv.lose("redirect of the old site that is not carried over: its address is the address of a post, or is not an address of the site")
+			case !ok2 || to == "":
+				b.conv.lose("redirect of the old site that is not carried over: its target is outside the site or does not arrive")
+			default:
+				taken[from] = true
+				if err := add(importfile.Line{Kind: "redirect", To: to, Source: &importfile.Source{Kind: "redirect", ID: strconv.Itoa(i + 1), Path: from}}); err != nil {
+					return err
+				}
 			}
 		}
 	}
