@@ -120,6 +120,12 @@ func TestWorkflowUploadStep(t *testing.T) {
 	if got := kinds(admin)[f.Hash]; got != fmt.Sprintf("/api/v1/x/workflow.process/instances/%d/files/contract", c.ID) {
 		t.Fatalf("the file of the case in the media library: %q", got)
 	}
+	// olaf may read the workflow, but the case is not his
+	var olafID int64
+	if err := e.app.DB.QueryRow(ctx, `SELECT id FROM users WHERE username = 'olaf'`).Scan(&olafID); err != nil {
+		t.Fatal(err)
+	}
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", w.ID), map[string]any{"subject_type": "user", "subject_id": olafID, "permissions": 1}, nil, 201)
 	if got := kinds(olaf); len(got) != 0 {
 		t.Fatalf("olaf sees files of cases: %v", got)
 	}
