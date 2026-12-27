@@ -1,4 +1,5 @@
 {
+ "workflow.media_source": "Workflow-Fall",
  "workflow.deadline_description": "Die Frist des Schritts „{step}“ im Vorgang „{case}“.",
  "workflow.deadline_title": "Frist: {step} – {case}",
  "workflow.action_confirm": "„{action}“ verschiebt den Vorgang nach: {step}.",

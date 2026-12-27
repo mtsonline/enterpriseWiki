@@ -328,19 +328,24 @@ func (s *Server) fileAccessOf(r *http.Request, hash string) fileAccess {
 			WHERE r.hash = $1 AND e.deleted_at IS NULL
 		UNION ALL
 		SELECT coalesce(d.element_id, 0), d.category_id, d.id FROM file_refs r JOIN element_drafts d ON d.id = r.draft_id WHERE r.hash = $1
+		UNION ALL
+		SELECT 0, 0, -t.id FROM file_refs r JOIN element_templates t ON t.id = r.template_id WHERE r.hash = $1
 		LIMIT 200`, hash)
 	if err != nil {
 		return fileAccess{}
 	}
+	// draft: > 0 a draft, < 0 a template (its number negated)
 	type place struct{ el, cat, draft int64 }
 	var places []place
-	var drafts []int64
+	var drafts, templates []int64
 	for rows.Next() {
 		var pl place
 		if rows.Scan(&pl.el, &pl.cat, &pl.draft) == nil {
 			places = append(places, pl)
 			if pl.draft > 0 {
 				drafts = append(drafts, pl.draft)
+			} else if pl.draft < 0 {
+				templates = append(templates, -pl.draft)
 			}
 		}
 	}
@@ -349,9 +354,21 @@ func (s *Server) fileAccessOf(r *http.Request, hash string) fileAccess {
 	if err != nil {
 		return fileAccess{}
 	}
+	// a file of a template: for who may change the template (as the media
+	// library lists it), downloaded as it is (templates have no classification)
+	changeable, err := s.app.Content.ChangeableTemplates(ctx, templates)
+	if err != nil {
+		return fileAccess{}
+	}
 	// watermarked only when every place the caller sees it from asks for it
 	a, marked := fileAccess{}, true
 	for _, pl := range places {
+		if pl.draft < 0 {
+			if changeable[-pl.draft] {
+				a.ok, a.download, marked = true, true, false
+			}
+			continue
+		}
 		if pl.draft > 0 && !seenDrafts[pl.draft] || pl.draft == 0 && !s.app.ACL.CanElement(ctx, p, pl.el, pl.cat, acl.View) {
 			continue
 		}

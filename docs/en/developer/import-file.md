@@ -106,6 +106,8 @@ A `template` line becomes a page template of the wiki: with `category` a templat
 
 ### Old addresses
 
+A `file` line of a page that arrives as a draft goes into the draft itself, not into the media library: a picture and a link in the draft get the address of the file in the wiki (`/api/v1/files/{hash}` for pictures, `…/download` for other files), a file the draft does not name comes as the block *File* at its end. Only people who may see the draft see these files. A draft holds one state: the newest version of the file comes; the number of earlier versions is named (`draft_file_versions`).
+
 A `redirect` line whose `source` has a `path` becomes a redirect of the plugin *search engines* (`site.seo`) from that path to the element or category in `to` (301; it needs the permission to manage redirects). The path must be no address of the wiki or of a page. A draft or a page in the trash is no target (`no_target`). Without the plugin the line is named as not imported yet. A line without a path keeps its old identifier, space key and title for the source system of the manifest (`system` in `source`; without it the line is named as not imported yet): an address of one of the forms in `addresses` then leads to the element or category. A title matches regardless of case; `+` in a title of the address stands for a space. A title of two pages leads nowhere.
 
 ### Comments on a piece of text

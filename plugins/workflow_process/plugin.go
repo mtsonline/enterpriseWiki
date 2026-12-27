@@ -704,6 +704,9 @@ func (pl *Plugin) Setup(host *coreplugin.Host) error {
 		return out
 	}})
 	host.Files.AddReference("plugin_workflow_instances", "data")
+	if host.Library != nil {
+		host.Library.RegisterSource(pl.fileSource())
+	}
 	// a saved version asks at once for the approval of its shell commands
 	// (durable: repeated after an error)
 	notify.RegisterKind("workflow.process.shell_approval", "workflow.process.shell_approval_kind")

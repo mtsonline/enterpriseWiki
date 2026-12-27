@@ -687,7 +687,7 @@ export interface FilePlace { kind: string; id?: number; ref?: string; title: str
 /** A stored file with the places the viewer may see. */
 export interface LibraryFile { hash: string; name: string; mime: string; size: number; created_at: string; updated_at: string; places: FilePlace[] }
 
-const CORE_SOURCES = ['media', 'attachment', 'page', 'draft'] as const;
+const CORE_SOURCES = ['media', 'attachment', 'page', 'draft', 'template'] as const;
 
 /** Name of the kind of a place (plugins: their translation, else their id). */
 function sourceLabel(p: FilePlace): string {
@@ -722,7 +722,7 @@ function fileDetails(f: LibraryFile): void {
 function placeList(places: FilePlace[], leave: () => void): HTMLElement {
   const list = h('ul', { class: 'ew-media-places' }, ...places.map((p) => h('li', null,
     h('span', { class: 'ew-media-source' }, `${sourceLabel(p)}: `),
-    h('a', { href: p.url }, p.title || t('media.untitled')))));
+    p.url ? h('a', { href: p.url }, p.title || t('media.untitled')) : p.title || t('media.untitled'))));
   list.querySelectorAll('a').forEach((a) => a.addEventListener('click', leave));
   return list;
 }

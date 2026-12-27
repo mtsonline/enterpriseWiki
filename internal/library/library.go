@@ -16,8 +16,9 @@
 //     without such a place is not listed at all.
 //   - The rights are those of the place: a medium its own (media.Service),
 //     an element the right to view it, a draft those of drafts
-//     (content.Service.VisibleDrafts), a place of a plugin what the plugin
-//     says (Source.Visible).
+//     (content.Service.VisibleDrafts), a template the right to change it
+//     (content.Service.ChangeableTemplates), a place of a plugin what the
+//     plugin says (Source.Visible).
 //   - Deleted elements and media (in the trash) are no places.
 package library
 
@@ -44,6 +45,7 @@ const (
 	KindAttachment = "attachment" // an element of type core.attachment
 	KindPage       = "page"       // any other element (picture or file in the text, preview picture)
 	KindDraft      = "draft"      // a draft of an element
+	KindTemplate   = "template"   // a template of pages or blocks
 )
 
 // Place is where a file is shown.
@@ -105,10 +107,13 @@ type Media interface {
 	VisibleMedia(ctx context.Context, ids []int64) (map[int64]bool, error)
 }
 
-// Drafts are the checks of drafts the list needs.
+// Drafts are the checks of drafts and templates the list needs.
 type Drafts interface {
 	// VisibleDrafts returns which of the drafts the caller may see.
 	VisibleDrafts(ctx context.Context, ids []int64) (map[int64]bool, error)
+	// ChangeableTemplates returns which of the templates the caller may
+	// change (only they see the files of a template).
+	ChangeableTemplates(ctx context.Context, ids []int64) (map[int64]bool, error)
 }
 
 // Service lists the files.
@@ -218,6 +223,9 @@ func (s *Service) List(ctx context.Context, in ListInput) (*Page, error) {
 		WHERE ` + arg(uid) + `::bigint > 0 AND (d.via IS NOT NULL OR d.created_by = ` + arg(uid) + `::bigint
 			OR (e.id IS NOT NULL AND ` + edit.SQLWith("e", arg) + `)
 			OR (e.id IS NULL AND ` + acl.InList("d.category_id", arg(edit.Cats), "bigint") + `))
+	UNION ALL
+	SELECT r.hash, '` + KindTemplate + `', t.id, NULL, COALESCE(t.space_id, 0), t.name, t.type, t.updated_at
+		FROM file_refs r JOIN element_templates t ON t.id = r.template_id WHERE ` + arg(uid) + `::bigint > 0
 	UNION ALL
 	SELECT r.hash, r.plugin, 0, r.plugin_ref, 0, '', '', r.created_at FROM file_refs r WHERE r.plugin IS NOT NULL`
 	where := []string{"TRUE"}
@@ -343,7 +351,7 @@ func scanFile(r pgx.CollectableRow) (row, error) {
 // media, drafts and places of plugins are checked here for the whole page
 // at once (elements were filtered in the query).
 func (s *Service) visible(ctx context.Context, list []row) error {
-	var mediaIDs, draftIDs []int64
+	var mediaIDs, draftIDs, templateIDs []int64
 	refs := map[string][]Ref{}
 	for _, f := range list {
 		for _, p := range f.all {
@@ -352,6 +360,8 @@ func (s *Service) visible(ctx context.Context, list []row) error {
 				mediaIDs = append(mediaIDs, p.ID)
 			case KindDraft:
 				draftIDs = append(draftIDs, p.ID)
+			case KindTemplate:
+				templateIDs = append(templateIDs, p.ID)
 			case KindAttachment, KindPage:
 			default:
 				if p.Ref != nil {
@@ -365,6 +375,10 @@ func (s *Service) visible(ctx context.Context, list []row) error {
 		return err
 	}
 	drafts, err := s.drafts.VisibleDrafts(ctx, draftIDs)
+	if err != nil {
+		return err
+	}
+	templates, err := s.drafts.ChangeableTemplates(ctx, templateIDs)
 	if err != nil {
 		return err
 	}
@@ -407,6 +421,12 @@ func (s *Service) visible(ctx context.Context, list []row) error {
 					continue
 				}
 				pl.URL = fmt.Sprintf("/app/d/%d/edit", p.ID)
+				pl.File = filePath(f.Hash, f.Mime)
+			case KindTemplate:
+				// changed in the dialog of templates, which has no address
+				if !templates[p.ID] {
+					continue
+				}
 				pl.File = filePath(f.Hash, f.Mime)
 			default:
 				if p.Ref == nil {
