@@ -10420,8 +10420,8 @@ var traps = []trap{
 	{
 		ID: "sdkfiles.gc-referenced", About: "the job removes contents a path of a plugin's area still points to",
 		File: "internal/app/sdkfiles.go",
-		Old:  "\t\t\ttag, err := tx.Exec(ctx, `DELETE FROM sdk_file_blobs bl WHERE bl.hash = $1 AND bl.created_at < now() - interval '1 day'\n\t\t\t\tAND NOT EXISTS (SELECT 1 FROM sdk_plugin_files f WHERE f.hash = bl.hash)`, h)",
-		New:  "\t\t\ttag, err := tx.Exec(ctx, `DELETE FROM sdk_file_blobs bl WHERE bl.hash = $1`, h)",
+		Old:  "AND bl.created_at < now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM sdk_plugin_files f WHERE f.hash = bl.hash)",
+		New:  "AND bl.created_at < now() - interval '1 day'",
 		Pkg:  "./internal/server/", Tests: "^TestSDKFiles$",
 	},
 	{

@@ -331,46 +331,41 @@ func (in *Instance) SDKFileArea(ctx context.Context, pluginID string, limit int)
 	return a, nil
 }
 
-// GCSDKFiles removes contents no path has pointed to for a day and links
-// that have expired. The row of a content and its file go in one
-// transaction with the row locked.
+// GCSDKFiles removes contents no path has pointed to for a day (at most
+// 1000 a run) and links that have expired. One statement deletes the rows
+// and names the contents; their files go in the same transaction. A Put
+// of the same content locks the blob's row first and renews its time, and
+// the time is checked again on the locked row: a Put before this run
+// keeps the content, a Put after it waits and writes file and row anew. A
+// file removed before a failure leaves only a row without a path, which a
+// later Put fills again.
 func (in *Instance) GCSDKFiles(ctx context.Context) (int, error) {
 	if _, err := in.Shared.Exec(ctx, `DELETE FROM sdk_file_links WHERE expires_at < now() - interval '1 hour'`); err != nil {
 		return 0, err
 	}
 	b := sdkFiles{in: in}
-	rows, err := in.Shared.Query(ctx, `SELECT hash FROM sdk_file_blobs bl WHERE bl.created_at < now() - interval '1 day'
-		AND NOT EXISTS (SELECT 1 FROM sdk_plugin_files f WHERE f.hash = bl.hash) LIMIT 1000`)
-	if err != nil {
-		return 0, err
-	}
-	hashes, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return 0, err
-	}
 	n := 0
-	for _, h := range hashes {
-		err := db.Tx(ctx, in.Shared, func(tx pgx.Tx) error {
-			// a Put of the same content locks the blob's row first and
-			// renews its time: the time is checked again on the locked row
-			// (a Put before this delete keeps it; a Put after it waits and
-			// writes the file and the row anew)
-			tag, err := tx.Exec(ctx, `DELETE FROM sdk_file_blobs bl WHERE bl.hash = $1 AND bl.created_at < now() - interval '1 day'
-				AND NOT EXISTS (SELECT 1 FROM sdk_plugin_files f WHERE f.hash = bl.hash)`, h)
-			if err != nil || tag.RowsAffected() == 0 {
-				return err
-			}
+	err := db.Tx(ctx, in.Shared, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `DELETE FROM sdk_file_blobs bl WHERE bl.hash IN (SELECT hash FROM sdk_file_blobs
+				WHERE created_at < now() - interval '1 day' ORDER BY created_at LIMIT 1000 FOR UPDATE SKIP LOCKED)
+			AND bl.created_at < now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM sdk_plugin_files f WHERE f.hash = bl.hash)
+			RETURNING bl.hash`)
+		if err != nil {
+			return err
+		}
+		hashes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, h := range hashes {
 			if err := os.Remove(b.blobPath(h)); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
-			n++
-			return nil
-		})
-		if err != nil {
-			return n, err
 		}
-	}
-	return n, nil
+		n = len(hashes)
+		return nil
+	})
+	return n, err
 }
 
 // backupSDKFileArea writes the file area of pluginID into a tar file

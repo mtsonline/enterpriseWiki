@@ -191,7 +191,7 @@ Zu sichern sind:
 | Datenbank | `pg_dump --format=custom -f ewiki.dump "$EWIKI_DATABASE_URL"` |
 | Datenbanken von SDK-Plugins | je `pg_dump` der Datenbanken aus `SELECT role_name FROM sdk_plugin_db` (gleiche URL, anderer Datenbankname); für einen Umzug auf einen anderen Server dazu die Rollen: `pg_dumpall --roles-only` ([plugins.md](plugins.md#sdk-plugins-im-entwicklungsmodus)) |
 | Konfiguration | die Einstellungen der Oberfläche liegen in der Datenbank (in deren Sicherung, Geheimnisse vom Tresor versiegelt); `config.yaml` und `.env` enthalten den Start und die Festwerte (können Geheimnisse enthalten, verschlüsselt ablegen); die Schlüsseldatei des Tresors getrennt ([security.md](security.md#geheimnisse-in-der-datenbank)) |
-| hochgeladene Dateien | Verzeichnis aus `storage.path` (inhaltsadressiert, Dateien ändern sich nie: inkrementelle Sicherung genügt) |
+| hochgeladene Dateien | Verzeichnis aus `storage.path` (inhaltsadressiert, Dateien ändern sich nie: inkrementelle Sicherung genügt); dort liegen auch die eigenen Dateibereiche von SDK-Plugins (`sdk-files`, ihre Pfade in der Datenbank) |
 | eigene Plugins | `plugins/` im Quellbaum (bzw. das Git-Repository des Plugins) |
 
 Wiederherstellen:

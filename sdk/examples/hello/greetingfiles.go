@@ -44,7 +44,7 @@ func hostError(w http.ResponseWriter, err error) {
 	case codes.InvalidArgument, codes.FailedPrecondition, codes.ResourceExhausted, codes.AlreadyExists, codes.Aborted:
 		http.Error(w, status.Convert(err).Message(), http.StatusBadRequest)
 	default:
-		http.Error(w, "the host did not answer", http.StatusBadGateway)
+		http.Error(w, "the host did not answer: "+status.Code(err).String(), http.StatusBadGateway)
 	}
 }
 

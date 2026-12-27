@@ -553,6 +553,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/plugins/views/{id}/{view}/check` |
 | `GET` | `/api/v1/plugins/views/{id}/{view}/images/{name}` |
 | `GET` | `/api/v1/plugins/views/{id}/{view}/media/{media}` |
+| `GET` | `/api/v1/plugins/files/{id}/{token}` |
 | `POST` | `/api/v1/plugins/macros/{id}/{macro}/settings` |
 | `POST` | `/api/v1/plugins/forms/{plugin}/{form}` |
 | `GET` | `/api/v1/plugins/confirm/{plugin}/{name}` |
@@ -636,6 +637,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/events` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/events/{event}/retry` |
 | `DELETE` | `/api/v1/admin/plugins/sdk/{id}/events/{event}` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/files` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/jobs` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/jobs/{job}/run` |
 | `GET` | `/api/v1/admin/connections` |

@@ -190,7 +190,7 @@ To back up:
 | database | `pg_dump --format=custom -f ewiki.dump "$EWIKI_DATABASE_URL"` |
 | databases of SDK plugins | a `pg_dump` of each database from `SELECT role_name FROM sdk_plugin_db` (same URL, other database name); to move to another server, also the roles: `pg_dumpall --roles-only` ([plugins.md](plugins.md#sdk-plugins-in-the-development-mode)) |
 | configuration | the settings of the interface are in the database (in its backup, secrets sealed by the vault); `config.yaml` and `.env` hold the start and the fixed values (may contain secrets, store them encrypted); the key file of the vault separately ([security.md](security.md#secrets-in-the-database)) |
-| uploaded files | directory from `storage.path` (content-addressed, files never change: an incremental backup is enough) |
+| uploaded files | directory from `storage.path` (content-addressed, files never change: an incremental backup is enough); it also holds the own file areas of SDK plugins (`sdk-files`, their paths in the database) |
 | own plugins | `plugins/` in the source tree (or the Git repository of the plugin) |
 
 Restore:
