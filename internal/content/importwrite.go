@@ -432,7 +432,11 @@ func (s *Service) ImportDraft(ctx context.Context, in ImportedDraft) (int64, err
 		if err := writeDraft(ctx, tx, &id, DraftInput{CategoryID: in.CategoryID, Type: in.Type, Lang: r.Lang, Title: title, Comment: r.Comment}, body, tags, nullID(ctx), nil); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE element_drafts SET created_by = $2, updated_by = $3, created_at = $4, updated_at = $5 WHERE id = $1`,
+		// times of the source, but never later than the writing: a post the
+		// source planned for later keeps its planned date only in the
+		// result (decision of the project owner of 26.12.2026); undoing
+		// counts a draft changed after the writing as edited
+		if _, err := tx.Exec(ctx, `UPDATE element_drafts SET created_by = $2, updated_by = $3, created_at = least($4, now()), updated_at = least($5, now()) WHERE id = $1`,
 			id, in.CreatedBy, r.Author, in.CreatedAt, r.At); err != nil {
 			return err
 		}

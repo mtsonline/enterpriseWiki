@@ -5309,6 +5309,7 @@
  "import.item.link_missing": "Link auf etwas nicht Importiertes",
  "import.item.query_incomplete": "Liste mit unvollständiger Frage",
  "import.item.placeholder": "Platzhalter der Quelle",
+ "import.item.scheduled": "In der Quelle für später geplant: als Entwurf übernommen, wird nicht automatisch veröffentlicht (geplantes Datum)",
  "import.kind.link": "Eingesetzte Adressen",
  "import.more_items": "{n} weitere Einträge sind nicht aufgeführt.",
  "import.nothing_refused": "Nichts wurde abgelehnt.",

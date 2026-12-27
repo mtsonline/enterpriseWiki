@@ -10291,4 +10291,18 @@ var traps = []trap{
 		New:  "\t\tif false {\n",
 		Pkg:  "./internal/server/", Tests: "^TestFileBlock$",
 	},
+	{
+		ID: "import.scheduled-draft-edited", About: "a post planned for later in the source counts as edited and the import cannot be undone",
+		File: "internal/content/importwrite.go",
+		Old:  "created_at = least($4, now()), updated_at = least($5, now()) WHERE id = $1`",
+		New:  "created_at = $4, updated_at = $5 WHERE id = $1`",
+		Pkg:  "./internal/server/", Tests: "^TestImportScheduledDraft$",
+	},
+	{
+		ID: "import.scheduled-not-named", About: "the planned date of a post planned for later is not named in the result",
+		File: "internal/app/importwrite.go",
+		Old:  "\t\tif err == nil && last.At.After(time.Now()) {\n",
+		New:  "\t\tif err == nil && last.At.After(time.Now().AddDate(100, 0, 0)) {\n",
+		Pkg:  "./internal/server/", Tests: "^TestImportScheduledDraft$",
+	},
 }
