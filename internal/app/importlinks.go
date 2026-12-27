@@ -119,7 +119,63 @@ func (w *importWriter) resolveLinks() error {
 			w.item(&w.res.Review, ImportItem{Ref: ref, Kind: "comment", Code: "link_missing", Detail: a})
 		}
 	}
+	if err := w.relinkEvents(l); err != nil {
+		return err
+	}
 	w.res.Counts["link"] += l.done
+	return nil
+}
+
+// relinkEvents puts the addresses of the wiki in the descriptions of the
+// events the run wrote (Markdown, no blocks), each event once also when
+// changed occurrences of a series name it again.
+func (w *importWriter) relinkEvents(l *importLinker) error {
+	// acl: internal – what this run created; an event is named by its own
+	// line, a changed occurrence (occurrence:<ref>) names its series again
+	rows, err := w.a.DB.Query(w.ctx, `SELECT target_id, coalesce(min(ref) FILTER (WHERE ref NOT LIKE 'occurrence:%'), min(ref))
+		FROM import_refs WHERE run_id = $1 AND kind = 'event' GROUP BY target_id ORDER BY target_id`, w.run)
+	if err != nil {
+		return err
+	}
+	type ev struct {
+		id  int64
+		ref string
+	}
+	evs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ev, error) {
+		var e ev
+		err := r.Scan(&e.id, &e.ref)
+		return e, err
+	})
+	if err != nil {
+		return err
+	}
+	for _, e := range evs {
+		id := e.id
+		key := "links:" + e.ref
+		if _, done := w.written[key]; done {
+			continue
+		}
+		l.missing = nil
+		_, err := w.a.Content.ImportRelinkEvent(w.ctx, w.run, id, func(body string) string {
+			return markdown.Rewrite(body, l.text, nil)
+		})
+		if err != nil && !errors.Is(err, content.ErrNoEvents) {
+			if isFatal(err) {
+				return err
+			}
+			w.refuse(0, e.ref, "links", "", err)
+			continue
+		}
+		// remembered after the event: an import that stops in between
+		// rewrites it once more, which changes nothing a second time
+		if err := pgx.BeginFunc(w.ctx, w.a.DB, func(tx pgx.Tx) error { return w.keepRef(key, "links")(w.ctx, tx, id) }); err != nil {
+			return err
+		}
+		w.written[key] = id
+		for _, a := range uniq(l.missing) {
+			w.item(&w.res.Review, ImportItem{Ref: e.ref, Kind: "event", Code: "link_missing", Detail: a})
+		}
+	}
 	return nil
 }
 

@@ -10305,4 +10305,18 @@ var traps = []trap{
 		New:  "\t\tif err == nil && last.At.After(time.Now().AddDate(100, 0, 0)) {\n",
 		Pkg:  "./internal/server/", Tests: "^TestImportScheduledDraft$",
 	},
+	{
+		ID: "import.event-links-kept", About: "the addresses of the import file stay in the descriptions of imported events",
+		File: "internal/app/importlinks.go",
+		Old:  "\tif err := w.relinkEvents(l); err != nil {\n\t\treturn err\n\t}\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestImportCalendars$",
+	},
+	{
+		ID: "import.occurrence-links-kept", About: "the addresses of the import file stay in a changed occurrence of an imported series",
+		File: "plugins/content_events/import.go",
+		Old:  "\t\t\t\tif nd := rewrite(d); nd != d {\n",
+		New:  "\t\t\t\tif nd := rewrite(d); false && nd != d {\n",
+		Pkg:  "./internal/server/", Tests: "^TestImportCalendars$",
+	},
 }
