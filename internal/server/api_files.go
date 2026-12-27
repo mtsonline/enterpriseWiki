@@ -96,6 +96,31 @@ func (s *Server) routesFiles() {
 		}
 		store.Serve(w, r, f, "", true)
 	})
+	// Any stored file, always as a download, for whoever sees a page or a
+	// draft that shows it (the block "file", files of drafts of the full
+	// import) or uploaded it; a strictly confidential place allows it only
+	// to who may manage there. Files of the media library are delivered by
+	// their medium, with its own settings.
+	// action: core.files.download
+	h.RecordRoute("GET /api/v1/files/{hash}/download")
+	s.app.Mux.HandleFunc("GET /api/v1/files/{hash}/download", func(w http.ResponseWriter, r *http.Request) {
+		hash := r.PathValue("hash")
+		a := s.fileAccessOf(r, hash)
+		if !a.ok {
+			h.WriteError(w, r, apperr.NotFound("file"))
+			return
+		}
+		if !a.download {
+			h.WriteError(w, r, apperr.Forbidden("this file can only be viewed here, not downloaded"))
+			return
+		}
+		f, err := s.app.Files.Get(r.Context(), hash)
+		if err != nil {
+			h.WriteError(w, r, apperr.NotFound("file"))
+			return
+		}
+		s.app.Files.Serve(w, r, f, "", false)
+	})
 }
 
 // routesFilePreviews serves the preview pictures SDK plugins made of files

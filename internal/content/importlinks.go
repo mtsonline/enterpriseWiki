@@ -107,3 +107,42 @@ func (s *Service) ImportRelink(ctx context.Context, run, id int64, rewrite func(
 	}
 	return changed, nil
 }
+
+// ImportRelinkDraft is ImportRelink for a draft the run wrote: rewrite puts
+// the addresses of the wiki in its body, in one transaction with inTx (the
+// run remembers it there). The draft must be one of this run (import_refs).
+func (s *Service) ImportRelinkDraft(ctx context.Context, run, id int64, rewrite func(typ string, body json.RawMessage) json.RawMessage,
+	inTx func(ctx context.Context, tx pgx.Tx) error) (bool, error) {
+	if run == 0 {
+		return false, apperr.BadRequest("an imported draft needs its run")
+	}
+	changed := false
+	err := db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
+		var typ string
+		var raw json.RawMessage
+		// acl: internal – a draft this run wrote (import_refs), locked while it changes
+		if err := tx.QueryRow(ctx, `SELECT d.type, d.body FROM element_drafts d
+			JOIN import_refs r ON r.target_id = d.id AND r.run_id = $2 AND r.kind = 'draft'
+			WHERE d.id = $1 FOR UPDATE OF d`, id, run).Scan(&typ, &raw); err != nil {
+			return err
+		}
+		body := rewrite(typ, raw)
+		if body != nil && !bytes.Equal(body, raw) {
+			if !json.Valid(body) {
+				return apperr.BadRequest("the addresses of the draft could not be put in place")
+			}
+			if _, err := tx.Exec(ctx, `UPDATE element_drafts SET body = $2 WHERE id = $1`, id, body); err != nil {
+				return err
+			}
+			changed = true
+			if err := audit.Log(ctx, tx, "draft.import_links", "draft", id, nil, map[string]any{"run": run}); err != nil {
+				return err
+			}
+		}
+		if inTx != nil {
+			return inTx(ctx, tx)
+		}
+		return nil
+	})
+	return changed, err
+}

@@ -106,6 +106,8 @@ Eine Zeile `template` wird eine Seitenvorlage des Wikis: mit `category` eine Vor
 
 ### Alte Adressen
 
+Eine Zeile `file` einer Seite, die als Entwurf ankommt, kommt in den Entwurf selbst, nicht in die Medienbibliothek: Ein Bild und ein Link im Entwurf bekommen die Adresse der Datei im Wiki (`/api/v1/files/{hash}` für Bilder, `…/download` für andere Dateien), eine Datei, die der Entwurf nicht nennt, kommt als Baustein *Datei* an sein Ende. Nur wer den Entwurf sehen darf, sieht diese Dateien. Ein Entwurf hat einen Stand: Es kommt die neueste Fassung der Datei; die Zahl der früheren Fassungen wird genannt (`draft_file_versions`).
+
 Eine Zeile `redirect`, deren `source` einen `path` hat, wird eine Weiterleitung des Plugins *Suchmaschinen* (`site.seo`) von diesem Pfad zum Element oder zur Kategorie in `to` (301; braucht das Recht, Weiterleitungen zu verwalten). Der Pfad darf keine Adresse des Wikis oder einer Seite sein. Ein Entwurf oder eine Seite im Papierkorb ist kein Ziel (`no_target`). Ohne das Plugin wird die Zeile als noch nicht importiert genannt. Eine Zeile ohne Pfad bewahrt ihre alte Kennung, ihren Bereichsschlüssel und Titel für das Quellsystem des Manifests auf (`system` in `source`; ohne es wird die Zeile als noch nicht importiert genannt): Eine Adresse in einer der Formen aus `addresses` führt dann zum Element oder zur Kategorie. Ein Titel passt ohne Rücksicht auf Groß- und Kleinschreibung; `+` in einem Titel der Adresse steht für ein Leerzeichen. Ein Titel zweier Seiten führt nirgends hin.
 
 ### Kommentare zu einer Textstelle

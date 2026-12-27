@@ -24,6 +24,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +41,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/media"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
+	"github.com/mtsonline/enterprisewiki/internal/storage"
 )
 
 // JobImportWrite is the job that runs test runs and writings.
@@ -124,7 +126,8 @@ type ImportResult struct {
 	// Review: what somebody should look at after the import: links to
 	// something not imported (link_missing, the address in Detail), lists
 	// whose question the wiki could not ask in full (query_incomplete),
-	// placeholders of the source (placeholder).
+	// placeholders of the source (placeholder), posts the source planned
+	// for later (scheduled, the planned date in Detail).
 	Review []ImportItem `json:"review"`
 	// More counts the entries beyond the lists.
 	More int `json:"more"`
@@ -487,6 +490,16 @@ type importWriter struct {
 	templates []pendingTemplate
 	// principals of the people with marks, by account (nil: none to load)
 	principals map[int64]*identity.Principal
+	// files of pages that arrive as drafts, by ref (draftFile): read from
+	// their lines in every writing, also when written before
+	draftFiles map[string]draftFileOf
+}
+
+// draftFileOf is a file of a page that arrives as a draft: its content (the
+// SHA-256 of the newest version, which is its name in the wiki), its name
+// and type and the ref of the draft that shows it.
+type draftFileOf struct {
+	hash, name, mime, page string
 }
 
 // pendingMark is a watch, a favorite or a like kept until all lines are
@@ -849,6 +862,11 @@ func (w *importWriter) flush() error {
 		}
 		id, err = w.a.Content.ImportDraft(w.ctx, content.ImportedDraft{Run: w.run, CategoryID: cat, Type: l.Type, Tags: l.Tags, Revision: last,
 			CreatedBy: &creator, CreatedAt: createdAt, Choice: choice, Test: w.test, InTx: w.keepRef(l.Ref, "draft")})
+		if err == nil && last.At.After(time.Now()) {
+			// planned for later in the source: a draft that nobody publishes
+			// by itself; the planned date is named for review
+			w.item(&w.res.Review, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: title, Code: "scheduled", Detail: last.At.UTC().Format(time.RFC3339)})
+		}
 	} else {
 		var pos *int
 		if l.Position != 0 {
@@ -1356,6 +1374,9 @@ func (w *importWriter) pageOf(ref string) (page, category int64, ok bool) {
 // (decisions of the project owner of 21.12.2026): it counts for the person
 // it belongs to in the source.
 func (w *importWriter) file(n int, l *importfile.Line) error {
+	if w.kinds[l.Element] == "draft" {
+		return w.draftFile(n, l)
+	}
 	if _, done := w.written[l.Ref]; done {
 		w.res.Counts["file"]++
 		return nil
@@ -1393,6 +1414,80 @@ func (w *importWriter) file(n int, l *importfile.Line) error {
 	w.res.Counts["file_version"] += len(l.Versions)
 	if !w.test {
 		w.written[l.Ref] = 0 // the id is in import_refs; a later line names it by ref
+	}
+	return nil
+}
+
+// draftFile keeps a file of a page that arrives as a draft in the draft
+// itself (decision of the project owner of 26.12.2026): the file is stored
+// (for the person it belongs to in the source), and the second pass puts
+// it into the draft: pictures and links get the address of the file in the
+// wiki, a file the draft does not name comes as the block "file" at its
+// end. It is seen by whoever may see the draft, never by the readers of
+// the category, and goes with the draft. A draft holds one state: the
+// newest version; earlier versions are named in the result.
+func (w *importWriter) draftFile(n int, l *importfile.Line) error {
+	if len(l.Versions) == 0 {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Name, Code: "invalid", Detail: "no version"})
+		return nil
+	}
+	v := l.Versions[len(l.Versions)-1]
+	if !storage.ValidHash(v.SHA256) {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Name, Code: "invalid", Detail: "no content"})
+		return nil
+	}
+	if w.draftFiles == nil {
+		w.draftFiles = map[string]draftFileOf{}
+	}
+	if _, done := w.written[l.Ref]; done {
+		w.draftFiles[l.Ref] = draftFileOf{hash: v.SHA256, name: l.Name, mime: l.MediaType, page: l.Element}
+		w.res.Counts["file"]++
+		return nil
+	}
+	if !w.answers.Drafts {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Name, Code: "answer_drafts"})
+		return nil
+	}
+	draft, written := w.written[l.Element]
+	if !w.test && !written {
+		w.item(&w.res.Skipped, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Name, Code: "parent"})
+		return nil
+	}
+	owner := w.people[l.Versions[0].Author]
+	rc, _, err := w.pkg.OpenFile(v.SHA256)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rc.Close() }()
+	var f *storage.File
+	if w.test {
+		// the checks of an upload (type, size, scanners); nothing is stored
+		_, err = w.a.Files.Check(w.ctx, rc, l.Name)
+	} else {
+		f, err = w.a.Files.Put(storage.ForOwner(w.ctx, owner), rc, l.Name)
+	}
+	if err != nil {
+		if isFatal(err) {
+			return err
+		}
+		w.refuse(n, l.Ref, l.Kind, l.Name, err)
+		return nil
+	}
+	mime := l.MediaType
+	if f != nil {
+		mime = f.Mime
+		// the run remembers the file with its draft: written again, the
+		// file is known; undone, it goes with the draft
+		if err := pgx.BeginFunc(w.ctx, w.a.DB, func(tx pgx.Tx) error { return w.keepRef(l.Ref, "draft_file")(w.ctx, tx, draft) }); err != nil {
+			return err
+		}
+		w.written[l.Ref] = draft
+	}
+	w.draftFiles[l.Ref] = draftFileOf{hash: v.SHA256, name: l.Name, mime: mime, page: l.Element}
+	w.res.Counts["file"]++
+	w.res.Counts["file_version"]++
+	if earlier := len(l.Versions) - 1; earlier > 0 {
+		w.item(&w.res.Review, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Name, Code: "draft_file_versions", Detail: strconv.Itoa(earlier)})
 	}
 	return nil
 }
