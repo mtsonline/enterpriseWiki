@@ -10361,4 +10361,11 @@ var traps = []trap{
 		New:  "\t\tif !seen[x.ElementID] {\n",
 		Pkg:  "./internal/server/", Tests: "^TestWorkflowUploadStep$",
 	},
+	{
+		ID: "events.registrations-unchecked", About: "the own registrations list events of calendars in the trash or no longer visible",
+		File: "plugins/content_events/api.go",
+		Old:  "\t\t\tif _, ok := vis[x.CalendarID]; ok {\n\t\t\t\tout = append(out, x)\n\t\t\t}",
+		New:  "\t\t\t_ = vis\n\t\t\tout = append(out, x)",
+		Pkg:  "./internal/server/", Tests: "^TestEventCalendarRights$",
+	},
 }
