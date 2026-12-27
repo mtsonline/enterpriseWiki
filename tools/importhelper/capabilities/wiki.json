@@ -1000,6 +1000,28 @@
    ]
   },
   {
+   "name": "file",
+   "plugin": "core.macros",
+   "has_body": false,
+   "inline": false,
+   "parts": false,
+   "params": [
+    {
+     "name": "file",
+     "type": "custom:file",
+     "required": true
+    },
+    {
+     "name": "name",
+     "type": ""
+    },
+    {
+     "name": "options",
+     "type": "custom:blockoptions"
+    }
+   ]
+  },
+  {
    "name": "form-results",
    "plugin": "content.forms",
    "has_body": false,

@@ -44,7 +44,7 @@ import { instanceLabelsButton } from './components/instanceLabels';
 import { placementEditor } from './components/placement';
 import { blockOptionsControl } from './components/blockoptions';
 import { iconControl } from './components/iconpicker';
-import { categoryControl, groupControl, imageControl, pageControl, templateControl, userControl } from './components/macroparams';
+import { categoryControl, fileControl, groupControl, imageControl, pageControl, templateControl, userControl } from './components/macroparams';
 import { registerMacroParamControl } from './editor/macros';
 import { notificationBell } from './components/bell';
 import { showPopups } from './components/popups';
@@ -113,6 +113,7 @@ function registerCore(): void {
   registerMacroParamControl('category', categoryControl);
   registerMacroParamControl('template', templateControl);
   registerMacroParamControl('image', imageControl);
+  registerMacroParamControl('file', fileControl);
   registerMacroParamControl('user', userControl);
   registerMacroParamControl('group', groupControl);
   registerProfileSection({ id: 'core.consents', order: 65, render: purposesSection });

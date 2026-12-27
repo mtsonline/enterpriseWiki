@@ -10263,4 +10263,32 @@ var traps = []trap{
 		New:  "        NULL;\n",
 		Pkg:  "./internal/server/", Tests: "^TestForms$",
 	},
+	{
+		ID: "files.download-draft-unchecked", About: "the file of a draft is downloaded by people who may not see the draft",
+		File: "internal/server/api_media.go",
+		Old:  "\t\tif pl.draft > 0 && !seenDrafts[pl.draft] || pl.draft == 0 && !s.app.ACL.CanElement(ctx, p, pl.el, pl.cat, acl.View) {\n",
+		New:  "\t\tif pl.draft == 0 && !s.app.ACL.CanElement(ctx, p, pl.el, pl.cat, acl.View) {\n",
+		Pkg:  "./internal/server/", Tests: "^TestFileBlock$",
+	},
+	{
+		ID: "files.download-page-unchecked", About: "the file of a page is downloaded by people who may not see the page",
+		File: "internal/server/api_media.go",
+		Old:  "\t\tif pl.draft > 0 && !seenDrafts[pl.draft] || pl.draft == 0 && !s.app.ACL.CanElement(ctx, p, pl.el, pl.cat, acl.View) {\n",
+		New:  "\t\tif pl.draft > 0 && !seenDrafts[pl.draft] {\n",
+		Pkg:  "./internal/server/", Tests: "^TestFileBlock$",
+	},
+	{
+		ID: "files.download-strict", About: "a file of a strictly confidential page is downloaded without the right to manage",
+		File: "internal/server/api_media.go",
+		Old:  "\t\tif !noDL || s.app.ACL.CanElement(ctx, p, pl.el, pl.cat, acl.Manage) {\n",
+		New:  "\t\tif true {\n",
+		Pkg:  "./internal/server/", Tests: "^TestFileBlock$",
+	},
+	{
+		ID: "files.download-view-only-ignored", About: "the download of a file ignores that its places only allow viewing",
+		File: "internal/server/api_files.go",
+		Old:  "\t\tif !a.download {\n",
+		New:  "\t\tif false {\n",
+		Pkg:  "./internal/server/", Tests: "^TestFileBlock$",
+	},
 }

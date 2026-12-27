@@ -5,8 +5,6 @@ import (
 	"io"
 	"net/http"
 	"strconv"
-	"sync"
-	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -269,115 +267,107 @@ func (s *Server) routesMedia() {
 	s.app.Mux.HandleFunc("GET /api/v1/media/{id}/download", deliver(true))
 }
 
-// legacyRefs caches which categories reference a file hash in element
-// content (images inserted before the media library).
-type legacyRefs struct {
-	mu sync.Mutex
-	m  map[string]legacyEntry
+// fileAccess is what the caller may do with a stored file outside the
+// media library (GET /api/v1/files/{hash} and its download).
+type fileAccess struct {
+	// ok: the caller may see the file
+	ok bool
+	// level: the lowest classification of the places the caller sees the
+	// file from (confidential pictures are delivered with a watermark)
+	level int
+	// download: a place the caller sees allows taking the file away
+	// (strictly confidential places only for who may manage there)
+	download bool
 }
 
-type legacyEntry struct {
-	cats []int64
-	at   time.Time
-}
-
-func (l *legacyRefs) get(key string) ([]int64, bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	e, ok := l.m[key]
-	if !ok || time.Since(e.at) > time.Minute {
-		return nil, false
-	}
-	return e.cats, true
-}
-
-// clear forgets everything: a page that embeds a file was created,
-// changed, moved or deleted.
-func (l *legacyRefs) clear() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.m = nil
-}
-
-func (l *legacyRefs) put(key string, cats []int64) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.m == nil || len(l.m) > 5000 {
-		l.m = map[string]legacyEntry{}
-	}
-	l.m[key] = legacyEntry{cats, time.Now()}
-}
-
-// fileVisible decides whether GET /api/v1/files/{hash} may deliver a file:
-// settings assets and profile photos are public; otherwise the caller must
-// be allowed to see a medium with this file or an element that embeds it.
-// The level is the lowest classification of the places the caller sees the
-// file from (confidential pictures are delivered with a watermark).
+// fileVisible decides whether GET /api/v1/files/{hash} may deliver a file
+// (see fileAccessOf): seen, and at which classification.
 func (s *Server) fileVisible(r *http.Request, hash string) (bool, int) {
+	a := s.fileAccessOf(r, hash)
+	return a.ok, a.level
+}
+
+// fileAccessOf decides what the caller may do with a stored file: settings
+// assets and profile photos are public; otherwise the caller must be
+// allowed to see a medium with this file, an element (any version, its
+// preview picture) or a draft that shows it (file_refs, kept by triggers
+// of the database), or must have uploaded it. Only places of elements and
+// drafts allow a download through /api/v1/files/{hash}/download; media
+// have their own (with their own settings).
+func (s *Server) fileAccessOf(r *http.Request, hash string) fileAccess {
 	ctx := r.Context()
+	if !storage.ValidHash(hash) {
+		return fileAccess{}
+	}
 	if s.app.Files.IsConfigAsset(hash) || s.profilePhoto(r, hash) {
-		return true, 0
+		return fileAccess{ok: true}
 	}
 	if s.app.Media.HashVisible(ctx, hash) {
-		return true, 0
+		return fileAccess{ok: true}
 	}
 	// settings of a medium itself (own permissions, view only, watermark)
 	// come first: such files are only delivered through the media library,
 	// never because a page embeds them or a category allows more
 	if s.app.Media.HashRestricted(ctx, hash) {
-		return false, 0
+		return fileAccess{}
 	}
 	// images of external feeds, kept by the wiki so that readers' browsers
 	// never ask the feed's server (feedfetch/images.go): public like the feed
 	if feedfetch.IsImage(ctx, s.app.DB, hash) {
-		return true, 0
+		return fileAccess{ok: true}
 	}
 	p := identity.From(ctx)
 	if p != nil && p.UserID > 0 { // own uploads (e.g. the editor preview before saving)
 		var mine bool
 		if s.app.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM files WHERE hash=$1 AND created_by=$2)`, hash, p.UserID).Scan(&mine) == nil && mine {
-			return true, 0
+			return fileAccess{ok: true, download: true}
 		}
 	}
-	// pairs of element and category
-	refs, ok := s.legacy.get(s.app.Site + "|" + hash)
-	if !ok {
-		// acl: checked per element below (CanElement)
-		// embedded in an element, or its image for link previews and feeds
-		rows, err := s.app.DB.Query(ctx, `SELECT e.id, e.category_id FROM element_revisions v JOIN elements e ON e.id = v.element_id
-			WHERE e.deleted_at IS NULL AND strpos(v.body::text, $1) > 0
-			UNION SELECT e.id, e.category_id FROM elements e WHERE e.deleted_at IS NULL AND e.preview_image = '/api/v1/files/' || $1
-			LIMIT 100`, hash)
-		if err != nil {
-			return false, 0
-		}
-		for rows.Next() {
-			var el, c int64
-			if rows.Scan(&el, &c) == nil {
-				refs = append(refs, el, c)
+	// acl: checked per place below (CanElement, VisibleDrafts)
+	rows, err := s.app.DB.Query(ctx, `SELECT e.id, e.category_id, 0::bigint FROM file_refs r JOIN elements e ON e.id = r.element_id
+			WHERE r.hash = $1 AND e.deleted_at IS NULL
+		UNION ALL
+		SELECT coalesce(d.element_id, 0), d.category_id, d.id FROM file_refs r JOIN element_drafts d ON d.id = r.draft_id WHERE r.hash = $1
+		LIMIT 200`, hash)
+	if err != nil {
+		return fileAccess{}
+	}
+	type place struct{ el, cat, draft int64 }
+	var places []place
+	var drafts []int64
+	for rows.Next() {
+		var pl place
+		if rows.Scan(&pl.el, &pl.cat, &pl.draft) == nil {
+			places = append(places, pl)
+			if pl.draft > 0 {
+				drafts = append(drafts, pl.draft)
 			}
 		}
-		rows.Close()
-		s.legacy.put(s.app.Site+"|"+hash, refs)
+	}
+	rows.Close()
+	seenDrafts, err := s.app.Content.VisibleDrafts(ctx, drafts)
+	if err != nil {
+		return fileAccess{}
 	}
 	// watermarked only when every place the caller sees it from asks for it
-	visible, marked := false, true
-	for i := 0; i+1 < len(refs); i += 2 {
-		el, c := refs[i], refs[i+1]
-		if s.app.ACL.CanElement(ctx, p, el, c, acl.View) {
-			visible = true
-			if wm, _ := s.app.ACL.ElementFileProtection(ctx, el, c); !wm {
-				marked = false
-			}
+	a, marked := fileAccess{}, true
+	for _, pl := range places {
+		if pl.draft > 0 && !seenDrafts[pl.draft] || pl.draft == 0 && !s.app.ACL.CanElement(ctx, p, pl.el, pl.cat, acl.View) {
+			continue
+		}
+		a.ok = true
+		wm, noDL := s.app.ACL.ElementFileProtection(ctx, pl.el, pl.cat)
+		if !wm {
+			marked = false
+		}
+		if !noDL || s.app.ACL.CanElement(ctx, p, pl.el, pl.cat, acl.Manage) {
+			a.download = true
 		}
 	}
-	if !visible {
-		return false, 0
+	if a.ok && marked {
+		a.level = acl.Confidential
 	}
-	if marked {
-		return true, acl.Confidential
-	}
-	return true, 0
+	return a
 }
 
 // profilePhoto reports whether hash is a profile photo the caller may see

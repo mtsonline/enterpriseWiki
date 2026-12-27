@@ -2174,6 +2174,35 @@ test('insert macros with the macro dialog', async () => {
   await a11y('page with macros');
 });
 
+test('the block "file": upload in the block, the page shows name, kind and size, the file is downloaded', async () => {
+  await newPage('core.html', `File block ${run}`);
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.type('The minutes:');
+  await page.keyboard.press('Enter');
+  const dlg = await insertBlock('file');
+  await dlg.getByText(/^(No file chosen yet\.|Noch keine Datei gewählt\.)$/).waitFor();
+  await dlg.locator('input[type=file]').setInputFiles({ name: `minutes-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`minutes ${run}`) });
+  await dlg.getByText(new RegExp(`^(Uploaded|Hochgeladen): minutes-${run}\\.txt`)).waitFor();
+  await dlg.getByLabel(/^(Shown name|Angezeigter Name)/).fill(`Minutes ${run}`);
+  await a11y('dialog of the block file');
+  await dlg.locator('button[type=submit]').click();
+  await page.waitForSelector('.ewe-prose .ewe-macro[data-macro="file"]');
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  const link = page.locator('.ew-content a.ewm-file-link', { hasText: `Minutes ${run}` });
+  await link.waitFor();
+  assert.match(await page.locator('.ew-content .ewm-file').innerText(), /\(Text, TXT, \d+ B\)/);
+  await a11y('page with the block file');
+  const href = await link.getAttribute('href');
+  assert.match(href, /^\/api\/v1\/files\/[0-9a-f]{64}\/download$/);
+  // the link downloads the file (the browser's own request)
+  const [dl] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  assert.equal(dl.suggestedFilename(), `minutes-${run}.txt`);
+  const chunks = [];
+  for await (const c of await dl.createReadStream()) chunks.push(c);
+  assert.equal(Buffer.concat(chunks).toString(), `minutes ${run}`, 'the content of the file');
+});
+
 test('editor: macros with parts, pictures of blocks, preview keeps the work, leaving asks, icon names, phone menu', async () => {
   await newPage('core.html', `Parts ${run}`);
   const ed = page.locator('.ewe-prose');

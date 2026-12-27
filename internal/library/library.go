@@ -405,11 +405,7 @@ func (s *Service) visible(ctx context.Context, list []row) error {
 					continue
 				}
 				pl.URL = fmt.Sprintf("/app/d/%d/edit", p.ID)
-				if p.Type == "core.attachment" {
-					pl.File = fmt.Sprintf("/api/v1/x/core.attachment/drafts/%d/file", p.ID)
-				} else {
-					pl.File = filePath(f.Hash, f.Mime)
-				}
+				pl.File = filePath(f.Hash, f.Mime)
 			default:
 				if p.Ref == nil {
 					continue
@@ -427,15 +423,16 @@ func (s *Service) visible(ctx context.Context, list []row) error {
 	return nil
 }
 
-// filePath is the address of a file shown in the text of a page: pictures
-// are delivered by /api/v1/files/{hash} to whoever may see a page that
-// shows them; other files only at their place.
+// filePath is the address of a file shown in the text of a page or a
+// draft: pictures are shown by /api/v1/files/{hash}, every file is
+// downloaded by /api/v1/files/{hash}/download, both for whoever may see a
+// place that shows it.
 func filePath(hash, mime string) string {
 	switch mime {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif":
 		return "/api/v1/files/" + hash
 	}
-	return ""
+	return "/api/v1/files/" + hash + "/download"
 }
 
 func escapeLike(s string) string {
