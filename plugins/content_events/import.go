@@ -92,7 +92,14 @@ func (p *Plugin) importEvent(ctx context.Context, in content.ImportedEvent) (con
 		}
 		if taken {
 			// e.g. imported again after an undone import: the old calendar
-			// is in the trash with its events
+			// is in the trash with its events. It stays there (decision of
+			// the project owner of 27.12.2026: restored, it is there twice),
+			// and the result says so.
+			// acl: only whether the holder of the UID is in the trash
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_events ev JOIN elements e ON e.id = ev.calendar_id
+				JOIN categories c ON c.id = e.category_id WHERE ev.uid = $1 AND (e.deleted_at IS NOT NULL OR c.deleted_at IS NOT NULL))`, uid).Scan(&res.UIDInTrash); err != nil {
+				return err
+			}
 			uid, res.UIDChanged = newUID(host), true
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO plugin_events(calendar_id, uid, title, description, location, url, category, starts_at, ends_at, all_day, tz,

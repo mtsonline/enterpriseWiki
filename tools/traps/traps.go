@@ -10368,4 +10368,11 @@ var traps = []trap{
 		New:  "\t\t\t_ = vis\n\t\t\tout = append(out, x)",
 		Pkg:  "./internal/server/", Tests: "^TestEventCalendarRights$",
 	},
+	{
+		ID: "import.uid-in-trash-unnamed", About: "an event imported again after an undo does not say that its old copy is in the trash",
+		File: "internal/app/importcalendars.go",
+		Old:  "\t\tif res.UIDInTrash {\n\t\t\tcode = \"uid_in_trash\"\n\t\t}",
+		New:  "\t\t_ = res.UIDInTrash",
+		Pkg:  "./internal/server/", Tests: "^TestImportCalendars$",
+	},
 }
