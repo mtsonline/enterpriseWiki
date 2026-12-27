@@ -768,6 +768,10 @@ html { scroll-padding-top: calc(var(--ew-sticky-top, var(--ew-header-h)) + .5rem
 .ew-media-tile img, .ew-media-icon { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: calc(var(--ew-radius) - 2px); }
 .ew-media-icon { display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.25rem; background: var(--ew-bg); color: var(--ew-text-muted); }
 .ew-media-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.ew-media-tile .ew-media-source { font-size: .8rem; color: var(--ew-text-muted); overflow-wrap: anywhere; }
+.ew-media-sources { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.ew-media-places { padding-inline-start: 1.25rem; }
+.ew-media-places .ew-media-source { color: var(--ew-text-muted); }
 .ew-media-view img, .ew-media-view video { max-width: 100%; max-height: 70vh; display: block; margin: 0 auto; }
 /* the box is known before the image loads: from width and height of the medium,
    for the pages of a PDF a page of A4 (web/tests/unit/imgsize.test.ts) */
