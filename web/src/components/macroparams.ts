@@ -72,6 +72,8 @@ export const groupControl: MacroParamControl = (value, ctx) => later(value, ctx.
 export const fileControl: MacroParamControl = (value, ctx) => {
   let hash = /^[0-9a-f]{64}$/.test(value.trim()) ? value.trim() : '';
   const status = h('p', { class: 'ew-help', role: 'status' }, hash ? t('macro.file_chosen') : t('macro.file_none'));
+  // the chosen file, as the page will offer it
+  const open = h('a', { href: hash ? `/api/v1/files/${hash}/download` : '#', hidden: !hash }, t('media.file_open'));
   const input = h('input', { type: 'file', class: 'ew-input' }) as HTMLInputElement;
   input.addEventListener('change', async () => {
     const f = input.files?.[0];
@@ -81,9 +83,11 @@ export const fileControl: MacroParamControl = (value, ctx) => {
       const up = await uploadFile(f);
       hash = up.hash;
       status.textContent = t('macro.file_uploaded', { name: up.name, size: humanSize(up.size) });
+      open.setAttribute('href', `/api/v1/files/${hash}/download`);
+      open.hidden = false;
     } catch (e) {
       status.textContent = errorText(e);
     }
   });
-  return { el: h('div', null, field(ctx.label, input, { required: ctx.required && !hash }), status), get: () => hash };
+  return { el: h('div', null, field(ctx.label, input, { required: ctx.required && !hash }), status, h('p', null, open)), get: () => hash };
 };

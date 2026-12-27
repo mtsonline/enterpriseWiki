@@ -253,6 +253,7 @@ actions:
 | `GET` | `/api/v1/me/profile` |
 | `PUT` | `/api/v1/me/profile` |
 | `GET` | `/api/v1/media` |
+| `GET` | `/api/v1/media/files` |
 | `POST` | `/api/v1/media` |
 | `GET` | `/api/v1/media/{id}` |
 | `PATCH` | `/api/v1/media/{id}` |
