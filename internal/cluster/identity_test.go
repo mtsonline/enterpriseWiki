@@ -115,6 +115,14 @@ func TestClusterIdentity(t *testing.T) {
 	if se, ce := handshake(t, n1.TLS(), plain); se == nil && ce == nil {
 		t.Fatal("a connection without X25519MLKEM768 came about")
 	}
+	// a misconfigured pair that negotiates a classical key exchange: the
+	// check of the connection refuses it on both sides
+	server, client := n1.TLS(), n2.TLS()
+	server.CurvePreferences = []tls.CurveID{tls.X25519}
+	client.CurvePreferences = []tls.CurveID{tls.X25519}
+	if se, ce := handshake(t, server, client); se == nil || ce == nil {
+		t.Fatalf("a classical key exchange was taken: server %v, client %v", se, ce)
+	}
 
 	// the keys are ML-DSA-65 and can be stored and read again
 	der, err := MarshalKey(a.Key())
