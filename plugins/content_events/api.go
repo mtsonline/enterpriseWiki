@@ -442,10 +442,31 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 			Title      string `json:"title"`
 			CalendarID int64  `json:"calendar_id"`
 		}
-		return pgx.CollectRows(rows, func(r pgx.CollectableRow) (item, error) {
+		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (item, error) {
 			var x item
 			return x, r.Scan(&x.EventID, &x.Occurrence, &x.Status, &x.Title, &x.CalendarID)
 		})
+		if err != nil {
+			return nil, err
+		}
+		// only events of calendars the person may still see: not those of a
+		// calendar in the trash (also after an import was undone), nor of
+		// one whose rights were taken away since the registration
+		cals := make([]int64, 0, len(list))
+		for _, x := range list {
+			cals = append(cals, x.CalendarID)
+		}
+		vis, err := p.visibleCalendars(ctx, cals)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]item, 0, len(list))
+		for _, x := range list {
+			if _, ok := vis[x.CalendarID]; ok {
+				out = append(out, x)
+			}
+		}
+		return out, nil
 	})
 
 	// GET /upcoming?calendar=&limit=&days= → next events of all visible calendars

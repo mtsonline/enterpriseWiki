@@ -37,13 +37,18 @@ func TestEventCalendarRights(t *testing.T) {
 	}
 	pat, con, edi, att, out := login("pat"), login("con"), login("edi"), login("att"), login("out")
 	acl := fmt.Sprintf("/api/v1/categories/%d/acl", team.ID)
+	var patRule idOnly
 	for _, u := range []string{"pat", "con", "att"} {
 		// everybody but "out" reads the category; pat may also create and edit pages there
 		perms := 1
 		if u == "pat" {
 			perms = 1 | 2 | 4 | 8
 		}
-		admin.must("POST", acl, map[string]any{"subject_type": "user", "subject_id": users[u], "permissions": perms}, nil, 201)
+		var rule idOnly
+		admin.must("POST", acl, map[string]any{"subject_type": "user", "subject_id": users[u], "permissions": perms}, &rule, 201)
+		if u == "pat" {
+			patRule = rule
+		}
 	}
 	// con writes and changes or deletes the own events of calendar A only (a
 	// rule of the instance), edi writes, changes and deletes
@@ -138,5 +143,32 @@ func TestEventCalendarRights(t *testing.T) {
 	con.must("GET", events(calA.ID), nil, &info, 200)
 	if !info.Calendar.CanCreate {
 		t.Fatal("no can_create for the contributor")
+	}
+
+	// the own registrations: only those of calendars the person still
+	// sees, not of a calendar in the trash (also after an import was
+	// undone) nor of one whose rights were taken away
+	var regs []struct {
+		EventID int64 `json:"event_id"`
+	}
+	myRegs := "/api/v1/x/content.events/me/registrations"
+	pat.must("GET", myRegs, nil, &regs, 200)
+	if len(regs) != 1 || regs[0].EventID != mine.ID {
+		t.Fatalf("own registrations: %+v", regs)
+	}
+	admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", patRule.ID), nil, nil, 204)
+	pat.must("GET", myRegs, nil, &regs, 200)
+	if len(regs) != 0 {
+		t.Fatalf("registrations of a calendar no longer visible: %+v", regs)
+	}
+	con.must("POST", reg, map[string]any{"occurrence": start.UTC().Format("2006-01-02")}, nil, 200)
+	con.must("GET", myRegs, nil, &regs, 200)
+	if len(regs) != 1 {
+		t.Fatalf("own registration of the contributor: %+v", regs)
+	}
+	admin.must("DELETE", fmt.Sprintf("/api/v1/elements/%d", calA.ID), nil, nil, 204)
+	con.must("GET", myRegs, nil, &regs, 200)
+	if len(regs) != 0 {
+		t.Fatalf("registrations of a calendar in the trash: %+v", regs)
 	}
 }
