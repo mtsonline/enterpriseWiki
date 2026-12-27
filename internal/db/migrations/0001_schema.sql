@@ -750,27 +750,44 @@ CREATE INDEX media_usage_element ON media_usage(element_id);
 
 -- Every place outside the media library that shows a stored file: the
 -- versions and drafts of elements (attachments, pictures and files in the
--- text, the picture for link previews) and the places plugins announce
--- (e.g. files sent with a form). The media library lists the files of all
--- these places together with its own (decision of the project owner of
--- 26.12.2026), each with the places the caller may see. Elements and drafts
--- are kept up to date by triggers in the transaction that changes them, so
--- no way of writing can miss them; plugins keep theirs the same way with
--- triggers in their migrations. A row goes with its file, element or draft.
+-- text, the picture for link previews), templates of pages and blocks, and
+-- the places plugins announce (e.g. files sent with a form or in the form
+-- of a workflow case). The media library lists the files of all these
+-- places together with its own (decision of the project owner of
+-- 26.12.2026), each with the places the caller may see. Triggers keep the
+-- rows up to date in the transaction that changes a place, so no way of
+-- writing can miss them; plugins keep theirs the same way with triggers in
+-- their migrations. A row goes with its file and its place.
 CREATE TABLE file_refs (
     id         bigserial PRIMARY KEY,
-    hash       text NOT NULL REFERENCES files(hash) ON DELETE CASCADE,
+    -- no foreign key to files: the check of one would lock the file's row
+    -- (KEY SHARE) for the whole transaction of a place, and a second
+    -- upload of the same content (INSERT … ON CONFLICT DO UPDATE locks the
+    -- row FOR UPDATE) would wait for it, also when the same request waits
+    -- for that upload (a workflow case storing its file in the media
+    -- library). The rows of a deleted file go with it (file_refs_gone).
+    hash       text NOT NULL,
     element_id bigint REFERENCES elements(id) ON DELETE CASCADE,
     draft_id   bigint REFERENCES element_drafts(id) ON DELETE CASCADE,
+    template_id bigint REFERENCES element_templates(id) ON DELETE CASCADE,
     plugin     text CHECK (length(plugin) BETWEEN 1 AND 64),
     plugin_ref text CHECK (length(plugin_ref) BETWEEN 1 AND 200),
     created_at timestamptz NOT NULL DEFAULT now(),
-    CHECK (num_nonnulls(element_id, draft_id, plugin) = 1 AND (plugin IS NULL) = (plugin_ref IS NULL))
+    CHECK (num_nonnulls(element_id, draft_id, template_id, plugin) = 1 AND (plugin IS NULL) = (plugin_ref IS NULL))
 );
 CREATE UNIQUE INDEX file_refs_element ON file_refs(element_id, hash) WHERE element_id IS NOT NULL;
 CREATE UNIQUE INDEX file_refs_draft ON file_refs(draft_id, hash) WHERE draft_id IS NOT NULL;
+CREATE UNIQUE INDEX file_refs_template ON file_refs(template_id, hash) WHERE template_id IS NOT NULL;
 CREATE UNIQUE INDEX file_refs_plugin ON file_refs(plugin, plugin_ref, hash) WHERE plugin IS NOT NULL;
 CREATE INDEX file_refs_hash ON file_refs(hash);
+
+CREATE FUNCTION file_refs_gone() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM file_refs WHERE hash = OLD.hash;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER files_file_refs AFTER DELETE ON files
+    FOR EACH ROW EXECUTE FUNCTION file_refs_gone();
 
 -- file_hashes are the stored files a text names (a file is named by its
 -- SHA-256 in hexadecimal, as storage.ValidHash checks it)
@@ -825,6 +842,17 @@ BEGIN
 END $$;
 CREATE TRIGGER element_drafts_file_refs AFTER INSERT OR UPDATE OF body ON element_drafts
     FOR EACH ROW EXECUTE FUNCTION file_refs_drafts();
+
+-- templates of pages and blocks (decision of the project owner of
+-- 26.12.2026: their files are listed for whoever may change the template)
+CREATE FUNCTION file_refs_templates() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM file_refs WHERE template_id = NEW.id;
+    INSERT INTO file_refs(hash, template_id) SELECT h, NEW.id FROM file_hashes(NEW.body::text) h ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER element_templates_file_refs AFTER INSERT OR UPDATE OF body ON element_templates
+    FOR EACH ROW EXECUTE FUNCTION file_refs_templates();
 
 -- access tokens for office programs (WOPI / OnlyOffice): one file, one
 -- user, one mode; only the SHA-256 of the token is stored

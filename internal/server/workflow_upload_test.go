@@ -103,4 +103,24 @@ func TestWorkflowUploadStep(t *testing.T) {
 	if code := olaf.do("POST", fmt.Sprintf("/api/v1/x/workflow.process/instances/%d/actions", c2.ID), map[string]any{"action": "upload", "data": map[string]any{"contract": file}}, nil); code != 403 && code != 404 {
 		t.Fatalf("not assigned: %d", code)
 	}
+	// the file of the case is a place of the media library for who sees the
+	// case (decision of the project owner of 26.12.2026), not for olaf
+	kinds := func(c *client) map[string]string {
+		t.Helper()
+		var lib filesPage
+		c.must("GET", "/api/v1/media/files?source=workflow.process", nil, &lib, 200)
+		out := map[string]string{}
+		for _, f := range lib.Files {
+			for _, p := range f.Places {
+				out[f.Hash] = p.File
+			}
+		}
+		return out
+	}
+	if got := kinds(admin)[f.Hash]; got != fmt.Sprintf("/api/v1/x/workflow.process/instances/%d/files/contract", c.ID) {
+		t.Fatalf("the file of the case in the media library: %q", got)
+	}
+	if got := kinds(olaf); len(got) != 0 {
+		t.Fatalf("olaf sees files of cases: %v", got)
+	}
 }
