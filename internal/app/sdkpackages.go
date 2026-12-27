@@ -636,9 +636,10 @@ func (a *App) pruneSDKPackages(ctx context.Context) (int, error) {
 	return len(gone), nil
 }
 
-// registerSDKPackageJobs deletes refused packages after their days and
-// takes in the packages of the folder inbox every minute (main site only:
-// the packages belong to the whole instance).
+// registerSDKPackageJobs deletes refused packages after their days, takes
+// in the packages of the folder inbox every minute and cleans the file
+// areas of the plugins every hour (main site only: packages and file areas
+// belong to the whole instance).
 func (a *App) registerSDKPackageJobs() {
 	if a.Site != "main" {
 		return
@@ -652,6 +653,17 @@ func (a *App) registerSDKPackageJobs() {
 	}})
 	a.Workers.Register(worker.Job{Name: "sdk.packages.inbox", Interval: time.Minute, Run: func(ctx context.Context) error {
 		_, _, err := a.takeSDKInbox(ctx)
+		return err
+	}})
+	// the file areas of the plugins belong to the whole instance as well
+	a.Workers.Register(worker.Job{Name: "sdk.files.gc", Interval: time.Hour, Run: func(ctx context.Context) error {
+		if a.Instance == nil {
+			return nil
+		}
+		n, err := a.Instance.GCSDKFiles(ctx)
+		if n > 0 {
+			a.Log.Info("contents of file areas of SDK plugins removed", "files", n)
+		}
 		return err
 	}})
 }

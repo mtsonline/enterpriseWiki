@@ -677,6 +677,21 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await greetRuns.getByRole('cell', { name: /^greeted, started by admin$/ }).waitFor();
   await a11y('jobs of an SDK plugin');
 
+  // the plugin's own file area (files@1): a greeting it stores as a file
+  // appears on its page in the administration; a link it makes for this
+  // person serves the file in the browser
+  await call('PUT', '/api/v1/x/example.hello/files/e2e', { text: `Hello from the browser test ${run}` });
+  const link = await call('GET', '/api/v1/x/example.hello/files/e2e/link');
+  assert.match(link.url, /^\/api\/v1\/plugins\/files\/example\.hello\/[0-9a-f]{64}$/);
+  const served = await page.evaluate(async (u) => { const r = await fetch(u, { credentials: 'same-origin' }); return [r.status, await r.text()]; }, link.url);
+  assert.deepEqual(served, [200, `Hello from the browser test ${run}`]);
+  await page.reload();
+  await idle();
+  const filesBox = page.locator('section', { has: page.getByRole('heading', { name: /^(own files of|eigene dateien von) example\.hello$/i }) });
+  await filesBox.getByRole('table', { name: /^(files of the plugin|dateien des plugins)$/i }).getByRole('cell', { name: 'greetings/e2e.txt' }).waitFor();
+  await a11y('file area of an SDK plugin');
+  await call('DELETE', '/api/v1/x/example.hello/files/e2e');
+
   // connections to other services: the administration sets up the client of
   // each OAuth 2.0 connection (the secret is never shown again) and the
   // wiki's own connections; a person connects in the profile. The example

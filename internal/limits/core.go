@@ -102,6 +102,9 @@ const (
 	SDKExportsDay              = "core.plugins.sdk_exports_per_day"
 	SDKExportMB                = "core.plugins.sdk_export_mb"
 	SDKMediaReadMB             = "core.plugins.sdk_media_read_mb"
+	SDKAreaMB                  = "core.plugins.sdk_area_mb"
+	SDKAreaFiles               = "core.plugins.sdk_area_files"
+	SDKAreaFileMB              = "core.plugins.sdk_area_file_mb"
 	SDKMailInKB                = "core.plugins.sdk_mail_in_kb"
 	SDKMailInAttempts          = "core.plugins.sdk_mail_in_attempts"
 	SDKMailInRepliesPerHour    = "core.plugins.sdk_mail_in_replies_per_hour"
@@ -324,6 +327,15 @@ func init() {
 		// files of the media library an SDK plugin reads for a person (media.read)
 		Def{Key: SDKMediaReadMB, Group: "plugins", Unit: "mb", Default: 100, Min: 1, Max: 10240,
 			Label: "Size of a file an SDK plugin reads", Help: "How large a file of the media library may be that an SDK plugin reads for a person. Larger files are refused."},
+		// the own file area of an SDK plugin (files@1, internal/app/sdkfiles.go);
+		// read from the settings of the main site, as the area belongs to
+		// the whole instance
+		Def{Key: SDKAreaMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 1, Max: 1048576,
+			Label: "File area of an SDK plugin", Help: "How much an SDK plugin may store in its own file area. A file that would go beyond is refused."},
+		Def{Key: SDKAreaFiles, Group: "plugins", Unit: "count", Default: 100000, Min: 1, Max: 10000000,
+			Label: "Files of an SDK plugin", Help: "How many files an SDK plugin may keep in its own file area."},
+		Def{Key: SDKAreaFileMB, Group: "plugins", Unit: "mb", Default: 100, Min: 1, Max: 10240,
+			Label: "Size of a file of an SDK plugin", Help: "The largest single file an SDK plugin may store in its own file area."},
 		// e-mail to SDK plugins (inbound_mail, internal/app/sdkinboundmail.go)
 		// at most 3.5 MiB: the request to the plugin is one message of the
 		// plugin protocol (sdk/plugin.MaxMessage, 4 MiB)

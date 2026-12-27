@@ -528,6 +528,7 @@ const pluginSDKUsage = `usage: ewiki plugin sdk list
        ewiki plugin sdk events list PLUGIN [--state open|failed]
        ewiki plugin sdk events retry|discard PLUGIN EVENT
        ewiki plugin sdk options PLUGIN [--mail-external on|off] [--mail-html on|off] [--mail-attachments on|off] [--mail-bulk on|off]
+       ewiki plugin sdk files PLUGIN
        ewiki plugin sdk jobs PLUGIN
        ewiki plugin sdk run-job PLUGIN JOB [--dry-run]
        ewiki plugin sdk leftovers
@@ -650,6 +651,9 @@ func (e *env) pluginSDK(args []string) error {
 	}
 	if args[0] == "options" {
 		return e.pluginSDKOptions(args[1:])
+	}
+	if args[0] == "files" && len(args) == 2 {
+		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/"+url.PathEscape(args[1])+"/files", nil, "")
 	}
 	if args[0] == "jobs" && len(args) == 2 {
 		return e.apiBody("GET", "/api/v1/admin/plugins/sdk/"+url.PathEscape(args[1])+"/jobs", nil, "")

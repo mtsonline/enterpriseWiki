@@ -100,6 +100,10 @@ type Host struct {
 	// Media reads files of the media library for the person of a call
 	// (capability media@1, grant media.read).
 	Media pluginv1.MediaClient
+	// Files is the plugin's own file area (capability files@1, grants
+	// files.read and files.write): one for the whole wiki, also without
+	// a person. Every file is checked as an upload before it is stored.
+	Files pluginv1.FilesClient
 	// Connections is the Connections service of the host (capability
 	// connections@1): the state of the plugin's connections to other
 	// services, connecting and disconnecting; ConnectionClient sends
@@ -210,7 +214,7 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	impl := newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
 		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken(), databaseURL: hello.GetDatabaseUrl(),
 		events: pluginv1.NewEventsClient(conn), People: pluginv1.NewPeopleClient(conn),
-		Content: pluginv1.NewContentClient(conn), Media: pluginv1.NewMediaClient(conn), Connections: pluginv1.NewConnectionsClient(conn)})
+		Content: pluginv1.NewContentClient(conn), Media: pluginv1.NewMediaClient(conn), Files: pluginv1.NewFilesClient(conn), Connections: pluginv1.NewConnectionsClient(conn)})
 	pluginv1.RegisterPluginServer(srv, impl)
 	// extension services the plugin implements (manifest: serves)
 	if m, ok := impl.(pluginv1.MacrosServer); ok {

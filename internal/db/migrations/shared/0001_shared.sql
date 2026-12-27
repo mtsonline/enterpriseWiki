@@ -72,6 +72,47 @@ CREATE TABLE sdk_plugin_db (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- The own file area of an SDK plugin (capability files@1,
+-- internal/app/sdkfiles.go): one per plugin for the whole instance, like
+-- its database. The content lies content-addressed below the storage of
+-- the instance (sdk-files/ab/cd/<sha256>), apart from the files of the
+-- sites; sdk_file_blobs knows every stored content, so the job
+-- sdk.files.gc removes content no row points to without walking the
+-- file system. No foreign key to the blobs: a key locks the blob row for
+-- every write of the plugin (see file_refs). Kept when the plugin is
+-- removed; deleting the plugin's data backs the area up first.
+CREATE TABLE sdk_plugin_files (
+    plugin_id    text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 200),
+    path         text NOT NULL CHECK (octet_length(path) BETWEEN 1 AND 512 AND path !~ '(^/|/$|//|\\|(^|/)\.\.?(/|$)|[[:cntrl:]])'),
+    hash         text NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
+    size         bigint NOT NULL CHECK (size > 0),
+    content_type text NOT NULL CHECK (length(content_type) BETWEEN 1 AND 255),
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    modified_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (plugin_id, path)
+);
+CREATE INDEX sdk_plugin_files_hash ON sdk_plugin_files (hash);
+CREATE TABLE sdk_file_blobs (
+    hash       text PRIMARY KEY CHECK (hash ~ '^[0-9a-f]{64}$'),
+    size       bigint NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+-- Short-lived addresses of files of the area for the browser of one person
+-- (Files.FileLink): only the SHA-256 of the random token is kept; the link
+-- serves exactly the content it was made for (hash), only to that person
+-- on that site, until expires_at. The job sdk.files.gc removes old ones.
+CREATE TABLE sdk_file_links (
+    token_hash  text PRIMARY KEY CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+    plugin_id   text NOT NULL,
+    path        text NOT NULL,
+    hash        text NOT NULL,
+    site        text NOT NULL,
+    user_id     bigint NOT NULL,
+    download    boolean NOT NULL,
+    expires_at  timestamptz NOT NULL
+);
+CREATE INDEX sdk_file_links_expires ON sdk_file_links (expires_at);
+
 -- Entries of the outboxes of SDK plugins the wiki has taken over
 -- (internal/plugindb, outbox.go): written in the same transaction as the
 -- entry's consequence. When the entry comes again (a crash between this
