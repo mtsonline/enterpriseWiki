@@ -40,9 +40,10 @@ const callsPerMinute = 60;
 const maxImagesAtOnce = 4;
 const imagesPerMinute = 60;
 const maxImages = 32;
-/** The forms of a picture the script may ask for: one of its package, or a
- * file of the media library (the server checks the grant and the rights). */
-const imageRef = /^(?:plugin:([a-z0-9][a-z0-9-]{0,40})|media:([1-9][0-9]{0,17}))$/;
+/** The forms of a picture the script may ask for: one of its package, a
+ * file of the media library (the server checks the grant and the rights),
+ * or a file of its own file area through a link it made for this person. */
+const imageRef = /^(?:plugin:([a-z0-9][a-z0-9-]{0,40})|media:([1-9][0-9]{0,17})|file:([0-9a-f]{64}))$/;
 /** The types of pictures a canvas draws (no SVG). */
 const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
 /** The bounds of the height of the frame of way 3, in CSS pixels. */
@@ -170,7 +171,11 @@ export function showRemoteView(box: HTMLElement, v: PluginView, params: string, 
     try {
       const plugin = encodeURIComponent(v.plugin);
       const view = encodeURIComponent(v.view);
-      const url = m[1] ? `/api/v1/plugins/views/${plugin}/${view}/images/${m[1]}` : `/api/v1/plugins/views/${plugin}/${view}/media/${m[2]}`;
+      // file: a link the plugin made for this person with Files.FileLink
+      // (its own file area); the wiki serves it only for this plugin
+      const url = m[1] ? `/api/v1/plugins/views/${plugin}/${view}/images/${m[1]}`
+        : m[2] ? `/api/v1/plugins/views/${plugin}/${view}/media/${m[2]}`
+        : `/api/v1/plugins/files/${plugin}/${m[3]}`;
       const res = await fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'ewiki' } });
       const type = (res.headers.get('Content-Type') ?? '').split(';')[0].trim();
       if (!res.ok || !imageTypes.includes(type)) throw new Error(res.ok ? 'not a picture' : `${res.status}`);

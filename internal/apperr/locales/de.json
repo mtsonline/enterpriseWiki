@@ -1,5 +1,12 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
+ "the file is larger than %d MB, the limit of a file of an SDK plugin": "Die Datei ist größer als %d MB, die Grenze für eine Datei eines SDK-Plugins",
+ "the plugin announced %d bytes and sent %d": "Das Plugin hat %d Bytes angekündigt und %d gesendet",
+ "the file area of the plugin is full (%d MB)": "Der Dateibereich des Plugins ist voll (%d MB)",
+ "the file area of the plugin holds %d files, its limit": "Der Dateibereich des Plugins enthält %d Dateien, seine Grenze",
+ "a link to a file needs a signed-in person": "Ein Link zu einer Datei braucht eine angemeldete Person",
+ "the main site is not open": "Die Hauptwebsite ist nicht geöffnet",
+ "file area not found": "Dateibereich nicht gefunden",
  "the addresses of the draft could not be put in place": "Die Adressen des Entwurfs ließen sich nicht einsetzen",
  "this file can only be viewed here, not downloaded": "Diese Datei kann hier nur angesehen, nicht heruntergeladen werden",
  "the file is not there": "Die Datei ist nicht vorhanden",

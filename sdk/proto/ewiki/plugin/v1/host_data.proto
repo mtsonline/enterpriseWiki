@@ -81,10 +81,15 @@ message PutFileHead {
   // Path inside the plugin's file area ("boards/3/cover.png"); no "..",
   // no absolute paths.
   string path = 1;
+  // A hint only: the host takes the type from the content, as for every
+  // upload.
   string content_type = 2;
-  // Expected size; the host refuses more and checks the quota first.
+  // Exact size; the host refuses a file of another size and checks the
+  // limits of the area first.
   int64 size = 3;
-  // Run the wiki's upload checks (virus scanner, file type) first.
+  // Kept for the contract: the host always runs the wiki's upload checks
+  // (size, pixels, type from the content, the scanners) before it stores
+  // a file, also when this is false.
   bool scan = 4;
 }
 

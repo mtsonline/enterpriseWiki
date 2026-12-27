@@ -322,6 +322,8 @@ type Spec struct {
 	Content ContentBackend
 	// Media reads the wiki's media for the person of a call (media@1).
 	Media MediaBackend
+	// Files keeps the plugin's own file area (files@1; nil: not offered).
+	Files FilesBackend
 	// Events serves Events.Subscribe (nil: the plugin gets no events).
 	Events EventStore
 	// Sandbox confines the plugin's process (see sandbox.go).
