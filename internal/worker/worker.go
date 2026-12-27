@@ -2,8 +2,8 @@
 // (sending e-mail, workflow timers, search index synchronization).
 //
 // In cluster mode a job runs on one node at a time (PostgreSQL advisory lock
-// per job name); jobs must nevertheless be safe to run concurrently
-// (use FOR UPDATE SKIP LOCKED).
+// per job name, held on one connection of its own per registry); jobs must
+// nevertheless be safe to run concurrently (use FOR UPDATE SKIP LOCKED).
 package worker
 
 import (
@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -41,6 +42,7 @@ type Registry struct {
 	cluster func() bool
 	running map[string]*sync.Mutex
 	kick    map[string]chan struct{}
+	locks   lockConn
 	// Site separates the cluster locks of the sites of an instance.
 	Site string
 	// Scope of the app (see identity.Scope), carried by the contexts of jobs
@@ -137,18 +139,79 @@ func (r *Registry) RunOnce(ctx context.Context, name string) (err error) {
 	defer mu.Unlock()
 	ctx = identity.With(ctx, identity.CLI())
 	if r.cluster != nil && r.cluster() {
-		conn, err := r.pool.Acquire(ctx)
-		if err != nil {
+		id := r.lockID(name)
+		got, err := r.locks.try(ctx, r.pool, id)
+		if err != nil || !got {
 			return err
 		}
-		defer conn.Release()
-		var got bool
-		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, r.lockID(name)).Scan(&got); err != nil || !got {
-			return err
-		}
-		defer func() { _, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, r.lockID(name)) }() // also released with the connection
+		defer r.locks.release(id)
 	}
 	return j.Run(ctx)
+}
+
+// Close ends the connection of the cluster locks (the locks end with it).
+func (r *Registry) Close() { r.locks.close() }
+
+// lockConn is the one connection that holds the cluster locks of the jobs
+// of a registry. A session lock lives on the connection that took it; a
+// pool connection held for each running job starved the pool: with as
+// many jobs as connections, every connection was held by a lock and the
+// jobs inside waited for one in vain (found by the cluster test of
+// tests/qa). If the connection breaks, its locks end with it, as they did
+// with a pool connection; the next run connects again.
+type lockConn struct {
+	mu   sync.Mutex
+	conn *pgx.Conn
+}
+
+// try takes the lock id without waiting; false: another node holds it.
+func (l *lockConn) try(ctx context.Context, pool *pgxpool.Pool, id int64) (bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.conn == nil || l.conn.IsClosed() {
+		c, err := pgx.ConnectConfig(ctx, pool.Config().ConnConfig.Copy())
+		if err != nil {
+			return false, fmt.Errorf("connection for the cluster locks: %w", err)
+		}
+		l.conn = c
+	}
+	var got bool
+	if err := l.conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, id).Scan(&got); err != nil {
+		l.drop()
+		return false, err
+	}
+	return got, nil
+}
+
+// release gives the lock id back; a failure ends the connection and with
+// it all its locks, so no lock stays behind.
+func (l *lockConn) release(id int64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.conn == nil || l.conn.IsClosed() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := l.conn.Exec(ctx, `SELECT pg_advisory_unlock($1)`, id); err != nil {
+		l.drop()
+	}
+}
+
+func (l *lockConn) close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.drop()
+}
+
+// drop closes the connection; the caller holds mu.
+func (l *lockConn) drop() {
+	if l.conn != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = l.conn.Close(ctx)
+		l.conn = nil
+	}
 }
 
 // Start runs all jobs periodically until ctx is cancelled.

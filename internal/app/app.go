@@ -653,6 +653,9 @@ func (a *App) close() {
 	if a.Bus != nil {
 		a.Bus.Close()
 	}
+	if a.Workers != nil {
+		a.Workers.Close()
+	}
 	a.DB.Close()
 }
 

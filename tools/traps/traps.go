@@ -10361,4 +10361,18 @@ var traps = []trap{
 		New:  "\t\tif !seen[x.ElementID] {\n",
 		Pkg:  "./internal/server/", Tests: "^TestWorkflowUploadStep$",
 	},
+	{
+		ID: "worker.lock-holds-pool", About: "the cluster lock of a running job holds a connection of the pool, so many jobs starve the pool",
+		File: "internal/worker/worker.go",
+		Old:  "\t\tgot, err := r.locks.try(ctx, r.pool, id)\n\t\tif err != nil || !got {\n\t\t\treturn err\n\t\t}\n\t\tdefer r.locks.release(id)",
+		New:  "\t\tconn, err := r.pool.Acquire(ctx)\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tdefer conn.Release()\n\t\tvar got bool\n\t\tif err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, id).Scan(&got); err != nil || !got {\n\t\t\treturn err\n\t\t}\n\t\tdefer func() { _, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, id) }()",
+		Pkg:  "./internal/worker/", Tests: "^TestClusterLocksKeepThePool$",
+	},
+	{
+		ID: "worker.lock-not-released", About: "a job gives its cluster lock not back, so other nodes never run it again",
+		File: "internal/worker/worker.go",
+		Old:  "\t\tdefer r.locks.release(id)\n",
+		New:  "\t\t_ = id\n",
+		Pkg:  "./internal/worker/", Tests: "^TestClusterLocksKeepThePool$",
+	},
 }
