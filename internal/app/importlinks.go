@@ -39,8 +39,10 @@ type importTarget struct {
 // importLinker puts the addresses of the wiki in place, for one run.
 type importLinker struct {
 	targets map[string]importTarget // by ref
-	people  map[string]int64        // user ref -> account (0: none)
-	handles map[int64]string        // account -> user name
+	// files of drafts by ref (importWriter.draftFiles)
+	draftFiles map[string]draftFileOf
+	people     map[string]int64 // user ref -> account (0: none)
+	handles    map[int64]string // account -> user name
 	// missing addresses of the element being rewritten, and the blocks to
 	// look at (a list whose question is incomplete, a placeholder)
 	missing []string
@@ -89,6 +91,44 @@ func (w *importWriter) resolveLinks() error {
 		}
 		for _, it := range l.review {
 			it.Ref, it.Target = e.ref, e.id
+			w.item(&w.res.Review, it)
+		}
+	}
+	// the drafts of the run, in the order they were written: their
+	// addresses, and the files they hold that the text does not name
+	var drafts []el
+	for ref, t := range l.targets {
+		if _, done := w.written["links:"+ref]; t.kind == "draft" && !done {
+			drafts = append(drafts, el{ref, t.id})
+		}
+	}
+	slices.SortFunc(drafts, func(a, b el) int { return cmp.Compare(a.id, b.id) })
+	for _, d := range drafts {
+		l.missing, l.review = nil, nil
+		key := "links:" + d.ref
+		rewrite := func(typ string, raw json.RawMessage) json.RawMessage {
+			body := l.body(typ, raw)
+			if body == nil {
+				body = raw
+			}
+			return withDraftFiles(body, l.filesOf(d.ref))
+		}
+		_, err := w.a.Content.ImportRelinkDraft(w.ctx, w.run, d.id, rewrite, func(ctx context.Context, tx pgx.Tx) error {
+			return w.keepRef(key, "links")(ctx, tx, d.id)
+		})
+		if err != nil {
+			if isFatal(err) {
+				return err
+			}
+			w.refuse(0, d.ref, "links", "", err)
+			continue
+		}
+		w.written[key] = d.id
+		for _, a := range uniq(l.missing) {
+			w.item(&w.res.Review, ImportItem{Ref: d.ref, Kind: "draft", Code: "link_missing", Detail: a})
+		}
+		for _, it := range l.review {
+			it.Ref = d.ref
 			w.item(&w.res.Review, it)
 		}
 	}
@@ -181,7 +221,7 @@ func (w *importWriter) relinkEvents(l *importLinker) error {
 
 // linker reads what the run created and the user names of the people.
 func (w *importWriter) linker() (*importLinker, error) {
-	l := &importLinker{targets: map[string]importTarget{}, people: w.people, handles: map[int64]string{}}
+	l := &importLinker{targets: map[string]importTarget{}, draftFiles: w.draftFiles, people: w.people, handles: map[int64]string{}}
 	// acl: internal – what this run created
 	rows, err := w.a.DB.Query(w.ctx, `SELECT ref, kind, target_id FROM import_refs WHERE run_id = $1 AND kind IN ('element', 'category', 'draft', 'file', 'comment')`, w.run)
 	if err != nil {
@@ -345,6 +385,13 @@ func (l *importLinker) path(kind, ref string) string {
 			return "/app/people/" + strconv.FormatInt(id, 10)
 		}
 		return ""
+	}
+	if f, ok := l.draftFiles[ref]; ok && kind == "file" {
+		// a file of a draft: delivered by its hash to whoever sees the draft
+		if isPicture(f.mime) {
+			return "/api/v1/files/" + f.hash
+		}
+		return "/api/v1/files/" + f.hash + "/download"
 	}
 	t, ok := l.targets[ref]
 	if !ok {
@@ -512,4 +559,67 @@ func uniq(list []string) []string {
 		}
 	}
 	return out
+}
+
+// filesOf returns the files of the draft page, in the order of their refs.
+func (l *importLinker) filesOf(page string) []draftFileOf {
+	var out []draftFileOf
+	refs := make([]string, 0, len(l.draftFiles))
+	for ref, f := range l.draftFiles {
+		if f.page == page {
+			refs = append(refs, ref)
+		}
+	}
+	slices.Sort(refs)
+	for _, ref := range refs {
+		out = append(out, l.draftFiles[ref])
+	}
+	return out
+}
+
+// withDraftFiles adds to a body in Markdown the block "file" for every file
+// of the draft its text does not name (by its hash), so that no file of
+// the source is lost; other formats stay as they are.
+func withDraftFiles(raw json.RawMessage, files []draftFileOf) json.RawMessage {
+	if len(files) == 0 {
+		return raw
+	}
+	var fields map[string]json.RawMessage
+	var md struct {
+		Format string `json:"format"`
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(raw, &md) != nil || md.Format != "markdown" {
+		return raw
+	}
+	src := md.Source
+	for _, f := range files {
+		if strings.Contains(src, f.hash) {
+			continue
+		}
+		src = strings.TrimRight(src, "\n") + "\n\n::file" + markdown.FormatAttrs(map[string]string{"file": f.hash, "name": f.name}) + "\n"
+	}
+	if src == md.Source {
+		return raw
+	}
+	b, err := json.Marshal(src)
+	if err != nil {
+		return raw
+	}
+	fields["source"] = b
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+// isPicture reports whether files of this type are shown as pictures by
+// /api/v1/files/{hash}.
+func isPicture(mime string) bool {
+	switch mime {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif":
+		return true
+	}
+	return false
 }

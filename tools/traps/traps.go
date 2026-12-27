@@ -10319,4 +10319,25 @@ var traps = []trap{
 		New:  "\t\t\t\tif nd := rewrite(d); false && nd != d {\n",
 		Pkg:  "./internal/server/", Tests: "^TestImportCalendars$",
 	},
+	{
+		ID: "import.draft-file-in-media", About: "a file of a draft goes into the media library, where the readers of the category see it",
+		File: "internal/app/importwrite.go",
+		Old:  "\tif w.kinds[l.Element] == \"draft\" {\n\t\treturn w.draftFile(n, l)\n\t}\n",
+		New:  "\tif w.kinds[l.Element] == \"draft-never\" {\n\t\treturn w.draftFile(n, l)\n\t}\n",
+		Pkg:  "./internal/server/", Tests: "^TestImportDraftFiles$",
+	},
+	{
+		ID: "import.draft-file-lost", About: "a file of a draft that its text does not name is lost",
+		File: "internal/app/importlinks.go",
+		Old:  "\t\t\treturn withDraftFiles(body, l.filesOf(d.ref))\n",
+		New:  "\t\t\treturn body\n",
+		Pkg:  "./internal/server/", Tests: "^TestImportDraftFiles$",
+	},
+	{
+		ID: "import.draft-file-links-kept", About: "the addresses of the import file stay in a draft",
+		File: "internal/app/importlinks.go",
+		Old:  "\t\t\tbody := l.body(typ, raw)\n",
+		New:  "\t\t\tvar body json.RawMessage\n",
+		Pkg:  "./internal/server/", Tests: "^TestImportDraftFiles$",
+	},
 }
