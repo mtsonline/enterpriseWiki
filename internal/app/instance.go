@@ -20,6 +20,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/auth"
+	"github.com/mtsonline/enterprisewiki/internal/cluster"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
 	"github.com/mtsonline/enterprisewiki/internal/db/migrations"
@@ -51,6 +52,10 @@ type Instance struct {
 	// SDK runs the SDK plugins of the instance: the server starts them all
 	// (StartSDKPlugins), other processes one when a request needs it.
 	SDK *sdkplugins.Manager
+
+	// cluster is the service of the cluster network (Cluster)
+	clusterOnce sync.Once
+	cluster     *cluster.Service
 
 	mu    sync.RWMutex
 	sites map[string]*App
@@ -269,6 +274,17 @@ func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKi
 				MaxAttempts: int(limits.Value(c, limits.SDKOutboxAttempts))}, // #nosec G115 -- bounded limits
 			TempMB: int(limits.Value(c, limits.SDKDBTempMB))}, // #nosec G115 -- at most 1048576
 		Log: in.Log}
+}
+
+// Cluster returns the service of the cluster network of the instance: its
+// authority, nodes and tokens live in the shared schema, the key of the
+// authority sealed with the vault of the instance.
+func (in *Instance) Cluster() *cluster.Service {
+	in.clusterOnce.Do(func() {
+		in.cluster = cluster.NewService(in.Shared, func() *secrets.Box { return in.Secrets })
+		in.cluster.Signature = func() string { return in.Config.Get().ClusterSecurity.Signature }
+	})
+	return in.cluster
 }
 
 // Site returns an open site (nil if unknown or not open).

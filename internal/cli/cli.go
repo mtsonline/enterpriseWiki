@@ -93,6 +93,7 @@ Media library
 License (Business Source License 1.1, free for private use of natural persons)
   site list | create NAME --host H[,H] [--title T] | update NAME [...] | delete NAME --yes
   site admins | site admins add|remove USER_ID     instance administrators
+  cluster nodes | token | join TOKEN | revoke ID | security | authority   network of the cluster (ewiki cluster for details)
   license show | install KEY|@file|- | remove
   license notices               licenses of the third-party components
 
@@ -839,6 +840,8 @@ func (e *env) dispatch(args []string) error {
 		err = e.demoCmd(args[1:])
 	case "site":
 		err = e.siteCmd(args[1:])
+	case "cluster":
+		err = e.clusterCmd(args[1:])
 	case "license":
 		err = e.licenseCmd(args[1:])
 	case "signature":

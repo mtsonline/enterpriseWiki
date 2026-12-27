@@ -11125,6 +11125,37 @@ test('switch language', async () => {
     .catch(() => assert.fail('focus stays on the language selector'));
 });
 
+test('cluster: the nodes of the instance, a token for a new node, revoking a node', async () => {
+  await page.goto(`${BASE}/app/admin/cluster`);
+  await idle();
+  // the node that joined before the test (tests/cluster/join-node.sh), never started
+  const row = page.getByRole('row', { name: /node-e2e\.example\.com:7443/ });
+  await row.getByText(/^(No sign of life|Kein Lebenszeichen)$/).waitFor();
+  await a11y('administration of the cluster');
+  // a token: shown once with the command for the new node
+  await page.getByRole('button', { name: /^(Token for a new node|Token für einen neuen Knoten)$/ }).click();
+  const dlg = page.getByRole('dialog', { name: /^(Token for a new node|Token für einen neuen Knoten)$/ });
+  await dlg.locator('code', { hasText: /^ewiki cluster join ewc_[A-Za-z0-9_-]+$/ }).waitFor();
+  await a11y('token for a new node');
+  await dlg.locator('.ew-btn--primary', { hasText: /^(Close|Schließen)$/ }).click();
+  // revoking the node: confirmed, then listed as revoked
+  await row.getByRole('button', { name: /^(Revoke|Widerrufen): #\d+ node-e2e\.example\.com:7443$/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(Revoke|Widerrufen)$/ }).click();
+  await page.getByRole('row', { name: /node-e2e\.example\.com:7443/ }).getByText(/^(Revoked|Widerrufen)$/).waitFor();
+  // the methods: a further key exchange and ML-DSA-87, then a new authority with it
+  const methods = page.getByRole('region', { name: /^(Methods of the network|Verfahren des Netzes)$/ });
+  await methods.getByRole('checkbox', { name: 'SecP384r1MLKEM1024' }).check();
+  await methods.getByLabel(/^(Signature method|Signaturverfahren)/).selectOption('ML-DSA-87');
+  await methods.getByRole('button', { name: /^(Save|Speichern)$/ }).click();
+  await page.locator('.ew-toast', { hasText: /^(Methods saved\.|Verfahren gespeichert\.)$/ }).first().waitFor();
+  const region = page.getByRole('region', { name: /^(Methods of the network|Verfahren des Netzes)$/ });
+  await region.getByText(/ML-DSA-87.*(Renew the authority|Erneuern Sie die Zertifizierungsstelle)/).waitFor();
+  await a11y('methods of the cluster network');
+  await region.getByRole('button', { name: /^(Renew the authority|Zertifizierungsstelle erneuern)$/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(Renew the authority|Zertifizierungsstelle erneuern)$/ }).click();
+  await page.getByRole('region', { name: /^(Methods of the network|Verfahren des Netzes)$/ }).getByText(/^(Current authority|Aktuelle Zertifizierungsstelle): ML-DSA-87/).waitFor();
+});
+
 test('a further site on its own host name: separate content, shared account', async () => {
   const name = `e2e${run}`.replace(/[^a-z0-9]/g, '');
   const host = `${name}.localhost`;
