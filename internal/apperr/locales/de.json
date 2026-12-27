@@ -1,5 +1,13 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
+ "this node has joined already": "Dieser Knoten ist bereits beigetreten",
+ "the token to join the cluster is unknown, used or expired": "Das Token zum Beitreten ist unbekannt, verbraucht oder abgelaufen",
+ "the public key of the node cannot be read": "Der öffentliche Schlüssel des Knotens lässt sich nicht lesen",
+ "the address of the node is missing": "Die Adresse des Knotens fehlt",
+ "set mode: cluster and cluster.listen, cluster.advertise and cluster.dir in config.yaml first": "Setzen Sie zuerst in config.yaml mode: cluster sowie unter cluster die Einträge listen, advertise und den Ordner des Knotens",
+ "node not found": "Knoten nicht gefunden",
+ "choose at least one key exchange": "Bitte mindestens einen Schlüsseltausch wählen",
+ "a node joins with ewiki cluster join on that node": "Ein Knoten tritt mit ewiki cluster join auf diesem Knoten bei",
  "the addresses of the draft could not be put in place": "Die Adressen des Entwurfs ließen sich nicht einsetzen",
  "this file can only be viewed here, not downloaded": "Diese Datei kann hier nur angesehen, nicht heruntergeladen werden",
  "the file is not there": "Die Datei ist nicht vorhanden",
