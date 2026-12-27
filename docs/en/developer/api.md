@@ -1024,6 +1024,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/x/content.forms/submissions/{sid}/files/{n}` |
 
 ### Other
+- **Cluster network** (instance administrators): `GET /api/v1/instance/cluster` answers `{mode, network, nodes}` (each node with `id`, `addr`, `seen_at`, `alive`, `cert_until`, `revoked_at`); `POST /api/v1/instance/cluster/tokens` makes a token to join (`{token, expires_at}`, 10 minutes, once, only with a recent sign-in); `POST /api/v1/instance/cluster/join` `{token}` lets this node join, only from its command line (`ewiki cluster join`); `DELETE /api/v1/instance/cluster/nodes/{id}` revokes a node (recent sign-in).
 
 | Method | Path |
 |---|---|
@@ -1058,3 +1059,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/instance/admins` |
 | `POST` | `/api/v1/instance/admins` |
 | `DELETE` | `/api/v1/instance/admins/{id}` |
+| `GET` | `/api/v1/instance/cluster` |
+| `POST` | `/api/v1/instance/cluster/tokens` |
+| `POST` | `/api/v1/instance/cluster/join` |
+| `DELETE` | `/api/v1/instance/cluster/nodes/{id}` |

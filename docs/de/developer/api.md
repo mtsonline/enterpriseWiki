@@ -1024,6 +1024,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/x/content.forms/submissions/{sid}/files/{n}` |
 
 ### Sonstige
+- **Cluster-Netz** (Instanz-Administration): `GET /api/v1/instance/cluster` liefert `{mode, network, nodes}` (je Knoten `id`, `addr`, `seen_at`, `alive`, `cert_until`, `revoked_at`); `POST /api/v1/instance/cluster/tokens` erzeugt ein Token zum Beitreten (`{token, expires_at}`, 10 Minuten, einmal, nur mit frischer Anmeldung); `POST /api/v1/instance/cluster/join` `{token}` lässt diesen Knoten beitreten, nur über seine Kommandozeile (`ewiki cluster join`); `DELETE /api/v1/instance/cluster/nodes/{id}` widerruft einen Knoten (frische Anmeldung).
 
 | Methode | Pfad |
 |---|---|
@@ -1058,3 +1059,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/instance/admins` |
 | `POST` | `/api/v1/instance/admins` |
 | `DELETE` | `/api/v1/instance/admins/{id}` |
+| `GET` | `/api/v1/instance/cluster` |
+| `POST` | `/api/v1/instance/cluster/tokens` |
+| `POST` | `/api/v1/instance/cluster/join` |
+| `DELETE` | `/api/v1/instance/cluster/nodes/{id}` |

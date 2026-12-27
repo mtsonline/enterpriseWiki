@@ -20,6 +20,13 @@ import (
 // twoNodes starts two nodes of one cluster, each with its hub and relay.
 func twoNodes(t *testing.T) (h1, h2 *Hub, stop2 func()) {
 	t.Helper()
+	n1, n2, stop2 := clusterPair(t, "wiki")
+	return n1["wiki"], n2["wiki"], stop2
+}
+
+// clusterPair starts two nodes of one cluster, each with a hub per site.
+func clusterPair(t *testing.T, sites ...string) (n1, n2 map[string]*Hub, stop2 func()) {
+	t.Helper()
 	a, err := cluster.NewAuthority("test")
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +34,7 @@ func twoNodes(t *testing.T) (h1, h2 *Hub, stop2 func()) {
 	var mu sync.Mutex
 	known, addrs := map[int64]string{}, map[int64]string{}
 	trust := func(id int64, fp string) bool { mu.Lock(); defer mu.Unlock(); return known[id] == fp }
-	start := func(id int64) (*Hub, context.CancelFunc) {
+	start := func(id int64) (map[string]*Hub, context.CancelFunc) {
 		key, err := cluster.NewKey()
 		if err != nil {
 			t.Fatal(err)
@@ -56,8 +63,12 @@ func twoNodes(t *testing.T) (h1, h2 *Hub, stop2 func()) {
 				}
 				return out, nil
 			}}
-		h := NewHub()
-		NewRelay(h, n)
+		rs := NewRelays(n)
+		hubs := map[string]*Hub{}
+		for _, site := range sites {
+			hubs[site] = NewHub()
+			rs.Add(site, hubs[site])
+		}
 		ctx, cancel := context.WithCancel(context.Background())
 		go func() { _ = n.Serve(ctx, tls.NewListener(ln, ident.TLS())) }()
 		t.Cleanup(cancel)
@@ -68,11 +79,11 @@ func twoNodes(t *testing.T) (h1, h2 *Hub, stop2 func()) {
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
-		return h, cancel
+		return hubs, cancel
 	}
-	h1, _ = start(1)
-	h2, c2 := start(2)
-	return h1, h2, c2
+	n1, _ = start(1)
+	n2, c2 := start(2)
+	return n1, n2, c2
 }
 
 // next returns the next frame of p of type typ, skipping others.
@@ -162,5 +173,36 @@ func TestRelayAcrossNodes(t *testing.T) {
 	}
 	if _, err := h1.join("doc", User{ID: 3}); err != nil {
 		t.Fatalf("a place is free again: %v", err)
+	}
+}
+
+// TestRelaySitesApart: two sites of an instance at two nodes: the editors
+// of a document of one site never meet those of the same document of the
+// other site (the key of a room travels with its site).
+func TestRelaySitesApart(t *testing.T) {
+	n1, n2, _ := clusterPair(t, "a", "b")
+	anna, err := n1["a"].join("doc", User{ID: 1, Name: "Anna"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ben, err := n2["b"].join("doc", User{ID: 2, Name: "Ben"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cara, err := n2["a"].join("doc", User{ID: 3, Name: "Cara"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// anna and cara (site a) see each other; ben (site b) sees nobody
+	if c := waitPeers(t, cara, 1); c.Users[0].Name != "Anna" {
+		t.Fatalf("cara: %+v", c)
+	}
+	n2["b"].broadcast(ben, []byte{MsgSync, 5})
+	n2["a"].broadcast(cara, []byte{MsgSync, 6})
+	if f := next(t, anna, websocket.MessageBinary); len(f.data) != 2 || f.data[1] != 6 {
+		t.Fatalf("anna got a change of another site: %v", f.data)
+	}
+	if n := n1["b"].Peers("doc"); n != 0 {
+		t.Fatalf("site b at node 1 has %d editors", n)
 	}
 }

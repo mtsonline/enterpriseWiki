@@ -443,6 +443,18 @@ Background jobs also run (list and "run now" under *Administration → E-mail*, 
 
 In cluster mode each job only runs on one instance at a time (advisory lock).
 
+## Cluster network
+
+In mode `cluster` the nodes share the database. With the cluster network they also connect to each other, so people editing the same page at different nodes see each other.
+
+- **Settings** (only in `config.yaml`): `cluster.listen` (the port for the other nodes, e.g. `:7443`), `cluster.advertise` (how the others reach this node, `host:port`) and `cluster.dir` (the folder of the node's key and certificate, readable only by the wiki).
+- **Security:** TLS 1.3 only, with the hybrid post-quantum key exchange X25519MLKEM768, and certificates of the cluster's own authority (ML-DSA-65, NIST FIPS 204) on both sides. Every node accepts only nodes listed and not revoked. No rights of people travel: every node checks its own visitors.
+- **Firewall:** open `cluster.listen` only between the nodes.
+- **A new node joins:** in *Administration → Cluster* (instance administrators) or with `ewiki cluster token`, make a token (10 minutes, once). On the new node, with its `config.yaml`, run `ewiki cluster join TOKEN`: the node makes its key in `cluster.dir`, the key never leaves it. Certificates last 30 days and renew themselves after 20.
+- **Revoke:** *Administration → Cluster* or `ewiki cluster revoke ID`; the other nodes no longer accept it within seconds.
+- **A node fails:** its editors vanish from the list of the others within 6 seconds; their browsers connect to another node and nothing is lost.
+- `ewiki cluster nodes` lists the nodes with their last sign of life and the validity of their certificate.
+
 ## Logs and monitoring
 
 - Logs go to stderr, so with systemd into the journal (`journalctl -u enterprisewiki -f`). JSON format with `EWIKI_LOG_FORMAT=json`, more details with `EWIKI_LOG_LEVEL=debug`.

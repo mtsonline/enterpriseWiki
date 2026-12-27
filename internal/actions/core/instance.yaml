@@ -126,3 +126,69 @@ actions:
         given: ['core.instance.admins.add#default']
         path_params_json: '{"id": "${given.core.instance.admins.add#default.user_id}"}'
         status: 204
+  - id: core.cluster.nodes
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/instance/cluster
+    success_status: 200
+    summary:
+      text:
+        en: Show the nodes of the cluster network
+        de: Knoten des Cluster-Netzes anzeigen
+    permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
+    cli: {command: [cluster, nodes], builtin: true}
+    ui: {entry: /app/admin/cluster}
+    examples:
+      - name: default
+  - id: core.cluster.token
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/instance/cluster/tokens
+    success_status: 201
+    summary:
+      text:
+        en: Make a token for a new node of the cluster (10 minutes, shown once)
+        de: Token für einen neuen Knoten des Clusters erzeugen (10 Minuten, einmal angezeigt)
+    permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
+    safety: {changes: true, audit_event: cluster.token}
+    cli: {command: [cluster, token], builtin: true}
+    ui: {entry: /app/admin/cluster}
+    examples:
+      - name: default
+        status: 201
+      - name: refused
+        as: outsider
+        status: 403
+  - id: core.cluster.join
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/instance/cluster/join
+    success_status: 201
+    summary:
+      text:
+        en: Let this node join the cluster with a token (on the node itself)
+        de: Diesen Knoten mit einem Token dem Cluster beitreten lassen (auf dem Knoten selbst)
+    permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
+    safety: {changes: true, audit_event: cluster.join}
+    cli: {command: [cluster, join], builtin: true}
+    examples:
+      - name: default
+        body_json: '{"token": "ewc_example"}'
+        status: 403
+  - id: core.cluster.revoke
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/instance/cluster/nodes/{id}
+    success_status: 204
+    summary:
+      text:
+        en: Revoke a node of the cluster (no longer accepted within seconds)
+        de: Knoten des Clusters widerrufen (wird binnen Sekunden nicht mehr angenommen)
+    permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
+    safety: {changes: true, audit_event: cluster.revoke}
+    cli: {command: [cluster, revoke], builtin: true}
+    ui: {entry: /app/admin/cluster}
+    examples:
+      - name: default
+        path_params_json: '{"id": "999999"}'
+        status: 404

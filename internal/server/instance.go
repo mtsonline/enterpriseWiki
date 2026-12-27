@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/app"
+	"github.com/mtsonline/enterprisewiki/internal/cluster"
+	"github.com/mtsonline/enterprisewiki/internal/collab"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
 	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
@@ -25,6 +27,8 @@ type Instance struct {
 	// before Run. ctx ends when the site is closed or the server stops.
 	Background func(ctx context.Context, a *app.App)
 	ctx        context.Context
+	// relays carry live editing to the other nodes (cluster.listen set)
+	relays *collab.Relays
 }
 
 // NewInstance creates the servers of all open sites.
@@ -50,8 +54,14 @@ func (si *Instance) add(a *app.App) {
 }
 
 func (si *Instance) start(ctx context.Context, s *Server) {
+	if si.relays != nil {
+		si.relays.Add(s.app.Site, s.collab)
+	}
 	sctx, cancel := context.WithCancel(ctx)
 	s.app.SetStop(func() {
+		if si.relays != nil {
+			si.relays.Remove(s.app.Site)
+		}
 		cancel()
 		s.Close()
 		si.mu.Lock()
@@ -97,6 +107,9 @@ func (si *Instance) Run(ctx context.Context) error {
 		list = append(list, s)
 	}
 	si.mu.Unlock()
+	if err := si.startCluster(ctx); err != nil {
+		return err
+	}
 	for _, s := range list {
 		si.start(ctx, s)
 	}
@@ -131,5 +144,27 @@ func (si *Instance) Run(ctx context.Context) error {
 	if err := srv.Shutdown(sctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	return nil
+}
+
+// startCluster joins the network of the cluster when cluster.listen is set
+// (mode cluster, config.yaml): the node gives signs of life, keeps its
+// connections and relays live editing of all its sites. Without the
+// setting the nodes share only the database, as before.
+func (si *Instance) startCluster(ctx context.Context) error {
+	c := si.in.Config.Get()
+	if c.Mode != "cluster" || c.Cluster.Listen == "" {
+		return nil
+	}
+	run := &cluster.NodeRun{Service: si.in.Cluster(), Dir: c.Cluster.Dir, Listen: c.Cluster.Listen, Advertise: c.Cluster.Advertise, Log: si.in.Log}
+	if err := run.Prepare(ctx); err != nil {
+		return err
+	}
+	si.relays = collab.NewRelays(run.Network)
+	safe.Go(si.in.Log, "cluster network", func() {
+		if err := run.Start(ctx); err != nil && ctx.Err() == nil {
+			si.in.Log.Error("cluster network stopped", "err", err)
+		}
+	})
 	return nil
 }

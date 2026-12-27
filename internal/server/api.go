@@ -269,6 +269,7 @@ func (s *Server) routes() {
 	s.routesPrerender()
 	s.routesWebhooks()
 	s.routesSites()
+	s.routesCluster()
 	s.routesDatabaseState()
 	s.routesLicense()
 	s.routesPermissions()

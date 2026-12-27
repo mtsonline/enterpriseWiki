@@ -11088,6 +11088,25 @@ test('switch language', async () => {
     .catch(() => assert.fail('focus stays on the language selector'));
 });
 
+test('cluster: the nodes of the instance, a token for a new node, revoking a node', async () => {
+  await page.goto(`${BASE}/app/admin/cluster`);
+  await idle();
+  // the node that joined before the test (tests/cluster/join-node.sh), never started
+  const row = page.getByRole('row', { name: /node-e2e\.example\.com:7443/ });
+  await row.getByText(/^(No sign of life|Kein Lebenszeichen)$/).waitFor();
+  await a11y('administration of the cluster');
+  // a token: shown once with the command for the new node
+  await page.getByRole('button', { name: /^(Token for a new node|Token für einen neuen Knoten)$/ }).click();
+  const dlg = page.getByRole('dialog', { name: /^(Token for a new node|Token für einen neuen Knoten)$/ });
+  await dlg.locator('code', { hasText: /^ewiki cluster join ewc_[A-Za-z0-9_-]+$/ }).waitFor();
+  await a11y('token for a new node');
+  await dlg.locator('.ew-btn--primary', { hasText: /^(Close|Schließen)$/ }).click();
+  // revoking the node: confirmed, then listed as revoked
+  await row.getByRole('button', { name: /^(Revoke|Widerrufen): #\d+ node-e2e\.example\.com:7443$/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(Revoke|Widerrufen)$/ }).click();
+  await page.getByRole('row', { name: /node-e2e\.example\.com:7443/ }).getByText(/^(Revoked|Widerrufen)$/).waitFor();
+});
+
 test('a further site on its own host name: separate content, shared account', async () => {
   const name = `e2e${run}`.replace(/[^a-z0-9]/g, '');
   const host = `${name}.localhost`;

@@ -448,6 +448,18 @@ Außerdem laufen Hintergrundjobs (Liste und „jetzt ausführen“ unter *Admini
 
 Im Cluster-Modus läuft jeder Job zur selben Zeit nur auf einer Instanz (Advisory Lock).
 
+## Cluster-Netz
+
+Im Modus `cluster` teilen sich die Knoten die Datenbank. Mit dem Cluster-Netz verbinden sie sich außerdem untereinander. So sehen sich Personen, die an verschiedenen Knoten dieselbe Seite bearbeiten.
+
+- **Einstellungen** (nur in `config.yaml`): `cluster.listen` (der Port für die anderen Knoten, z. B. `:7443`), `cluster.advertise` (wie die anderen diesen Knoten erreichen, `host:port`) und `cluster.dir` (der Ordner für Schlüssel und Zertifikat des Knotens, nur für das Wiki lesbar).
+- **Sicherheit:** nur TLS 1.3 mit dem hybriden Post-Quanten-Schlüsseltausch X25519MLKEM768 und Zertifikaten der eigenen Zertifizierungsstelle des Clusters (ML-DSA-65, NIST FIPS 204) auf beiden Seiten. Jeder Knoten nimmt nur gelistete, nicht widerrufene Knoten an. Rechte von Personen werden nicht übertragen: Jeder Knoten prüft seine eigenen Besucher.
+- **Firewall:** `cluster.listen` nur zwischen den Knoten öffnen.
+- **Ein neuer Knoten tritt bei:** In *Verwaltung → Cluster* (Instanz-Administration) oder mit `ewiki cluster token` ein Token erzeugen (10 Minuten, einmal). Auf dem neuen Knoten mit seiner `config.yaml` `ewiki cluster join TOKEN` ausführen. Der Knoten erzeugt seinen Schlüssel in `cluster.dir`, der Schlüssel verlässt ihn nie. Zertifikate gelten 30 Tage und erneuern sich nach 20 Tagen selbst.
+- **Widerrufen:** *Verwaltung → Cluster* oder `ewiki cluster revoke ID`; die anderen Knoten nehmen ihn binnen Sekunden nicht mehr an.
+- **Ein Knoten fällt aus:** Seine Bearbeitenden verschwinden binnen 6 Sekunden aus der Liste der anderen. Ihre Browser verbinden sich mit einem anderen Knoten, nichts geht verloren.
+- `ewiki cluster nodes` listet die Knoten mit letztem Lebenszeichen und Gültigkeit des Zertifikats.
+
 ## Logs und Überwachung
 
 - Logs gehen nach stderr, also in systemd ins Journal (`journalctl -u enterprisewiki -f`). JSON-Format mit `EWIKI_LOG_FORMAT=json`, mehr Details mit `EWIKI_LOG_LEVEL=debug`.

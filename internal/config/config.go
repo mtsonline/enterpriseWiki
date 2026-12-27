@@ -35,8 +35,11 @@ import (
 
 // Config is the complete configuration document.
 type Config struct {
-	Server   Server   `yaml:"server" json:"server"`
-	Mode     string   `yaml:"mode" json:"mode"` // single | cluster
+	Server Server `yaml:"server" json:"server"`
+	Mode   string `yaml:"mode" json:"mode"` // single | cluster
+	// Cluster: the network between the nodes in mode cluster (config.yaml
+	// only; plan-cluster-relay-technik.md)
+	Cluster  Cluster  `yaml:"cluster,omitempty" json:"cluster"`
 	Database Database `yaml:"database" json:"database"`
 	Storage  Storage  `yaml:"storage" json:"storage"`
 	// Import: where import files may be named by path (config.yaml only)
@@ -645,6 +648,19 @@ type Server struct {
 // settings, core.rate.*).
 type RateLimit struct {
 	Disabled bool `yaml:"disabled,omitempty" json:"disabled"`
+}
+
+// Cluster is the network between the nodes of a cluster: TLS 1.3 with
+// hybrid post-quantum key exchange and certificates of the cluster's own
+// authority (internal/cluster). Without Listen the nodes share only the
+// database, as before.
+type Cluster struct {
+	// Listen: the address of the node for the other nodes (e.g. ":7443")
+	Listen string `yaml:"listen,omitempty" json:"listen"`
+	// Advertise: how the other nodes reach this one (host:port)
+	Advertise string `yaml:"advertise,omitempty" json:"advertise"`
+	// Dir: where the node keeps its key and certificate (ewiki cluster join)
+	Dir string `yaml:"dir,omitempty" json:"dir"`
 }
 
 // Database holds the PostgreSQL connection.
@@ -1935,6 +1951,20 @@ func Validate(c *Config) error {
 	}
 	if c.Mode != "single" && c.Mode != "cluster" {
 		return fmt.Errorf("mode must be 'single' or 'cluster', got %q", c.Mode)
+	}
+	if c.Cluster.Listen != "" {
+		if c.Mode != "cluster" {
+			return errors.New("cluster.listen needs mode: cluster")
+		}
+		if _, _, err := net.SplitHostPort(c.Cluster.Listen); err != nil {
+			return fmt.Errorf("cluster.listen: %v", err)
+		}
+		if _, _, err := net.SplitHostPort(c.Cluster.Advertise); err != nil {
+			return fmt.Errorf("cluster.advertise must be host:port: %v", err)
+		}
+		if c.Cluster.Dir == "" {
+			return errors.New("cluster.dir must name the directory of the node's key")
+		}
 	}
 	if len(c.I18n.Languages) == 0 {
 		return errors.New("i18n.languages must not be empty")

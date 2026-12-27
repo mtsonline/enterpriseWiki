@@ -10119,8 +10119,8 @@ var traps = []trap{
 	{
 		ID: "collab.rooms-shared", About: "the rooms of live editing share their lock, so one busy room holds up the others",
 		File: "internal/collab/hub.go",
-		Old:  "\tr := h.rooms[key]\n\tif r == nil {\n\t\tr = &room{peers: map[*peer]bool{}}",
-		New:  "\tr := h.rooms[key]\n\tfor _, x := range h.rooms {\n\t\tr = x\n\t}\n\tif r == nil {\n\t\tr = &room{peers: map[*peer]bool{}}",
+		Old:  "\tr := h.rooms[key]\n\tif r == nil {\n\t\tr = &room{key: key, peers: map[*peer]bool{}}",
+		New:  "\tr := h.rooms[key]\n\tfor _, x := range h.rooms {\n\t\tr = x\n\t}\n\tif r == nil {\n\t\tr = &room{key: key, peers: map[*peer]bool{}}",
 		Pkg:  "./internal/collab/", Tests: "^TestRoomsIndependent$",
 	},
 	{
@@ -10213,5 +10213,40 @@ var traps = []trap{
 		Old:  "var coreRefs = [][2]string{{\"element_revisions\", \"body\"}, {\"element_drafts\", \"body\"}, {\"element_templates\", \"body\"}}",
 		New:  "var coreRefs = [][2]string{{\"element_revisions\", \"body\"}}",
 		Pkg:  "./internal/server/", Tests: "^TestFilesKeptByDraftsAndTemplates$",
+	},
+	{
+		ID: "cluster.join-from-browser", About: "a browser lets a node join the cluster, and the server keeps a key meant for another node",
+		File: "internal/server/api_cluster.go",
+		Old:  "\t\tif p := identity.From(r.Context()); p == nil || p.Via != \"cli\" {\n",
+		New:  "\t\tif p := identity.From(r.Context()); p == nil {\n",
+		Pkg:  "./internal/server/", Tests: "^TestClusterAdministration$",
+	},
+	{
+		ID: "cluster.token-for-everybody", About: "any user makes a token to join the cluster",
+		File: "internal/server/api_cluster.go",
+		Old:  "\t\t\tif err := requireInstance(r); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n\t\t\tif in == nil {\n\t\t\t\treturn nil, apperr.NotFound(\"instance\")\n\t\t\t}\n",
+		New:  "\t\t\tif in == nil {\n\t\t\t\treturn nil, apperr.NotFound(\"instance\")\n\t\t\t}\n",
+		Pkg:  "./internal/server/", Tests: "^TestClusterAdministration$",
+	},
+	{
+		ID: "cluster.token-twice", About: "a token to join the cluster works more than once",
+		File: "internal/cluster/service.go",
+		Old:  "UPDATE cluster_tokens SET used_at = now() WHERE hash = $1 AND used_at IS NULL AND expires_at > now()",
+		New:  "UPDATE cluster_tokens SET used_at = now() WHERE hash = $1 AND expires_at > now()",
+		Pkg:  "./internal/server/", Tests: "^TestClusterAdministration$",
+	},
+	{
+		ID: "cluster.revoked-trusted", About: "a revoked node is still trusted until the cache of the nodes is renewed",
+		File: "internal/cluster/service.go",
+		Old:  "\ts.mu.Lock()\n\ts.trusted = nil\n\ts.mu.Unlock()\n\treturn nil\n}",
+		New:  "\treturn nil\n}",
+		Pkg:  "./internal/server/", Tests: "^TestClusterAdministration$",
+	},
+	{
+		ID: "cluster.sites-mixed", About: "live editing of one site reaches the rooms of another site at the other node",
+		File: "internal/collab/relay.go",
+		Old:  "\t_ = r.all.net.Send(to, ch, envelope(r.site+\"\\x00\"+key, data))\n",
+		New:  "\t_ = r.all.net.Send(to, ch, envelope(\"wiki\\x00\"+key, data))\n",
+		Pkg:  "./internal/collab/", Tests: "^TestRelaySitesApart$",
 	},
 }

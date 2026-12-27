@@ -328,3 +328,36 @@ CREATE TABLE mail_limit_usage (
     PRIMARY KEY (limit_id, key, window_start)
 );
 CREATE INDEX mail_limit_usage_window ON mail_limit_usage(window_start);
+
+-- ---------------------------------------------------------------- cluster network
+-- (plan-cluster-relay-technik.md), shared by all sites of the instance
+-- (one network per process): the authority that signs the certificates
+-- of the nodes (its key sealed with the vault, place cluster_authorities:<id>;
+-- a retired one is still trusted for a node lifetime while it is renewed),
+-- the nodes with the fingerprint of their certificate, and the tokens to
+-- join (only their hash, once, for minutes)
+CREATE TABLE cluster_authorities (
+    id         bigserial PRIMARY KEY,
+    cert       bytea NOT NULL,
+    key        bytea NOT NULL,
+    algorithm  text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    retired_at timestamptz
+);
+CREATE TABLE cluster_nodes (
+    id               bigserial PRIMARY KEY,
+    addr             text NOT NULL,
+    fingerprint      text NOT NULL,
+    prev_fingerprint text,
+    cert             bytea NOT NULL,
+    authority_id     bigint NOT NULL REFERENCES cluster_authorities(id),
+    seen_at          timestamptz,
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    revoked_at       timestamptz
+);
+CREATE TABLE cluster_tokens (
+    hash       bytea PRIMARY KEY,
+    expires_at timestamptz NOT NULL,
+    created_by bigint REFERENCES users(id) ON DELETE SET NULL,
+    used_at    timestamptz
+);
