@@ -459,6 +459,7 @@ Im Modus `cluster` teilen sich die Knoten die Datenbank. Mit dem Cluster-Netz ve
 - **Widerrufen:** *Verwaltung → Cluster* oder `ewiki cluster revoke ID`; die anderen Knoten nehmen ihn binnen Sekunden nicht mehr an.
 - **Ein Knoten fällt aus:** Seine Bearbeitenden verschwinden binnen 6 Sekunden aus der Liste der anderen. Ihre Browser verbinden sich mit einem anderen Knoten, nichts geht verloren.
 - `ewiki cluster nodes` listet die Knoten mit letztem Lebenszeichen und Gültigkeit des Zertifikats.
+- **Verfahren** (*Verwaltung → Cluster* oder `ewiki cluster security KEX[,KEX] SIGNATUR`, gespeichert als `cluster_security`): der Schlüsseltausch in der Reihenfolge der Vorliebe (Vorgabe X25519MLKEM768, außerdem SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024) und das Signaturverfahren (Vorgabe ML-DSA-65, außerdem ML-DSA-44, ML-DSA-87). Nur Post-Quanten-Verfahren der Go-Standardbibliothek. Ein neuer Schlüsseltausch gilt für die nächsten Verbindungen. Ein neues Signaturverfahren wirkt mit **Zertifizierungsstelle erneuern** (`ewiki cluster authority`): Die Knoten erhalten binnen Sekunden neue Schlüssel und Zertifikate, die alte Zertifizierungsstelle bleibt 30 Tage vertrauenswürdig.
 
 ## Logs und Überwachung
 

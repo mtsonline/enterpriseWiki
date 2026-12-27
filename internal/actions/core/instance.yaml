@@ -192,3 +192,38 @@ actions:
       - name: default
         path_params_json: '{"id": "999999"}'
         status: 404
+  - id: core.cluster.security
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/instance/cluster/security
+    success_status: 200
+    summary:
+      text:
+        en: Choose the key exchanges and the signature method of the cluster network
+        de: Schlüsseltausch und Signaturverfahren des Cluster-Netzes wählen
+    permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
+    safety: {changes: true, audit_event: cluster.security}
+    cli: {command: [cluster, security], builtin: true}
+    ui: {entry: /app/admin/cluster}
+    examples:
+      - name: default
+        body_json: '{"key_exchange": ["X25519MLKEM768", "SecP384r1MLKEM1024"], "signature": "ML-DSA-65"}'
+      - name: classical
+        body_json: '{"key_exchange": ["X25519"], "signature": "ML-DSA-65"}'
+        status: 400
+  - id: core.cluster.authority
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/instance/cluster/authority
+    success_status: 201
+    summary:
+      text:
+        en: Renew the certificate authority of the cluster with the signature method of the settings
+        de: Zertifizierungsstelle des Clusters mit dem Signaturverfahren der Einstellungen erneuern
+    permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
+    safety: {changes: true, audit_event: cluster.authority}
+    cli: {command: [cluster, authority], builtin: true}
+    ui: {entry: /app/admin/cluster}
+    examples:
+      - name: default
+        status: 201

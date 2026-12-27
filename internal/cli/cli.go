@@ -93,7 +93,7 @@ Media library
 License (Business Source License 1.1, free for private use of natural persons)
   site list | create NAME --host H[,H] [--title T] | update NAME [...] | delete NAME --yes
   site admins | site admins add|remove USER_ID     instance administrators
-  cluster nodes | token | join TOKEN | revoke ID   network of the cluster (ewiki cluster for details)
+  cluster nodes | token | join TOKEN | revoke ID | security | authority   network of the cluster (ewiki cluster for details)
   license show | install KEY|@file|- | remove
   license notices               licenses of the third-party components
 

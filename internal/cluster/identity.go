@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -35,8 +36,50 @@ const (
 	RenewAfter = 20 * 24 * time.Hour
 )
 
-// keyParams are the parameters of every key of the cluster.
+// Signatures are the signature methods of the cluster (NIST FIPS 204, all
+// in the Go standard library; decision of the project owner of 26.12.2026:
+// selectable in the settings). The authority and the nodes use the same.
+var Signatures = map[string]mldsa.Parameters{"ML-DSA-44": mldsa.MLDSA44(), "ML-DSA-65": mldsa.MLDSA65(), "ML-DSA-87": mldsa.MLDSA87()}
+
+// KeyExchanges are the key exchanges the network may use: only hybrid or
+// pure post-quantum ones of TLS 1.3, none without ML-KEM.
+var KeyExchanges = map[string]tls.CurveID{"X25519MLKEM768": tls.X25519MLKEM768, "SecP256r1MLKEM768": tls.SecP256r1MLKEM768,
+	"SecP384r1MLKEM1024": tls.SecP384r1MLKEM1024, "MLKEM1024": tls.MLKEM1024}
+
+// Defaults of the settings (cluster_security).
+const (
+	DefaultSignature   = "ML-DSA-65"
+	DefaultKeyExchange = "X25519MLKEM768"
+)
+
+// keyParams are the parameters of the keys of the default signature.
 var keyParams = mldsa.MLDSA65()
+
+// CurvesOf turns the names of key exchanges of the settings into those of
+// TLS, in their order; unknown names are left out (the settings check
+// them), none gives the default.
+func CurvesOf(names []string) []tls.CurveID {
+	var out []tls.CurveID
+	for _, n := range names {
+		if c, ok := KeyExchanges[n]; ok {
+			out = append(out, c)
+		}
+	}
+	if len(out) == 0 {
+		out = []tls.CurveID{KeyExchanges[DefaultKeyExchange]}
+	}
+	return out
+}
+
+// SignatureOf names the signature method of a key ("" for none known).
+func SignatureOf(params mldsa.Parameters) string {
+	for name, p := range Signatures {
+		if p == params {
+			return name
+		}
+	}
+	return ""
+}
 
 // Authority is the certificate authority of one cluster. Its key never
 // leaves the wiki's vault; it signs the certificates of the nodes.
@@ -45,21 +88,31 @@ type Authority struct {
 	key  *mldsa.PrivateKey
 }
 
-// NewKey creates a key for the authority or a node.
+// NewKey creates a key for the authority or a node with the default method.
 func NewKey() (*mldsa.PrivateKey, error) { return mldsa.GenerateKey(keyParams) }
+
+// NewKeyFor creates a key for the signature method sig (one of Signatures).
+func NewKeyFor(sig string) (*mldsa.PrivateKey, error) {
+	p, ok := Signatures[sig]
+	if !ok {
+		return nil, fmt.Errorf("cluster: unknown signature method %q", sig)
+	}
+	return mldsa.GenerateKey(p)
+}
 
 // MarshalKey and ParseKey store a key (PKCS #8).
 func MarshalKey(k *mldsa.PrivateKey) ([]byte, error) { return x509.MarshalPKCS8PrivateKey(k) }
 
-// ParseKey reads a key stored with MarshalKey; only ML-DSA-65 keys are taken.
+// ParseKey reads a key stored with MarshalKey; only keys of the methods
+// in Signatures are taken.
 func ParseKey(der []byte) (*mldsa.PrivateKey, error) {
 	k, err := x509.ParsePKCS8PrivateKey(der)
 	if err != nil {
 		return nil, err
 	}
 	mk, ok := k.(*mldsa.PrivateKey)
-	if !ok || mk.PublicKey().Parameters() != keyParams {
-		return nil, errors.New("cluster: the key is no ML-DSA-65 key")
+	if !ok || SignatureOf(mk.PublicKey().Parameters()) == "" {
+		return nil, errors.New("cluster: the key is no ML-DSA key")
 	}
 	return mk, nil
 }
@@ -68,9 +121,12 @@ func serial() (*big.Int, error) {
 	return rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 }
 
-// NewAuthority creates the authority of a new cluster.
-func NewAuthority(name string) (*Authority, error) {
-	key, err := NewKey()
+// NewAuthority creates the authority of a new cluster (default method).
+func NewAuthority(name string) (*Authority, error) { return NewAuthorityFor(name, DefaultSignature) }
+
+// NewAuthorityFor creates an authority with the signature method sig.
+func NewAuthorityFor(name, sig string) (*Authority, error) {
+	key, err := NewKeyFor(sig)
 	if err != nil {
 		return nil, err
 	}
@@ -120,13 +176,17 @@ func LoadAuthority(certDER, keyDER []byte) (*Authority, error) {
 // Key returns the key of the authority (to store it in the vault).
 func (a *Authority) Key() *mldsa.PrivateKey { return a.key }
 
+// Signature names the signature method of the authority.
+func (a *Authority) Signature() string { return SignatureOf(a.key.PublicKey().Parameters()) }
+
 // Issue signs the certificate of node id for its public key: usable as
 // client and server of the cluster network, named by its number (the name
 // is checked against the list of nodes, not against a host name).
 func (a *Authority) Issue(id int64, pub crypto.PublicKey) (*x509.Certificate, error) {
+	// the node uses the method of the authority
 	pk, ok := pub.(*mldsa.PublicKey)
-	if !ok || pk.Parameters() != keyParams {
-		return nil, errors.New("cluster: the key of a node must be ML-DSA-65")
+	if !ok || pk.Parameters() != a.key.PublicKey().Parameters() {
+		return nil, fmt.Errorf("cluster: the key of a node must be %s like the authority", a.Signature())
 	}
 	sn, err := serial()
 	if err != nil {
@@ -181,6 +241,20 @@ type Identity struct {
 	// renewed, the one before.
 	CAs   []*x509.Certificate
 	Trust Trust
+	// Curves are the key exchanges allowed now, in order of preference
+	// (nil: DefaultKeyExchange); read for every new connection, so that a
+	// change of the setting holds for the next connections.
+	Curves func() []tls.CurveID
+}
+
+// curves are the key exchanges allowed now.
+func (n *Identity) curves() []tls.CurveID {
+	if n.Curves != nil {
+		if c := n.Curves(); len(c) > 0 {
+			return c
+		}
+	}
+	return []tls.CurveID{KeyExchanges[DefaultKeyExchange]}
 }
 
 // TLS returns the configuration for the connections of the node, as server
@@ -193,9 +267,10 @@ func (n *Identity) TLS() *tls.Config {
 		pool.AddCert(c)
 	}
 	own := tls.Certificate{Certificate: [][]byte{n.Cert.Raw}, PrivateKey: n.Key, Leaf: n.Cert}
+	curves := n.curves()
 	verify := func(cs tls.ConnectionState) error {
-		if cs.Version != tls.VersionTLS13 || cs.CurveID != tls.X25519MLKEM768 {
-			return errors.New("cluster: only TLS 1.3 with X25519MLKEM768")
+		if cs.Version != tls.VersionTLS13 || !slices.Contains(curves, cs.CurveID) {
+			return errors.New("cluster: only TLS 1.3 with a key exchange the settings allow")
 		}
 		if len(cs.PeerCertificates) == 0 {
 			return errors.New("cluster: the peer has no certificate")
@@ -214,7 +289,7 @@ func (n *Identity) TLS() *tls.Config {
 	return &tls.Config{
 		MinVersion:       tls.VersionTLS13,
 		MaxVersion:       tls.VersionTLS13,
-		CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
+		CurvePreferences: curves,
 		Certificates:     []tls.Certificate{own},
 		ClientAuth:       tls.RequireAnyClientCert,
 		// the chain and the name are checked in VerifyConnection (against

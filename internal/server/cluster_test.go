@@ -111,4 +111,45 @@ func TestClusterAdministration(t *testing.T) {
 	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action IN ('cluster.token', 'cluster.join', 'cluster.revoke')`).Scan(&events); err != nil || events != 3 {
 		t.Fatalf("audit: %d %v", events, err)
 	}
+
+	// the methods of the network: only post-quantum ones of the lists
+	if code := admin.do("PUT", "/api/v1/instance/cluster/security", map[string]any{"key_exchange": []string{"X25519"}, "signature": "ML-DSA-65"}, nil); code != 400 {
+		t.Fatalf("a classical key exchange was taken: %d", code)
+	}
+	if code := admin.do("PUT", "/api/v1/instance/cluster/security", map[string]any{"key_exchange": []string{"X25519MLKEM768"}, "signature": "Ed25519"}, nil); code != 400 {
+		t.Fatalf("another signature method was taken: %d", code)
+	}
+	if code := admin.do("PUT", "/api/v1/instance/cluster/security", map[string]any{"key_exchange": []string{}, "signature": "ML-DSA-65"}, nil); code != 400 {
+		t.Fatalf("no key exchange was taken: %d", code)
+	}
+	if code := ute.do("PUT", "/api/v1/instance/cluster/security", map[string]any{"key_exchange": []string{"MLKEM1024"}, "signature": "ML-DSA-44"}, nil); code != 403 {
+		t.Fatalf("a user changes the methods: %d", code)
+	}
+	admin.must("PUT", "/api/v1/instance/cluster/security", map[string]any{"key_exchange": []string{"SecP384r1MLKEM1024", "X25519MLKEM768"}, "signature": "ML-DSA-87"}, nil, 200)
+	var st struct {
+		Security struct {
+			KeyExchange []string `json:"key_exchange"`
+			Signature   string   `json:"signature"`
+		} `json:"security"`
+		Authority struct {
+			Signature string `json:"signature"`
+		} `json:"authority"`
+	}
+	admin.must("GET", "/api/v1/instance/cluster", nil, &st, 200)
+	if st.Security.Signature != "ML-DSA-87" || len(st.Security.KeyExchange) != 2 || st.Security.KeyExchange[0] != "SecP384r1MLKEM1024" || st.Authority.Signature != "ML-DSA-65" {
+		t.Fatalf("methods: %+v", st)
+	}
+	// renewing the authority makes it ML-DSA-87; the old one stays trusted
+	if code := ute.do("POST", "/api/v1/instance/cluster/authority", nil, nil); code != 403 {
+		t.Fatalf("a user renews the authority: %d", code)
+	}
+	admin.must("POST", "/api/v1/instance/cluster/authority", nil, nil, 201)
+	admin.must("GET", "/api/v1/instance/cluster", nil, &st, 200)
+	if st.Authority.Signature != "ML-DSA-87" {
+		t.Fatalf("after renewing: %+v", st.Authority)
+	}
+	cas, err := e.app.Instance.Cluster().Authorities(ctx)
+	if err != nil || len(cas) != 2 {
+		t.Fatalf("authorities trusted during the change: %d %v", len(cas), err)
+	}
 }

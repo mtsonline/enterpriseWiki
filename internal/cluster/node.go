@@ -3,6 +3,7 @@ package cluster
 import (
 	"context"
 	"crypto/mldsa"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -88,6 +89,8 @@ type NodeRun struct {
 	Listen    string // cluster.listen
 	Advertise string // cluster.advertise: the address the other nodes use
 	Log       *slog.Logger
+	// Curves are the key exchanges of the settings (nil: the default)
+	Curves func() []tls.CurveID
 	// Network is set up by Start; live editing registers its channels on it.
 	Network *Network
 }
@@ -107,7 +110,7 @@ func (r *NodeRun) Prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	ident := &Identity{ID: id, Cert: cert, Key: key, CAs: cas,
+	ident := &Identity{ID: id, Cert: cert, Key: key, CAs: cas, Curves: r.Curves,
 		Trust: func(peer int64, fp string) bool { return r.Service.Trusts(context.Background(), peer, fp) }}
 	r.Network = &Network{ID: id, Identity: ident, Log: r.Log,
 		Nodes: func(ctx context.Context) ([]Node, error) { return r.Service.Alive(ctx, id) }}
@@ -147,11 +150,26 @@ func (r *NodeRun) Start(ctx context.Context) error {
 // renew asks for a new certificate once the current one is RenewAfter old;
 // new connections use it, running ones keep theirs.
 func (r *NodeRun) renew(ctx context.Context) {
+	r.Network.mu.Lock()
 	ident := r.Network.Identity
-	if time.Since(ident.Cert.NotBefore) < RenewAfter {
+	r.Network.mu.Unlock()
+	// a new authority (action "renew the authority"): a new certificate at
+	// once, with a new key when its method changed
+	sig, since, err := r.Service.Current(ctx)
+	if err != nil {
 		return
 	}
-	pub, err := x509.MarshalPKIXPublicKey(ident.Key.Public())
+	newAuthority := !since.IsZero() && ident.Cert.NotBefore.Before(since)
+	if time.Since(ident.Cert.NotBefore) < RenewAfter && !newAuthority {
+		return
+	}
+	key := ident.Key
+	if sig != "" && SignatureOf(key.PublicKey().Parameters()) != sig {
+		if key, err = NewKeyFor(sig); err != nil {
+			return
+		}
+	}
+	pub, err := x509.MarshalPKIXPublicKey(key.Public())
 	if err != nil {
 		return
 	}
@@ -164,7 +182,7 @@ func (r *NodeRun) renew(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	if err := SaveIdentity(r.Dir, ident.Key, der); err != nil {
+	if err := SaveIdentity(r.Dir, key, der); err != nil {
 		r.Log.Error("cluster: saving the renewed certificate", "err", err)
 		return
 	}
@@ -173,7 +191,7 @@ func (r *NodeRun) renew(ctx context.Context) {
 		return
 	}
 	r.Network.mu.Lock()
-	r.Network.Identity = &Identity{ID: ident.ID, Cert: cert, Key: ident.Key, CAs: cas, Trust: ident.Trust}
+	r.Network.Identity = &Identity{ID: ident.ID, Cert: cert, Key: key, CAs: cas, Trust: ident.Trust, Curves: ident.Curves}
 	r.Network.mu.Unlock()
 	r.Log.Info("cluster: certificate renewed", "until", cert.NotAfter)
 }

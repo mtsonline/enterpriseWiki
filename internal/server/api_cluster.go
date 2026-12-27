@@ -3,10 +3,12 @@ package server
 import (
 	"crypto/x509"
 	"net/http"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/cluster"
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
@@ -40,7 +42,54 @@ func (s *Server) routesCluster() {
 		if nodes == nil {
 			nodes = []cluster.NodeInfo{}
 		}
-		return map[string]any{"mode": c.Mode, "network": c.Mode == "cluster" && c.Cluster.Listen != "", "nodes": nodes}, nil
+		sec := in.Config.Get().ClusterSecurity
+		current, since, err := in.Cluster().Current(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"mode": c.Mode, "network": c.Mode == "cluster" && c.Cluster.Listen != "", "nodes": nodes,
+			"security": map[string]any{"key_exchange": securityKex(sec), "signature": securitySig(sec),
+				"key_exchanges": config.ClusterKeyExchanges, "signatures": config.ClusterSignatures},
+			"authority": map[string]any{"signature": current, "since": nullTime(since)}}, nil
+	}))
+	// action: core.cluster.security
+	s.handle("PUT /api/v1/instance/cluster/security", inst(func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		var body config.ClusterSecurity
+		if err := h.Decode(r, &body); err != nil {
+			return nil, err
+		}
+		if len(body.KeyExchange) == 0 {
+			return nil, apperr.BadRequest("choose at least one key exchange")
+		}
+		var before config.ClusterSecurity
+		if err := in.Config.Update(func(c *config.Config) error {
+			before = c.ClusterSecurity
+			c.ClusterSecurity = body
+			return nil
+		}); err != nil {
+			return nil, apperr.BadRequest("%v", err)
+		}
+		if err := audit.Log(r.Context(), s.app.DB, "cluster.security", "cluster", 0, before, body); err != nil {
+			return nil, err
+		}
+		return body, nil
+	}))
+	// action: core.cluster.authority
+	s.handle("POST /api/v1/instance/cluster/authority", inst(func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireRecentSignIn(r); err != nil {
+			return nil, err
+		}
+		sig, err := in.Cluster().RenewAuthority(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		if err := audit.Log(r.Context(), s.app.DB, "cluster.authority", "cluster", 0, nil, map[string]any{"signature": sig}); err != nil {
+			return nil, err
+		}
+		return h.Created{V: map[string]any{"signature": sig}}, nil
 	}))
 	// action: core.cluster.token
 	s.handle("POST /api/v1/instance/cluster/tokens", inst(func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -114,4 +163,28 @@ func (s *Server) routesCluster() {
 		}
 		return h.NoContent{}, nil
 	}))
+}
+
+// securityKex and securitySig are the methods in force (the defaults when
+// the settings name none).
+func securityKex(c config.ClusterSecurity) []string {
+	if len(c.KeyExchange) == 0 {
+		return []string{cluster.DefaultKeyExchange}
+	}
+	return c.KeyExchange
+}
+
+func securitySig(c config.ClusterSecurity) string {
+	if c.Signature == "" {
+		return cluster.DefaultSignature
+	}
+	return c.Signature
+}
+
+// nullTime is nil for the zero time (JSON null).
+func nullTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }

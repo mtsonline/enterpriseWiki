@@ -39,9 +39,12 @@ type Config struct {
 	Mode   string `yaml:"mode" json:"mode"` // single | cluster
 	// Cluster: the network between the nodes in mode cluster (config.yaml
 	// only; plan-cluster-relay-technik.md)
-	Cluster  Cluster  `yaml:"cluster,omitempty" json:"cluster"`
-	Database Database `yaml:"database" json:"database"`
-	Storage  Storage  `yaml:"storage" json:"storage"`
+	Cluster Cluster `yaml:"cluster,omitempty" json:"cluster"`
+	// ClusterSecurity: the methods of the cluster network, chosen in the
+	// administration (decision of the project owner of 26.12.2026)
+	ClusterSecurity ClusterSecurity `yaml:"cluster_security,omitempty" json:"cluster_security"`
+	Database        Database        `yaml:"database" json:"database"`
+	Storage         Storage         `yaml:"storage" json:"storage"`
 	// Import: where import files may be named by path (config.yaml only)
 	Import    Import                    `yaml:"import,omitempty" json:"import"`
 	Media     Media                     `yaml:"media" json:"media"`
@@ -662,6 +665,24 @@ type Cluster struct {
 	// Dir: where the node keeps its key and certificate (ewiki cluster join)
 	Dir string `yaml:"dir,omitempty" json:"dir"`
 }
+
+// ClusterSecurity are the methods of the cluster network: the key
+// exchanges of TLS 1.3 the nodes allow, in order of preference, and the
+// signature method of the authority and the certificates (a change of it
+// takes effect with "renew the authority"). Empty: the defaults
+// (X25519MLKEM768, ML-DSA-65). Only post-quantum methods of the Go
+// standard library can be chosen.
+type ClusterSecurity struct {
+	KeyExchange []string `yaml:"key_exchange,omitempty" json:"key_exchange"`
+	Signature   string   `yaml:"signature,omitempty" json:"signature"`
+}
+
+// ClusterKeyExchanges and ClusterSignatures are the methods that can be
+// chosen (the names of internal/cluster).
+var (
+	ClusterKeyExchanges = []string{"X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "MLKEM1024"}
+	ClusterSignatures   = []string{"ML-DSA-44", "ML-DSA-65", "ML-DSA-87"}
+)
 
 // Database holds the PostgreSQL connection.
 type Database struct {
@@ -1951,6 +1972,16 @@ func Validate(c *Config) error {
 	}
 	if c.Mode != "single" && c.Mode != "cluster" {
 		return fmt.Errorf("mode must be 'single' or 'cluster', got %q", c.Mode)
+	}
+	seenKex := map[string]bool{}
+	for _, k := range c.ClusterSecurity.KeyExchange {
+		if !slices.Contains(ClusterKeyExchanges, k) || seenKex[k] {
+			return fmt.Errorf("cluster_security.key_exchange: unknown or repeated method %q (allowed: %s)", k, strings.Join(ClusterKeyExchanges, ", "))
+		}
+		seenKex[k] = true
+	}
+	if s := c.ClusterSecurity.Signature; s != "" && !slices.Contains(ClusterSignatures, s) {
+		return fmt.Errorf("cluster_security.signature: unknown method %q (allowed: %s)", s, strings.Join(ClusterSignatures, ", "))
 	}
 	if c.Cluster.Listen != "" {
 		if c.Mode != "cluster" {

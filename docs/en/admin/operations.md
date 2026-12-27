@@ -454,6 +454,7 @@ In mode `cluster` the nodes share the database. With the cluster network they al
 - **Revoke:** *Administration → Cluster* or `ewiki cluster revoke ID`; the other nodes no longer accept it within seconds.
 - **A node fails:** its editors vanish from the list of the others within 6 seconds; their browsers connect to another node and nothing is lost.
 - `ewiki cluster nodes` lists the nodes with their last sign of life and the validity of their certificate.
+- **Methods** (*Administration → Cluster* or `ewiki cluster security KEX[,KEX] SIGNATURE`, stored as `cluster_security`): the key exchanges in order of preference (X25519MLKEM768 by default, SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024) and the signature method (ML-DSA-65 by default, ML-DSA-44, ML-DSA-87). Only post-quantum methods of the Go standard library. A new key exchange holds for the next connections. A new signature method takes effect with **Renew the authority** (`ewiki cluster authority`): the nodes get new keys and certificates within seconds, the old authority stays trusted for 30 days.
 
 ## Logs and monitoring
 

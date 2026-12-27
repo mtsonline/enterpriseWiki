@@ -12,7 +12,7 @@ import (
 // node creates the identity of node id signed by a, trusting what trust says.
 func node(t *testing.T, a *Authority, id int64, trust Trust) *Identity {
 	t.Helper()
-	key, err := NewKey()
+	key, err := NewKeyFor(a.Signature())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,5 +132,49 @@ func TestClusterIdentity(t *testing.T) {
 	}
 	if _, err := a.Issue(4, nil); err == nil {
 		t.Fatal("a certificate without an ML-DSA-65 key was issued")
+	}
+}
+
+// TestClusterMethods: the methods chosen in the settings (decision of the
+// project owner of 26.12.2026): an authority with ML-DSA-87 signs nodes of
+// the same method only; nodes speak the key exchange of the settings, and
+// a node that allows only another one gets no connection; every method of
+// the lists works.
+func TestClusterMethods(t *testing.T) {
+	for _, sig := range []string{"ML-DSA-44", "ML-DSA-65", "ML-DSA-87"} {
+		a, err := NewAuthorityFor("test", sig)
+		if err != nil || a.Signature() != sig {
+			t.Fatalf("%s: %v %s", sig, err, a.Signature())
+		}
+		other, err := NewKeyFor(map[string]string{"ML-DSA-44": "ML-DSA-87", "ML-DSA-65": "ML-DSA-44", "ML-DSA-87": "ML-DSA-65"}[sig])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Issue(9, other.Public()); err == nil {
+			t.Fatalf("%s: a node key of another method was signed", sig)
+		}
+	}
+	a, err := NewAuthorityFor("test", "ML-DSA-87")
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := map[int64]string{}
+	trust := func(id int64, fp string) bool { return known[id] == fp }
+	n1, n2 := node(t, a, 1, trust), node(t, a, 2, trust)
+	known[1], known[2] = Fingerprint(n1.Cert), Fingerprint(n2.Cert)
+	for name := range KeyExchanges {
+		allowed := func() []tls.CurveID { return CurvesOf([]string{name}) }
+		n1.Curves, n2.Curves = allowed, allowed
+		if se, ce := handshake(t, n1.TLS(), n2.TLS()); se != nil || ce != nil {
+			t.Fatalf("%s: server %v, client %v", name, se, ce)
+		}
+	}
+	n1.Curves = func() []tls.CurveID { return CurvesOf([]string{"SecP384r1MLKEM1024"}) }
+	n2.Curves = func() []tls.CurveID { return CurvesOf([]string{"X25519MLKEM768"}) }
+	if se, ce := handshake(t, n1.TLS(), n2.TLS()); se == nil && ce == nil {
+		t.Fatal("nodes without a common key exchange got a connection")
+	}
+	if got := CurvesOf([]string{"nonsense"}); len(got) != 1 || got[0] != tls.X25519MLKEM768 {
+		t.Fatalf("default: %v", got)
 	}
 }

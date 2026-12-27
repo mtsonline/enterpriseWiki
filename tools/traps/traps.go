@@ -10249,4 +10249,32 @@ var traps = []trap{
 		New:  "\t_ = r.all.net.Send(to, ch, envelope(\"wiki\\x00\"+key, data))\n",
 		Pkg:  "./internal/collab/", Tests: "^TestRelaySitesApart$",
 	},
+	{
+		ID: "cluster.classical-kex", About: "the cluster network takes a key exchange without post-quantum protection",
+		File: "internal/cluster/identity.go",
+		Old:  "\t\tif cs.Version != tls.VersionTLS13 || !slices.Contains(curves, cs.CurveID) {\n",
+		New:  "\t\tif cs.Version != tls.VersionTLS13 {\n",
+		Pkg:  "./internal/cluster/", Tests: "^TestClusterMethods$|^TestClusterIdentity$",
+	},
+	{
+		ID: "cluster.mixed-signatures", About: "the authority signs node keys of another signature method",
+		File: "internal/cluster/identity.go",
+		Old:  "\tif !ok || pk.Parameters() != a.key.PublicKey().Parameters() {\n",
+		New:  "\tif !ok {\n",
+		Pkg:  "./internal/cluster/", Tests: "^TestClusterMethods$",
+	},
+	{
+		ID: "cluster.security-unchecked", About: "the settings take methods of the cluster that are not in the lists",
+		File: "internal/config/config.go",
+		Old:  "\t\tif !slices.Contains(ClusterKeyExchanges, k) || seenKex[k] {\n",
+		New:  "\t\tif seenKex[k] {\n",
+		Pkg:  "./internal/server/", Tests: "^TestClusterAdministration$",
+	},
+	{
+		ID: "cluster.old-authority-dropped", About: "renewing the authority stops trusting the old one at once, so the nodes fall apart",
+		File: "internal/cluster/service.go",
+		Old:  "WHERE retired_at IS NULL OR retired_at > now() - $1::interval ORDER BY id",
+		New:  "WHERE retired_at IS NULL OR retired_at > now() + $1::interval ORDER BY id",
+		Pkg:  "./internal/server/", Tests: "^TestClusterAdministration$",
+	},
 }

@@ -282,6 +282,7 @@ func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKi
 func (in *Instance) Cluster() *cluster.Service {
 	in.clusterOnce.Do(func() {
 		in.cluster = cluster.NewService(in.Shared, func() *secrets.Box { return in.Secrets })
+		in.cluster.Signature = func() string { return in.Config.Get().ClusterSecurity.Signature }
 	})
 	return in.cluster
 }

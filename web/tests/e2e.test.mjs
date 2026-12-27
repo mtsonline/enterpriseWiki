@@ -11105,6 +11105,18 @@ test('cluster: the nodes of the instance, a token for a new node, revoking a nod
   await row.getByRole('button', { name: /^(Revoke|Widerrufen): #\d+ node-e2e\.example\.com:7443$/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: /^(Revoke|Widerrufen)$/ }).click();
   await page.getByRole('row', { name: /node-e2e\.example\.com:7443/ }).getByText(/^(Revoked|Widerrufen)$/).waitFor();
+  // the methods: a further key exchange and ML-DSA-87, then a new authority with it
+  const methods = page.getByRole('region', { name: /^(Methods of the network|Verfahren des Netzes)$/ });
+  await methods.getByRole('checkbox', { name: 'SecP384r1MLKEM1024' }).check();
+  await methods.getByLabel(/^(Signature method|Signaturverfahren)/).selectOption('ML-DSA-87');
+  await methods.getByRole('button', { name: /^(Save|Speichern)$/ }).click();
+  await page.locator('.ew-toast', { hasText: /^(Methods saved\.|Verfahren gespeichert\.)$/ }).first().waitFor();
+  const region = page.getByRole('region', { name: /^(Methods of the network|Verfahren des Netzes)$/ });
+  await region.getByText(/ML-DSA-87.*(Renew the authority|Erneuern Sie die Zertifizierungsstelle)/).waitFor();
+  await a11y('methods of the cluster network');
+  await region.getByRole('button', { name: /^(Renew the authority|Zertifizierungsstelle erneuern)$/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /^(Renew the authority|Zertifizierungsstelle erneuern)$/ }).click();
+  await page.getByRole('region', { name: /^(Methods of the network|Verfahren des Netzes)$/ }).getByText(/^(Current authority|Aktuelle Zertifizierungsstelle): ML-DSA-87/).waitFor();
 });
 
 test('a further site on its own host name: separate content, shared account', async () => {

@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"context"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -32,6 +33,9 @@ const (
 type Service struct {
 	pool *pgxpool.Pool
 	box  func() *secrets.Box
+	// Signature names the method for a new authority (the setting
+	// cluster_security.signature; nil: DefaultSignature)
+	Signature func() string
 
 	mu      sync.Mutex
 	trusted map[int64][2]string // node -> fingerprint, the one before (renewal)
@@ -56,27 +60,7 @@ func (s *Service) authority(ctx context.Context) (int64, *Authority, error) {
 	var cert, key []byte
 	err := s.pool.QueryRow(ctx, `SELECT id, cert, key FROM cluster_authorities WHERE retired_at IS NULL ORDER BY id DESC LIMIT 1`).Scan(&id, &cert, &key)
 	if errors.Is(err, pgx.ErrNoRows) {
-		a, err := NewAuthority("ewiki")
-		if err != nil {
-			return 0, nil, err
-		}
-		der, err := MarshalKey(a.Key())
-		if err != nil {
-			return 0, nil, err
-		}
-		// the row first (its number is the place of the sealed key), in one transaction
-		err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-			if err := tx.QueryRow(ctx, `INSERT INTO cluster_authorities(cert, key, algorithm) VALUES ($1, '', 'ML-DSA-65') RETURNING id`, a.Cert.Raw).Scan(&id); err != nil {
-				return err
-			}
-			sealed, err := s.box().Seal(der, authorityAAD(id))
-			if err != nil {
-				return err
-			}
-			_, err = tx.Exec(ctx, `UPDATE cluster_authorities SET key = $2 WHERE id = $1`, id, sealed)
-			return err
-		})
-		return id, a, err
+		return s.newAuthority(ctx, false)
 	}
 	if err != nil {
 		return 0, nil, err
@@ -87,6 +71,73 @@ func (s *Service) authority(ctx context.Context) (int64, *Authority, error) {
 	}
 	a, err := LoadAuthority(cert, der)
 	return id, a, err
+}
+
+// signature is the method a new authority gets.
+func (s *Service) signature() string {
+	if s.Signature != nil {
+		if sig := s.Signature(); Signatures[sig] != (mldsa.Parameters{}) {
+			return sig
+		}
+	}
+	return DefaultSignature
+}
+
+// newAuthority creates an authority with the method of the settings; with
+// retire the current one is retired in the same transaction (it stays
+// trusted for a node lifetime, while the nodes renew their certificates).
+func (s *Service) newAuthority(ctx context.Context, retire bool) (int64, *Authority, error) {
+	a, err := NewAuthorityFor("ewiki", s.signature())
+	if err != nil {
+		return 0, nil, err
+	}
+	der, err := MarshalKey(a.Key())
+	if err != nil {
+		return 0, nil, err
+	}
+	var id int64
+	// the row first (its number is the place of the sealed key), in one transaction
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if retire {
+			if _, err := tx.Exec(ctx, `UPDATE cluster_authorities SET retired_at = now() WHERE retired_at IS NULL`); err != nil {
+				return err
+			}
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO cluster_authorities(cert, key, algorithm) VALUES ($1, '', $2) RETURNING id`, a.Cert.Raw, a.Signature()).Scan(&id); err != nil {
+			return err
+		}
+		sealed, err := s.box().Seal(der, authorityAAD(id))
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE cluster_authorities SET key = $2 WHERE id = $1`, id, sealed)
+		return err
+	})
+	return id, a, err
+}
+
+// RenewAuthority replaces the authority by a new one with the signature
+// method of the settings (action "renew the authority"): the nodes trust
+// both while they renew their certificates, each with a new key of the
+// new method, within a day; the old one is trusted for a node lifetime.
+func (s *Service) RenewAuthority(ctx context.Context) (string, error) {
+	_, a, err := s.newAuthority(ctx, true)
+	if err != nil {
+		return "", err
+	}
+	return a.Signature(), nil
+}
+
+// Current names the signature method of the current authority and since
+// when it signs ("" without an authority yet).
+func (s *Service) Current(ctx context.Context) (string, time.Time, error) {
+	var alg string
+	var at time.Time
+	err := s.pool.QueryRow(ctx, `SELECT algorithm, created_at FROM cluster_authorities WHERE retired_at IS NULL ORDER BY id DESC LIMIT 1`).Scan(&alg, &at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", time.Time{}, nil
+	}
+	return alg, at, err
 }
 
 // Authorities returns the certificates of the authorities nodes trust: the

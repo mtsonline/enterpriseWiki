@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -156,7 +157,8 @@ func (si *Instance) startCluster(ctx context.Context) error {
 	if c.Mode != "cluster" || c.Cluster.Listen == "" {
 		return nil
 	}
-	run := &cluster.NodeRun{Service: si.in.Cluster(), Dir: c.Cluster.Dir, Listen: c.Cluster.Listen, Advertise: c.Cluster.Advertise, Log: si.in.Log}
+	run := &cluster.NodeRun{Service: si.in.Cluster(), Dir: c.Cluster.Dir, Listen: c.Cluster.Listen, Advertise: c.Cluster.Advertise, Log: si.in.Log,
+		Curves: func() []tls.CurveID { return cluster.CurvesOf(si.in.Config.Get().ClusterSecurity.KeyExchange) }}
 	if err := run.Prepare(ctx); err != nil {
 		return err
 	}
