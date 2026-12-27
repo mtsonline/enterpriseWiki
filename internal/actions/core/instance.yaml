@@ -150,7 +150,7 @@ actions:
         en: Make a token for a new node of the cluster (10 minutes, shown once)
         de: Token für einen neuen Knoten des Clusters erzeugen (10 Minuten, einmal angezeigt)
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true, audit_event: cluster.token}
+    safety: {changes: true, recent_sign_in: true, audit_event: cluster.token}
     cli: {command: [cluster, token], builtin: true}
     ui: {entry: /app/admin/cluster}
     examples:
@@ -171,6 +171,10 @@ actions:
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
     safety: {changes: true, audit_event: cluster.join}
     cli: {command: [cluster, join], builtin: true}
+    exceptions:
+      - way: WAY_UI
+        reason: "A node joins on its own command line: its key is made there and never leaves the node; the browser cannot let a node join."
+        approved_by: "project owner, decision of 2026-12-27 09:45 (joining the cluster only on the command line)"
     examples:
       - name: default
         body_json: '{"token": "ewc_example"}'
@@ -185,7 +189,7 @@ actions:
         en: Revoke a node of the cluster (no longer accepted within seconds)
         de: Knoten des Clusters widerrufen (wird binnen Sekunden nicht mehr angenommen)
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true, audit_event: cluster.revoke}
+    safety: {changes: true, recent_sign_in: true, audit_event: cluster.revoke}
     cli: {command: [cluster, revoke], builtin: true}
     ui: {entry: /app/admin/cluster}
     examples:
@@ -202,7 +206,7 @@ actions:
         en: Choose the key exchanges and the signature method of the cluster network
         de: Schlüsseltausch und Signaturverfahren des Cluster-Netzes wählen
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true, audit_event: cluster.security}
+    safety: {changes: true, recent_sign_in: true, audit_event: cluster.security}
     cli: {command: [cluster, security], builtin: true}
     ui: {entry: /app/admin/cluster}
     examples:
@@ -221,7 +225,7 @@ actions:
         en: Renew the certificate authority of the cluster with the signature method of the settings
         de: Zertifizierungsstelle des Clusters mit dem Signaturverfahren der Einstellungen erneuern
     permission: {key: core.admin, scope: SCOPE_GLOBAL, instance: true}
-    safety: {changes: true, audit_event: cluster.authority}
+    safety: {changes: true, recent_sign_in: true, audit_event: cluster.authority}
     cli: {command: [cluster, authority], builtin: true}
     ui: {entry: /app/admin/cluster}
     examples:
