@@ -16,6 +16,8 @@ var coreKinds = []Kind{
 	}},
 	{Key: "core.audit", TextKey: "privacy.core.audit", Columns: []string{
 		"audit_log.user_id", "audit_log.actor:name", "change_events.actor_id", "sdk_events.actor_id", "sdk_job_runs.started_by", "import_runs.created_by", "import_runs.written_by", "mail_limits.created_by",
+		// who made a token for a new node of the cluster
+		"cluster_tokens.created_by",
 	}},
 	{Key: "core.content", TextKey: "privacy.core.content", Columns: []string{
 		"categories.created_by", "categories.deleted_by",

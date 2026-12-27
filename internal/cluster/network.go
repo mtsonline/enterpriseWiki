@@ -13,6 +13,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/mtsonline/enterprisewiki/internal/safe"
 )
 
 // Limits of the network between nodes.
@@ -159,7 +161,7 @@ func (n *Network) Serve(ctx context.Context, ln net.Listener) error {
 	}
 	n.dialing = map[int64]bool{}
 	n.mu.Unlock()
-	go func() {
+	safe.Go(n.Log, "cluster: closing the network", func() {
 		<-ctx.Done()
 		_ = ln.Close()
 		n.mu.Lock()
@@ -167,8 +169,8 @@ func (n *Network) Serve(ctx context.Context, ln net.Listener) error {
 			p.close()
 		}
 		n.mu.Unlock()
-	}()
-	go n.keepDialing(ctx)
+	})
+	safe.Go(n.Log, "cluster: dialing", func() { n.keepDialing(ctx) })
 	for {
 		c, err := ln.Accept()
 		if err != nil {
@@ -179,7 +181,7 @@ func (n *Network) Serve(ctx context.Context, ln net.Listener) error {
 			time.Sleep(dialMin)
 			continue
 		}
-		go n.accepted(ctx, c)
+		safe.Go(n.Log, "cluster: a connection", func() { n.accepted(ctx, c) })
 	}
 }
 
@@ -222,7 +224,7 @@ func (n *Network) keepDialing(ctx context.Context) {
 				}
 				n.mu.Unlock()
 				if !busy {
-					go n.dial(ctx, nd)
+					safe.Go(n.Log, "cluster: dialing a node", func() { n.dial(ctx, nd) })
 				}
 			}
 		}
@@ -277,7 +279,7 @@ func (n *Network) run(ctx context.Context, id int64, c net.Conn) {
 	if n.OnPeer != nil {
 		n.OnPeer(id, true)
 	}
-	go n.write(p)
+	safe.Go(n.Log, "cluster: writing to a node", func() { n.write(p) })
 	err := n.read(ctx, p)
 	p.close()
 	n.mu.Lock()
