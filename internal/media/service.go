@@ -1501,3 +1501,29 @@ func (s *Service) checkAttach(ctx context.Context, categoryID, elementID int64) 
 	}
 	return nil
 }
+
+// VisibleMedia reports which of the (not deleted) media ids the caller may
+// view, with the same rules as List (for the list of all files,
+// internal/library); the value is true when the caller may only view the
+// medium, not download it.
+func (s *Service) VisibleMedia(ctx context.Context, ids []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	// acl: checked below (withPerms)
+	rows, err := s.pool.Query(ctx, `SELECT `+cols+from+` WHERE m.id = ANY($1) AND m.deleted_at IS NULL`, ids)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (*Medium, error) { return scan(r) })
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range list {
+		if m, err := s.withPerms(ctx, m); err == nil {
+			out[m.ID] = m.ViewOnly
+		}
+	}
+	return out, nil
+}

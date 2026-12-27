@@ -66,7 +66,7 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 	if hs.Content != nil {
 		// the full import writes events through the plugin and asks what
 		// changed when a run is to be undone
-		hs.Content.SetEventImporter(hs.Manifest.ID, content.EventImporter{Event: p.importEvent, Occurrence: p.importOccurrence})
+		hs.Content.SetEventImporter(hs.Manifest.ID, content.EventImporter{Event: p.importEvent, Occurrence: p.importOccurrence, Relink: p.relinkEvent})
 		hs.Content.RegisterImportChanges(hs.Manifest.ID, p.importChanges)
 	}
 

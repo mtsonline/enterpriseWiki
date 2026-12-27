@@ -46,6 +46,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/i18n"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/keys"
+	"github.com/mtsonline/enterprisewiki/internal/library"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/media"
@@ -217,7 +218,10 @@ type Host struct {
 	I18n     *i18n.Service
 	Files    *storage.Store
 	Media    *media.Service
-	Mail     *mail.Service
+	// Library lists the files of every source in the media library; a
+	// plugin whose tables show files registers them with RegisterSource.
+	Library *library.Service
+	Mail    *mail.Service
 	// Feeds reads external RSS/Atom feeds (cached, SSRF-safe).
 	Feeds   *feedfetch.Cache
 	Workers *worker.Registry

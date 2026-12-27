@@ -748,6 +748,84 @@ CREATE TABLE media_usage (
 );
 CREATE INDEX media_usage_element ON media_usage(element_id);
 
+-- Every place outside the media library that shows a stored file: the
+-- versions and drafts of elements (attachments, pictures and files in the
+-- text, the picture for link previews) and the places plugins announce
+-- (e.g. files sent with a form). The media library lists the files of all
+-- these places together with its own (decision of the project owner of
+-- 26.12.2026), each with the places the caller may see. Elements and drafts
+-- are kept up to date by triggers in the transaction that changes them, so
+-- no way of writing can miss them; plugins keep theirs the same way with
+-- triggers in their migrations. A row goes with its file, element or draft.
+CREATE TABLE file_refs (
+    id         bigserial PRIMARY KEY,
+    hash       text NOT NULL REFERENCES files(hash) ON DELETE CASCADE,
+    element_id bigint REFERENCES elements(id) ON DELETE CASCADE,
+    draft_id   bigint REFERENCES element_drafts(id) ON DELETE CASCADE,
+    plugin     text CHECK (length(plugin) BETWEEN 1 AND 64),
+    plugin_ref text CHECK (length(plugin_ref) BETWEEN 1 AND 200),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (num_nonnulls(element_id, draft_id, plugin) = 1 AND (plugin IS NULL) = (plugin_ref IS NULL))
+);
+CREATE UNIQUE INDEX file_refs_element ON file_refs(element_id, hash) WHERE element_id IS NOT NULL;
+CREATE UNIQUE INDEX file_refs_draft ON file_refs(draft_id, hash) WHERE draft_id IS NOT NULL;
+CREATE UNIQUE INDEX file_refs_plugin ON file_refs(plugin, plugin_ref, hash) WHERE plugin IS NOT NULL;
+CREATE INDEX file_refs_hash ON file_refs(hash);
+
+-- file_hashes are the stored files a text names (a file is named by its
+-- SHA-256 in hexadecimal, as storage.ValidHash checks it)
+CREATE FUNCTION file_hashes(body text) RETURNS SETOF text LANGUAGE sql STABLE AS $$
+    SELECT DISTINCT f.hash FROM regexp_matches(body, '[0-9a-f]{64}', 'g') m JOIN files f ON f.hash = m[1]
+$$;
+
+-- an element refers to the files of all its versions (older versions stay
+-- viewable in its history) and to its picture for link previews
+CREATE FUNCTION file_refs_element(el bigint) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM file_refs WHERE element_id = el;
+    IF EXISTS (SELECT 1 FROM elements WHERE id = el) THEN
+        INSERT INTO file_refs(hash, element_id)
+            SELECT h, el FROM (
+                SELECT file_hashes(v.body::text) AS h FROM element_revisions v WHERE v.element_id = el
+                UNION SELECT file_hashes(e.preview_image) FROM elements e WHERE e.id = el) x
+            ON CONFLICT DO NOTHING;
+    END IF;
+END $$;
+
+CREATE FUNCTION file_refs_revisions() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        INSERT INTO file_refs(hash, element_id) SELECT h, NEW.element_id FROM file_hashes(NEW.body::text) h ON CONFLICT DO NOTHING;
+    ELSE
+        PERFORM file_refs_element(OLD.element_id);
+        IF TG_OP = 'UPDATE' AND NEW.element_id <> OLD.element_id THEN
+            PERFORM file_refs_element(NEW.element_id);
+        END IF;
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER element_revisions_file_refs AFTER INSERT OR UPDATE OF body, element_id OR DELETE ON element_revisions
+    FOR EACH ROW EXECUTE FUNCTION file_refs_revisions();
+
+CREATE FUNCTION file_refs_preview() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM file_refs_element(NEW.id);
+    RETURN NULL;
+END $$;
+CREATE TRIGGER elements_file_refs AFTER UPDATE OF preview_image ON elements
+    FOR EACH ROW WHEN (NEW.preview_image IS DISTINCT FROM OLD.preview_image) EXECUTE FUNCTION file_refs_preview();
+CREATE TRIGGER elements_file_refs_new AFTER INSERT ON elements
+    FOR EACH ROW WHEN (NEW.preview_image <> '') EXECUTE FUNCTION file_refs_preview();
+
+CREATE FUNCTION file_refs_drafts() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM file_refs WHERE draft_id = NEW.id;
+    INSERT INTO file_refs(hash, draft_id) SELECT h, NEW.id FROM file_hashes(NEW.body::text) h ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER element_drafts_file_refs AFTER INSERT OR UPDATE OF body ON element_drafts
+    FOR EACH ROW EXECUTE FUNCTION file_refs_drafts();
+
 -- access tokens for office programs (WOPI / OnlyOffice): one file, one
 -- user, one mode; only the SHA-256 of the token is stored
 CREATE TABLE media_access_tokens (

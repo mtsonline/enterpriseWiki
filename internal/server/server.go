@@ -36,7 +36,6 @@ type Server struct {
 	plugins *pluginmgr.Manager
 	handler http.Handler
 	started time.Time
-	legacy  legacyRefs // file hashes in element content (GET /api/v1/files)
 	// live editing: the relay and its end (Close: shutdown)
 	collab      *collab.Hub
 	collabDone  context.Context
@@ -57,7 +56,6 @@ func New(a *app.App, web fs.FS, pm *pluginmgr.Manager) *Server {
 	// the places a file is embedded change with the pages: the cache of
 	// GET /api/v1/files must not hand out a file of a page that was moved
 	// or deleted, nor refuse one that was just embedded
-	a.Content.OnChange(func(context.Context, string, string, int64) { s.legacy.clear() })
 	s.routes()
 	a.Mux.HandleFunc("/", s.serveFrontend)
 	s.handler = s.wrap(a.Mux)

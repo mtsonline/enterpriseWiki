@@ -930,3 +930,37 @@ func (s *Service) DeleteTemplate(ctx context.Context, id int64) error {
 	}
 	return audit.Log(ctx, s.pool, "template.delete", "template", id, nil, nil)
 }
+
+// VisibleDrafts reports which of the drafts ids the caller may see (the
+// rules of canSeeDraft; for the list of all files, internal/library).
+func (s *Service) VisibleDrafts(ctx context.Context, ids []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(ids) == 0 || identity.From(ctx) == nil {
+		return out, nil
+	}
+	// acl: checked below (canSeeDraftOf)
+	rows, err := s.pool.Query(ctx, `SELECT `+draftCols+` FROM element_drafts d WHERE d.id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	all, err := pgx.CollectRows(rows, scanDraft)
+	if err != nil {
+		return nil, err
+	}
+	els := []int64{}
+	for _, d := range all {
+		if d.ElementID != nil {
+			els = append(els, *d.ElementID)
+		}
+	}
+	elems, err := s.loadElements(ctx, els)
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		if s.canSeeDraftOf(ctx, &all[i], elems) {
+			out[all[i].ID] = true
+		}
+	}
+	return out, nil
+}

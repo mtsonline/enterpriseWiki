@@ -31,6 +31,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/kernel"
 	"github.com/mtsonline/enterprisewiki/internal/keys"
+	"github.com/mtsonline/enterprisewiki/internal/library"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/media"
@@ -67,9 +68,11 @@ type App struct {
 	I18n      *i18n.Service
 	Files     *storage.Store
 	Media     *media.Service
-	Mail      *mail.Service
-	Feeds     *feedfetch.Cache
-	Watch     *watch.Service
+	// Library lists the files of every source for the media library.
+	Library *library.Service
+	Mail    *mail.Service
+	Feeds   *feedfetch.Cache
+	Watch   *watch.Service
 	// Webhooks sends HTTP notifications about events.
 	// PGVersion checks the PostgreSQL version (log, e-mails).
 	PGVersion *pgversion.Notifier
@@ -434,6 +437,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Cache = pagecache.New(pool, cfg, log)
 	a.Content.OnChange(func(ctx context.Context, event, etype string, id int64) { a.Cache.Invalidate(ctx, etype+"."+event) })
 	a.Media = media.New(pool, a.ACL, a.Files, log)
+	a.Library = library.New(pool, a.ACL, a.Media, a.Content)
 	// changing an account, or giving it a group or role, never gives more
 	// than the caller has: the rights from rules on categories, elements,
 	// instances and media are compared (package auth, guardTarget)
@@ -576,7 +580,7 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.registerCoreKeys(in.Secrets)
 	a.registerKeyActions()
 	a.Privacy = privacy.NewRegistry()
-	base := coreplugin.Host{Privacy: a.Privacy, Keys: a.Keys, KeyStore: a.KeyStore, Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
+	base := coreplugin.Host{Privacy: a.Privacy, Keys: a.Keys, KeyStore: a.KeyStore, Notify: a.Notify, Signatures: a.Signatures, Webhooks: a.Webhooks, Secrets: in.Secrets, Config: cfg, DB: pool, ACL: a.ACL, Content: a.Content, Auth: a.Auth, I18n: a.I18n, Files: a.Files, Media: a.Media, Library: a.Library, Mail: a.Mail, Feeds: a.Feeds, Workers: a.Workers,
 		Log: log, Mux: a.Mux, IsEnabled: a.Kernel.Enabled, Filters: a.Filters, Downloads: a.Downloads, Analytics: a.Analytics, Calendars: a.Calendars, Scope: a.Scope, OnClose: a.OnClose}
 	if err := a.Kernel.Setup(base, a.I18n); err != nil {
 		a.close()
