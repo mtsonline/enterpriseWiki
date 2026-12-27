@@ -207,10 +207,12 @@ func (s *Service) List(ctx context.Context, in ListInput) (*Page, error) {
 			CASE WHEN m.title <> '' THEN m.title ELSE m.name END AS title, '' AS etype, m.updated_at AS at
 		FROM media m JOIN media_versions v ON v.media_id = m.id AND v.version = m.current WHERE m.deleted_at IS NULL
 	UNION ALL
+	-- acl: the right to view the element (ElementFilter) in the query
 	SELECT r.hash, CASE WHEN e.type = 'core.attachment' THEN '` + KindAttachment + `' ELSE '` + KindPage + `' END, e.id, NULL, e.category_id,
 			COALESCE(e.titles->>e.original_lang, ''), e.type, e.updated_at
 		FROM file_refs r JOIN elements e ON e.id = r.element_id WHERE e.deleted_at IS NULL AND ` + view.SQLWith("e", arg) + `
 	UNION ALL
+	-- acl: a wider condition here (ElementFilter edit), canSeeDraft in visible
 	SELECT r.hash, '` + KindDraft + `', d.id, NULL, d.category_id, d.title, d.type, d.updated_at
 		FROM file_refs r JOIN element_drafts d ON d.id = r.draft_id LEFT JOIN elements e ON e.id = d.element_id
 		WHERE ` + arg(uid) + `::bigint > 0 AND (d.via IS NOT NULL OR d.created_by = ` + arg(uid) + `::bigint
