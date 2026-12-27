@@ -87,6 +87,7 @@ var Exempt = map[string]string{
 	"privacy_erase_plugins.user_id":         "the number of an erased account, for the plugins that still erase",
 	"plugin_connect_states.user_id":         "a sign-in at another service in progress, used once and removed within minutes",
 	"plugin_connection_revocations.user_id": "a connection that went, until the service was asked to end it",
+	"sdk_file_links.user_id":                "a link to a file of a plugin's area for one person, valid five minutes and removed within an hour",
 	"privacy_erase_plugins.handle":          "the handle of an erased account, until every plugin confirmed",
 	"privacy_erase_plugins.email":           "the address of an erased account, until every plugin confirmed",
 }

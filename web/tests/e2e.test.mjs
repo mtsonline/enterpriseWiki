@@ -683,7 +683,7 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await call('PUT', '/api/v1/x/example.hello/files/e2e', { text: `Hello from the browser test ${run}` });
   const link = await call('GET', '/api/v1/x/example.hello/files/e2e/link');
   assert.match(link.url, /^\/api\/v1\/plugins\/files\/example\.hello\/[0-9a-f]{64}$/);
-  const served = await page.evaluate(async (u) => { const r = await fetch(u, { credentials: 'same-origin' }); return [r.status, await r.text()]; }, link.url);
+  const served = await page.evaluate(async (u) => { const r = await __e2eFetch(u, { credentials: 'same-origin' }); return [r.status, await r.text()]; }, link.url);
   assert.deepEqual(served, [200, `Hello from the browser test ${run}`]);
   await page.reload();
   await idle();
@@ -1242,6 +1242,9 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   // a picture of the package, fetched by the wiki for the worker (it has
   // no network) and drawn on the canvas
   await cv.getByText(/^(picture|bild): 32 × 32$/i).waitFor();
+  // the plugin's own picture from its file area (files@1), through a link
+  // the plugin made for this person
+  await cv.getByText(/^(own picture|eigenes bild): 32 × 32$/i).waitFor();
   const cframe = cv.locator('iframe.ew-pv-canvas');
   assert.equal(await cframe.getAttribute('sandbox'), 'allow-scripts', 'the frame of the canvas is sandboxed, only scripts');
   assert.equal(await cframe.getAttribute('aria-hidden'), 'true', 'the canvas is not read out; its tree is');

@@ -452,6 +452,20 @@ actions:
         as: member
         path_params_json: '{"name": "Not_A_Name"}'
         status: 400
+  - id: example.hello.files.picture
+    category: CATEGORY_ACTION
+    method: GET
+    path: picture/link
+    summary: {text: {en: Get a link to the plugin's own picture for the canvas of its view, de: Einen Link zum eigenen Bild des Plugins für die Zeichenfläche seiner Ansicht holen}}
+    signed_in: true
+    response:
+      json: '{"type": "object", "properties": {"token": {"type": "string"}}}'
+    success_status: 200
+    # holds with and without the grants: a link needs a signed-in person
+    examples:
+      - name: guest
+        as: guest
+        status: 401
   - id: example.hello.note.set
     category: CATEGORY_ACTION
     method: PUT
