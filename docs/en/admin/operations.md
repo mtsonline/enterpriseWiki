@@ -190,7 +190,7 @@ To back up:
 | database | `pg_dump --format=custom -f ewiki.dump "$EWIKI_DATABASE_URL"` |
 | databases of SDK plugins | a `pg_dump` of each database from `SELECT role_name FROM sdk_plugin_db` (same URL, other database name); to move to another server, also the roles: `pg_dumpall --roles-only` ([plugins.md](plugins.md#sdk-plugins-in-the-development-mode)) |
 | configuration | the settings of the interface are in the database (in its backup, secrets sealed by the vault); `config.yaml` and `.env` hold the start and the fixed values (may contain secrets, store them encrypted); the key file of the vault separately ([security.md](security.md#secrets-in-the-database)) |
-| uploaded files | directory from `storage.path` (content-addressed, files never change: an incremental backup is enough) |
+| uploaded files | directory from `storage.path` (content-addressed, files never change: an incremental backup is enough); it also holds the own file areas of SDK plugins (`sdk-files`, their paths in the database) |
 | own plugins | `plugins/` in the source tree (or the Git repository of the plugin) |
 
 Restore:
@@ -442,6 +442,19 @@ Background jobs also run (list and "run now" under *Administration → E-mail*, 
 | `updates.check` | daily (and 3 s after the start) | check for updates of the core and the plugins (`plugins.updates.check`); in Docker the notice for the update helper |
 
 In cluster mode each job only runs on one instance at a time (advisory lock).
+
+## Cluster network
+
+In mode `cluster` the nodes share the database. With the cluster network they also connect to each other, so people editing the same page at different nodes see each other.
+
+- **Settings** (only in `config.yaml`): `cluster.listen` (the port for the other nodes, e.g. `:7443`), `cluster.advertise` (how the others reach this node, `host:port`) and `cluster.dir` (the folder of the node's key and certificate, readable only by the wiki).
+- **Security:** TLS 1.3 only, with the hybrid post-quantum key exchange X25519MLKEM768, and certificates of the cluster's own authority (ML-DSA-65, NIST FIPS 204) on both sides. Every node accepts only nodes listed and not revoked. No rights of people travel: every node checks its own visitors.
+- **Firewall:** open `cluster.listen` only between the nodes.
+- **A new node joins:** in *Administration → Cluster* (instance administrators) or with `ewiki cluster token`, make a token (10 minutes, once). On the new node, with its `config.yaml`, run `ewiki cluster join TOKEN`: the node makes its key in `cluster.dir`, the key never leaves it. Certificates last 30 days and renew themselves after 20.
+- **Revoke:** *Administration → Cluster* or `ewiki cluster revoke ID`; the other nodes no longer accept it within seconds.
+- **A node fails:** its editors vanish from the list of the others within 6 seconds; their browsers connect to another node and nothing is lost.
+- `ewiki cluster nodes` lists the nodes with their last sign of life and the validity of their certificate.
+- **Methods** (*Administration → Cluster* or `ewiki cluster security KEX[,KEX] SIGNATURE`, stored as `cluster_security`): the key exchanges in order of preference (X25519MLKEM768 by default, SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024) and the signature method (ML-DSA-65 by default, ML-DSA-44, ML-DSA-87). Only post-quantum methods of the Go standard library. A new key exchange holds for the next connections. A new signature method takes effect with **Renew the authority** (`ewiki cluster authority`): the nodes get new keys and certificates within seconds, the old authority stays trusted for 30 days.
 
 ## Logs and monitoring
 

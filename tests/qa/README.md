@@ -65,7 +65,18 @@ EWIKI_QA_LIVE_OFFICE=50x4,200x4 tests/qa/local.sh live
 
 As in a large company, many working groups work live at the same time, each in its own instance of a page: the editor of the page and the whiteboards (drawings) shown in it, and on many pages at once. A stage is *pages* x *instances per page* x *persons per instance* (`-live-stages`, default `1x1x5,1x20x6,10x10x6,50x10x6`). Every person keeps a connection to the room of their instance and writes without pause for `-live-hold` (default 60 s): changes (`-live-rate`, 3 a second in the editor) and the cursor or pointer. Measured per stage: the time from a change to each other person of the group (p50, p95, p99, maximum), changes that never arrived (each sender numbers them), gaps of more than a second in the stream of a person, connections that failed or broke off, CPU and memory of the wiki. A stage passes with p95 ≤ 100 ms, p99 ≤ 250 ms, maximum ≤ 1 s and nothing lost, no gap and no broken connection. The report gets the section "Live collaboration".
 
-Office documents (`-live-office`, default `10x4,50x4`: *documents* x *persons per document*): the routine starts a small office server of its own (discovery and proof key) and sets it up in the wiki for the time of the test. Each person opens the document; the office server then talks to the wiki as a real one does over WOPI: CheckFileInfo for each person, Lock, GetFile, a save every 2 seconds (PutFile), RefreshLock, Unlock. At the end the wiki must hand out exactly the last saved version. A stage passes without a failed request and without a lost save. Several cluster nodes follow (plan of 25.12.2026).
+Office documents (`-live-office`, default `10x4,50x4`: *documents* x *persons per document*): the routine starts a small office server of its own (discovery and proof key) and sets it up in the wiki for the time of the test. Each person opens the document; the office server then talks to the wiki as a real one does over WOPI: CheckFileInfo for each person, Lock, GetFile, a save every 2 seconds (PutFile), RefreshLock, Unlock. At the end the wiki must hand out exactly the last saved version. A stage passes without a failed request and without a lost save.
+
+## Live collaboration in a cluster (`local.sh cluster`)
+
+```bash
+tests/qa/local.sh cluster
+EWIKI_QA_LIVE_STAGES=10x10x6 EWIKI_QA_LIVE_HOLD=5m tests/qa/local.sh cluster
+```
+
+The routine starts three nodes of one cluster on this computer: the same database and files, each node with its own port (`18080`–`18082`) and its own port of the cluster network. Each node joins with a token, as an administrator does it (`ewiki cluster token`, `ewiki cluster join`). The persons of a group are spread over the nodes (`-live-nodes`), so every change goes from node to node. The stages and thresholds are those of `local.sh live`.
+
+A last stage (1 page x 10 instances x 6 persons) stops the third node after a third of the time (`-live-fail-node`, `-live-fail-pid`). Every person whose connection broke connects to another node. The stage passes when no connection failed at the start, at least one broke off, every broken one came back and the slowest within 10 seconds. This stage measures the switch; it does not count changes lost during the switch.
 
 ## Important switches
 

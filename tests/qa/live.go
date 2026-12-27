@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +34,14 @@ type LiveOptions struct {
 	Rate   float64       // changes per second and person in the editor
 	// Office: documents x persons per document, per stage (office.go)
 	Office string
+	// Nodes: the base URLs of all nodes of a cluster (empty: only the
+	// wiki under test); the persons of a room are spread over them
+	Nodes []string
+	// FailNode and FailPID: a last stage in which the node FailNode
+	// (process FailPID on this machine) is stopped after a third of the
+	// measuring time; its persons connect to another node (level C)
+	FailNode string
+	FailPID  int
 }
 
 // LiveStage is one stage of the live load.
@@ -53,7 +63,13 @@ type LiveStage struct {
 	SystemCPU   float64  `json:"machine_cpu_cores"`
 	Cores       int      `json:"cores"`
 	WikiRSS     float64  `json:"wiki_rss_mb"`
-	Met         bool     `json:"met"`
+	Nodes       int      `json:"nodes,omitempty"`
+	// Failover: a node was stopped during the stage; Reconnected persons
+	// connected to another node, the slowest within ReconnectMax ms
+	Failover     bool  `json:"failover,omitempty"`
+	Reconnected  int   `json:"reconnected,omitempty"`
+	ReconnectMax int64 `json:"reconnect_max_ms,omitempty"`
+	Met          bool  `json:"met"`
 }
 
 // LiveResult is written to live.json.
@@ -118,7 +134,7 @@ func live(o Options, lo LiveOptions, w *World) error {
 		if err != nil {
 			return err
 		}
-		ls := liveStage(o, lo, rooms, st.group, cookies, editors)
+		ls := liveStage(o, lo, rooms, st.group, cookies, editors, false)
 		ls.Pages, ls.Instances, ls.Group = st.pages, st.instances, st.group
 		res.Stages = append(res.Stages, ls)
 		fmt.Printf("live: %4d pages x %3d instances x %2d persons = %6d connections (%d failed, %d broke off): relay p95 %5.0f ms, p99 %5.0f ms, max %5.0f ms, lost %d, gaps %d; CPU cores: wiki %.1f, generator %.1f, machine %.1f of %d; wiki %4.0f MB; targets met: %v\n",
@@ -128,7 +144,21 @@ func live(o Options, lo LiveOptions, w *World) error {
 		}
 		time.Sleep(5 * time.Second)
 	}
-	if err := liveOffice(o, lo, w, adm, res, cookies, editors); err != nil {
+	if lo.FailNode != "" {
+		// level C: a node fails in the middle of the work
+		rooms, err := livePages(adm, w, 1, 10)
+		if err != nil {
+			return err
+		}
+		ls := liveStage(o, lo, rooms, 6, cookies, editors, true)
+		ls.Pages, ls.Instances, ls.Group = 1, 10, 6
+		res.Stages = append(res.Stages, ls)
+		fmt.Printf("live: failover of a node: %d persons broke off, %d connected to another node, the slowest after %d ms; targets met: %v\n",
+			ls.Broken, ls.Reconnected, ls.ReconnectMax, ls.Met)
+		if err := writeJSON(o.Out, "live.json", res); err != nil {
+			return err
+		}
+	} else if err := liveOffice(o, lo, w, adm, res, cookies, editors); err != nil {
 		return err
 	}
 	res.Notes = append(res.Notes, "Wiki, database and load generator ran on the same machine ("+res.Machine+"). The generator needs part of the CPU itself, so the numbers are a lower bound for this hardware.")
@@ -208,7 +238,14 @@ func livePages(adm *Client, w *World, pages, instances int) ([][]int64, error) {
 
 // liveStage runs one stage: group persons in every room for the measuring
 // time, then counts what reached whom.
-func liveStage(o Options, lo LiveOptions, pages [][]int64, group int, cookies []string, editors []int) LiveStage {
+func liveStage(o Options, lo LiveOptions, pages [][]int64, group int, cookies []string, editors []int, failover bool) LiveStage {
+	bases := lo.Nodes
+	if len(bases) == 0 {
+		bases = []string{o.Base}
+	}
+	if !failover {
+		lo.FailNode = ""
+	}
 	rec := newRecorder()
 	var rooms []*liveRoom
 	for _, pg := range pages {
@@ -216,8 +253,9 @@ func liveStage(o Options, lo LiveOptions, pages [][]int64, group int, cookies []
 			rooms = append(rooms, &liveRoom{id: id})
 		}
 	}
-	st := LiveStage{Connections: len(rooms) * group}
-	var failed, broken, received, gaps atomic.Int64
+	st := LiveStage{Connections: len(rooms) * group, Nodes: len(bases), Failover: failover}
+	var failed, broken, received, gaps, reconnected, reconnectMax atomic.Int64
+	var failing atomic.Bool // a node was stopped: pauses do not count as gaps
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var wg sync.WaitGroup
@@ -235,28 +273,35 @@ func liveStage(o Options, lo LiveOptions, pages [][]int64, group int, cookies []
 			p := &livePerson{id: next.Add(1), seen: map[uint64]uint64{}}
 			room.members = append(room.members, p)
 			wg.Add(1)
-			go func(room *liveRoom, p *livePerson, cookie string, whiteboard bool) {
+			// the persons of a room are spread over the nodes of a cluster,
+			// so their changes have to cross the cluster network
+			home := bases[(ri+g)%len(bases)]
+			go func(room *liveRoom, p *livePerson, cookie string, whiteboard bool, home string) {
 				defer wg.Done()
-				c := newClient(o.Base, "live")
-				c.Cookie = cookie
-				dctx, dc := context.WithTimeout(ctx, 60*time.Second)
-				conn, _, err := dialCollab(dctx, c, room.id, "de", "")
-				dc()
+				dial := func(base string, wait time.Duration) (*websocket.Conn, error) {
+					c := newClient(base, "live")
+					c.Cookie = cookie
+					dctx, dc := context.WithTimeout(ctx, wait)
+					defer dc()
+					conn, _, err := dialCollab(dctx, c, room.id, "de", "")
+					if err == nil {
+						conn.SetReadLimit(1 << 20)
+					}
+					return conn, err
+				}
+				conn, err := dial(home, 60*time.Second)
 				if err != nil {
 					failed.Add(1)
 					return
 				}
-				defer func() { _ = conn.CloseNow() }()
-				conn.SetReadLimit(1 << 20)
-				done := make(chan struct{})
-				go func() { // reading: latency, order, gaps
-					defer close(done)
+				broke := make(chan struct{}, 1)
+				read := func(conn *websocket.Conn) { // latency, order, gaps
 					last := time.Now()
 					for {
 						typ, data, err := conn.Read(ctx)
 						if err != nil {
 							if ctx.Err() == nil {
-								broken.Add(1)
+								broke <- struct{}{}
 							}
 							return
 						}
@@ -265,7 +310,7 @@ func liveStage(o Options, lo LiveOptions, pages [][]int64, group int, cookies []
 						if from := time.Unix(0, start.Load()); measuring.Load() && last.Before(from) {
 							last = from
 						}
-						if measuring.Load() && now.Sub(last) > time.Second {
+						if measuring.Load() && now.Sub(last) > time.Second && !failing.Load() {
 							gaps.Add(1)
 						}
 						last = now
@@ -282,7 +327,38 @@ func liveStage(o Options, lo LiveOptions, pages [][]int64, group int, cookies []
 							p.mu.Unlock()
 						}
 					}
-				}()
+				}
+				go read(conn)
+				defer func() { _ = conn.CloseNow() }()
+				// reconnect: after the failure of the node of this person, to
+				// another node of the cluster, as a browser does
+				reconnect := func() bool {
+					failing.Store(true)
+					t0 := time.Now()
+					_ = conn.CloseNow()
+					for i := 1; ctx.Err() == nil && time.Since(t0) < 30*time.Second; i++ {
+						next := bases[(slices.Index(bases, home)+i)%len(bases)]
+						if next == lo.FailNode {
+							continue
+						}
+						c, err := dial(next, 5*time.Second)
+						if err != nil {
+							continue
+						}
+						conn, home = c, next
+						reconnected.Add(1)
+						ms := time.Since(t0).Milliseconds()
+						for {
+							old := reconnectMax.Load()
+							if ms <= old || reconnectMax.CompareAndSwap(old, ms) {
+								break
+							}
+						}
+						go read(conn)
+						return true
+					}
+					return false
+				}
 				<-ready
 				r := rand.New(rand.NewPCG(p.id, 7)) // #nosec G404 -- timing of a test, not security
 				// the editor: rate changes a second; a whiteboard: fewer
@@ -296,6 +372,12 @@ func liveStage(o Options, lo LiveOptions, pages [][]int64, group int, cookies []
 				for ctx.Err() == nil && !stopSend.Load() {
 					select {
 					case <-ctx.Done():
+					case <-broke:
+						broken.Add(1)
+						if lo.FailNode == "" || !reconnect() {
+							return
+						}
+						continue
 					case <-time.After(time.Duration((0.5 + r.Float64()) * float64(tick))):
 					}
 					if ctx.Err() != nil || stopSend.Load() {
@@ -312,15 +394,20 @@ func liveStage(o Options, lo LiveOptions, pages [][]int64, group int, cookies []
 					}
 					wc()
 					clock++
-					if err != nil {
-						if ctx.Err() == nil {
+					if err != nil && ctx.Err() == nil {
+						// the reader reports the broken connection
+						select {
+						case <-broke:
+							broken.Add(1)
+						case <-time.After(2 * time.Second):
 							broken.Add(1)
 						}
-						return
+						if lo.FailNode == "" || !reconnect() {
+							return
+						}
 					}
 				}
-				<-done
-			}(room, p, cookies[acct], room.id != pages[pageOf(pages, ri)][0])
+			}(room, p, cookies[acct], room.id != pages[pageOf(pages, ri)][0], home)
 		}
 	}
 	// everybody connects first (the ramp is not measured), then the stage
@@ -333,7 +420,16 @@ func liveStage(o Options, lo LiveOptions, pages [][]int64, group int, cookies []
 	cpu0 = cpuSeconds(o.ServerPID)
 	gen0 := selfCPU()
 	sys0, cores := busyCPU()
-	time.Sleep(lo.Hold)
+	if failover && lo.FailPID > 0 {
+		time.Sleep(lo.Hold / 3)
+		fmt.Printf("live: stopping the node %s (process %d)\n", lo.FailNode, lo.FailPID)
+		if pr, err := os.FindProcess(lo.FailPID); err == nil {
+			_ = pr.Kill()
+		}
+		time.Sleep(lo.Hold - lo.Hold/3)
+	} else {
+		time.Sleep(lo.Hold)
+	}
 	measuring.Store(false)
 	el := time.Since(t0).Seconds()
 	cpu1 := cpuSeconds(o.ServerPID)
@@ -373,6 +469,14 @@ func liveStage(o Options, lo LiveOptions, pages [][]int64, group int, cookies []
 	for _, op := range ops {
 		st.Relay = op
 	}
+	st.Reconnected, st.ReconnectMax = int(reconnected.Load()), reconnectMax.Load()
+	if failover {
+		// a stopped node: its persons broke off and came back within 10 s at
+		// another node (changes in between reach them through the document's
+		// own synchronisation in a browser, which this generator does not play)
+		st.Met = st.Failed == 0 && st.Broken > 0 && st.Reconnected == st.Broken && st.ReconnectMax <= 10000 && st.Relay.Count > 0
+		return st
+	}
 	st.Met = st.Failed == 0 && st.Broken == 0 && st.Lost == 0 && st.Gaps == 0 &&
 		st.Relay.Count > 0 && st.Relay.P95 <= liveP95 && st.Relay.P99 <= liveP99 && st.Relay.Max <= liveMax
 	return st
@@ -402,6 +506,16 @@ func liveTable(b *strings.Builder, r *LiveResult) {
 		}
 		fmt.Fprintf(b, "| %d | %d | %d | %d | %d | %d | %.1f | %.1f | %.1f | %.1f | %d | %d | %.1f / %.1f / %.1f of %d | %.0f | %s |\n",
 			s.Pages, s.Instances, s.Group, s.Connections, s.Failed, s.Broken, s.Relay.P50, s.Relay.P95, s.Relay.P99, s.Relay.Max, s.Lost, s.Gaps, s.WikiCPU, s.GenCPU, s.SystemCPU, s.Cores, s.WikiRSS, met)
+	}
+	for _, s := range r.Stages {
+		if s.Failover {
+			met := "no"
+			if s.Met {
+				met = "yes"
+			}
+			fmt.Fprintf(b, "\nFailure of a node in the middle of the work (%d nodes): %d persons broke off, %d connected to another node, the slowest after %d ms (target: all within 10 s). Targets: %s.\n",
+				s.Nodes, s.Broken, s.Reconnected, s.ReconnectMax, met)
+		}
 	}
 	if len(r.Office) > 0 {
 		b.WriteString("\nOffice documents (the load generator plays the office server; the wiki checks every request with its proof key):\n\n")

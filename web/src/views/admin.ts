@@ -46,6 +46,7 @@ import { errorPage } from './content';
 import { watchesAdmin } from './adminWatches';
 import { languagesAdmin } from './adminLanguages';
 import { sitesAdmin } from './adminSites';
+import { clusterAdmin } from './adminCluster';
 import { askFactor, mfaAdmin } from './adminMFA';
 import { askExternal, confirmInstall, isExternalRefusal, originBadge, originDetails, trustedSources, sourceCredentials, type Origin } from './adminPluginOrigin';
 import { sdkPlugins } from './adminSdkPlugins';
@@ -53,7 +54,7 @@ import { packageInspect, packageKeys, packageLeftovers, packageRevocations, pack
 
 interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean; upload_quota_mb?: number | null; upload?: Quota }
 
-const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'connections', 'updates', 'settings', 'limits', 'data', 'consent', 'privacy', 'erasure', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'import', 'license', 'sites', 'maintenance', 'demo'];
+const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'connections', 'updates', 'settings', 'limits', 'data', 'consent', 'privacy', 'erasure', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'import', 'license', 'sites', 'cluster', 'maintenance', 'demo'];
 
 /** global permission of each administration page ('' = category managers too) */
 const SECTION_PERMS: Record<string, string> = {
@@ -73,7 +74,7 @@ const CORE_AREAS: Record<string, AdminArea> = {
   webhooks: 'integrations', mail: 'integrations', connections: 'integrations',
   audit: 'security', keys: 'security', consent: 'security', privacy: 'security', erasure: 'security',
   settings: 'operations', limits: 'operations', cache: 'operations', plugins: 'operations', updates: 'operations',
-  license: 'operations', sites: 'operations', maintenance: 'operations',
+  license: 'operations', sites: 'operations', cluster: 'operations', maintenance: 'operations',
 };
 
 /** adminSections lists the administration pages the user may open, each with its area of the menu. */
@@ -82,7 +83,7 @@ export function adminSections(): { id: string; label: string; area: AdminArea }[
     const k = SECTION_PERMS[s];
     if (s === 'languages') return canTranslateAny();
     if (s === 'templates') return mayOpenTemplates();
-    if (s === 'sites') return isInstanceAdmin();
+    if (s === 'sites' || s === 'cluster') return isInstanceAdmin();
     if (s === 'overview' || s === 'demo' || s === 'maintenance') return isAdmin();
     // license and plugin installation concern the whole instance
     if (s === 'scim') return hasPerm(k) && (state.site.site === 'main' || isInstanceAdmin());
@@ -251,6 +252,7 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
       case 'privacy': await privacyAdmin(panel); break;
       case 'erasure': await privacyErasure(panel); break;
       case 'sites': await sitesAdmin(panel); break;
+      case 'cluster': await clusterAdmin(panel); break;
       case 'maintenance': await maintenanceAdmin(panel); break;
       case 'demo': await demoAdmin(panel); break;
       case 'dashboard': await dashboardAdmin(panel); break;

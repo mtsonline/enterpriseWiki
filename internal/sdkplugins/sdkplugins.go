@@ -267,6 +267,8 @@ type Options struct {
 	Content sdkhost.ContentBackend
 	// Media reads the media library for the person of a call.
 	Media sdkhost.MediaBackend
+	// Files keeps the own file areas of the plugins.
+	Files sdkhost.FilesBackend
 	// Events holds the events the plugins subscribed to (nil: none).
 	Events sdkhost.EventStore
 	// HostVersion is told to the plugins.
@@ -544,7 +546,7 @@ func (m *Manager) startOne(e *entry, o Options) error {
 	}
 	spec := sdkhost.Spec{
 		ID: e.info.ID, Version: e.info.Version, Binary: c.Program, ManifestSHA256: sum[:],
-		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, PersonData: o.PersonData, Connections: o.Connections, Content: o.Content, Media: o.Media, Events: o.Events,
+		Dir: filepath.Join(o.Dir, e.info.ID), HostVersion: o.HostVersion, Backend: o.Backend, People: o.People, PersonData: o.PersonData, Connections: o.Connections, Content: o.Content, Media: o.Media, Files: o.Files, Events: o.Events,
 		Sandbox: sdkhost.Sandbox{Launcher: o.Launcher, Off: o.SandboxOff}, Limits: lim,
 		Net:     sdkhost.Net{Targets: slices.Clone(c.Net), AllowInternal: c.AllowInternal},
 		Granted: granted(c),

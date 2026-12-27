@@ -3,7 +3,7 @@
 // as their own process, confined, without a signature check; the panel says
 // so plainly and shows why a plugin does not run.
 import { pluginPagesList } from './pluginPages';
-import { api, ApiError } from '../core/api';
+import { api, ApiError, humanSize } from '../core/api';
 import { fmtDate, h } from '../core/dom';
 import { t } from '../core/i18n';
 import { toast } from '../core/announce';
@@ -319,6 +319,39 @@ async function jobsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | nu
           : h('p', null, t('plugins.sdk.jobs.no_runs')))));
   };
   await render();
+  return section;
+}
+
+interface SdkFileArea {
+  files: number; bytes: number; limit_bytes: number; limit_files: number;
+  list: { path: string; size: number; content_type: string; modified_at: string }[];
+}
+
+/**
+ * filesSection shows the own file area of a plugin (grant files.read or
+ * files.write): how much it uses of its limits and its first files by
+ * path. Only the plugin changes its files; deleting the plugin's data
+ * removes them after a backup.
+ */
+async function filesSection(p: SdkPlugin, lang: string): Promise<HTMLElement | null> {
+  if (p.error || !(p.grants?.includes('files.read') || p.grants?.includes('files.write'))) return null;
+  const section = h('section', { 'aria-labelledby': `ew-files-${p.id}` });
+  let area: SdkFileArea;
+  try { area = await api.get<SdkFileArea>(`admin/plugins/sdk/${encodeURIComponent(p.id)}/files`); } catch (e) {
+    section.replaceChildren(h('h3', { id: `ew-files-${p.id}` }, t('plugins.sdk.files.title', { name: p.id })), h('p', { class: 'ew-form-alert' }, errorText(e)));
+    return section;
+  }
+  section.replaceChildren(
+    h('h3', { id: `ew-files-${p.id}` }, t('plugins.sdk.files.title', { name: p.id })),
+    h('p', null, t('plugins.sdk.files.use', { files: String(area.files), limit_files: String(area.limit_files), bytes: humanSize(area.bytes), limit_bytes: humanSize(area.limit_bytes) })),
+    area.list.length ? h('table', { class: 'ew-table' }, h('caption', null, area.files > area.list.length ? t('plugins.sdk.files.caption_first', { n: String(area.list.length) }) : t('plugins.sdk.files.caption')),
+      h('thead', null, h('tr', null, ...[t('plugins.sdk.files.path'), t('plugins.sdk.files.size'), t('plugins.sdk.files.type'), t('plugins.sdk.files.modified')].map((x) => h('th', { scope: 'col' }, x)))),
+      h('tbody', null, ...area.list.map((f) => h('tr', null,
+        h('td', null, h('code', null, f.path)),
+        h('td', null, humanSize(f.size)),
+        h('td', null, f.content_type),
+        h('td', null, new Date(f.modified_at).toLocaleString(lang))))))
+      : h('p', null, t('plugins.sdk.files.none')));
   return section;
 }
 
@@ -715,6 +748,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => outboxSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => jobsSection(p, lang)))),
+    ...(await Promise.all(data.plugins.map((p) => filesSection(p, lang)))),
     ...data.plugins.map((p) => verifySection(p)),
     ...(await Promise.all(data.plugins.filter((p) => !p.error).map((p) => adminConnectionsSection(p.id)))),
     ...data.plugins.map((p) => actionConsole(p, lang)));

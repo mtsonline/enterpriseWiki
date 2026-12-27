@@ -191,7 +191,7 @@ Zu sichern sind:
 | Datenbank | `pg_dump --format=custom -f ewiki.dump "$EWIKI_DATABASE_URL"` |
 | Datenbanken von SDK-Plugins | je `pg_dump` der Datenbanken aus `SELECT role_name FROM sdk_plugin_db` (gleiche URL, anderer Datenbankname); für einen Umzug auf einen anderen Server dazu die Rollen: `pg_dumpall --roles-only` ([plugins.md](plugins.md#sdk-plugins-im-entwicklungsmodus)) |
 | Konfiguration | die Einstellungen der Oberfläche liegen in der Datenbank (in deren Sicherung, Geheimnisse vom Tresor versiegelt); `config.yaml` und `.env` enthalten den Start und die Festwerte (können Geheimnisse enthalten, verschlüsselt ablegen); die Schlüsseldatei des Tresors getrennt ([security.md](security.md#geheimnisse-in-der-datenbank)) |
-| hochgeladene Dateien | Verzeichnis aus `storage.path` (inhaltsadressiert, Dateien ändern sich nie: inkrementelle Sicherung genügt) |
+| hochgeladene Dateien | Verzeichnis aus `storage.path` (inhaltsadressiert, Dateien ändern sich nie: inkrementelle Sicherung genügt); dort liegen auch die eigenen Dateibereiche von SDK-Plugins (`sdk-files`, ihre Pfade in der Datenbank) |
 | eigene Plugins | `plugins/` im Quellbaum (bzw. das Git-Repository des Plugins) |
 
 Wiederherstellen:
@@ -447,6 +447,19 @@ Außerdem laufen Hintergrundjobs (Liste und „jetzt ausführen“ unter *Admini
 | `updates.check` | täglich (und 3 s nach dem Start) | auf Updates des Kerns und der Plugins prüfen (`plugins.updates.check`); unter Docker der Hinweis für den Update-Helfer |
 
 Im Cluster-Modus läuft jeder Job zur selben Zeit nur auf einer Instanz (Advisory Lock).
+
+## Cluster-Netz
+
+Im Modus `cluster` teilen sich die Knoten die Datenbank. Mit dem Cluster-Netz verbinden sie sich außerdem untereinander. So sehen sich Personen, die an verschiedenen Knoten dieselbe Seite bearbeiten.
+
+- **Einstellungen** (nur in `config.yaml`): `cluster.listen` (der Port für die anderen Knoten, z. B. `:7443`), `cluster.advertise` (wie die anderen diesen Knoten erreichen, `host:port`) und `cluster.dir` (der Ordner für Schlüssel und Zertifikat des Knotens, nur für das Wiki lesbar).
+- **Sicherheit:** nur TLS 1.3 mit dem hybriden Post-Quanten-Schlüsseltausch X25519MLKEM768 und Zertifikaten der eigenen Zertifizierungsstelle des Clusters (ML-DSA-65, NIST FIPS 204) auf beiden Seiten. Jeder Knoten nimmt nur gelistete, nicht widerrufene Knoten an. Rechte von Personen werden nicht übertragen: Jeder Knoten prüft seine eigenen Besucher.
+- **Firewall:** `cluster.listen` nur zwischen den Knoten öffnen.
+- **Ein neuer Knoten tritt bei:** In *Verwaltung → Cluster* (Instanz-Administration) oder mit `ewiki cluster token` ein Token erzeugen (10 Minuten, einmal). Auf dem neuen Knoten mit seiner `config.yaml` `ewiki cluster join TOKEN` ausführen. Der Knoten erzeugt seinen Schlüssel in `cluster.dir`, der Schlüssel verlässt ihn nie. Zertifikate gelten 30 Tage und erneuern sich nach 20 Tagen selbst.
+- **Widerrufen:** *Verwaltung → Cluster* oder `ewiki cluster revoke ID`; die anderen Knoten nehmen ihn binnen Sekunden nicht mehr an.
+- **Ein Knoten fällt aus:** Seine Bearbeitenden verschwinden binnen 6 Sekunden aus der Liste der anderen. Ihre Browser verbinden sich mit einem anderen Knoten, nichts geht verloren.
+- `ewiki cluster nodes` listet die Knoten mit letztem Lebenszeichen und Gültigkeit des Zertifikats.
+- **Verfahren** (*Verwaltung → Cluster* oder `ewiki cluster security KEX[,KEX] SIGNATUR`, gespeichert als `cluster_security`): der Schlüsseltausch in der Reihenfolge der Vorliebe (Vorgabe X25519MLKEM768, außerdem SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024) und das Signaturverfahren (Vorgabe ML-DSA-65, außerdem ML-DSA-44, ML-DSA-87). Nur Post-Quanten-Verfahren der Go-Standardbibliothek. Ein neuer Schlüsseltausch gilt für die nächsten Verbindungen. Ein neues Signaturverfahren wirkt mit **Zertifizierungsstelle erneuern** (`ewiki cluster authority`): Die Knoten erhalten binnen Sekunden neue Schlüssel und Zertifikate, die alte Zertifizierungsstelle bleibt 30 Tage vertrauenswürdig.
 
 ## Logs und Überwachung
 

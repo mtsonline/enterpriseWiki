@@ -20,6 +20,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/plugindb"
 	"github.com/mtsonline/enterprisewiki/internal/pluginmgr"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
+	"github.com/mtsonline/enterprisewiki/sdk/manifest"
 )
 
 // routesPlugins registers the routes of plugins: list, switch on and off, install, update, remove.
@@ -77,6 +78,20 @@ func (s *Server) routesPlugins() {
 		}
 		v, err := s.app.Instance.Outbox(r.Context(), r.PathValue("id"), state)
 		return v, outboxErr(err)
+	})
+	// action: core.plugins.sdk.files.area (use and first files of an SDK plugin's own file area)
+	s.handle("GET /api/v1/admin/plugins/sdk/{id}/files", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if err := requireInstance(r); err != nil {
+			return nil, err
+		}
+		id := r.PathValue("id")
+		if !manifest.ValidID(id) {
+			return nil, apperr.BadRequest("%q is not a plugin id", id)
+		}
+		if s.app.Instance == nil {
+			return nil, apperr.NotFound("file area")
+		}
+		return s.app.Instance.SDKFileArea(r.Context(), id, 200)
 	})
 	// action: core.plugins.sdk.outbox.retry (a failed entry waits again)
 	s.handle("POST /api/v1/admin/plugins/sdk/{id}/outbox/{uid}/retry", func(w http.ResponseWriter, r *http.Request) (any, error) {

@@ -129,6 +129,31 @@ func (s *Server) routesPluginViews() {
 		}
 		return s.app.CanvasMedia(r.Context(), r.PathValue("id"), r.PathValue("view"), id)
 	}))
+	// A file of a plugin's own file area (files@1) through an address of
+	// Files.FileLink: only for the person and site it was made for, only
+	// for the plugin that made it and only while the content is the same
+	// (internal/app/sdkfiles.go). The canvas of a view draws it as
+	// "file:<token>" (web/src/core/remoteview.ts).
+	// action: core.plugins.sdk.files.link
+	h.RecordRoute("GET /api/v1/plugins/files/{id}/{token}")
+	s.app.Mux.HandleFunc("GET /api/v1/plugins/files/{id}/{token}", func(w http.ResponseWriter, r *http.Request) {
+		p, err := requireUser(r)
+		if err != nil {
+			h.WriteError(w, r, err)
+			return
+		}
+		if s.app.Instance == nil {
+			h.WriteError(w, r, apperr.NotFound("file"))
+			return
+		}
+		l, content, err := s.app.Instance.OpenSDKFileLink(r.Context(), r.PathValue("id"), r.PathValue("token"), s.app.Site, p.ID())
+		if err != nil {
+			h.WriteError(w, r, err)
+			return
+		}
+		defer content.Close()
+		storage.ServeContent(w, r, content, l.File, "", !l.Download, "private, no-store")
+	})
 	// The frame of a view of way 2: no session (the frame is sandboxed and
 	// sends no cookies); the sealed token in the address stands for the
 	// person and is taken once. Its own strict CSP (remoteui.CSP).

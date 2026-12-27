@@ -423,6 +423,28 @@ actions:
         as: outsider
         path_params_json: '{"id": "example.none"}'
         status: 403
+  - id: core.plugins.sdk.files.area
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/{id}/files
+    summary:
+      text:
+        en: Show the use and the first files of an SDK plugin's own file area
+        de: Belegung und erste Dateien des eigenen Dateibereichs eines SDK-Plugins anzeigen
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL, instance: true}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, files], args: [id], builtin: true}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
+        status: 403
   - id: core.plugins.sdk.outbox.retry
     category: CATEGORY_ACTION
     method: POST
@@ -1090,6 +1112,25 @@ actions:
       - name: default
         as: self
         path_params_json: '{"id": "example.none", "view": "none", "media": 999999}'
+        status: 404
+  - id: core.plugins.sdk.files.link
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/plugins/files/{id}/{token}
+    summary:
+      text:
+        en: Get a file of an SDK plugin's own file area through a short-lived link the plugin made for you
+        de: Eine Datei aus dem eigenen Dateibereich eines SDK-Plugins über einen kurzlebigen Link holen, den das Plugin für Sie erstellt hat
+    path_params:
+      json: '{"type": "object", "required": ["id", "token"], "properties": {"id": {"type": "string"}, "token": {"type": "string"}}}'
+    signed_in: true
+    success_status: 200
+    cli: {command: [plugin, files, link], args: [id, token]}
+    ui: {entry: /app/p/:id/:view}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"id": "example.none", "token": "0000000000000000000000000000000000000000000000000000000000000000"}'
         status: 404
   - id: core.plugins.sdk.source_keep.get
     category: CATEGORY_ACTION

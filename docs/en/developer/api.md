@@ -553,6 +553,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `POST` | `/api/v1/plugins/views/{id}/{view}/check` |
 | `GET` | `/api/v1/plugins/views/{id}/{view}/images/{name}` |
 | `GET` | `/api/v1/plugins/views/{id}/{view}/media/{media}` |
+| `GET` | `/api/v1/plugins/files/{id}/{token}` |
 | `POST` | `/api/v1/plugins/macros/{id}/{macro}/settings` |
 | `POST` | `/api/v1/plugins/forms/{plugin}/{form}` |
 | `GET` | `/api/v1/plugins/confirm/{plugin}/{name}` |
@@ -636,6 +637,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/events` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/events/{event}/retry` |
 | `DELETE` | `/api/v1/admin/plugins/sdk/{id}/events/{event}` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/files` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/jobs` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/jobs/{job}/run` |
 | `GET` | `/api/v1/admin/connections` |
@@ -1027,6 +1029,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/x/content.forms/submissions/{sid}/files/{n}` |
 
 ### Other
+- **Cluster network** (instance administrators): `GET /api/v1/instance/cluster` answers `{mode, network, nodes}` (each node with `id`, `addr`, `seen_at`, `alive`, `cert_until`, `revoked_at`); `POST /api/v1/instance/cluster/tokens` makes a token to join (`{token, expires_at}`, 10 minutes, once, only with a recent sign-in); `POST /api/v1/instance/cluster/join` `{token}` lets this node join, only from its command line (`ewiki cluster join`); `DELETE /api/v1/instance/cluster/nodes/{id}` revokes a node (recent sign-in). `PUT /api/v1/instance/cluster/security` `{key_exchange, signature}` chooses the methods (only those of the lists `key_exchanges` and `signatures` in the answer of `GET`; recent sign-in); `POST /api/v1/instance/cluster/authority` renews the authority with the signature method of the settings (recent sign-in).
 
 | Method | Path |
 |---|---|
@@ -1061,3 +1064,9 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `GET` | `/api/v1/instance/admins` |
 | `POST` | `/api/v1/instance/admins` |
 | `DELETE` | `/api/v1/instance/admins/{id}` |
+| `GET` | `/api/v1/instance/cluster` |
+| `POST` | `/api/v1/instance/cluster/tokens` |
+| `POST` | `/api/v1/instance/cluster/join` |
+| `DELETE` | `/api/v1/instance/cluster/nodes/{id}` |
+| `PUT` | `/api/v1/instance/cluster/security` |
+| `POST` | `/api/v1/instance/cluster/authority` |

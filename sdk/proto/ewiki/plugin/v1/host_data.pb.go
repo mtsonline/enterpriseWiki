@@ -180,11 +180,16 @@ type PutFileHead struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Path inside the plugin's file area ("boards/3/cover.png"); no "..",
 	// no absolute paths.
-	Path        string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// A hint only: the host takes the type from the content, as for every
+	// upload.
 	ContentType string `protobuf:"bytes,2,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
-	// Expected size; the host refuses more and checks the quota first.
+	// Exact size; the host refuses a file of another size and checks the
+	// limits of the area first.
 	Size int64 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`
-	// Run the wiki's upload checks (virus scanner, file type) first.
+	// Kept for the contract: the host always runs the wiki's upload checks
+	// (size, pixels, type from the content, the scanners) before it stores
+	// a file, also when this is false.
 	Scan          bool `protobuf:"varint,4,opt,name=scan,proto3" json:"scan,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

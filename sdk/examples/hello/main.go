@@ -388,6 +388,7 @@ func (h *hello) mux() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"card": card, "by": plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername(), "manages": res.GetAllowed()})
 	})
+	h.routeGreetingFiles(mux)
 	// a file of the media library, read for the person of the request: the
 	// wiki hands over only what that person may download
 	mux.HandleFunc("GET /media/{medium}/lines", func(w http.ResponseWriter, r *http.Request) {

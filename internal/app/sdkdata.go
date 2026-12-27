@@ -1,7 +1,8 @@
 package app
 
 // The data an SDK plugin leaves behind when it is removed (plan P5d, part
-// 3b): its own database and roles, its files, its settings and options,
+// 3b): its own database and roles, its files (its directory and its file
+// area in the wiki), its settings and options,
 // and its events and outbox records in the wiki. Removing keeps all of it,
 // so installing the plugin again takes it up. Deleting it is a step of its
 // own, for plugins that are not installed: the wiki first writes a backup
@@ -88,6 +89,7 @@ func (a *App) SDKPluginLeftovers(ctx context.Context) ([]SDKPluginData, error) {
 	rows, err := a.Instance.Shared.Query(ctx, `SELECT plugin_id, 'db', 0::bigint FROM sdk_plugin_db
 		UNION ALL SELECT plugin_id, 'events', count(*) FROM sdk_events GROUP BY plugin_id
 		UNION ALL SELECT DISTINCT plugin_id, 'package', 0 FROM sdk_packages
+		UNION ALL SELECT DISTINCT plugin_id, 'area', 0 FROM sdk_plugin_files
 		UNION ALL SELECT subject, 'account', 0 FROM users WHERE kind = 'plugin'
 		UNION ALL SELECT DISTINCT plugin_id, 'in-use', 0 FROM sdk_packages
 			WHERE state IN ('installing', 'updating', 'active', 'disabled', 'previous')`)
@@ -110,6 +112,8 @@ func (a *App) SDKPluginLeftovers(ctx context.Context) ([]SDKPluginData, error) {
 			at(id).Events = n
 		case "account":
 			at(id).Account = true
+		case "area":
+			at(id).Files = true
 		case "package":
 			known = append(known, id)
 		case "in-use":
@@ -235,6 +239,15 @@ func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string,
 			res.Backup = append(res.Backup, file)
 		}
 	}
+	// its file area in the wiki (files@1), with paths and contents
+	areaFile := filepath.Join(dir, "file-area.tar")
+	written, err := a.Instance.backupSDKFileArea(ctx, pluginID, areaFile)
+	if err != nil {
+		return nil, fmt.Errorf("backup of the file area: %w", err)
+	}
+	if written {
+		res.Backup = append(res.Backup, areaFile)
+	}
 	// the settings and what the administrator allowed the plugin (as in
 	// the database: secrets included, so readable only by the wiki's user)
 	settings, opts := c.Settings[pluginID], c.Plugins.SDKOptions[pluginID]
@@ -259,6 +272,10 @@ func (a *App) DeleteSDKPluginData(ctx context.Context, pluginID, confirm string,
 		if err := os.RemoveAll(d); err != nil {
 			return nil, fmt.Errorf("deleting the files in %s (the backup is in %s): %w", d, dir, err)
 		}
+	}
+	// its file area: the contents go with the job sdk.files.gc
+	if _, err := a.Instance.Shared.Exec(ctx, `DELETE FROM sdk_plugin_files WHERE plugin_id=$1`, pluginID); err != nil {
+		return nil, fmt.Errorf("deleting the file area (the backup is in %s): %w", dir, err)
 	}
 	// 3. the database and roles, events, outbox records, settings
 	if err := plugindb.Drop(ctx, a.Instance.Shared, pluginID); err != nil {

@@ -553,6 +553,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/plugins/views/{id}/{view}/check` |
 | `GET` | `/api/v1/plugins/views/{id}/{view}/images/{name}` |
 | `GET` | `/api/v1/plugins/views/{id}/{view}/media/{media}` |
+| `GET` | `/api/v1/plugins/files/{id}/{token}` |
 | `POST` | `/api/v1/plugins/macros/{id}/{macro}/settings` |
 | `POST` | `/api/v1/plugins/forms/{plugin}/{form}` |
 | `GET` | `/api/v1/plugins/confirm/{plugin}/{name}` |
@@ -636,6 +637,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/events` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/events/{event}/retry` |
 | `DELETE` | `/api/v1/admin/plugins/sdk/{id}/events/{event}` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/files` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/jobs` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/jobs/{job}/run` |
 | `GET` | `/api/v1/admin/connections` |
@@ -1027,6 +1029,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/x/content.forms/submissions/{sid}/files/{n}` |
 
 ### Sonstige
+- **Cluster-Netz** (Instanz-Administration): `GET /api/v1/instance/cluster` liefert `{mode, network, nodes}` (je Knoten `id`, `addr`, `seen_at`, `alive`, `cert_until`, `revoked_at`); `POST /api/v1/instance/cluster/tokens` erzeugt ein Token zum Beitreten (`{token, expires_at}`, 10 Minuten, einmal, nur mit frischer Anmeldung); `POST /api/v1/instance/cluster/join` `{token}` lässt diesen Knoten beitreten, nur über seine Kommandozeile (`ewiki cluster join`); `DELETE /api/v1/instance/cluster/nodes/{id}` widerruft einen Knoten (frische Anmeldung). `PUT /api/v1/instance/cluster/security` `{key_exchange, signature}` wählt die Verfahren (nur aus den Listen `key_exchanges` und `signatures` der Antwort von `GET`; frische Anmeldung); `POST /api/v1/instance/cluster/authority` erneuert die Zertifizierungsstelle mit dem Signaturverfahren der Einstellungen (frische Anmeldung).
 
 | Methode | Pfad |
 |---|---|
@@ -1061,3 +1064,9 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/instance/admins` |
 | `POST` | `/api/v1/instance/admins` |
 | `DELETE` | `/api/v1/instance/admins/{id}` |
+| `GET` | `/api/v1/instance/cluster` |
+| `POST` | `/api/v1/instance/cluster/tokens` |
+| `POST` | `/api/v1/instance/cluster/join` |
+| `DELETE` | `/api/v1/instance/cluster/nodes/{id}` |
+| `PUT` | `/api/v1/instance/cluster/security` |
+| `POST` | `/api/v1/instance/cluster/authority` |

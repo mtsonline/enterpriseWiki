@@ -35,10 +35,16 @@ import (
 
 // Config is the complete configuration document.
 type Config struct {
-	Server   Server   `yaml:"server" json:"server"`
-	Mode     string   `yaml:"mode" json:"mode"` // single | cluster
-	Database Database `yaml:"database" json:"database"`
-	Storage  Storage  `yaml:"storage" json:"storage"`
+	Server Server `yaml:"server" json:"server"`
+	Mode   string `yaml:"mode" json:"mode"` // single | cluster
+	// Cluster: the network between the nodes in mode cluster (config.yaml
+	// only; plan-cluster-relay-technik.md)
+	Cluster Cluster `yaml:"cluster,omitempty" json:"cluster"`
+	// ClusterSecurity: the methods of the cluster network, chosen in the
+	// administration (decision of the project owner of 26.12.2026)
+	ClusterSecurity ClusterSecurity `yaml:"cluster_security,omitempty" json:"cluster_security"`
+	Database        Database        `yaml:"database" json:"database"`
+	Storage         Storage         `yaml:"storage" json:"storage"`
 	// Import: where import files may be named by path (config.yaml only)
 	Import    Import                    `yaml:"import,omitempty" json:"import"`
 	Media     Media                     `yaml:"media" json:"media"`
@@ -646,6 +652,37 @@ type Server struct {
 type RateLimit struct {
 	Disabled bool `yaml:"disabled,omitempty" json:"disabled"`
 }
+
+// Cluster is the network between the nodes of a cluster: TLS 1.3 with
+// hybrid post-quantum key exchange and certificates of the cluster's own
+// authority (internal/cluster). Without Listen the nodes share only the
+// database, as before.
+type Cluster struct {
+	// Listen: the address of the node for the other nodes (e.g. ":7443")
+	Listen string `yaml:"listen,omitempty" json:"listen"`
+	// Advertise: how the other nodes reach this one (host:port)
+	Advertise string `yaml:"advertise,omitempty" json:"advertise"`
+	// Dir: where the node keeps its key and certificate (ewiki cluster join)
+	Dir string `yaml:"dir,omitempty" json:"dir"`
+}
+
+// ClusterSecurity are the methods of the cluster network: the key
+// exchanges of TLS 1.3 the nodes allow, in order of preference, and the
+// signature method of the authority and the certificates (a change of it
+// takes effect with "renew the authority"). Empty: the defaults
+// (X25519MLKEM768, ML-DSA-65). Only post-quantum methods of the Go
+// standard library can be chosen.
+type ClusterSecurity struct {
+	KeyExchange []string `yaml:"key_exchange,omitempty" json:"key_exchange"`
+	Signature   string   `yaml:"signature,omitempty" json:"signature"`
+}
+
+// ClusterKeyExchanges and ClusterSignatures are the methods that can be
+// chosen (the names of internal/cluster).
+var (
+	ClusterKeyExchanges = []string{"X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "MLKEM1024"}
+	ClusterSignatures   = []string{"ML-DSA-44", "ML-DSA-65", "ML-DSA-87"}
+)
 
 // Database holds the PostgreSQL connection.
 type Database struct {
@@ -1935,6 +1972,30 @@ func Validate(c *Config) error {
 	}
 	if c.Mode != "single" && c.Mode != "cluster" {
 		return fmt.Errorf("mode must be 'single' or 'cluster', got %q", c.Mode)
+	}
+	seenKex := map[string]bool{}
+	for _, k := range c.ClusterSecurity.KeyExchange {
+		if !slices.Contains(ClusterKeyExchanges, k) || seenKex[k] {
+			return fmt.Errorf("cluster_security.key_exchange: unknown or repeated method %q (allowed: %s)", k, strings.Join(ClusterKeyExchanges, ", "))
+		}
+		seenKex[k] = true
+	}
+	if s := c.ClusterSecurity.Signature; s != "" && !slices.Contains(ClusterSignatures, s) {
+		return fmt.Errorf("cluster_security.signature: unknown method %q (allowed: %s)", s, strings.Join(ClusterSignatures, ", "))
+	}
+	if c.Cluster.Listen != "" {
+		if c.Mode != "cluster" {
+			return errors.New("cluster.listen needs mode: cluster")
+		}
+		if _, _, err := net.SplitHostPort(c.Cluster.Listen); err != nil {
+			return fmt.Errorf("cluster.listen: %v", err)
+		}
+		if _, _, err := net.SplitHostPort(c.Cluster.Advertise); err != nil {
+			return fmt.Errorf("cluster.advertise must be host:port: %v", err)
+		}
+		if c.Cluster.Dir == "" {
+			return errors.New("cluster.dir must name the directory of the node's key")
+		}
 	}
 	if len(c.I18n.Languages) == 0 {
 		return errors.New("i18n.languages must not be empty")

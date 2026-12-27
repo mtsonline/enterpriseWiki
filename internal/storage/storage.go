@@ -214,10 +214,24 @@ func (s *Store) Check(ctx context.Context, r io.Reader, name string) (*File, err
 // of the store and checks it as every upload is checked; the caller
 // removes the file at the returned path.
 func (s *Store) stage(ctx context.Context, r io.Reader, name string, limit int64) (*File, string, error) {
-	if err := os.MkdirAll(s.root(), 0o750); err != nil {
+	var scan ScanFunc
+	if f := s.scan.Load(); f != nil {
+		scan = *f
+	}
+	return Stage(ctx, s.root(), r, name, limit, scan)
+}
+
+// Stage writes the content of r (at most limit bytes) to a temporary file
+// in dir and checks it as every upload is checked: size, pixels of
+// images, the type from the content, then scan (nil: no scanner). The
+// caller moves or removes the file at the returned path. Other stores of
+// files (the file areas of SDK plugins) use it, so that no file reaches
+// the wiki without these checks.
+func Stage(ctx context.Context, dir string, r io.Reader, name string, limit int64, scan ScanFunc) (*File, string, error) {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, "", err
 	}
-	tmp, err := os.CreateTemp(s.root(), ".upload-*")
+	tmp, err := os.CreateTemp(dir, ".upload-*")
 	if err != nil {
 		return nil, "", err
 	}
@@ -274,8 +288,8 @@ func (s *Store) stage(ctx context.Context, r io.Reader, name string, limit int64
 	f.Mime = DetectMime(head, f.Name)
 	// scanners (viruses, rules of the organisation) see every file before
 	// it is stored; a refusal stores nothing
-	if scan := s.scan.Load(); scan != nil && *scan != nil {
-		if err := (*scan)(ctx, tmp.Name(), f); err != nil {
+	if scan != nil {
+		if err := scan(ctx, tmp.Name(), f); err != nil {
 			return nil, "", err
 		}
 	}
@@ -371,6 +385,13 @@ func (s *Store) Serve(w http.ResponseWriter, r *http.Request, f *File, downloadN
 		return
 	}
 	defer func() { _ = fh.Close() }()
+	ServeContent(w, r, fh, f, downloadName, inline, "private, max-age=31536000, immutable")
+}
+
+// ServeContent writes the content of a file with the safe headers of Serve
+// (inline only for types safe to display, nosniff, a strict policy) and
+// the given Cache-Control.
+func ServeContent(w http.ResponseWriter, r *http.Request, content io.ReadSeeker, f *File, downloadName string, inline bool, cache string) {
 	if downloadName == "" {
 		downloadName = f.Name
 	}
@@ -389,9 +410,9 @@ func (s *Store) Serve(w http.ResponseWriter, r *http.Request, f *File, downloadN
 	} else {
 		h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox")
 	}
-	h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	h.Set("Cache-Control", cache)
 	h.Set("ETag", `"`+f.Hash+`"`)
-	http.ServeContent(w, r, "", f.CreatedAt, fh)
+	http.ServeContent(w, r, "", f.CreatedAt, content)
 }
 
 // coreRefs are the columns of the core that may contain file hashes: the

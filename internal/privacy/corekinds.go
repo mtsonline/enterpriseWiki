@@ -16,6 +16,8 @@ var coreKinds = []Kind{
 	}},
 	{Key: "core.audit", TextKey: "privacy.core.audit", Columns: []string{
 		"audit_log.user_id", "audit_log.actor:name", "change_events.actor_id", "sdk_events.actor_id", "sdk_job_runs.started_by", "import_runs.created_by", "import_runs.written_by", "mail_limits.created_by",
+		// who made a token for a new node of the cluster
+		"cluster_tokens.created_by",
 	}},
 	{Key: "core.content", TextKey: "privacy.core.content", Columns: []string{
 		"categories.created_by", "categories.deleted_by",
@@ -85,6 +87,7 @@ var Exempt = map[string]string{
 	"privacy_erase_plugins.user_id":         "the number of an erased account, for the plugins that still erase",
 	"plugin_connect_states.user_id":         "a sign-in at another service in progress, used once and removed within minutes",
 	"plugin_connection_revocations.user_id": "a connection that went, until the service was asked to end it",
+	"sdk_file_links.user_id":                "a link to a file of a plugin's area for one person, valid five minutes and removed within an hour",
 	"privacy_erase_plugins.handle":          "the handle of an erased account, until every plugin confirmed",
 	"privacy_erase_plugins.email":           "the address of an erased account, until every plugin confirmed",
 }
