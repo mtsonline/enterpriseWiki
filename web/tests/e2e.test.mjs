@@ -2179,6 +2179,14 @@ test('the block "file": upload in the block, the page shows name, kind and size,
   await page.locator('.ewe-prose').click();
   await page.keyboard.type('The minutes:');
   await page.keyboard.press('Enter');
+  // the image of the toolbar opens the media library as a picker (its list of media)
+  await page.locator('.ewe-toolbar').getByRole('button', { name: /^(Image|Bild)$/ }).click();
+  const picker = page.getByRole('dialog', { name: /^(Choose a file|Datei auswählen)$/ });
+  await picker.locator('.ew-media-browser p[role=status]').filter({ hasText: /\d+ (files|Dateien)|(No files|Keine Dateien)/ }).waitFor();
+  await picker.getByRole('button', { name: /^(Cancel|Abbrechen)$/ }).click();
+  await picker.waitFor({ state: 'detached' });
+  await page.locator('.ewe-prose').click();
+  await page.keyboard.press('Control+End');
   const dlg = await insertBlock('file');
   await dlg.getByText(/^(No file chosen yet\.|Noch keine Datei gewählt\.)$/).waitFor();
   await dlg.locator('input[type=file]').setInputFiles({ name: `minutes-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`minutes ${run}`) });
