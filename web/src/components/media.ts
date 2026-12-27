@@ -496,16 +496,18 @@ async function purgeVersions(m: Medium): Promise<void> {
 
 /** Details dialog: preview, texts, versions, usage, rights, delete. */
 /** Opens a medium: in the default office program when the settings say "always open there", else the details. */
-export async function openMedium(m: Medium, changed: () => void = () => undefined): Promise<void> {
+export async function openMedium(m: Medium, changed: () => void = () => undefined, others: FilePlace[] = []): Promise<void> {
   const ext = await externalDefault(m);
   if (ext) {
     navigate(officeURL(m.id, ext.viewer));
     return;
   }
-  await mediaDetails(m.id, changed);
+  await mediaDetails(m.id, changed, others);
 }
 
-export async function mediaDetails(id: number, changed: () => void): Promise<void> {
+/** Details of a medium; others are further places of the same file (the
+ * list of all files of every source), shown with links. */
+export async function mediaDetails(id: number, changed: () => void, others: FilePlace[] = []): Promise<void> {
   let m = await api.get<Medium>(`media/${id}`);
   const body = h('div', { class: 'ew-media-details' });
   const dlg = openDialog(m.title || m.name, body, [], { wide: true, onClose: changed });
@@ -558,6 +560,7 @@ export async function mediaDetails(id: number, changed: () => void): Promise<voi
     }
     const usage = await api.get<number[]>(`media/${m.id}/usage`).catch(() => []);
     parts.push(h('h3', null, t('media.usage')), usage.length ? h('ul', null, ...usage.map((e) => h('li', null, h('a', { href: `/e/${e}` }, `#${e}`)))) : h('p', null, t('media.unused')));
+    if (others.length) parts.push(h('h3', null, t('media.places_more')), placeList(others, () => dlg.close()));
     if (has(m, 'edit')) {
       const versions = await api.get<MediaVersion[]>(`media/${m.id}/versions`).catch(() => []);
       parts.push(h('h3', null, t('media.versions')), h('table', { class: 'ew-table' },
@@ -703,23 +706,25 @@ function fileThumb(f: LibraryFile): HTMLElement {
   return h('span', { class: 'ew-media-icon', 'aria-hidden': 'true' }, isPDF(f) ? 'PDF' : ext || '?');
 }
 
-/** Details of a file that is not (only) in the media library: its places with links. */
-function fileDetails(f: LibraryFile, changed: () => void): void {
-  const medium = f.places.find((p) => p.kind === 'media' && p.id);
+/** Details of a file outside the media library: its places with links and
+ * the address to open it where a place delivers it. */
+function fileDetails(f: LibraryFile): void {
   const open = f.places.find((p) => p.file);
-  const list = h('ul', { class: 'ew-media-places' }, ...f.places.map((p) => h('li', null,
-    h('span', { class: 'ew-media-source' }, `${sourceLabel(p)}: `),
-    h('a', { href: p.url }, p.title || t('media.untitled')))));
+  const list = placeList(f.places, () => dlg.close());
   const dlg = openDialog(f.name, h('div', null,
     h('p', null, `${f.mime} · ${humanSize(f.size)} · ${fmtDate(f.created_at, state.lang)}`),
     h('h3', null, t('media.places')), list,
     open?.file ? h('p', null, h('a', { href: open.file, class: 'ew-btn ew-btn--secondary', target: '_blank', rel: 'noopener' }, t('media.file_open'))) : null),
-  [medium ? button(t('media.open_in_library'), async () => {
-    dlg.close();
-    const m = await api.get<Medium>(`media/${medium.id}`).catch(() => null);
-    if (m) void openMedium(m, changed);
-  }) : null, button(t('common.close'), () => dlg.close(), { variant: 'subtle' })].filter((b): b is HTMLButtonElement => b !== null));
-  list.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => dlg.close()));
+  [button(t('common.close'), () => dlg.close(), { variant: 'subtle' })]);
+}
+
+/** The places of a file as a list of links, each with its source. */
+function placeList(places: FilePlace[], leave: () => void): HTMLElement {
+  const list = h('ul', { class: 'ew-media-places' }, ...places.map((p) => h('li', null,
+    h('span', { class: 'ew-media-source' }, `${sourceLabel(p)}: `),
+    h('a', { href: p.url }, p.title || t('media.untitled')))));
+  list.querySelectorAll('a').forEach((a) => a.addEventListener('click', leave));
+  return list;
 }
 
 /** The media library: the files of every source (media library,
@@ -740,7 +745,8 @@ export async function fileLibrary(opts: { categoryId?: number } = {}): Promise<H
   let timer = 0;
   const fresh = newest();
   const tile = (f: LibraryFile): HTMLElement => {
-    // a file of the media library is named by its title and opens its details
+    // a file of the media library is named by the title of its newest
+    // medium and opens its details, which list the other places too
     const medium = f.places.find((p) => p.kind === 'media' && p.id);
     const name = medium?.title || f.name;
     const b = h('button', { type: 'button', class: 'ew-media-tile' },
@@ -752,10 +758,10 @@ export async function fileLibrary(opts: { categoryId?: number } = {}): Promise<H
       // the source as text, not only as a symbol (WCAG 1.4.1)
       h('span', { class: 'ew-media-source' }, [...new Set(f.places.map(sourceLabel))].join(', ')));
     b.addEventListener('click', async () => {
-      if (medium && f.places.length === 1) {
+      if (medium) {
         const m = await api.get<Medium>(`media/${medium.id}`).catch(() => null);
-        if (m) void openMedium(m, () => void load());
-      } else fileDetails(f, () => void load());
+        if (m) void openMedium(m, () => void load(), f.places.filter((p) => p !== medium));
+      } else fileDetails(f);
     });
     return h('li', { class: 'ew-media-item' }, b);
   };

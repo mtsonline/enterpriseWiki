@@ -74,7 +74,8 @@ type File struct {
 	Size      int64     `json:"size"`
 	CreatedAt time.Time `json:"created_at"` // when the wiki first stored it
 	UpdatedAt time.Time `json:"updated_at"` // the newest of its places (see ListInput.Sort)
-	Places    []Place   `json:"places"`
+	// Places: newest first (the last change of the place).
+	Places []Place `json:"places"`
 }
 
 // Source is a kind of place of a plugin.
@@ -265,7 +266,7 @@ func (s *Service) List(ctx context.Context, in ListInput) (*Page, error) {
 		return nil, apperr.BadRequest("unknown order %q", in.Sort)
 	}
 	q := `SELECT f.hash, f.name, f.mime, f.size, f.created_at, max(p.at),
-			json_agg(json_build_object('kind', p.kind, 'id', p.id, 'ref', p.ref, 'cat', p.cat, 'title', p.title, 'type', p.etype))
+			json_agg(json_build_object('kind', p.kind, 'id', p.id, 'ref', p.ref, 'cat', p.cat, 'title', p.title, 'type', p.etype) ORDER BY p.at DESC, p.kind, p.id)
 		FROM (` + places + `) p JOIN files f ON f.hash = p.hash
 		WHERE ` + strings.Join(where, " AND ") + `
 		GROUP BY f.hash ORDER BY ` + order
