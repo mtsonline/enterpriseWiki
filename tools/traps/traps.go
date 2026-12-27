@@ -10253,7 +10253,7 @@ var traps = []trap{
 		ID: "cluster.classical-kex", About: "the cluster network takes a key exchange without post-quantum protection",
 		File: "internal/cluster/identity.go",
 		Old:  "\t\tif cs.Version != tls.VersionTLS13 || !slices.Contains(curves, cs.CurveID) {\n",
-		New:  "\t\tif cs.Version != tls.VersionTLS13 {\n",
+		New:  "\t\tif cs.Version != tls.VersionTLS13 || len(curves) < 0 {\n",
 		Pkg:  "./internal/cluster/", Tests: "^TestClusterMethods$|^TestClusterIdentity$",
 	},
 	{
