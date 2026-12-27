@@ -186,4 +186,24 @@ func TestMediaLibraryAllFiles(t *testing.T) {
 	if first := list(admin, "").Files[0]; first.Hash != png.Hash {
 		t.Fatalf("the file with the newest place is not first: %+v", first)
 	}
+
+	// templates: their files for who may change them
+	_, tpl := admin.upload(t, "template.png", testPNG(9, 9))
+	admin.must("POST", "/api/v1/templates", map[string]any{"name": "With a picture", "type": "core.html", "global": true,
+		"body": htmlBody(fmt.Sprintf(`<p><img src="/api/v1/files/%s" alt="Template"></p>`, tpl.Hash))}, nil, 201)
+	if got = list(admin, "?source=template").places(); !slices.Equal(got["template.png"], []string{"template"}) {
+		t.Fatalf("admin misses the file of a global template: %v", got)
+	}
+	if got = list(bc, "?source=template").places(); got["template.png"] != nil {
+		t.Fatalf("bob sees the file of a template he may not change: %v", got)
+	}
+	if c, _, _ := bc.fetch(t, "/api/v1/files/"+tpl.Hash); c != 404 {
+		t.Fatalf("bob gets the picture of a template he may not change: %d", c)
+	}
+	_, mine := bc.upload(t, "mine.png", testPNG(10, 10))
+	bc.must("POST", "/api/v1/templates", map[string]any{"name": "Mine", "type": "core.html",
+		"body": htmlBody(fmt.Sprintf(`<p><img src="/api/v1/files/%s" alt="Mine"></p>`, mine.Hash))}, nil, 201)
+	if got = list(bc, "?source=template").places(); !slices.Equal(got["mine.png"], []string{"template"}) {
+		t.Fatalf("bob misses the file of his own template: %v", got)
+	}
 }

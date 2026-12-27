@@ -2467,6 +2467,7 @@
  "media.source.attachment": "Attachment",
  "media.source.page": "Page",
  "media.source.draft": "Draft",
+ "media.source.template": "Template",
  "media.places": "Where the file is used",
  "media.places_more": "The same file is also used at",
  "media.untitled": "Untitled",

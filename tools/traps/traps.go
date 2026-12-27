@@ -10340,4 +10340,25 @@ var traps = []trap{
 		New:  "\t\t\tvar body json.RawMessage\n",
 		Pkg:  "./internal/server/", Tests: "^TestImportDraftFiles$",
 	},
+	{
+		ID: "library.templates-unchecked", About: "the media library lists the files of templates the caller may not change",
+		File: "internal/library/library.go",
+		Old:  "\t\t\t\tif !templates[p.ID] {\n",
+		New:  "\t\t\t\tif templates == nil {\n",
+		Pkg:  "./internal/server/", Tests: "^TestMediaLibraryAllFiles$",
+	},
+	{
+		ID: "files.template-unchecked", About: "the picture of a template is delivered to people who may not change it",
+		File: "internal/server/api_media.go",
+		Old:  "\t\t\tif changeable[-pl.draft] {\n",
+		New:  "\t\t\tif changeable != nil {\n",
+		Pkg:  "./internal/server/", Tests: "^TestMediaLibraryAllFiles$",
+	},
+	{
+		ID: "library.cases-unchecked", About: "the media library lists the files of workflow cases the caller may not see",
+		File: "plugins/workflow_process/filesource.go",
+		Old:  "\t\tif !seen[x.ElementID] || !w.visible(x, m) {\n",
+		New:  "\t\tif !seen[x.ElementID] {\n",
+		Pkg:  "./internal/server/", Tests: "^TestWorkflowUploadStep$",
+	},
 }

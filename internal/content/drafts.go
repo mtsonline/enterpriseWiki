@@ -917,6 +917,38 @@ func (s *Service) canChangeTemplate(ctx context.Context, id int64) error {
 	return nil
 }
 
+// ChangeableTemplates reports which of the templates ids the caller may
+// change (the rules of canChangeTemplate, for all at once; for the list of
+// all files, internal/library).
+func (s *Service) ChangeableTemplates(ctx context.Context, ids []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	p := identity.From(ctx)
+	if len(ids) == 0 || p == nil || p.ID() <= 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id, owner_id, space_id FROM element_templates WHERE id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var owner, space *int64
+		if err := rows.Scan(&id, &owner, &space); err != nil {
+			return nil, err
+		}
+		switch {
+		case space != nil:
+			out[id] = s.require(ctx, *space, acl.View) == nil && s.requirePart(ctx, *space, "core.templates.manage") == nil
+		case owner == nil:
+			out[id] = perm.HasP(p, "core.templates.global")
+		default:
+			out[id] = *owner == p.ID()
+		}
+	}
+	return out, rows.Err()
+}
+
 // DeleteTemplate deletes a template (own ones, global ones with core.templates.global).
 func (s *Service) DeleteTemplate(ctx context.Context, id int64) error {
 	if identity.From(ctx) == nil {
