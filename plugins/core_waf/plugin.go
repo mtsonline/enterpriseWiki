@@ -188,12 +188,27 @@ func (p *Plugin) FilterRequest(r *http.Request, clientIP string) error {
 	tx.ProcessURI(r.URL.RequestURI(), r.Method, r.Proto)
 	tx.AddRequestHeader("Host", r.Host)
 	for k, vs := range r.Header {
+		// the length is given once, below: a client that sends the header
+		// would otherwise give it twice, which the rules read as not numeric
+		if k == "Content-Length" {
+			continue
+		}
 		for _, v := range vs {
 			tx.AddRequestHeader(k, v)
 		}
 	}
-	if r.ContentLength > 0 {
+	// Go takes Content-Length and Transfer-Encoding out of the headers and
+	// keeps them in the request; the rules get them from there. A POST, PUT
+	// or PATCH without a body counts as "Content-Length: 0", as clients send
+	// it: Go reads a request without either header as one without a body,
+	// so it cannot tell the two apart, and nothing is hidden by that.
+	switch {
+	case len(r.TransferEncoding) > 0:
+		tx.AddRequestHeader("Transfer-Encoding", strings.Join(r.TransferEncoding, ", "))
+	case r.ContentLength > 0:
 		tx.AddRequestHeader("Content-Length", fmt.Sprint(r.ContentLength))
+	case r.ContentLength == 0 && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch):
+		tx.AddRequestHeader("Content-Length", "0")
 	}
 	it := tx.ProcessRequestHeaders()
 	if it == nil {
