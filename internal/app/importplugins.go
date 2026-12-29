@@ -288,7 +288,6 @@ type delivery struct {
 	bytes int64 // lines and files
 
 	blob     *os.File
-	blobHash []byte
 	blobSize int64
 	hasher   interface {
 		io.Writer
