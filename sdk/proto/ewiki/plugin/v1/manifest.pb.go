@@ -389,7 +389,12 @@ type Manifest struct {
 	// messages of the service come to an inbound endpoint of the plugin; the
 	// person of a chat account is found through a connection per person
 	// with account_url (Connections.ResolveAccount).
-	ChatIntegrations   []*NamedDef           `protobuf:"bytes,48,rep,name=chat_integrations,json=chatIntegrations,proto3" json:"chat_integrations,omitempty"`
+	ChatIntegrations []*NamedDef `protobuf:"bytes,48,rep,name=chat_integrations,json=chatIntegrations,proto3" json:"chat_integrations,omitempty"`
+	// Actions (of the plugin or of the core) a person may ask for in chat:
+	// Connections.RequestConfirmation, confirmed in the wiki. Never actions
+	// of the administration, of rights or of keys. Shown when the plugin is
+	// installed; needs the grant chat.request.
+	ChatActions        []string              `protobuf:"bytes,78,rep,name=chat_actions,json=chatActions,proto3" json:"chat_actions,omitempty"`
 	InboundMail        []*InboundMailDef     `protobuf:"bytes,49,rep,name=inbound_mail,json=inboundMail,proto3" json:"inbound_mail,omitempty"`
 	CalendarProviders  []*NamedDef           `protobuf:"bytes,50,rep,name=calendar_providers,json=calendarProviders,proto3" json:"calendar_providers,omitempty"`
 	MailSigner         bool                  `protobuf:"varint,72,opt,name=mail_signer,json=mailSigner,proto3" json:"mail_signer,omitempty"`
@@ -810,6 +815,13 @@ func (x *Manifest) GetNotificationChannels() []*NamedDef {
 func (x *Manifest) GetChatIntegrations() []*NamedDef {
 	if x != nil {
 		return x.ChatIntegrations
+	}
+	return nil
+}
+
+func (x *Manifest) GetChatActions() []string {
+	if x != nil {
+		return x.ChatActions
 	}
 	return nil
 }
@@ -3584,7 +3596,7 @@ var File_ewiki_plugin_v1_manifest_proto protoreflect.FileDescriptor
 
 const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\n" +
-	"\x1eewiki/plugin/v1/manifest.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/action.proto\x1a\x1cewiki/plugin/v1/common.proto\"\xcf!\n" +
+	"\x1eewiki/plugin/v1/manifest.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/action.proto\x1a\x1cewiki/plugin/v1/common.proto\"\xf2!\n" +
 	"\bManifest\x12)\n" +
 	"\x10manifest_version\x18\x01 \x01(\tR\x0fmanifestVersion\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x18\n" +
@@ -3638,7 +3650,8 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\x0esearch_sources\x18- \x03(\v2\x19.ewiki.plugin.v1.NamedDefR\rsearchSources\x12 \n" +
 	"\vsuggestions\x18. \x01(\bR\vsuggestions\x12N\n" +
 	"\x15notification_channels\x18/ \x03(\v2\x19.ewiki.plugin.v1.NamedDefR\x14notificationChannels\x12F\n" +
-	"\x11chat_integrations\x180 \x03(\v2\x19.ewiki.plugin.v1.NamedDefR\x10chatIntegrations\x12B\n" +
+	"\x11chat_integrations\x180 \x03(\v2\x19.ewiki.plugin.v1.NamedDefR\x10chatIntegrations\x12!\n" +
+	"\fchat_actions\x18N \x03(\tR\vchatActions\x12B\n" +
 	"\finbound_mail\x181 \x03(\v2\x1f.ewiki.plugin.v1.InboundMailDefR\vinboundMail\x12H\n" +
 	"\x12calendar_providers\x182 \x03(\v2\x19.ewiki.plugin.v1.NamedDefR\x11calendarProviders\x12\x1f\n" +
 	"\vmail_signer\x18H \x01(\bR\n" +

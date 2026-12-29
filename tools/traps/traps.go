@@ -10599,4 +10599,32 @@ var traps = []trap{
 		New:  "\tif err := error(nil); err != nil {\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKImporter$",
 	},
+	{
+		ID: "chat.request-other-person", About: "another person sees a change asked for in chat by its code",
+		File: "internal/app/chatconfirm.go",
+		Old:  "\t\tWHERE code_hash = $1 AND user_id = $2 AND status = 'pending' AND expires_at > now()`, chatCodeHash(code), uid))",
+		New:  "\t\tWHERE code_hash = $1 AND $2 > 0 AND status = 'pending' AND expires_at > now()`, chatCodeHash(code), uid))",
+		Pkg:  "./internal/server/", Tests: "^TestSDKChatConfirm$",
+	},
+	{
+		ID: "chat.confirm-other-person", About: "another person confirms a change asked for in chat",
+		File: "internal/app/chatconfirm.go",
+		Old:  "\t\tWHERE code_hash = $1 AND user_id = $2 AND status = 'pending' AND expires_at > now() RETURNING `+chatColumns, chatCodeHash(code), uid))",
+		New:  "\t\tWHERE code_hash = $1 AND $2 > 0 AND status = 'pending' AND expires_at > now() RETURNING `+chatColumns, chatCodeHash(code), uid))",
+		Pkg:  "./internal/server/", Tests: "^TestSDKChatConfirm$",
+	},
+	{
+		ID: "chat.admin-actions", About: "actions of the administration may be asked for in chat",
+		File: "internal/app/chatconfirm.go",
+		Old:  "\t\tcase a.Permission != nil && (a.Permission.Scope == \"SCOPE_GLOBAL\" || slices.Contains(chatDeniedPermissions, a.Permission.Key)):",
+		New:  "\t\tcase a.Permission != nil && slices.Contains(chatDeniedPermissions, a.Permission.Key):",
+		Pkg:  "./internal/app/", Tests: "^TestChatActionRules$",
+	},
+	{
+		ID: "chat.grant-unchecked", About: "a plugin asks for changes in chat without the grant chat.request",
+		File: "internal/sdkhost/connections.go",
+		Old:  "\tif !slices.Contains(s.p.spec.Granted, GrantChatRequest) {\n",
+		New:  "\tif !slices.Contains(s.p.spec.Granted, GrantChatRequest) && false {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKChatConfirm$",
+	},
 }

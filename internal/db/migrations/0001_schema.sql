@@ -1541,6 +1541,32 @@ CREATE TABLE privacy_exports (
 CREATE UNIQUE INDEX privacy_exports_open ON privacy_exports (user_id) WHERE status IN ('pending', 'running');
 CREATE INDEX privacy_exports_due ON privacy_exports (status, requested_at);
 
+-- Changes a person asked for in chat through an SDK plugin
+-- (Connections.RequestConfirmation, manifest chat_actions; decision of
+-- the project owner of 29.12.2026, proposal A2). The person confirms or
+-- refuses each in the wiki, signed in as always; only then the wiki runs
+-- the action with the person's full rights. Only the SHA-256 of the code
+-- of the address is kept. status: pending, running (being carried out),
+-- confirmed, refused, failed, expired.
+CREATE TABLE chat_confirmations (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    code_hash    text NOT NULL UNIQUE CHECK (code_hash ~ '^[0-9a-f]{64}$'),
+    user_id      bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin_id    text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 200),
+    action_id    text NOT NULL CHECK (length(action_id) BETWEEN 1 AND 200),
+    method       text NOT NULL CHECK (method IN ('POST', 'PUT', 'PATCH', 'DELETE')),
+    path         text NOT NULL CHECK (path LIKE '/api/v1/%' AND length(path) <= 2000),
+    body         jsonb,
+    summary      text NOT NULL CHECK (length(summary) <= 2000),
+    status       text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'confirmed', 'refused', 'failed', 'expired')),
+    result       int,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    expires_at   timestamptz NOT NULL,
+    decided_at   timestamptz
+);
+CREATE INDEX chat_confirmations_user ON chat_confirmations (user_id, created_at DESC);
+CREATE INDEX chat_confirmations_open ON chat_confirmations (expires_at) WHERE status IN ('pending', 'running');
+
 -- Exports of pages and categories by SDK plugins for a person
 -- (internal/app/sdkexports.go): built in the background with the person's
 -- rights, fetched only by the person until expires_at, then removed.

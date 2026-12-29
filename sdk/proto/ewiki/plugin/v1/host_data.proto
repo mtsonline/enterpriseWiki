@@ -67,6 +67,14 @@ service Connections {
   // them in chat. Then a call context of that person, for at most 60
   // seconds and only for reading; otherwise NOT_FOUND, whatever the reason.
   rpc ResolveAccount(ResolveAccountRequest) returns (ResolveAccountResponse);
+  // A change the person of the call token asks for in chat (manifest
+  // chat_actions, grant chat.request). The host checks and keeps it and
+  // gives an address where the person confirms or refuses it in the wiki,
+  // signed in as always (with a fresh sign-in where the action needs one);
+  // only then the host runs the action, with the person's full rights.
+  // The result comes as the event core.chat.confirmed, core.chat.refused,
+  // core.chat.failed or core.chat.expired about chat.confirmation/<id>.
+  rpc RequestConfirmation(RequestConfirmationRequest) returns (RequestConfirmationResponse);
 }
 
 service Keys {
@@ -253,6 +261,24 @@ message ResolveAccountResponse {
   PersonRef person = 1;
   // With the call token of that person (only reading, at most 60 s).
   CallContext context = 2;
+}
+
+message RequestConfirmationRequest {
+  // An action of the plugin or of the core that chat_actions names.
+  string action = 1;
+  // Its path parameters and body (JSON), checked against its schemas.
+  map<string, string> path_params = 2;
+  string body_json = 3;
+  // What will happen, in plain words in the person's language (at most
+  // 500 characters); shown next to what the wiki itself says.
+  string summary = 4;
+}
+
+message RequestConfirmationResponse {
+  int64 id = 1;
+  // The address of the page of the wiki where the person decides.
+  string url = 2;
+  google.protobuf.Timestamp expires_at = 3;
 }
 
 message StartConnectRequest {

@@ -453,6 +453,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 	if err := checkImporters(mf); err != nil {
 		return err
 	}
+	if err := checkChatActions(mf); err != nil {
+		return err
+	}
 	if err := checkAuditSink(mf); err != nil {
 		return err
 	}
@@ -685,12 +688,14 @@ var EventTypes = []string{
 	"core.category.created", "core.category.updated", "core.category.deleted", "core.category.moved", "core.category.restored",
 	"core.person.created", "core.person.disabled", "core.person.enabled", "core.person.deleted",
 	"core.mail.unsubscribed",
+	// the outcome of a change asked for in chat (Connections.RequestConfirmation)
+	"core.chat.confirmed", "core.chat.refused", "core.chat.failed", "core.chat.expired",
 }
 
 // eventAreas: the grant the administrator must confirm for the events of
 // each area (only ids travel; the plugin asks for details with its rights).
 var eventAreas = map[string]string{"core.element.": "content.read", "core.category.": "content.read", "core.person.": "users.read",
-	"core.mail.": "mail.send"}
+	"core.mail.": "mail.send", "core.chat.": sdkhost.GrantChatRequest}
 
 // checkEvents: the plugin subscribes only to events this host delivers,
 // without filters (not supported yet: a plugin must not rely on a filter
@@ -879,6 +884,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if err := checkImporters(mf); err != nil {
+		return err
+	}
+	if err := checkChatActions(mf); err != nil {
 		return err
 	}
 	if err := checkAuditSink(mf); err != nil {

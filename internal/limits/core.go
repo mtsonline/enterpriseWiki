@@ -122,6 +122,7 @@ const (
 	SDKPreviewSeconds          = "core.plugins.sdk_preview_seconds"
 	SDKPreviewMB               = "core.plugins.sdk_preview_mb"
 	SDKSourceSeconds           = "core.plugins.sdk_source_seconds"
+	ChatConfirmSeconds         = "core.plugins.chat_confirm_seconds"
 	SDKSourceGuestDay          = "core.plugins.sdk_source_guest_day"
 	SDKSourceGuestsDay         = "core.plugins.sdk_source_guests_day"
 	SDKSourceKeepDays          = "core.plugins.sdk_source_keep_days"
@@ -369,6 +370,8 @@ func init() {
 			Label: "Size of the canvas of a view of an SDK plugin", Help: "The largest width or height in pixels of the canvas an SDK plugin draws a view on. The wiki makes no larger canvas."},
 		Def{Key: SDKRemoteStartSeconds, Group: "plugins", Unit: "seconds", Default: 2, Min: 1, Max: 30,
 			Label: "Start of a view of an SDK plugin", Help: "How long the browser waits for the first drawing of a view that an SDK plugin draws itself. After that it shows a note."},
+		Def{Key: ChatConfirmSeconds, Group: "plugins", Unit: "seconds", Default: 600, Min: 60, Max: 3600,
+			Label: "Confirming changes asked for in chat", Help: "How long a person can confirm in the wiki a change asked for in chat. Then it expires and nothing happens."},
 		Def{Key: SDKSourceSeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
 			Label: "Time for a list from a source of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to answer a list from one of its sources. After that the reader sees a note that the source is not reachable."},
 		Def{Key: SDKSourceGuestDay, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 100000,
