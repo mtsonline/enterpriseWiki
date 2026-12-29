@@ -60,6 +60,21 @@ const (
 // (a variable so that tests need not wait).
 var explorerRetryWait = time.Second
 
+// ErrExplorerUnavailable marks an explorer that did not answer after all
+// tries: no answer in time, refused for a moment (429) or failed (5xx). It
+// says nothing about the chain; a wrong or lying answer is another error.
+var ErrExplorerUnavailable = errors.New("explorer not available")
+
+// unavailable wraps the last failure of an explorer that did not answer;
+// it is ErrExplorerUnavailable and unwraps to that failure.
+type unavailable struct{ err error }
+
+func (u unavailable) Error() string {
+	return u.err.Error() + " (" + ErrExplorerUnavailable.Error() + ")"
+}
+func (u unavailable) Unwrap() error        { return u.err }
+func (u unavailable) Is(target error) bool { return target == ErrExplorerUnavailable }
+
 // Explorer reads block headers from one Esplora interface.
 type Explorer struct {
 	URL    string // e.g. https://blockstream.info/api
@@ -77,7 +92,7 @@ func (e *Explorer) get(ctx context.Context, path string) (string, error) {
 		if try > 0 {
 			select {
 			case <-ctx.Done():
-				return "", last
+				return "", unavailable{last}
 			case <-time.After(time.Duration(try) * explorerRetryWait):
 			}
 		}
@@ -87,7 +102,7 @@ func (e *Explorer) get(ctx context.Context, path string) (string, error) {
 		}
 		last = err
 	}
-	return "", last
+	return "", unavailable{last}
 }
 
 // getOnce asks once and says whether asking again could help.
