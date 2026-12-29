@@ -10,12 +10,13 @@ import (
 	"fmt"
 
 	"github.com/mtsonline/enterprisewiki/plugins/core_html"
+	"github.com/mtsonline/enterprisewiki/sdk/importfile"
 )
 
-// The formats of a body.
+// The formats of a body (see sdk/importfile).
 const (
-	FormatMarkdown = "markdown" // a page (core.html) as the wiki stores it
-	FormatConfig   = "config"   // the settings of an element type (blog, form)
+	FormatMarkdown = importfile.FormatMarkdown
+	FormatConfig   = importfile.FormatConfig
 )
 
 // LossPageChanged is the loss of a page whose content the wiki would

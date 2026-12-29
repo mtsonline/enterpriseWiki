@@ -5,6 +5,7 @@ Die Import-Datei ist das, was der [Import-Helper](import-helper.md) aus dem Expo
 ## Stand
 
 - **Gebaut:** Der Import-Helper schreibt die Datei aus XML-Exporten von Confluence (`-build`) und prüft sie vollständig (`-verify`). Code: [`internal/importfile/`](../../../internal/importfile/), gemeinsam genutzt vom Import-Helper (Schreiben) und vom Wiki (dasselbe `Verify`).
+- **Schreiben:** Format und Schreiber liegen im SDK ([`sdk/importfile`](../../../sdk/importfile/importfile.go), Apache-2.0): `Writer` schreibt die Datei (der Import-Helper), `StreamWriter` sendet Zeilen, Dateien und Manifest aus dem Importer eines SDK-Plugins; das Wiki baut daraus die Datei und prüft sie wie eine hochgeladene ([SDK-Plugins](sdk-plugins.md)).
 - **Im Wiki gebaut:** das Annehmen der Datei (Hochladen in Teilen oder eine Datei unter `import.dir`), der Probelauf und der Import selbst (Schritte 1 bis 9 von „So importiert das Wiki“), siehe [Betrieb](../admin/operations.md#import-aus-anderen-systemen): was der Import schreibt, wie er Personen, Gruppen und Rechte zuordnet und was er als nicht übernommen nennt. Dieses Dokument ist die Vorgabe des Formats.
 
 Die Datei enthält alle Inhalte und persönlichen Daten. Sie wird mit dem Modus 0600 angelegt und gehört nie in ein Repository.

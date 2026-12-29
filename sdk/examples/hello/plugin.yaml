@@ -570,7 +570,7 @@ actions:
         as: guest
         body_json: '{"token": "0000000000000000"}'
         status: 404
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider, MailSigner]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider, MailSigner, Importer]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -743,6 +743,12 @@ file_handlers:
   - name: lines
     label: {text: {en: Lines (example plugin), de: Zeilen (Beispiel-Plugin)}}
     patterns: [text/plain]
+# an importer: delivers an import file with a page of a greeting (serves
+# Importer); the wiki checks and imports it like an uploaded one
+importers:
+  - name: greetings
+    label: {text: {en: Greetings (example plugin), de: Grüße (Beispiel-Plugin)}}
+    description: {text: {en: A space with one page of a greeting, de: Ein Bereich mit einer Seite eines Grußes}}
 # a calendar at the example service: a person who connected the account
 # (connection service-key, per person) chooses it in the profile, and the
 # wiki writes the events the person is registered for into it

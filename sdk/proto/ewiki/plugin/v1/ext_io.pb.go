@@ -2,9 +2,13 @@
 //
 // Data in and out, and observation:
 // - Importer: content from other systems (other wikis, file shares,
-//   archives). The plugin reads the source and streams elements; the
-//   host creates them with the rights of the person importing, keeps a
-//   mapping of source ids for repeated imports, and reports.
+//   archives). The plugin reads the source and streams an import file:
+//   its lines, files and manifest in the format of the full import
+//   (docs/en/developer/import-file.md; the SDK writes them with
+//   sdk/importfile.StreamWriter). The host builds the file, checks it
+//   like an uploaded one and runs the full import with it: dry run,
+//   questions, matching of people, writing with the rights of the person
+//   importing, report, undo. The plugin never writes into the wiki.
 // - Exporter: formats for elements and categories (PDF, Word, EPUB,
 //   static HTML, ...); the host passes what the person may see.
 // - AuditSink: copies of audit events to other systems (SIEM, archive);
@@ -41,8 +45,10 @@ const (
 )
 
 type ImportDescribeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Importer      string                 `protobuf:"bytes,1,opt,name=importer,proto3" json:"importer,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Importer string                 `protobuf:"bytes,1,opt,name=importer,proto3" json:"importer,omitempty"`
+	// The person who imports (the form may depend on their connections).
+	Context       *CallContext `protobuf:"bytes,2,opt,name=context,proto3" json:"context,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -82,6 +88,13 @@ func (x *ImportDescribeRequest) GetImporter() string {
 		return x.Importer
 	}
 	return ""
+}
+
+func (x *ImportDescribeRequest) GetContext() *CallContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
 }
 
 type ImportDescribeResponse struct {
@@ -147,14 +160,12 @@ func (x *ImportDescribeResponse) GetNotCovered() []string {
 }
 
 type ImportRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Context        *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
-	Importer       string                 `protobuf:"bytes,2,opt,name=importer,proto3" json:"importer,omitempty"`
-	AnswersJson    string                 `protobuf:"bytes,3,opt,name=answers_json,json=answersJson,proto3" json:"answers_json,omitempty"`
-	TargetCategory *ObjectRef             `protobuf:"bytes,4,opt,name=target_category,json=targetCategory,proto3" json:"target_category,omitempty"`
-	// Only report what would be imported.
-	DryRun bool `protobuf:"varint,5,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
-	// Where a previous run stopped (opaque), to continue.
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Context  *CallContext           `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	Importer string                 `protobuf:"bytes,2,opt,name=importer,proto3" json:"importer,omitempty"`
+	// The answers to the form of Describe (checked against its schema).
+	AnswersJson string `protobuf:"bytes,3,opt,name=answers_json,json=answersJson,proto3" json:"answers_json,omitempty"`
+	// Where a delivery stopped (the last ImportProgress.resume), to go on.
 	Resume        string `protobuf:"bytes,6,opt,name=resume,proto3" json:"resume,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -211,20 +222,6 @@ func (x *ImportRequest) GetAnswersJson() string {
 	return ""
 }
 
-func (x *ImportRequest) GetTargetCategory() *ObjectRef {
-	if x != nil {
-		return x.TargetCategory
-	}
-	return nil
-}
-
-func (x *ImportRequest) GetDryRun() bool {
-	if x != nil {
-		return x.DryRun
-	}
-	return false
-}
-
 func (x *ImportRequest) GetResume() string {
 	if x != nil {
 		return x.Resume
@@ -232,14 +229,18 @@ func (x *ImportRequest) GetResume() string {
 	return ""
 }
 
+// ImportItem is one part of the import file the plugin delivers, in this
+// order: lines (in the order of their kinds) and files in any mix, then
+// one manifest. Progress and warnings may come in between.
 type ImportItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Item:
 	//
-	//	*ImportItem_Element
-	//	*ImportItem_File
 	//	*ImportItem_Progress
 	//	*ImportItem_Warning
+	//	*ImportItem_Line
+	//	*ImportItem_Blob
+	//	*ImportItem_Manifest
 	Item          isImportItem_Item `protobuf_oneof:"item"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -282,24 +283,6 @@ func (x *ImportItem) GetItem() isImportItem_Item {
 	return nil
 }
 
-func (x *ImportItem) GetElement() *ImportElement {
-	if x != nil {
-		if x, ok := x.Item.(*ImportItem_Element); ok {
-			return x.Element
-		}
-	}
-	return nil
-}
-
-func (x *ImportItem) GetFile() *ImportFile {
-	if x != nil {
-		if x, ok := x.Item.(*ImportItem_File); ok {
-			return x.File
-		}
-	}
-	return nil
-}
-
 func (x *ImportItem) GetProgress() *ImportProgress {
 	if x != nil {
 		if x, ok := x.Item.(*ImportItem_Progress); ok {
@@ -318,16 +301,35 @@ func (x *ImportItem) GetWarning() *ImportWarning {
 	return nil
 }
 
+func (x *ImportItem) GetLine() *ImportLine {
+	if x != nil {
+		if x, ok := x.Item.(*ImportItem_Line); ok {
+			return x.Line
+		}
+	}
+	return nil
+}
+
+func (x *ImportItem) GetBlob() *ImportBlob {
+	if x != nil {
+		if x, ok := x.Item.(*ImportItem_Blob); ok {
+			return x.Blob
+		}
+	}
+	return nil
+}
+
+func (x *ImportItem) GetManifest() *ImportManifest {
+	if x != nil {
+		if x, ok := x.Item.(*ImportItem_Manifest); ok {
+			return x.Manifest
+		}
+	}
+	return nil
+}
+
 type isImportItem_Item interface {
 	isImportItem_Item()
-}
-
-type ImportItem_Element struct {
-	Element *ImportElement `protobuf:"bytes,1,opt,name=element,proto3,oneof"`
-}
-
-type ImportItem_File struct {
-	File *ImportFile `protobuf:"bytes,2,opt,name=file,proto3,oneof"`
 }
 
 type ImportItem_Progress struct {
@@ -338,197 +340,100 @@ type ImportItem_Warning struct {
 	Warning *ImportWarning `protobuf:"bytes,4,opt,name=warning,proto3,oneof"`
 }
 
-func (*ImportItem_Element) isImportItem_Item() {}
+type ImportItem_Line struct {
+	Line *ImportLine `protobuf:"bytes,5,opt,name=line,proto3,oneof"`
+}
 
-func (*ImportItem_File) isImportItem_Item() {}
+type ImportItem_Blob struct {
+	Blob *ImportBlob `protobuf:"bytes,6,opt,name=blob,proto3,oneof"`
+}
+
+type ImportItem_Manifest struct {
+	Manifest *ImportManifest `protobuf:"bytes,7,opt,name=manifest,proto3,oneof"`
+}
 
 func (*ImportItem_Progress) isImportItem_Item() {}
 
 func (*ImportItem_Warning) isImportItem_Item() {}
 
-type ImportElement struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Id in the source; the host maps it to the new element and replaces
-	// links between imported items.
-	SourceId       string `protobuf:"bytes,1,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
-	ParentSourceId string `protobuf:"bytes,2,opt,name=parent_source_id,json=parentSourceId,proto3" json:"parent_source_id,omitempty"`
-	// True for a category (space, folder), false for an element.
-	Category       bool           `protobuf:"varint,3,opt,name=category,proto3" json:"category,omitempty"`
-	Type           string         `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
-	Title          *LocalizedText `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
-	BodyJson       string         `protobuf:"bytes,6,opt,name=body_json,json=bodyJson,proto3" json:"body_json,omitempty"`
-	PropertiesJson string         `protobuf:"bytes,7,opt,name=properties_json,json=propertiesJson,proto3" json:"properties_json,omitempty"`
-	Tags           []string       `protobuf:"bytes,8,rep,name=tags,proto3" json:"tags,omitempty"`
-	// Authors and times from the source (people matched by e-mail).
-	CreatedByEmail string                 `protobuf:"bytes,9,opt,name=created_by_email,json=createdByEmail,proto3" json:"created_by_email,omitempty"`
-	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedByEmail string                 `protobuf:"bytes,11,opt,name=updated_by_email,json=updatedByEmail,proto3" json:"updated_by_email,omitempty"`
-	UpdatedAt      *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	// Earlier versions, oldest first (body_json each).
-	HistoryJson []string `protobuf:"bytes,13,rep,name=history_json,json=historyJson,proto3" json:"history_json,omitempty"`
-	// Rights in the source, mapped to the wiki's (JSON, reviewed in the dry
-	// run).
-	PermissionsJson string `protobuf:"bytes,14,opt,name=permissions_json,json=permissionsJson,proto3" json:"permissions_json,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
+func (*ImportItem_Line) isImportItem_Item() {}
 
-func (x *ImportElement) Reset() {
-	*x = ImportElement{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
+func (*ImportItem_Blob) isImportItem_Item() {}
 
-func (x *ImportElement) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
+func (*ImportItem_Manifest) isImportItem_Item() {}
 
-func (*ImportElement) ProtoMessage() {}
-
-func (x *ImportElement) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ImportElement.ProtoReflect.Descriptor instead.
-func (*ImportElement) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *ImportElement) GetSourceId() string {
-	if x != nil {
-		return x.SourceId
-	}
-	return ""
-}
-
-func (x *ImportElement) GetParentSourceId() string {
-	if x != nil {
-		return x.ParentSourceId
-	}
-	return ""
-}
-
-func (x *ImportElement) GetCategory() bool {
-	if x != nil {
-		return x.Category
-	}
-	return false
-}
-
-func (x *ImportElement) GetType() string {
-	if x != nil {
-		return x.Type
-	}
-	return ""
-}
-
-func (x *ImportElement) GetTitle() *LocalizedText {
-	if x != nil {
-		return x.Title
-	}
-	return nil
-}
-
-func (x *ImportElement) GetBodyJson() string {
-	if x != nil {
-		return x.BodyJson
-	}
-	return ""
-}
-
-func (x *ImportElement) GetPropertiesJson() string {
-	if x != nil {
-		return x.PropertiesJson
-	}
-	return ""
-}
-
-func (x *ImportElement) GetTags() []string {
-	if x != nil {
-		return x.Tags
-	}
-	return nil
-}
-
-func (x *ImportElement) GetCreatedByEmail() string {
-	if x != nil {
-		return x.CreatedByEmail
-	}
-	return ""
-}
-
-func (x *ImportElement) GetCreatedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.CreatedAt
-	}
-	return nil
-}
-
-func (x *ImportElement) GetUpdatedByEmail() string {
-	if x != nil {
-		return x.UpdatedByEmail
-	}
-	return ""
-}
-
-func (x *ImportElement) GetUpdatedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.UpdatedAt
-	}
-	return nil
-}
-
-func (x *ImportElement) GetHistoryJson() []string {
-	if x != nil {
-		return x.HistoryJson
-	}
-	return nil
-}
-
-func (x *ImportElement) GetPermissionsJson() string {
-	if x != nil {
-		return x.PermissionsJson
-	}
-	return ""
-}
-
-type ImportFile struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	SourceId        string                 `protobuf:"bytes,1,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
-	ElementSourceId string                 `protobuf:"bytes,2,opt,name=element_source_id,json=elementSourceId,proto3" json:"element_source_id,omitempty"`
-	Name            string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	ContentType     string                 `protobuf:"bytes,4,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
-	// Small files inline; larger ones through the plugin's file area, the
-	// host moves them.
-	Data          []byte `protobuf:"bytes,5,opt,name=data,proto3" json:"data,omitempty"`
-	StagedPath    string `protobuf:"bytes,6,opt,name=staged_path,json=stagedPath,proto3" json:"staged_path,omitempty"`
+// ImportLine is one line of content.jsonl (one JSON object, as the format
+// describes it).
+type ImportLine struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Json          string                 `protobuf:"bytes,1,opt,name=json,proto3" json:"json,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ImportFile) Reset() {
-	*x = ImportFile{}
+func (x *ImportLine) Reset() {
+	*x = ImportLine{}
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImportLine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImportLine) ProtoMessage() {}
+
+func (x *ImportLine) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImportLine.ProtoReflect.Descriptor instead.
+func (*ImportLine) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ImportLine) GetJson() string {
+	if x != nil {
+		return x.Json
+	}
+	return ""
+}
+
+// ImportBlob is a part of a file of the import; the parts of one file come
+// one after the other, the last with last set and the SHA-256 of the whole
+// content (hex), which the lines name it by.
+type ImportBlob struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Data          []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	Last          bool                   `protobuf:"varint,2,opt,name=last,proto3" json:"last,omitempty"`
+	Sha256        string                 `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImportBlob) Reset() {
+	*x = ImportBlob{}
 	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ImportFile) String() string {
+func (x *ImportBlob) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ImportFile) ProtoMessage() {}
+func (*ImportBlob) ProtoMessage() {}
 
-func (x *ImportFile) ProtoReflect() protoreflect.Message {
+func (x *ImportBlob) ProtoReflect() protoreflect.Message {
 	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -540,49 +445,82 @@ func (x *ImportFile) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ImportFile.ProtoReflect.Descriptor instead.
-func (*ImportFile) Descriptor() ([]byte, []int) {
+// Deprecated: Use ImportBlob.ProtoReflect.Descriptor instead.
+func (*ImportBlob) Descriptor() ([]byte, []int) {
 	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *ImportFile) GetSourceId() string {
-	if x != nil {
-		return x.SourceId
-	}
-	return ""
-}
-
-func (x *ImportFile) GetElementSourceId() string {
-	if x != nil {
-		return x.ElementSourceId
-	}
-	return ""
-}
-
-func (x *ImportFile) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *ImportFile) GetContentType() string {
-	if x != nil {
-		return x.ContentType
-	}
-	return ""
-}
-
-func (x *ImportFile) GetData() []byte {
+func (x *ImportBlob) GetData() []byte {
 	if x != nil {
 		return x.Data
 	}
 	return nil
 }
 
-func (x *ImportFile) GetStagedPath() string {
+func (x *ImportBlob) GetLast() bool {
 	if x != nil {
-		return x.StagedPath
+		return x.Last
+	}
+	return false
+}
+
+func (x *ImportBlob) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+// ImportManifest ends the delivery: manifest.json (counts, entries and
+// files are filled in by the host) and report.json (optional).
+type ImportManifest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ManifestJson  string                 `protobuf:"bytes,1,opt,name=manifest_json,json=manifestJson,proto3" json:"manifest_json,omitempty"`
+	ReportJson    string                 `protobuf:"bytes,2,opt,name=report_json,json=reportJson,proto3" json:"report_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImportManifest) Reset() {
+	*x = ImportManifest{}
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImportManifest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImportManifest) ProtoMessage() {}
+
+func (x *ImportManifest) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImportManifest.ProtoReflect.Descriptor instead.
+func (*ImportManifest) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ImportManifest) GetManifestJson() string {
+	if x != nil {
+		return x.ManifestJson
+	}
+	return ""
+}
+
+func (x *ImportManifest) GetReportJson() string {
+	if x != nil {
+		return x.ReportJson
 	}
 	return ""
 }
@@ -599,7 +537,7 @@ type ImportProgress struct {
 
 func (x *ImportProgress) Reset() {
 	*x = ImportProgress{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[6]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -611,7 +549,7 @@ func (x *ImportProgress) String() string {
 func (*ImportProgress) ProtoMessage() {}
 
 func (x *ImportProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[6]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -624,7 +562,7 @@ func (x *ImportProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportProgress.ProtoReflect.Descriptor instead.
 func (*ImportProgress) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{6}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ImportProgress) GetDone() int64 {
@@ -658,7 +596,7 @@ type ImportWarning struct {
 
 func (x *ImportWarning) Reset() {
 	*x = ImportWarning{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[7]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -670,7 +608,7 @@ func (x *ImportWarning) String() string {
 func (*ImportWarning) ProtoMessage() {}
 
 func (x *ImportWarning) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[7]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -683,7 +621,7 @@ func (x *ImportWarning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportWarning.ProtoReflect.Descriptor instead.
 func (*ImportWarning) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{7}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ImportWarning) GetSourceId() string {
@@ -714,7 +652,7 @@ type ExportRequest struct {
 
 func (x *ExportRequest) Reset() {
 	*x = ExportRequest{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[8]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -726,7 +664,7 @@ func (x *ExportRequest) String() string {
 func (*ExportRequest) ProtoMessage() {}
 
 func (x *ExportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[8]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -739,7 +677,7 @@ func (x *ExportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportRequest.ProtoReflect.Descriptor instead.
 func (*ExportRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{8}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ExportRequest) GetContext() *CallContext {
@@ -797,7 +735,7 @@ type ExportPart struct {
 
 func (x *ExportPart) Reset() {
 	*x = ExportPart{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[9]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -809,7 +747,7 @@ func (x *ExportPart) String() string {
 func (*ExportPart) ProtoMessage() {}
 
 func (x *ExportPart) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[9]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -822,7 +760,7 @@ func (x *ExportPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportPart.ProtoReflect.Descriptor instead.
 func (*ExportPart) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{9}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ExportPart) GetPart() isExportPart_Part {
@@ -876,7 +814,7 @@ type ExportHead struct {
 
 func (x *ExportHead) Reset() {
 	*x = ExportHead{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -888,7 +826,7 @@ func (x *ExportHead) String() string {
 func (*ExportHead) ProtoMessage() {}
 
 func (x *ExportHead) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -901,7 +839,7 @@ func (x *ExportHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportHead.ProtoReflect.Descriptor instead.
 func (*ExportHead) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{10}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ExportHead) GetName() string {
@@ -934,7 +872,7 @@ type AuditBatch struct {
 
 func (x *AuditBatch) Reset() {
 	*x = AuditBatch{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -946,7 +884,7 @@ func (x *AuditBatch) String() string {
 func (*AuditBatch) ProtoMessage() {}
 
 func (x *AuditBatch) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -959,7 +897,7 @@ func (x *AuditBatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditBatch.ProtoReflect.Descriptor instead.
 func (*AuditBatch) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{11}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AuditBatch) GetEntries() []*AuditBatch_Entry {
@@ -988,7 +926,7 @@ type AuditBatchResponse struct {
 
 func (x *AuditBatchResponse) Reset() {
 	*x = AuditBatchResponse{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1000,7 +938,7 @@ func (x *AuditBatchResponse) String() string {
 func (*AuditBatchResponse) ProtoMessage() {}
 
 func (x *AuditBatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1013,7 +951,7 @@ func (x *AuditBatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditBatchResponse.ProtoReflect.Descriptor instead.
 func (*AuditBatchResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{12}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AuditBatchResponse) GetStoredUpTo() int64 {
@@ -1032,7 +970,7 @@ type AnalyticsBatch struct {
 
 func (x *AnalyticsBatch) Reset() {
 	*x = AnalyticsBatch{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[13]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1044,7 +982,7 @@ func (x *AnalyticsBatch) String() string {
 func (*AnalyticsBatch) ProtoMessage() {}
 
 func (x *AnalyticsBatch) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[13]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1057,7 +995,7 @@ func (x *AnalyticsBatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalyticsBatch.ProtoReflect.Descriptor instead.
 func (*AnalyticsBatch) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{13}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *AnalyticsBatch) GetHits() []*AnalyticsBatch_Hit {
@@ -1075,7 +1013,7 @@ type AnalyticsBatchResponse struct {
 
 func (x *AnalyticsBatchResponse) Reset() {
 	*x = AnalyticsBatchResponse{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[14]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1087,7 +1025,7 @@ func (x *AnalyticsBatchResponse) String() string {
 func (*AnalyticsBatchResponse) ProtoMessage() {}
 
 func (x *AnalyticsBatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[14]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1100,7 +1038,7 @@ func (x *AnalyticsBatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalyticsBatchResponse.ProtoReflect.Descriptor instead.
 func (*AnalyticsBatchResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{14}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{15}
 }
 
 type AnalyticsReportRequest struct {
@@ -1116,7 +1054,7 @@ type AnalyticsReportRequest struct {
 
 func (x *AnalyticsReportRequest) Reset() {
 	*x = AnalyticsReportRequest{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[15]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1128,7 +1066,7 @@ func (x *AnalyticsReportRequest) String() string {
 func (*AnalyticsReportRequest) ProtoMessage() {}
 
 func (x *AnalyticsReportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[15]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1141,7 +1079,7 @@ func (x *AnalyticsReportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalyticsReportRequest.ProtoReflect.Descriptor instead.
 func (*AnalyticsReportRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{15}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *AnalyticsReportRequest) GetContext() *CallContext {
@@ -1189,7 +1127,7 @@ type AnalyticsReportResponse struct {
 
 func (x *AnalyticsReportResponse) Reset() {
 	*x = AnalyticsReportResponse{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[16]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1201,7 +1139,7 @@ func (x *AnalyticsReportResponse) String() string {
 func (*AnalyticsReportResponse) ProtoMessage() {}
 
 func (x *AnalyticsReportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[16]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1214,7 +1152,7 @@ func (x *AnalyticsReportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalyticsReportResponse.ProtoReflect.Descriptor instead.
 func (*AnalyticsReportResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{16}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *AnalyticsReportResponse) GetRowsJson() string {
@@ -1248,7 +1186,7 @@ type AuditBatch_Entry struct {
 
 func (x *AuditBatch_Entry) Reset() {
 	*x = AuditBatch_Entry{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[17]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1260,7 +1198,7 @@ func (x *AuditBatch_Entry) String() string {
 func (*AuditBatch_Entry) ProtoMessage() {}
 
 func (x *AuditBatch_Entry) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[17]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1273,7 +1211,7 @@ func (x *AuditBatch_Entry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditBatch_Entry.ProtoReflect.Descriptor instead.
 func (*AuditBatch_Entry) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{11, 0}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{12, 0}
 }
 
 func (x *AuditBatch_Entry) GetId() int64 {
@@ -1348,7 +1286,7 @@ type AnalyticsBatch_Hit struct {
 
 func (x *AnalyticsBatch_Hit) Reset() {
 	*x = AnalyticsBatch_Hit{}
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[18]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1360,7 +1298,7 @@ func (x *AnalyticsBatch_Hit) String() string {
 func (*AnalyticsBatch_Hit) ProtoMessage() {}
 
 func (x *AnalyticsBatch_Hit) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[18]
+	mi := &file_ewiki_plugin_v1_ext_io_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1373,7 +1311,7 @@ func (x *AnalyticsBatch_Hit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalyticsBatch_Hit.ProtoReflect.Descriptor instead.
 func (*AnalyticsBatch_Hit) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{13, 0}
+	return file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP(), []int{14, 0}
 }
 
 func (x *AnalyticsBatch_Hit) GetAt() *timestamppb.Timestamp {
@@ -1422,55 +1360,40 @@ var File_ewiki_plugin_v1_ext_io_proto protoreflect.FileDescriptor
 
 const file_ewiki_plugin_v1_ext_io_proto_rawDesc = "" +
 	"\n" +
-	"\x1cewiki/plugin/v1/ext_io.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"3\n" +
+	"\x1cewiki/plugin/v1/ext_io.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"k\n" +
 	"\x15ImportDescribeRequest\x12\x1a\n" +
-	"\bimporter\x18\x01 \x01(\tR\bimporter\"\x80\x01\n" +
+	"\bimporter\x18\x01 \x01(\tR\bimporter\x126\n" +
+	"\acontext\x18\x02 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\"\x80\x01\n" +
 	"\x16ImportDescribeResponse\x12+\n" +
 	"\x04form\x18\x01 \x01(\v2\x17.ewiki.plugin.v1.SchemaR\x04form\x12\x18\n" +
 	"\acovered\x18\x02 \x03(\tR\acovered\x12\x1f\n" +
 	"\vnot_covered\x18\x03 \x03(\tR\n" +
-	"notCovered\"\xfc\x01\n" +
+	"notCovered\"\xc4\x01\n" +
 	"\rImportRequest\x126\n" +
 	"\acontext\x18\x01 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\x12\x1a\n" +
 	"\bimporter\x18\x02 \x01(\tR\bimporter\x12!\n" +
-	"\fanswers_json\x18\x03 \x01(\tR\vanswersJson\x12C\n" +
-	"\x0ftarget_category\x18\x04 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\x0etargetCategory\x12\x17\n" +
-	"\adry_run\x18\x05 \x01(\bR\x06dryRun\x12\x16\n" +
-	"\x06resume\x18\x06 \x01(\tR\x06resume\"\xfe\x01\n" +
+	"\fanswers_json\x18\x03 \x01(\tR\vanswersJson\x12\x16\n" +
+	"\x06resume\x18\x06 \x01(\tR\x06resumeJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06R\x0ftarget_categoryR\adry_run\"\xcf\x02\n" +
 	"\n" +
-	"ImportItem\x12:\n" +
-	"\aelement\x18\x01 \x01(\v2\x1e.ewiki.plugin.v1.ImportElementH\x00R\aelement\x121\n" +
-	"\x04file\x18\x02 \x01(\v2\x1b.ewiki.plugin.v1.ImportFileH\x00R\x04file\x12=\n" +
+	"ImportItem\x12=\n" +
 	"\bprogress\x18\x03 \x01(\v2\x1f.ewiki.plugin.v1.ImportProgressH\x00R\bprogress\x12:\n" +
-	"\awarning\x18\x04 \x01(\v2\x1e.ewiki.plugin.v1.ImportWarningH\x00R\awarningB\x06\n" +
-	"\x04item\"\xae\x04\n" +
-	"\rImportElement\x12\x1b\n" +
-	"\tsource_id\x18\x01 \x01(\tR\bsourceId\x12(\n" +
-	"\x10parent_source_id\x18\x02 \x01(\tR\x0eparentSourceId\x12\x1a\n" +
-	"\bcategory\x18\x03 \x01(\bR\bcategory\x12\x12\n" +
-	"\x04type\x18\x04 \x01(\tR\x04type\x124\n" +
-	"\x05title\x18\x05 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05title\x12\x1b\n" +
-	"\tbody_json\x18\x06 \x01(\tR\bbodyJson\x12'\n" +
-	"\x0fproperties_json\x18\a \x01(\tR\x0epropertiesJson\x12\x12\n" +
-	"\x04tags\x18\b \x03(\tR\x04tags\x12(\n" +
-	"\x10created_by_email\x18\t \x01(\tR\x0ecreatedByEmail\x129\n" +
+	"\awarning\x18\x04 \x01(\v2\x1e.ewiki.plugin.v1.ImportWarningH\x00R\awarning\x121\n" +
+	"\x04line\x18\x05 \x01(\v2\x1b.ewiki.plugin.v1.ImportLineH\x00R\x04line\x121\n" +
+	"\x04blob\x18\x06 \x01(\v2\x1b.ewiki.plugin.v1.ImportBlobH\x00R\x04blob\x12=\n" +
+	"\bmanifest\x18\a \x01(\v2\x1f.ewiki.plugin.v1.ImportManifestH\x00R\bmanifestB\x06\n" +
+	"\x04itemJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\aelementR\x04file\" \n" +
 	"\n" +
-	"created_at\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12(\n" +
-	"\x10updated_by_email\x18\v \x01(\tR\x0eupdatedByEmail\x129\n" +
+	"ImportLine\x12\x12\n" +
+	"\x04json\x18\x01 \x01(\tR\x04json\"L\n" +
 	"\n" +
-	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12!\n" +
-	"\fhistory_json\x18\r \x03(\tR\vhistoryJson\x12)\n" +
-	"\x10permissions_json\x18\x0e \x01(\tR\x0fpermissionsJson\"\xc1\x01\n" +
-	"\n" +
-	"ImportFile\x12\x1b\n" +
-	"\tsource_id\x18\x01 \x01(\tR\bsourceId\x12*\n" +
-	"\x11element_source_id\x18\x02 \x01(\tR\x0felementSourceId\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\x12!\n" +
-	"\fcontent_type\x18\x04 \x01(\tR\vcontentType\x12\x12\n" +
-	"\x04data\x18\x05 \x01(\fR\x04data\x12\x1f\n" +
-	"\vstaged_path\x18\x06 \x01(\tR\n" +
-	"stagedPath\"R\n" +
+	"ImportBlob\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\x12\x12\n" +
+	"\x04last\x18\x02 \x01(\bR\x04last\x12\x16\n" +
+	"\x06sha256\x18\x03 \x01(\tR\x06sha256\"V\n" +
+	"\x0eImportManifest\x12#\n" +
+	"\rmanifest_json\x18\x01 \x01(\tR\fmanifestJson\x12\x1f\n" +
+	"\vreport_json\x18\x02 \x01(\tR\n" +
+	"reportJson\"R\n" +
 	"\x0eImportProgress\x12\x12\n" +
 	"\x04done\x18\x01 \x01(\x03R\x04done\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x16\n" +
@@ -1553,80 +1476,78 @@ func file_ewiki_plugin_v1_ext_io_proto_rawDescGZIP() []byte {
 	return file_ewiki_plugin_v1_ext_io_proto_rawDescData
 }
 
-var file_ewiki_plugin_v1_ext_io_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_ewiki_plugin_v1_ext_io_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_ewiki_plugin_v1_ext_io_proto_goTypes = []any{
 	(*ImportDescribeRequest)(nil),   // 0: ewiki.plugin.v1.ImportDescribeRequest
 	(*ImportDescribeResponse)(nil),  // 1: ewiki.plugin.v1.ImportDescribeResponse
 	(*ImportRequest)(nil),           // 2: ewiki.plugin.v1.ImportRequest
 	(*ImportItem)(nil),              // 3: ewiki.plugin.v1.ImportItem
-	(*ImportElement)(nil),           // 4: ewiki.plugin.v1.ImportElement
-	(*ImportFile)(nil),              // 5: ewiki.plugin.v1.ImportFile
-	(*ImportProgress)(nil),          // 6: ewiki.plugin.v1.ImportProgress
-	(*ImportWarning)(nil),           // 7: ewiki.plugin.v1.ImportWarning
-	(*ExportRequest)(nil),           // 8: ewiki.plugin.v1.ExportRequest
-	(*ExportPart)(nil),              // 9: ewiki.plugin.v1.ExportPart
-	(*ExportHead)(nil),              // 10: ewiki.plugin.v1.ExportHead
-	(*AuditBatch)(nil),              // 11: ewiki.plugin.v1.AuditBatch
-	(*AuditBatchResponse)(nil),      // 12: ewiki.plugin.v1.AuditBatchResponse
-	(*AnalyticsBatch)(nil),          // 13: ewiki.plugin.v1.AnalyticsBatch
-	(*AnalyticsBatchResponse)(nil),  // 14: ewiki.plugin.v1.AnalyticsBatchResponse
-	(*AnalyticsReportRequest)(nil),  // 15: ewiki.plugin.v1.AnalyticsReportRequest
-	(*AnalyticsReportResponse)(nil), // 16: ewiki.plugin.v1.AnalyticsReportResponse
-	(*AuditBatch_Entry)(nil),        // 17: ewiki.plugin.v1.AuditBatch.Entry
-	(*AnalyticsBatch_Hit)(nil),      // 18: ewiki.plugin.v1.AnalyticsBatch.Hit
-	(*Schema)(nil),                  // 19: ewiki.plugin.v1.Schema
+	(*ImportLine)(nil),              // 4: ewiki.plugin.v1.ImportLine
+	(*ImportBlob)(nil),              // 5: ewiki.plugin.v1.ImportBlob
+	(*ImportManifest)(nil),          // 6: ewiki.plugin.v1.ImportManifest
+	(*ImportProgress)(nil),          // 7: ewiki.plugin.v1.ImportProgress
+	(*ImportWarning)(nil),           // 8: ewiki.plugin.v1.ImportWarning
+	(*ExportRequest)(nil),           // 9: ewiki.plugin.v1.ExportRequest
+	(*ExportPart)(nil),              // 10: ewiki.plugin.v1.ExportPart
+	(*ExportHead)(nil),              // 11: ewiki.plugin.v1.ExportHead
+	(*AuditBatch)(nil),              // 12: ewiki.plugin.v1.AuditBatch
+	(*AuditBatchResponse)(nil),      // 13: ewiki.plugin.v1.AuditBatchResponse
+	(*AnalyticsBatch)(nil),          // 14: ewiki.plugin.v1.AnalyticsBatch
+	(*AnalyticsBatchResponse)(nil),  // 15: ewiki.plugin.v1.AnalyticsBatchResponse
+	(*AnalyticsReportRequest)(nil),  // 16: ewiki.plugin.v1.AnalyticsReportRequest
+	(*AnalyticsReportResponse)(nil), // 17: ewiki.plugin.v1.AnalyticsReportResponse
+	(*AuditBatch_Entry)(nil),        // 18: ewiki.plugin.v1.AuditBatch.Entry
+	(*AnalyticsBatch_Hit)(nil),      // 19: ewiki.plugin.v1.AnalyticsBatch.Hit
 	(*CallContext)(nil),             // 20: ewiki.plugin.v1.CallContext
-	(*ObjectRef)(nil),               // 21: ewiki.plugin.v1.ObjectRef
-	(*LocalizedText)(nil),           // 22: ewiki.plugin.v1.LocalizedText
-	(*timestamppb.Timestamp)(nil),   // 23: google.protobuf.Timestamp
-	(*Chunk)(nil),                   // 24: ewiki.plugin.v1.Chunk
+	(*Schema)(nil),                  // 21: ewiki.plugin.v1.Schema
+	(*ObjectRef)(nil),               // 22: ewiki.plugin.v1.ObjectRef
+	(*Chunk)(nil),                   // 23: ewiki.plugin.v1.Chunk
+	(*timestamppb.Timestamp)(nil),   // 24: google.protobuf.Timestamp
 	(*Principal)(nil),               // 25: ewiki.plugin.v1.Principal
 	(*PersonRef)(nil),               // 26: ewiki.plugin.v1.PersonRef
 }
 var file_ewiki_plugin_v1_ext_io_proto_depIdxs = []int32{
-	19, // 0: ewiki.plugin.v1.ImportDescribeResponse.form:type_name -> ewiki.plugin.v1.Schema
-	20, // 1: ewiki.plugin.v1.ImportRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	21, // 2: ewiki.plugin.v1.ImportRequest.target_category:type_name -> ewiki.plugin.v1.ObjectRef
-	4,  // 3: ewiki.plugin.v1.ImportItem.element:type_name -> ewiki.plugin.v1.ImportElement
-	5,  // 4: ewiki.plugin.v1.ImportItem.file:type_name -> ewiki.plugin.v1.ImportFile
-	6,  // 5: ewiki.plugin.v1.ImportItem.progress:type_name -> ewiki.plugin.v1.ImportProgress
-	7,  // 6: ewiki.plugin.v1.ImportItem.warning:type_name -> ewiki.plugin.v1.ImportWarning
-	22, // 7: ewiki.plugin.v1.ImportElement.title:type_name -> ewiki.plugin.v1.LocalizedText
-	23, // 8: ewiki.plugin.v1.ImportElement.created_at:type_name -> google.protobuf.Timestamp
-	23, // 9: ewiki.plugin.v1.ImportElement.updated_at:type_name -> google.protobuf.Timestamp
-	20, // 10: ewiki.plugin.v1.ExportRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	21, // 11: ewiki.plugin.v1.ExportRequest.objects:type_name -> ewiki.plugin.v1.ObjectRef
-	10, // 12: ewiki.plugin.v1.ExportPart.head:type_name -> ewiki.plugin.v1.ExportHead
-	24, // 13: ewiki.plugin.v1.ExportPart.chunk:type_name -> ewiki.plugin.v1.Chunk
-	17, // 14: ewiki.plugin.v1.AuditBatch.entries:type_name -> ewiki.plugin.v1.AuditBatch.Entry
-	18, // 15: ewiki.plugin.v1.AnalyticsBatch.hits:type_name -> ewiki.plugin.v1.AnalyticsBatch.Hit
-	20, // 16: ewiki.plugin.v1.AnalyticsReportRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	23, // 17: ewiki.plugin.v1.AnalyticsReportRequest.from:type_name -> google.protobuf.Timestamp
-	23, // 18: ewiki.plugin.v1.AnalyticsReportRequest.to:type_name -> google.protobuf.Timestamp
-	21, // 19: ewiki.plugin.v1.AnalyticsReportRequest.scope:type_name -> ewiki.plugin.v1.ObjectRef
-	23, // 20: ewiki.plugin.v1.AuditBatch.Entry.at:type_name -> google.protobuf.Timestamp
-	25, // 21: ewiki.plugin.v1.AuditBatch.Entry.actor:type_name -> ewiki.plugin.v1.Principal
-	21, // 22: ewiki.plugin.v1.AuditBatch.Entry.object:type_name -> ewiki.plugin.v1.ObjectRef
-	23, // 23: ewiki.plugin.v1.AnalyticsBatch.Hit.at:type_name -> google.protobuf.Timestamp
-	21, // 24: ewiki.plugin.v1.AnalyticsBatch.Hit.object:type_name -> ewiki.plugin.v1.ObjectRef
-	26, // 25: ewiki.plugin.v1.AnalyticsBatch.Hit.person:type_name -> ewiki.plugin.v1.PersonRef
-	0,  // 26: ewiki.plugin.v1.Importer.Describe:input_type -> ewiki.plugin.v1.ImportDescribeRequest
-	2,  // 27: ewiki.plugin.v1.Importer.Import:input_type -> ewiki.plugin.v1.ImportRequest
-	8,  // 28: ewiki.plugin.v1.Exporter.Export:input_type -> ewiki.plugin.v1.ExportRequest
-	11, // 29: ewiki.plugin.v1.AuditSink.Write:input_type -> ewiki.plugin.v1.AuditBatch
-	13, // 30: ewiki.plugin.v1.Analytics.Record:input_type -> ewiki.plugin.v1.AnalyticsBatch
-	15, // 31: ewiki.plugin.v1.Analytics.Report:input_type -> ewiki.plugin.v1.AnalyticsReportRequest
-	1,  // 32: ewiki.plugin.v1.Importer.Describe:output_type -> ewiki.plugin.v1.ImportDescribeResponse
-	3,  // 33: ewiki.plugin.v1.Importer.Import:output_type -> ewiki.plugin.v1.ImportItem
-	9,  // 34: ewiki.plugin.v1.Exporter.Export:output_type -> ewiki.plugin.v1.ExportPart
-	12, // 35: ewiki.plugin.v1.AuditSink.Write:output_type -> ewiki.plugin.v1.AuditBatchResponse
-	14, // 36: ewiki.plugin.v1.Analytics.Record:output_type -> ewiki.plugin.v1.AnalyticsBatchResponse
-	16, // 37: ewiki.plugin.v1.Analytics.Report:output_type -> ewiki.plugin.v1.AnalyticsReportResponse
-	32, // [32:38] is the sub-list for method output_type
-	26, // [26:32] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	20, // 0: ewiki.plugin.v1.ImportDescribeRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	21, // 1: ewiki.plugin.v1.ImportDescribeResponse.form:type_name -> ewiki.plugin.v1.Schema
+	20, // 2: ewiki.plugin.v1.ImportRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	7,  // 3: ewiki.plugin.v1.ImportItem.progress:type_name -> ewiki.plugin.v1.ImportProgress
+	8,  // 4: ewiki.plugin.v1.ImportItem.warning:type_name -> ewiki.plugin.v1.ImportWarning
+	4,  // 5: ewiki.plugin.v1.ImportItem.line:type_name -> ewiki.plugin.v1.ImportLine
+	5,  // 6: ewiki.plugin.v1.ImportItem.blob:type_name -> ewiki.plugin.v1.ImportBlob
+	6,  // 7: ewiki.plugin.v1.ImportItem.manifest:type_name -> ewiki.plugin.v1.ImportManifest
+	20, // 8: ewiki.plugin.v1.ExportRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	22, // 9: ewiki.plugin.v1.ExportRequest.objects:type_name -> ewiki.plugin.v1.ObjectRef
+	11, // 10: ewiki.plugin.v1.ExportPart.head:type_name -> ewiki.plugin.v1.ExportHead
+	23, // 11: ewiki.plugin.v1.ExportPart.chunk:type_name -> ewiki.plugin.v1.Chunk
+	18, // 12: ewiki.plugin.v1.AuditBatch.entries:type_name -> ewiki.plugin.v1.AuditBatch.Entry
+	19, // 13: ewiki.plugin.v1.AnalyticsBatch.hits:type_name -> ewiki.plugin.v1.AnalyticsBatch.Hit
+	20, // 14: ewiki.plugin.v1.AnalyticsReportRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	24, // 15: ewiki.plugin.v1.AnalyticsReportRequest.from:type_name -> google.protobuf.Timestamp
+	24, // 16: ewiki.plugin.v1.AnalyticsReportRequest.to:type_name -> google.protobuf.Timestamp
+	22, // 17: ewiki.plugin.v1.AnalyticsReportRequest.scope:type_name -> ewiki.plugin.v1.ObjectRef
+	24, // 18: ewiki.plugin.v1.AuditBatch.Entry.at:type_name -> google.protobuf.Timestamp
+	25, // 19: ewiki.plugin.v1.AuditBatch.Entry.actor:type_name -> ewiki.plugin.v1.Principal
+	22, // 20: ewiki.plugin.v1.AuditBatch.Entry.object:type_name -> ewiki.plugin.v1.ObjectRef
+	24, // 21: ewiki.plugin.v1.AnalyticsBatch.Hit.at:type_name -> google.protobuf.Timestamp
+	22, // 22: ewiki.plugin.v1.AnalyticsBatch.Hit.object:type_name -> ewiki.plugin.v1.ObjectRef
+	26, // 23: ewiki.plugin.v1.AnalyticsBatch.Hit.person:type_name -> ewiki.plugin.v1.PersonRef
+	0,  // 24: ewiki.plugin.v1.Importer.Describe:input_type -> ewiki.plugin.v1.ImportDescribeRequest
+	2,  // 25: ewiki.plugin.v1.Importer.Import:input_type -> ewiki.plugin.v1.ImportRequest
+	9,  // 26: ewiki.plugin.v1.Exporter.Export:input_type -> ewiki.plugin.v1.ExportRequest
+	12, // 27: ewiki.plugin.v1.AuditSink.Write:input_type -> ewiki.plugin.v1.AuditBatch
+	14, // 28: ewiki.plugin.v1.Analytics.Record:input_type -> ewiki.plugin.v1.AnalyticsBatch
+	16, // 29: ewiki.plugin.v1.Analytics.Report:input_type -> ewiki.plugin.v1.AnalyticsReportRequest
+	1,  // 30: ewiki.plugin.v1.Importer.Describe:output_type -> ewiki.plugin.v1.ImportDescribeResponse
+	3,  // 31: ewiki.plugin.v1.Importer.Import:output_type -> ewiki.plugin.v1.ImportItem
+	10, // 32: ewiki.plugin.v1.Exporter.Export:output_type -> ewiki.plugin.v1.ExportPart
+	13, // 33: ewiki.plugin.v1.AuditSink.Write:output_type -> ewiki.plugin.v1.AuditBatchResponse
+	15, // 34: ewiki.plugin.v1.Analytics.Record:output_type -> ewiki.plugin.v1.AnalyticsBatchResponse
+	17, // 35: ewiki.plugin.v1.Analytics.Report:output_type -> ewiki.plugin.v1.AnalyticsReportResponse
+	30, // [30:36] is the sub-list for method output_type
+	24, // [24:30] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_ext_io_proto_init() }
@@ -1636,12 +1557,13 @@ func file_ewiki_plugin_v1_ext_io_proto_init() {
 	}
 	file_ewiki_plugin_v1_common_proto_init()
 	file_ewiki_plugin_v1_ext_io_proto_msgTypes[3].OneofWrappers = []any{
-		(*ImportItem_Element)(nil),
-		(*ImportItem_File)(nil),
 		(*ImportItem_Progress)(nil),
 		(*ImportItem_Warning)(nil),
+		(*ImportItem_Line)(nil),
+		(*ImportItem_Blob)(nil),
+		(*ImportItem_Manifest)(nil),
 	}
-	file_ewiki_plugin_v1_ext_io_proto_msgTypes[9].OneofWrappers = []any{
+	file_ewiki_plugin_v1_ext_io_proto_msgTypes[10].OneofWrappers = []any{
 		(*ExportPart_Head)(nil),
 		(*ExportPart_Chunk)(nil),
 	}
@@ -1651,7 +1573,7 @@ func file_ewiki_plugin_v1_ext_io_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ewiki_plugin_v1_ext_io_proto_rawDesc), len(file_ewiki_plugin_v1_ext_io_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   4,
 		},

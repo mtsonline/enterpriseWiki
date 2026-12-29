@@ -61,6 +61,7 @@ type Plugin struct {
 	views   pluginv1.ViewsClient               // the plugin's Views service (serves: Views)
 	thumbs  pluginv1.ThumbnailsClient          // the plugin's Thumbnails service (serves: Thumbnails)
 	sources pluginv1.SourceResolversClient     // the plugin's SourceResolvers service (serves: SourceResolvers)
+	imports pluginv1.ImporterClient            // the plugin's Importer service (serves: Importer)
 	audit   pluginv1.AuditSinkClient           // the plugin's AuditSink service (serves: AuditSink)
 	stats   pluginv1.AnalyticsClient           // the plugin's Analytics service (serves: Analytics)
 	export  pluginv1.ExporterClient            // the plugin's Exporter service (serves: Exporter)
@@ -331,6 +332,74 @@ func (p *Plugin) ResolveSource(ctx context.Context, req *pluginv1.SourceResolveR
 	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
 		Language: c.Language, Deadline: timestamppb.New(deadline)}
 	return sc.Resolve(ctx, req)
+}
+
+// DescribeImport asks the plugin for the form and the coverage of one of
+// its importers (serves: Importer), for the person of c with a call token
+// of that person. The deadline of ctx applies, at most the call timeout.
+func (p *Plugin) DescribeImport(ctx context.Context, importer string, c Call) (*pluginv1.ImportDescribeResponse, error) {
+	p.mu.Lock()
+	ic := p.imports
+	p.mu.Unlock()
+	if ic == nil {
+		return nil, errors.New("the plugin is not running")
+	}
+	if c.Principal == nil {
+		return nil, errors.New("an import acts for a person")
+	}
+	tok, withdraw, err := p.newCallToken(c)
+	if err != nil {
+		return nil, err
+	}
+	defer withdraw()
+	ctx, cancel := context.WithTimeout(ctx, p.spec.Limits.CallTimeout)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	return ic.Describe(ctx, &pluginv1.ImportDescribeRequest{Importer: importer, Context: &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal,
+		CallToken: tok, Site: c.Site, Language: c.Language, Deadline: timestamppb.New(deadline)}})
+}
+
+// Import asks the plugin to deliver an import file (serves: Importer) for
+// the person of c and hands every part to recv. The deadline of ctx
+// applies (a delivery may take long), and the call token of the person
+// lasts until it.
+func (p *Plugin) Import(ctx context.Context, req *pluginv1.ImportRequest, c Call, recv func(*pluginv1.ImportItem) error) error {
+	p.mu.Lock()
+	ic := p.imports
+	p.mu.Unlock()
+	if ic == nil {
+		return errors.New("the plugin is not running")
+	}
+	if c.Principal == nil {
+		return errors.New("an import acts for a person")
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return errors.New("an import needs a deadline")
+	}
+	tok, withdraw, err := p.newCallTokenUntil(c, deadline)
+	if err != nil {
+		return err
+	}
+	defer withdraw()
+	req.Context = &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
+		Language: c.Language, Deadline: timestamppb.New(deadline)}
+	stream, err := ic.Import(ctx, req)
+	if err != nil {
+		return err
+	}
+	for {
+		item, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := recv(item); err != nil {
+			return err
+		}
+	}
 }
 
 // DescribeView asks the plugin for the tree of building blocks of one of
@@ -1132,6 +1201,7 @@ func (p *Plugin) runOnce() error {
 	p.views = pluginv1.NewViewsClient(conn)
 	p.thumbs = pluginv1.NewThumbnailsClient(conn)
 	p.sources = pluginv1.NewSourceResolversClient(conn)
+	p.imports = pluginv1.NewImporterClient(conn)
 	p.audit = pluginv1.NewAuditSinkClient(conn)
 	p.stats = pluginv1.NewAnalyticsClient(conn)
 	p.export = pluginv1.NewExporterClient(conn)
@@ -1144,7 +1214,7 @@ func (p *Plugin) runOnce() error {
 	defer func() {
 		p.mu.Lock()
 		p.client, p.macros, p.types, p.privacy, p.links, p.props, p.editor, p.policy, p.channel, p.fields, p.steps, p.conds, p.trigs, p.tmpls, p.scanner, p.thumbs, p.sources, p.audit, p.views, p.stats, p.export = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
-		p.files, p.inmail, p.cal, p.signer = nil, nil, nil, nil
+		p.files, p.inmail, p.cal, p.signer, p.imports = nil, nil, nil, nil, nil
 		p.mu.Unlock()
 	}()
 	p.log.Info("plugin running", "pid", pid, "sdk", h.sdk)

@@ -14,16 +14,23 @@ import { hasPerm, isAdmin, isInstanceAdmin, state } from '../core/state';
 import { announce, toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, openDialog, pageHeader, select, textInput } from '../components/ui';
 import { categorySelect } from '../components/pickers';
+import { label as paramLabel, paramControl } from '../editor/macros';
+import type { MacroParam } from '../core/types';
 
 export interface ImportRun {
   id: number; created_by: number | null; created_by_name: string; file_name: string; sha256: string; bytes: number; received: number;
   server_path?: string; progress: number;
-  state: 'uploading' | 'queued' | 'checking' | 'checked' | 'refused' | 'failed' | 'test_queued' | 'testing' | 'tested' | 'write_queued' | 'writing' | 'written' | 'write_failed' | 'undoing' | 'undone';
+  state: 'uploading' | 'delivering' | 'queued' | 'checking' | 'checked' | 'refused' | 'failed' | 'test_queued' | 'testing' | 'tested' | 'write_queued' | 'writing' | 'written' | 'write_failed' | 'undoing' | 'undone';
   manifest?: { source?: Record<string, string>; counts?: Record<string, number> };
   report?: { counts: Record<string, number>; losses: { what: string; count: number }[]; problems: { line?: number; ref?: string; code: string; detail?: string }[]; more: number; questions: string[] };
   answers?: ImportAnswers; result?: ImportResult;
   error?: string; created_at: string; updated_at: string; chunk_bytes: number;
+  /** an import file an SDK plugin delivered */
+  delivery?: { plugin: string; importer: string; warnings: string[] };
 }
+
+/** An importer of an SDK plugin. */
+interface Importer { plugin: string; name: string; label: Record<string, string>; description?: Record<string, string> }
 
 /** ImportAccept passes over a refusal of the test run: change accepts what
  * the cleaning of the wiki changes, policy a refusal by a content policy
@@ -78,18 +85,19 @@ function oldIDsSection(systems: OldIDSystem[]): HTMLElement {
 export async function importAdmin(panel: HTMLElement, query: URLSearchParams): Promise<void> {
   const id = Number(query.get('run'));
   if (id > 0) return importReport(panel, id);
-  const [runs, old] = await Promise.all([api.get<ImportRun[]>('admin/imports'), api.get<{ systems: OldIDSystem[] }>('admin/imports/old-ids')]);
-  mount(panel, pageHeader(t('import.title')), h('p', null, t('import.intro')), uploadForm(), isInstanceAdmin() ? serverForm() : null,
+  const [runs, old, importers] = await Promise.all([api.get<ImportRun[]>('admin/imports'), api.get<{ systems: OldIDSystem[] }>('admin/imports/old-ids'),
+    api.get<{ importers: Importer[] }>('admin/imports/importers')]);
+  mount(panel, pageHeader(t('import.title')), h('p', null, t('import.intro')), uploadForm(), isInstanceAdmin() ? serverForm() : null, importersSection(importers.importers),
     h('h2', null, t('import.runs')), runsTable(runs), oldIDsSection(old.systems));
   poll(panel, runs);
 }
 
-const busy = (r: ImportRun) => ['queued', 'checking', 'test_queued', 'testing', 'write_queued', 'writing'].includes(r.state);
+const busy = (r: ImportRun) => ['delivering', 'queued', 'checking', 'test_queued', 'testing', 'write_queued', 'writing'].includes(r.state);
 const reload = () => navigate(location.pathname + location.search, { replace: true });
 
 /** stateText is the state of a run in words, with the progress of a check or an upload. */
 function stateText(r: ImportRun): string {
-  if (r.state === 'checking' || r.state === 'testing' || r.state === 'writing') return t(`import.state.${r.state}_at`, { percent: Math.floor(r.progress / 10) });
+  if (r.state === 'checking' || r.state === 'testing' || r.state === 'writing' || r.state === 'delivering') return t(`import.state.${r.state}_at`, { percent: Math.floor(r.progress / 10) });
   if (r.state === 'uploading') return t('import.state.uploading_at', { done: humanSize(r.received), size: humanSize(r.bytes) });
   return t(`import.state.${r.state}`);
 }
@@ -97,6 +105,63 @@ function stateText(r: ImportRun): string {
 function stateBadge(r: ImportRun): HTMLElement {
   const kind = ['checked', 'tested', 'written'].includes(r.state) ? 'ok' : ['refused', 'failed', 'write_failed'].includes(r.state) ? 'warn' : 'info';
   return h('span', { class: `ew-badge ew-badge--${kind}` }, stateText(r));
+}
+
+// ---------------------------------------------------------------- from a plugin
+
+/** inLang is a text of a plugin in the language of the interface (else English). */
+const inLang = (m?: Record<string, string>) => (m ? m[state.lang] || m.en || '' : '');
+
+/** importersSection offers the importers of SDK plugins: a plugin reads
+ * its source and delivers an import file, which then goes the way of an
+ * uploaded one (null: no importer). */
+function importersSection(list: Importer[]): HTMLElement | null {
+  if (!list.length) return null;
+  return h('section', { 'aria-labelledby': 'ew-import-plugins-h' },
+    h('h2', { id: 'ew-import-plugins-h' }, t('import.plugins.title')), h('p', null, t('import.plugins.intro')),
+    h('ul', { class: 'ew-plain-list' }, ...list.map((x) => h('li', null,
+      button(t('import.plugins.open', { name: inLang(x.label) || x.name }), () => void importerDialog(x), { variant: 'secondary' }),
+      x.description ? h('span', { class: 'ew-muted' }, ` ${inLang(x.description)}`) : null))));
+}
+
+/** importerDialog shows the form of an importer and what it covers, and
+ * starts the delivery with the answers. */
+async function importerDialog(x: Importer): Promise<void> {
+  let form: { params: MacroParam[]; covered: string[]; not_covered: string[] };
+  try { form = await api.get(`admin/imports/importers/${encodeURIComponent(x.plugin)}/${encodeURIComponent(x.name)}`); } catch (e) { toast(errorText(e), 'error'); return; }
+  const values = (): Record<string, string> => Object.fromEntries(getters.map((g) => [g.name, g.get()]));
+  const getters: { name: string; get: () => string; required?: boolean; label: string; el: HTMLElement }[] = form.params.map((p) => {
+    const ctl = paramControl(p, p.default ?? '', { params: values, categoryId: 0 });
+    return { name: p.name, get: ctl.get, required: p.required, label: paramLabel(p.labels) || p.name, el: ctl.el };
+  });
+  const list = (items: string[]) => (items.length ? h('ul', null, ...items.map((i) => h('li', null, i))) : h('p', null, '–'));
+  const name = inLang(x.label) || x.name;
+  const dlg = openDialog(t('import.plugins.dialog', { name }), h('div', null,
+    x.description ? h('p', null, inLang(x.description)) : null,
+    h('h3', null, t('import.plugins.covered')), list(form.covered),
+    h('h3', null, t('import.plugins.not_covered')), list(form.not_covered),
+    getters.length ? h('h3', null, t('import.plugins.answers')) : null, ...getters.map((g) => g.el),
+    h('p', { class: 'ew-help' }, t('import.plugins.hint'))),
+  [button(t('common.cancel'), () => dlg.close()),
+    button(t('import.plugins.start'), async (ev) => {
+      const answers: Record<string, string> = {};
+      for (const g of getters) {
+        const v = g.get().trim();
+        if (g.required && !v) { toast(t('editor.macro_required', { field: g.label }), 'error'); return; }
+        if (v) answers[g.name] = v;
+      }
+      const btn = ev.currentTarget as HTMLButtonElement | null;
+      if (btn) btn.disabled = true;
+      try {
+        await api.post(`admin/imports/importers/${encodeURIComponent(x.plugin)}/${encodeURIComponent(x.name)}`, { answers });
+        dlg.close();
+        toast(t('import.plugins.started', { name }));
+        reload();
+      } catch (e) {
+        if (btn) btn.disabled = false;
+        toast(errorText(e), 'error');
+      }
+    }, { variant: 'primary' })], { wide: true });
 }
 
 // ---------------------------------------------------------------- upload
@@ -298,12 +363,15 @@ async function importReport(panel: HTMLElement, id: number): Promise<void> {
   mount(panel, pageHeader(t('import.report_title', { name: r.file_name }), h('a', { href: '/app/admin/import', class: 'ew-btn ew-btn--secondary' }, t('import.back'))),
     h('dl', { class: 'ew-dl' },
       h('dt', null, t('common.status')), h('dd', null, h('span', { role: 'status' }, stateBadge(r))),
-      h('dt', null, t('import.size')), h('dd', null, humanSize(r.bytes)),
-      h('dt', null, t('import.sha256')), h('dd', null, h('code', { class: 'ew-break' }, r.sha256)),
+      r.sha256 ? [h('dt', null, t('import.size')), h('dd', null, humanSize(r.bytes)),
+        h('dt', null, t('import.sha256')), h('dd', null, h('code', { class: 'ew-break' }, r.sha256))] : null,
       r.manifest?.source?.system ? [h('dt', null, t('import.source')), h('dd', null, [r.manifest.source.system, r.manifest.source.format, r.manifest.source.export_type].filter(Boolean).join(' · '))] : null,
       r.server_path ? [h('dt', null, t('import.server_path')), h('dd', null, h('code', null, r.server_path))] : null,
       h('dt', null, t('import.started')), h('dd', null, personName(r.created_by_name || t('import.someone'), r.created_by), ', ', fmtDate(r.created_at, state.lang))),
     r.error ? h('p', { class: 'ew-notice ew-notice--warning' }, r.error) : null,
+    // an import file a plugin delivered: from where, and what it could not deliver
+    r.delivery ? h('section', { 'aria-labelledby': 'ew-import-delivery-h' }, h('h2', { id: 'ew-import-delivery-h' }, t('import.plugins.delivered_by', { plugin: r.delivery.plugin, importer: r.delivery.importer })),
+      r.delivery.warnings.length ? [h('p', null, t('import.plugins.warnings')), h('ul', null, ...r.delivery.warnings.map((w) => h('li', { lang: 'en' }, w)))] : h('p', null, t('import.plugins.no_warnings'))) : null,
     // the report to download: everything shown here, as CSV and as PDF
     r.report || r.result ? h('p', { class: 'ew-actions' },
       h('a', { href: `/api/v1/admin/imports/${r.id}/report?format=pdf&lang=${encodeURIComponent(state.lang)}`, download: '', class: 'ew-btn ew-btn--secondary' }, t('import.report_pdf')),
@@ -318,7 +386,7 @@ async function importReport(panel: HTMLElement, id: number): Promise<void> {
         h('tbody', null, ...rep.losses.map((l) => h('tr', null, h('th', { scope: 'row', lang: 'en' }, l.what), h('td', null, String(l.count))))))) : null,
     rep?.questions.length ? [h('h2', null, t('import.questions')), h('p', null, t('import.questions_help')),
       h('ul', null, ...rep.questions.map((q) => h('li', null, t(`import.question.${q}`))))] : null,
-    rep && rep.problems.every((p) => p.code !== 'structure') && r.state !== 'uploading' && r.state !== 'queued' && r.state !== 'checking' && r.state !== 'failed'
+    rep && rep.problems.every((p) => p.code !== 'structure') && r.state !== 'uploading' && r.state !== 'delivering' && r.state !== 'queued' && r.state !== 'checking' && r.state !== 'failed'
       ? await writeSection(panel, r, rep) : null,
     ['written', 'write_failed', 'undoing'].includes(r.state) ? undoSection(r) : null);
   if (busy(r)) follow(panel, id);

@@ -211,6 +211,8 @@ type runner interface {
 	ScanFile(ctx context.Context, head *pluginv1.FileHead, r io.Reader) (*pluginv1.ScanResponse, error)
 	Thumbnail(ctx context.Context, head *pluginv1.FileHead, r io.Reader) (*pluginv1.ThumbnailResponse, error)
 	ResolveSource(ctx context.Context, req *pluginv1.SourceResolveRequest, c sdkhost.Call) (*pluginv1.SourceResolveResponse, error)
+	DescribeImport(ctx context.Context, importer string, c sdkhost.Call) (*pluginv1.ImportDescribeResponse, error)
+	Import(ctx context.Context, req *pluginv1.ImportRequest, c sdkhost.Call, recv func(*pluginv1.ImportItem) error) error
 	WriteAudit(ctx context.Context, batch *pluginv1.AuditBatch) (*pluginv1.AuditBatchResponse, error)
 	RecordAnalytics(ctx context.Context, batch *pluginv1.AnalyticsBatch) error
 	Export(ctx context.Context, req *pluginv1.ExportRequest, c sdkhost.Call, recv func(*pluginv1.ExportPart) error) error
@@ -225,7 +227,7 @@ type runner interface {
 }
 
 // servedServices are the extension services the host calls.
-var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner, ServesThumbnails, ServesSources, ServesAuditSink, ServesViews, ServesAnalytics, ServesExporter, ServesFileHandlers, ServesInboundMail, ServesCalendarProvider, ServesMailSigner}
+var servedServices = []string{ServesMacros, ServesElementTypes, ServesPrivacy, ServesLinkPreviews, ServesPropertyTypes, ServesEditorCommands, ServesContentPolicy, ServesNotificationChannel, ServesFormFields, ServesWorkflowSteps, ServesWorkflowConditions, ServesWorkflowTriggers, ServesTemplates, ServesUploadScanner, ServesThumbnails, ServesSources, ServesAuditSink, ServesViews, ServesAnalytics, ServesExporter, ServesFileHandlers, ServesInboundMail, ServesCalendarProvider, ServesMailSigner, ServesImporter}
 
 // Manager loads, starts, lists and stops the SDK plugins of an instance.
 type Manager struct {
@@ -442,6 +444,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := checkChatIntegrations(mf); err != nil {
+		return err
+	}
+	if err := checkImporters(mf); err != nil {
 		return err
 	}
 	if err := checkAuditSink(mf); err != nil {
@@ -864,6 +869,9 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		return err
 	}
 	if err := checkChatIntegrations(mf); err != nil {
+		return err
+	}
+	if err := checkImporters(mf); err != nil {
 		return err
 	}
 	if err := checkAuditSink(mf); err != nil {

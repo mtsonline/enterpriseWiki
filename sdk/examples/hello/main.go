@@ -66,6 +66,7 @@ type hello struct {
 	pluginv1.UnimplementedViewsServer
 	pluginv1.UnimplementedThumbnailsServer
 	pluginv1.UnimplementedSourceResolversServer
+	pluginv1.UnimplementedImporterServer
 	pluginv1.UnimplementedAuditSinkServer
 	pluginv1.UnimplementedAnalyticsServer
 	pluginv1.UnimplementedExporterServer

@@ -13,6 +13,7 @@ const (
 	ImportEntries              = "core.import.entries"
 	ImportChunkMB              = "core.import.chunk_mb"
 	ImportKeepDays             = "core.import.keep_days"
+	ImportDeliverHours         = "core.import.deliver_hours"
 	RequestUpload              = "core.request.upload" // marker: the route streams an upload (storage.max_upload_mb)
 	LargeParallel              = "core.request.large_parallel"
 	LargeWaitSeconds           = "core.request.large_wait_s"
@@ -171,6 +172,8 @@ func init() {
 			Label: "Line of an import file", Help: "Largest object in an import file: an element or a version with its content."},
 		Def{Key: ImportEntries, Group: "import", Unit: "count", Default: 1000000, Min: 1000, Max: 100000000,
 			Label: "Entries of an import file", Help: "Most entries in an import file: the files it holds and three more."},
+		Def{Key: ImportDeliverHours, Group: "import", Unit: "hours", Default: 12, Min: 1, Max: 168,
+			Label: "Delivery of an import by a plugin", Help: "How long a plugin may take to deliver an import file. A delivery that takes longer is stopped and can be started again."},
 		Def{Key: ImportKeepDays, Group: "import", Unit: "days", Default: 365, Min: 0, Max: 3650,
 			Label: "Keep imported versions", Help: "How many days after an import its versions are never thinned out or deleted by age, whatever their own date. 0: as all other versions."},
 		Def{Key: LargeParallel, Group: "requests", Unit: "count", Default: 4, Min: 1, Max: 256,

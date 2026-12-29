@@ -4707,6 +4707,32 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal((await call('GET', '/api/v1/admin/imports')).some((r) => !before.includes(r.id)), false, 'all deleted');
 });
 
+test('import from a plugin: an importer delivers an import file, which is checked like an uploaded one', async () => {
+  const before = (await call('GET', '/api/v1/admin/imports')).map((r) => r.id);
+  await page.goto(`${BASE}/app/admin/import`);
+  await idle();
+  const sec = page.locator('section[aria-labelledby="ew-import-plugins-h"]');
+  await sec.getByRole('button', { name: /^(Import from Greetings \(example plugin\) …|Importieren aus Grüße \(Beispiel-Plugin\) …)$/ }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByRole('heading', { name: /^(What it covers|Was er abdeckt)$/ }).waitFor();
+  await dlg.getByLabel(/^(Greeting|Gruß)/).fill(`Delivered ${run}`);
+  await a11y('import from a plugin');
+  await dlg.getByRole('button', { name: /^(Start the delivery|Lieferung starten)$/ }).click();
+  await page.locator('.ew-toast', { hasText: /(delivers the import file|liefert die Import-Datei)/ }).first().waitFor();
+  const mine = async () => (await call('GET', '/api/v1/admin/imports')).find((r) => !before.includes(r.id));
+  let got;
+  for (const deadline = Date.now() + 30000; Date.now() < deadline; await page.waitForTimeout(200)) {
+    got = await mine();
+    if (got && !['delivering', 'queued', 'checking'].includes(got.state)) break;
+  }
+  assert.equal(got?.state, 'checked', 'the delivered file is checked');
+  await page.goto(`${BASE}/app/admin/import?run=${got.id}`);
+  await idle();
+  await page.getByRole('heading', { name: /^(Delivered by|Geliefert von) example\.hello \(greetings\)$/ }).waitFor();
+  await a11y('report of a delivered import file');
+  await call('DELETE', `/api/v1/admin/imports/${got.id}`);
+});
+
 /** freshSession signs in again in an own context, for changes that need a
  * fresh sign-in (the main session may be older than that by now). */
 async function freshSession(label) {
