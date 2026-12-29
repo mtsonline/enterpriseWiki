@@ -11368,6 +11368,31 @@ test('media library: files of every source with their places, filter by source',
   await det.getByRole('link', { name: `Attached ${run}` }).click();
   await page.waitForURL(new RegExp(`/e/${el.id}$`));
   await call('DELETE', `/api/v1/drafts/${draft.id}`);
+  // a file the example plugin published to the site: its own source in the
+  // filter, named by the plugin; the details open the file
+  const pub = `pub-${run}`;
+  await call('PUT', `/api/v1/x/example.hello/files/${pub}`, { text: `Published ${run}` });
+  await call('POST', `/api/v1/x/example.hello/files/${pub}/publish`);
+  await page.goto(`${BASE}/app/media`);
+  await idle();
+  const srcs = page.getByRole('group', { name: /^(Source|Quelle)$/ });
+  for (const name of [/^(Media library|Medienbibliothek)$/, /^(Attachment|Anhang)$/, /^(Page|Seite)$/, /^(Draft|Entwurf)$/, /^(Template|Vorlage)$/]) {
+    await srcs.getByRole('checkbox', { name }).uncheck();
+  }
+  const pubTile = page.getByRole('button', { name: new RegExp(`^${pub}\\.txt`) });
+  await pubTile.waitFor();
+  await pubTile.getByText(/^(Greetings \(example plugin\)|Grüße \(Beispiel-Plugin\))$/).waitFor();
+  await a11y('media library with a file a plugin published');
+  await pubTile.click();
+  const pubDet = page.getByRole('dialog', { name: `${pub}.txt` });
+  const open = pubDet.getByRole('link', { name: /^(Open the file|Datei öffnen)$/ });
+  const href = await open.getAttribute('href');
+  assert.match(href ?? '', /^\/api\/v1\/published-files\/\d+$/);
+  const got = await page.evaluate(async (u) => { const r = await __e2eFetch(u, { credentials: 'same-origin' }); return [r.status, await r.text()]; }, href);
+  assert.deepEqual(got, [200, `Published ${run}`]);
+  await pubDet.getByRole('button', { name: /^(close|schließen)$/i }).click();
+  await call('DELETE', `/api/v1/x/example.hello/files/${pub}/publish`);
+  await call('DELETE', `/api/v1/x/example.hello/files/${pub}`);
 });
 
 test('media library: upload with rights options, details, image editor', async () => {

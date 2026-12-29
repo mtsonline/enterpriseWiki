@@ -35,6 +35,13 @@ service Files {
   // A short-lived address the browser can download the file from (with
   // the host's checks and headers), for views of the plugin.
   rpc FileLink(FileLinkRequest) returns (FileLinkResponse);
+  // Publish a file of the area to a site: the host copies its content
+  // into the files of the site (with the checks of an upload there) and
+  // lists it in the media library as a place of the plugin (manifest:
+  // media_source). A new content of the path follows by itself; deleting
+  // the path or UnpublishFile takes it away.
+  rpc PublishFile(PublishFileRequest) returns (PublishFileResponse);
+  rpc UnpublishFile(UnpublishFileRequest) returns (UnpublishFileResponse);
 }
 
 service KeyValue {
@@ -144,6 +151,24 @@ message FileLinkRequest {
 message FileLinkResponse {
   string url = 1;
   google.protobuf.Timestamp expires_at = 2;
+}
+
+message PublishFileRequest {
+  string path = 1;
+  // The site (its name, e.g. "main").
+  string site = 2;
+}
+
+message PublishFileResponse {}
+
+message UnpublishFileRequest {
+  string path = 1;
+  string site = 2;
+}
+
+message UnpublishFileResponse {
+  // Whether the file was published to the site.
+  bool unpublished = 1;
 }
 
 // ---------------------------------------------------------------- key-value

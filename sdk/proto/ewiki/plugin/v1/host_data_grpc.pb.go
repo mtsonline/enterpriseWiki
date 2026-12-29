@@ -38,12 +38,14 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Files_PutFile_FullMethodName    = "/ewiki.plugin.v1.Files/PutFile"
-	Files_GetFile_FullMethodName    = "/ewiki.plugin.v1.Files/GetFile"
-	Files_StatFile_FullMethodName   = "/ewiki.plugin.v1.Files/StatFile"
-	Files_DeleteFile_FullMethodName = "/ewiki.plugin.v1.Files/DeleteFile"
-	Files_ListFiles_FullMethodName  = "/ewiki.plugin.v1.Files/ListFiles"
-	Files_FileLink_FullMethodName   = "/ewiki.plugin.v1.Files/FileLink"
+	Files_PutFile_FullMethodName       = "/ewiki.plugin.v1.Files/PutFile"
+	Files_GetFile_FullMethodName       = "/ewiki.plugin.v1.Files/GetFile"
+	Files_StatFile_FullMethodName      = "/ewiki.plugin.v1.Files/StatFile"
+	Files_DeleteFile_FullMethodName    = "/ewiki.plugin.v1.Files/DeleteFile"
+	Files_ListFiles_FullMethodName     = "/ewiki.plugin.v1.Files/ListFiles"
+	Files_FileLink_FullMethodName      = "/ewiki.plugin.v1.Files/FileLink"
+	Files_PublishFile_FullMethodName   = "/ewiki.plugin.v1.Files/PublishFile"
+	Files_UnpublishFile_FullMethodName = "/ewiki.plugin.v1.Files/UnpublishFile"
 )
 
 // FilesClient is the client API for Files service.
@@ -59,6 +61,13 @@ type FilesClient interface {
 	// A short-lived address the browser can download the file from (with
 	// the host's checks and headers), for views of the plugin.
 	FileLink(ctx context.Context, in *FileLinkRequest, opts ...grpc.CallOption) (*FileLinkResponse, error)
+	// Publish a file of the area to a site: the host copies its content
+	// into the files of the site (with the checks of an upload there) and
+	// lists it in the media library as a place of the plugin (manifest:
+	// media_source). A new content of the path follows by itself; deleting
+	// the path or UnpublishFile takes it away.
+	PublishFile(ctx context.Context, in *PublishFileRequest, opts ...grpc.CallOption) (*PublishFileResponse, error)
+	UnpublishFile(ctx context.Context, in *UnpublishFileRequest, opts ...grpc.CallOption) (*UnpublishFileResponse, error)
 }
 
 type filesClient struct {
@@ -141,6 +150,26 @@ func (c *filesClient) FileLink(ctx context.Context, in *FileLinkRequest, opts ..
 	return out, nil
 }
 
+func (c *filesClient) PublishFile(ctx context.Context, in *PublishFileRequest, opts ...grpc.CallOption) (*PublishFileResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PublishFileResponse)
+	err := c.cc.Invoke(ctx, Files_PublishFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *filesClient) UnpublishFile(ctx context.Context, in *UnpublishFileRequest, opts ...grpc.CallOption) (*UnpublishFileResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnpublishFileResponse)
+	err := c.cc.Invoke(ctx, Files_UnpublishFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // FilesServer is the server API for Files service.
 // All implementations must embed UnimplementedFilesServer
 // for forward compatibility.
@@ -154,6 +183,13 @@ type FilesServer interface {
 	// A short-lived address the browser can download the file from (with
 	// the host's checks and headers), for views of the plugin.
 	FileLink(context.Context, *FileLinkRequest) (*FileLinkResponse, error)
+	// Publish a file of the area to a site: the host copies its content
+	// into the files of the site (with the checks of an upload there) and
+	// lists it in the media library as a place of the plugin (manifest:
+	// media_source). A new content of the path follows by itself; deleting
+	// the path or UnpublishFile takes it away.
+	PublishFile(context.Context, *PublishFileRequest) (*PublishFileResponse, error)
+	UnpublishFile(context.Context, *UnpublishFileRequest) (*UnpublishFileResponse, error)
 	mustEmbedUnimplementedFilesServer()
 }
 
@@ -181,6 +217,12 @@ func (UnimplementedFilesServer) ListFiles(context.Context, *ListFilesRequest) (*
 }
 func (UnimplementedFilesServer) FileLink(context.Context, *FileLinkRequest) (*FileLinkResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method FileLink not implemented")
+}
+func (UnimplementedFilesServer) PublishFile(context.Context, *PublishFileRequest) (*PublishFileResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PublishFile not implemented")
+}
+func (UnimplementedFilesServer) UnpublishFile(context.Context, *UnpublishFileRequest) (*UnpublishFileResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UnpublishFile not implemented")
 }
 func (UnimplementedFilesServer) mustEmbedUnimplementedFilesServer() {}
 func (UnimplementedFilesServer) testEmbeddedByValue()               {}
@@ -293,6 +335,42 @@ func _Files_FileLink_Handler(srv interface{}, ctx context.Context, dec func(inte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Files_PublishFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PublishFileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FilesServer).PublishFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Files_PublishFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FilesServer).PublishFile(ctx, req.(*PublishFileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Files_UnpublishFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnpublishFileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FilesServer).UnpublishFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Files_UnpublishFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FilesServer).UnpublishFile(ctx, req.(*UnpublishFileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Files_ServiceDesc is the grpc.ServiceDesc for Files service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -315,6 +393,14 @@ var Files_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "FileLink",
 			Handler:    _Files_FileLink_Handler,
+		},
+		{
+			MethodName: "PublishFile",
+			Handler:    _Files_PublishFile_Handler,
+		},
+		{
+			MethodName: "UnpublishFile",
+			Handler:    _Files_UnpublishFile_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

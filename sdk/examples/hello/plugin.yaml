@@ -419,6 +419,38 @@ actions:
         as: member
         query_json: '{"page": "2"}'
         status: 400
+  - id: example.hello.files.publish
+    category: CATEGORY_ACTION
+    method: POST
+    path: files/{name}/publish
+    summary: {text: {en: Publish a greeting file to the media library of this site, de: Eine Gruß-Datei in der Medienbibliothek dieser Website freigeben}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"}}}'
+    success_status: 204
+    examples:
+      - name: bad_name
+        as: member
+        path_params_json: '{"name": "Not_A_Name"}'
+        status: 400
+  - id: example.hello.files.unpublish
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: files/{name}/publish
+    summary: {text: {en: Take a greeting file back from the media library of this site, de: Eine Gruß-Datei aus der Medienbibliothek dieser Website zurücknehmen}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"unpublished": {"type": "boolean"}}}'
+    success_status: 200
+    examples:
+      - name: bad_name
+        as: member
+        path_params_json: '{"name": "Not_A_Name"}'
+        status: 400
   - id: example.hello.files.delete
     category: CATEGORY_ACTION
     method: DELETE
@@ -570,7 +602,7 @@ actions:
         as: guest
         body_json: '{"token": "0000000000000000"}'
         status: 404
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider, MailSigner]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider, MailSigner, FileSources]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -743,6 +775,10 @@ file_handlers:
   - name: lines
     label: {text: {en: Lines (example plugin), de: Zeilen (Beispiel-Plugin)}}
     patterns: [text/plain]
+# greetings published to a site appear in its media library (serves
+# FileSources: the plugin says who sees which)
+media_source:
+  label: {text: {en: Greetings (example plugin), de: Grüße (Beispiel-Plugin)}}
 # a calendar at the example service: a person who connected the account
 # (connection service-key, per person) chooses it in the profile, and the
 # wiki writes the events the person is registered for into it

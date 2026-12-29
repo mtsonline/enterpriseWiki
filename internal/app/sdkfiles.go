@@ -97,6 +97,8 @@ func (b sdkFiles) answer(err error) error {
 		return status.Error(codes.ResourceExhausted, msg)
 	case http.StatusForbidden, http.StatusUnauthorized:
 		return status.Error(codes.PermissionDenied, msg)
+	case http.StatusNotFound:
+		return status.Error(codes.NotFound, msg)
 	case http.StatusServiceUnavailable:
 		return status.Error(codes.Unavailable, msg)
 	}
@@ -123,6 +125,7 @@ func (b sdkFiles) put(ctx context.Context, pluginID, path string, size int64, r 
 		return nil, apperr.BadRequest("the plugin announced %d bytes and sent %d", size, f.Size)
 	}
 	var modified time.Time
+	published := false
 	err = db.Tx(ctx, b.in.Shared, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('sdk-files:' || $1, 0))`, pluginID); err != nil {
 			return err
@@ -155,10 +158,23 @@ func (b sdkFiles) put(ctx context.Context, pluginID, path string, size int64, r 
 		} else if err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `INSERT INTO sdk_plugin_files(plugin_id, path, hash, size, content_type) VALUES ($1, $2, $3, $4, $5)
+		if err := tx.QueryRow(ctx, `INSERT INTO sdk_plugin_files(plugin_id, path, hash, size, content_type) VALUES ($1, $2, $3, $4, $5)
 			ON CONFLICT (plugin_id, path) DO UPDATE SET hash = EXCLUDED.hash, size = EXCLUDED.size, content_type = EXCLUDED.content_type, modified_at = now()
-			RETURNING modified_at`, pluginID, path, f.Hash, f.Size, f.Mime).Scan(&modified)
+			RETURNING modified_at`, pluginID, path, f.Hash, f.Size, f.Mime).Scan(&modified); err != nil {
+			return err
+		}
+		// a published path: its sites get the new content (job
+		// sdk.files.publish); meanwhile the media library shows no old one
+		tag, err := tx.Exec(ctx, `UPDATE sdk_file_publications SET pending = true, refused = '' WHERE plugin_id = $1 AND path = $2 AND hash IS DISTINCT FROM $3`,
+			pluginID, path, f.Hash)
+		published = tag.RowsAffected() > 0
+		return err
 	})
+	if err == nil && published {
+		if main := b.in.Site("main"); main != nil {
+			main.Workers.Trigger(jobSDKFilesPublish)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
