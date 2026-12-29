@@ -218,6 +218,19 @@ func TestExplorerRetry(t *testing.T) {
 	if _, err := explorerFor(t, missing, "regtest").Header(ctx, 1); err == nil || calls.Load() != 1 || errors.Is(err, ErrExplorerUnavailable) {
 		t.Fatalf("404: %v after %d calls", err, calls.Load())
 	}
+	// a later block that does not answer (429) is no missing block: the
+	// header is not given with fewer confirmations, the explorer is
+	// unavailable (seen in the real test, 29.12.2026)
+	refuseLater := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/block-height/3" {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		good.ServeHTTP(w, r)
+	})
+	if h, err := explorerFor(t, refuseLater, "regtest").Header(ctx, 1); !errors.Is(err, ErrExplorerUnavailable) {
+		t.Fatalf("a later block refused: %v %+v", err, h)
+	}
 }
 
 // TestOnlyUnavailable: the real test is skipped only when every source

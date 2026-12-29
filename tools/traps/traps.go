@@ -10529,4 +10529,11 @@ var traps = []trap{
 		New:  "func (u unavailable) Is(target error) bool { return false }",
 		Pkg:  "./internal/keys/", Tests: "^TestExplorerRetry$",
 	},
+	{
+		ID: "keys.explorer-refusal-fewer-confirmations", About: "an explorer that refuses for a moment makes a confirmed block look unconfirmed",
+		File: "internal/keys/bitcoin_explorer.go",
+		Old:  "\t\tif errors.Is(err, ErrExplorerUnavailable) {\n\t\t\t// no answer says nothing about the chain: never fewer\n",
+		New:  "\t\tif errors.Is(err, ErrExplorerUnavailable) && false {\n\t\t\t// no answer says nothing about the chain: never fewer\n",
+		Pkg:  "./internal/keys/", Tests: "^TestExplorerRetry$",
+	},
 }
