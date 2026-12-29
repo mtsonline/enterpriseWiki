@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -205,7 +207,7 @@ func TestExplorerRetry(t *testing.T) {
 		calls.Add(1)
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
-	if _, err := explorerFor(t, always, "regtest").Header(ctx, 1); err == nil || calls.Load() != explorerTries {
+	if _, err := explorerFor(t, always, "regtest").Header(ctx, 1); err == nil || calls.Load() != explorerTries || !errors.Is(err, ErrExplorerUnavailable) {
 		t.Fatalf("always failing: %v after %d calls", err, calls.Load())
 	}
 	calls.Store(0)
@@ -213,7 +215,19 @@ func TestExplorerRetry(t *testing.T) {
 		calls.Add(1)
 		http.NotFound(w, r)
 	})
-	if _, err := explorerFor(t, missing, "regtest").Header(ctx, 1); err == nil || calls.Load() != 1 {
+	if _, err := explorerFor(t, missing, "regtest").Header(ctx, 1); err == nil || calls.Load() != 1 || errors.Is(err, ErrExplorerUnavailable) {
 		t.Fatalf("404: %v after %d calls", err, calls.Load())
+	}
+}
+
+// TestOnlyUnavailable: the real test is skipped only when every source
+// that failed did not answer; one wrong answer among them fails it.
+func TestOnlyUnavailable(t *testing.T) {
+	down := unavailable{errors.New("explorer https://a.example.com: status 429")}
+	wrong := errors.New("bitcoin: the header does not have the hash of its block")
+	both := fmt.Errorf("bitcoin: %d of %d sources answer: %w", 0, 2, errors.Join(down, down))
+	mixed := fmt.Errorf("bitcoin: %d of %d sources answer: %w", 0, 2, errors.Join(down, wrong))
+	if !onlyUnavailable(both) || onlyUnavailable(mixed) || onlyUnavailable(wrong) {
+		t.Fatalf("both %v, mixed %v, wrong %v", onlyUnavailable(both), onlyUnavailable(mixed), onlyUnavailable(wrong))
 	}
 }

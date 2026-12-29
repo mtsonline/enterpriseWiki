@@ -10515,4 +10515,18 @@ var traps = []trap{
 		New:  "\t\tif part == \"\" {",
 		Pkg:  "./internal/sdkhost/", Tests: "^TestCheckFilePath$",
 	},
+	{
+		ID: "keys.explorer-skip-wrong", About: "the real explorer test is skipped although one explorer gave a wrong answer",
+		File: "internal/keys/explorer_real_test.go",
+		Old:  "\t\t\t\tif !errors.Is(inner, ErrExplorerUnavailable) {\n\t\t\t\t\treturn false\n\t\t\t\t}",
+		New:  "\t\t\t\t_ = inner",
+		Pkg:  "./internal/keys/", Tests: "^TestOnlyUnavailable$",
+	},
+	{
+		ID: "keys.explorer-unavailable-unmarked", About: "an explorer that does not answer is not marked as unavailable",
+		File: "internal/keys/bitcoin_explorer.go",
+		Old:  "func (u unavailable) Is(target error) bool { return target == ErrExplorerUnavailable }",
+		New:  "func (u unavailable) Is(target error) bool { return false }",
+		Pkg:  "./internal/keys/", Tests: "^TestExplorerRetry$",
+	},
 }
