@@ -163,6 +163,55 @@ func (s *Server) routesImports() {
 		}
 		return h.Created{V: run}, nil
 	})
+	// action: core.import.names (names of the source without an account, with what carries them)
+	s.handle("GET /api/v1/admin/imports/names", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		list, more, err := s.app.ImportNames(r.Context(), q.Get("q"), q.Get("after"))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"names": list, "more": more}, nil
+	})
+	// action: core.import.names.assign (assign a name of the source to an account)
+	s.handle("POST /api/v1/admin/imports/names/assign", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Name   string `json:"name"`
+			UserID int64  `json:"user_id"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		return s.app.AssignImportName(r.Context(), in.Name, in.UserID)
+	})
+	// action: core.import.names.assigned (the names assigned to accounts, the newest first)
+	s.handle("GET /api/v1/admin/imports/names/assigned", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		var before int64
+		if v := q.Get("before"); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n <= 0 {
+				return nil, apperr.BadRequest("invalid position (before)")
+			}
+			before = n
+		}
+		list, more, err := s.app.ImportNameAssignments(r.Context(), q.Get("q"), before)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"assignments": list, "more": more}, nil
+	})
+	// action: core.import.names.unassign (take an assignment of a name back)
+	s.handle("DELETE /api/v1/admin/imports/names/assigned/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := pathID(r)
+		if err != nil {
+			return nil, err
+		}
+		counts, err := s.app.UnassignImportName(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"counts": counts}, nil
+	})
 	// action: core.import.undo_preview (what undoing a written import removes, or what changed after it)
 	s.handle("GET /api/v1/admin/imports/{id}/undo", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := pathID(r)

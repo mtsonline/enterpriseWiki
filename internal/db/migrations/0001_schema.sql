@@ -2007,3 +2007,52 @@ CREATE TABLE import_old_addresses (
 ALTER TABLE element_revisions ADD CONSTRAINT element_revisions_import_run
     FOREIGN KEY (import_run) REFERENCES import_runs(id) ON DELETE SET NULL;
 CREATE INDEX element_revisions_import_run ON element_revisions(import_run) WHERE import_run IS NOT NULL;
+
+-- the names of authors of the source without an account, in the order of
+-- the list of names without an account (content.ImportNameKeySQL: the
+-- first 500 characters, then the MD5 of the whole name, so that no name is
+-- too long for the index)
+CREATE INDEX element_revisions_imported_author ON element_revisions((left(imported_author, 500) COLLATE "C"), (md5(imported_author) COLLATE "C")) WHERE imported_author IS NOT NULL;
+
+-- A name of the source without an account assigned to an account later
+-- (decision of the project owner of 29.12.2026, proposal A5). Never done
+-- by the wiki on its own. The versions (and, through their plugins,
+-- comments) that got the account are kept, so that the assignment can be
+-- taken back while they exist. A deleted account takes its assignments
+-- with it.
+CREATE TABLE import_name_assignments (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name        text NOT NULL CHECK (name <> ''),
+    user_id     bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- how many versions, and by plugin how many of its entries (e.g.
+    -- {"core.comments": 3}), got the account; taking it back needs each of
+    -- these plugins on
+    revisions   int NOT NULL CHECK (revisions >= 0),
+    parts       jsonb NOT NULL DEFAULT '{}',
+    created_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX import_name_assignments_user ON import_name_assignments(user_id);
+CREATE INDEX import_name_assignments_created_by ON import_name_assignments(created_by) WHERE created_by IS NOT NULL;
+
+-- The versions an assignment gave the account, with who they stood with
+-- before (the person who owned the category above).
+CREATE TABLE import_name_assigned_revisions (
+    assignment_id     bigint NOT NULL REFERENCES import_name_assignments(id) ON DELETE CASCADE,
+    revision_id       bigint NOT NULL REFERENCES element_revisions(id) ON DELETE CASCADE,
+    created_by_before bigint REFERENCES users(id) ON DELETE SET NULL,
+    PRIMARY KEY (assignment_id, revision_id)
+);
+CREATE INDEX import_name_assigned_revisions_revision ON import_name_assigned_revisions(revision_id);
+CREATE INDEX import_name_assigned_revisions_before ON import_name_assigned_revisions(created_by_before) WHERE created_by_before IS NOT NULL;
+
+-- The pages whose newest version got the account: "changed by" shows it,
+-- and taking the assignment back shows the name again.
+CREATE TABLE import_name_assigned_elements (
+    assignment_id     bigint NOT NULL REFERENCES import_name_assignments(id) ON DELETE CASCADE,
+    element_id        bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
+    updated_by_before bigint REFERENCES users(id) ON DELETE SET NULL,
+    PRIMARY KEY (assignment_id, element_id)
+);
+CREATE INDEX import_name_assigned_elements_element ON import_name_assigned_elements(element_id);
+CREATE INDEX import_name_assigned_elements_before ON import_name_assigned_elements(updated_by_before) WHERE updated_by_before IS NOT NULL;

@@ -240,6 +240,11 @@ func (e *Explorer) Header(ctx context.Context, height uint64) (BlockHeader, erro
 	prev := hash
 	for i := uint64(1); i < otsMinConfirmations; i++ {
 		next, err := e.hashAt(ctx, height+i)
+		if errors.Is(err, ErrExplorerUnavailable) {
+			// no answer says nothing about the chain: never fewer
+			// confirmations because a service refused for a moment
+			return BlockHeader{}, err
+		}
 		if err != nil {
 			break // not mined yet (or the explorer is behind): fewer confirmations
 		}

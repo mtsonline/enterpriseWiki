@@ -17,10 +17,24 @@ CREATE TABLE plugin_comments (
     approved_at timestamptz,
     -- comments of guests: the network of the sender, shortened (IPv4 /24,
     -- IPv6 /48), for the limit per hour and the audit log
-    guest_net   text
+    guest_net   text,
+    -- comments of the full import whose author matched no account: the
+    -- name of the source (also in author) until an administrator assigns
+    -- it to an account (internal/app/importnames.go)
+    imported_author text
 );
 CREATE INDEX plugin_comments_element ON plugin_comments(element_id, id);
 CREATE INDEX plugin_comments_guest_net ON plugin_comments(guest_net, created_at) WHERE guest_net IS NOT NULL;
+CREATE INDEX plugin_comments_imported_author ON plugin_comments((left(imported_author, 500) COLLATE "C"), (md5(imported_author) COLLATE "C")) WHERE imported_author IS NOT NULL;
+
+-- the comments an assignment of an imported name gave the account, so
+-- that it can be taken back (importnames.go)
+CREATE TABLE plugin_comments_name_assigned (
+    assignment_id bigint NOT NULL REFERENCES import_name_assignments(id) ON DELETE CASCADE,
+    comment_id    bigint NOT NULL REFERENCES plugin_comments(id) ON DELETE CASCADE,
+    PRIMARY KEY (assignment_id, comment_id)
+);
+CREATE INDEX plugin_comments_name_assigned_comment ON plugin_comments_name_assigned(comment_id);
 
 -- whether comments need approval before they are visible, set on a
 -- category (for it and below) or on one page; nothing set: as above, then

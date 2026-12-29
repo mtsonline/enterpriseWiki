@@ -33,6 +33,10 @@ var coreKinds = []Kind{
 		"element_data.person",
 		// who fetched a link preview stored for all readers
 		"element_link_previews.fetched_by",
+		// names of imports without an account assigned to an account: the
+		// name of the source belongs to that person
+		"import_name_assignments.user_id:own", "import_name_assignments.name:name", "import_name_assignments.created_by",
+		"import_name_assigned_revisions.created_by_before", "import_name_assigned_elements.updated_by_before",
 	}},
 	{Key: "core.rights", TextKey: "privacy.core.rights", Columns: []string{
 		"acl_rules.created_by", "instance_rules.created_by", "element_rules.created_by",
