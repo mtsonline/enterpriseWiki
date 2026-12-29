@@ -9740,7 +9740,7 @@ var traps = []trap{
 	},
 	{
 		ID: "import.address-first-literal", About: "a form of old addresses may start with a placeholder (every address that is no page is asked)",
-		File: "internal/importfile/importfile.go",
+		File: "sdk/importfile/importfile.go",
 		Old:  "\t\tif i == 0 && strings.HasPrefix(seg, \"{\") {",
 		New:  "\t\tif false && i == 0 && strings.HasPrefix(seg, \"{\") {",
 		Pkg:  "./internal/importfile/", Tests: "^TestCheckAddress$",
@@ -10570,5 +10570,33 @@ var traps = []trap{
 		Old:  "\tfor _, a := range in.Sites() {\n\t\tif err := a.dropGonePublications(ctx); err != nil {",
 		New:  "\tfor _, a := range in.Sites()[:0] {\n\t\tif err := a.dropGonePublications(ctx); err != nil {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKFilesMediaSource$",
+	},
+	{
+		ID: "import.delivery-sum-unchecked", About: "a file of a delivery by a plugin is taken without comparing its SHA-256",
+		File: "internal/app/importplugins.go",
+		Old:  "\tif !strings.EqualFold(b.GetSha256(), sum) {\n",
+		New:  "\tif !strings.EqualFold(b.GetSha256(), sum) && false {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKImporter$",
+	},
+	{
+		ID: "import.delivery-answers-audited", About: "the answers to an importer's form (the access to the source) land in the audit log",
+		File: "internal/app/importplugins.go",
+		Old:  "map[string]any{\"plugin\": plugin, \"importer\": name})",
+		New:  "map[string]any{\"plugin\": plugin, \"importer\": name, \"answers\": answers})",
+		Pkg:  "./internal/server/", Tests: "^TestSDKImporter$",
+	},
+	{
+		ID: "import.delivery-form-unchecked", About: "answers that do not fit the form of an importer start a delivery",
+		File: "internal/app/importplugins.go",
+		Old:  "\tif schema != nil {\n\t\tif raw, err = paramsJSON(form, answers); err != nil {",
+		New:  "\tif schema != nil && false {\n\t\tif raw, err = paramsJSON(form, answers); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKImporter$",
+	},
+	{
+		ID: "import.delivery-stale-kept", About: "a delivery stopped by a restart stays delivering for ever",
+		File: "internal/app/imports.go",
+		Old:  "\tif err := a.failStaleDeliveries(ctx); err != nil {\n",
+		New:  "\tif err := error(nil); err != nil {\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKImporter$",
 	},
 }

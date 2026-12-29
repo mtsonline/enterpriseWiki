@@ -115,7 +115,10 @@ export function paramControl(p: MacroParam, value: string, ctx: Omit<MacroParamC
       return { el: field(name, ta, { required: p.required }), get: () => ta.value };
     }
     default: {
-      const i = textInput({ value, type: p.type === 'number' || p.type === 'date' || p.type === 'time' ? p.type : 'text', required: p.required, placeholder: p.type === 'url' ? 'https://' : undefined });
+      // a password (format "password", e.g. the access to the source of an
+      // importer) is not shown on the screen and not offered for saving
+      const i = textInput({ value, type: p.type === 'number' || p.type === 'date' || p.type === 'time' || p.type === 'password' ? p.type : 'text', required: p.required,
+        placeholder: p.type === 'url' ? 'https://' : undefined, autocomplete: p.type === 'password' ? 'new-password' : undefined });
       return { el: field(name, i, { required: p.required }), get: () => i.value };
     }
   }

@@ -75,6 +75,9 @@ type ImportRun struct {
 	UpdatedAt time.Time       `json:"updated_at"`
 	// ChunkBytes is the largest part of an upload.
 	ChunkBytes int64 `json:"chunk_bytes"`
+	// Delivery: an import file an SDK plugin delivers (plugin, importer,
+	// warnings); empty for an uploaded file.
+	Delivery json.RawMessage `json:"delivery,omitempty"`
 }
 
 // importDir is the folder of the uploaded import files.
@@ -85,13 +88,13 @@ func (a *App) importPath(id int64) string {
 	return filepath.Join(a.importDir(), strconv.FormatInt(id, 10)+".ewikiimport")
 }
 
-const importColumns = `r.id, r.created_by, COALESCE(u.display_name, ''), r.file_name, r.file_sha256, r.file_bytes, r.received,
-	COALESCE(r.server_path, ''), r.state, r.progress, r.manifest, r.answers, r.error, r.created_at, r.updated_at`
+const importColumns = `r.id, r.created_by, COALESCE(u.display_name, ''), r.file_name, COALESCE(r.file_sha256, ''), COALESCE(r.file_bytes, 0), r.received,
+	COALESCE(r.server_path, ''), r.state, r.progress, r.manifest, r.answers, r.error, r.created_at, r.updated_at, r.delivery`
 
 func scanImportRun(row pgx.Row, withReport bool) (*ImportRun, error) {
 	var r ImportRun
 	dest := []any{&r.ID, &r.CreatedBy, &r.CreatedByName, &r.FileName, &r.SHA256, &r.Bytes, &r.Received, &r.ServerPath,
-		&r.State, &r.Progress, &r.Manifest, &r.Answers, &r.Error, &r.CreatedAt, &r.UpdatedAt}
+		&r.State, &r.Progress, &r.Manifest, &r.Answers, &r.Error, &r.CreatedAt, &r.UpdatedAt, &r.Delivery}
 	if withReport {
 		dest = append(dest, &r.Report, &r.Result)
 	}
@@ -396,7 +399,7 @@ func (a *App) DeleteImportRun(ctx context.Context, id int64) error {
 			}
 			return err
 		}
-		if state == "checking" || state == "testing" || state == "writing" || state == "test_queued" || state == "write_queued" || state == "undoing" {
+		if state == "delivering" || state == "checking" || state == "testing" || state == "writing" || state == "test_queued" || state == "write_queued" || state == "undoing" {
 			return apperr.Conflict("the import file is being checked or written; delete it when that is done")
 		}
 		if server == nil {
@@ -443,6 +446,11 @@ func (a *App) RecheckImportRun(ctx context.Context, id int64) (*ImportRun, error
 // CheckImports runs the queued dry runs one after the other (job
 // core.import.check; one run in the cluster at a time).
 func (a *App) CheckImports(ctx context.Context) error {
+	// deliveries of plugins that stopped with a restart (their answers
+	// were only in memory)
+	if err := a.failStaleDeliveries(ctx); err != nil {
+		return err
+	}
 	// the job holds its lock: a run still "checking" was left by a node
 	// that stopped
 	if _, err := a.DB.Exec(ctx, `UPDATE import_runs SET state = 'queued', progress = 0, updated_at = now() WHERE state = 'checking'`); err != nil {
@@ -531,6 +539,40 @@ func (a *App) endImportCheck(ctx context.Context, id int64, state string, m *imp
 	})
 }
 
+// removeLeftDeliveries removes the temporary folders of deliveries by
+// plugins that no longer run (left by a stop of the server; they hold
+// content and personal data).
+func (a *App) removeLeftDeliveries(ctx context.Context, entries []os.DirEntry) {
+	dirs := map[int64]string{}
+	for _, e := range entries {
+		id, err := strconv.ParseInt(strings.TrimSuffix(e.Name(), ".delivery"), 10, 64)
+		if err == nil && strings.HasSuffix(e.Name(), ".delivery") && e.IsDir() {
+			dirs[id] = e.Name()
+		}
+	}
+	if len(dirs) == 0 {
+		return
+	}
+	ids := make([]int64, 0, len(dirs))
+	for id := range dirs {
+		ids = append(ids, id)
+	}
+	rows, err := a.DB.Query(ctx, `SELECT id FROM import_runs WHERE id = ANY($1) AND state = 'delivering'`, ids)
+	if err != nil {
+		return
+	}
+	running, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return
+	}
+	for _, id := range running {
+		delete(dirs, id)
+	}
+	for _, name := range dirs {
+		_ = os.RemoveAll(filepath.Join(a.importDir(), name))
+	}
+}
+
 // removeLeftImports removes uploaded files without a run (left when a run
 // was deleted while its file could not be removed, or by a stop between
 // writing the file and the run); only files older than a day.
@@ -539,6 +581,7 @@ func (a *App) removeLeftImports(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	a.removeLeftDeliveries(ctx, entries)
 	ids := map[int64]string{}
 	for _, e := range entries {
 		id, err := strconv.ParseInt(strings.TrimSuffix(e.Name(), ".ewikiimport"), 10, 64)

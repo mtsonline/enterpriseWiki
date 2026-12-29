@@ -159,6 +159,8 @@ func schemaParams(schema string) []content.MacroParam {
 			mp.Type = "date"
 		case p.Format == "uri":
 			mp.Type = "url"
+		case p.Format == "password":
+			mp.Type = "password"
 		}
 		if p.Default != nil {
 			mp.Default = fmt.Sprint(p.Default)
