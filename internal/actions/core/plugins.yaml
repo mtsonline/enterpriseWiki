@@ -1769,6 +1769,81 @@ actions:
         as: self
         body_json: '{"plugin": "example.none", "exporter": "none", "objects": [{"kind": "element", "id": 1}]}'
         status: 404
+  - id: core.me.confirmations.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/confirmations
+    summary:
+      text:
+        en: List the changes you asked for in chat through a plugin that wait for your confirmation in the wiki
+        de: Die Änderungen auflisten, die Sie im Chat über ein Plugin beantragt haben und die auf Ihre Bestätigung im Wiki warten
+    signed_in: true
+    success_status: 200
+    cli: {command: [me, confirmations]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        expect_json: '{"confirmations": []}'
+  - id: core.me.confirmations.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/confirmations/{code}
+    summary:
+      text:
+        en: A change you asked for in chat, by the code of the address the plugin gave (only yours, while it waits)
+        de: Eine im Chat beantragte Änderung, über den Code der Adresse, die das Plugin genannt hat (nur Ihre, solange sie wartet)
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [me, confirmation], args: [code]}
+    ui: {entry: /app/chat-confirm/:code}
+    examples:
+      - name: unknown
+        as: self
+        path_params_json: '{"code": "nothing"}'
+        status: 404
+  - id: core.me.confirmations.confirm
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/me/confirmations/{code}/confirm
+    summary:
+      text:
+        en: Confirm a change you asked for in chat; the wiki carries it out with your rights
+        de: Eine im Chat beantragte Änderung bestätigen; das Wiki führt sie mit Ihren Rechten aus
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}'
+    success_status: 200
+    safety: {changes: true, audit_event: plugin.chat.confirm}
+    cli: {command: [me, confirm], args: [code]}
+    ui: {entry: /app/chat-confirm/:code, control: {text: {en: Confirm, de: Bestätigen}}}
+    examples:
+      - name: unknown
+        as: self
+        path_params_json: '{"code": "nothing"}'
+        status: 404
+  - id: core.me.confirmations.refuse
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/me/confirmations/{code}/refuse
+    summary:
+      text:
+        en: Refuse a change you asked for in chat; nothing happens
+        de: Eine im Chat beantragte Änderung ablehnen; nichts geschieht
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}'
+    success_status: 204
+    safety: {changes: true, audit_event: plugin.chat.refuse}
+    cli: {command: [me, refuse], args: [code]}
+    ui: {entry: /app/chat-confirm/:code, control: {text: {en: Refuse, de: Ablehnen}}}
+    examples:
+      - name: unknown
+        as: self
+        path_params_json: '{"code": "nothing"}'
+        status: 404
   - id: core.me.exports.list
     category: CATEGORY_ACTION
     method: GET

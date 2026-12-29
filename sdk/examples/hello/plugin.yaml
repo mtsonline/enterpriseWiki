@@ -95,6 +95,10 @@ grants:
   - key: files.write
     optional: true
     reason: {text: {en: "Stores greetings as files in its own file area (example).", de: "Speichert Grüße als Dateien in seinem eigenen Dateibereich (Beispiel)."}}
+  # changes asked for in chat, confirmed by the person in the wiki
+  - key: chat.request
+    optional: true
+    reason: {text: {en: "Asks for changes in chat that you confirm in the wiki (example).", de: "Beantragt im Chat Änderungen, die Sie im Wiki bestätigen (Beispiel)."}}
   - key: "ui.slot:file.view"
     optional: true
     reason: {text: {en: "Shows the lines of text files on their page (example).", de: "Zeigt die Zeilen von Textdateien auf ihrer Seite (Beispiel)."}}
@@ -365,6 +369,23 @@ actions:
       - name: no_file
         path_params_json: '{"medium": "999999999"}'
         status: 404
+  - id: example.hello.chat.ask
+    category: CATEGORY_ACTION
+    method: POST
+    path: chat/ask/{page}
+    summary: {text: {en: "Ask to move a page to the trash; you confirm it in the wiki", de: "Beantragen, eine Seite in den Papierkorb zu legen; Sie bestätigen es im Wiki"}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[0-9]{1,18}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "url": {"type": "string"}}}'
+    success_status: 200
+    examples:
+      - name: bad_page
+        as: member
+        path_params_json: '{"page": "x"}'
+        status: 400
   - id: example.hello.files.put
     category: CATEGORY_ACTION
     method: PUT
@@ -754,6 +775,9 @@ calendar_providers:
 chat_integrations:
   - name: chat
     label: {text: {en: Chat of the example service, de: Chat des Beispieldienstes}}
+# what a person may ask for in chat and confirms in the wiki (grant
+# chat.request; the outcome comes as an event core.chat.*)
+chat_actions: [core.elements.delete]
 # e-mail to wiki+example.hello+<page>@<domain of the mailbox>
 inbound_mail:
   - address: "example.hello+{page}"

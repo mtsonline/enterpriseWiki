@@ -551,10 +551,11 @@ var KeyValue_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	Connections_GetConnection_FullMethodName  = "/ewiki.plugin.v1.Connections/GetConnection"
-	Connections_StartConnect_FullMethodName   = "/ewiki.plugin.v1.Connections/StartConnect"
-	Connections_Disconnect_FullMethodName     = "/ewiki.plugin.v1.Connections/Disconnect"
-	Connections_ResolveAccount_FullMethodName = "/ewiki.plugin.v1.Connections/ResolveAccount"
+	Connections_GetConnection_FullMethodName       = "/ewiki.plugin.v1.Connections/GetConnection"
+	Connections_StartConnect_FullMethodName        = "/ewiki.plugin.v1.Connections/StartConnect"
+	Connections_Disconnect_FullMethodName          = "/ewiki.plugin.v1.Connections/Disconnect"
+	Connections_ResolveAccount_FullMethodName      = "/ewiki.plugin.v1.Connections/ResolveAccount"
+	Connections_RequestConfirmation_FullMethodName = "/ewiki.plugin.v1.Connections/RequestConfirmation"
 )
 
 // ConnectionsClient is the client API for Connections service.
@@ -575,6 +576,14 @@ type ConnectionsClient interface {
 	// them in chat. Then a call context of that person, for at most 60
 	// seconds and only for reading; otherwise NOT_FOUND, whatever the reason.
 	ResolveAccount(ctx context.Context, in *ResolveAccountRequest, opts ...grpc.CallOption) (*ResolveAccountResponse, error)
+	// A change the person of the call token asks for in chat (manifest
+	// chat_actions, grant chat.request). The host checks and keeps it and
+	// gives an address where the person confirms or refuses it in the wiki,
+	// signed in as always (with a fresh sign-in where the action needs one);
+	// only then the host runs the action, with the person's full rights.
+	// The result comes as the event core.chat.confirmed, core.chat.refused,
+	// core.chat.failed or core.chat.expired about chat.confirmation/<id>.
+	RequestConfirmation(ctx context.Context, in *RequestConfirmationRequest, opts ...grpc.CallOption) (*RequestConfirmationResponse, error)
 }
 
 type connectionsClient struct {
@@ -625,6 +634,16 @@ func (c *connectionsClient) ResolveAccount(ctx context.Context, in *ResolveAccou
 	return out, nil
 }
 
+func (c *connectionsClient) RequestConfirmation(ctx context.Context, in *RequestConfirmationRequest, opts ...grpc.CallOption) (*RequestConfirmationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RequestConfirmationResponse)
+	err := c.cc.Invoke(ctx, Connections_RequestConfirmation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConnectionsServer is the server API for Connections service.
 // All implementations must embed UnimplementedConnectionsServer
 // for forward compatibility.
@@ -643,6 +662,14 @@ type ConnectionsServer interface {
 	// them in chat. Then a call context of that person, for at most 60
 	// seconds and only for reading; otherwise NOT_FOUND, whatever the reason.
 	ResolveAccount(context.Context, *ResolveAccountRequest) (*ResolveAccountResponse, error)
+	// A change the person of the call token asks for in chat (manifest
+	// chat_actions, grant chat.request). The host checks and keeps it and
+	// gives an address where the person confirms or refuses it in the wiki,
+	// signed in as always (with a fresh sign-in where the action needs one);
+	// only then the host runs the action, with the person's full rights.
+	// The result comes as the event core.chat.confirmed, core.chat.refused,
+	// core.chat.failed or core.chat.expired about chat.confirmation/<id>.
+	RequestConfirmation(context.Context, *RequestConfirmationRequest) (*RequestConfirmationResponse, error)
 	mustEmbedUnimplementedConnectionsServer()
 }
 
@@ -664,6 +691,9 @@ func (UnimplementedConnectionsServer) Disconnect(context.Context, *DisconnectReq
 }
 func (UnimplementedConnectionsServer) ResolveAccount(context.Context, *ResolveAccountRequest) (*ResolveAccountResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResolveAccount not implemented")
+}
+func (UnimplementedConnectionsServer) RequestConfirmation(context.Context, *RequestConfirmationRequest) (*RequestConfirmationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RequestConfirmation not implemented")
 }
 func (UnimplementedConnectionsServer) mustEmbedUnimplementedConnectionsServer() {}
 func (UnimplementedConnectionsServer) testEmbeddedByValue()                     {}
@@ -758,6 +788,24 @@ func _Connections_ResolveAccount_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Connections_RequestConfirmation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RequestConfirmationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConnectionsServer).RequestConfirmation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Connections_RequestConfirmation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConnectionsServer).RequestConfirmation(ctx, req.(*RequestConfirmationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Connections_ServiceDesc is the grpc.ServiceDesc for Connections service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -780,6 +828,10 @@ var Connections_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ResolveAccount",
 			Handler:    _Connections_ResolveAccount_Handler,
+		},
+		{
+			MethodName: "RequestConfirmation",
+			Handler:    _Connections_RequestConfirmation_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

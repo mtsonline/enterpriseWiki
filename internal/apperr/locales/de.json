@@ -2014,7 +2014,6 @@
  "source setting %d: %q twice": "Einstellung der Quelle %d: %q doppelt",
  "source setting %d: a name of at most 60 characters on one line": "Einstellung der Quelle %d: ein Name mit höchstens 60 Zeichen in einer Zeile",
  "source setting %d: the colour is #rrggbb": "Einstellung der Quelle %d: Die Farbe hat die Form #rrggbb",
- "source setting %d: the colour is #rrggbb": "Einstellung der Quelle %d: Die Farbe hat die Form #rrggbb",
  "a changed occurrence needs its original time, start and end: %v": "Ein geänderter Einzeltermin braucht seine ursprüngliche Zeit, Beginn und Ende: %v",
  "an imported event needs its run": "Ein importierter Termin braucht seinen Importlauf",
  "changing this event is not allowed": "Diesen Termin zu ändern ist nicht erlaubt",

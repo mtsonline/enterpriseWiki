@@ -135,6 +135,11 @@ message Manifest {
   // person of a chat account is found through a connection per person
   // with account_url (Connections.ResolveAccount).
   repeated NamedDef chat_integrations = 48;
+  // Actions (of the plugin or of the core) a person may ask for in chat:
+  // Connections.RequestConfirmation, confirmed in the wiki. Never actions
+  // of the administration, of rights or of keys. Shown when the plugin is
+  // installed; needs the grant chat.request.
+  repeated string chat_actions = 78;
   repeated InboundMailDef inbound_mail = 49;
   repeated NamedDef calendar_providers = 50;
   bool mail_signer = 72;

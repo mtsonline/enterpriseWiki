@@ -61,6 +61,8 @@ var coreKinds = []Kind{
 	{Key: "core.plugin_connections", TextKey: "privacy.core.plugin_connections", Columns: []string{
 		"plugin_connections.user_id:own", "plugin_connections_instance.connected_by:handle",
 		"plugin_connection_clients.updated_by:handle",
+		// changes the person asked for in chat, until they decide
+		"chat_confirmations.user_id:own",
 		// lists from sources of plugins kept for the person who read them
 		"sdk_source_kept.user_id:own"}},
 	{Key: "core.signatures", TextKey: "privacy.core.signatures", Columns: []string{

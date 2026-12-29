@@ -293,6 +293,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	}})
 	a.Mail.Kick = func() { time.AfterFunc(300*time.Millisecond, func() { a.Workers.Trigger("mail") }) } // after the commit
 	a.registerSDKPackageJobs()
+	// changes asked for in chat that nobody decided in time (chatconfirm.go)
+	a.Workers.Register(worker.Job{Name: "chat.confirmations.expire", Interval: time.Minute, Run: a.ExpireChatConfirmations})
 	a.Workers.Register(worker.Job{Name: "mail.bounces", Interval: 5 * time.Minute, Run: func(ctx context.Context) error {
 		n, err := a.Mail.ProcessBounces(ctx)
 		if n > 0 {
