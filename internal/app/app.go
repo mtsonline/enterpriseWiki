@@ -345,6 +345,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Workers.Register(worker.Job{Name: "plugin.connections.revoke", Interval: time.Minute, Run: a.RunConnectionRevocations})
 	a.Files.AddReference("privacy_exports", "file")
 	a.Files.AddReference("plugin_exports", "file")
+	// copies of files SDK plugins published to sites (sdkfilepublish.go)
+	a.Files.AddReference("sdk_file_publications", "hash")
 	// checkpoints of the key log (K3a): sealed daily or every 1000 entries
 	a.Workers.Register(worker.Job{Name: "keys.log.checkpoint", Interval: time.Hour, Run: a.checkpointKeyLog})
 	a.Workers.Register(worker.Job{Name: "keys.log.anchor", Interval: time.Hour, Run: a.AnchorKeyLog})
@@ -438,6 +440,8 @@ func newSite(ctx context.Context, in *Instance, site string, migrate bool) (*App
 	a.Content.OnChange(func(ctx context.Context, event, etype string, id int64) { a.Cache.Invalidate(ctx, etype+"."+event) })
 	a.Media = media.New(pool, a.ACL, a.Files, log)
 	a.Library = library.New(pool, a.ACL, a.Media, a.Content)
+	// files SDK plugins publish to this site
+	a.Library.SetDynamicSources(a.sdkMediaSources)
 	// changing an account, or giving it a group or role, never gives more
 	// than the caller has: the rights from rules on categories, elements,
 	// instances and media are compared (package auth, guardTarget)

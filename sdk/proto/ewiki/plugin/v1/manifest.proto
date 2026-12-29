@@ -153,6 +153,11 @@ message Manifest {
   bool upload_scanner = 57;
   repeated NamedDef storage_drivers = 58;
   repeated NamedDef office_programs = 59;
+  // Files of the plugin's file area it publishes to a site
+  // (Files.PublishFile) are a source of that site's media library, named
+  // by this label; the plugin says which of them a reader may see (serves
+  // FileSources).
+  MediaSourceDef media_source = 77;
 
   // ---------------------------------------------------------- data in and out
 
@@ -178,6 +183,12 @@ message Manifest {
   repeated PublicFormDef public_forms = 75;
   // Pages of the host behind a link from an e-mail, with a button.
   repeated ConfirmPageDef confirm_pages = 76;
+}
+
+// MediaSourceDef names the files a plugin publishes in the filter of the
+// media library.
+message MediaSourceDef {
+  LocalizedText label = 1;
 }
 
 // PublicFormDef is a form for everyone, guests too (a sign-up, a request).

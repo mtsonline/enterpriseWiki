@@ -655,6 +655,17 @@ func (a *App) registerSDKPackageJobs() {
 		_, _, err := a.takeSDKInbox(ctx)
 		return err
 	}})
+	// files the plugins published to sites follow their paths
+	a.Workers.Register(worker.Job{Name: jobSDKFilesPublish, Interval: time.Minute, Run: func(ctx context.Context) error {
+		if a.Instance == nil {
+			return nil
+		}
+		n, err := a.Instance.PublishSDKFiles(ctx)
+		if n > 0 {
+			a.Log.Info("published files of SDK plugins copied to their sites", "files", n)
+		}
+		return err
+	}})
 	// the file areas of the plugins belong to the whole instance as well
 	a.Workers.Register(worker.Job{Name: "sdk.files.gc", Interval: time.Hour, Run: func(ctx context.Context) error {
 		if a.Instance == nil {

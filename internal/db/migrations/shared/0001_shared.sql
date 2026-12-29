@@ -97,6 +97,32 @@ CREATE TABLE sdk_file_blobs (
     size       bigint NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Files of the area a plugin published to a site (Files.PublishFile,
+-- manifest media_source; internal/app/sdkfilepublish.go). The site keeps
+-- a copy among its files, checked there as an upload, and lists it in its
+-- media library as the place "sdk:<id>" of the plugin (file_refs). hash is
+-- the content the site has; pending says that the path has a content the
+-- site does not have yet (set in the transaction that changes the path,
+-- copied by the job sdk.files.publish); refused names why the site
+-- refused the content. Deleting the path deletes its publications; the
+-- list of the media library shows only places whose content is the
+-- path's current one, so nothing deleted or replaced is shown meanwhile.
+CREATE TABLE sdk_file_publications (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    plugin_id    text NOT NULL,
+    path         text NOT NULL,
+    site         text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
+    hash         text CHECK (hash ~ '^[0-9a-f]{64}$'),
+    pending      boolean NOT NULL DEFAULT true,
+    refused      text NOT NULL DEFAULT '' CHECK (length(refused) <= 1000),
+    published_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (plugin_id, path, site),
+    FOREIGN KEY (plugin_id, path) REFERENCES sdk_plugin_files (plugin_id, path) ON DELETE CASCADE
+);
+CREATE INDEX sdk_file_publications_pending ON sdk_file_publications (id) WHERE pending;
+CREATE INDEX sdk_file_publications_site ON sdk_file_publications (site, plugin_id);
+CREATE INDEX sdk_file_publications_hash ON sdk_file_publications (hash) WHERE hash IS NOT NULL;
+
 -- Short-lived addresses of files of the area for the browser of one person
 -- (Files.FileLink): only the SHA-256 of the random token is kept; the link
 -- serves exactly the content it was made for (hash), only to that person

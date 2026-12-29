@@ -2428,6 +2428,40 @@ actions:
       - name: default
         given: ['core.media.upload#default']
         as: admin
+  - id: core.media.sources
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/media/sources
+    success_status: 200
+    summary:
+      text:
+        en: The sources of plugins in the list of all stored files (for its filter), with their names
+        de: Die Quellen von Plugins in der Liste aller gespeicherten Dateien (für ihren Filter), mit ihren Namen
+    signed_in: true
+    cli: {command: [media, sources], builtin: true}
+    ui: {entry: /app/media}
+    examples:
+      - name: default
+        as: admin
+  - id: core.media.published
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/published-files/{id}
+    success_status: 200
+    summary:
+      text:
+        en: Download a file an SDK plugin published to this site (only when the plugin lets you see it)
+        de: Eine Datei herunterladen, die ein SDK-Plugin für diese Website freigegeben hat (nur, wenn das Plugin sie Ihnen zeigt)
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    cli: {command: [media, published], args: [id], builtin: true}
+    ui: {entry: /app/media}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"id": "999999"}'
+        status: 404
   - id: core.media.upload
     category: CATEGORY_ACTION
     method: POST

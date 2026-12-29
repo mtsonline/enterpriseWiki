@@ -3,10 +3,14 @@ package main
 // Greetings kept as text files in the plugin's own file area (capability
 // files@1, grants files.read and files.write): stored, read, listed,
 // deleted and offered to the browser through a short-lived link. The wiki
-// checks every file as an upload before it stores it.
+// checks every file as an upload before it stores it. A greeting can be
+// published to the site of the call: it then appears in the media library
+// (media_source, serves FileSources) for everybody signed in, except a
+// greeting whose name starts with "secret-", which nobody sees there.
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
@@ -212,4 +216,55 @@ func (h *hello) putFile(r *http.Request, path string, data []byte) error {
 	}
 	_, err = stream.CloseAndRecv()
 	return err
+}
+
+// secretGreeting is a greeting the media library never shows.
+const secretGreeting = "greetings/secret-"
+
+// Visible says which published greetings the reader may see in the media
+// library (FileSources): all but the secret ones, titled by their name.
+func (h *hello) Visible(_ context.Context, req *pluginv1.FileSourcesVisibleRequest) (*pluginv1.FileSourcesVisibleResponse, error) {
+	out := &pluginv1.FileSourcesVisibleResponse{}
+	if req.GetContext().GetPrincipal().GetKind() != pluginv1.Principal_KIND_PERSON {
+		return out, nil
+	}
+	for _, p := range req.GetPaths() {
+		name, ok := strings.CutPrefix(p, "greetings/")
+		if !ok || strings.HasPrefix(p, secretGreeting) {
+			continue
+		}
+		out.Places = append(out.Places, &pluginv1.FileSourcePlace{Path: p, Title: "Greeting " + strings.TrimSuffix(name, ".txt")})
+	}
+	return out, nil
+}
+
+// routeGreetingPublish adds the actions that publish a greeting to the
+// site of the call and take it back.
+func (h *hello) routeGreetingPublish(mux *http.ServeMux) {
+	mux.HandleFunc("POST /files/{name}/publish", func(w http.ResponseWriter, r *http.Request) {
+		n := r.PathValue("name")
+		if !greetingName.MatchString(n) {
+			http.Error(w, "invalid name", http.StatusBadRequest)
+			return
+		}
+		if _, err := h.host.Files.PublishFile(r.Context(), &pluginv1.PublishFileRequest{Path: greetingPath(n), Site: plugin.Call(r.Context()).GetSite()}); err != nil {
+			hostError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("DELETE /files/{name}/publish", func(w http.ResponseWriter, r *http.Request) {
+		n := r.PathValue("name")
+		if !greetingName.MatchString(n) {
+			http.Error(w, "invalid name", http.StatusBadRequest)
+			return
+		}
+		res, err := h.host.Files.UnpublishFile(r.Context(), &pluginv1.UnpublishFileRequest{Path: greetingPath(n), Site: plugin.Call(r.Context()).GetSite()})
+		if err != nil {
+			hostError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"unpublished": res.GetUnpublished()})
+	})
 }

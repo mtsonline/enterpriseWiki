@@ -26,6 +26,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,6 +67,9 @@ type Place struct {
 	ViewOnly bool `json:"view_only,omitempty"`
 	// Label: the key of the translation naming the kind of a plugin's place.
 	Label string `json:"label,omitempty"`
+	// LabelNames: the name of the kind of the place by language, for
+	// plugins that bring their names along (SDK plugins) instead of Label.
+	LabelNames map[string]string `json:"label_names,omitempty"`
 }
 
 // File is a stored file with the places the caller may see.
@@ -87,6 +91,9 @@ type Source struct {
 	// Label is the key of the plugin's translations that names its kind of
 	// place in the interface (e.g. "forms.media_source").
 	Label string
+	// Names name the kind by language where the plugin has no translations
+	// in the interface (SDK plugins: the label of their manifest).
+	Names map[string]string
 	// Visible returns, for the places of files, those the caller (identity
 	// in ctx) may see, each with title and addresses (Place.URL, File). It
 	// is called once per page of the list with up to a few thousand refs
@@ -125,6 +132,9 @@ type Service struct {
 
 	mu      sync.RWMutex
 	sources map[string]Source
+	// dynamic lists sources that come and go while the wiki runs (SDK
+	// plugins that publish files)
+	dynamic func() []Source
 }
 
 // New returns the service.
@@ -139,11 +149,61 @@ func (s *Service) RegisterSource(src Source) {
 	s.sources[src.ID] = src
 }
 
+// SetDynamicSources sets the lister of sources that come and go while the
+// wiki runs (the SDK plugins that publish files); asked on every list.
+func (s *Service) SetDynamicSources(f func() []Source) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dynamic = f
+}
+
 func (s *Service) source(id string) (Source, bool) {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
 	src, ok := s.sources[id]
-	return src, ok
+	dynamic := s.dynamic
+	s.mu.RUnlock()
+	if ok || dynamic == nil {
+		return src, ok
+	}
+	for _, d := range dynamic() {
+		if d.ID == id {
+			return d, true
+		}
+	}
+	return Source{}, false
+}
+
+// SourceInfo names a source of plugins for the filter of the list.
+type SourceInfo struct {
+	ID         string            `json:"id"`
+	Label      string            `json:"label,omitempty"`
+	LabelNames map[string]string `json:"label_names,omitempty"`
+}
+
+// Sources lists the sources of plugins (those registered and the dynamic
+// ones), ordered by id.
+func (s *Service) Sources() []SourceInfo {
+	s.mu.RLock()
+	all := make([]Source, 0, len(s.sources))
+	for _, src := range s.sources {
+		all = append(all, src)
+	}
+	dynamic := s.dynamic
+	s.mu.RUnlock()
+	if dynamic != nil {
+		all = append(all, dynamic()...)
+	}
+	out := make([]SourceInfo, 0, len(all))
+	seen := map[string]bool{}
+	for _, src := range all {
+		if seen[src.ID] {
+			continue
+		}
+		seen[src.ID] = true
+		out = append(out, SourceInfo{ID: src.ID, Label: src.Label, LabelNames: src.Names})
+	}
+	slices.SortFunc(out, func(a, b SourceInfo) int { return strings.Compare(a.ID, b.ID) })
+	return out
 }
 
 // ListInput filters the list.
@@ -383,13 +443,13 @@ func (s *Service) visible(ctx context.Context, list []row) error {
 		return err
 	}
 	plugin := map[string]map[Ref]Place{}
-	labels := map[string]string{}
+	labels := map[string]Source{}
 	for kind, rs := range refs {
 		src, ok := s.source(kind)
 		if !ok { // a plugin that is not running: its places are not shown
 			continue
 		}
-		labels[kind] = src.Label
+		labels[kind] = src
 		v, err := src.Visible(ctx, rs)
 		if err != nil {
 			return err
@@ -436,7 +496,7 @@ func (s *Service) visible(ctx context.Context, list []row) error {
 				if !ok {
 					continue
 				}
-				v.Kind, v.Ref, v.ID, v.Label = p.Kind, *p.Ref, 0, labels[p.Kind]
+				v.Kind, v.Ref, v.ID, v.Label, v.LabelNames = p.Kind, *p.Ref, 0, labels[p.Kind].Label, labels[p.Kind].Names
 				pl = v
 			}
 			f.Places = append(f.Places, pl)

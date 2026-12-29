@@ -66,6 +66,7 @@ type hello struct {
 	pluginv1.UnimplementedViewsServer
 	pluginv1.UnimplementedThumbnailsServer
 	pluginv1.UnimplementedSourceResolversServer
+	pluginv1.UnimplementedFileSourcesServer
 	pluginv1.UnimplementedAuditSinkServer
 	pluginv1.UnimplementedAnalyticsServer
 	pluginv1.UnimplementedExporterServer
@@ -389,6 +390,7 @@ func (h *hello) mux() http.Handler {
 		_ = json.NewEncoder(w).Encode(map[string]any{"card": card, "by": plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername(), "manages": res.GetAllowed()})
 	})
 	h.routeGreetingFiles(mux)
+	h.routeGreetingPublish(mux)
 	// a file of the media library, read for the person of the request: the
 	// wiki hands over only what that person may download
 	mux.HandleFunc("GET /media/{medium}/lines", func(w http.ResponseWriter, r *http.Request) {
