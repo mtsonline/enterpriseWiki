@@ -4629,6 +4629,31 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   await idle();
   await oldIDs.getByRole('row', { name: /^e2etest / }).waitFor({ state: 'detached' });
   assert.notEqual((await page.request.get(`${BASE}/pages/viewpage.action?pageId=4711`, { maxRedirects: 0 })).status(), 301, 'deleted: no redirect any more');
+  // a name of the source without an account (Anna): assigned to an
+  // account, then the assignment taken back
+  const names = page.locator('section[aria-labelledby="ew-import-names-h"]');
+  const annaRow = names.locator('tr[data-name="Anna"]');
+  await annaRow.waitFor();
+  await annaRow.getByRole('button', { name: `${de ? 'Konto zuordnen' : 'Assign an account'}: Anna` }).click();
+  const assignDlg = page.locator('dialog[open]');
+  const meNames = (await call('GET', '/api/v1/auth/me')).user;
+  await pickPerson(assignDlg, meNames.username);
+  await a11y('assign an imported name');
+  await assignDlg.getByRole('button', { name: /^(assign an account|konto zuordnen)$/i }).click();
+  await page.locator('dialog[open]').last().getByRole('button', { name: /^(assign an account|konto zuordnen)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /Anna/ }).first().waitFor();
+  await idle();
+  const assignedSec = page.locator('section[aria-labelledby="ew-import-assigned-h"]');
+  const assignedRow = assignedSec.getByRole('row').filter({ hasText: 'Anna' });
+  await assignedRow.waitFor();
+  assert.equal((await call('GET', `/api/v1/elements/${home.id}/revisions`)).some((r) => r.imported), false, 'the versions got the account');
+  await a11y('assigned imported names');
+  await assignedRow.getByRole('button', { name: `${de ? 'Zuordnung aufheben' : 'Undo the assignment'}: Anna` }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(undo the assignment|zuordnung aufheben)$/i }).click();
+  await page.locator('.ew-toast', { hasText: /Anna/ }).first().waitFor();
+  await idle();
+  await names.locator('tr[data-name="Anna"]').waitFor();
+  assert.equal((await call('GET', `/api/v1/elements/${home.id}/revisions`)).every((r) => r.imported && r.author === 'Anna'), true, 'the name again');
   // the same file in the import folder of the server (set up by the test run)
   const server = page.locator('form[aria-labelledby="ew-import-path-h"]');
   await server.getByLabel(/^(path on the server|pfad auf dem server)/i).fill('space.ewikiimport');
