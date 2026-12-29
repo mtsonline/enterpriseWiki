@@ -14,6 +14,7 @@ import { hasPerm, isAdmin, isInstanceAdmin, state } from '../core/state';
 import { announce, toast } from '../core/announce';
 import { button, checkbox, confirmDialog, errorText, field, openDialog, pageHeader, select, textInput } from '../components/ui';
 import { categorySelect } from '../components/pickers';
+import { userPicker } from '../components/subjects';
 
 export interface ImportRun {
   id: number; created_by: number | null; created_by_name: string; file_name: string; sha256: string; bytes: number; received: number;
@@ -74,13 +75,154 @@ function oldIDsSection(systems: OldIDSystem[]): HTMLElement {
       h('tbody', null, ...(rows.length ? rows : [h('tr', null, h('td', { colspan: '6' }, t('import.old_ids.none')))]))));
 }
 
+/** ImportNameAccount is an account in the lists of names. */
+interface ImportNameAccount { id: number; name: string; handle: string }
+
+/** ImportName is a name of the source without an account. */
+interface ImportName {
+  name: string; counts: Record<string, number>; runs: { id: number; file_name: string }[]; suggestions: ImportNameAccount[];
+}
+
+/** ImportNameAssignment is a name assigned to an account. */
+interface ImportNameAssignment {
+  id: number; name: string; user: ImportNameAccount; counts: Record<string, number>; created_by_name: string; created_at: string;
+}
+
+/** countsText names the versions and the entries of plugins in words. */
+function countsText(counts: Record<string, number>): string {
+  return Object.entries(counts).filter(([, n]) => n > 0).map(([kind, n]) => t(`import.names.count.${kind}`, { n })).join(', ') || '–';
+}
+
+/** searchForm is a search for names that calls run with the text. */
+function searchForm(id: string, run: (q: string) => void): HTMLElement {
+  const input = textInput({ id, type: 'search', maxlength: 1000 });
+  return h('form', { class: 'ew-inline-form', role: 'search', onsubmit: (ev: Event) => { ev.preventDefault(); run(input.value.trim()); } },
+    field(t('import.names.search'), input, { inline: true }), button(t('import.names.search_button'), () => undefined, { type: 'submit' }));
+}
+
+/** namesSection lists the names of the source without an account, page by
+ * page; each can be assigned to an account (never done on its own). */
+function namesSection(): HTMLElement {
+  const body = h('tbody');
+  const status = h('p', { class: 'ew-muted', role: 'status' });
+  const moreBtn = button(t('import.names.more'), () => void load(false), { variant: 'secondary' });
+  moreBtn.hidden = true;
+  let q = '';
+  let after = '';
+  const row = (n: ImportName) => h('tr', { 'data-name': n.name },
+    h('th', { scope: 'row', class: 'ew-break' }, n.name),
+    h('td', null, countsText(n.counts)),
+    h('td', null, n.runs.length ? h('ul', { class: 'ew-plain-list' }, ...n.runs.map((r) => h('li', null, h('a', { href: `/app/admin/import?run=${r.id}` }, r.file_name)))) : '–'),
+    h('td', null, button(t('import.names.assign'), () => assignDialog(n), { variant: 'link', ariaLabel: `${t('import.names.assign')}: ${n.name}` })));
+  async function load(fresh: boolean): Promise<void> {
+    if (fresh) { after = ''; body.replaceChildren(); }
+    try {
+      const res = await api.get<{ names: ImportName[]; more: boolean }>(`admin/imports/names?${new URLSearchParams({ q, after })}`);
+      body.append(...res.names.map(row));
+      if (res.names.length) after = res.names[res.names.length - 1].name;
+      moreBtn.hidden = !res.more;
+      if (!body.children.length) body.append(h('tr', null, h('td', { colspan: '4' }, t(q ? 'import.names.none_found' : 'import.names.none'))));
+      status.textContent = fresh ? '' : t('import.names.loaded', { n: res.names.length });
+    } catch (e) { toast(errorText(e), 'error'); }
+  }
+  void load(true);
+  return h('section', { 'aria-labelledby': 'ew-import-names-h' },
+    h('h2', { id: 'ew-import-names-h' }, t('import.names.title')), h('p', null, t('import.names.intro')),
+    searchForm('ew-import-names-q', (v) => { q = v; void load(true); }),
+    h('table', { class: 'ew-table ew-import-names' }, h('caption', { class: 'sr-only' }, t('import.names.title')),
+      h('thead', null, h('tr', null, ...[t('import.names.name'), t('import.names.entries'), t('import.names.runs'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
+      body),
+    moreBtn, status);
+}
+
+/** assignDialog chooses the account for a name (accounts of the same name
+ * are offered as suggestions) and assigns it after the confirmation with
+ * the numbers. */
+function assignDialog(n: ImportName): void {
+  const label = t('import.names.account');
+  let picker = userPicker({ label, required: true });
+  const slot = h('div', null, picker.el);
+  const take = (u: ImportNameAccount) => {
+    picker = userPicker({ label, required: true, initial: [{ id: u.id, name: u.name, handle: u.handle }] });
+    slot.replaceChildren(picker.el);
+    picker.focus();
+  };
+  const suggestions = n.suggestions.length ? h('div', null,
+    h('p', null, t('import.names.suggestions')),
+    h('ul', { class: 'ew-plain-list' }, ...n.suggestions.map((u) => h('li', null,
+      button(t('import.names.take', { name: u.name, handle: u.handle }), () => take(u), { variant: 'link' }))))) : null;
+  const dlg = openDialog(t('import.names.assign_title', { name: n.name }), h('div', null,
+    h('p', null, t('import.names.assign_intro', { entries: countsText(n.counts) })), suggestions, slot,
+    h('p', { class: 'ew-help' }, t('import.names.assign_hint'))),
+  [button(t('common.cancel'), () => dlg.close()),
+    button(t('import.names.assign'), async (ev) => {
+      const user = picker.value()[0];
+      if (!user) { toast(t('import.names.choose'), 'error'); picker.focus(); return; }
+      if (!(await confirmDialog(t('import.names.assign_confirm', { name: n.name, account: picker.names()[0] ?? '', entries: countsText(n.counts) }), t('import.names.assign')))) return;
+      const btn = ev.currentTarget as HTMLButtonElement | null;
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api.post<ImportNameAssignment>('admin/imports/names/assign', { name: n.name, user_id: user });
+        dlg.close();
+        toast(t('import.names.assigned_done', { name: n.name, account: res.user.name, entries: countsText(res.counts) }));
+        reload();
+      } catch (e) {
+        if (btn) btn.disabled = false;
+        toast(errorText(e), 'error');
+      }
+    })], { wide: true });
+}
+
+/** assignedSection lists the names assigned to accounts, the newest first;
+ * an assignment can be taken back while its entries exist. */
+function assignedSection(): HTMLElement {
+  const body = h('tbody');
+  const moreBtn = button(t('import.names.more'), () => void load(false), { variant: 'secondary' });
+  moreBtn.hidden = true;
+  let q = '';
+  let before = 0;
+  const row = (a: ImportNameAssignment) => h('tr', { 'data-assignment': String(a.id) },
+    h('th', { scope: 'row', class: 'ew-break' }, a.name),
+    h('td', null, personName(a.user.name, a.user.id), ' ', h('span', { class: 'ew-muted' }, `(${a.user.handle})`)),
+    h('td', null, countsText(a.counts)),
+    h('td', null, `${fmtDate(a.created_at, state.lang)}${a.created_by_name ? ` – ${a.created_by_name}` : ''}`),
+    h('td', null, button(t('import.names.unassign'), async () => {
+      if (!(await confirmDialog(t('import.names.unassign_confirm', { name: a.name, account: a.user.name }), t('import.names.unassign'), true))) return;
+      try {
+        const res = await api.del<{ counts: Record<string, number> }>(`admin/imports/names/assigned/${a.id}`);
+        toast(t('import.names.unassigned_done', { name: a.name, entries: countsText(res?.counts ?? {}) }));
+        reload();
+      } catch (e) { toast(errorText(e), 'error'); }
+    }, { variant: 'link', ariaLabel: `${t('import.names.unassign')}: ${a.name}` })));
+  async function load(fresh: boolean): Promise<void> {
+    if (fresh) { before = 0; body.replaceChildren(); }
+    try {
+      const params = new URLSearchParams({ q });
+      if (before) params.set('before', String(before));
+      const res = await api.get<{ assignments: ImportNameAssignment[]; more: boolean }>(`admin/imports/names/assigned?${params}`);
+      body.append(...res.assignments.map(row));
+      if (res.assignments.length) before = res.assignments[res.assignments.length - 1].id;
+      moreBtn.hidden = !res.more;
+      if (!body.children.length) body.append(h('tr', null, h('td', { colspan: '5' }, t('import.names.assigned_none'))));
+    } catch (e) { toast(errorText(e), 'error'); }
+  }
+  void load(true);
+  return h('section', { 'aria-labelledby': 'ew-import-assigned-h' },
+    h('h2', { id: 'ew-import-assigned-h' }, t('import.names.assigned_title')), h('p', null, t('import.names.assigned_intro')),
+    searchForm('ew-import-assigned-q', (v) => { q = v; void load(true); }),
+    h('table', { class: 'ew-table ew-import-assigned' }, h('caption', { class: 'sr-only' }, t('import.names.assigned_title')),
+      h('thead', null, h('tr', null, ...[t('import.names.name'), t('import.names.account'), t('import.names.entries'), t('import.names.assigned_at'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
+      body),
+    moreBtn);
+}
+
 /** importAdmin is the page /app/admin/import: the list, or one run with ?run=ID. */
 export async function importAdmin(panel: HTMLElement, query: URLSearchParams): Promise<void> {
   const id = Number(query.get('run'));
   if (id > 0) return importReport(panel, id);
   const [runs, old] = await Promise.all([api.get<ImportRun[]>('admin/imports'), api.get<{ systems: OldIDSystem[] }>('admin/imports/old-ids')]);
   mount(panel, pageHeader(t('import.title')), h('p', null, t('import.intro')), uploadForm(), isInstanceAdmin() ? serverForm() : null,
-    h('h2', null, t('import.runs')), runsTable(runs), oldIDsSection(old.systems));
+    h('h2', null, t('import.runs')), runsTable(runs), namesSection(), assignedSection(), oldIDsSection(old.systems));
   poll(panel, runs);
 }
 
