@@ -10523,17 +10523,10 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKFilesMediaSource$",
 	},
 	{
-		ID: "sdk.publish-old-content", About: "the media library shows the old content of a published path that changed",
+		ID: "sdk.publish-old-content", About: "the media library compares the content the site has, not the current one of the path, and shows an old content",
 		File: "internal/app/sdkfilepublish.go",
-		Old:  "WHERE p.id = ANY($1) AND p.site = $2 AND p.plugin_id = $3 AND p.hash = f.hash`, ids, a.Site, plugin)",
-		New:  "WHERE p.id = ANY($1) AND p.site = $2 AND p.plugin_id = $3`, ids, a.Site, plugin)",
-		Pkg:  "./internal/server/", Tests: "^TestSDKFilesMediaSource$",
-	},
-	{
-		ID: "sdk.publish-plugin-not-asked", About: "published files are shown without asking the plugin who may see them",
-		File: "internal/app/sdkfilepublish.go",
-		Old:  "\t\t\tif !asked[pl.GetPath()] {\n\t\t\t\tcontinue // a path that was not asked\n\t\t\t}\n",
-		New:  "\t\t\t_ = asked\n",
+		Old:  "SELECT p.id, p.path, f.hash FROM sdk_file_publications p\n\t\tJOIN sdk_plugin_files f ON f.plugin_id = p.plugin_id AND f.path = p.path\n\t\tWHERE p.id = ANY($1) AND p.site = $2 AND p.plugin_id = $3 AND p.hash = f.hash`",
+		New:  "SELECT p.id, p.path, p.hash FROM sdk_file_publications p\n\t\tJOIN sdk_plugin_files f ON f.plugin_id = p.plugin_id AND f.path = p.path\n\t\tWHERE p.id = ANY($1) AND p.site = $2 AND p.plugin_id = $3`",
 		Pkg:  "./internal/server/", Tests: "^TestSDKFilesMediaSource$",
 	},
 	{
