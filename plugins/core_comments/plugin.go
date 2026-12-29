@@ -257,6 +257,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 		host.Content.RegisterSwitch(content.Switch{ID: host.Manifest.ID, Labels: map[string]string{"en": "Comments", "de": "Kommentare"}, Global: p.globalEnabled})
 		// undoing an import asks it what changed since the run
 		host.Content.RegisterImportChanges(host.Manifest.ID, p.importChanges)
+		// names of the source without an account can be assigned to one
+		host.Content.RegisterImportNames(host.Manifest.ID, content.ImportNameKeeper{Kind: "comments",
+			Names: p.importNames, Count: p.countImportNames, Assign: p.assignImportName, Unassign: p.unassignImportName})
 	}
 
 	// GET /elements/{id}/comments lists the comments of a page (oldest first).
