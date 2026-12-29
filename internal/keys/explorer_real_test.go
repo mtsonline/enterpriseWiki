@@ -3,6 +3,8 @@ package keys
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -46,7 +48,25 @@ func TestRealExplorer(t *testing.T) {
 	for _, u := range strings.Fields(list) {
 		src = append(src, &Explorer{URL: u, Chain: "main", Client: client})
 	}
-	b, err := CheckOTSProof(ctx, src, digest, proof)
+	// public services refuse runners of the CI now and then: up to three
+	// tries a minute apart; if one still does not answer, the test is
+	// skipped with a warning (decision of the project owner of
+	// 29.12.2026). A wrong or disagreeing answer always fails; the rule
+	// that both must agree is tested in full with services built in the
+	// tests (bitcoin_explorer_test.go).
+	var b BlockHeader
+	for try := 1; ; try++ {
+		b, err = CheckOTSProof(ctx, src, digest, proof)
+		if err == nil || !onlyUnavailable(err) {
+			break
+		}
+		if try == 3 {
+			fmt.Printf("::warning title=TestRealExplorer::a public explorer did not answer three times: %v\n", err)
+			t.Skipf("WARNING: a public explorer did not answer three times, a minute apart: %v", err)
+		}
+		t.Logf("try %d: a public explorer did not answer, again in a minute: %v", try, err)
+		time.Sleep(time.Minute)
+	}
 	if err != nil || b.Height != 912095 || b.Confirmations != otsMinConfirmations {
 		t.Fatalf("the real proof: %v %+v", err, b)
 	}
@@ -64,4 +84,25 @@ func TestRealExplorer(t *testing.T) {
 	if _, err := CheckOTSProof(ctx, wrong, digest, proof); err == nil || !strings.Contains(err.Error(), "another chain") {
 		t.Fatalf("the main chain as testnet: %v", err)
 	}
+}
+
+// onlyUnavailable reports whether err comes only from explorers that did
+// not answer: each error joined into it is ErrExplorerUnavailable. One
+// wrong answer among them is not unavailability.
+func onlyUnavailable(err error) bool {
+	if !errors.Is(err, ErrExplorerUnavailable) {
+		return false
+	}
+	for e := err; e != nil; {
+		if j, ok := e.(interface{ Unwrap() []error }); ok {
+			for _, inner := range j.Unwrap() {
+				if !errors.Is(inner, ErrExplorerUnavailable) {
+					return false
+				}
+			}
+			return true
+		}
+		e = errors.Unwrap(e)
+	}
+	return true
 }
