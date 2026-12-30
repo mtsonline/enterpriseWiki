@@ -145,6 +145,18 @@ func TestSDKChatConfirm(t *testing.T) {
 			t.Fatalf("open requests: %d", len(open.Confirmations))
 		}
 		admin.must("POST", "/api/v1/me/confirmations/"+code+"/confirm", nil, nil, 404)
+		// never through a key, not even one of the person that may edit
+		var key struct {
+			Token string `json:"token"`
+		}
+		pia.must("POST", "/api/v1/me/api-keys", map[string]any{"name": "write", "permissions": 3}, &key, 201)
+		kc := e.client()
+		kc.token, kc.csrf = key.Token, false
+		for _, way := range []string{"confirm", "refuse"} {
+			if got := kc.do("POST", "/api/v1/me/confirmations/"+code+"/"+way, nil, nil); got != 403 {
+				t.Errorf("%s with an API key: %d, want 403", way, got)
+			}
+		}
 		var done struct {
 			OK     bool `json:"ok"`
 			Status int  `json:"status"`

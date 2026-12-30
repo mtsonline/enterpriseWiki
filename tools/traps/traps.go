@@ -10669,4 +10669,11 @@ var traps = []trap{
 		New:  "\t\tif errors.Is(err, ErrExplorerUnavailable) && false {\n\t\t\t// no answer says nothing about the chain: never fewer\n",
 		Pkg:  "./internal/keys/", Tests: "^TestExplorerRetry$",
 	},
+	{
+		ID: "chat.confirm-with-key", About: "a key confirms a change asked for in chat",
+		File: "internal/server/api.go",
+		Old:  "\t\t\"POST /api/v1/me/confirmations/{code}/confirm\": true,\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestSDKChatConfirm$",
+	},
 }
