@@ -1,0 +1,272 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/mtsonline/enterprisewiki/sdk/plugin"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+// Signing up with double opt-in. The block "Newsletter sign-up" is a
+// public form of the wiki (manifest public_forms: signup): the wiki draws
+// it, also for guests, checks the fields, limits the attempts and sends
+// the settings of the block (the newsletter) and the fields here. The
+// address becomes a pending contact and gets an e-mail with a link to the
+// wiki's confirmation page (confirm_pages: signup); only the button there
+// makes it an active contact. A sign-up that is not confirmed in time is
+// deleted (job pending-cleanup). The answers never tell whether an address
+// is a contact already.
+
+// The versions of the consent texts a contact agreed to: the manager's
+// confirmation when adding (contacts.go) and the text of the sign-up form
+// in plugin.yaml. A new text gets a new version.
+const (
+	consentManager = "manager-1"
+	consentSignup  = "signup-1"
+)
+
+const (
+	pendingLimit = "pro.newsletter.pending"      // sign-ups waiting per newsletter
+	pendingDays  = "pro.newsletter.pending_days" // days a sign-up waits for its confirmation
+)
+
+// errPendingFull: too many sign-ups of the newsletter wait for their
+// confirmation (a guard against filling the database).
+var errPendingFull = errors.New("too many pending sign-ups")
+
+// signUp takes a sign-up from the public form: a pending contact and the
+// e-mail with the link to confirm, in one transaction.
+func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+	nl, ok := pathID(w, r, "newsletter")
+	if !ok {
+		return
+	}
+	var in struct {
+		Fields struct {
+			Address string `json:"address"`
+			Name    string `json:"name"`
+			Consent bool   `json:"consent"`
+		} `json:"fields"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || !in.Fields.Consent {
+		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	addr, err := normalAddress(in.Fields.Address)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	call := plugin.Call(r.Context())
+	st := site(call)
+	// only a newsletter the plugin knows (made with its action or used by
+	// someone with a permission on it): the block names it by a number
+	var titleJSON []byte
+	err = db.QueryRowContext(r.Context(), `SELECT title FROM newsletters WHERE site = $1 AND id = $2`, st, nl).Scan(&titleJSON)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.Error(w, "no such newsletter", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		dbError(w)
+		return
+	}
+	title := map[string]string{}
+	_ = json.Unmarshal(titleJSON, &title)
+	maxPending, err := n.limit(r.Context(), pendingLimit)
+	if err != nil {
+		http.Error(w, "the host did not answer", http.StatusBadGateway)
+		return
+	}
+	token, hash, err := newToken()
+	if err != nil {
+		http.Error(w, "no randomness", http.StatusInternalServerError)
+		return
+	}
+	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
+		var active bool
+		if err := tx.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'active' AND lower(address) = $3)`,
+			st, nl, addr).Scan(&active); err != nil {
+			return err
+		}
+		if active {
+			return nil // a contact already: nothing to confirm, and the answer is the same
+		}
+		// a sign-up that waits gets a new link (the old one ends); a new
+		// one counts against the limit of waiting sign-ups
+		res, err := tx.ExecContext(r.Context(), `UPDATE contacts SET confirm_hash = $4, name = $5, added_at = now()
+			WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = $3`, st, nl, addr, hash[:], strings.TrimSpace(in.Fields.Name))
+		if err != nil {
+			return err
+		}
+		if k, _ := res.RowsAffected(); k == 0 {
+			var waiting int64
+			if err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'pending'`, st, nl).Scan(&waiting); err != nil {
+				return err
+			}
+			if waiting >= maxPending {
+				return errPendingFull
+			}
+			ah := addressHash(addr)
+			if _, err := tx.ExecContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, confirm_hash, address_hash)
+				VALUES ($1, $2, $3, $4, 'pending', 'signup', $5, $6, $7)`, st, nl, addr, strings.TrimSpace(in.Fields.Name), consentSignup, hash[:], ah[:]); err != nil {
+				return err
+			}
+		}
+		return confirmMail(r.Context(), tx, call, title, addr, token)
+	})
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.Is(err, errPendingFull):
+		http.Error(w, "too many sign-ups wait for their confirmation", http.StatusTooManyRequests)
+	case errors.As(err, &pgErr) && pgErr.Code == "42501":
+		// the administration did not allow e-mail to other addresses
+		http.Error(w, pgErr.Message, http.StatusForbidden)
+	case errors.As(err, &pgErr) && pgErr.Code == "23505":
+		// the same address at the same moment: one of them waits
+		w.WriteHeader(http.StatusAccepted)
+	case err != nil:
+		dbError(w)
+	default:
+		w.WriteHeader(http.StatusAccepted)
+	}
+}
+
+// confirmMail puts the e-mail with the link to confirm into the outbox of
+// the transaction (to this one address, which needs the administration's
+// permission for e-mail to other addresses).
+func confirmMail(ctx context.Context, tx *sql.Tx, call *pluginv1.CallContext, title map[string]string, addr, token string) error {
+	link := strings.TrimRight(call.GetSiteUrl(), "/") + "/app/confirm/" + pluginID + "/signup?token=" + url.QueryEscape(token)
+	name := func(lang string) string {
+		if t := title[lang]; t != "" {
+			return t
+		}
+		for _, t := range title {
+			return t
+		}
+		return "Newsletter"
+	}
+	subject, _ := json.Marshal(map[string]string{
+		"en": "Please confirm: " + name("en"),
+		"de": "Bitte bestätigen: " + name("de")})
+	body, _ := json.Marshal(map[string]string{
+		"en": "Someone signed up this address for the newsletter \"" + name("en") + "\".\n\nTo receive it, confirm with this link: " + link +
+			"\n\nIf it was not you, do nothing: without the confirmation the address is deleted.",
+		"de": "Jemand hat diese Adresse für den Newsletter „" + name("de") + "“ angemeldet.\n\nUm ihn zu erhalten, bestätigen Sie mit diesem Link: " + link +
+			"\n\nWaren Sie es nicht, tun Sie nichts: Ohne Bestätigung wird die Adresse gelöscht."})
+	_, err := tx.ExecContext(ctx, `SELECT ewiki_outbox.mail($1, NULL, NULL, $2::jsonb, $3::jsonb, NULL, NULL, ARRAY[$4]::text[])`,
+		site(call), string(subject), string(body), addr)
+	return err
+}
+
+// confirmSignUp is the action of the wiki's confirmation page: the button
+// there sends the token of the link. A pending contact becomes active; an
+// unknown or expired token is 404 (the wiki then shows its own text).
+func (n *newsletter) confirmSignUp(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+	var in struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Token == "" {
+		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	days, err := n.limit(r.Context(), pendingDays)
+	if err != nil {
+		http.Error(w, "the host did not answer", http.StatusBadGateway)
+		return
+	}
+	hash := sha256.Sum256([]byte(in.Token))
+	found := false
+	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
+		var id, nl int64
+		var st, addr string
+		err := tx.QueryRowContext(r.Context(), `SELECT id, site, newsletter, address FROM contacts
+			WHERE state = 'pending' AND confirm_hash = $1 AND added_at > now() - make_interval(days => $2::int) FOR UPDATE`,
+			hash[:], days).Scan(&id, &st, &nl, &addr)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		// a manager may have added the address meanwhile: then the active
+		// contact stays and the sign-up is done
+		var active bool
+		if err := tx.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'active' AND lower(address) = lower($3))`,
+			st, nl, addr).Scan(&active); err != nil {
+			return err
+		}
+		if active {
+			_, err := tx.ExecContext(r.Context(), `DELETE FROM contacts WHERE id = $1`, id)
+			return err
+		}
+		if _, err := tx.ExecContext(r.Context(), `UPDATE contacts SET state = 'active', confirm_hash = NULL, confirmed_at = now() WHERE id = $1`, id); err != nil {
+			return err
+		}
+		return audit(r.Context(), tx, st, "pro.newsletter.contact.confirm", nl, map[string]any{"contact": id})
+	})
+	switch {
+	case err != nil:
+		dbError(w)
+	case !found:
+		http.Error(w, "no such sign-up", http.StatusNotFound)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// cleanPending deletes the sign-ups that were not confirmed in time: they
+// never gave consent (job pending-cleanup).
+func (n *newsletter) cleanPending(ctx context.Context) (int64, error) {
+	db := n.database()
+	if db == nil {
+		return 0, errors.New("not started")
+	}
+	days, err := n.limit(ctx, pendingDays)
+	if err != nil {
+		return 0, err
+	}
+	res, err := db.ExecContext(ctx, `DELETE FROM contacts WHERE state = 'pending' AND added_at <= now() - make_interval(days => $1::int)`, days)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// RunJob runs the jobs of the plugin (manifest jobs).
+func (n *newsletter) RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error) {
+	if req.GetName() != "pending-cleanup" {
+		return nil, status.Error(codes.NotFound, "job")
+	}
+	k, err := n.cleanPending(ctx)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
+	return &pluginv1.RunJobResponse{Summary: strconv.FormatInt(k, 10) + " unconfirmed sign-ups deleted"}, nil
+}
+
+// newToken is a token for the link of a confirmation (256 random bits,
+// hex) and its SHA-256, which is all the plugin keeps.
+func newToken() (string, [32]byte, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", [32]byte{}, err
+	}
+	t := hex.EncodeToString(b)
+	return t, sha256.Sum256([]byte(t)), nil
+}

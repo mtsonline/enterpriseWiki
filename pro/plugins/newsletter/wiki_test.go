@@ -1,0 +1,467 @@
+//go:build wiki
+
+package main
+
+// Tests against a real wiki with this plugin (tests/pro/wiki.sh): the host
+// checks the permissions and bodies, the outbox carries mail and audit
+// entries in the plugin's transactions, list mail needs the switch of the
+// administration.
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/quotedprintable"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+// wiki is a signed-in client of the wiki under test.
+type wiki struct {
+	t    *testing.T
+	base string
+	hc   *http.Client
+}
+
+func signIn(t *testing.T, user, password string) *wiki {
+	t.Helper()
+	base := os.Getenv("EWIKI_PRO_URL")
+	if base == "" {
+		t.Skip("EWIKI_PRO_URL is not set: run tests/pro/wiki.sh")
+	}
+	jar, _ := cookiejar.New(nil)
+	w := &wiki{t: t, base: base, hc: &http.Client{Jar: jar, Timeout: 60 * time.Second}}
+	w.must("POST", "/api/v1/auth/login", map[string]string{"username": user, "password": password}, nil, 200)
+	return w
+}
+
+// do sends a request and returns the status and the body.
+func (w *wiki) do(method, path string, in any) (int, []byte) {
+	w.t.Helper()
+	var body io.Reader
+	if in != nil {
+		b, _ := json.Marshal(in)
+		body = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, w.base+path, body)
+	req.Header.Set("X-Requested-With", "ewiki")
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := w.hc.Do(req)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, b
+}
+
+// must sends a request and fails unless the status is want.
+func (w *wiki) must(method, path string, in, out any, want int) {
+	w.t.Helper()
+	st, b := w.do(method, path, in)
+	if st != want {
+		w.t.Fatalf("%s %s: %d %s, want %d", method, path, st, b, want)
+	}
+	if out != nil {
+		if err := json.Unmarshal(b, out); err != nil {
+			w.t.Fatalf("%s %s: %v: %s", method, path, err, b)
+		}
+	}
+}
+
+const x = "/api/v1/x/pro.newsletter"
+
+// TestNewsletterInWiki: a newsletter from its page to a sent issue.
+func TestNewsletterInWiki(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	var cat, nl struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Newsletters " + fmt.Sprint(time.Now().UnixNano())}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Team news", "text": "What the team does."}, &nl, 201)
+	var page struct {
+		Type string `json:"type"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", nl.ID), nil, &page, 200)
+	if page.Type != newsletterType {
+		t.Fatalf("the page of the newsletter has the type %q", page.Type)
+	}
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+
+	// the permissions of a newsletter are checked on its page only: a
+	// normal page is no newsletter
+	var other struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Not a newsletter",
+		"body": map[string]string{"format": "markdown", "source": "x"}}, &other, 201)
+	if st, _ := admin.do("GET", fmt.Sprintf("%s/newsletters/%d/contacts", x, other.ID), nil); st != 403 {
+		t.Fatalf("contacts of a page that is no newsletter: %d", st)
+	}
+
+	// contacts: consent is required, addresses are checked, the same
+	// address is the same contact
+	if st, _ := admin.do("POST", nlPath+"/contacts", map[string]any{"address": "a@example.com"}); st != 400 {
+		t.Fatalf("a contact without consent: %d", st)
+	}
+	if st, _ := admin.do("POST", nlPath+"/contacts", map[string]any{"address": "Eve <eve@example.com>", "consent": true}); st != 400 {
+		t.Fatalf("an address with a name: %d", st)
+	}
+	var c1, c2 struct {
+		ID    int64 `json:"id"`
+		Added bool  `json:"added"`
+	}
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": "Reader@Example.com", "name": "Reader", "consent": true}, &c1, 201)
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": "reader@example.com", "consent": true}, &c2, 200)
+	if c2.ID != c1.ID || c2.Added {
+		t.Fatalf("the same address twice: %+v %+v", c1, c2)
+	}
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": "second@example.com", "consent": true}, nil, 201)
+	var list struct {
+		Contacts []contact `json:"contacts"`
+		Active   int       `json:"active"`
+	}
+	admin.must("GET", nlPath+"/contacts?q=reader", nil, &list, 200)
+	if list.Active != 2 || len(list.Contacts) != 1 || list.Contacts[0].Address != "reader@example.com" {
+		t.Fatalf("contacts: %+v", list)
+	}
+
+	// an issue: a draft that changes, a test to oneself
+	var is struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", nlPath+"/issues", map[string]string{"subject": "First issue", "body": "Hello"}, &is, 201)
+	isPath := fmt.Sprintf("%s/issues/%d", nlPath, is.ID)
+	admin.must("PUT", isPath, map[string]string{"subject": "First issue", "body": "Hello again"}, nil, 204)
+	admin.must("POST", isPath+"/test", nil, nil, 204)
+
+	// list mail needs the switch of the administration: refused, nothing
+	// sent, the draft stays
+	if st, b := admin.do("POST", isPath+"/send", nil); st != 403 {
+		t.Fatalf("sending without list mail allowed: %d %s", st, b)
+	}
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_bulk": true}, nil, 200)
+	var sent struct {
+		Sent int `json:"sent"`
+	}
+	admin.must("POST", isPath+"/send", nil, &sent, 200)
+	if sent.Sent != 2 {
+		t.Fatalf("sent to %d contacts, want 2", sent.Sent)
+	}
+	// a sent issue stays as it was sent
+	if st, _ := admin.do("PUT", isPath, map[string]string{"subject": "Changed", "body": "x"}); st != 409 {
+		t.Fatalf("changing a sent issue: %d", st)
+	}
+	if st, _ := admin.do("POST", isPath+"/send", nil); st != 409 {
+		t.Fatalf("sending a sent issue again: %d", st)
+	}
+	var issues struct {
+		Issues []issue `json:"issues"`
+	}
+	admin.must("GET", nlPath+"/issues", nil, &issues, 200)
+	if len(issues.Issues) != 1 || issues.Issues[0].State != "sent" || issues.Issues[0].Recipients != 2 {
+		t.Fatalf("issues: %+v", issues)
+	}
+	// the wiki's outbox took the list mail: one message per contact
+	var outbox []struct {
+		Subject string   `json:"subject"`
+		To      []string `json:"to"`
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for n := 0; n < 2 && time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		admin.must("GET", "/api/v1/admin/mail/outbox?q=First%20issue", nil, &outbox, 200)
+		n = 0
+		for _, m := range outbox {
+			if m.Subject == "First issue" {
+				n++
+			}
+		}
+	}
+	got := 0
+	for _, m := range outbox {
+		if m.Subject == "First issue" && len(m.To) == 1 && strings.HasSuffix(m.To[0], "@example.com") {
+			got++
+		}
+	}
+	if got != 2 {
+		t.Fatalf("list mail in the outbox: %+v", outbox)
+	}
+
+	// a contact leaves with one click on the address in its message, as a
+	// mail program sends it: the wiki tells the plugin, the contact ends
+	leave := leaveLink(t, "second@example.com")
+	req, _ := http.NewRequest("POST", admin.base+leave, strings.NewReader("List-Unsubscribe=One-Click"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode >= 300 {
+		t.Fatalf("leaving with one click: %d", res.StatusCode)
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+		if list.Active == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the contact did not leave: %+v", list)
+		}
+	}
+	admin.must("GET", nlPath+"/contacts?q=second", nil, &list, 200)
+	if len(list.Contacts) != 0 {
+		t.Fatalf("the contact that left is still listed: %+v", list)
+	}
+
+	// removing a contact keeps only the hash of its address
+	admin.must("DELETE", fmt.Sprintf("%s/contacts/%d", nlPath, c1.ID), nil, nil, 204)
+	admin.must("DELETE", fmt.Sprintf("%s/contacts/%d", nlPath, c1.ID), nil, nil, 404)
+	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+	if list.Active != 0 {
+		t.Fatalf("after removing: %+v", list)
+	}
+
+	// a draft can be deleted, a sent issue not
+	var draft struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", nlPath+"/issues", map[string]string{"subject": "Second", "body": "x"}, &draft, 201)
+	admin.must("DELETE", fmt.Sprintf("%s/issues/%d", nlPath, draft.ID), nil, nil, 204)
+	admin.must("DELETE", isPath, nil, nil, 409)
+}
+
+// leaveLink waits for a message to addr in the mail directory of the test
+// wiki (EWIKI_PRO_MAIL_DIR) and returns the path of its address to leave
+// the list.
+func leaveLink(t *testing.T, addr string) string {
+	t.Helper()
+	return mailFind(t, addr, regexp.MustCompile(`/api/v1/mail/unsubscribe/pro\.newsletter/[0-9]+/[0-9a-f]{32}`))
+}
+
+// mailFind waits for a message to addr whose text matches link and
+// returns the match.
+func mailFind(t *testing.T, addr string, link *regexp.Regexp) string {
+	t.Helper()
+	dir := os.Getenv("EWIKI_PRO_MAIL_DIR")
+	if dir == "" {
+		t.Skip("EWIKI_PRO_MAIL_DIR is not set: run tests/pro/wiki.sh")
+	}
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
+		files, _ := filepath.Glob(filepath.Join(dir, "*.eml"))
+		for _, f := range files {
+			raw, err := os.ReadFile(f)
+			if err != nil || !bytes.Contains(raw, []byte(addr)) {
+				continue
+			}
+			text, _ := io.ReadAll(quotedprintable.NewReader(bytes.NewReader(raw)))
+			if m := link.Find(text); m != nil {
+				return string(m)
+			}
+		}
+	}
+	t.Fatalf("no message for %s with %s", addr, link)
+	return ""
+}
+
+// TestNewsletterManageView: the page of a newsletter carries the block
+// "Manage the newsletter"; its live view shows contacts and issues only
+// to who has the permission on this newsletter, and its forms and buttons
+// name the newsletter in their params, which the wiki fills into the path.
+func TestNewsletterManageView(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl, reader struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Views " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Club news", "text": "News of the club."}, &nl, 201)
+	// the page shows the block (its HTML for everyone, the live view for
+	// signed-in readers)
+	var page struct {
+		HTML string `json:"html"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", nl.ID), nil, &page, 200)
+	if !strings.Contains(page.HTML, "pro.newsletter.manage") {
+		t.Fatalf("the page has no block to manage the newsletter: %s", page.HTML)
+	}
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": "member@example.com", "name": "Member", "consent": true}, nil, 201)
+	var draft struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", nlPath+"/issues", map[string]string{"subject": "Spring", "body": "Hello"}, &draft, 201)
+
+	type viewNode struct {
+		Kind     string         `json:"kind"`
+		Action   string         `json:"action"`
+		Params   map[string]any `json:"params"`
+		Children []viewNode     `json:"children"`
+	}
+	type view struct {
+		Tree    viewNode `json:"tree"`
+		Actions map[string]struct {
+			Method string `json:"method"`
+			Path   string `json:"path"`
+		} `json:"actions"`
+	}
+	var walk func(n viewNode, out map[string]map[string]any)
+	walk = func(n viewNode, out map[string]map[string]any) {
+		if n.Action != "" {
+			out[n.Action] = n.Params
+		}
+		for _, c := range n.Children {
+			walk(c, out)
+		}
+	}
+	viewPath := "/api/v1/plugins/views/pro.newsletter/manage?params=" + url.QueryEscape(fmt.Sprintf(`{"element":%d,"index":1}`, nl.ID))
+	var v view
+	admin.must("GET", viewPath, nil, &v, 200)
+	named := map[string]map[string]any{}
+	walk(v.Tree, named)
+	id := fmt.Sprint(nl.ID)
+	for _, a := range []string{"pro.newsletter.contacts.add", "pro.newsletter.contacts.remove", "pro.newsletter.issues.add",
+		"pro.newsletter.issues.update", "pro.newsletter.issues.test", "pro.newsletter.issues.remove", "pro.newsletter.issues.send"} {
+		if named[a] == nil || named[a]["newsletter"] != id {
+			t.Errorf("the view has no %s for the newsletter: %v", a, named[a])
+		}
+		if v.Actions[a].Path == "" {
+			t.Errorf("the view does not tell how to call %s", a)
+		}
+	}
+	if named["pro.newsletter.issues.update"]["issue"] != fmt.Sprint(draft.ID) {
+		t.Errorf("the form of the draft names another issue: %v", named["pro.newsletter.issues.update"])
+	}
+	// the form adds a contact through the path the wiki fills (as the
+	// browser does, internal/uitree and web/src/core/actionpath.ts)
+	admin.must("POST", "/api/v1/x/pro.newsletter/"+strings.Replace(v.Actions["pro.newsletter.contacts.add"].Path, "{newsletter}", id, 1),
+		map[string]any{"address": "second@example.com", "consent": true}, nil, 201)
+
+	// a reader of the page sees no contacts and no issues, and cannot
+	// reach them through the actions either
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "reader" + stamp, "password": "Reader-Pw-123456789", "display_name": "Reader"}, &reader, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": reader.ID, "preset": "reader"}, nil, 201)
+	r := signIn(t, "reader"+stamp, "Reader-Pw-123456789")
+	var rv view
+	r.must("GET", viewPath, nil, &rv, 200)
+	seen := map[string]map[string]any{}
+	walk(rv.Tree, seen)
+	if len(seen) != 0 || len(rv.Actions) != 0 {
+		t.Fatalf("a reader sees actions of the newsletter: %v %v", seen, rv.Actions)
+	}
+	if b, _ := json.Marshal(rv.Tree); strings.Contains(string(b), "member@example.com") || strings.Contains(string(b), "Spring") {
+		t.Fatalf("a reader sees data of the newsletter: %s", b)
+	}
+	if st, _ := r.do("GET", nlPath+"/contacts", nil); st != 403 {
+		t.Fatalf("a reader lists the contacts: %d", st)
+	}
+}
+
+// guest is a client of the wiki under test that is not signed in.
+func guest(t *testing.T) *wiki {
+	t.Helper()
+	base := os.Getenv("EWIKI_PRO_URL")
+	if base == "" {
+		t.Skip("EWIKI_PRO_URL is not set: run tests/pro/wiki.sh")
+	}
+	jar, _ := cookiejar.New(nil)
+	return &wiki{t: t, base: base, hc: &http.Client{Jar: jar, Timeout: 60 * time.Second}}
+}
+
+// TestNewsletterSignUp: a guest signs up with the block of a page, gets
+// an e-mail with a link and becomes a contact only with the button of the
+// confirmation page (double opt-in). The answers do not tell whether an
+// address is a contact already.
+func TestNewsletterSignUp(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl, page struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Sign-up " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Open news", "text": "For everyone."}, &nl, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Join us " + stamp,
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", nl.ID)}}, &page, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	g := guest(t)
+	form := "/api/v1/plugins/forms/pro.newsletter/signup"
+	addr := "guest-" + stamp + "@example.com"
+	signUp := map[string]any{"element": page.ID, "index": 1, "lang": "en", "fields": map[string]any{"address": addr, "name": "Guest", "consent": true}}
+
+	// without e-mail to other addresses the plugin cannot send the link:
+	// the sign-up fails and nothing is kept
+	if st, _ := g.do("POST", form, signUp); st < 400 {
+		t.Fatalf("a sign-up without e-mail to other addresses: %d", st)
+	}
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_external": true}, nil, 200)
+	// consent is required
+	if st, _ := g.do("POST", form, map[string]any{"element": page.ID, "index": 1, "fields": map[string]any{"address": addr}}); st != 400 {
+		t.Fatalf("a sign-up without consent: %d", st)
+	}
+	var done struct {
+		Message string `json:"message"`
+	}
+	g.must("POST", form, signUp, &done, 200)
+	if !strings.Contains(done.Message, "confirm") {
+		t.Fatalf("the answer: %q", done.Message)
+	}
+	var list struct {
+		Contacts []struct {
+			Address string `json:"address"`
+		} `json:"contacts"`
+		Active int `json:"active"`
+	}
+	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+	if list.Active != 0 {
+		t.Fatalf("a sign-up is a contact before it is confirmed: %+v", list)
+	}
+	link := mailFind(t, addr, regexp.MustCompile(`/app/confirm/pro\.newsletter/signup\?token=[0-9a-f]{64}`))
+	token := link[strings.Index(link, "token=")+len("token="):]
+
+	// the confirmation page: opening it changes nothing, the button does
+	confirm := "/api/v1/plugins/confirm/pro.newsletter/signup"
+	g.must("GET", confirm, nil, nil, 200)
+	var res struct {
+		Confirmed bool `json:"confirmed"`
+	}
+	g.must("POST", confirm, map[string]any{"token": token}, &res, 200)
+	if !res.Confirmed {
+		t.Fatal("the sign-up was not confirmed")
+	}
+	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+	if list.Active != 1 || list.Contacts[0].Address != addr {
+		t.Fatalf("the confirmed contact: %+v", list)
+	}
+	// a link counts once
+	g.must("POST", confirm, map[string]any{"token": token}, &res, 200)
+	if res.Confirmed {
+		t.Fatal("a link was confirmed twice")
+	}
+	// signing up again with an address that is a contact: the same answer,
+	// and still one contact
+	g.must("POST", form, signUp, &done, 200)
+	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+	if list.Active != 1 {
+		t.Fatalf("a second sign-up of a contact: %+v", list)
+	}
+	// a block for a page that is no newsletter signs up nobody
+	var other struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Fake " + stamp,
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", page.ID)}}, &other, 201)
+	if st, _ := g.do("POST", form, map[string]any{"element": other.ID, "index": 1, "fields": map[string]any{"address": "x-" + addr, "consent": true}}); st < 400 {
+		t.Fatalf("a sign-up for a page that is no newsletter: %d", st)
+	}
+}

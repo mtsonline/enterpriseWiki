@@ -6,7 +6,6 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
@@ -55,7 +54,9 @@ type PluginView struct {
 }
 
 // ViewAction is how the browser calls an action of a view: below
-// /api/v1/x/<plugin>/.
+// /api/v1/x/<plugin>/, with every {name} segment of the path filled from
+// the params of the button or form (each value one segment, encoded). The
+// call is checked there like every call: rights, schemas, audit.
 type ViewAction struct {
 	Method string `json:"method"`
 	Path   string `json:"path"`
@@ -388,9 +389,10 @@ func (a *App) viewActions(plugin, slot string) map[string]ViewAction {
 			continue
 		}
 		for _, ac := range info.Actions {
-			if !strings.Contains(ac.Path, "{") {
-				actions[ac.ID] = ViewAction{Method: ac.Method, Path: ac.Path}
-			}
+			// an action with parameters in its path is offered too: the
+			// button or form names their values in its params, checked
+			// when the tree is checked (uitree), and the browser fills them
+			actions[ac.ID] = ViewAction{Method: ac.Method, Path: ac.Path}
 		}
 	}
 	return actions
@@ -401,7 +403,7 @@ func (a *App) viewActions(plugin, slot string) map[string]ViewAction {
 func (a *App) checkTree(plugin, view string, raw []byte, actions map[string]ViewAction) (*uitree.Node, map[string]ViewAction, error) {
 	cfg := a.Config.Get()
 	lim := uitree.Limits{Nodes: int(limits.Value(cfg, limits.SDKViewNodes)), Depth: uitree.DefaultLimits.Depth, Bytes: int(limits.Bytes(cfg, limits.SDKViewKB))}
-	tree, err := uitree.Parse(raw, lim, func(id string) bool { _, ok := actions[id]; return ok })
+	tree, err := uitree.Parse(raw, lim, actionsOf(actions))
 	if err != nil {
 		a.Log.Warn("SDK plugin: view refused", "plugin", plugin, "view", view, "err", err)
 		return nil, nil, apperr.Busy("the view of the plugin cannot be shown: %s", err.Error())
@@ -409,6 +411,18 @@ func (a *App) checkTree(plugin, view string, raw []byte, actions map[string]View
 	used := map[string]ViewAction{}
 	collectActions(tree, actions, used)
 	return tree, used, nil
+}
+
+// actionsOf tells the check of a tree which actions it may name and the
+// parameters of their paths.
+func actionsOf(actions map[string]ViewAction) uitree.ActionOf {
+	return func(id string) ([]string, bool) {
+		ac, ok := actions[id]
+		if !ok {
+			return nil, false
+		}
+		return uitree.PathParams(ac.Path), true
+	}
 }
 
 // collectActions keeps the actions the tree names (the browser learns no
