@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
@@ -95,4 +96,71 @@ func (m *Manager) ChatEndpoint(pluginID, actionID string) bool {
 		return slices.ContainsFunc(e.manifest.GetActions(), func(a *pluginv1.Action) bool { return a.GetId() == actionID && a.GetInbound() != nil })
 	}
 	return false
+}
+
+// maxChatActions bounds the actions a plugin may ask for in chat.
+const maxChatActions = 50
+
+// checkChatActions: chat_actions need chat services and the grant
+// chat.request; each names an action once, either one of the plugin's own
+// (its id) or one of the core ("core." – the wiki checks those when the
+// plugin asks: never actions of the administration, of rights or of keys).
+func checkChatActions(mf *pluginv1.Manifest) error {
+	list := mf.GetChatActions()
+	if len(list) == 0 {
+		return nil
+	}
+	switch {
+	case len(mf.GetChatIntegrations()) == 0:
+		return fmt.Errorf("chat_actions need chat_integrations")
+	case !asksGrant(mf, sdkhost.GrantChatRequest):
+		return fmt.Errorf("chat_actions need the grant %s", sdkhost.GrantChatRequest)
+	case len(list) > maxChatActions:
+		return fmt.Errorf("at most %d chat_actions", maxChatActions)
+	}
+	own := map[string]*pluginv1.Action{}
+	for _, a := range mf.GetActions() {
+		own[a.GetId()] = a
+	}
+	seen := map[string]bool{}
+	for _, id := range list {
+		if seen[id] {
+			return fmt.Errorf("chat_actions: %s is listed twice", id)
+		}
+		seen[id] = true
+		if strings.HasPrefix(id, "core.") {
+			continue
+		}
+		a, ok := own[id]
+		switch {
+		case !ok:
+			return fmt.Errorf("chat_actions: %s is no action of the plugin or of the core", id)
+		case a.GetInbound() != nil || a.GetPublic():
+			return fmt.Errorf("chat_actions: %s is an inbound endpoint or public", id)
+		case !a.GetSafety().GetChanges():
+			return fmt.Errorf("chat_actions: %s changes nothing (reading needs no confirmation)", id)
+		}
+	}
+	return nil
+}
+
+// ChatActions returns the actions a usable plugin may ask for in chat and
+// its own actions by id (nil when the plugin is not usable).
+func (m *Manager) ChatActions(pluginID string) ([]string, map[string]*pluginv1.Action) {
+	if m == nil {
+		return nil, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.entries {
+		if e.info.ID != pluginID || e.info.Error != "" || e.manifest == nil {
+			continue
+		}
+		own := map[string]*pluginv1.Action{}
+		for _, a := range e.manifest.GetActions() {
+			own[a.GetId()] = a
+		}
+		return slices.Clone(e.manifest.GetChatActions()), own
+	}
+	return nil, nil
 }

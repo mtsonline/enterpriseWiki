@@ -477,6 +477,7 @@ The limits apply to the whole instance; in further sites only administrators of 
 | `core.import.chunk_mb` | largest part when an import file is uploaded in parts | 16 MB |
 | `core.import.line_kb` | largest object (line) in an import file | 8192 kB |
 | `core.import.entries` | most entries in an import file | 1000000 |
+| `core.import.deliver_hours` | how long an importer of a plugin may take to deliver an import file | 12 hours |
 | `core.request.large_parallel` | requests above 1 MB processed at the same time (uploads are streamed through and do not count) | 4 |
 | `core.request.count_ahead` | how many entries beyond the current page lists and reports count (the list of elements, the query of properties); with more they show "more than" this number | 1000 |
 | `core.ui.category_picker_all` | up to how many categories `GET /api/v1/categories/picker` without `parent` lists them all (for example for the menu editor); with more it lists the upper levels and finds the others by a search. The tree of the category pickers reads level by level and is not limited by it. | 2000 |

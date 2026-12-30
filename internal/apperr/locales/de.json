@@ -1,6 +1,11 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
  "this node has joined already": "Dieser Knoten ist bereits beigetreten",
+ "the answers do not fit the form of the importer": "Die Antworten passen nicht zum Formular des Importers",
+ "the answers are a JSON object of at most %d KB": "Die Antworten sind ein JSON-Objekt mit höchstens %d KB",
+ "the plugin gave a form the wiki cannot use: %v": "Das Plugin hat ein Formular geliefert, das das Wiki nicht nutzen kann: %v",
+ "the plugin did not answer; try again later": "Das Plugin hat nicht geantwortet; versuchen Sie es später noch einmal",
+ "importer not found": "Importer nicht gefunden",
  "invalid position (before)": "Ungültige Position (before)",
  "switch the plugin %s on to take this assignment back (it changed entries of that plugin)": "Schalten Sie das Plugin %s ein, um diese Zuordnung aufzuheben (sie hat Einträge dieses Plugins geändert)",
  "imported name not found": "Importierter Name nicht gefunden",
