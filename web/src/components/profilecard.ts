@@ -18,6 +18,7 @@ export interface UserField {
   required: boolean;
   visibility: 'nobody' | 'users' | 'public';
   editable_by: 'self' | 'admins';
+  sort: number;
   builtin: boolean;
   archived_at?: string;
 }

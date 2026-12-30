@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"net/url"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -15,7 +16,7 @@ import (
 // userFields manages the fields of user accounts over the API (the same
 // checks and audit as in the administration).
 func (e *env) userFields(args []string) error {
-	usage := errors.New("usage: ewiki user-fields list [--all] | add KEY --label-en TEXT [--label-de TEXT] [--type text|textarea|email|url|phone|date] [--visibility nobody|users|public] [--editable-by self|admins] [--required] [--sort N] | archive KEY | restore KEY | purge KEY")
+	usage := errors.New("usage: ewiki user-fields list [--all] | add KEY --label-en TEXT [--label-de TEXT] [--type text|textarea|email|url|phone|date] [--visibility nobody|users|public] [--editable-by self|admins] [--required] [--sort N] | set KEY [the same flags] | archive KEY | restore KEY | purge KEY")
 	if len(args) == 0 {
 		return usage
 	}
@@ -72,6 +73,40 @@ func (e *env) userFields(args []string) error {
 				return err
 			}
 			e.printf("added the user field %s ({{person.%s}})\n", key, key)
+			return nil
+		case "set":
+			// the definition as it is, with the flags that were given
+			var list []auth.UserField
+			if err := c.do("GET", "/api/v1/admin/user-fields", nil, &list); err != nil {
+				return err
+			}
+			i := slices.IndexFunc(list, func(f auth.UserField) bool { return f.Key == key })
+			if i < 0 {
+				return errors.New("no user field " + key)
+			}
+			f := list[i]
+			fs.Visit(func(fl *flag.Flag) {
+				switch fl.Name {
+				case "label-en":
+					f.Labels["en"] = *labelEN
+				case "label-de":
+					f.Labels["de"] = *labelDE
+				case "type":
+					f.Type = *typ
+				case "visibility":
+					f.Visibility = *vis
+				case "editable-by":
+					f.EditableBy = *editable
+				case "required":
+					f.Required = *required
+				case "sort":
+					f.Sort = *sort
+				}
+			})
+			if err := c.do("PUT", path, f, nil); err != nil {
+				return err
+			}
+			e.printf("changed the user field %s\n", key)
 			return nil
 		case "archive", "restore":
 			if err := c.do("POST", path+"/"+sub, nil, nil); err != nil {

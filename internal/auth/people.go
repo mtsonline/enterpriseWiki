@@ -37,7 +37,6 @@ type Person struct {
 	Self        bool              `json:"self"`
 }
 
-
 // mayOpenPeople reports whether p may open people at all (signed in, with
 // the permission and a list scope for users).
 func mayOpenPeople(p *identity.Principal) bool {

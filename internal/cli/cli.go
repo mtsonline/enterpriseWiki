@@ -78,7 +78,7 @@ Users
   scim token ID | scim delete ID   SCIM 2.0 provisioning clients (Entra ID, Okta, ...)
   user-fields list [--all] | user-fields add KEY --label-en TEXT [--label-de TEXT] [--type T]
                 [--visibility nobody|users|public] [--editable-by self|admins] [--required] [--sort N]
-  user-fields archive KEY | restore KEY | purge KEY   fields of all user accounts ({{person.KEY}})
+  user-fields set KEY [the same flags] | archive KEY | restore KEY | purge KEY   fields of all user accounts ({{person.KEY}})
   user signin-preview PROVIDER USERNAME [--email E] [--verified] [--groups A,B] [--subject S]
                                 what a sign-in would lead to (mapping, JIT, linking)
   user passwd NAME [--password-stdin]

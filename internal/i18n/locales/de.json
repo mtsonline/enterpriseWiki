@@ -2946,7 +2946,7 @@
  "authadmin.missing_roles": "Unbekannte Rollen (werden ignoriert)",
  "admin.scim": "SCIM-Bereitstellung",
  "admin.userfields": "Benutzerfelder",
- "userfields.help": "Felder jedes Benutzerkontos. Jedes Feld ist ein Platzhalter {{person.SCHLÜSSEL}} überall dort, wo das Wiki Platzhalter füllt, lässt sich von Anmeldeanbietern übernehmen und steht auf der Visitenkarte. Ein entferntes Feld wird archiviert: Es ist überall ausgeblendet, seine Werte bleiben erhalten.",
+ "userfields.help": "Felder jedes Benutzerkontos. Jedes Feld ist ein Platzhalter {{person.SCHLÜSSEL}} überall dort, wo das Wiki Platzhalter füllt. Anmeldeanbieter können es setzen, und es steht auf der Visitenkarte. Ein entferntes Feld wird archiviert: Es ist überall ausgeblendet, seine Werte bleiben erhalten.",
  "userfields.add": "Feld hinzufügen",
  "userfields.label": "Feld",
  "userfields.placeholder": "Platzhalter",

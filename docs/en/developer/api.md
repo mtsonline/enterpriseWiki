@@ -793,6 +793,13 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `POST` | `/api/v1/admin/scim/clients` |
 | `POST` | `/api/v1/admin/scim/clients/{id}/token` |
 | `DELETE` | `/api/v1/admin/scim/clients/{id}` |
+| `GET` | `/api/v1/user-fields` |
+| `GET` | `/api/v1/admin/user-fields` |
+| `POST` | `/api/v1/admin/user-fields` |
+| `PUT` | `/api/v1/admin/user-fields/{key}` |
+| `POST` | `/api/v1/admin/user-fields/{key}/archive` |
+| `POST` | `/api/v1/admin/user-fields/{key}/restore` |
+| `DELETE` | `/api/v1/admin/user-fields/{key}` |
 | `GET` | `/api/v1/admin/demo` |
 | `POST` | `/api/v1/admin/demo` |
 | `DELETE` | `/api/v1/admin/demo` |

@@ -63,10 +63,10 @@ type ScimUser struct {
 	HonorificPrefix string
 	HonorificSuffix string
 	Emails          []ScimEmail
-	Active      bool
-	Groups      []ScimRef
-	Created     time.Time
-	Modified    time.Time
+	Active          bool
+	Groups          []ScimRef
+	Created         time.Time
+	Modified        time.Time
 }
 
 // ScimGroup is a provisioned group.

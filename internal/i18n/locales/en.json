@@ -2946,7 +2946,7 @@
  "authadmin.missing_roles": "Unknown roles (ignored)",
  "admin.scim": "SCIM provisioning",
  "admin.userfields": "User fields",
- "userfields.help": "Fields of every user account. Each field is a placeholder {{person.KEY}} wherever the wiki fills in placeholders, can be mapped from sign-in providers and stands on the business card. A removed field is archived: it is hidden everywhere and its values are kept.",
+ "userfields.help": "Fields of every user account. Each field is a placeholder {{person.KEY}} wherever the wiki fills in placeholders. Sign-in providers can set it, and it stands on the business card. A removed field is archived: it is hidden everywhere and its values are kept.",
  "userfields.add": "Add a field",
  "userfields.label": "Field",
  "userfields.placeholder": "Placeholder",
