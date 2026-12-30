@@ -11468,8 +11468,14 @@ test('media library: files of every source with their places, filter by source',
   const open = pubDet.getByRole('link', { name: /^(Open the file|Datei öffnen)$/ });
   const href = await open.getAttribute('href');
   assert.match(href ?? '', /^\/api\/v1\/published-files\/\d+$/);
-  const got = await page.evaluate(async (u) => { const r = await __e2eFetch(u, { credentials: 'same-origin' }); return [r.status, await r.text()]; }, href);
-  assert.deepEqual(got, [200, `Published ${run}`]);
+  // the link opens a new tab, which receives the file as a download
+  const tabsBefore = page.context().pages();
+  const fromTab = new Promise((resolve) => page.context().once('page', (p) => p.once('download', resolve)));
+  const [dl] = await Promise.all([Promise.race([page.waitForEvent('download'), fromTab]), open.click()]);
+  const chunks = [];
+  for await (const c of await dl.createReadStream()) chunks.push(c);
+  assert.equal(Buffer.concat(chunks).toString(), `Published ${run}`, 'the content of the published file');
+  for (const p of page.context().pages()) if (!tabsBefore.includes(p)) await p.close();
   await pubDet.getByRole('button', { name: /^(close|schließen)$/i }).last().click();
   await call('DELETE', `/api/v1/x/example.hello/files/${pub}/publish`);
   await call('DELETE', `/api/v1/x/example.hello/files/${pub}`);
