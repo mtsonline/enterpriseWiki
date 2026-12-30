@@ -138,11 +138,14 @@ CREATE TABLE user_fields (
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
-INSERT INTO user_fields (key, sort, builtin, max_length, type) VALUES
-    ('title_before', 10, true, 100, 'text'), ('first_name', 20, true, 200, 'text'), ('last_name', 30, true, 200, 'text'),
-    ('title_after', 40, true, 100, 'text'), ('job_title', 50, true, 200, 'text'), ('department', 60, true, 200, 'text'),
-    ('phone', 70, true, 200, 'phone'), ('mobile', 80, true, 200, 'phone'), ('office', 90, true, 200, 'text'),
-    ('about', 100, true, 2000, 'textarea');
+-- job title and department are public, as team pages always showed
+-- them to guests; the other fields are for signed-in people (team pages
+-- made public show them to guests too, see plugins/content_team)
+INSERT INTO user_fields (key, sort, builtin, max_length, type, visibility) VALUES
+    ('title_before', 10, true, 100, 'text', 'users'), ('first_name', 20, true, 200, 'text', 'users'), ('last_name', 30, true, 200, 'text', 'users'),
+    ('title_after', 40, true, 100, 'text', 'users'), ('job_title', 50, true, 200, 'text', 'public'), ('department', 60, true, 200, 'text', 'public'),
+    ('phone', 70, true, 200, 'phone', 'users'), ('mobile', 80, true, 200, 'phone', 'users'), ('office', 90, true, 200, 'text', 'users'),
+    ('about', 100, true, 2000, 'textarea', 'users');
 
 CREATE TABLE roles (
     id          bigserial PRIMARY KEY,
