@@ -16,7 +16,7 @@
 #             fit, npm release age, build, typecheck and unit tests of the
 #             frontend
 #   go        all Go tests with the race detector against PostgreSQL, the
-#             server tests in the three shards of the CI (each its own database)
+#             server tests in three parts (each its own database)
 #   e2e       build, a fresh wiki, all browser tests with axe, every action
 #             of the interface used (tools/uicoverage)
 #   a11y      build, a fresh wiki, axe and the overlap check on the key pages
