@@ -10557,4 +10557,11 @@ var traps = []trap{
 		New:  "\tif !slices.Contains(s.p.spec.Granted, GrantChatRequest) && false {\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKChatConfirm$",
 	},
+	{
+		ID: "chat.confirm-with-key", About: "a key confirms a change asked for in chat",
+		File: "internal/server/api.go",
+		Old:  "\t\t\"POST /api/v1/me/confirmations/{code}/confirm\": true,\n",
+		New:  "",
+		Pkg:  "./internal/server/", Tests: "^TestSDKChatConfirm$",
+	},
 }
