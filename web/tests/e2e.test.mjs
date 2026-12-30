@@ -935,6 +935,19 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
     assert.ok(i < 99, 'the plugin got the greeting');
     await page.waitForTimeout(100);
   }
+  // a view of the plugin with a form and a button for one greeting: their
+  // params fill the {name} of the path of the action (files/{name})
+  await page.goto(BASE + '/app/p/example.hello/greetings');
+  await idle();
+  const fileForm = page.getByRole('form', { name: /^(keep the newest greeting as a file|den neuesten gruß als datei behalten)$/i });
+  await fileForm.waitFor();
+  await a11y('a view of a plugin with a form for one greeting', page);
+  const kept = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+$/.test(r.url()) && r.request().method() === 'PUT');
+  await fileForm.getByRole('button', { name: /^(keep|behalten)$/i }).click();
+  assert.equal((await kept).status(), 200, 'the form keeps the greeting as a file');
+  const removed = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+$/.test(r.url()) && r.request().method() === 'DELETE');
+  await page.getByRole('button', { name: /^(delete the file|die datei) greeting-\d+( löschen)?$/i }).click();
+  assert.equal((await removed).status(), 204, 'the button deletes the file');
   // a notification channel of the plugin: switched on by the person in
   // the profile (off by default), then off again
   await page.goto(BASE + '/app/profile');
