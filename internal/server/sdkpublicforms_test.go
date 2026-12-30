@@ -63,6 +63,31 @@ func TestSDKPublicForms(t *testing.T) {
 			t.Fatalf("the form lacks %q: %s", want, shown.HTML)
 		}
 	}
+	// the texts of a block (settings marked x-ewiki-show), as plain text;
+	// a link only to https or a page of the wiki
+	var noted ref
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.html", "title": "Noted wishes",
+		"body": map[string]any{"format": "markdown", "source": `::example.hello.wish{box="desk" note="We read every <b>wish</b>." rules="/app/help" public_label="Show it to all"}` + "\n"}}, &noted, 201)
+	guest.must("GET", fmt.Sprintf("/api/v1/elements/%d", noted.ID), nil, &shown, 200)
+	for _, want := range []string{`We read every &lt;b&gt;wish&lt;/b&gt;.`, `<a href="/app/help">Rules of the box</a>`, `>Show it to all</label>`} {
+		if !strings.Contains(shown.HTML, want) {
+			t.Fatalf("the block lacks %q: %s", want, shown.HTML)
+		}
+	}
+	for _, bad := range []string{"javascript:alert(1)", "//evil.example.com/x", "http://example.com/rules"} {
+		var p ref
+		code := admin.do("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.html", "title": "Bad link " + bad,
+			"body": map[string]any{"format": "markdown", "source": `::example.hello.wish{box="desk" rules="` + bad + `"}` + "\n"}}, &p)
+		if code == 201 {
+			var got struct {
+				HTML string `json:"html"`
+			}
+			guest.must("GET", fmt.Sprintf("/api/v1/elements/%d", p.ID), nil, &got, 200)
+			if strings.Contains(got.HTML, bad) {
+				t.Fatalf("a link %q is shown: %s", bad, got.HTML)
+			}
+		}
+	}
 
 	path := "/api/v1/plugins/forms/example.hello/wish"
 	send := func(c *client, body map[string]any, want int) string {

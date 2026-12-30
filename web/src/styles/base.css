@@ -1176,4 +1176,7 @@ body.ewc-dark .ew-on-light { display: none; }
 .ew-public-form-check input { width: 24px; height: 24px; margin: 0; }
 .ew-public-form-required { font-weight: 400; color: var(--ew-text-muted); }
 .ew-public-form-action, .ew-public-form-status { margin: 0; }
+/* the texts of a block (settings marked x-ewiki-show): ordinary text size and colour */
+.ew-public-form-notice { margin: 0; white-space: pre-line; }
+.ew-public-form-intro { white-space: pre-line; }
 .ew-public-form-form input[aria-invalid="true"] { outline: 2px solid var(--ew-danger); outline-offset: 2px; }
