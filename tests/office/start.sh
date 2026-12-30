@@ -72,6 +72,9 @@ case " $servers " in *" onlyoffice "*)
 		-e JWT_ENABLED=true -e JWT_SECRET="$secret" -e JWT_HEADER=Authorization -e WOPI_ENABLED=true \
 		-e ALLOW_PRIVATE_IP_ADDRESS=true -e ALLOW_META_IP_ADDRESS=false "$img" >/dev/null
 	wait_http onlyoffice http://127.0.0.1:8091/healthcheck
+	# the health check answers before the WOPI discovery does (502 while
+	# its services still start), and the examples need the discovery
+	wait_http onlyoffice http://127.0.0.1:8091/hosting/discovery
 	echo "export EWIKI_TEST_ONLYOFFICE_URL=http://127.0.0.1:8091"
 	echo "export EWIKI_TEST_ONLYOFFICE_SECRET=$secret"
 	;;
