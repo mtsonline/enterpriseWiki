@@ -9,6 +9,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -552,4 +553,114 @@ func TestNewsletterAudience(t *testing.T) {
 	}
 	admin.must("DELETE", fmt.Sprintf("%s/audience/group/%d", nlPath, grp.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("%s/audience/group/%d", nlPath, grp.ID), nil, nil, 404)
+}
+
+// TestNewsletterImportExport: contacts of an old newsletter come in as CSV
+// and as vCards; one that left stays out, one already there stays as it
+// is, bad lines are named; the export brings them back with the proof of
+// consent and is recorded.
+func TestNewsletterImportExport(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Import " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Old news", "text": "Moved here."}, &nl, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	addr := func(n string) string { return n + stamp + "@example.com" }
+
+	// Cleo left once, Dora is a contact already
+	var c struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": addr("cleo"), "consent": true}, &c, 201)
+	admin.must("DELETE", fmt.Sprintf("%s/contacts/%d", nlPath, c.ID), nil, nil, 204)
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": addr("dora"), "name": "Dora", "consent": true}, nil, 201)
+
+	if st, _ := admin.do("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "data": "email\n" + addr("x"), "consent": false}); st != 400 {
+		t.Fatalf("an import without consent: %d", st)
+	}
+	if st, _ := admin.do("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "data": "who;what\na;b", "consent": true}); st != 400 {
+		t.Fatalf("an import without a column of addresses: %d", st)
+	}
+	csvData := "\ufeffName;E-Mail\n" +
+		"Ana;" + strings.ToUpper(addr("ana")) + "\n" +
+		"Cleo;" + addr("cleo") + "\n" +
+		"Dora again;" + addr("dora") + "\n" +
+		"Ana twice;" + addr("ana") + "\n" +
+		"No address;not-an-address\n" +
+		"\n" +
+		"\"=SUM(A1)\";" + addr("eve") + "\n"
+	var rep struct {
+		Added, Existing, Left int
+		Invalid               []int `json:"invalid"`
+		InvalidCount          int   `json:"invalid_count"`
+	}
+	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "data": csvData, "consent": true}, &rep, 200)
+	if rep.Added != 2 || rep.Existing != 2 || rep.Left != 1 || rep.InvalidCount != 1 || len(rep.Invalid) != 1 || rep.Invalid[0] != 6 {
+		t.Fatalf("the report of the CSV import: %+v", rep)
+	}
+	// again: nothing new (an import may be repeated, e.g. in parts)
+	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "data": csvData, "consent": true}, &rep, 200)
+	if rep.Added != 0 || rep.Left != 1 {
+		t.Fatalf("the second import: %+v", rep)
+	}
+	vcards := "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Finn\\, the\r\n  second\r\nitem1.EMAIL;TYPE=work:" + addr("finn") + "\r\nEMAIL:" + addr("finn-private") + "\r\nEND:VCARD\r\n" +
+		"BEGIN:VCARD\r\nVERSION:3.0\r\nFN:No mail\r\nEND:VCARD\r\n"
+	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "vcard", "data": vcards, "consent": true}, &rep, 200)
+	if rep.Added != 1 || rep.InvalidCount != 1 {
+		t.Fatalf("the report of the vCard import: %+v", rep)
+	}
+
+	var list struct {
+		Contacts []struct {
+			Address string `json:"address"`
+			Name    string `json:"name"`
+		} `json:"contacts"`
+		Active int `json:"active"`
+	}
+	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+	names := map[string]string{}
+	for _, c := range list.Contacts {
+		names[c.Address] = c.Name
+	}
+	if list.Active != 4 || names[addr("ana")] != "Ana" || names[addr("dora")] != "Dora" || names[addr("finn")] != "Finn, the second" || names[addr("eve")] != "=SUM(A1)" {
+		t.Fatalf("the contacts after the imports: %+v", list)
+	}
+	if _, ok := names[addr("cleo")]; ok {
+		t.Fatal("an address that left came back with the import")
+	}
+
+	st, body := admin.do("GET", nlPath+"/contacts/export", nil)
+	if st != 200 {
+		t.Fatalf("export: %d %s", st, body)
+	}
+	recs, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
+	if err != nil || len(recs) != 5 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at" {
+		t.Fatalf("the export: %v %q", err, body)
+	}
+	for _, r := range recs[1:] {
+		if r[0] == addr("eve") && r[1] != "'=SUM(A1)" {
+			t.Fatalf("a name that a spreadsheet would read as a formula: %q", r[1])
+		}
+		if r[0] == addr("ana") && (r[3] != "import-1" || r[5] == "") {
+			t.Fatalf("the proof of consent of an imported contact: %q", r)
+		}
+	}
+	var log struct {
+		Entries []struct {
+			Action string `json:"action"`
+		} `json:"entries"`
+	}
+	// the outbox of the plugin hands the entry to the wiki soon after
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		admin.must("GET", "/api/v1/admin/audit/search?action=pro.newsletter.contacts.export", nil, &log, 200)
+		if len(log.Entries) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the export is not in the audit log")
+		}
+	}
 }

@@ -160,6 +160,7 @@ func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 		return nil, status.Error(codes.Unavailable, "database")
 	}
 	children = append(children, audiencePart(nl, audience))
+	children = append(children, importPart(nl, total))
 	children = append(children, node{"kind": "form", "label": tr("Add a contact", "Einen Kontakt hinzufügen"),
 		"action": "pro.newsletter.contacts.add", "params": node{"newsletter": strconv.FormatInt(nl, 10)},
 		"submit": tr("Add", "Hinzufügen"), "fields": []node{
@@ -167,6 +168,31 @@ func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 			{"name": "name", "label": tr("Name", "Name"), "type": "text"},
 			{"name": "consent", "label": tr("The contact agreed to receive this newsletter", "Der Kontakt hat dem Empfang dieses Newsletters zugestimmt"), "type": "bool", "required": true}}})
 	return node{"kind": "section", "title": tr(fmt.Sprintf("Contacts (%d)", total), fmt.Sprintf("Kontakte (%d)", total)), "children": children}, nil
+}
+
+// importPart: the form to import contacts (CSV or vCards, pasted as
+// text) and the link to the export as CSV.
+func importPart(nl int64, total int64) node {
+	id := strconv.FormatInt(nl, 10)
+	children := []node{
+		{"kind": "form", "label": tr("Import contacts", "Kontakte importieren"),
+			"action": "pro.newsletter.contacts.import", "params": node{"newsletter": id},
+			"submit": tr("Import", "Importieren"), "fields": []node{
+				{"name": "format", "label": tr("Format", "Format"), "type": "select", "value": "csv", "required": true, "options": []node{
+					{"value": "csv", "label": tr("CSV (first row: names of the columns)", "CSV (erste Zeile: Namen der Spalten)")},
+					{"value": "vcard", "label": tr("vCards", "vCards")}}},
+				{"name": "data", "label": tr("Contents of the file", "Inhalt der Datei"), "type": "textarea", "required": true,
+					"help": tr("Paste the text of the file. CSV: a column email (or name it below), optionally name; separated by comma, semicolon or tab. Addresses that left the newsletter are not added again.",
+						"Fügen Sie den Text der Datei ein. CSV: eine Spalte email (oder unten benennen), dazu wahlweise name; getrennt durch Komma, Semikolon oder Tabulator. Adressen, die sich abgemeldet haben, werden nicht wieder hinzugefügt.")},
+				{"name": "address_column", "label": tr("Column of the e-mail addresses (optional)", "Spalte der E-Mail-Adressen (optional)"), "type": "text"},
+				{"name": "name_column", "label": tr("Column of the names (optional)", "Spalte der Namen (optional)"), "type": "text"},
+				{"name": "consent", "label": tr("Every contact agreed to receive this newsletter", "Jeder Kontakt hat dem Empfang dieses Newsletters zugestimmt"), "type": "bool", "required": true}}},
+	}
+	if total > 0 {
+		children = append(children, node{"kind": "link", "href": "/api/v1/x/pro.newsletter/newsletters/" + id + "/contacts/export",
+			"text": tr("Export the contacts as CSV (with the proof of consent)", "Kontakte als CSV exportieren (mit Nachweis der Einwilligung)")})
+	}
+	return node{"kind": "section", "title": tr("Import and export", "Import und Export"), "children": children}
 }
 
 // issuesPart: the drafts, each with its form (write) and the buttons for
@@ -255,9 +281,9 @@ func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 	}
 	id := strconv.FormatInt(nl, 10)
 	return node{"kind": "section", "title": tr("Settings", "Einstellungen"), "children": []node{
-		node{"kind": "text", "text": tr("Number of this newsletter, for the block \"Newsletter sign-up\": "+id,
+		{"kind": "text", "text": tr("Number of this newsletter, for the block \"Newsletter sign-up\": "+id,
 			"Nummer dieses Newsletters, für den Baustein „Newsletter-Anmeldung“: "+id)},
-		node{"kind": "form", "label": tr("Footer of every e-mail", "Fußzeile jeder E-Mail"), "action": "pro.newsletter.settings.put",
+		{"kind": "form", "label": tr("Footer of every e-mail", "Fußzeile jeder E-Mail"), "action": "pro.newsletter.settings.put",
 			"params": node{"newsletter": id}, "submit": tr("Save", "Speichern"), "fields": []node{
 				{"name": "footer", "label": tr("Footer, for example the imprint", "Fußzeile, zum Beispiel das Impressum"), "type": "textarea", "value": footer,
 					"help": tr("It ends every issue and the e-mail of a sign-up.", "Sie beendet jede Ausgabe und die E-Mail einer Anmeldung.")}}},
