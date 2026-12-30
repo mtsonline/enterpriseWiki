@@ -1,5 +1,6 @@
 {
  "_about": "German texts of the error messages of the server: key = the English format (as in the code), value = the same with the same verbs (%s, %d … in this order, or with explicit indexes such as %[2]s). go test ./internal/apperr checks that every message of the code has one.",
+ "the link of this block must start with https:// or with / (a page of the wiki)": "Der Link dieses Bausteins muss mit https:// oder mit / (einer Seite des Wikis) beginnen",
  "this node has joined already": "Dieser Knoten ist bereits beigetreten",
  "the answers do not fit the form of the importer": "Die Antworten passen nicht zum Formular des Importers",
  "the answers are a JSON object of at most %d KB": "Die Antworten sind ein JSON-Objekt mit höchstens %d KB",

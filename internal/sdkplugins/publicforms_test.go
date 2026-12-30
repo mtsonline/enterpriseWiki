@@ -105,3 +105,44 @@ func TestCheckPublicForms(t *testing.T) {
 		t.Error("too many fields: accepted")
 	}
 }
+
+// TestFormNotes: settings marked x-ewiki-show are texts the host shows with
+// the form: bounded strings, a link with format uri and a title, a label
+// only for a field of the form, each place once.
+func TestFormNotes(t *testing.T) {
+	settings := func(props string) func(*pluginv1.Manifest) {
+		return func(mf *pluginv1.Manifest) {
+			mf.PublicForms[0].Settings = &pluginv1.Schema{Json: `{"type": "object", "required": ["list"], "properties": {"list": {"type": "string", "maxLength": 40}` + props + `}}`}
+		}
+	}
+	forms, err := checkPublicForms(formManifest(settings(`,
+		"about": {"type": "string", "maxLength": 1000, "x-ewiki-show": "intro"},
+		"privacy": {"type": "string", "maxLength": 4000, "x-ewiki-show": "notice"},
+		"policy": {"type": "string", "format": "uri", "maxLength": 500, "title": "Privacy policy", "x-ewiki-i18n": {"de": {"title": "Datenschutzerklärung"}}, "x-ewiki-show": "link"},
+		"consent_text": {"type": "string", "maxLength": 500, "x-ewiki-show": "label:consent"}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := forms["signup"].notes
+	if len(notes) != 4 || notes[0].Setting != "about" || notes[0].Show != "intro" || notes[2].Show != "link" ||
+		notes[2].Labels["de"] != "Datenschutzerklärung" || notes[3].Show != "label" || notes[3].Field != "consent" {
+		t.Fatalf("notes: %+v", notes)
+	}
+	for name, props := range map[string]string{
+		"unknown place":   `, "a": {"type": "string", "maxLength": 9, "x-ewiki-show": "footer"}`,
+		"unbounded":       `, "a": {"type": "string", "x-ewiki-show": "intro"}`,
+		"too long":        `, "a": {"type": "string", "maxLength": 4001, "x-ewiki-show": "intro"}`,
+		"not text":        `, "a": {"type": "boolean", "x-ewiki-show": "intro"}`,
+		"link no uri":     `, "a": {"type": "string", "maxLength": 9, "title": "L", "x-ewiki-show": "link"}`,
+		"link no title":   `, "a": {"type": "string", "format": "uri", "maxLength": 9, "x-ewiki-show": "link"}`,
+		"link too long":   `, "a": {"type": "string", "format": "uri", "maxLength": 1001, "title": "L", "x-ewiki-show": "link"}`,
+		"label no field":  `, "a": {"type": "string", "maxLength": 9, "x-ewiki-show": "label:nothing"}`,
+		"intro with name": `, "a": {"type": "string", "maxLength": 9, "x-ewiki-show": "intro:x"}`,
+		"twice": `, "a": {"type": "string", "maxLength": 9, "x-ewiki-show": "intro"},
+			"b": {"type": "string", "maxLength": 9, "x-ewiki-show": "intro"}`,
+	} {
+		if _, err := checkPublicForms(formManifest(settings(props))); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

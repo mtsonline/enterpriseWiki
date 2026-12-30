@@ -99,6 +99,9 @@ func (n *newsletter) ErasePersonalData(ctx context.Context, req *pluginv1.EraseP
 			`UPDATE contacts SET added_by = NULL WHERE ($2 = '' OR site = $2) AND added_by = $1`,
 			`UPDATE issues SET created_by = NULL WHERE ($2 = '' OR site = $2) AND created_by = $1`,
 			`UPDATE issues SET sent_by = NULL WHERE ($2 = '' OR site = $2) AND sent_by = $1`,
+			`UPDATE audience SET added_by = NULL WHERE ($2 = '' OR site = $2) AND added_by = $1`,
+			// a person chosen as a recipient is no longer one
+			`DELETE FROM audience WHERE ($2 = '' OR site = $2) AND kind = 'person' AND ref = $1`,
 		} {
 			res, err := tx.ExecContext(ctx, q, who, scope)
 			if err != nil {

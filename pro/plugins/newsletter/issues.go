@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -152,8 +153,12 @@ func testIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		if err != nil {
 			return err
 		}
+		footer, err := footerOf(r.Context(), tx, site(call), nl)
+		if err != nil {
+			return err
+		}
 		subj, _ := json.Marshal(map[string]string{"en": "[Test] " + subject, "de": "[Test] " + subject})
-		text, _ := json.Marshal(map[string]string{"en": body, "de": body})
+		text, _ := json.Marshal(map[string]string{"en": body + footer, "de": body + footer})
 		ids, _ := json.Marshal([]int64{me})
 		_, err = tx.ExecContext(r.Context(), `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb)`,
 			site(call), string(ids), string(subj), string(text))
@@ -178,9 +183,23 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 		http.Error(w, "the host did not answer", http.StatusBadGateway)
 		return
 	}
+	// the people and groups of the wiki, as the sender may see them (asked
+	// before the transaction: the host is not part of it)
+	wiki, err := n.audienceAddresses(plugin.ForCall(r.Context()), db, site(call), nl, limit)
+	switch {
+	case errors.Is(err, errAudienceTooLarge):
+		http.Error(w, "the newsletter has more recipients than an issue may reach (limit "+recipientsLimit+")", http.StatusConflict)
+		return
+	case err != nil:
+		peopleError(w, err)
+		return
+	}
 	sent := 0
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
 		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
+			return err
+		}
+		if err := addWikiContacts(r.Context(), tx, site(call), nl, wiki, personID(call)); err != nil {
 			return err
 		}
 		var subject, body string
@@ -194,10 +213,14 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 		if count > limit {
 			return errTooMany
 		}
+		footer, err := footerOf(r.Context(), tx, site(call), nl)
+		if err != nil {
+			return err
+		}
 		subj, _ := json.Marshal(map[string]string{"en": subject, "de": subject})
 		text, _ := json.Marshal(map[string]string{
-			"en": body + "\n\n--\nTo receive this newsletter no more: {{unsubscribe_url}}",
-			"de": body + "\n\n--\nUm diesen Newsletter nicht mehr zu erhalten: {{unsubscribe_url}}"})
+			"en": body + footer + "\n\n--\nTo receive this newsletter no more: {{unsubscribe_url}}",
+			"de": body + footer + "\n\n--\nUm diesen Newsletter nicht mehr zu erhalten: {{unsubscribe_url}}"})
 		after := int64(0)
 		for {
 			portion, last, err := contactPortion(r.Context(), tx, site(call), nl, after)
@@ -296,4 +319,62 @@ func (n *newsletter) limit(ctx context.Context, key string) (int64, error) {
 		return v, nil
 	}
 	return 0, errors.New("unknown limit " + strconv.Quote(key))
+}
+
+// footerOf is the footer of the newsletter (for example the imprint) as
+// it ends an e-mail, or "" when none is set.
+func footerOf(ctx context.Context, tx *sql.Tx, st string, nl int64) (string, error) {
+	var footer string
+	err := tx.QueryRowContext(ctx, `SELECT footer FROM newsletters WHERE site = $1 AND id = $2`, st, nl).Scan(&footer)
+	if errors.Is(err, sql.ErrNoRows) || footer == "" {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return "\n\n--\n" + footer, nil
+}
+
+// settingsInput is the body of the settings of a newsletter.
+type settingsInput struct {
+	Footer string `json:"footer"`
+}
+
+// getSettings answers the settings of a newsletter.
+func getSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+	nl, ok := pathID(w, r, "newsletter")
+	if !ok {
+		return
+	}
+	var footer string
+	if err := db.QueryRowContext(r.Context(), `SELECT footer FROM newsletters WHERE site = $1 AND id = $2`, siteOf(r), nl).Scan(&footer); err != nil {
+		dbError(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": nl, "footer": footer})
+}
+
+// putSettings changes the settings of a newsletter (who manages it).
+func putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+	nl, ok := pathID(w, r, "newsletter")
+	if !ok {
+		return
+	}
+	var in settingsInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	call := plugin.Call(r.Context())
+	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE newsletters SET footer = $3 WHERE site = $1 AND id = $2`, site(call), nl, strings.TrimSpace(in.Footer)); err != nil {
+			return err
+		}
+		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.settings", nl, map[string]any{"footer": in.Footer != ""})
+	})
+	if err != nil {
+		dbError(w)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

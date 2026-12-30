@@ -16,6 +16,8 @@ Alle unter `/api/v1/x/pro.newsletter/`; die Kommandozeile hat dieselben Aktionen
 | Kontakte | `GET newsletters/{id}/contacts?q=&after=` | Kontakte verwalten |
 | Kontakt hinzufügen | `POST newsletters/{id}/contacts` mit `address`, `name`, `consent: true` | Kontakte verwalten |
 | Kontakt entfernen | `DELETE newsletters/{id}/contacts/{contact}` | Kontakte verwalten |
+| Kontakte importieren | `POST newsletters/{id}/contacts/import` mit `format` (`csv` oder `vcard`), `data`, `address_column`, `name_column`, `consent: true` | Kontakte verwalten |
+| Kontakte exportieren | `GET newsletters/{id}/contacts/export` (CSV) | Kontakte verwalten |
 | Ausgaben | `GET newsletters/{id}/issues` | Ausgaben schreiben |
 | Neuer Entwurf | `POST newsletters/{id}/issues` mit `subject`, `body` | Ausgaben schreiben |
 | Entwurf ändern oder löschen | `PUT`, `DELETE newsletters/{id}/issues/{issue}` | Ausgaben schreiben |
@@ -31,13 +33,25 @@ Wer einen Kontakt hinzufügt, bestätigt, dass er dem Empfang zugestimmt hat. Di
 - **Sites:** Jeder Newsletter gehört zu seiner Site; Kontakte und Ausgaben einer Site sind auf einer anderen nie zu sehen.
 - **Datenschutz:** Es wird keine IP-Adresse gespeichert. Für jeden Kontakt speichert das Plugin, wie die Einwilligung gegeben wurde (von einer verwaltenden Person hinzugefügt oder bestätigte Anmeldung), und die Fassung des Einwilligungstexts. Ein Kontakt, der sich abmeldet oder entfernt wird, behält nur einen Hash seiner Adresse. Das Plugin gibt seine Daten an (`personal_data`) und beantwortet Auskunft und Löschung des Wikis für eine Person.
 
+## Import und Export
+Kontakte eines früheren Newsletters kommen als CSV oder als vCards herein (auch im Baustein *Newsletter verwalten*, indem Sie den Text der Datei einfügen). CSV: Die erste Zeile nennt die Spalten; die Adressen stehen in der Spalte `email` (auch `e-mail`, `address`, `mail` und weitere) oder in der in `address_column` genannten, die Namen in `name` oder `name_column`; Komma, Semikolon oder Tabulator trennen sie. vCards: die erste `EMAIL` und der `FN` jeder Karte. Wer importiert, bestätigt, dass jeder Kontakt dem Empfang zugestimmt hat (Fassung der Einwilligung `import-1`). Eine Adresse, die sich abgemeldet hat, wird nicht wieder hinzugefügt; eine, die schon Kontakt ist, bleibt, wie sie ist; eine Anmeldung, die auf ihre Bestätigung wartet, wird zum Kontakt. Die Antwort zählt, was hinzugefügt wurde, was schon da war und was sich abgemeldet hatte, und nennt die Zeilen ohne brauchbare Adresse. Ein Import ist eine Transaktion (alles oder nichts) und lässt sich wiederholen: Eine größere Datei wird in Teilen importiert. Grenzwerte: `pro.newsletter.import_rows` (Vorgabe 20 000) und die Größe einer Anfrage (`core.request.body_kb`, Vorgabe 1 MB).
+
+Der Export liefert die aktiven Kontakte als CSV mit dem Nachweis jeder Einwilligung (`source`, `consent`, `added_at`, `confirmed_at`); ein Name, der wie eine Formel beginnt, bekommt ein vorangestelltes `'`, damit eine Tabellenkalkulation sie nicht ausführt. Jeder Import und Export steht im Audit-Protokoll.
+
 ## In der Seite des Newsletters
 Die Seite eines neuen Newsletters endet mit dem Baustein *Den Newsletter verwalten*. Wer ein Recht auf den Newsletter hat, sieht dort live: die Zahl der Kontakte, die 50 neuesten mit je einem Knopf zum Entfernen und das Formular zum Hinzufügen (*Kontakte verwalten*); die Entwürfe mit ihren Formularen, einem Test an sich selbst und dem Löschen (*Ausgaben schreiben*) und dem Verschicken (*Ausgaben verschicken*), das Formular für eine neue Ausgabe und die verschickten Ausgaben. Alle anderen Lesenden sehen nur einen kurzen Hinweis, nie Kontakte oder Ausgaben. Formulare und Knöpfe nennen den Newsletter in ihren params; das Wiki setzt ihn in den Pfad der Aktion und prüft dort das Recht erneut. Bearbeitende können den Baustein in der Seite verschieben.
+
+## Personen und Gruppen des Wikis
+Neben den Kontakten geht ein Newsletter an Personen und Gruppen des Wikis, die jemand mit *Kontakte verwalten* gewählt hat (eine Person über E-Mail-Adresse oder Benutzernamen, eine Gruppe über ihren Namen, so wie er sie sehen darf): `GET`, `POST newsletters/{id}/audience`, `DELETE newsletters/{id}/audience/{art}/{id}`, auch im Baustein *Den Newsletter verwalten*. Beim Verschicken einer Ausgabe werden die Adressen dieser Personen und der Gruppenmitglieder, so wie die sendende Person sie sehen darf, Kontakte mit der Quelle `wiki`; eine Adresse, die sich abgemeldet hat, bleibt draußen. Das Plugin braucht die Freigaben `users.read`, `groups.read` und `emails.read`.
 
 ## Anmelden (Double-Opt-in)
 Der Baustein *Newsletter-Anmeldung* (in der Gruppe *Formulare*) kann auf jeder Seite stehen, auch für Gäste; seine Einstellung ist die Nummer des Newsletters (seiner Seite). Das Wiki zeichnet das Formular (E-Mail-Adresse, Name auf Wunsch, Einwilligung), prüft die Felder und begrenzt die Versuche. Die Adresse bekommt eine E-Mail mit einem Link zur Bestätigungsseite des Wikis; erst der Knopf dort macht sie zum Kontakt. Das Öffnen des Links ändert nichts, so bestätigen E-Mail-Programme, die Links öffnen, nicht von selbst. Eine Anmeldung, die nicht rechtzeitig bestätigt wird, wird mit ihrer Adresse gelöscht (Aufgabe `pending-cleanup`, jede Stunde). Die Antworten verraten nie, ob eine Adresse schon ein Kontakt ist.
 
 Eine Anmeldung wird nur für einen Newsletter angenommen, den das Plugin kennt: angelegt mit seiner Aktion oder einmal von jemandem mit einem Recht darauf genutzt.
+
+**Rechtliche Hinweise je Baustein (freiwillig):** worum es im Newsletter geht und wie oft er kommt (unter dem Titel), ein eigener Text der Einwilligung (statt der Vorgabe), ein Hinweis zum Datenschutz und ein Link zur Datenschutzerklärung (über dem Knopf). Leer gelassen, zeigt der Baustein nichts davon, zum Beispiel bei internen News, deren Kontakte die Verwaltung hinzufügt. Jeder Kontakt behält die Fassung des Einwilligungstexts, dem er zugestimmt hat; ein eigener Text wird einmal gespeichert, und die Liste der Kontakte nennt ihn (`consent_texts`), dazu, wie die Einwilligung gegeben wurde (`source`) und wann sie bestätigt wurde (`confirmed_at`).
+
+**Fußzeile:** Wer den Newsletter verwaltet, legt eine Fußzeile fest, zum Beispiel das Impressum (`GET`, `PUT newsletters/{id}/settings`, auch im Baustein *Den Newsletter verwalten*, der die Nummer des Newsletters für den Anmelde-Baustein zeigt). Sie beendet jede Ausgabe, jeden Test und die E-Mail einer Anmeldung, die sonst nur die Bestätigung und ihren Link enthält.
 
 | Aktion | Route | Wer |
 |---|---|---|
@@ -45,7 +59,7 @@ Eine Anmeldung wird nur für einen Newsletter angenommen, den das Plugin kennt: 
 | Bestätigen (der Knopf der Bestätigungsseite) | `POST signup-confirmations` mit `token` | alle mit dem Link |
 
 ## Noch nicht
-Import, Vorlagen, geplante Ausgaben und Statistik kommen in späteren Schritten.
+Vorlagen, geplante Ausgaben und Statistik kommen in späteren Schritten. Der Import einer Excel-Datei (bis dahin als CSV speichern) und das Hochladen der Datei selbst (die Formulare von Plugin-Ansichten haben noch kein Dateifeld) kommen später.
 
 ## Tests
 `tests/pro/test.sh pro` (Prüfungen, Einheitstests, `ewiki-plugin test`) und `tests/pro/wiki.sh pro` (das Plugin in einem echten Wiki, `wiki_test.go`).
