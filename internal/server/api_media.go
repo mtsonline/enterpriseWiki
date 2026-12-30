@@ -112,6 +112,35 @@ func (s *Server) routesMedia() {
 		return s.app.Library.List(r.Context(), library.ListInput{Kinds: q["source"], CategoryID: cat, Recursive: q.Get("recursive") == "1",
 			Query: q.Get("q"), Type: q.Get("type"), Sort: q.Get("sort"), Limit: qInt(r, "limit"), Offset: qInt(r, "offset")})
 	})
+	// action: core.media.sources (the sources of plugins for the filter of the list)
+	s.handle("GET /api/v1/media/sources", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if identity.From(r.Context()).ID() <= 0 {
+			return nil, apperr.ErrUnauthorized
+		}
+		return map[string]any{"sources": s.app.Library.Sources()}, nil
+	})
+	// A file an SDK plugin published to this site, as a download, for whom
+	// the plugin names (FileSources.Visible); anybody else gets 404.
+	// action: core.media.published
+	h.RecordRoute("GET /api/v1/published-files/{id}")
+	s.app.Mux.HandleFunc("GET /api/v1/published-files/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, err := pathID(r)
+		if err != nil {
+			h.WriteError(w, r, err)
+			return
+		}
+		hash, err := s.app.PublishedFile(r.Context(), id)
+		if err != nil {
+			h.WriteError(w, r, err)
+			return
+		}
+		f, err := s.app.Files.Get(r.Context(), hash)
+		if err != nil {
+			h.WriteError(w, r, apperr.NotFound("file"))
+			return
+		}
+		s.app.Files.Serve(w, r, f, "", false)
+	})
 	// action: core.media.upload
 	s.handle("POST /api/v1/media", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		return s.readUpload(w, r, func(meta mediaMeta, name string, body io.Reader) (any, error) {

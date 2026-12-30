@@ -5,6 +5,8 @@
 //   diagrams, archives, ...), drawn as building blocks, remote UI or a
 //   sandboxed frame.
 // - Thumbnails: preview pictures and text extraction for search.
+// - FileSources: which published files of the plugin a reader may see in
+//   the media library.
 // - UploadScanner: checks before an upload is stored (virus scanner, data
 //   loss prevention). What happens when the scanner does not answer in
 //   time, the administrator chooses (refuse is the default).
@@ -23,6 +25,15 @@ import "ewiki/plugin/v1/common.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1;pluginv1";
+
+// FileSources: which of the files the plugin published (Files.PublishFile,
+// manifest: media_source) the reader of the call may see in the media
+// library, each with a title and the address of its place in the plugin.
+// Asked once per page of the list, for up to 1000 paths; a path the answer
+// leaves out, or a plugin that does not answer in time, is not shown.
+service FileSources {
+  rpc Visible(FileSourcesVisibleRequest) returns (FileSourcesVisibleResponse);
+}
 
 service FileHandlers {
   rpc View(ViewFileRequest) returns (ViewFileResponse);
@@ -55,6 +66,24 @@ service OfficeProgram {
   rpc VerifyProof(VerifyProofRequest) returns (VerifyProofResponse);
   // Program-specific fields of WOPI CheckFileInfo.
   rpc ExtendFileInfo(ExtendFileInfoRequest) returns (ExtendFileInfoResponse);
+}
+
+message FileSourcesVisibleRequest {
+  CallContext context = 1;
+  repeated string paths = 2;
+}
+
+message FileSourcesVisibleResponse {
+  repeated FileSourcePlace places = 1;
+}
+
+// FileSourcePlace is a published file the reader may see.
+message FileSourcePlace {
+  string path = 1;
+  string title = 2;
+  // The address of the place in the wiki (a page of the plugin, starting
+  // with "/"); empty: none.
+  string url = 3;
 }
 
 message FileStreamPart {

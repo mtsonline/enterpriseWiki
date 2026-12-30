@@ -137,6 +137,32 @@ func (s *Server) routesImports() {
 		}
 		return map[string]any{"deleted": n}, nil
 	})
+	// action: core.import.importers (the importers of SDK plugins)
+	s.handle("GET /api/v1/admin/imports/importers", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		list, err := s.app.Importers(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"importers": list}, nil
+	})
+	// action: core.import.importer (the form of an importer and what it covers)
+	s.handle("GET /api/v1/admin/imports/importers/{plugin}/{name}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.app.DescribeImporter(r.Context(), r.PathValue("plugin"), r.PathValue("name"))
+	})
+	// action: core.import.from_plugin (an importer of a plugin delivers an import file)
+	s.handle("POST /api/v1/admin/imports/importers/{plugin}/{name}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Answers map[string]string `json:"answers"`
+		}
+		if err := h.Decode(r, &in); err != nil {
+			return nil, err
+		}
+		run, err := s.app.StartPluginImport(r.Context(), r.PathValue("plugin"), r.PathValue("name"), in.Answers)
+		if err != nil {
+			return nil, err
+		}
+		return h.Created{V: run}, nil
+	})
 	// action: core.import.names (names of the source without an account, with what carries them)
 	s.handle("GET /api/v1/admin/imports/names", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		q := r.URL.Query()

@@ -5,6 +5,7 @@ The import file is what the [import helper](import-helper.md) makes of the expor
 ## Status
 
 - **Built:** The import helper writes the file from XML exports of Confluence (`-build`) and checks it completely (`-verify`). Code: [`internal/importfile/`](../../../internal/importfile/), shared by the import helper (writing) and the wiki (the same `Verify`).
+- **Writing:** the format and its writer are in the SDK ([`sdk/importfile`](../../../sdk/importfile/importfile.go), Apache-2.0): `Writer` writes the file (the import helper), `StreamWriter` sends lines, files and manifest from the importer of an SDK plugin; the wiki builds the file from them and checks it like an uploaded one ([SDK plugins](sdk-plugins.md)).
 - **Built in the wiki:** taking the file (upload in parts, or a file below `import.dir`), the dry run and the import itself (steps 1 to 9 of “How the wiki imports”), see [operations](../admin/operations.md#import-from-other-systems): what the import writes, how it maps people, groups and rights, and what it names as not carried over. This document is the specification of the format.
 
 The file holds all content and personal data. It is created with the mode 0600 and never belongs in a repository.

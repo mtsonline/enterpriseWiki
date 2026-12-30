@@ -1541,6 +1541,32 @@ CREATE TABLE privacy_exports (
 CREATE UNIQUE INDEX privacy_exports_open ON privacy_exports (user_id) WHERE status IN ('pending', 'running');
 CREATE INDEX privacy_exports_due ON privacy_exports (status, requested_at);
 
+-- Changes a person asked for in chat through an SDK plugin
+-- (Connections.RequestConfirmation, manifest chat_actions; decision of
+-- the project owner of 29.12.2026, proposal A2). The person confirms or
+-- refuses each in the wiki, signed in as always; only then the wiki runs
+-- the action with the person's full rights. Only the SHA-256 of the code
+-- of the address is kept. status: pending, running (being carried out),
+-- confirmed, refused, failed, expired.
+CREATE TABLE chat_confirmations (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    code_hash    text NOT NULL UNIQUE CHECK (code_hash ~ '^[0-9a-f]{64}$'),
+    user_id      bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plugin_id    text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 200),
+    action_id    text NOT NULL CHECK (length(action_id) BETWEEN 1 AND 200),
+    method       text NOT NULL CHECK (method IN ('POST', 'PUT', 'PATCH', 'DELETE')),
+    path         text NOT NULL CHECK (path LIKE '/api/v1/%' AND length(path) <= 2000),
+    body         jsonb,
+    summary      text NOT NULL CHECK (length(summary) <= 2000),
+    status       text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'confirmed', 'refused', 'failed', 'expired')),
+    result       int,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    expires_at   timestamptz NOT NULL,
+    decided_at   timestamptz
+);
+CREATE INDEX chat_confirmations_user ON chat_confirmations (user_id, created_at DESC);
+CREATE INDEX chat_confirmations_open ON chat_confirmations (expires_at) WHERE status IN ('pending', 'running');
+
 -- Exports of pages and categories by SDK plugins for a person
 -- (internal/app/sdkexports.go): built in the background with the person's
 -- rights, fetched only by the person until expires_at, then removed.
@@ -1895,14 +1921,16 @@ CREATE TABLE import_runs (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     created_by  bigint REFERENCES users(id) ON DELETE SET NULL,
     file_name   text NOT NULL,
-    file_sha256 text NOT NULL CHECK (file_sha256 ~ '^[0-9a-f]{64}$'),
-    file_bytes  bigint NOT NULL CHECK (file_bytes > 0),
-    received    bigint NOT NULL DEFAULT 0 CHECK (received BETWEEN 0 AND file_bytes),
+    -- checksum and size: given at the start of an upload, known at the end
+    -- of a delivery by a plugin (NULL only while it delivers)
+    file_sha256 text CHECK (file_sha256 ~ '^[0-9a-f]{64}$'),
+    file_bytes  bigint CHECK (file_bytes > 0),
+    received    bigint NOT NULL DEFAULT 0 CHECK (received BETWEEN 0 AND coalesce(file_bytes, 0)),
     server_path text,                          -- a file below import.dir: never removed by the wiki
     -- the test run (the writing without writing) and the writing: queued,
     -- running, done; a writing stopped by an error goes on when started
     -- again (import_refs)
-    state       text NOT NULL CHECK (state IN ('uploading', 'queued', 'checking', 'checked', 'refused', 'failed',
+    state       text NOT NULL CHECK (state IN ('uploading', 'delivering', 'queued', 'checking', 'checked', 'refused', 'failed',
                                                'test_queued', 'testing', 'tested',
                                                'write_queued', 'writing', 'written', 'write_failed', 'undoing', 'undone')),
     progress    int NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 1000),
@@ -1919,8 +1947,13 @@ CREATE TABLE import_runs (
     -- the end of the last writing: what changed after it counts as edited,
     -- and the run is not undone (decision of 22.12.2026)
     written_at  timestamptz,
+    -- an import file an SDK plugin delivered (importers): plugin, importer
+    -- and the warnings of the delivery; never the answers to its form,
+    -- which may hold the access to the source
+    delivery    jsonb,
     created_at  timestamptz NOT NULL DEFAULT now(),
-    updated_at  timestamptz NOT NULL DEFAULT now()
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    CHECK (state IN ('delivering', 'failed') OR (file_sha256 IS NOT NULL AND file_bytes IS NOT NULL))
 );
 CREATE INDEX import_runs_queued ON import_runs (id) WHERE state IN ('queued', 'checking', 'test_queued', 'testing', 'write_queued', 'writing');
 

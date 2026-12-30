@@ -95,6 +95,10 @@ grants:
   - key: files.write
     optional: true
     reason: {text: {en: "Stores greetings as files in its own file area (example).", de: "Speichert Grüße als Dateien in seinem eigenen Dateibereich (Beispiel)."}}
+  # changes asked for in chat, confirmed by the person in the wiki
+  - key: chat.request
+    optional: true
+    reason: {text: {en: "Asks for changes in chat that you confirm in the wiki (example).", de: "Beantragt im Chat Änderungen, die Sie im Wiki bestätigen (Beispiel)."}}
   - key: "ui.slot:file.view"
     optional: true
     reason: {text: {en: "Shows the lines of text files on their page (example).", de: "Zeigt die Zeilen von Textdateien auf ihrer Seite (Beispiel)."}}
@@ -365,6 +369,23 @@ actions:
       - name: no_file
         path_params_json: '{"medium": "999999999"}'
         status: 404
+  - id: example.hello.chat.ask
+    category: CATEGORY_ACTION
+    method: POST
+    path: chat/ask/{page}
+    summary: {text: {en: "Ask to move a page to the trash; you confirm it in the wiki", de: "Beantragen, eine Seite in den Papierkorb zu legen; Sie bestätigen es im Wiki"}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[0-9]{1,18}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "url": {"type": "string"}}}'
+    success_status: 200
+    examples:
+      - name: bad_page
+        as: member
+        path_params_json: '{"page": "x"}'
+        status: 400
   - id: example.hello.files.put
     category: CATEGORY_ACTION
     method: PUT
@@ -418,6 +439,38 @@ actions:
       - name: unknown_parameter
         as: member
         query_json: '{"page": "2"}'
+        status: 400
+  - id: example.hello.files.publish
+    category: CATEGORY_ACTION
+    method: POST
+    path: files/{name}/publish
+    summary: {text: {en: Publish a greeting file to the media library of this site, de: Eine Gruß-Datei in der Medienbibliothek dieser Website freigeben}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"}}}'
+    success_status: 204
+    examples:
+      - name: bad_name
+        as: member
+        path_params_json: '{"name": "Not_A_Name"}'
+        status: 400
+  - id: example.hello.files.unpublish
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: files/{name}/publish
+    summary: {text: {en: Take a greeting file back from the media library of this site, de: Eine Gruß-Datei aus der Medienbibliothek dieser Website zurücknehmen}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"unpublished": {"type": "boolean"}}}'
+    success_status: 200
+    examples:
+      - name: bad_name
+        as: member
+        path_params_json: '{"name": "Not_A_Name"}'
         status: 400
   - id: example.hello.files.delete
     category: CATEGORY_ACTION
@@ -570,7 +623,7 @@ actions:
         as: guest
         body_json: '{"token": "0000000000000000"}'
         status: 404
-serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider, MailSigner]
+serves: [Macros, ElementTypes, Privacy, LinkPreviews, PropertyTypes, EditorCommands, ContentPolicy, NotificationChannel, FormFields, WorkflowSteps, WorkflowConditions, WorkflowTriggers, Templates, UploadScanner, Thumbnails, SourceResolvers, AuditSink, Views, Analytics, Exporter, FileHandlers, InboundMail, CalendarProvider, MailSigner, FileSources, Importer]
 # content people write that the plugin keeps itself: the note is checked
 # by the content policies of the wiki before it is kept
 content_kinds:
@@ -743,6 +796,16 @@ file_handlers:
   - name: lines
     label: {text: {en: Lines (example plugin), de: Zeilen (Beispiel-Plugin)}}
     patterns: [text/plain]
+# greetings published to a site appear in its media library (serves
+# FileSources: the plugin says who sees which)
+media_source:
+  label: {text: {en: Greetings (example plugin), de: Grüße (Beispiel-Plugin)}}
+# an importer: delivers an import file with a page of a greeting (serves
+# Importer); the wiki checks and imports it like an uploaded one
+importers:
+  - name: greetings
+    label: {text: {en: Greetings (example plugin), de: Grüße (Beispiel-Plugin)}}
+    description: {text: {en: A space with one page of a greeting, de: Ein Bereich mit einer Seite eines Grußes}}
 # a calendar at the example service: a person who connected the account
 # (connection service-key, per person) chooses it in the profile, and the
 # wiki writes the events the person is registered for into it
@@ -754,6 +817,9 @@ calendar_providers:
 chat_integrations:
   - name: chat
     label: {text: {en: Chat of the example service, de: Chat des Beispieldienstes}}
+# what a person may ask for in chat and confirms in the wiki (grant
+# chat.request; the outcome comes as an event core.chat.*)
+chat_actions: [core.elements.delete]
 # e-mail to wiki+example.hello+<page>@<domain of the mailbox>
 inbound_mail:
   - address: "example.hello+{page}"

@@ -4732,6 +4732,61 @@ test('import from other systems: an import file uploaded in parts, checked, its 
   assert.equal((await call('GET', '/api/v1/admin/imports')).some((r) => !before.includes(r.id)), false, 'all deleted');
 });
 
+test('import from a plugin: an importer delivers an import file, which is checked like an uploaded one', async () => {
+  const before = (await call('GET', '/api/v1/admin/imports')).map((r) => r.id);
+  await page.goto(`${BASE}/app/admin/import`);
+  await idle();
+  const sec = page.locator('section[aria-labelledby="ew-import-plugins-h"]');
+  await sec.getByRole('button', { name: /^(Import from Greetings \(example plugin\) …|Importieren aus Grüße \(Beispiel-Plugin\) …)$/ }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByRole('heading', { name: /^(What it covers|Was er abdeckt)$/ }).waitFor();
+  await dlg.getByLabel(/^(Greeting|Gruß)/).fill(`Delivered ${run}`);
+  await a11y('import from a plugin');
+  await dlg.getByRole('button', { name: /^(Start the delivery|Lieferung starten)$/ }).click();
+  await page.locator('.ew-toast', { hasText: /(delivers the import file|liefert die Import-Datei)/ }).first().waitFor();
+  const mine = async () => (await call('GET', '/api/v1/admin/imports')).find((r) => !before.includes(r.id));
+  let got;
+  for (const deadline = Date.now() + 30000; Date.now() < deadline; await page.waitForTimeout(200)) {
+    got = await mine();
+    if (got && !['delivering', 'queued', 'checking'].includes(got.state)) break;
+  }
+  assert.equal(got?.state, 'checked', 'the delivered file is checked');
+  await page.goto(`${BASE}/app/admin/import?run=${got.id}`);
+  await idle();
+  await page.getByRole('heading', { name: /^(Delivered by|Geliefert von) example\.hello \(greetings\)$/ }).waitFor();
+  await a11y('report of a delivered import file');
+  await call('DELETE', `/api/v1/admin/imports/${got.id}`);
+});
+
+test('changes from chat: a plugin asks, the person confirms or refuses in the wiki', async () => {
+  const space = await firstSpace();
+  const make = async (title) => call('POST', '/api/v1/elements', { category_id: space.id, type: 'core.html', title, body: { format: 'html', source: '<p>x</p>' } });
+  const ask = async (el) => new URL((await call('POST', `/api/v1/x/example.hello/chat/ask/${el.id}`)).url).pathname;
+  // confirmed: the page goes to the trash
+  const one = await make(`From chat ${run}`);
+  await page.goto(`${BASE}${await ask(one)}`);
+  await idle();
+  await page.getByRole('heading', { name: /^(Confirm a change from chat|Eine Änderung aus dem Chat bestätigen)$/ }).waitFor();
+  await page.getByText(`Move page ${one.id} to the trash`).waitFor();
+  await a11y('confirm a change from chat');
+  await page.getByRole('button', { name: /^(Confirm|Bestätigen)$/ }).click();
+  await page.getByText(/^(The change is done\.|Die Änderung ist erledigt\.)$/).waitFor();
+  const gone = await page.request.get(`${BASE}/api/v1/elements/${one.id}`, { headers: { 'X-Requested-With': 'ewiki' } });
+  assert.equal(gone.status(), 404, 'the page is in the trash');
+  // refused: nothing happens; the open request was listed in the profile before
+  const two = await make(`Stays ${run}`);
+  const where = await ask(two);
+  await page.goto(`${BASE}/app/profile`);
+  await idle();
+  await page.getByRole('heading', { name: /^(Changes from chat|Änderungen aus dem Chat)$/ }).waitFor();
+  await page.goto(`${BASE}${where}`);
+  await idle();
+  await page.getByRole('button', { name: /^(Refuse|Ablehnen)$/ }).click();
+  await page.getByText(/^(Refused\. Nothing happened\.|Abgelehnt\. Nichts ist geschehen\.)$/).waitFor();
+  assert.equal((await call('GET', `/api/v1/elements/${two.id}`)).id, two.id, 'the page stays');
+  await call('DELETE', `/api/v1/elements/${two.id}`);
+});
+
 /** freshSession signs in again in an own context, for changes that need a
  * fresh sign-in (the main session may be older than that by now). */
 async function freshSession(label) {
@@ -11393,6 +11448,37 @@ test('media library: files of every source with their places, filter by source',
   await det.getByRole('link', { name: `Attached ${run}` }).click();
   await page.waitForURL(new RegExp(`/e/${el.id}$`));
   await call('DELETE', `/api/v1/drafts/${draft.id}`);
+  // a file the example plugin published to the site: its own source in the
+  // filter, named by the plugin; the details open the file
+  const pub = `pub-${run}`;
+  await call('PUT', `/api/v1/x/example.hello/files/${pub}`, { text: `Published ${run}` });
+  await call('POST', `/api/v1/x/example.hello/files/${pub}/publish`);
+  await page.goto(`${BASE}/app/media`);
+  await idle();
+  const srcs = page.getByRole('group', { name: /^(Source|Quelle)$/ });
+  for (const name of [/^(Media library|Medienbibliothek)$/, /^(Attachment|Anhang)$/, /^(Page|Seite)$/, /^(Draft|Entwurf)$/, /^(Template|Vorlage)$/]) {
+    await srcs.getByRole('checkbox', { name }).uncheck();
+  }
+  const pubTile = page.getByRole('button', { name: new RegExp(`^${pub}\\.txt`) });
+  await pubTile.waitFor();
+  await pubTile.getByText(/^(Greetings \(example plugin\)|Grüße \(Beispiel-Plugin\))$/).waitFor();
+  await a11y('media library with a file a plugin published');
+  await pubTile.click();
+  const pubDet = page.getByRole('dialog', { name: `${pub}.txt` });
+  const open = pubDet.getByRole('link', { name: /^(Open the file|Datei öffnen)$/ });
+  const href = await open.getAttribute('href');
+  assert.match(href ?? '', /^\/api\/v1\/published-files\/\d+$/);
+  // the link opens a new tab, which receives the file as a download
+  const tabsBefore = page.context().pages();
+  const fromTab = new Promise((resolve) => page.context().once('page', (p) => p.once('download', resolve)));
+  const [dl] = await Promise.all([Promise.race([page.waitForEvent('download'), fromTab]), open.click()]);
+  const chunks = [];
+  for await (const c of await dl.createReadStream()) chunks.push(c);
+  assert.equal(Buffer.concat(chunks).toString(), `Published ${run}`, 'the content of the published file');
+  for (const p of page.context().pages()) if (!tabsBefore.includes(p)) await p.close();
+  await pubDet.getByRole('button', { name: /^(close|schließen)$/i }).last().click();
+  await call('DELETE', `/api/v1/x/example.hello/files/${pub}/publish`);
+  await call('DELETE', `/api/v1/x/example.hello/files/${pub}`);
 });
 
 test('media library: upload with rights options, details, image editor', async () => {

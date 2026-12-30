@@ -3,6 +3,7 @@ package sdkhost
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -102,6 +103,27 @@ func (s *connectionsService) ResolveAccount(ctx context.Context, req *pluginv1.R
 	}
 	return &pluginv1.ResolveAccountResponse{Person: person, Context: &pluginv1.CallContext{RequestId: call.RequestID, Principal: call.Principal,
 		CallToken: tok, Site: call.Site, Language: call.Language, Deadline: timestamppb.New(expires)}}, nil
+}
+
+// GrantChatRequest lets a plugin ask for changes in chat that the person
+// confirms in the wiki (manifest chat_actions).
+const GrantChatRequest = "chat.request"
+
+// RequestConfirmation: a change the person of the call token asks for in
+// chat, kept by the wiki until the person confirms or refuses it there
+// (grant chat.request; only with the call token of a person).
+func (s *connectionsService) RequestConfirmation(ctx context.Context, req *pluginv1.RequestConfirmationRequest) (*pluginv1.RequestConfirmationResponse, error) {
+	q, b, err := s.query(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(s.p.spec.Granted, GrantChatRequest) {
+		return nil, status.Errorf(codes.PermissionDenied, "the administrator did not confirm the grant %s for this plugin", GrantChatRequest)
+	}
+	if q.Caller == nil || q.Caller.Principal.GetKind() != pluginv1.Principal_KIND_PERSON {
+		return nil, status.Error(codes.FailedPrecondition, "a change is asked for with the call token of a person")
+	}
+	return b.RequestConfirmation(ctx, q, req)
 }
 
 // credential finds the credential the proxy adds to a request: tok is the

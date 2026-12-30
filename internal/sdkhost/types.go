@@ -250,6 +250,9 @@ type ConnectionsBackend interface {
 	// endpoint of a plugin with chat services; ErrNotConnected when there
 	// is none it may act for, whatever the reason.
 	ResolveAccount(ctx context.Context, q ConnectionQuery, name, account string) (*pluginv1.PersonRef, *Call, error)
+	// RequestConfirmation keeps a change the person of the call asked for
+	// in chat and returns where the person confirms it in the wiki.
+	RequestConfirmation(ctx context.Context, q ConnectionQuery, req *pluginv1.RequestConfirmationRequest) (*pluginv1.RequestConfirmationResponse, error)
 }
 
 // ConnectionQuery: the plugin and whom its call acts for (nil: the
