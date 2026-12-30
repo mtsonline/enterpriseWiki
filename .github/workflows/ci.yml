@@ -29,13 +29,14 @@ env:
 jobs:
   backend:
     # four parallel parts: lint and all packages except the server; the
-    # tests of the server in three shards of about the same running time
+    # tests of the server in four shards of about the same running time
+    # (three came too close to the timeout of 30 minutes on the runners)
     # (tools/testshard, durations in tools/testshard/durations.txt)
-    name: Backend (${{ matrix.shard == 0 && 'lint, unit tests' || format('API integration tests {0}/3', matrix.shard) }})
+    name: Backend (${{ matrix.shard == 0 && 'lint, unit tests' || format('API integration tests {0}/4', matrix.shard) }})
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -122,7 +123,7 @@ jobs:
           if [ "$SHARD" = 0 ]; then
             go test -race -count=1 -timeout 30m $(go list ./... | grep -v '/internal/server$')
           else
-            go test -race -count=1 -timeout 30m -run "$(go run ./tools/testshard -shard "$SHARD" -of 3 ./internal/server)" ./internal/server
+            go test -race -count=1 -timeout 30m -run "$(go run ./tools/testshard -shard "$SHARD" -of 4 ./internal/server)" ./internal/server
           fi
 
   security:

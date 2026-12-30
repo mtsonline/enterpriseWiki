@@ -264,6 +264,63 @@ actions:
         as: admin
         path_params_json: '{"system": "nothing"}'
         status: 404
+  - id: core.import.importers
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/imports/importers
+    success_status: 200
+    summary:
+      text:
+        en: The importers of SDK plugins (sources an import file can come from instead of an upload)
+        de: Die Importer von SDK-Plugins (Quellen, aus denen eine Import-Datei statt eines Uploads kommen kann)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    cli: {command: [import, importers]}
+    ui: {entry: /app/admin/import}
+    examples:
+      - name: default
+        as: admin
+  - id: core.import.importer
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/imports/importers/{plugin}/{name}
+    success_status: 200
+    summary:
+      text:
+        en: The form of an importer of a plugin and the honest list of what it covers and what not
+        de: Das Formular eines Importers eines Plugins und die ehrliche Liste, was er abdeckt und was nicht
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "name"], "properties": {"plugin": {"type": "string"}, "name": {"type": "string"}}}'
+    cli: {command: [import, importer], args: [plugin, name]}
+    ui: {entry: /app/admin/import}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"plugin": "nothing.here", "name": "none"}'
+        status: 404
+  - id: core.import.from_plugin
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/imports/importers/{plugin}/{name}
+    success_status: 201
+    summary:
+      text:
+        en: Let an importer of a plugin deliver an import file with the answers to its form; the file is then checked and imported like an uploaded one
+        de: Einen Importer eines Plugins mit den Antworten auf sein Formular eine Import-Datei liefern lassen; sie wird dann wie eine hochgeladene geprüft und importiert
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["plugin", "name"], "properties": {"plugin": {"type": "string"}, "name": {"type": "string"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"answers": {"type": "object", "additionalProperties": {"type": "string"}, "description": "the fields of the form as text, typed by its schema"}}}'
+    safety: {changes: true, audit_event: import.plugin}
+    cli: {command: [import, plugin], args: [plugin, name]}
+    ui: {entry: /app/admin/import, control: {text: {en: Start the delivery, de: Lieferung starten}}}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"plugin": "nothing.here", "name": "none"}'
+        body_json: '{"answers": {}}'
+        status: 404
   - id: core.import.names
     category: CATEGORY_ACTION
     method: GET

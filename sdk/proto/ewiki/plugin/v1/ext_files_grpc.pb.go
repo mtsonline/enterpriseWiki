@@ -5,6 +5,8 @@
 //   diagrams, archives, ...), drawn as building blocks, remote UI or a
 //   sandboxed frame.
 // - Thumbnails: preview pictures and text extraction for search.
+// - FileSources: which published files of the plugin a reader may see in
+//   the media library.
 // - UploadScanner: checks before an upload is stored (virus scanner, data
 //   loss prevention). What happens when the scanner does not answer in
 //   time, the administrator chooses (refuse is the default).
@@ -35,6 +37,120 @@ import (
 // is compatible with the grpc package it is being compiled against.
 // Requires gRPC-Go v1.64.0 or later.
 const _ = grpc.SupportPackageIsVersion9
+
+const (
+	FileSources_Visible_FullMethodName = "/ewiki.plugin.v1.FileSources/Visible"
+)
+
+// FileSourcesClient is the client API for FileSources service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// FileSources: which of the files the plugin published (Files.PublishFile,
+// manifest: media_source) the reader of the call may see in the media
+// library, each with a title and the address of its place in the plugin.
+// Asked once per page of the list, for up to 1000 paths; a path the answer
+// leaves out, or a plugin that does not answer in time, is not shown.
+type FileSourcesClient interface {
+	Visible(ctx context.Context, in *FileSourcesVisibleRequest, opts ...grpc.CallOption) (*FileSourcesVisibleResponse, error)
+}
+
+type fileSourcesClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewFileSourcesClient(cc grpc.ClientConnInterface) FileSourcesClient {
+	return &fileSourcesClient{cc}
+}
+
+func (c *fileSourcesClient) Visible(ctx context.Context, in *FileSourcesVisibleRequest, opts ...grpc.CallOption) (*FileSourcesVisibleResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FileSourcesVisibleResponse)
+	err := c.cc.Invoke(ctx, FileSources_Visible_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// FileSourcesServer is the server API for FileSources service.
+// All implementations must embed UnimplementedFileSourcesServer
+// for forward compatibility.
+//
+// FileSources: which of the files the plugin published (Files.PublishFile,
+// manifest: media_source) the reader of the call may see in the media
+// library, each with a title and the address of its place in the plugin.
+// Asked once per page of the list, for up to 1000 paths; a path the answer
+// leaves out, or a plugin that does not answer in time, is not shown.
+type FileSourcesServer interface {
+	Visible(context.Context, *FileSourcesVisibleRequest) (*FileSourcesVisibleResponse, error)
+	mustEmbedUnimplementedFileSourcesServer()
+}
+
+// UnimplementedFileSourcesServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedFileSourcesServer struct{}
+
+func (UnimplementedFileSourcesServer) Visible(context.Context, *FileSourcesVisibleRequest) (*FileSourcesVisibleResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Visible not implemented")
+}
+func (UnimplementedFileSourcesServer) mustEmbedUnimplementedFileSourcesServer() {}
+func (UnimplementedFileSourcesServer) testEmbeddedByValue()                     {}
+
+// UnsafeFileSourcesServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to FileSourcesServer will
+// result in compilation errors.
+type UnsafeFileSourcesServer interface {
+	mustEmbedUnimplementedFileSourcesServer()
+}
+
+func RegisterFileSourcesServer(s grpc.ServiceRegistrar, srv FileSourcesServer) {
+	// If the following call panics, it indicates UnimplementedFileSourcesServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&FileSources_ServiceDesc, srv)
+}
+
+func _FileSources_Visible_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FileSourcesVisibleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FileSourcesServer).Visible(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FileSources_Visible_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FileSourcesServer).Visible(ctx, req.(*FileSourcesVisibleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// FileSources_ServiceDesc is the grpc.ServiceDesc for FileSources service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var FileSources_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "ewiki.plugin.v1.FileSources",
+	HandlerType: (*FileSourcesServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "Visible",
+			Handler:    _FileSources_Visible_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "ewiki/plugin/v1/ext_files.proto",
+}
 
 const (
 	FileHandlers_View_FullMethodName = "/ewiki.plugin.v1.FileHandlers/View"

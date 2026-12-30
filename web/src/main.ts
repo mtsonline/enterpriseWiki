@@ -16,6 +16,7 @@ import { tasksView } from './views/tasks';
 import { notificationsView } from './views/notifications';
 import { signatureVerifyView } from './views/signatures';
 import { connectView, connectionsSection } from './views/connections';
+import { confirmView, confirmationsSection } from './views/confirmations';
 import { officeView } from './components/office';
 import { api, ApiError, setWaitNotice, setWaitPrompt } from './core/api';
 import { errorText, waitDialog } from './components/ui';
@@ -85,6 +86,7 @@ function registerCore(): void {
   route('/app/password-reset/confirm', resetConfirmView);
   route('/app/profile', profileView);
   route('/app/connect/:state', connectView);
+  route('/app/chat-confirm/:code', confirmView);
   route('/app/p/:plugin/:view', pluginPageView);
   route('/app/people/:id', personView);
   route('/app/dashboard', dashboardView);
@@ -118,6 +120,7 @@ function registerCore(): void {
   registerMacroParamControl('group', groupControl);
   registerProfileSection({ id: 'core.consents', order: 65, render: purposesSection });
   registerProfileSection({ id: 'core.connections', order: 66, render: connectionsSection });
+  registerProfileSection({ id: 'core.confirmations', order: 67, render: confirmationsSection });
   registerProfileSection({ id: 'core.placement', order: 60, render: async () => (state.site.personal_placement && state.user ? placementEditor('user', String(state.user.id)) : null) });
   // building blocks of the core: default positions; the administration,
   // categories and (if allowed) every person can place them elsewhere

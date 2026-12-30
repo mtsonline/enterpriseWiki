@@ -66,6 +66,8 @@ type hello struct {
 	pluginv1.UnimplementedViewsServer
 	pluginv1.UnimplementedThumbnailsServer
 	pluginv1.UnimplementedSourceResolversServer
+	pluginv1.UnimplementedFileSourcesServer
+	pluginv1.UnimplementedImporterServer
 	pluginv1.UnimplementedAuditSinkServer
 	pluginv1.UnimplementedAnalyticsServer
 	pluginv1.UnimplementedExporterServer
@@ -388,7 +390,20 @@ func (h *hello) mux() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"card": card, "by": plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername(), "manages": res.GetAllowed()})
 	})
+	// a change asked for by the person of the call, confirmed in the wiki
+	// (the same way as from chat, for a page of the browser test)
+	mux.HandleFunc("POST /chat/ask/{page}", func(w http.ResponseWriter, r *http.Request) {
+		res, err := h.host.Connections.RequestConfirmation(plugin.ForCall(r.Context()), &pluginv1.RequestConfirmationRequest{Action: "core.elements.delete",
+			PathParams: map[string]string{"id": r.PathValue("page")}, Summary: "Move page " + r.PathValue("page") + " to the trash"})
+		if err != nil {
+			hostError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": res.GetId(), "url": res.GetUrl()})
+	})
 	h.routeGreetingFiles(mux)
+	h.routeGreetingPublish(mux)
 	// a file of the media library, read for the person of the request: the
 	// wiki hands over only what that person may download
 	mux.HandleFunc("GET /media/{medium}/lines", func(w http.ResponseWriter, r *http.Request) {
@@ -858,6 +873,15 @@ func (h *hello) chatMessage(ctx context.Context, account, page string, out map[s
 	}
 	_, err = h.host.Content.TrashElement(pctx, &pluginv1.TrashElementRequest{Ref: ref})
 	out["write"] = status.Code(err).String()
+	// what the plugin cannot do itself it asks for: the person confirms
+	// moving the page to the trash in the wiki (chat_actions)
+	conf, err := h.host.Connections.RequestConfirmation(pctx, &pluginv1.RequestConfirmationRequest{Action: "core.elements.delete",
+		PathParams: map[string]string{"id": page}, Summary: "Move the page \"" + markdownText(fmt.Sprint(out["read"])) + "\" to the trash"})
+	if err != nil {
+		out["confirm"] = status.Code(err).String()
+		return
+	}
+	out["confirm"], out["confirm_url"], out["confirm_id"] = "OK", conf.GetUrl(), conf.GetId()
 }
 
 // ibanRe finds an IBAN written as usual in groups of four ("DE89 3704

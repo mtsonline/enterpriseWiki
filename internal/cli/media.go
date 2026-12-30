@@ -19,6 +19,8 @@ const mediaUsage = `usage: ewiki media list [--category ID] [--recursive] [--q T
        ewiki media files [--source media,attachment,page,draft,PLUGIN] [--category ID] [--recursive] [--q TEXT]
                          [--type image|pdf|document|video|audio|other] [--sort updated|name|size] [--offset N]
                          (all stored files of every source, each with the places you may see)
+       ewiki media sources                  (the sources of plugins for --source)
+       ewiki media published ID [-o FILE]   (a file an SDK plugin published to the site)
        ewiki media upload FILE --category ID [--title T] [--alt A] [--description D] [--no-download]
                          [--watermark none|uploader_only|uploader_view|viewer_view|viewer_all]
                          [--wm-user] [--wm-date] [--wm-comment TEXT] [--acl JSON] [--attach PAGE-ID]
@@ -237,13 +239,20 @@ func (e *env) media(args []string) error {
 			return err
 		}
 		return e.printJSONResponse(code, body)
-	case "download":
+	case "sources":
+		return e.apiBody("GET", "/api/v1/media/sources", nil, *as)
+	case "download", "published":
 		i, err := id()
 		if err != nil {
 			return err
 		}
 		path := "/api/v1/media/" + i + "/download"
-		if *version > 0 {
+		if sub == "published" {
+			if _, err := strconv.ParseInt(i, 10, 64); err != nil {
+				return errors.New(mediaUsage)
+			}
+			path = "/api/v1/published-files/" + i
+		} else if *version > 0 {
 			path += "?v=" + strconv.Itoa(*version)
 		}
 		code, body, hdr, err := e.callType("GET", path, nil, "application/json", *as)
@@ -256,6 +265,9 @@ func (e *env) media(args []string) error {
 		name := *out
 		if name == "" {
 			name = "medium-" + i
+			if sub == "published" {
+				name = "published-" + i
+			}
 			if _, params, err := parseDisposition(hdr.Get("Content-Disposition")); err == nil && params["filename"] != "" {
 				name = filepath.Base(params["filename"])
 			}

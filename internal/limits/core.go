@@ -13,6 +13,7 @@ const (
 	ImportEntries              = "core.import.entries"
 	ImportChunkMB              = "core.import.chunk_mb"
 	ImportKeepDays             = "core.import.keep_days"
+	ImportDeliverHours         = "core.import.deliver_hours"
 	RequestUpload              = "core.request.upload" // marker: the route streams an upload (storage.max_upload_mb)
 	LargeParallel              = "core.request.large_parallel"
 	LargeWaitSeconds           = "core.request.large_wait_s"
@@ -121,6 +122,7 @@ const (
 	SDKPreviewSeconds          = "core.plugins.sdk_preview_seconds"
 	SDKPreviewMB               = "core.plugins.sdk_preview_mb"
 	SDKSourceSeconds           = "core.plugins.sdk_source_seconds"
+	ChatConfirmSeconds         = "core.plugins.chat_confirm_seconds"
 	SDKSourceGuestDay          = "core.plugins.sdk_source_guest_day"
 	SDKSourceGuestsDay         = "core.plugins.sdk_source_guests_day"
 	SDKSourceKeepDays          = "core.plugins.sdk_source_keep_days"
@@ -171,6 +173,8 @@ func init() {
 			Label: "Line of an import file", Help: "Largest object in an import file: an element or a version with its content."},
 		Def{Key: ImportEntries, Group: "import", Unit: "count", Default: 1000000, Min: 1000, Max: 100000000,
 			Label: "Entries of an import file", Help: "Most entries in an import file: the files it holds and three more."},
+		Def{Key: ImportDeliverHours, Group: "import", Unit: "hours", Default: 12, Min: 1, Max: 168,
+			Label: "Delivery of an import by a plugin", Help: "How long a plugin may take to deliver an import file. A delivery that takes longer is stopped and can be started again."},
 		Def{Key: ImportKeepDays, Group: "import", Unit: "days", Default: 365, Min: 0, Max: 3650,
 			Label: "Keep imported versions", Help: "How many days after an import its versions are never thinned out or deleted by age, whatever their own date. 0: as all other versions."},
 		Def{Key: LargeParallel, Group: "requests", Unit: "count", Default: 4, Min: 1, Max: 256,
@@ -366,6 +370,8 @@ func init() {
 			Label: "Size of the canvas of a view of an SDK plugin", Help: "The largest width or height in pixels of the canvas an SDK plugin draws a view on. The wiki makes no larger canvas."},
 		Def{Key: SDKRemoteStartSeconds, Group: "plugins", Unit: "seconds", Default: 2, Min: 1, Max: 30,
 			Label: "Start of a view of an SDK plugin", Help: "How long the browser waits for the first drawing of a view that an SDK plugin draws itself. After that it shows a note."},
+		Def{Key: ChatConfirmSeconds, Group: "plugins", Unit: "seconds", Default: 600, Min: 60, Max: 3600,
+			Label: "Confirming changes asked for in chat", Help: "How long a person can confirm in the wiki a change asked for in chat. Then it expires and nothing happens."},
 		Def{Key: SDKSourceSeconds, Group: "plugins", Unit: "seconds", Default: 3, Min: 1, Max: 30,
 			Label: "Time for a list from a source of an SDK plugin", Help: "How long the wiki waits for an SDK plugin to answer a list from one of its sources. After that the reader sees a note that the source is not reachable."},
 		Def{Key: SDKSourceGuestDay, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 100000,

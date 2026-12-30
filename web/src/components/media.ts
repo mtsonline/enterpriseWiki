@@ -683,21 +683,39 @@ export function pickMedium(opts: { categoryId?: number; type?: string } = {}): P
 // ---------------------------------------------------------------- all files of every source
 
 /** A place where a stored file is shown (GET /api/v1/media/files). */
-export interface FilePlace { kind: string; id?: number; ref?: string; title: string; category_id?: number; type?: string; url: string; file?: string; view_only?: boolean; label?: string }
+export interface FilePlace { kind: string; id?: number; ref?: string; title: string; category_id?: number; type?: string; url: string; file?: string; view_only?: boolean; label?: string; label_names?: Record<string, string> }
+/** A source of plugins in the list (GET /api/v1/media/sources). */
+interface LibrarySource { id: string; label?: string; label_names?: Record<string, string> }
 /** A stored file with the places the viewer may see. */
 export interface LibraryFile { hash: string; name: string; mime: string; size: number; created_at: string; updated_at: string; places: FilePlace[] }
 
 const CORE_SOURCES = ['media', 'attachment', 'page', 'draft', 'template'] as const;
 
-/** Name of the kind of a place (plugins: their translation, else their id). */
+/** Name a plugin brings along, in the language of the interface (else English). */
+function ownName(names?: Record<string, string>): string {
+  return names ? names[state.lang] || names.en || '' : '';
+}
+
+/** Name of the kind of a place (plugins: their translation or their own
+ * name, else their id). */
 function sourceLabel(p: FilePlace): string {
-  return (CORE_SOURCES as readonly string[]).includes(p.kind) ? t(`media.source.${p.kind}`) : p.label ? t(p.label) : p.kind;
+  return (CORE_SOURCES as readonly string[]).includes(p.kind) ? t(`media.source.${p.kind}`) : ownName(p.label_names) || (p.label ? t(p.label) : p.kind);
+}
+
+/** Address that delivers the file of a place: a file a plugin published to
+ * the site (its place is sdk:ID, a name only the wiki gives) comes from
+ * GET /api/v1/published-files/{id}, the file of any other place from the
+ * address the server names. */
+function placeFile(p: FilePlace): string | undefined {
+  const published = /^sdk:([1-9]\d*)$/.exec(p.ref ?? '');
+  return published && p.file ? `/api/v1/published-files/${published[1]}` : p.file;
 }
 
 /** Thumbnail of a file of any source: pictures where a place delivers them. */
 function fileThumb(f: LibraryFile): HTMLElement {
   const medium = f.places.find((p) => p.kind === 'media' && p.id);
-  const pic = isImage(f) ? (medium ? mediaURL({ id: medium.id! }, { w: 200 }) : f.places.find((p) => p.file?.startsWith('/api/v1/files/'))?.file) : undefined;
+  // files of pages and drafts, and files plugins published
+  const pic = isImage(f) ? (medium ? mediaURL({ id: medium.id! }, { w: 200 }) : f.places.map(placeFile).find((u) => u?.startsWith('/api/v1/files/') || u?.startsWith('/api/v1/published-files/'))) : undefined;
   if (pic) {
     const img = h('img', { src: pic, alt: '', loading: 'lazy', width: 200, height: 200, draggable: medium?.view_only ? 'false' : 'true' });
     return medium?.view_only ? protect(img) : img;
@@ -709,12 +727,12 @@ function fileThumb(f: LibraryFile): HTMLElement {
 /** Details of a file outside the media library: its places with links and
  * the address to open it where a place delivers it. */
 function fileDetails(f: LibraryFile): void {
-  const open = f.places.find((p) => p.file);
+  const open = f.places.map(placeFile).find((u) => u);
   const list = placeList(f.places, () => dlg.close());
   const dlg = openDialog(f.name, h('div', null,
     h('p', null, `${f.mime} · ${humanSize(f.size)} · ${fmtDate(f.created_at, state.lang)}`),
     h('h3', null, t('media.places')), list,
-    open?.file ? h('p', null, h('a', { href: open.file, class: 'ew-btn ew-btn--secondary', target: '_blank', rel: 'noopener' }, t('media.file_open'))) : null),
+    open ? h('p', null, h('a', { href: open, class: 'ew-btn ew-btn--secondary', target: '_blank', rel: 'noopener' }, t('media.file_open'))) : null),
   [button(t('common.close'), () => dlg.close(), { variant: 'subtle' })]);
 }
 
@@ -734,7 +752,10 @@ export async function fileLibrary(opts: { categoryId?: number } = {}): Promise<H
   const cat = await categorySelect({ selected: opts.categoryId, perm: 'view', noneLabel: t('media.all_categories'), onChange: () => void load() });
   const q = textInput({ type: 'search', placeholder: t('media.search') });
   const type = select(['', 'image', 'pdf', 'document', 'video', 'audio', 'other'].map((v) => ({ value: v, label: t(`media.type.${v || 'all'}`) })), '');
-  const sources = CORE_SOURCES.map((k) => ({ kind: k, box: checkbox(t(`media.source.${k}`), true) }));
+  // the sources of the core, then those of plugins (forms, published files)
+  const extra = await api.get<{ sources: LibrarySource[] }>('media/sources').then((r) => r.sources).catch(() => [] as LibrarySource[]);
+  const sources = [...CORE_SOURCES.map((k) => ({ kind: k as string, box: checkbox(t(`media.source.${k}`), true) })),
+    ...extra.map((x) => ({ kind: x.id, box: checkbox(ownName(x.label_names) || (x.label ? t(x.label) : x.id), true) }))];
   const sourceSet = h('fieldset', { class: 'ew-fieldset ew-media-sources' }, h('legend', null, t('media.source.label')), ...sources.map((s) => s.box.el));
   const grid = h('ul', { class: 'ew-media-grid' });
   const status = h('p', { class: 'ew-help', role: 'status' });
@@ -771,7 +792,7 @@ export async function fileLibrary(opts: { categoryId?: number } = {}): Promise<H
     if (!next) offset = 0;
     status.textContent = t('common.loading');
     try {
-      // all core sources checked: no filter, so places of plugins are listed too
+      // all sources checked: no filter, so places of every plugin are listed
       const params = new URLSearchParams(qs({ category: cat.value() || undefined, recursive: cat.value() ? 1 : undefined, q: q.value.trim() || undefined,
         type: type.value || undefined, limit: 120, offset: offset || undefined }).slice(1));
       if (chosen.length < sources.length) chosen.forEach((k) => params.append('source', k));

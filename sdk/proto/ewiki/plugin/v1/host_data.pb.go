@@ -91,7 +91,7 @@ func (x Connection_Status) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Connection_Status.Descriptor instead.
 func (Connection_Status) EnumDescriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{19, 0}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{23, 0}
 }
 
 type PutFilePart struct {
@@ -805,6 +805,192 @@ func (x *FileLinkResponse) GetExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
+type PublishFileRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Path  string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// The site (its name, e.g. "main").
+	Site          string `protobuf:"bytes,2,opt,name=site,proto3" json:"site,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublishFileRequest) Reset() {
+	*x = PublishFileRequest{}
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishFileRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishFileRequest) ProtoMessage() {}
+
+func (x *PublishFileRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishFileRequest.ProtoReflect.Descriptor instead.
+func (*PublishFileRequest) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *PublishFileRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *PublishFileRequest) GetSite() string {
+	if x != nil {
+		return x.Site
+	}
+	return ""
+}
+
+type PublishFileResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublishFileResponse) Reset() {
+	*x = PublishFileResponse{}
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishFileResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishFileResponse) ProtoMessage() {}
+
+func (x *PublishFileResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishFileResponse.ProtoReflect.Descriptor instead.
+func (*PublishFileResponse) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{13}
+}
+
+type UnpublishFileRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Site          string                 `protobuf:"bytes,2,opt,name=site,proto3" json:"site,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnpublishFileRequest) Reset() {
+	*x = UnpublishFileRequest{}
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnpublishFileRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnpublishFileRequest) ProtoMessage() {}
+
+func (x *UnpublishFileRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnpublishFileRequest.ProtoReflect.Descriptor instead.
+func (*UnpublishFileRequest) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *UnpublishFileRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *UnpublishFileRequest) GetSite() string {
+	if x != nil {
+		return x.Site
+	}
+	return ""
+}
+
+type UnpublishFileResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Whether the file was published to the site.
+	Unpublished   bool `protobuf:"varint,1,opt,name=unpublished,proto3" json:"unpublished,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnpublishFileResponse) Reset() {
+	*x = UnpublishFileResponse{}
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnpublishFileResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnpublishFileResponse) ProtoMessage() {}
+
+func (x *UnpublishFileResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnpublishFileResponse.ProtoReflect.Descriptor instead.
+func (*UnpublishFileResponse) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *UnpublishFileResponse) GetUnpublished() bool {
+	if x != nil {
+		return x.Unpublished
+	}
+	return false
+}
+
 type KVEntry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
@@ -817,7 +1003,7 @@ type KVEntry struct {
 
 func (x *KVEntry) Reset() {
 	*x = KVEntry{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -829,7 +1015,7 @@ func (x *KVEntry) String() string {
 func (*KVEntry) ProtoMessage() {}
 
 func (x *KVEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -842,7 +1028,7 @@ func (x *KVEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVEntry.ProtoReflect.Descriptor instead.
 func (*KVEntry) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{12}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *KVEntry) GetKey() string {
@@ -885,7 +1071,7 @@ type KVGetRequest struct {
 
 func (x *KVGetRequest) Reset() {
 	*x = KVGetRequest{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[13]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -897,7 +1083,7 @@ func (x *KVGetRequest) String() string {
 func (*KVGetRequest) ProtoMessage() {}
 
 func (x *KVGetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[13]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -910,7 +1096,7 @@ func (x *KVGetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVGetRequest.ProtoReflect.Descriptor instead.
 func (*KVGetRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{13}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *KVGetRequest) GetKey() string {
@@ -943,7 +1129,7 @@ type KVPutRequest struct {
 
 func (x *KVPutRequest) Reset() {
 	*x = KVPutRequest{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[14]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -955,7 +1141,7 @@ func (x *KVPutRequest) String() string {
 func (*KVPutRequest) ProtoMessage() {}
 
 func (x *KVPutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[14]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -968,7 +1154,7 @@ func (x *KVPutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVPutRequest.ProtoReflect.Descriptor instead.
 func (*KVPutRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{14}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *KVPutRequest) GetKey() string {
@@ -1023,7 +1209,7 @@ type KVDeleteRequest struct {
 
 func (x *KVDeleteRequest) Reset() {
 	*x = KVDeleteRequest{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[15]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1035,7 +1221,7 @@ func (x *KVDeleteRequest) String() string {
 func (*KVDeleteRequest) ProtoMessage() {}
 
 func (x *KVDeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[15]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1048,7 +1234,7 @@ func (x *KVDeleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVDeleteRequest.ProtoReflect.Descriptor instead.
 func (*KVDeleteRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{15}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *KVDeleteRequest) GetKey() string {
@@ -1073,7 +1259,7 @@ type KVDeleteResponse struct {
 
 func (x *KVDeleteResponse) Reset() {
 	*x = KVDeleteResponse{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[16]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1085,7 +1271,7 @@ func (x *KVDeleteResponse) String() string {
 func (*KVDeleteResponse) ProtoMessage() {}
 
 func (x *KVDeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[16]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1098,7 +1284,7 @@ func (x *KVDeleteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVDeleteResponse.ProtoReflect.Descriptor instead.
 func (*KVDeleteResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{16}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{20}
 }
 
 type KVListRequest struct {
@@ -1112,7 +1298,7 @@ type KVListRequest struct {
 
 func (x *KVListRequest) Reset() {
 	*x = KVListRequest{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[17]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1124,7 +1310,7 @@ func (x *KVListRequest) String() string {
 func (*KVListRequest) ProtoMessage() {}
 
 func (x *KVListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[17]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1137,7 +1323,7 @@ func (x *KVListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVListRequest.ProtoReflect.Descriptor instead.
 func (*KVListRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{17}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *KVListRequest) GetPrefix() string {
@@ -1172,7 +1358,7 @@ type KVListResponse struct {
 
 func (x *KVListResponse) Reset() {
 	*x = KVListResponse{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[18]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1184,7 +1370,7 @@ func (x *KVListResponse) String() string {
 func (*KVListResponse) ProtoMessage() {}
 
 func (x *KVListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[18]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1197,7 +1383,7 @@ func (x *KVListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KVListResponse.ProtoReflect.Descriptor instead.
 func (*KVListResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{18}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *KVListResponse) GetEntries() []*KVEntry {
@@ -1229,7 +1415,7 @@ type Connection struct {
 
 func (x *Connection) Reset() {
 	*x = Connection{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[19]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1241,7 +1427,7 @@ func (x *Connection) String() string {
 func (*Connection) ProtoMessage() {}
 
 func (x *Connection) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[19]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1254,7 +1440,7 @@ func (x *Connection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Connection.ProtoReflect.Descriptor instead.
 func (*Connection) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{19}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Connection) GetName() string {
@@ -1303,7 +1489,7 @@ type GetConnectionRequest struct {
 
 func (x *GetConnectionRequest) Reset() {
 	*x = GetConnectionRequest{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[20]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1315,7 +1501,7 @@ func (x *GetConnectionRequest) String() string {
 func (*GetConnectionRequest) ProtoMessage() {}
 
 func (x *GetConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[20]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1328,7 +1514,7 @@ func (x *GetConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConnectionRequest.ProtoReflect.Descriptor instead.
 func (*GetConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{20}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetConnectionRequest) GetName() string {
@@ -1357,7 +1543,7 @@ type ResolveAccountRequest struct {
 
 func (x *ResolveAccountRequest) Reset() {
 	*x = ResolveAccountRequest{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[21]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1369,7 +1555,7 @@ func (x *ResolveAccountRequest) String() string {
 func (*ResolveAccountRequest) ProtoMessage() {}
 
 func (x *ResolveAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[21]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1382,7 +1568,7 @@ func (x *ResolveAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveAccountRequest.ProtoReflect.Descriptor instead.
 func (*ResolveAccountRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{21}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ResolveAccountRequest) GetName() string {
@@ -1410,7 +1596,7 @@ type ResolveAccountResponse struct {
 
 func (x *ResolveAccountResponse) Reset() {
 	*x = ResolveAccountResponse{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[22]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1422,7 +1608,7 @@ func (x *ResolveAccountResponse) String() string {
 func (*ResolveAccountResponse) ProtoMessage() {}
 
 func (x *ResolveAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[22]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1435,7 +1621,7 @@ func (x *ResolveAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveAccountResponse.ProtoReflect.Descriptor instead.
 func (*ResolveAccountResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{22}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ResolveAccountResponse) GetPerson() *PersonRef {
@@ -1452,6 +1638,139 @@ func (x *ResolveAccountResponse) GetContext() *CallContext {
 	return nil
 }
 
+type RequestConfirmationRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// An action of the plugin or of the core that chat_actions names.
+	Action string `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
+	// Its path parameters and body (JSON), checked against its schemas.
+	PathParams map[string]string `protobuf:"bytes,2,rep,name=path_params,json=pathParams,proto3" json:"path_params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	BodyJson   string            `protobuf:"bytes,3,opt,name=body_json,json=bodyJson,proto3" json:"body_json,omitempty"`
+	// What will happen, in plain words in the person's language (at most
+	// 500 characters); shown next to what the wiki itself says.
+	Summary       string `protobuf:"bytes,4,opt,name=summary,proto3" json:"summary,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequestConfirmationRequest) Reset() {
+	*x = RequestConfirmationRequest{}
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestConfirmationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestConfirmationRequest) ProtoMessage() {}
+
+func (x *RequestConfirmationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestConfirmationRequest.ProtoReflect.Descriptor instead.
+func (*RequestConfirmationRequest) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *RequestConfirmationRequest) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *RequestConfirmationRequest) GetPathParams() map[string]string {
+	if x != nil {
+		return x.PathParams
+	}
+	return nil
+}
+
+func (x *RequestConfirmationRequest) GetBodyJson() string {
+	if x != nil {
+		return x.BodyJson
+	}
+	return ""
+}
+
+func (x *RequestConfirmationRequest) GetSummary() string {
+	if x != nil {
+		return x.Summary
+	}
+	return ""
+}
+
+type RequestConfirmationResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The address of the page of the wiki where the person decides.
+	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequestConfirmationResponse) Reset() {
+	*x = RequestConfirmationResponse{}
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestConfirmationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestConfirmationResponse) ProtoMessage() {}
+
+func (x *RequestConfirmationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestConfirmationResponse.ProtoReflect.Descriptor instead.
+func (*RequestConfirmationResponse) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *RequestConfirmationResponse) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *RequestConfirmationResponse) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *RequestConfirmationResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
 type StartConnectRequest struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Name       string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -1464,7 +1783,7 @@ type StartConnectRequest struct {
 
 func (x *StartConnectRequest) Reset() {
 	*x = StartConnectRequest{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[23]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +1795,7 @@ func (x *StartConnectRequest) String() string {
 func (*StartConnectRequest) ProtoMessage() {}
 
 func (x *StartConnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[23]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1489,7 +1808,7 @@ func (x *StartConnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartConnectRequest.ProtoReflect.Descriptor instead.
 func (*StartConnectRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{23}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *StartConnectRequest) GetName() string {
@@ -1522,7 +1841,7 @@ type StartConnectResponse struct {
 
 func (x *StartConnectResponse) Reset() {
 	*x = StartConnectResponse{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[24]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1534,7 +1853,7 @@ func (x *StartConnectResponse) String() string {
 func (*StartConnectResponse) ProtoMessage() {}
 
 func (x *StartConnectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[24]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1547,7 +1866,7 @@ func (x *StartConnectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartConnectResponse.ProtoReflect.Descriptor instead.
 func (*StartConnectResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{24}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *StartConnectResponse) GetUrl() string {
@@ -1567,7 +1886,7 @@ type DisconnectRequest struct {
 
 func (x *DisconnectRequest) Reset() {
 	*x = DisconnectRequest{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[25]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1579,7 +1898,7 @@ func (x *DisconnectRequest) String() string {
 func (*DisconnectRequest) ProtoMessage() {}
 
 func (x *DisconnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[25]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1592,7 +1911,7 @@ func (x *DisconnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectRequest.ProtoReflect.Descriptor instead.
 func (*DisconnectRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{25}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *DisconnectRequest) GetName() string {
@@ -1617,7 +1936,7 @@ type DisconnectResponse struct {
 
 func (x *DisconnectResponse) Reset() {
 	*x = DisconnectResponse{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[26]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1629,7 +1948,7 @@ func (x *DisconnectResponse) String() string {
 func (*DisconnectResponse) ProtoMessage() {}
 
 func (x *DisconnectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[26]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1642,7 +1961,7 @@ func (x *DisconnectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectResponse.ProtoReflect.Descriptor instead.
 func (*DisconnectResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{26}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{32}
 }
 
 type SignRequest struct {
@@ -1665,7 +1984,7 @@ type SignRequest struct {
 
 func (x *SignRequest) Reset() {
 	*x = SignRequest{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[27]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1677,7 +1996,7 @@ func (x *SignRequest) String() string {
 func (*SignRequest) ProtoMessage() {}
 
 func (x *SignRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[27]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1690,7 +2009,7 @@ func (x *SignRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignRequest.ProtoReflect.Descriptor instead.
 func (*SignRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{27}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SignRequest) GetKeyRef() string {
@@ -1736,7 +2055,7 @@ type Signature struct {
 
 func (x *Signature) Reset() {
 	*x = Signature{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[28]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1748,7 +2067,7 @@ func (x *Signature) String() string {
 func (*Signature) ProtoMessage() {}
 
 func (x *Signature) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[28]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1761,7 +2080,7 @@ func (x *Signature) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Signature.ProtoReflect.Descriptor instead.
 func (*Signature) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{28}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *Signature) GetAlgorithm() string {
@@ -1789,7 +2108,7 @@ type SignResponse struct {
 
 func (x *SignResponse) Reset() {
 	*x = SignResponse{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[29]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1801,7 +2120,7 @@ func (x *SignResponse) String() string {
 func (*SignResponse) ProtoMessage() {}
 
 func (x *SignResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[29]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1814,7 +2133,7 @@ func (x *SignResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignResponse.ProtoReflect.Descriptor instead.
 func (*SignResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{29}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *SignResponse) GetSignature() *Signature {
@@ -1845,7 +2164,7 @@ type VerifyRequest struct {
 
 func (x *VerifyRequest) Reset() {
 	*x = VerifyRequest{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[30]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1857,7 +2176,7 @@ func (x *VerifyRequest) String() string {
 func (*VerifyRequest) ProtoMessage() {}
 
 func (x *VerifyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[30]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1870,7 +2189,7 @@ func (x *VerifyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyRequest.ProtoReflect.Descriptor instead.
 func (*VerifyRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{30}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *VerifyRequest) GetKeyRef() string {
@@ -1918,7 +2237,7 @@ type VerifyResponse struct {
 
 func (x *VerifyResponse) Reset() {
 	*x = VerifyResponse{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[31]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1930,7 +2249,7 @@ func (x *VerifyResponse) String() string {
 func (*VerifyResponse) ProtoMessage() {}
 
 func (x *VerifyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[31]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1943,7 +2262,7 @@ func (x *VerifyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyResponse.ProtoReflect.Descriptor instead.
 func (*VerifyResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{31}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *VerifyResponse) GetValid() bool {
@@ -1964,7 +2283,7 @@ type GetPublicKeyRequest struct {
 
 func (x *GetPublicKeyRequest) Reset() {
 	*x = GetPublicKeyRequest{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[32]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1976,7 +2295,7 @@ func (x *GetPublicKeyRequest) String() string {
 func (*GetPublicKeyRequest) ProtoMessage() {}
 
 func (x *GetPublicKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[32]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1989,7 +2308,7 @@ func (x *GetPublicKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPublicKeyRequest.ProtoReflect.Descriptor instead.
 func (*GetPublicKeyRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{32}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *GetPublicKeyRequest) GetKeyRef() string {
@@ -2020,7 +2339,7 @@ type GetPublicKeyResponse struct {
 
 func (x *GetPublicKeyResponse) Reset() {
 	*x = GetPublicKeyResponse{}
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[33]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2032,7 +2351,7 @@ func (x *GetPublicKeyResponse) String() string {
 func (*GetPublicKeyResponse) ProtoMessage() {}
 
 func (x *GetPublicKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[33]
+	mi := &file_ewiki_plugin_v1_host_data_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2045,7 +2364,7 @@ func (x *GetPublicKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPublicKeyResponse.ProtoReflect.Descriptor instead.
 func (*GetPublicKeyResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{33}
+	return file_ewiki_plugin_v1_host_data_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GetPublicKeyResponse) GetAlgorithm() string {
@@ -2115,7 +2434,16 @@ const file_ewiki_plugin_v1_host_data_proto_rawDesc = "" +
 	"\x10FileLinkResponse\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x86\x01\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"<\n" +
+	"\x12PublishFileRequest\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
+	"\x04site\x18\x02 \x01(\tR\x04site\"\x15\n" +
+	"\x13PublishFileResponse\">\n" +
+	"\x14UnpublishFileRequest\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
+	"\x04site\x18\x02 \x01(\tR\x04site\"9\n" +
+	"\x15UnpublishFileResponse\x12 \n" +
+	"\vunpublished\x18\x01 \x01(\bR\vunpublished\"\x86\x01\n" +
 	"\aKVEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value\x12\x18\n" +
@@ -2164,7 +2492,21 @@ const file_ewiki_plugin_v1_host_data_proto_rawDesc = "" +
 	"\aaccount\x18\x02 \x01(\tR\aaccount\"\x84\x01\n" +
 	"\x16ResolveAccountResponse\x122\n" +
 	"\x06person\x18\x01 \x01(\v2\x1a.ewiki.plugin.v1.PersonRefR\x06person\x126\n" +
-	"\acontext\x18\x02 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\"b\n" +
+	"\acontext\x18\x02 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\"\x88\x02\n" +
+	"\x1aRequestConfirmationRequest\x12\x16\n" +
+	"\x06action\x18\x01 \x01(\tR\x06action\x12\\\n" +
+	"\vpath_params\x18\x02 \x03(\v2;.ewiki.plugin.v1.RequestConfirmationRequest.PathParamsEntryR\n" +
+	"pathParams\x12\x1b\n" +
+	"\tbody_json\x18\x03 \x01(\tR\bbodyJson\x12\x18\n" +
+	"\asummary\x18\x04 \x01(\tR\asummary\x1a=\n" +
+	"\x0fPathParamsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"z\n" +
+	"\x1bRequestConfirmationResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x10\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x129\n" +
+	"\n" +
+	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"b\n" +
 	"\x13StartConnectRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
 	"\vreturn_path\x18\x02 \x01(\tR\n" +
@@ -2205,7 +2547,7 @@ const file_ewiki_plugin_v1_host_data_proto_rawDesc = "" +
 	"\talgorithm\x18\x01 \x01(\tR\talgorithm\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\fR\x03key\x12\x1f\n" +
 	"\vkey_version\x18\x03 \x01(\tR\n" +
-	"keyVersion2\xde\x03\n" +
+	"keyVersion2\x98\x05\n" +
 	"\x05Files\x12D\n" +
 	"\aPutFile\x12\x1c.ewiki.plugin.v1.PutFilePart\x1a\x19.ewiki.plugin.v1.FileInfo(\x01\x12J\n" +
 	"\aGetFile\x12\x1f.ewiki.plugin.v1.GetFileRequest\x1a\x1c.ewiki.plugin.v1.GetFilePart0\x01\x12G\n" +
@@ -2213,18 +2555,21 @@ const file_ewiki_plugin_v1_host_data_proto_rawDesc = "" +
 	"\n" +
 	"DeleteFile\x12\".ewiki.plugin.v1.DeleteFileRequest\x1a#.ewiki.plugin.v1.DeleteFileResponse\x12R\n" +
 	"\tListFiles\x12!.ewiki.plugin.v1.ListFilesRequest\x1a\".ewiki.plugin.v1.ListFilesResponse\x12O\n" +
-	"\bFileLink\x12 .ewiki.plugin.v1.FileLinkRequest\x1a!.ewiki.plugin.v1.FileLinkResponse2\xa2\x02\n" +
+	"\bFileLink\x12 .ewiki.plugin.v1.FileLinkRequest\x1a!.ewiki.plugin.v1.FileLinkResponse\x12X\n" +
+	"\vPublishFile\x12#.ewiki.plugin.v1.PublishFileRequest\x1a$.ewiki.plugin.v1.PublishFileResponse\x12^\n" +
+	"\rUnpublishFile\x12%.ewiki.plugin.v1.UnpublishFileRequest\x1a&.ewiki.plugin.v1.UnpublishFileResponse2\xa2\x02\n" +
 	"\bKeyValue\x12>\n" +
 	"\x03Get\x12\x1d.ewiki.plugin.v1.KVGetRequest\x1a\x18.ewiki.plugin.v1.KVEntry\x12>\n" +
 	"\x03Put\x12\x1d.ewiki.plugin.v1.KVPutRequest\x1a\x18.ewiki.plugin.v1.KVEntry\x12M\n" +
 	"\x06Delete\x12 .ewiki.plugin.v1.KVDeleteRequest\x1a!.ewiki.plugin.v1.KVDeleteResponse\x12G\n" +
-	"\x04List\x12\x1e.ewiki.plugin.v1.KVListRequest\x1a\x1f.ewiki.plugin.v1.KVListResponse2\xf9\x02\n" +
+	"\x04List\x12\x1e.ewiki.plugin.v1.KVListRequest\x1a\x1f.ewiki.plugin.v1.KVListResponse2\xeb\x03\n" +
 	"\vConnections\x12S\n" +
 	"\rGetConnection\x12%.ewiki.plugin.v1.GetConnectionRequest\x1a\x1b.ewiki.plugin.v1.Connection\x12[\n" +
 	"\fStartConnect\x12$.ewiki.plugin.v1.StartConnectRequest\x1a%.ewiki.plugin.v1.StartConnectResponse\x12U\n" +
 	"\n" +
 	"Disconnect\x12\".ewiki.plugin.v1.DisconnectRequest\x1a#.ewiki.plugin.v1.DisconnectResponse\x12a\n" +
-	"\x0eResolveAccount\x12&.ewiki.plugin.v1.ResolveAccountRequest\x1a'.ewiki.plugin.v1.ResolveAccountResponse2\xf3\x01\n" +
+	"\x0eResolveAccount\x12&.ewiki.plugin.v1.ResolveAccountRequest\x1a'.ewiki.plugin.v1.ResolveAccountResponse\x12p\n" +
+	"\x13RequestConfirmation\x12+.ewiki.plugin.v1.RequestConfirmationRequest\x1a,.ewiki.plugin.v1.RequestConfirmationResponse2\xf3\x01\n" +
 	"\x04Keys\x12C\n" +
 	"\x04Sign\x12\x1c.ewiki.plugin.v1.SignRequest\x1a\x1d.ewiki.plugin.v1.SignResponse\x12I\n" +
 	"\x06Verify\x12\x1e.ewiki.plugin.v1.VerifyRequest\x1a\x1f.ewiki.plugin.v1.VerifyResponse\x12[\n" +
@@ -2243,109 +2588,124 @@ func file_ewiki_plugin_v1_host_data_proto_rawDescGZIP() []byte {
 }
 
 var file_ewiki_plugin_v1_host_data_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_ewiki_plugin_v1_host_data_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_ewiki_plugin_v1_host_data_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_ewiki_plugin_v1_host_data_proto_goTypes = []any{
-	(Connection_Status)(0),         // 0: ewiki.plugin.v1.Connection.Status
-	(*PutFilePart)(nil),            // 1: ewiki.plugin.v1.PutFilePart
-	(*PutFileHead)(nil),            // 2: ewiki.plugin.v1.PutFileHead
-	(*FileInfo)(nil),               // 3: ewiki.plugin.v1.FileInfo
-	(*GetFileRequest)(nil),         // 4: ewiki.plugin.v1.GetFileRequest
-	(*GetFilePart)(nil),            // 5: ewiki.plugin.v1.GetFilePart
-	(*StatFileRequest)(nil),        // 6: ewiki.plugin.v1.StatFileRequest
-	(*DeleteFileRequest)(nil),      // 7: ewiki.plugin.v1.DeleteFileRequest
-	(*DeleteFileResponse)(nil),     // 8: ewiki.plugin.v1.DeleteFileResponse
-	(*ListFilesRequest)(nil),       // 9: ewiki.plugin.v1.ListFilesRequest
-	(*ListFilesResponse)(nil),      // 10: ewiki.plugin.v1.ListFilesResponse
-	(*FileLinkRequest)(nil),        // 11: ewiki.plugin.v1.FileLinkRequest
-	(*FileLinkResponse)(nil),       // 12: ewiki.plugin.v1.FileLinkResponse
-	(*KVEntry)(nil),                // 13: ewiki.plugin.v1.KVEntry
-	(*KVGetRequest)(nil),           // 14: ewiki.plugin.v1.KVGetRequest
-	(*KVPutRequest)(nil),           // 15: ewiki.plugin.v1.KVPutRequest
-	(*KVDeleteRequest)(nil),        // 16: ewiki.plugin.v1.KVDeleteRequest
-	(*KVDeleteResponse)(nil),       // 17: ewiki.plugin.v1.KVDeleteResponse
-	(*KVListRequest)(nil),          // 18: ewiki.plugin.v1.KVListRequest
-	(*KVListResponse)(nil),         // 19: ewiki.plugin.v1.KVListResponse
-	(*Connection)(nil),             // 20: ewiki.plugin.v1.Connection
-	(*GetConnectionRequest)(nil),   // 21: ewiki.plugin.v1.GetConnectionRequest
-	(*ResolveAccountRequest)(nil),  // 22: ewiki.plugin.v1.ResolveAccountRequest
-	(*ResolveAccountResponse)(nil), // 23: ewiki.plugin.v1.ResolveAccountResponse
-	(*StartConnectRequest)(nil),    // 24: ewiki.plugin.v1.StartConnectRequest
-	(*StartConnectResponse)(nil),   // 25: ewiki.plugin.v1.StartConnectResponse
-	(*DisconnectRequest)(nil),      // 26: ewiki.plugin.v1.DisconnectRequest
-	(*DisconnectResponse)(nil),     // 27: ewiki.plugin.v1.DisconnectResponse
-	(*SignRequest)(nil),            // 28: ewiki.plugin.v1.SignRequest
-	(*Signature)(nil),              // 29: ewiki.plugin.v1.Signature
-	(*SignResponse)(nil),           // 30: ewiki.plugin.v1.SignResponse
-	(*VerifyRequest)(nil),          // 31: ewiki.plugin.v1.VerifyRequest
-	(*VerifyResponse)(nil),         // 32: ewiki.plugin.v1.VerifyResponse
-	(*GetPublicKeyRequest)(nil),    // 33: ewiki.plugin.v1.GetPublicKeyRequest
-	(*GetPublicKeyResponse)(nil),   // 34: ewiki.plugin.v1.GetPublicKeyResponse
-	(*Chunk)(nil),                  // 35: ewiki.plugin.v1.Chunk
-	(*timestamppb.Timestamp)(nil),  // 36: google.protobuf.Timestamp
-	(*PageRequest)(nil),            // 37: ewiki.plugin.v1.PageRequest
-	(*PageResponse)(nil),           // 38: ewiki.plugin.v1.PageResponse
-	(*PersonRef)(nil),              // 39: ewiki.plugin.v1.PersonRef
-	(*CallContext)(nil),            // 40: ewiki.plugin.v1.CallContext
+	(Connection_Status)(0),              // 0: ewiki.plugin.v1.Connection.Status
+	(*PutFilePart)(nil),                 // 1: ewiki.plugin.v1.PutFilePart
+	(*PutFileHead)(nil),                 // 2: ewiki.plugin.v1.PutFileHead
+	(*FileInfo)(nil),                    // 3: ewiki.plugin.v1.FileInfo
+	(*GetFileRequest)(nil),              // 4: ewiki.plugin.v1.GetFileRequest
+	(*GetFilePart)(nil),                 // 5: ewiki.plugin.v1.GetFilePart
+	(*StatFileRequest)(nil),             // 6: ewiki.plugin.v1.StatFileRequest
+	(*DeleteFileRequest)(nil),           // 7: ewiki.plugin.v1.DeleteFileRequest
+	(*DeleteFileResponse)(nil),          // 8: ewiki.plugin.v1.DeleteFileResponse
+	(*ListFilesRequest)(nil),            // 9: ewiki.plugin.v1.ListFilesRequest
+	(*ListFilesResponse)(nil),           // 10: ewiki.plugin.v1.ListFilesResponse
+	(*FileLinkRequest)(nil),             // 11: ewiki.plugin.v1.FileLinkRequest
+	(*FileLinkResponse)(nil),            // 12: ewiki.plugin.v1.FileLinkResponse
+	(*PublishFileRequest)(nil),          // 13: ewiki.plugin.v1.PublishFileRequest
+	(*PublishFileResponse)(nil),         // 14: ewiki.plugin.v1.PublishFileResponse
+	(*UnpublishFileRequest)(nil),        // 15: ewiki.plugin.v1.UnpublishFileRequest
+	(*UnpublishFileResponse)(nil),       // 16: ewiki.plugin.v1.UnpublishFileResponse
+	(*KVEntry)(nil),                     // 17: ewiki.plugin.v1.KVEntry
+	(*KVGetRequest)(nil),                // 18: ewiki.plugin.v1.KVGetRequest
+	(*KVPutRequest)(nil),                // 19: ewiki.plugin.v1.KVPutRequest
+	(*KVDeleteRequest)(nil),             // 20: ewiki.plugin.v1.KVDeleteRequest
+	(*KVDeleteResponse)(nil),            // 21: ewiki.plugin.v1.KVDeleteResponse
+	(*KVListRequest)(nil),               // 22: ewiki.plugin.v1.KVListRequest
+	(*KVListResponse)(nil),              // 23: ewiki.plugin.v1.KVListResponse
+	(*Connection)(nil),                  // 24: ewiki.plugin.v1.Connection
+	(*GetConnectionRequest)(nil),        // 25: ewiki.plugin.v1.GetConnectionRequest
+	(*ResolveAccountRequest)(nil),       // 26: ewiki.plugin.v1.ResolveAccountRequest
+	(*ResolveAccountResponse)(nil),      // 27: ewiki.plugin.v1.ResolveAccountResponse
+	(*RequestConfirmationRequest)(nil),  // 28: ewiki.plugin.v1.RequestConfirmationRequest
+	(*RequestConfirmationResponse)(nil), // 29: ewiki.plugin.v1.RequestConfirmationResponse
+	(*StartConnectRequest)(nil),         // 30: ewiki.plugin.v1.StartConnectRequest
+	(*StartConnectResponse)(nil),        // 31: ewiki.plugin.v1.StartConnectResponse
+	(*DisconnectRequest)(nil),           // 32: ewiki.plugin.v1.DisconnectRequest
+	(*DisconnectResponse)(nil),          // 33: ewiki.plugin.v1.DisconnectResponse
+	(*SignRequest)(nil),                 // 34: ewiki.plugin.v1.SignRequest
+	(*Signature)(nil),                   // 35: ewiki.plugin.v1.Signature
+	(*SignResponse)(nil),                // 36: ewiki.plugin.v1.SignResponse
+	(*VerifyRequest)(nil),               // 37: ewiki.plugin.v1.VerifyRequest
+	(*VerifyResponse)(nil),              // 38: ewiki.plugin.v1.VerifyResponse
+	(*GetPublicKeyRequest)(nil),         // 39: ewiki.plugin.v1.GetPublicKeyRequest
+	(*GetPublicKeyResponse)(nil),        // 40: ewiki.plugin.v1.GetPublicKeyResponse
+	nil,                                 // 41: ewiki.plugin.v1.RequestConfirmationRequest.PathParamsEntry
+	(*Chunk)(nil),                       // 42: ewiki.plugin.v1.Chunk
+	(*timestamppb.Timestamp)(nil),       // 43: google.protobuf.Timestamp
+	(*PageRequest)(nil),                 // 44: ewiki.plugin.v1.PageRequest
+	(*PageResponse)(nil),                // 45: ewiki.plugin.v1.PageResponse
+	(*PersonRef)(nil),                   // 46: ewiki.plugin.v1.PersonRef
+	(*CallContext)(nil),                 // 47: ewiki.plugin.v1.CallContext
 }
 var file_ewiki_plugin_v1_host_data_proto_depIdxs = []int32{
 	2,  // 0: ewiki.plugin.v1.PutFilePart.head:type_name -> ewiki.plugin.v1.PutFileHead
-	35, // 1: ewiki.plugin.v1.PutFilePart.chunk:type_name -> ewiki.plugin.v1.Chunk
-	36, // 2: ewiki.plugin.v1.FileInfo.modified_at:type_name -> google.protobuf.Timestamp
+	42, // 1: ewiki.plugin.v1.PutFilePart.chunk:type_name -> ewiki.plugin.v1.Chunk
+	43, // 2: ewiki.plugin.v1.FileInfo.modified_at:type_name -> google.protobuf.Timestamp
 	3,  // 3: ewiki.plugin.v1.GetFilePart.info:type_name -> ewiki.plugin.v1.FileInfo
-	35, // 4: ewiki.plugin.v1.GetFilePart.chunk:type_name -> ewiki.plugin.v1.Chunk
-	37, // 5: ewiki.plugin.v1.ListFilesRequest.page:type_name -> ewiki.plugin.v1.PageRequest
+	42, // 4: ewiki.plugin.v1.GetFilePart.chunk:type_name -> ewiki.plugin.v1.Chunk
+	44, // 5: ewiki.plugin.v1.ListFilesRequest.page:type_name -> ewiki.plugin.v1.PageRequest
 	3,  // 6: ewiki.plugin.v1.ListFilesResponse.files:type_name -> ewiki.plugin.v1.FileInfo
-	38, // 7: ewiki.plugin.v1.ListFilesResponse.page:type_name -> ewiki.plugin.v1.PageResponse
-	36, // 8: ewiki.plugin.v1.FileLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
-	36, // 9: ewiki.plugin.v1.KVEntry.expires_at:type_name -> google.protobuf.Timestamp
-	37, // 10: ewiki.plugin.v1.KVListRequest.page:type_name -> ewiki.plugin.v1.PageRequest
-	13, // 11: ewiki.plugin.v1.KVListResponse.entries:type_name -> ewiki.plugin.v1.KVEntry
-	38, // 12: ewiki.plugin.v1.KVListResponse.page:type_name -> ewiki.plugin.v1.PageResponse
+	45, // 7: ewiki.plugin.v1.ListFilesResponse.page:type_name -> ewiki.plugin.v1.PageResponse
+	43, // 8: ewiki.plugin.v1.FileLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	43, // 9: ewiki.plugin.v1.KVEntry.expires_at:type_name -> google.protobuf.Timestamp
+	44, // 10: ewiki.plugin.v1.KVListRequest.page:type_name -> ewiki.plugin.v1.PageRequest
+	17, // 11: ewiki.plugin.v1.KVListResponse.entries:type_name -> ewiki.plugin.v1.KVEntry
+	45, // 12: ewiki.plugin.v1.KVListResponse.page:type_name -> ewiki.plugin.v1.PageResponse
 	0,  // 13: ewiki.plugin.v1.Connection.status:type_name -> ewiki.plugin.v1.Connection.Status
-	36, // 14: ewiki.plugin.v1.Connection.connected_at:type_name -> google.protobuf.Timestamp
-	39, // 15: ewiki.plugin.v1.ResolveAccountResponse.person:type_name -> ewiki.plugin.v1.PersonRef
-	40, // 16: ewiki.plugin.v1.ResolveAccountResponse.context:type_name -> ewiki.plugin.v1.CallContext
-	29, // 17: ewiki.plugin.v1.SignResponse.signature:type_name -> ewiki.plugin.v1.Signature
-	29, // 18: ewiki.plugin.v1.VerifyRequest.signature:type_name -> ewiki.plugin.v1.Signature
-	1,  // 19: ewiki.plugin.v1.Files.PutFile:input_type -> ewiki.plugin.v1.PutFilePart
-	4,  // 20: ewiki.plugin.v1.Files.GetFile:input_type -> ewiki.plugin.v1.GetFileRequest
-	6,  // 21: ewiki.plugin.v1.Files.StatFile:input_type -> ewiki.plugin.v1.StatFileRequest
-	7,  // 22: ewiki.plugin.v1.Files.DeleteFile:input_type -> ewiki.plugin.v1.DeleteFileRequest
-	9,  // 23: ewiki.plugin.v1.Files.ListFiles:input_type -> ewiki.plugin.v1.ListFilesRequest
-	11, // 24: ewiki.plugin.v1.Files.FileLink:input_type -> ewiki.plugin.v1.FileLinkRequest
-	14, // 25: ewiki.plugin.v1.KeyValue.Get:input_type -> ewiki.plugin.v1.KVGetRequest
-	15, // 26: ewiki.plugin.v1.KeyValue.Put:input_type -> ewiki.plugin.v1.KVPutRequest
-	16, // 27: ewiki.plugin.v1.KeyValue.Delete:input_type -> ewiki.plugin.v1.KVDeleteRequest
-	18, // 28: ewiki.plugin.v1.KeyValue.List:input_type -> ewiki.plugin.v1.KVListRequest
-	21, // 29: ewiki.plugin.v1.Connections.GetConnection:input_type -> ewiki.plugin.v1.GetConnectionRequest
-	24, // 30: ewiki.plugin.v1.Connections.StartConnect:input_type -> ewiki.plugin.v1.StartConnectRequest
-	26, // 31: ewiki.plugin.v1.Connections.Disconnect:input_type -> ewiki.plugin.v1.DisconnectRequest
-	22, // 32: ewiki.plugin.v1.Connections.ResolveAccount:input_type -> ewiki.plugin.v1.ResolveAccountRequest
-	28, // 33: ewiki.plugin.v1.Keys.Sign:input_type -> ewiki.plugin.v1.SignRequest
-	31, // 34: ewiki.plugin.v1.Keys.Verify:input_type -> ewiki.plugin.v1.VerifyRequest
-	33, // 35: ewiki.plugin.v1.Keys.GetPublicKey:input_type -> ewiki.plugin.v1.GetPublicKeyRequest
-	3,  // 36: ewiki.plugin.v1.Files.PutFile:output_type -> ewiki.plugin.v1.FileInfo
-	5,  // 37: ewiki.plugin.v1.Files.GetFile:output_type -> ewiki.plugin.v1.GetFilePart
-	3,  // 38: ewiki.plugin.v1.Files.StatFile:output_type -> ewiki.plugin.v1.FileInfo
-	8,  // 39: ewiki.plugin.v1.Files.DeleteFile:output_type -> ewiki.plugin.v1.DeleteFileResponse
-	10, // 40: ewiki.plugin.v1.Files.ListFiles:output_type -> ewiki.plugin.v1.ListFilesResponse
-	12, // 41: ewiki.plugin.v1.Files.FileLink:output_type -> ewiki.plugin.v1.FileLinkResponse
-	13, // 42: ewiki.plugin.v1.KeyValue.Get:output_type -> ewiki.plugin.v1.KVEntry
-	13, // 43: ewiki.plugin.v1.KeyValue.Put:output_type -> ewiki.plugin.v1.KVEntry
-	17, // 44: ewiki.plugin.v1.KeyValue.Delete:output_type -> ewiki.plugin.v1.KVDeleteResponse
-	19, // 45: ewiki.plugin.v1.KeyValue.List:output_type -> ewiki.plugin.v1.KVListResponse
-	20, // 46: ewiki.plugin.v1.Connections.GetConnection:output_type -> ewiki.plugin.v1.Connection
-	25, // 47: ewiki.plugin.v1.Connections.StartConnect:output_type -> ewiki.plugin.v1.StartConnectResponse
-	27, // 48: ewiki.plugin.v1.Connections.Disconnect:output_type -> ewiki.plugin.v1.DisconnectResponse
-	23, // 49: ewiki.plugin.v1.Connections.ResolveAccount:output_type -> ewiki.plugin.v1.ResolveAccountResponse
-	30, // 50: ewiki.plugin.v1.Keys.Sign:output_type -> ewiki.plugin.v1.SignResponse
-	32, // 51: ewiki.plugin.v1.Keys.Verify:output_type -> ewiki.plugin.v1.VerifyResponse
-	34, // 52: ewiki.plugin.v1.Keys.GetPublicKey:output_type -> ewiki.plugin.v1.GetPublicKeyResponse
-	36, // [36:53] is the sub-list for method output_type
-	19, // [19:36] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	43, // 14: ewiki.plugin.v1.Connection.connected_at:type_name -> google.protobuf.Timestamp
+	46, // 15: ewiki.plugin.v1.ResolveAccountResponse.person:type_name -> ewiki.plugin.v1.PersonRef
+	47, // 16: ewiki.plugin.v1.ResolveAccountResponse.context:type_name -> ewiki.plugin.v1.CallContext
+	41, // 17: ewiki.plugin.v1.RequestConfirmationRequest.path_params:type_name -> ewiki.plugin.v1.RequestConfirmationRequest.PathParamsEntry
+	43, // 18: ewiki.plugin.v1.RequestConfirmationResponse.expires_at:type_name -> google.protobuf.Timestamp
+	35, // 19: ewiki.plugin.v1.SignResponse.signature:type_name -> ewiki.plugin.v1.Signature
+	35, // 20: ewiki.plugin.v1.VerifyRequest.signature:type_name -> ewiki.plugin.v1.Signature
+	1,  // 21: ewiki.plugin.v1.Files.PutFile:input_type -> ewiki.plugin.v1.PutFilePart
+	4,  // 22: ewiki.plugin.v1.Files.GetFile:input_type -> ewiki.plugin.v1.GetFileRequest
+	6,  // 23: ewiki.plugin.v1.Files.StatFile:input_type -> ewiki.plugin.v1.StatFileRequest
+	7,  // 24: ewiki.plugin.v1.Files.DeleteFile:input_type -> ewiki.plugin.v1.DeleteFileRequest
+	9,  // 25: ewiki.plugin.v1.Files.ListFiles:input_type -> ewiki.plugin.v1.ListFilesRequest
+	11, // 26: ewiki.plugin.v1.Files.FileLink:input_type -> ewiki.plugin.v1.FileLinkRequest
+	13, // 27: ewiki.plugin.v1.Files.PublishFile:input_type -> ewiki.plugin.v1.PublishFileRequest
+	15, // 28: ewiki.plugin.v1.Files.UnpublishFile:input_type -> ewiki.plugin.v1.UnpublishFileRequest
+	18, // 29: ewiki.plugin.v1.KeyValue.Get:input_type -> ewiki.plugin.v1.KVGetRequest
+	19, // 30: ewiki.plugin.v1.KeyValue.Put:input_type -> ewiki.plugin.v1.KVPutRequest
+	20, // 31: ewiki.plugin.v1.KeyValue.Delete:input_type -> ewiki.plugin.v1.KVDeleteRequest
+	22, // 32: ewiki.plugin.v1.KeyValue.List:input_type -> ewiki.plugin.v1.KVListRequest
+	25, // 33: ewiki.plugin.v1.Connections.GetConnection:input_type -> ewiki.plugin.v1.GetConnectionRequest
+	30, // 34: ewiki.plugin.v1.Connections.StartConnect:input_type -> ewiki.plugin.v1.StartConnectRequest
+	32, // 35: ewiki.plugin.v1.Connections.Disconnect:input_type -> ewiki.plugin.v1.DisconnectRequest
+	26, // 36: ewiki.plugin.v1.Connections.ResolveAccount:input_type -> ewiki.plugin.v1.ResolveAccountRequest
+	28, // 37: ewiki.plugin.v1.Connections.RequestConfirmation:input_type -> ewiki.plugin.v1.RequestConfirmationRequest
+	34, // 38: ewiki.plugin.v1.Keys.Sign:input_type -> ewiki.plugin.v1.SignRequest
+	37, // 39: ewiki.plugin.v1.Keys.Verify:input_type -> ewiki.plugin.v1.VerifyRequest
+	39, // 40: ewiki.plugin.v1.Keys.GetPublicKey:input_type -> ewiki.plugin.v1.GetPublicKeyRequest
+	3,  // 41: ewiki.plugin.v1.Files.PutFile:output_type -> ewiki.plugin.v1.FileInfo
+	5,  // 42: ewiki.plugin.v1.Files.GetFile:output_type -> ewiki.plugin.v1.GetFilePart
+	3,  // 43: ewiki.plugin.v1.Files.StatFile:output_type -> ewiki.plugin.v1.FileInfo
+	8,  // 44: ewiki.plugin.v1.Files.DeleteFile:output_type -> ewiki.plugin.v1.DeleteFileResponse
+	10, // 45: ewiki.plugin.v1.Files.ListFiles:output_type -> ewiki.plugin.v1.ListFilesResponse
+	12, // 46: ewiki.plugin.v1.Files.FileLink:output_type -> ewiki.plugin.v1.FileLinkResponse
+	14, // 47: ewiki.plugin.v1.Files.PublishFile:output_type -> ewiki.plugin.v1.PublishFileResponse
+	16, // 48: ewiki.plugin.v1.Files.UnpublishFile:output_type -> ewiki.plugin.v1.UnpublishFileResponse
+	17, // 49: ewiki.plugin.v1.KeyValue.Get:output_type -> ewiki.plugin.v1.KVEntry
+	17, // 50: ewiki.plugin.v1.KeyValue.Put:output_type -> ewiki.plugin.v1.KVEntry
+	21, // 51: ewiki.plugin.v1.KeyValue.Delete:output_type -> ewiki.plugin.v1.KVDeleteResponse
+	23, // 52: ewiki.plugin.v1.KeyValue.List:output_type -> ewiki.plugin.v1.KVListResponse
+	24, // 53: ewiki.plugin.v1.Connections.GetConnection:output_type -> ewiki.plugin.v1.Connection
+	31, // 54: ewiki.plugin.v1.Connections.StartConnect:output_type -> ewiki.plugin.v1.StartConnectResponse
+	33, // 55: ewiki.plugin.v1.Connections.Disconnect:output_type -> ewiki.plugin.v1.DisconnectResponse
+	27, // 56: ewiki.plugin.v1.Connections.ResolveAccount:output_type -> ewiki.plugin.v1.ResolveAccountResponse
+	29, // 57: ewiki.plugin.v1.Connections.RequestConfirmation:output_type -> ewiki.plugin.v1.RequestConfirmationResponse
+	36, // 58: ewiki.plugin.v1.Keys.Sign:output_type -> ewiki.plugin.v1.SignResponse
+	38, // 59: ewiki.plugin.v1.Keys.Verify:output_type -> ewiki.plugin.v1.VerifyResponse
+	40, // 60: ewiki.plugin.v1.Keys.GetPublicKey:output_type -> ewiki.plugin.v1.GetPublicKeyResponse
+	41, // [41:61] is the sub-list for method output_type
+	21, // [21:41] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_host_data_proto_init() }
@@ -2368,7 +2728,7 @@ func file_ewiki_plugin_v1_host_data_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ewiki_plugin_v1_host_data_proto_rawDesc), len(file_ewiki_plugin_v1_host_data_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   34,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   4,
 		},
