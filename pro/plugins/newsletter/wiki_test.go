@@ -406,6 +406,9 @@ func TestNewsletterSignUp(t *testing.T) {
 	}
 	// the footer of the newsletter ends the e-mail of a sign-up
 	admin.must("PUT", fmt.Sprintf("%s/newsletters/%d/settings", x, nl.ID), map[string]string{"footer": "Example Club, 1 Example Street"}, nil, 204)
+	// and a welcome e-mail goes to who confirms (the footer stays)
+	admin.must("PUT", fmt.Sprintf("%s/newsletters/%d/settings", x, nl.ID), map[string]string{
+		"welcome_subject": "Welcome, {{person.display_name}}", "welcome_body": "Welcome to the club, {{person.display_name}} ({{person.email}})."}, nil, 204)
 	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
 	g := guest(t)
 	form := "/api/v1/plugins/forms/pro.newsletter/signup"
@@ -461,6 +464,7 @@ func TestNewsletterSignUp(t *testing.T) {
 	if list.Active != 1 || list.Contacts[0].Address != addr {
 		t.Fatalf("the confirmed contact: %+v", list)
 	}
+	mailFind(t, addr, regexp.MustCompile(`Welcome to the club, Guest \(`+regexp.QuoteMeta(addr)+`\)\.`))
 	// the proof: a sign-up, confirmed, with the block's own consent text
 	if c := list.Contacts[0]; c.Source != "signup" || c.ConfirmedAt == "" || !strings.HasPrefix(c.Consent, "custom-") ||
 		list.ConsentTexts[c.Consent] != "Yes, send me the club news." {
@@ -663,4 +667,111 @@ func TestNewsletterImportExport(t *testing.T) {
 			t.Fatal("the export is not in the audit log")
 		}
 	}
+}
+
+// TestNewsletterContent: placeholders for each contact (with the name
+// fallback), the checks before sending, tests to people of the wiki, one
+// line for subjects and names, and settings that change only what is
+// given.
+func TestNewsletterContent(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl, cleo struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Content " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Personal news", "text": "For you."}, &nl, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	addr := func(n string) string { return n + stamp + "@example.com" }
+
+	// settings: what is left out stays
+	admin.must("PUT", nlPath+"/settings", map[string]string{"footer": "Example Ltd"}, nil, 204)
+	admin.must("PUT", nlPath+"/settings", map[string]string{"name_fallback": "dear reader"}, nil, 204)
+	var set struct {
+		Footer       string `json:"footer"`
+		NameFallback string `json:"name_fallback"`
+	}
+	admin.must("GET", nlPath+"/settings", nil, &set, 200)
+	if set.Footer != "Example Ltd" || set.NameFallback != "dear reader" {
+		t.Fatalf("the settings: %+v", set)
+	}
+	for _, bad := range []map[string]string{{"welcome_subject": "Only a subject"}, {"name_fallback": "two\nlines"}} {
+		if st, _ := admin.do("PUT", nlPath+"/settings", bad); st != 400 {
+			t.Fatalf("settings %v: %d", bad, st)
+		}
+	}
+
+	// a name is one line, whatever the source brings
+	var rep struct {
+		Added int `json:"added"`
+	}
+	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "consent": true,
+		"data": "email,name\n" + addr("ana") + ",\"Ana\nBcc: evil@example.com\"\n" + addr("ben") + ",\n"}, &rep, 200)
+	if rep.Added != 2 {
+		t.Fatalf("the import: %+v", rep)
+	}
+	var list struct {
+		Contacts []struct {
+			Address string `json:"address"`
+			Name    string `json:"name"`
+		} `json:"contacts"`
+	}
+	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+	for _, c := range list.Contacts {
+		if c.Address == addr("ana") && c.Name != "Ana Bcc: evil@example.com" {
+			t.Fatalf("a name with a line break: %q", c.Name)
+		}
+	}
+
+	// a subject is one line, a text within the wiki's limit for e-mail
+	if st, _ := admin.do("POST", nlPath+"/issues", map[string]string{"subject": "Two\nlines", "body": "x"}); st != 400 {
+		t.Fatalf("a subject with a line break: %d", st)
+	}
+	if st, _ := admin.do("POST", nlPath+"/issues", map[string]string{"subject": "Long", "body": strings.Repeat("x", 17001)}); st != 400 {
+		t.Fatalf("a text above the limit: %d", st)
+	}
+	var is struct {
+		ID int64 `json:"id"`
+	}
+	body := "Hello {{person.display_name}}, this goes to {{person.email}}. {{unknown}} See http://example.com and [click](javascript:alert(1)) and ![](https://example.com/a.png)."
+	admin.must("POST", nlPath+"/issues", map[string]string{"subject": "News for {{person.display_name}}", "body": body}, &is, 201)
+	issuePath := fmt.Sprintf("%s/issues/%d", nlPath, is.ID)
+
+	var check struct {
+		Problems []struct {
+			Kind string `json:"kind"`
+			Text string `json:"text"`
+		} `json:"problems"`
+		WithoutName int `json:"contacts_without_name"`
+	}
+	admin.must("GET", issuePath+"/check", nil, &check, 200)
+	kinds := map[string]string{}
+	for _, p := range check.Problems {
+		kinds[p.Kind] = p.Text
+	}
+	if kinds["placeholder"] != "{{unknown}}" || kinds["link-http"] != "http://example.com" || kinds["link-scheme"] == "" || kinds["image"] == "" ||
+		len(check.Problems) != 4 || check.WithoutName != 0 {
+		t.Fatalf("the check: %+v", check)
+	}
+	// without a fallback the check counts the contacts without a name
+	admin.must("PUT", nlPath+"/settings", map[string]string{"name_fallback": ""}, nil, 204)
+	admin.must("GET", issuePath+"/check", nil, &check, 200)
+	if check.WithoutName != 1 {
+		t.Fatalf("contacts without a name: %+v", check)
+	}
+	admin.must("PUT", nlPath+"/settings", map[string]string{"name_fallback": "dear reader"}, nil, 204)
+
+	// a test to a person of the wiki, by user name; never to others
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "cleo" + stamp, "password": "Cleo-Pw-1234567890", "display_name": "Cleo", "email": addr("cleo")}, &cleo, 201)
+	if st, _ := admin.do("POST", issuePath+"/test-people", map[string]string{"people": "nobody-" + addr("x")}); st != 404 {
+		t.Fatalf("a test to an address outside the wiki: %d", st)
+	}
+	admin.must("POST", issuePath+"/test-people", map[string]string{"people": "cleo" + stamp}, nil, 204)
+	mailFind(t, addr("cleo"), regexp.MustCompile(`Hello dear reader, this goes to (\[e-mail address\]|\[E-Mail-Adresse\])\.`))
+
+	// sent: each contact with their own name, or the fallback
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_bulk": true}, nil, 200)
+	admin.must("POST", issuePath+"/send", nil, nil, 200)
+	mailFind(t, addr("ana"), regexp.MustCompile(`Hello Ana Bcc: evil@example.com, this goes to `+regexp.QuoteMeta(addr("ana"))))
+	mailFind(t, addr("ben"), regexp.MustCompile(`Hello dear reader, this goes to `+regexp.QuoteMeta(addr("ben"))))
 }

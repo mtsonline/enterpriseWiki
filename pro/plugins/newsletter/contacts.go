@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
@@ -150,7 +151,7 @@ func addContact(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		}
 		h := addressHash(addr)
 		if err := tx.QueryRowContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, added_by, address_hash, confirmed_at)
-			VALUES ($7, $1, $2, $3, 'active', 'manager', $4, $5, $6, now()) RETURNING id`, nl, addr, strings.TrimSpace(in.Name), consentManager, personID(call), h[:], st).Scan(&id); err != nil {
+			VALUES ($7, $1, $2, $3, 'active', 'manager', $4, $5, $6, now()) RETURNING id`, nl, addr, cleanName(in.Name), consentManager, personID(call), h[:], st).Scan(&id); err != nil {
 			return err
 		}
 		added = true
@@ -220,3 +221,58 @@ func normalAddress(s string) (string, error) {
 
 // addressHash is the SHA-256 of an address in lower case.
 func addressHash(addr string) [32]byte { return sha256.Sum256([]byte(strings.ToLower(addr))) }
+
+// newContact is an address (normalised) and a name (one line) to add.
+type newContact struct {
+	address, name string
+}
+
+// contactSource is how contacts that are added at once came: the source
+// and the version of their consent; replacePending makes them take the
+// place of sign-ups that wait for their confirmation (when a manager
+// confirmed the consent of each, as with an import).
+type contactSource struct {
+	source, consent string
+	replacePending  bool
+}
+
+// addContactsTx adds the contacts in a few statements within tx (never a
+// statement per contact): not those that are contacts already, nor those
+// that left the newsletter before (only their hash is kept). It returns
+// how many were added and how many had left.
+func addContactsTx(ctx context.Context, tx *sql.Tx, st string, nl int64, list []newContact, src contactSource, by int64) (added, left int, err error) {
+	if len(list) == 0 {
+		return 0, 0, nil
+	}
+	addrs := make([]string, len(list))
+	names := make([]string, len(list))
+	hashes := make([][]byte, len(list))
+	for i, c := range list {
+		h := addressHash(c.address)
+		addrs[i], names[i], hashes[i] = c.address, c.name, h[:]
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT count(DISTINCT address_hash) FROM contacts l WHERE l.site = $1 AND l.newsletter = $2 AND l.state = 'left'
+		AND l.address_hash = ANY($3::bytea[])
+		AND NOT EXISTS (SELECT 1 FROM contacts a WHERE a.site = $1 AND a.newsletter = $2 AND a.state = 'active' AND a.address_hash = l.address_hash)`,
+		st, nl, hashes).Scan(&left); err != nil {
+		return 0, 0, err
+	}
+	if src.replacePending {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = ANY($3::text[])`, st, nl, addrs); err != nil {
+			return 0, 0, err
+		}
+	}
+	// ON CONFLICT: an address added at the same time by someone else
+	res, err := tx.ExecContext(ctx, `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, added_by, address_hash, confirmed_at)
+		SELECT $1, $2, u.address, u.name, 'active', $8, $4, $5, u.hash, now()
+		FROM unnest($3::text[], $6::text[], $7::bytea[]) AS u(address, name, hash)
+		WHERE NOT EXISTS (SELECT 1 FROM contacts c WHERE c.site = $1 AND c.newsletter = $2
+			AND (c.state = 'active' AND lower(c.address) = u.address OR c.state = 'left' AND c.address_hash = u.hash))
+		ON CONFLICT DO NOTHING`,
+		st, nl, addrs, src.consent, by, names, hashes, src.source)
+	if err != nil {
+		return 0, 0, err
+	}
+	k, _ := res.RowsAffected()
+	return int(k), left, nil
+}

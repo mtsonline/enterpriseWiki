@@ -121,7 +121,7 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 		// a sign-up that waits gets a new link (the old one ends); a new
 		// one counts against the limit of waiting sign-ups
 		res, err := tx.ExecContext(r.Context(), `UPDATE contacts SET confirm_hash = $4, name = $5, consent_version = $6, added_at = now()
-			WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = $3`, st, nl, addr, hash[:], strings.TrimSpace(in.Fields.Name), version)
+			WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = $3`, st, nl, addr, hash[:], cleanName(in.Fields.Name), version)
 		if err != nil {
 			return err
 		}
@@ -135,7 +135,7 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 			}
 			ah := addressHash(addr)
 			if _, err := tx.ExecContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, confirm_hash, address_hash)
-				VALUES ($1, $2, $3, $4, 'pending', 'signup', $5, $6, $7)`, st, nl, addr, strings.TrimSpace(in.Fields.Name), version, hash[:], ah[:]); err != nil {
+				VALUES ($1, $2, $3, $4, 'pending', 'signup', $5, $6, $7)`, st, nl, addr, cleanName(in.Fields.Name), version, hash[:], ah[:]); err != nil {
 				return err
 			}
 		}
@@ -191,6 +191,46 @@ func confirmMail(ctx context.Context, tx *sql.Tx, call *pluginv1.CallContext, ti
 	return err
 }
 
+// welcomeMail puts the newsletter's welcome e-mail to a contact who just
+// confirmed into the outbox of tx, if the newsletter has one: with the
+// contact's name and address for the placeholders and the footer. If the
+// administration no longer allows e-mail to other addresses, the welcome
+// is left out (a savepoint undoes only it): the confirmation never fails
+// for it. It tells whether the welcome was queued.
+func welcomeMail(ctx context.Context, tx *sql.Tx, st string, nl int64, addr, name string) (bool, error) {
+	s, err := readSettings(ctx, tx, st, nl)
+	if err != nil || s.WelcomeBody == "" {
+		return false, err
+	}
+	if name == "" {
+		name = s.NameFallback
+	}
+	fill := strings.NewReplacer(tagName, name, tagEmail, addr)
+	foot := ""
+	if s.Footer != "" {
+		foot = "\n\n--\n" + s.Footer
+	}
+	subject, _ := json.Marshal(map[string]string{"en": fill.Replace(s.WelcomeSubject), "de": fill.Replace(s.WelcomeSubject)})
+	body, _ := json.Marshal(map[string]string{
+		"en": fill.Replace(s.WelcomeBody) + foot + "\n\n--\nYou can leave this newsletter with the link in every issue.",
+		"de": fill.Replace(s.WelcomeBody) + foot + "\n\n--\nSie können diesen Newsletter mit dem Link in jeder Ausgabe abbestellen."})
+	if _, err := tx.ExecContext(ctx, `SAVEPOINT welcome`); err != nil {
+		return false, err
+	}
+	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.mail($1, NULL, NULL, $2::jsonb, $3::jsonb, NULL, NULL, ARRAY[$4]::text[])`,
+		st, string(subject), string(body), addr)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "42501" {
+		_, err := tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT welcome`)
+		return false, err
+	}
+	if err != nil {
+		return false, err
+	}
+	_, err = tx.ExecContext(ctx, `RELEASE SAVEPOINT welcome`)
+	return err == nil, err
+}
+
 // confirmSignUp is the action of the wiki's confirmation page: the button
 // there sends the token of the link. A pending contact becomes active; an
 // unknown or expired token is 404 (the wiki then shows its own text).
@@ -211,10 +251,10 @@ func (n *newsletter) confirmSignUp(w http.ResponseWriter, r *http.Request, db *s
 	found := false
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
 		var id, nl int64
-		var st, addr string
-		err := tx.QueryRowContext(r.Context(), `SELECT id, site, newsletter, address FROM contacts
+		var st, addr, name string
+		err := tx.QueryRowContext(r.Context(), `SELECT id, site, newsletter, address, name FROM contacts
 			WHERE state = 'pending' AND confirm_hash = $1 AND added_at > now() - make_interval(days => $2::int) FOR UPDATE`,
-			hash[:], days).Scan(&id, &st, &nl, &addr)
+			hash[:], days).Scan(&id, &st, &nl, &addr, &name)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -236,7 +276,11 @@ func (n *newsletter) confirmSignUp(w http.ResponseWriter, r *http.Request, db *s
 		if _, err := tx.ExecContext(r.Context(), `UPDATE contacts SET state = 'active', confirm_hash = NULL, confirmed_at = now() WHERE id = $1`, id); err != nil {
 			return err
 		}
-		return audit(r.Context(), tx, st, "pro.newsletter.contact.confirm", nl, map[string]any{"contact": id})
+		welcomed, err := welcomeMail(r.Context(), tx, st, nl, addr, name)
+		if err != nil {
+			return err
+		}
+		return audit(r.Context(), tx, st, "pro.newsletter.contact.confirm", nl, map[string]any{"contact": id, "welcome": welcomed})
 	})
 	switch {
 	case err != nil:
