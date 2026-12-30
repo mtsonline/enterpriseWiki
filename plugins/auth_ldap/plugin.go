@@ -279,10 +279,7 @@ func entryAttributes(s map[string]any) []string {
 		attrs = append(attrs, a)
 	}
 	// the attributes the user fields are taken from (field_mapping)
-	for _, a := range mappedAttributes(s) {
-		attrs = append(attrs, a)
-	}
-	return attrs
+	return append(attrs, mappedAttributes(s)...)
 }
 
 // mappedAttributes are the attributes of the setting field_mapping, in a
