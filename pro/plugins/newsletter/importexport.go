@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"database/sql"
 	"encoding/csv"
 	"encoding/json"
@@ -88,12 +87,12 @@ func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *
 	}
 	// the valid rows, each address once
 	rep := importReport{Invalid: []int{}}
-	var addrs, names []string
-	var hashes [][]byte
+	var list []newContact
 	seen := map[string]bool{}
 	for _, row := range rows {
 		addr, err := normalAddress(row.address)
-		if err != nil || utf8.RuneCountInString(row.name) > 200 {
+		name := cleanName(row.name)
+		if err != nil || utf8.RuneCountInString(name) > 200 {
 			rep.Invalids++
 			if len(rep.Invalid) < 100 {
 				rep.Invalid = append(rep.Invalid, row.line)
@@ -105,14 +104,15 @@ func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *
 			continue
 		}
 		seen[addr] = true
-		h := addressHash(addr)
-		addrs, names, hashes = append(addrs, addr), append(names, strings.TrimSpace(row.name)), append(hashes, h[:])
+		list = append(list, newContact{address: addr, name: name})
 	}
 	call := plugin.Call(r.Context())
 	st := site(call)
-	given := len(addrs)
+	given := len(list)
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
-		added, left, err := importContactsTx(r.Context(), tx, st, nl, addrs, names, hashes, personID(call))
+		// the importing manager confirmed the consent: it takes the place
+		// of a sign-up that waits
+		added, left, err := addContactsTx(r.Context(), tx, st, nl, list, contactSource{"manager", consentImport, true}, personID(call))
 		if err != nil {
 			return err
 		}
@@ -125,37 +125,6 @@ func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *
 		return
 	}
 	writeJSON(w, http.StatusOK, rep)
-}
-
-// importContactsTx adds the addresses in a few statements within tx: not
-// those that are contacts already, nor those that left the newsletter
-// before (their hash is kept). A sign-up that waits for one of them gives
-// way to the consent the importing manager confirmed. It returns how many
-// were added and how many had left.
-func importContactsTx(ctx context.Context, tx *sql.Tx, st string, nl int64, addrs, names []string, hashes [][]byte, by int64) (added, left int, err error) {
-	if len(addrs) == 0 {
-		return 0, 0, nil
-	}
-	if err := tx.QueryRowContext(ctx, `SELECT count(DISTINCT address_hash) FROM contacts l WHERE l.site = $1 AND l.newsletter = $2 AND l.state = 'left'
-		AND l.address_hash = ANY($3::bytea[])
-		AND NOT EXISTS (SELECT 1 FROM contacts a WHERE a.site = $1 AND a.newsletter = $2 AND a.state = 'active' AND a.address_hash = l.address_hash)`,
-		st, nl, hashes).Scan(&left); err != nil {
-		return 0, 0, err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = ANY($3::text[])`, st, nl, addrs); err != nil {
-		return 0, 0, err
-	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, added_by, address_hash, confirmed_at)
-		SELECT $1, $2, u.address, u.name, 'active', 'manager', $4, $5, u.hash, now()
-		FROM unnest($3::text[], $6::text[], $7::bytea[]) AS u(address, name, hash)
-		WHERE NOT EXISTS (SELECT 1 FROM contacts c WHERE c.site = $1 AND c.newsletter = $2
-			AND (c.state = 'active' AND lower(c.address) = u.address OR c.state = 'left' AND c.address_hash = u.hash))`,
-		st, nl, addrs, consentImport, by, names, hashes)
-	if err != nil {
-		return 0, 0, err
-	}
-	k, _ := res.RowsAffected()
-	return int(k), left, nil
 }
 
 // readCSV reads the contacts of CSV data: the first row names the

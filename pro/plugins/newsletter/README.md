@@ -21,8 +21,11 @@ All under `/api/v1/x/pro.newsletter/`; the command line has the same actions.
 | Issues | `GET newsletters/{id}/issues` | Write issues |
 | New draft | `POST newsletters/{id}/issues` with `subject`, `body` | Write issues |
 | Change or delete a draft | `PUT`, `DELETE newsletters/{id}/issues/{issue}` | Write issues |
-| Test to yourself | `POST newsletters/{id}/issues/{issue}/test` | Write issues |
+| Check before sending | `GET newsletters/{id}/issues/{issue}/check` | Write issues |
+| Test to yourself or to people of the wiki | `POST newsletters/{id}/issues/{issue}/test`, optionally with `people` (up to 10 e-mail addresses or user names, separated by commas) | Write issues |
 | Send | `POST newsletters/{id}/issues/{issue}/send` | Send issues |
+
+A subject is one line of up to 190 characters, a text has up to 17 000 characters (room for the footer within the wiki's limit for e-mail). `{{person.display_name}}` in the subject or text is the name of each contact (or the name fallback of the newsletter), `{{person.email}}` their address; a test shows marks instead (`[name]`, `[e-mail address]`). The check before sending names unknown placeholders, links without `https` or without a text, links that are no web links, and images (an e-mail as text shows only their address), and counts the contacts without a name when `{{person.display_name}}` has no fallback; the block *Manage the newsletter* shows the same with each draft. A test goes only to people of the wiki, as the sender may see them, never to other addresses. Names are kept on one line: line breaks and control characters become spaces.
 
 Whoever adds a contact confirms that it agreed to receive the newsletter. The same address is one contact. A sent issue never changes and cannot be deleted. Sending puts every contact into the wiki's outbox in one transaction: all or none.
 
@@ -42,7 +45,7 @@ The export answers the active contacts as CSV with the proof of every consent (`
 A new newsletter's page ends with the block *Manage the newsletter*. Who has a permission on the newsletter sees there, live: the number of contacts, the 50 newest with a button to remove each and the form to add one (*Manage contacts*); the drafts with their forms, a test to yourself and deleting (*Write issues*) and sending (*Send issues*), the form for a new issue and the sent issues. Every other reader sees only a short hint, never contacts or issues. The forms and buttons name the newsletter in their params; the wiki fills it into the path of the action and checks the permission there again. Editors may move the block in the page.
 
 ## People and groups of the wiki
-Besides contacts, a newsletter goes to people and groups of the wiki that someone with *Manage contacts* chose (a person by e-mail address or user name, a group by its name, as they may see them): `GET`, `POST newsletters/{id}/audience`, `DELETE newsletters/{id}/audience/{kind}/{id}`, also in the block *Manage the newsletter*. When an issue is sent, the addresses of these people and of the group members, as the sender may see them, become contacts with the source `wiki`; an address that left the newsletter stays out. The plugin needs the grants `users.read`, `groups.read` and `emails.read`.
+Besides contacts, a newsletter goes to people and groups of the wiki that someone with *Manage contacts* chose (a person by e-mail address or user name, a group by its name, as they may see them): `GET`, `POST newsletters/{id}/audience`, `DELETE newsletters/{id}/audience/{kind}/{id}`, also in the block *Manage the newsletter*. When an issue is sent, the addresses of these people and of the group members, as the sender may see them, become contacts with the source `wiki` and the display name as their name; an address that left the newsletter stays out. The plugin needs the grants `users.read`, `groups.read` and `emails.read`.
 
 ## Signing up (double opt-in)
 The block *Newsletter sign-up* (in the group *Forms*) can stand on any page, for guests too; its setting is the number of the newsletter (its page). The wiki draws the form (e-mail address, name if wished, consent), checks the fields and limits the attempts. The address gets an e-mail with a link to the wiki's confirmation page; only the button there makes it a contact. Opening the link changes nothing, so mail programs that open links do not confirm. A sign-up that is not confirmed in time is deleted with its address (job `pending-cleanup`, every hour). The answers never tell whether an address is a contact already.
@@ -51,7 +54,10 @@ A sign-up is taken only for a newsletter the plugin knows: made with its action,
 
 **Legal notes of each block (optional):** what the newsletter is about and how often it comes (shown below the title), an own text of the consent (instead of the default), a note on data protection and a link to the privacy policy (above the button). Left empty, the block shows none of them, for example for internal news whose contacts the managers add. Each contact keeps the version of the consent text it agreed to; an own text is kept once, and the list of contacts names it (`consent_texts`), with how the consent was given (`source`) and when it was confirmed (`confirmed_at`).
 
-**Footer:** who manages the newsletter sets a footer, for example the imprint (`GET`, `PUT newsletters/{id}/settings`, also in the block *Manage the newsletter*, which shows the number of the newsletter for the sign-up block). It ends every issue, every test and the e-mail of a sign-up, which otherwise carries only the confirmation and its link.
+**Settings:** who manages the newsletter sets (`GET`, `PUT newsletters/{id}/settings`, also in the block *Manage the newsletter*, which shows the number of the newsletter for the sign-up block; a field left out stays as it is):
+- `footer`, for example the imprint. It ends every issue, every test and every e-mail of a sign-up; the e-mail with the link otherwise carries only the confirmation and its link.
+- `name_fallback`, the name for `{{person.display_name}}` of a contact without one.
+- `welcome_subject` and `welcome_body` (both or neither): the welcome e-mail to each contact who confirms the sign-up, with `{{person.display_name}}` and `{{person.email}}`. If e-mail to other addresses is no longer allowed, the confirmation still works and the welcome is left out.
 
 | Action | Route | Who |
 |---|---|---|
