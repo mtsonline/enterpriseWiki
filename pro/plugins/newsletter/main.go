@@ -139,6 +139,8 @@ func (n *newsletter) mux() http.Handler {
 	mux.HandleFunc("DELETE /newsletters/{newsletter}/issues/{issue}", n.managed(removeIssue))
 	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/test", n.managed(testIssue))
 	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/send", n.managed(n.sendIssue))
+	mux.HandleFunc("GET /newsletters/{newsletter}/settings", n.managed(getSettings))
+	mux.HandleFunc("PUT /newsletters/{newsletter}/settings", n.managed(putSettings))
 	mux.HandleFunc("POST /signups/{newsletter}", n.withDB(n.signUp))
 	mux.HandleFunc("POST /signup-confirmations", n.withDB(n.confirmSignUp))
 	return mux

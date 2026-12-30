@@ -39,6 +39,10 @@ The block *Newsletter sign-up* (in the group *Forms*) can stand on any page, for
 
 A sign-up is taken only for a newsletter the plugin knows: made with its action, or used once by someone with a permission on it.
 
+**Legal notes of each block (optional):** what the newsletter is about and how often it comes (shown below the title), an own text of the consent (instead of the default), a note on data protection and a link to the privacy policy (above the button). Left empty, the block shows none of them, for example for internal news whose contacts the managers add. Each contact keeps the version of the consent text it agreed to; an own text is kept once, and the list of contacts names it (`consent_texts`), with how the consent was given (`source`) and when it was confirmed (`confirmed_at`).
+
+**Footer:** who manages the newsletter sets a footer, for example the imprint (`GET`, `PUT newsletters/{id}/settings`, also in the block *Manage the newsletter*, which shows the number of the newsletter for the sign-up block). It ends every issue, every test and the e-mail of a sign-up, which otherwise carries only the confirmation and its link.
+
 | Action | Route | Who |
 |---|---|---|
 | Sign up (the public form) | `POST signups/{id}` | everyone, through the block |

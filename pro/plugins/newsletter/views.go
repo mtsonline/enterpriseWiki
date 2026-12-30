@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -68,7 +69,7 @@ func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeVie
 	// the host answers for the person who reads (call token)
 	ctx = plugin.ForCall(plugin.WithCall(ctx, req.GetContext()))
 	may := map[string]bool{}
-	for _, key := range []string{"pro.newsletter.contacts", "pro.newsletter.write", "pro.newsletter.send"} {
+	for _, key := range []string{"pro.newsletter.manage", "pro.newsletter.contacts", "pro.newsletter.write", "pro.newsletter.send"} {
 		res, err := n.host.CheckPermission(ctx, &pluginv1.CheckPermissionRequest{
 			Key: key, Object: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(params.Element, 10)}})
 		if err != nil {
@@ -78,6 +79,13 @@ func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeVie
 	}
 	st := site(req.GetContext())
 	children := []node{}
+	if may["pro.newsletter.manage"] {
+		part, err := settingsPart(ctx, db, st, params.Element)
+		if err != nil {
+			return nil, err
+		}
+		children = append(children, part)
+	}
 	if may["pro.newsletter.contacts"] {
 		part, err := contactsPart(ctx, db, st, params.Element)
 		if err != nil {
@@ -230,4 +238,23 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		children = append(children, node{"kind": "notice", "tone": "info", "text": tr("No issues yet.", "Noch keine Ausgaben.")})
 	}
 	return node{"kind": "section", "title": tr("Issues", "Ausgaben"), "children": children}, nil
+}
+
+// settingsPart: the number of the newsletter (for its sign-up block) and
+// the form of its footer, for who manages it.
+func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, error) {
+	var footer string
+	err := db.QueryRowContext(ctx, `SELECT footer FROM newsletters WHERE site = $1 AND id = $2`, st, nl).Scan(&footer)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	id := strconv.FormatInt(nl, 10)
+	return node{"kind": "section", "title": tr("Settings", "Einstellungen"), "children": []node{
+		node{"kind": "text", "text": tr("Number of this newsletter, for the block \"Newsletter sign-up\": "+id,
+			"Nummer dieses Newsletters, für den Baustein „Newsletter-Anmeldung“: "+id)},
+		node{"kind": "form", "label": tr("Footer of every e-mail", "Fußzeile jeder E-Mail"), "action": "pro.newsletter.settings.put",
+			"params": node{"newsletter": id}, "submit": tr("Save", "Speichern"), "fields": []node{
+				{"name": "footer", "label": tr("Footer, for example the imprint", "Fußzeile, zum Beispiel das Impressum"), "type": "textarea", "value": footer,
+					"help": tr("It ends every issue and the e-mail of a sign-up.", "Sie beendet jede Ausgabe und die E-Mail einer Anmeldung.")}}},
+	}}, nil
 }

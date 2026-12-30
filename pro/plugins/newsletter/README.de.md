@@ -39,6 +39,10 @@ Der Baustein *Newsletter-Anmeldung* (in der Gruppe *Formulare*) kann auf jeder S
 
 Eine Anmeldung wird nur für einen Newsletter angenommen, den das Plugin kennt: angelegt mit seiner Aktion oder einmal von jemandem mit einem Recht darauf genutzt.
 
+**Rechtliche Hinweise je Baustein (freiwillig):** worum es im Newsletter geht und wie oft er kommt (unter dem Titel), ein eigener Text der Einwilligung (statt der Vorgabe), ein Hinweis zum Datenschutz und ein Link zur Datenschutzerklärung (über dem Knopf). Leer gelassen, zeigt der Baustein nichts davon, zum Beispiel bei internen News, deren Kontakte die Verwaltung hinzufügt. Jeder Kontakt behält die Fassung des Einwilligungstexts, dem er zugestimmt hat; ein eigener Text wird einmal gespeichert, und die Liste der Kontakte nennt ihn (`consent_texts`), dazu, wie die Einwilligung gegeben wurde (`source`) und wann sie bestätigt wurde (`confirmed_at`).
+
+**Fußzeile:** Wer den Newsletter verwaltet, legt eine Fußzeile fest, zum Beispiel das Impressum (`GET`, `PUT newsletters/{id}/settings`, auch im Baustein *Den Newsletter verwalten*, der die Nummer des Newsletters für den Anmelde-Baustein zeigt). Sie beendet jede Ausgabe, jeden Test und die E-Mail einer Anmeldung, die sonst nur die Bestätigung und ihren Link enthält.
+
 | Aktion | Route | Wer |
 |---|---|---|
 | Anmelden (das öffentliche Formular) | `POST signups/{id}` | alle, über den Baustein |

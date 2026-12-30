@@ -392,7 +392,19 @@ func TestNewsletterSignUp(t *testing.T) {
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
 	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Open news", "text": "For everyone."}, &nl, 201)
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Join us " + stamp,
-		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", nl.ID)}}, &page, 201)
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf(`::pro.newsletter.signup{newsletter="%d" about="Monthly news of the club." consent_text="Yes, send me the club news." privacy="We keep only your address." privacy_url="/app/help"}`+"\n", nl.ID)}}, &page, 201)
+	// the legal notes of this block, shown with the form
+	var shown struct {
+		HTML string `json:"html"`
+	}
+	guest(t).must("GET", fmt.Sprintf("/api/v1/elements/%d", page.ID), nil, &shown, 200)
+	for _, want := range []string{"Monthly news of the club.", ">Yes, send me the club news.", "We keep only your address.", `href="/app/help"`} {
+		if !strings.Contains(shown.HTML, want) {
+			t.Fatalf("the block lacks %q: %s", want, shown.HTML)
+		}
+	}
+	// the footer of the newsletter ends the e-mail of a sign-up
+	admin.must("PUT", fmt.Sprintf("%s/newsletters/%d/settings", x, nl.ID), map[string]string{"footer": "Example Club, 1 Example Street"}, nil, 204)
 	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
 	g := guest(t)
 	form := "/api/v1/plugins/forms/pro.newsletter/signup"
@@ -418,15 +430,20 @@ func TestNewsletterSignUp(t *testing.T) {
 	}
 	var list struct {
 		Contacts []struct {
-			Address string `json:"address"`
+			Address     string `json:"address"`
+			Source      string `json:"source"`
+			Consent     string `json:"consent"`
+			ConfirmedAt string `json:"confirmed_at"`
 		} `json:"contacts"`
-		Active int `json:"active"`
+		Active       int               `json:"active"`
+		ConsentTexts map[string]string `json:"consent_texts"`
 	}
 	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
 	if list.Active != 0 {
 		t.Fatalf("a sign-up is a contact before it is confirmed: %+v", list)
 	}
 	link := mailFind(t, addr, regexp.MustCompile(`/app/confirm/pro\.newsletter/signup\?token=[0-9a-f]{64}`))
+	mailFind(t, addr, regexp.MustCompile(`Example Club, 1 Example Street`))
 	token := link[strings.Index(link, "token=")+len("token="):]
 
 	// the confirmation page: opening it changes nothing, the button does
@@ -442,6 +459,11 @@ func TestNewsletterSignUp(t *testing.T) {
 	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
 	if list.Active != 1 || list.Contacts[0].Address != addr {
 		t.Fatalf("the confirmed contact: %+v", list)
+	}
+	// the proof: a sign-up, confirmed, with the block's own consent text
+	if c := list.Contacts[0]; c.Source != "signup" || c.ConfirmedAt == "" || !strings.HasPrefix(c.Consent, "custom-") ||
+		list.ConsentTexts[c.Consent] != "Yes, send me the club news." {
+		t.Fatalf("the proof of the consent: %+v", list)
 	}
 	// a link counts once
 	g.must("POST", confirm, map[string]any{"token": token}, &res, 200)

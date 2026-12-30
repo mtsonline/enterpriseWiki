@@ -13,8 +13,20 @@ CREATE TABLE newsletters (
     site        text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
     id          bigint NOT NULL CHECK (id > 0),
     title       jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(title) = 'object' AND length(title::text) <= 4000),
+    -- the footer of every issue and of the e-mail of a sign-up, for
+    -- example the imprint the law asks for (set by who manages it)
+    footer      text NOT NULL DEFAULT '' CHECK (length(footer) <= 2000),
     created_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (site, id)
+);
+
+-- The consent texts of sign-ups that were not the default of the form:
+-- the version a contact keeps is "custom-" and the start of the hash, the
+-- text is kept once here, as proof of what the contact agreed to.
+CREATE TABLE consent_texts (
+    version     text PRIMARY KEY CHECK (length(version) <= 40),
+    text        text NOT NULL CHECK (length(text) BETWEEN 1 AND 500),
+    first_used  timestamptz NOT NULL DEFAULT now()
 );
 
 -- Contacts of a newsletter. An active contact gets the issues as list mail

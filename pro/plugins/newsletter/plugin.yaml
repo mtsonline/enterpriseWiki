@@ -141,7 +141,7 @@ actions:
     query:
       json: '{"type": "object", "additionalProperties": false, "properties": {"q": {"type": "string", "maxLength": 100}, "after": {"type": "string", "pattern": "^[0-9]{1,18}$"}}}'
     response:
-      json: '{"type": "object", "properties": {"contacts": {"type": "array"}, "active": {"type": "integer"}, "next": {"type": "string"}}}'
+      json: '{"type": "object", "properties": {"contacts": {"type": "array"}, "active": {"type": "integer"}, "next": {"type": "string"}, "consent_texts": {"type": "object"}}}'
     success_status: 200
     examples:
       - name: default
@@ -182,6 +182,39 @@ actions:
       - name: default
         given: ['pro.newsletter.contacts.add#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "contact": "${given.pro.newsletter.contacts.add#default.id}"}'
+  - id: pro.newsletter.settings.get
+    category: CATEGORY_ACTION
+    method: GET
+    path: newsletters/{newsletter}/settings
+    summary: {text: {en: Read the settings of a newsletter, de: Die Einstellungen eines Newsletters lesen}}
+    permission: {key: pro.newsletter.manage, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "footer": {"type": "string"}}}'
+    success_status: 200
+    examples:
+      - name: default
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+  - id: pro.newsletter.settings.put
+    category: CATEGORY_ACTION
+    method: PUT
+    path: newsletters/{newsletter}/settings
+    summary: {text: {en: Change the settings of a newsletter, de: Die Einstellungen eines Newsletters ändern}}
+    description: {text: {en: "The footer ends every issue and the e-mail of a sign-up, for example with the imprint.", de: "Die Fußzeile beendet jede Ausgabe und die E-Mail einer Anmeldung, zum Beispiel mit dem Impressum."}}
+    permission: {key: pro.newsletter.manage, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["footer"], "properties": {"footer": {"type": "string", "maxLength": 2000}}}'
+    success_status: 204
+    examples:
+      - name: default
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"footer": "Example Ltd, 1 Example Street, example.com"}'
   - id: pro.newsletter.issues.list
     category: CATEGORY_ACTION
     method: GET
@@ -324,8 +357,10 @@ public_forms:
     description: {text: {en: "Sign up for this newsletter. You get an e-mail with a link to confirm.", de: "Melden Sie sich für diesen Newsletter an. Sie bekommen eine E-Mail mit einem Link zum Bestätigen."}}
     fields:
       json: '{"type": "object", "additionalProperties": false, "required": ["address", "consent"], "properties": {"address": {"type": "string", "format": "email", "maxLength": 254, "title": "E-mail address", "x-ewiki-i18n": {"de": {"title": "E-Mail-Adresse"}}}, "name": {"type": "string", "maxLength": 200, "title": "Name (optional)", "x-ewiki-i18n": {"de": {"title": "Name (freiwillig)"}}}, "consent": {"type": "boolean", "const": true, "title": "I want to receive this newsletter by e-mail. I can leave it with the link in every issue.", "x-ewiki-i18n": {"de": {"title": "Ich möchte diesen Newsletter per E-Mail erhalten. Ich kann ihn mit dem Link in jeder Ausgabe abbestellen."}}}}}'
+    # the legal notes are settings of each block, all optional (decision of
+    # the project owner, 30.12.2026): an internal newsletter needs none
     settings:
-      json: '{"type": "object", "additionalProperties": false, "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$", "title": "Number of the newsletter (its page)", "x-ewiki-i18n": {"de": {"title": "Nummer des Newsletters (seiner Seite)"}}}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$", "title": "Number of the newsletter (its page)", "x-ewiki-i18n": {"de": {"title": "Nummer des Newsletters (seiner Seite)"}}}, "about": {"type": "string", "maxLength": 1000, "title": "What the newsletter is about and how often it comes (optional)", "x-ewiki-i18n": {"de": {"title": "Worum es im Newsletter geht und wie oft er kommt (freiwillig)"}}, "x-ewiki-show": "intro"}, "consent_text": {"type": "string", "maxLength": 500, "title": "Own text of the consent (optional, instead of the default)", "x-ewiki-i18n": {"de": {"title": "Eigener Text der Einwilligung (freiwillig, statt der Vorgabe)"}}, "x-ewiki-show": "label:consent"}, "privacy": {"type": "string", "maxLength": 4000, "title": "Note on data protection (optional)", "x-ewiki-i18n": {"de": {"title": "Hinweis zum Datenschutz (freiwillig)"}}, "x-ewiki-show": "notice"}, "privacy_url": {"type": "string", "format": "uri", "maxLength": 1000, "title": "Privacy policy", "x-ewiki-i18n": {"de": {"title": "Datenschutzerklärung"}}, "x-ewiki-show": "link"}}}'
     action: pro.newsletter.signup
     submit: {text: {en: Sign up, de: Anmelden}}
     done: {text: {en: "Thank you. Please confirm with the link in the e-mail we sent you.", de: "Danke. Bitte bestätigen Sie mit dem Link in der E-Mail, die wir Ihnen geschickt haben."}}
