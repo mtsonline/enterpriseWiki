@@ -69,13 +69,13 @@ var (
 		"POST /api/v1/me/connections/{plugin}/{name}/start": true,
 		"PUT /api/v1/me/connections/{plugin}/{name}/key":    true,
 		"DELETE /api/v1/me/connections/{plugin}/{name}":     true,
-		// a channel of an extension gets the texts of one's notifications:
-		// switching it on is never done through a key
-		"PUT /api/v1/me/notify-channels/{plugin}/{channel}": true,
 		// a change asked for in chat is confirmed or refused by the person
 		// in the wiki, never through a key (the key could be the plugin's)
 		"POST /api/v1/me/confirmations/{code}/confirm": true,
 		"POST /api/v1/me/confirmations/{code}/refuse":  true,
+		// a channel of an extension gets the texts of one's notifications:
+		// switching it on is never done through a key
+		"PUT /api/v1/me/notify-channels/{plugin}/{channel}": true,
 	}
 	meEveryday = map[string]bool{
 		"PUT /api/v1/me/notifications":          true,
