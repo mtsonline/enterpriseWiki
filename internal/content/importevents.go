@@ -66,6 +66,9 @@ type ImportedEventResult struct {
 	ID int64
 	// UIDChanged: the UID of the source was taken, the event got a new one
 	UIDChanged bool
+	// UIDInTrash: it was taken by an event of a calendar in the trash
+	// (restored, the event is there twice)
+	UIDInTrash bool
 }
 
 // EventImporter writes events of the full import; the plugin of calendars
@@ -73,6 +76,10 @@ type ImportedEventResult struct {
 type EventImporter struct {
 	Event      func(ctx context.Context, in ImportedEvent) (ImportedEventResult, error)
 	Occurrence func(ctx context.Context, in ImportedOccurrence) error
+	// Relink puts the addresses of the wiki in place in the description,
+	// address and changed occurrences of an event the run wrote (the
+	// second pass of the import, importlinks.go); true when it changed.
+	Relink func(ctx context.Context, run, id int64, rewrite func(string) string) (bool, error)
 }
 
 type eventImporter struct {
@@ -110,6 +117,19 @@ func (s *Service) ImportOccurrence(ctx context.Context, in ImportedOccurrence) e
 		return apperr.BadRequest("an imported event needs its run")
 	}
 	return ei.fns.Occurrence(WithImporting(ctx, in.Run), in)
+}
+
+// ImportRelinkEvent puts the addresses of the wiki in place in an event the
+// run wrote, through the plugin of calendars.
+func (s *Service) ImportRelinkEvent(ctx context.Context, run, id int64, rewrite func(string) string) (bool, error) {
+	ei := s.eventImporter.Load()
+	if ei == nil || ei.fns.Relink == nil || !s.pluginOn(ei.pluginID) {
+		return false, ErrNoEvents
+	}
+	if run == 0 {
+		return false, apperr.BadRequest("an imported event needs its run")
+	}
+	return ei.fns.Relink(WithImporting(ctx, run), run, id, rewrite)
 }
 
 // EventsAvailable says whether the plugin of calendars is on and writes

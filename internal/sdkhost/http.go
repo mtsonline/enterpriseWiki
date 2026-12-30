@@ -139,7 +139,7 @@ func (p *Plugin) ForwardHTTP(w http.ResponseWriter, r *http.Request, c Call) err
 	}
 	head := &pluginv1.HttpRequestHead{
 		Context: &pluginv1.CallContext{RequestId: c.RequestID, Principal: c.Principal, CallToken: tok, Site: c.Site,
-			Language: c.Language, Deadline: timestamppb.New(deadline), ActionId: c.ActionID},
+			Language: c.Language, Deadline: timestamppb.New(deadline), ActionId: c.ActionID, SiteUrl: c.SiteURL},
 		Method: r.Method, Path: c.Path, Query: r.URL.RawQuery, PathParamsJson: c.PathParamsJSON, Headers: map[string]string{},
 	}
 	for _, h := range slices.Concat(requestHeaders, c.PassHeaders) {

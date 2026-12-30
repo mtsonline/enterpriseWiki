@@ -30,7 +30,7 @@ const kinds: SourceKind[] = [
     kind: 'category', element: true, label: () => t('sources.category'),
     render: async (v, ctx) => {
       const c = await categorySelect({ selected: Number(v.replace('+sub', '')) || ctx.categoryId || undefined });
-      c.select.setAttribute('aria-label', t('sources.category'));
+      c.label(t('sources.category'));
       const sub = checkbox(t('sources.sub'), v === '' || v.endsWith('+sub'));
       return { el: h('span', { class: 'ew-source-value' }, c.el, sub.el), get: () => (c.value() > 0 ? `${c.value()}${sub.input.checked ? '+sub' : ''}` : '') };
     },

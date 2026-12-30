@@ -5,6 +5,9 @@
 #   tests/qa/local.sh                 everything (about 25 minutes)
 #   tests/qa/local.sh functional      one part: functional | load | pentest (after a seed)
 #   tests/qa/local.sh scale           a very large wiki (tests/qa/scale.sql) and its response times
+#   tests/qa/local.sh live            live collaboration of many working groups (editors, whiteboards)
+#   tests/qa/local.sh cluster         level C: live collaboration over three nodes of a cluster
+#                                     (cluster network), then one node fails in the middle of the work
 #
 # Environment:
 #   EWIKI_QA_WORK      working directory (default /tmp/ewiki-qa); results in $EWIKI_QA_WORK/results
@@ -16,6 +19,9 @@
 #   EWIKI_QA_HOLD      measured time per stage (default 40s)
 #   EWIKI_QA_SPIKE     simultaneous requests of the spike test (default 10000, 0: none)
 #   EWIKI_QA_USERS     QA accounts (default 100)
+#   EWIKI_QA_LIVE_STAGES  live: pages x instances x persons per stage (default 1x1x5,1x20x6,10x10x6,50x10x6)
+#   EWIKI_QA_LIVE_HOLD    live: measured time per stage (default 60s)
+#   EWIKI_QA_LIVE_OFFICE  live: office documents x persons per stage (default 10x4,50x4)
 #   EWIKI_QA_SKIP_BUILD=1  use the existing bin/ewiki
 #   EWIKI_QA_KEEP=1    leave wiki and database running afterwards
 #   EWIKI_QA_SCALE     scale test: share of the full size (default 1: 100 000 categories,
@@ -27,7 +33,7 @@ PORT="${EWIKI_QA_PORT:-18080}"
 PGPORT="${EWIKI_QA_PGPORT:-54329}"
 CMD="${1:-all}"
 mkdir -p "$WORK"
-PGPID=""; WIKIPID=""; PROXYPID=""
+PGPID=""; WIKIPID=""; PROXYPID=""; NODEPIDS=""
 PROXY="${EWIKI_QA_PROXY:-}"; PROXYPORT="${EWIKI_QA_PROXY_PORT:-18443}"
 BASE="http://127.0.0.1:$PORT"; [ "$PROXY" = caddy ] && BASE="https://127.0.0.1:$PROXYPORT"
 
@@ -38,6 +44,7 @@ cleanup() {
   fi
   [ -n "$PROXYPID" ] && kill "$PROXYPID" 2>/dev/null || true
   [ -n "$WIKIPID" ] && kill "$WIKIPID" 2>/dev/null || true
+  for p in $NODEPIDS; do kill "$p" 2>/dev/null || true; done
   if [ -n "$PGPID" ]; then as_pg "$PGBIN/pg_ctl -D $WORK/pg -m immediate stop" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
@@ -90,7 +97,34 @@ start_wiki() {
   curl -fs --noproxy '*' "http://127.0.0.1:$PORT/readyz" >/dev/null || { echo "the wiki does not start:" >&2; tail -20 "$WORK/server.log" >&2; exit 1; }
 }
 : >"$WORK/server.log"
+if [ "$CMD" = cluster ]; then
+  # three nodes of one cluster on this machine: the same database and files,
+  # each with its own port, its own port of the cluster network and its key
+  # (ewiki cluster join with a token, as an administrator does it)
+  cfg() { (cd "$INST" && EWIKI_CONFIG="$INST/$1" EWIKI_DATABASE_URL="$EWIKI_QA_DATABASE_URL" "$REPO/bin/ewiki" "${@:2}"); }
+  for n in 1 2 3; do
+    c=config.yaml; [ "$n" = 1 ] || { c="node$n.yaml"; cp "$INST/config.yaml" "$INST/$c"; }
+    cfg "$c" config set mode cluster >/dev/null
+    cfg "$c" config set cluster.dir "$INST/cluster-node$n" >/dev/null
+    cfg "$c" config set cluster.advertise "127.0.0.1:$((PORT + 2000 + n))" >/dev/null
+    cfg "$c" config set cluster.listen "127.0.0.1:$((PORT + 2000 + n))" >/dev/null
+    if [ "$n" != 1 ]; then
+      cfg "$c" config set server.listen "127.0.0.1:$((PORT + n - 1))" >/dev/null
+    fi
+    TOKEN="$(cfg config.yaml cluster token | sed -n 's/.*"token": *"\(ewc_[A-Za-z0-9_-]*\)".*/\1/p')"
+    cfg "$c" cluster join "$TOKEN" >/dev/null
+  done
+  echo "==> three nodes of a cluster: ports $PORT, $((PORT + 1)), $((PORT + 2)); cluster network $((PORT + 2001))-$((PORT + 2003))"
+fi
 start_wiki
+if [ "$CMD" = cluster ]; then
+  for n in 2 3; do
+    (cd "$INST" && EWIKI_CONFIG="$INST/node$n.yaml" EWIKI_DATABASE_URL="$EWIKI_QA_DATABASE_URL" exec "$REPO/bin/ewiki" serve >>"$WORK/node$n.log" 2>&1) &
+    NODEPIDS="$NODEPIDS $!"
+    for _ in $(seq 120); do curl -fs --noproxy '*' "http://127.0.0.1:$((PORT + n - 1))/readyz" >/dev/null 2>&1 && break; sleep 0.5; done
+  done
+  NODE3PID="${NODEPIDS##* }"
+fi
 
 if [ "$PROXY" = caddy ]; then
   # The proxy as in docker/caddy/Caddyfile (same handler: compression, reverse proxy,
@@ -132,7 +166,13 @@ fi
 VERSION="$(cd "$REPO" && git describe --tags --always --dirty 2>/dev/null || echo dev)"
 ARGS=(-base "$BASE" -out "$WORK/results" -spoof-ips -server-pid "$WIKIPID" -users "${EWIKI_QA_USERS:-100}"
   -routes "$REPO/docs/en/developer/api.md" -repo "$REPO" -version "$VERSION"
-  -stages "${EWIKI_QA_STAGES:-100,500,1000,2500,5000,10000}" -hold "${EWIKI_QA_HOLD:-40s}" -spike "${EWIKI_QA_SPIKE:-10000}")
+  -stages "${EWIKI_QA_STAGES:-100,500,1000,2500,5000,10000}" -hold "${EWIKI_QA_HOLD:-40s}" -spike "${EWIKI_QA_SPIKE:-10000}"
+  -live-stages "${EWIKI_QA_LIVE_STAGES:-1x1x5,1x20x6,10x10x6,50x10x6}" -live-hold "${EWIKI_QA_LIVE_HOLD:-60s}"
+  -live-office "${EWIKI_QA_LIVE_OFFICE:-10x4,50x4}")
+if [ "$CMD" = cluster ]; then
+  ARGS+=(-live-nodes "http://127.0.0.1:$PORT,http://127.0.0.1:$((PORT + 1)),http://127.0.0.1:$((PORT + 2))"
+    -live-fail-node "http://127.0.0.1:$((PORT + 2))" -live-fail-pid "$NODE3PID")
+fi
 echo "==> qa $CMD (wiki pid $WIKIPID, version $VERSION)"
 if [ "$CMD" != all ] && [ "$CMD" != seed ]; then "$WORK/qa" seed "${ARGS[@]}"; fi
 if [ "$CMD" = scale ]; then
@@ -159,6 +199,8 @@ if [ "$CMD" = scale ]; then
     "$PSQL" "$EWIKI_QA_DATABASE_URL" -c "SELECT calls, round(mean_exec_time::numeric, 1) AS mean_ms, round(max_exec_time::numeric, 1) AS max_ms, round(total_exec_time::numeric) AS total_ms, left(regexp_replace(query, '\s+', ' ', 'g'), 300) AS query FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20" >"$WORK/results/scale-queries.txt"
     grep -A40 'duration: .* plan:' "$WORK/pg/log" >"$WORK/results/scale-plans.txt" || true
   fi
+elif [ "$CMD" = cluster ]; then
+  "$WORK/qa" live "${ARGS[@]}"
 else
   "$WORK/qa" "$CMD" "${ARGS[@]}"
 fi

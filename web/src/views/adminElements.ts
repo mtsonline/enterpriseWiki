@@ -31,7 +31,8 @@ export async function elementsAdmin(panel: HTMLElement, opts: { heading?: boolea
   const fresh = newest();
   const load = async () => {
     const current = fresh();
-    let data: { items: Found[]; total: number };
+    // more: there are more than total (counted only up to a limit beyond the page)
+    let data: { items: Found[]; total: number; more?: boolean };
     try {
       data = await api.get(`elements${qs({ q: q.value.trim(), type: type.value, category: cats.value() || undefined, sort: sort.value, limit: PAGE, offset, lang: state.lang })}`);
     } catch (e) {
@@ -39,7 +40,7 @@ export async function elementsAdmin(panel: HTMLElement, opts: { heading?: boolea
       return;
     }
     if (!current()) return; // a newer search has started meanwhile
-    status.textContent = data.total ? t('elements.range', { from: offset + 1, to: offset + data.items.length, total: data.total }) : t('elements.none');
+    status.textContent = data.total ? t(data.more ? 'elements.range_more' : 'elements.range', { from: offset + 1, to: offset + data.items.length, total: data.total }) : t('elements.none');
     mount(results, data.items.length ? h('div', { class: 'ew-table-wrap' }, h('table', { class: 'ew-table ew-table--compact' }, h('caption', { class: 'sr-only' }, t('admin.elements')),
       h('thead', null, h('tr', null, ...[t('common.title'), t('element.type'), t('picker.category'), t('shorturl.label'), t('elements.updated'), t('common.actions')].map((x) => h('th', { scope: 'col' }, x)))),
       h('tbody', null, ...data.items.map((x) => h('tr', null,

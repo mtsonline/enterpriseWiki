@@ -172,7 +172,9 @@ func report(dir, title, version string) error {
 	hasSt := readJSON(dir, "static.json", &st) == nil
 	var sc ScaleResult
 	hasSc := readJSON(dir, "scale.json", &sc) == nil
-	if !hasFn && !hasPt && !hasLd && !hasSc {
+	var lv LiveResult
+	hasLv := readJSON(dir, "live.json", &lv) == nil
+	if !hasFn && !hasPt && !hasLd && !hasSc && !hasLv {
 		return fmt.Errorf("no result files in %s", dir)
 	}
 	var b strings.Builder
@@ -448,6 +450,18 @@ func report(dir, title, version string) error {
 	}
 	if hasSc {
 		scaleReport(&b, &sc)
+	}
+	if hasLv {
+		w("## Live collaboration")
+		w("")
+		w("Measured %s on %s. Every person keeps a connection to the live room of their instance (the editor of a page or a whiteboard in it) and writes without pause for %.0f s (%.1f changes a second in the editor; on whiteboards the pointer twice as often). The time is from a change to each other person of the group.", lv.Started.Format("2006-01-02 15:04 MST"), lv.Machine, lv.Hold, lv.Rate)
+		w("")
+		liveTable(&b, &lv)
+		for _, n := range lv.Notes {
+			w("")
+			w("%s", n)
+		}
+		w("")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte(b.String()), 0o600); err != nil {
 		return err

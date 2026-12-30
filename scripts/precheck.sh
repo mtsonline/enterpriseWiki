@@ -145,6 +145,8 @@ startwiki() {
 	./bin/ewiki config set import.dir "$dir/imports"
 	# the SDK's example plugin in the development mode (browser test)
 	[ "$1" = wiki ] && tests/plugins/sdk-dev.sh "$dir/sdk"
+	# a second node of the cluster (browser test: Administration -> Cluster)
+	[ "$1" = wiki ] && tests/cluster/join-node.sh
 	./bin/ewiki serve > "$dir/server.log" 2>&1 &
 	srv=$!
 	for _ in $(seq 1 60); do curl -fs "http://localhost:$port/readyz" >/dev/null && break; sleep 1; done

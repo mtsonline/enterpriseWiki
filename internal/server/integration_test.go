@@ -691,16 +691,19 @@ func TestAPI(t *testing.T) {
 }
 
 // checkRouteCoverage verifies that every registered API route is used by the
-// frontend (core or plugin web code) or by a documented client script.
+// frontend (core or plugin web code) or by a documented client script: the
+// scripts and the test routine tests/qa (decision of the project owner,
+// 26.12.2026: GET /api/v1/categories/tree stays for the API, the command
+// line and the test routine, after the interface moved to the picker).
 func checkRouteCoverage(t *testing.T) {
 	root := filepath.Join("..", "..")
 	var corpus strings.Builder
-	for _, dir := range []string{"web/src", "plugins", "scripts"} {
+	for _, dir := range []string{"web/src", "plugins", "scripts", "tests/qa"} {
 		_ = filepath.WalkDir(filepath.Join(root, dir), func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
 				return nil
 			}
-			if strings.HasSuffix(p, ".ts") || strings.HasSuffix(p, ".sh") {
+			if strings.HasSuffix(p, ".ts") || strings.HasSuffix(p, ".sh") || (dir == "tests/qa" && strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go")) {
 				b, _ := os.ReadFile(p)
 				corpus.Write(b)
 			}
@@ -715,6 +718,10 @@ func checkRouteCoverage(t *testing.T) {
 		"/api/v1/auth/sso/{provider}/callback": true, // called by the identity provider
 		"/api/v1/auth/sso/{provider}/logout":   true, // called by the identity provider (single logout)
 		"/api/v1/plugins/connections/callback": true, // called by the service a plugin connects to (redirect after the sign-in)
+		// called by ewiki cluster join on the new node, where its key is made
+		// (tests/cluster/join-node.sh); never from the browser (decision of
+		// the project owner of 27.12.2026)
+		"/api/v1/instance/cluster/join": true,
 		// SCIM 2.0 service provider: called by directories (Entra ID, Okta)
 		"/app/scim/v2/ServiceProviderConfig": true, "/app/scim/v2/ResourceTypes": true, "/app/scim/v2/Schemas": true,
 		"/app/scim/v2/Users": true, "/app/scim/v2/Users/{id}": true, "/app/scim/v2/Groups": true, "/app/scim/v2/Groups/{id}": true,

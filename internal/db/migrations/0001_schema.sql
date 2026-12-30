@@ -748,6 +748,112 @@ CREATE TABLE media_usage (
 );
 CREATE INDEX media_usage_element ON media_usage(element_id);
 
+-- Every place outside the media library that shows a stored file: the
+-- versions and drafts of elements (attachments, pictures and files in the
+-- text, the picture for link previews), templates of pages and blocks, and
+-- the places plugins announce (e.g. files sent with a form or in the form
+-- of a workflow case). The media library lists the files of all these
+-- places together with its own (decision of the project owner of
+-- 26.12.2026), each with the places the caller may see. Triggers keep the
+-- rows up to date in the transaction that changes a place, so no way of
+-- writing can miss them; plugins keep theirs the same way with triggers in
+-- their migrations. A row goes with its file and its place.
+CREATE TABLE file_refs (
+    id         bigserial PRIMARY KEY,
+    -- no foreign key to files: the check of one would lock the file's row
+    -- (KEY SHARE) for the whole transaction of a place, and a second
+    -- upload of the same content (INSERT … ON CONFLICT DO UPDATE locks the
+    -- row FOR UPDATE) would wait for it, also when the same request waits
+    -- for that upload (a workflow case storing its file in the media
+    -- library). The rows of a deleted file go with it (file_refs_gone).
+    hash       text NOT NULL,
+    element_id bigint REFERENCES elements(id) ON DELETE CASCADE,
+    draft_id   bigint REFERENCES element_drafts(id) ON DELETE CASCADE,
+    template_id bigint REFERENCES element_templates(id) ON DELETE CASCADE,
+    plugin     text CHECK (length(plugin) BETWEEN 1 AND 64),
+    plugin_ref text CHECK (length(plugin_ref) BETWEEN 1 AND 200),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (num_nonnulls(element_id, draft_id, template_id, plugin) = 1 AND (plugin IS NULL) = (plugin_ref IS NULL))
+);
+CREATE UNIQUE INDEX file_refs_element ON file_refs(element_id, hash) WHERE element_id IS NOT NULL;
+CREATE UNIQUE INDEX file_refs_draft ON file_refs(draft_id, hash) WHERE draft_id IS NOT NULL;
+CREATE UNIQUE INDEX file_refs_template ON file_refs(template_id, hash) WHERE template_id IS NOT NULL;
+CREATE UNIQUE INDEX file_refs_plugin ON file_refs(plugin, plugin_ref, hash) WHERE plugin IS NOT NULL;
+CREATE INDEX file_refs_hash ON file_refs(hash);
+
+CREATE FUNCTION file_refs_gone() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM file_refs WHERE hash = OLD.hash;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER files_file_refs AFTER DELETE ON files
+    FOR EACH ROW EXECUTE FUNCTION file_refs_gone();
+
+-- file_hashes are the stored files a text names (a file is named by its
+-- SHA-256 in hexadecimal, as storage.ValidHash checks it)
+CREATE FUNCTION file_hashes(body text) RETURNS SETOF text LANGUAGE sql STABLE AS $$
+    SELECT DISTINCT f.hash FROM regexp_matches(body, '[0-9a-f]{64}', 'g') m JOIN files f ON f.hash = m[1]
+$$;
+
+-- an element refers to the files of all its versions (older versions stay
+-- viewable in its history) and to its picture for link previews
+CREATE FUNCTION file_refs_element(el bigint) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM file_refs WHERE element_id = el;
+    IF EXISTS (SELECT 1 FROM elements WHERE id = el) THEN
+        INSERT INTO file_refs(hash, element_id)
+            SELECT h, el FROM (
+                SELECT file_hashes(v.body::text) AS h FROM element_revisions v WHERE v.element_id = el
+                UNION SELECT file_hashes(e.preview_image) FROM elements e WHERE e.id = el) x
+            ON CONFLICT DO NOTHING;
+    END IF;
+END $$;
+
+CREATE FUNCTION file_refs_revisions() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        INSERT INTO file_refs(hash, element_id) SELECT h, NEW.element_id FROM file_hashes(NEW.body::text) h ON CONFLICT DO NOTHING;
+    ELSE
+        PERFORM file_refs_element(OLD.element_id);
+        IF TG_OP = 'UPDATE' AND NEW.element_id <> OLD.element_id THEN
+            PERFORM file_refs_element(NEW.element_id);
+        END IF;
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER element_revisions_file_refs AFTER INSERT OR UPDATE OF body, element_id OR DELETE ON element_revisions
+    FOR EACH ROW EXECUTE FUNCTION file_refs_revisions();
+
+CREATE FUNCTION file_refs_preview() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM file_refs_element(NEW.id);
+    RETURN NULL;
+END $$;
+CREATE TRIGGER elements_file_refs AFTER UPDATE OF preview_image ON elements
+    FOR EACH ROW WHEN (NEW.preview_image IS DISTINCT FROM OLD.preview_image) EXECUTE FUNCTION file_refs_preview();
+CREATE TRIGGER elements_file_refs_new AFTER INSERT ON elements
+    FOR EACH ROW WHEN (NEW.preview_image <> '') EXECUTE FUNCTION file_refs_preview();
+
+CREATE FUNCTION file_refs_drafts() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM file_refs WHERE draft_id = NEW.id;
+    INSERT INTO file_refs(hash, draft_id) SELECT h, NEW.id FROM file_hashes(NEW.body::text) h ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER element_drafts_file_refs AFTER INSERT OR UPDATE OF body ON element_drafts
+    FOR EACH ROW EXECUTE FUNCTION file_refs_drafts();
+
+-- templates of pages and blocks (decision of the project owner of
+-- 26.12.2026: their files are listed for whoever may change the template)
+CREATE FUNCTION file_refs_templates() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM file_refs WHERE template_id = NEW.id;
+    INSERT INTO file_refs(hash, template_id) SELECT h, NEW.id FROM file_hashes(NEW.body::text) h ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER element_templates_file_refs AFTER INSERT OR UPDATE OF body ON element_templates
+    FOR EACH ROW EXECUTE FUNCTION file_refs_templates();
+
 -- access tokens for office programs (WOPI / OnlyOffice): one file, one
 -- user, one mode; only the SHA-256 of the token is stored
 CREATE TABLE media_access_tokens (
@@ -1824,7 +1930,7 @@ CREATE INDEX import_runs_queued ON import_runs (id) WHERE state IN ('queued', 'c
 CREATE TABLE import_refs (
     run_id     bigint NOT NULL REFERENCES import_runs(id) ON DELETE CASCADE,
     ref        text NOT NULL,
-    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'rules', 'file', 'comment', 'links', 'template', 'redirect', 'old_id', 'group', 'event')),
+    kind       text NOT NULL CHECK (kind IN ('category', 'element', 'draft', 'draft_file', 'rules', 'file', 'comment', 'links', 'template', 'redirect', 'old_id', 'group', 'event')),
     target_id  bigint NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (run_id, ref)
@@ -1868,3 +1974,52 @@ CREATE TABLE import_old_addresses (
 ALTER TABLE element_revisions ADD CONSTRAINT element_revisions_import_run
     FOREIGN KEY (import_run) REFERENCES import_runs(id) ON DELETE SET NULL;
 CREATE INDEX element_revisions_import_run ON element_revisions(import_run) WHERE import_run IS NOT NULL;
+
+-- the names of authors of the source without an account, in the order of
+-- the list of names without an account (content.ImportNameKeySQL: the
+-- first 500 characters, then the MD5 of the whole name, so that no name is
+-- too long for the index)
+CREATE INDEX element_revisions_imported_author ON element_revisions((left(imported_author, 500) COLLATE "C"), (md5(imported_author) COLLATE "C")) WHERE imported_author IS NOT NULL;
+
+-- A name of the source without an account assigned to an account later
+-- (decision of the project owner of 29.12.2026, proposal A5). Never done
+-- by the wiki on its own. The versions (and, through their plugins,
+-- comments) that got the account are kept, so that the assignment can be
+-- taken back while they exist. A deleted account takes its assignments
+-- with it.
+CREATE TABLE import_name_assignments (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name        text NOT NULL CHECK (name <> ''),
+    user_id     bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- how many versions, and by plugin how many of its entries (e.g.
+    -- {"core.comments": 3}), got the account; taking it back needs each of
+    -- these plugins on
+    revisions   int NOT NULL CHECK (revisions >= 0),
+    parts       jsonb NOT NULL DEFAULT '{}',
+    created_by  bigint REFERENCES users(id) ON DELETE SET NULL,
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX import_name_assignments_user ON import_name_assignments(user_id);
+CREATE INDEX import_name_assignments_created_by ON import_name_assignments(created_by) WHERE created_by IS NOT NULL;
+
+-- The versions an assignment gave the account, with who they stood with
+-- before (the person who owned the category above).
+CREATE TABLE import_name_assigned_revisions (
+    assignment_id     bigint NOT NULL REFERENCES import_name_assignments(id) ON DELETE CASCADE,
+    revision_id       bigint NOT NULL REFERENCES element_revisions(id) ON DELETE CASCADE,
+    created_by_before bigint REFERENCES users(id) ON DELETE SET NULL,
+    PRIMARY KEY (assignment_id, revision_id)
+);
+CREATE INDEX import_name_assigned_revisions_revision ON import_name_assigned_revisions(revision_id);
+CREATE INDEX import_name_assigned_revisions_before ON import_name_assigned_revisions(created_by_before) WHERE created_by_before IS NOT NULL;
+
+-- The pages whose newest version got the account: "changed by" shows it,
+-- and taking the assignment back shows the name again.
+CREATE TABLE import_name_assigned_elements (
+    assignment_id     bigint NOT NULL REFERENCES import_name_assignments(id) ON DELETE CASCADE,
+    element_id        bigint NOT NULL REFERENCES elements(id) ON DELETE CASCADE,
+    updated_by_before bigint REFERENCES users(id) ON DELETE SET NULL,
+    PRIMARY KEY (assignment_id, element_id)
+);
+CREATE INDEX import_name_assigned_elements_element ON import_name_assigned_elements(element_id);
+CREATE INDEX import_name_assigned_elements_before ON import_name_assigned_elements(updated_by_before) WHERE updated_by_before IS NOT NULL;

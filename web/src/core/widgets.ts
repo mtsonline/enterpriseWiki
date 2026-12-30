@@ -11,6 +11,7 @@ import { hydrateLinkPreviews } from './linkpreviews';
 import { hydrateSourceLists } from './sourcelists';
 import { hydrateFilePreviews } from './filepreviews';
 import { hydrateIslands } from './islands';
+import { hydratePublicForms } from './publicforms';
 import { enhancePeople } from '../components/person';
 
 export type WidgetFactory = (el: HTMLElement) => void | Promise<void>;
@@ -42,6 +43,8 @@ export function hydrate(root: ParentNode): void {
   hydrateFilePreviews(root);
   // live blocks of plugins: their views, for signed-in readers
   hydrateIslands(root);
+  // public forms of plugins: the wiki drew them, the application sends them
+  hydratePublicForms(root);
   // names the server marked for readers who may open the person (blocks
   // rendered by the server): the name with the menu
   enhancePeople(root);

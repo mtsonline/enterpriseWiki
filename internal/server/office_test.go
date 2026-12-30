@@ -476,3 +476,80 @@ func hs256(t *testing.T, claims any, secret string) string {
 	mac.Write([]byte(msg))
 	return msg + "." + enc.EncodeToString(mac.Sum(nil))
 }
+
+// TestOfficeRateLimit (decision of the project owner of 26.12.2026): all
+// the people of an office server come from its one address. Requests with
+// a valid access token count per token, not against the limit of guests of
+// that address, so many people can work and save at once; a token has its
+// own limit; refused tokens count against the address and are answered
+// with 429 once it is used up, without looking the token up.
+func TestOfficeRateLimit(t *testing.T) {
+	e := setupWith(t, func(c *config.Config) {
+		c.Server.RateLimit.Disabled = false
+		c.Limits = map[string]int64{"core.rate.guest_per_second": 1, "core.rate.guest_burst": 5,
+			"core.office.wopi_rate": 1, "core.office.wopi_burst": 12}
+	})
+	f := newFakeOffice(t)
+	base := e.app.Config.Get().Server.BaseURL
+	if err := e.app.Config.Update(func(c *config.Config) error {
+		if c.Settings == nil {
+			c.Settings = map[string]map[string]any{}
+		}
+		c.Settings["office.collabora"] = map[string]any{"url": f.srv.URL}
+		c.Media.Viewer = "office.collabora"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	admin := e.client()
+	admin.login("admin", adminPW)
+	var cat struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Office load"}}, &cat, 201)
+	open := func(name string) (int64, string) {
+		code, doc := admin.uploadMedium(t, "/api/v1/media", map[string]any{"category_id": cat.ID}, name, []byte("PK "+name))
+		if code != 201 {
+			t.Fatalf("upload %s: %d", name, code)
+		}
+		var o openRes
+		admin.must("POST", fmt.Sprintf("/api/v1/media/%d/open", doc.ID), map[string]string{"viewer": "office.collabora"}, &o, 200)
+		return doc.ID, o.Action.Form["access_token"]
+	}
+	// the refill of 1 a second may let a few more pass under load
+	allowed := func(burst int, start time.Time) int { return burst + int(time.Since(start).Seconds()) + 1 }
+	// three documents from the one address of the office server: each
+	// token gets its own reserve, far more than the guests' 5 together
+	start := time.Now()
+	passed := 0
+	for i := range 3 {
+		id, tok := open(fmt.Sprintf("doc%d.docx", i))
+		codes := map[int]int{}
+		for range 15 {
+			codes[f.call(t, e, base, "GET", fmt.Sprintf("/api/v1/wopi/files/%d", id), tok, nil, nil, true).status]++
+		}
+		if codes[200] < 12 || codes[200] > allowed(12, start) || codes[429] == 0 {
+			t.Fatalf("document %d: %v", i, codes)
+		}
+		passed += codes[200]
+	}
+	if passed <= 5*3 {
+		t.Fatalf("requests with valid tokens counted against the address: %d", passed)
+	}
+	// guessed tokens count against the address: 401 until it is used up, then 429
+	id, _ := open("guess.docx")
+	codes := map[int]int{}
+	start = time.Now()
+	for i := range 10 {
+		codes[f.call(t, e, base, "GET", fmt.Sprintf("/api/v1/wopi/files/%d", id), fmt.Sprintf("guess-%d", i), nil, nil, true).status]++
+	}
+	if codes[401] == 0 || codes[401] > allowed(5, start) || codes[429] == 0 {
+		t.Fatalf("guessed tokens: %v", codes)
+	}
+	// a valid token still works from that address: its own reserve
+	id2, tok2 := open("after.docx")
+	if r := f.call(t, e, base, "GET", fmt.Sprintf("/api/v1/wopi/files/%d", id2), tok2, nil, nil, true); r.status != 429 {
+		// the address used up its refusals; valid tokens are not looked up then
+		t.Fatalf("valid token after the refusals of the address: %d", r.status)
+	}
+}

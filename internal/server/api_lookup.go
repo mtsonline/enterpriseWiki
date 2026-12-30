@@ -19,7 +19,7 @@ func (s *Server) routesLookup() {
 	s.handle("GET /api/v1/elements", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		q := r.URL.Query()
 		cat, _ := strconv.ParseInt(q.Get("category"), 10, 64)
-		list, total, err := s.app.Content.FindElements(r.Context(), content.FindOptions{Q: q.Get("q"), Type: q.Get("type"), Category: cat,
+		list, total, more, err := s.app.Content.FindElements(r.Context(), content.FindOptions{Q: q.Get("q"), Type: q.Get("type"), Category: cat,
 			Recursive: q.Get("recursive") != "0", Sort: q.Get("sort"), Lang: q.Get("lang"), Limit: h.QueryInt(r, "limit", 50), Offset: h.QueryInt(r, "offset", 0)})
 		if err != nil {
 			return nil, err
@@ -27,7 +27,9 @@ func (s *Server) routesLookup() {
 		if list == nil {
 			list = []content.FoundElement{}
 		}
-		return map[string]any{"items": list, "total": total}, nil
+		// more: there are more than total (counted only up to
+		// core.request.count_ahead beyond the offset)
+		return map[string]any{"items": list, "total": total, "more": more}, nil
 	})
 	// GET /api/v1/resolve?path=kalender → {"type": "element"|"category", "id": 12}
 	// action: core.resolve

@@ -565,6 +565,19 @@ func (s *Service) OfficeWatermark(ctx context.Context, m *Medium) string {
 // ItemVersion is the version string office programs see for m.
 func ItemVersion(m *Medium) string { return "v" + strconv.Itoa(m.Version) }
 
+// TokenKnown reports whether tok is an access token the wiki issued and
+// that has not expired, without checking the file or the rights (that is
+// TokenContext's part). The limits of requests use it to count the
+// requests of an office server per token and refused tokens per address.
+func (s *Service) TokenKnown(ctx context.Context, tok string) (bool, error) {
+	if tok == "" || len(tok) > 200 {
+		return false, nil
+	}
+	var known bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_access_tokens WHERE token_hash = $1 AND expires_at > now())`, hashToken(tok)).Scan(&known)
+	return known, err
+}
+
 // RegisterTokenPath marks a path prefix of a plugin endpoint that office
 // servers call with an access token (no session or API key is evaluated
 // there; the handler must call TokenContext).

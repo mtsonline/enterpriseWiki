@@ -269,6 +269,7 @@ func (s *Server) routes() {
 	s.routesPrerender()
 	s.routesWebhooks()
 	s.routesSites()
+	s.routesCluster()
 	s.routesDatabaseState()
 	s.routesLicense()
 	s.routesPermissions()
@@ -303,6 +304,7 @@ func (s *Server) routes() {
 	s.routesSettingsTransfer()
 	s.routesPlugins()
 	s.routesSDKPlugins()
+	s.routesSDKPublicForms()
 	s.routesSDKPackages()
 	s.routesImports()
 }

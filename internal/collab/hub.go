@@ -47,7 +47,11 @@ type User struct {
 	Name string `json:"name"`
 }
 
-// Hub holds the rooms (one per document).
+// Hub holds the rooms (one per document). Its lock guards only the map of
+// rooms (joining and leaving); each room has its own lock for its peers, so
+// the messages of one room never wait for another room (the load test of
+// live collaboration: one lock for all rooms let thousands of working
+// groups wait for each other). Lock order: Hub.mu before room.mu.
 type Hub struct {
 	mu    sync.Mutex
 	rooms map[string]*room
@@ -55,18 +59,44 @@ type Hub struct {
 	// Limits returns the persons per document and the connections per
 	// person and document (expert settings of the app; nil: 50 and 5).
 	Limits func() (persons, perPerson int)
+	// Remote carries the rooms to the other nodes of a cluster (nil: one
+	// node). It is set before the first editor joins.
+	Remote Remote
+}
+
+// Remote carries the messages of rooms between the nodes of a cluster
+// (internal/collab/relay.go over internal/cluster).
+type Remote interface {
+	// Publish sends a message of room key to the nodes with editors there.
+	Publish(key string, data []byte)
+	// Present tells the other nodes who edits room key at this node now
+	// (none: the node left the room).
+	Present(key string, users []Present)
+}
+
+// Present is an editor of a room at some node: who, and since when (the
+// one who joined first in the whole cluster leads the room).
+type Present struct {
+	User User      `json:"user"`
+	At   time.Time `json:"at"`
 }
 
 // NewHub creates a hub.
 func NewHub() *Hub { return &Hub{rooms: map[string]*room{}} }
 
 type room struct {
+	key   string
+	mu    sync.Mutex
 	peers map[*peer]bool
+	// remote: the editors of the room at other nodes, by node
+	remote map[int64][]Present
 }
 
 type peer struct {
 	user User
+	room *room // the room it joined (fixed for its life)
 	seq  uint64
+	at   time.Time // when it joined (who leads the room in a cluster)
 	// Yjs client id and last awareness clock (see stampAwareness)
 	client, clock uint64
 	bound         bool
@@ -95,11 +125,14 @@ var ErrFull = errors.New("too many editors of this document")
 // Peers returns the number of editors in a room.
 func (h *Hub) Peers(key string) int {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	if r := h.rooms[key]; r != nil {
-		return len(r.peers)
+	r := h.rooms[key]
+	h.mu.Unlock()
+	if r == nil {
+		return 0
 	}
-	return 0
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.peers)
 }
 
 func (h *Hub) join(key string, u User) (*peer, error) {
@@ -107,16 +140,27 @@ func (h *Hub) join(key string, u User) (*peer, error) {
 	defer h.mu.Unlock()
 	r := h.rooms[key]
 	if r == nil {
-		r = &room{peers: map[*peer]bool{}}
+		r = &room{key: key, peers: map[*peer]bool{}}
 		h.rooms[key] = r
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	// S-06: persons are counted, not connections; one person cannot fill
-	// a room with connections
+	// a room with connections. In a cluster the editors at the other nodes
+	// count as well.
 	mine, persons := 0, map[int64]bool{}
 	for q := range r.peers {
 		persons[q.user.ID] = true
 		if q.user.ID == u.ID {
 			mine++
+		}
+	}
+	for _, list := range r.remote {
+		for _, q := range list {
+			persons[q.User.ID] = true
+			if q.User.ID == u.ID {
+				mine++
+			}
 		}
 	}
 	maxPersons, perPerson := 50, 5
@@ -130,23 +174,41 @@ func (h *Hub) join(key string, u User) (*peer, error) {
 		return nil, ErrFull
 	}
 	h.seq++
-	p := &peer{user: u, seq: h.seq, send: make(chan frame, queueSize), quit: make(chan struct{})}
+	p := &peer{user: u, room: r, seq: h.seq, at: time.Now(), send: make(chan frame, queueSize), quit: make(chan struct{})}
 	r.peers[p] = true
 	h.announce(r)
+	h.present(key, r)
 	return p, nil
+}
+
+// present tells the other nodes who edits the room here (r.mu held).
+func (h *Hub) present(key string, r *room) {
+	if h.Remote == nil {
+		return
+	}
+	list := make([]Present, 0, len(r.peers))
+	for p := range r.peers {
+		list = append(list, Present{User: p.user, At: p.at})
+	}
+	h.Remote.Present(key, list)
 }
 
 func (h *Hub) leave(key string, p *peer) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	r := h.rooms[key]
-	if r == nil || !r.peers[p] {
+	r := p.room
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.peers[p] {
 		return
 	}
 	delete(r.peers, p)
 	p.close()
-	if len(r.peers) == 0 {
-		delete(h.rooms, key)
+	h.present(key, r)
+	if len(r.peers) == 0 && len(r.remote) == 0 {
+		if h.rooms[key] == r {
+			delete(h.rooms, key)
+		}
 		return
 	}
 	if p.bound {
@@ -155,6 +217,9 @@ func (h *Hub) leave(key string, p *peer) {
 		gone := appendBytes([]byte{MsgAwareness}, appendBytes(u, []byte("null")))
 		for o := range r.peers {
 			h.deliver(o, frame{websocket.MessageBinary, gone})
+		}
+		if h.Remote != nil {
+			h.Remote.Publish(key, gone)
 		}
 	}
 	h.announce(r)
@@ -170,13 +235,25 @@ type control struct {
 	Users  []User `json:"users"`
 }
 
-// announce sends every peer the list of the others (h.mu held).
+// announce sends every peer the list of the others (r.mu held).
 func (h *Hub) announce(r *room) {
 	all := make([]*peer, 0, len(r.peers))
 	for p := range r.peers {
 		all = append(all, p)
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].seq < all[j].seq })
+	// the editors at other nodes, and the earliest of them: who joined
+	// first in the whole cluster leads (at equal times the local one)
+	var others []User
+	var firstRemote time.Time
+	for _, list := range r.remote {
+		for _, q := range list {
+			others = append(others, q.User)
+			if firstRemote.IsZero() || q.At.Before(firstRemote) {
+				firstRemote = q.At
+			}
+		}
+	}
 	for _, p := range all {
 		users := []User{}
 		for _, o := range all {
@@ -184,9 +261,97 @@ func (h *Hub) announce(r *room) {
 				users = append(users, o.user)
 			}
 		}
-		b, _ := json.Marshal(control{Type: "peers", Peers: len(all) - 1, Leader: all[0] == p, First: len(all) == 1, Users: users})
+		users = append(users, others...)
+		lead := all[0] == p && (firstRemote.IsZero() || !firstRemote.Before(p.at))
+		b, _ := json.Marshal(control{Type: "peers", Peers: len(users), Leader: lead, First: len(users) == 0, Users: users})
 		h.deliver(p, frame{websocket.MessageText, b})
 	}
+}
+
+// FromRemote delivers a message of room key that came from another node to
+// the editors here (it is not passed on: every node sends to all others).
+func (h *Hub) FromRemote(key string, data []byte) {
+	h.mu.Lock()
+	r := h.rooms[key]
+	h.mu.Unlock()
+	if r == nil || len(data) == 0 {
+		return
+	}
+	switch data[0] {
+	case MsgSync, MsgAwareness, MsgSaved:
+	default:
+		return // only what an editor here could have sent
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for p := range r.peers {
+		h.deliver(p, frame{websocket.MessageBinary, data})
+	}
+}
+
+// RemotePresent records who edits room key at node (none: nobody there any
+// more) and tells the editors here.
+func (h *Hub) RemotePresent(node int64, key string, list []Present) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r := h.rooms[key]
+	if r == nil {
+		if len(list) == 0 {
+			return
+		}
+		r = &room{key: key, peers: map[*peer]bool{}}
+		h.rooms[key] = r
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.remote == nil {
+		r.remote = map[int64][]Present{}
+	}
+	if len(list) == 0 {
+		delete(r.remote, node)
+	} else {
+		r.remote[node] = list
+	}
+	if len(r.peers) == 0 && len(r.remote) == 0 {
+		delete(h.rooms, key)
+		return
+	}
+	h.announce(r)
+}
+
+// NodeGone forgets the editors of a node that left the cluster or lost its
+// connection; they join again through another node.
+func (h *Hub) NodeGone(node int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for key, r := range h.rooms {
+		r.mu.Lock()
+		if _, ok := r.remote[node]; ok {
+			delete(r.remote, node)
+			if len(r.peers) == 0 && len(r.remote) == 0 {
+				delete(h.rooms, key)
+			} else {
+				h.announce(r)
+			}
+		}
+		r.mu.Unlock()
+	}
+}
+
+// Rooms returns the keys of the rooms with editors at this node and who
+// they are (a node that connects again is told them).
+func (h *Hub) Rooms() map[string][]Present {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := map[string][]Present{}
+	for key, r := range h.rooms {
+		r.mu.Lock()
+		for p := range r.peers {
+			out[key] = append(out[key], Present{User: p.user, At: p.at})
+		}
+		r.mu.Unlock()
+	}
+	return out
 }
 
 // deliver queues a frame; a peer whose queue is full is disconnected.
@@ -198,17 +363,19 @@ func (h *Hub) deliver(p *peer, f frame) {
 	}
 }
 
-func (h *Hub) broadcast(key string, from *peer, data []byte) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	r := h.rooms[key]
-	if r == nil {
-		return
-	}
+// broadcast sends data to every other peer of the room of from (only that
+// room is locked).
+func (h *Hub) broadcast(from *peer, data []byte) {
+	r := from.room
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	for p := range r.peers {
 		if p != from {
 			h.deliver(p, frame{websocket.MessageBinary, data})
 		}
+	}
+	if h.Remote != nil && len(r.remote) > 0 {
+		h.Remote.Publish(r.key, data)
 	}
 }
 
@@ -285,18 +452,18 @@ func (h *Hub) Serve(ctx context.Context, c *websocket.Conn, key string, u User, 
 		}
 		switch data[0] {
 		case MsgSync:
-			h.broadcast(key, p, data)
+			h.broadcast(p, data)
 		case MsgSaved:
 			// [3, rev, user]: the user is the sender, not what it claims
 			if rev, _, err := readVarUint(data[1:]); err == nil {
-				h.broadcast(key, p, appendVarUint(appendVarUint([]byte{MsgSaved}, rev), uint64(max(p.user.ID, 0))))
+				h.broadcast(p, appendVarUint(appendVarUint([]byte{MsgSaved}, rev), uint64(max(p.user.ID, 0))))
 			}
 		case MsgAwareness:
-			h.mu.Lock() // client and clock of p are read by leave
+			p.room.mu.Lock() // client and clock of p are read by leave
 			out, ok := p.stampAwareness(data)
-			h.mu.Unlock()
+			p.room.mu.Unlock()
 			if ok {
-				h.broadcast(key, p, out)
+				h.broadcast(p, out)
 			}
 		}
 	}

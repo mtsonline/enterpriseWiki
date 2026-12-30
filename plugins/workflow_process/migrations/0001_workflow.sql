@@ -179,3 +179,22 @@ CREATE TABLE plugin_workflow_deadlines (
     uid         text NOT NULL,
     PRIMARY KEY (instance_id, user_id)
 );
+
+-- The files of the forms of cases are places of the media library, which
+-- lists the files of every source (table file_refs of the core, kind
+-- workflow.process, the case as ref; filesource.go checks the rights). The
+-- trigger keeps them in the transaction of every change of the data.
+CREATE FUNCTION plugin_workflow_instances_file_refs() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP <> 'INSERT' THEN
+        DELETE FROM file_refs WHERE plugin = 'workflow.process' AND plugin_ref = OLD.id::text;
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+        INSERT INTO file_refs(hash, plugin, plugin_ref)
+            SELECT h, 'workflow.process', NEW.id::text FROM file_hashes(NEW.data::text) h
+            ON CONFLICT DO NOTHING;
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER plugin_workflow_instances_file_refs AFTER INSERT OR UPDATE OF data OR DELETE ON plugin_workflow_instances
+    FOR EACH ROW EXECUTE FUNCTION plugin_workflow_instances_file_refs();

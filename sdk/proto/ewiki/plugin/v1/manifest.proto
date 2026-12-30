@@ -174,6 +174,47 @@ message Manifest {
 
   repeated UiContribution ui = 68;
   repeated ThemeDef themes = 69;
+  // Forms for everyone, guests too, drawn by the host as a block of pages.
+  repeated PublicFormDef public_forms = 75;
+  // Pages of the host behind a link from an e-mail, with a button.
+  repeated ConfirmPageDef confirm_pages = 76;
+}
+
+// PublicFormDef is a form for everyone, guests too (a sign-up, a request).
+// The host draws it as the block <plugin-id>.<name> from fields, checks
+// what is sent against fields, counts per address and hour, and calls the
+// public action with the settings of the block (in the path where the
+// action has path parameters) and the body {"settings", "fields"}. The
+// browser learns only the host's texts, never an answer of the plugin.
+message PublicFormDef {
+  string name = 1;
+  LocalizedText label = 2;
+  LocalizedText description = 3;
+  // JSON schema of an object of at most 10 fields: strings (format email
+  // allowed) and booleans; title and description of each are its label.
+  Schema fields = 4;
+  // JSON schema of the settings of the block (the editor's dialog).
+  Schema settings = 5;
+  // Id of an action of the plugin with public = true.
+  string action = 6;
+  LocalizedText submit = 7;
+  // Shown after a successful send.
+  LocalizedText done = 8;
+}
+
+// ConfirmPageDef is a page of the host for a link in an e-mail
+// (/app/x/<plugin-id>/confirm/<name>?token=…). Opening it changes nothing
+// (mail programs open links in advance); only its button calls the public
+// action with {"token"}. The host shows done or failed.
+message ConfirmPageDef {
+  string name = 1;
+  LocalizedText title = 2;
+  LocalizedText text = 3;
+  LocalizedText button = 4;
+  // Id of an action of the plugin with public = true.
+  string action = 5;
+  LocalizedText done = 6;
+  LocalizedText failed = 7;
 }
 
 // NamedDef describes an extension point that needs a name, texts and

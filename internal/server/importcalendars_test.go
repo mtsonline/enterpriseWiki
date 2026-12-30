@@ -41,14 +41,16 @@ func TestImportCalendars(t *testing.T) {
 		{Kind: "user", Ref: "u-1", Username: "anna", DisplayName: "Anna"},
 		{Kind: "user", Ref: "u-9", Username: "nobody-here", DisplayName: "Nobody here"},
 		{Kind: "category", Ref: "c-1", Title: "Team space"},
+		{Kind: "element", Ref: "e-80", Category: "c-1", Type: "core.html", CreatedAt: "2026-01-02T03:04:05Z"},
+		{Kind: "revision", Element: "e-80", Number: 1, Lang: "en", Title: "Sync notes", Body: &importfile.Body{Format: importfile.FormatMarkdown, Source: "notes\n"}, At: "2026-01-02T03:04:05Z"},
 		{Kind: "calendar", Ref: "k-0", Name: "Team calendars", Type: "calendar", Category: "c-1", Description: "All <dates> of the team"},
 		{Kind: "calendar", Ref: "k-1", Name: "Meetings", Type: "events", Parent: "k-0", Color: "#1F845A", TimeZone: "Europe/Vienna"},
 		{Kind: "calendar", Ref: "k-2", Name: "Board", Type: "events", Parent: "k-0", TimeZone: "UTC"},
 		{Kind: "calendar", Ref: "k-3", Name: "Holidays", Type: "subscription", Parent: "k-0", Settings: map[string]string{"sourceLocation": "https://calendar.example.com/holidays.ics"}},
 		{Kind: "event", Ref: "ev-1", Calendar: "k-1", Title: "Weekly sync", Start: "2027-03-01T09:00:00Z", End: "2027-03-01T10:00:00Z",
-			Recurrence: "FREQ=WEEKLY;COUNT=4", Exclusions: []string{"2027-03-08T09:00:00Z"}, UID: "sync-1@source.example.com", Author: "u-1", Invitees: []string{"u-1", "u-9"}},
+			Description: "[Sync notes](/.ewiki-import/ref/e-80)", Recurrence: "FREQ=WEEKLY;COUNT=4", Exclusions: []string{"2027-03-08T09:00:00Z"}, UID: "sync-1@source.example.com", Author: "u-1", Invitees: []string{"u-1", "u-9"}},
 		{Kind: "event", Ref: "ev-2", Calendar: "k-1", Title: "Weekly sync (moved)", Start: "2027-03-15T13:00:00Z", End: "2027-03-15T14:00:00Z",
-			RecurrenceID: "2027-03-15T09:00:00Z", UID: "sync-1@source.example.com"},
+			RecurrenceID: "2027-03-15T09:00:00Z", UID: "sync-1@source.example.com", Description: "Moved, see [the notes](/.ewiki-import/ref/e-80)"},
 		{Kind: "event", Ref: "ev-3", Calendar: "k-2", Title: "Board meeting", Start: "2027-03-02T15:00:00Z", End: "2027-03-02T17:00:00Z", UID: "board-1@source.example.com"},
 		{Kind: "event", Ref: "ev-4", Calendar: "k-1", Title: "Every second", Start: "2027-03-03T09:00:00Z", Recurrence: "FREQ=SECONDLY", UID: "odd-1@source.example.com"},
 		{Kind: "permission", Calendar: "k-2", Subject: "u-1", Restrict: true, SourceRights: []string{"view", "edit"}},
@@ -57,7 +59,7 @@ func TestImportCalendars(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"kind:calendar"},
+	if err := w.Close(&importfile.Manifest{Tool: importfile.Tool{Name: "test", Version: "1"}, Needs: []string{"kind:calendar", "type:core.html"},
 		Questions: []string{"calendars", "calendar_subscriptions"}}, []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +123,15 @@ func TestImportCalendars(t *testing.T) {
 	if uid != "sync-1@source.example.com" || rrule != "FREQ=WEEKLY;COUNT=4" || exdates != "{2027-03-08}" || !strings.Contains(overrides, `"2027-03-15"`) || !strings.Contains(overrides, "moved") {
 		t.Fatalf("series: %s %s %s %s", uid, rrule, exdates, overrides)
 	}
+	// the addresses of the import file in the descriptions point into the
+	// wiki: of the event and of its changed occurrence
+	var desc string
+	if err := e.app.DB.QueryRow(ctx, `SELECT description FROM plugin_events WHERE id = $1`, ref("ev-1")).Scan(&desc); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(desc, importfile.RefPrefix) || !strings.Contains(desc, "[Sync notes](/") || strings.Contains(overrides, importfile.RefPrefix) || !strings.Contains(overrides, "the notes](/") {
+		t.Fatalf("addresses of the import file left in the event: %q %s", desc, overrides)
+	}
 	var status string
 	if err := e.app.DB.QueryRow(ctx, `SELECT status FROM plugin_event_registrations WHERE event_id = $1 AND user_id = $2 AND occurrence = '2027-03-01'`, ref("ev-1"), anna.ID).Scan(&status); err != nil || status != "interested" {
 		t.Fatalf("invited: %q %v", status, err)
@@ -154,17 +165,23 @@ func TestImportCalendars(t *testing.T) {
 		t.Fatalf("changes: %+v", plan.Changed)
 	}
 	admin.must("DELETE", fmt.Sprintf("/api/v1/acl/%d", rule.ID), nil, nil, 204)
-	// undone and written again: the UID is taken by the event in the trash
+	// undone and written again: the UID is taken by the event in the trash;
+	// the old one stays there (restored, it is there twice) and the result
+	// names it (decision of the project owner of 27.12.2026)
 	admin.must("POST", fmt.Sprintf("/api/v1/admin/imports/%d/undo", run.ID), nil, nil, 200)
 	runImport(t, e, admin, run.ID, "test")
 	_, again := runImport(t, e, admin, run.ID, "write")
-	changed := false
+	inTrash := false
 	for _, it := range again.Review {
-		if it.Code == "uid_changed" && it.Ref == "ev-1" {
-			changed = true
+		if it.Code == "uid_in_trash" && it.Ref == "ev-1" {
+			inTrash = true
 		}
 	}
-	if !changed || again.Counts["event"] != 2 {
+	if !inTrash || again.Counts["event"] != 2 {
 		t.Fatalf("written again: %+v", again)
+	}
+	var events int
+	if err := e.app.DB.QueryRow(ctx, `SELECT count(*) FROM plugin_events`).Scan(&events); err != nil || events != 4 {
+		t.Fatalf("events after writing again (the old ones stay in the trash): %d %v", events, err)
 	}
 }

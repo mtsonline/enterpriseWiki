@@ -109,7 +109,7 @@ func (s *Service) SearchIn(ctx context.Context, q string, tags []string, lang st
 				AND ($4::bigint[] IS NULL OR d.category_id = ANY($4))
 				AND `+f.SQL("e", &args)+`
 				AND ($4::bigint[] IS NOT NULL OR (e.classification < 3 AND NOT EXISTS (SELECT 1 FROM categories hc JOIN categories hx ON hx.id = d.category_id WHERE (hc.hidden OR hc.archived_at IS NOT NULL OR hc.classification >= 3) AND hx.path <@ hc.path))) -- hidden categories only when searched explicitly
-			ORDER BY ts_rank(d.tsv, q) DESC, (d.lang = $3) DESC LIMIT 1000`, args...)
+			ORDER BY ts_rank(d.tsv, q) DESC, (d.lang = $3) DESC LIMIT 1000`, acl.Planned(args)...)
 	} else {
 		args := []any{tags, lang, scope}
 		// acl: filtered (ElementFilter)
@@ -118,7 +118,7 @@ func (s *Service) SearchIn(ctx context.Context, q string, tags []string, lang st
 			WHERE e.deleted_at IS NULL AND NOT e.hidden AND e.tags @> $1 AND ($3::bigint[] IS NULL OR d.category_id = ANY($3))
 				AND `+f.SQL("e", &args)+`
 				AND ($3::bigint[] IS NOT NULL OR (e.classification < 3 AND NOT EXISTS (SELECT 1 FROM categories hc JOIN categories hx ON hx.id = d.category_id WHERE (hc.hidden OR hc.archived_at IS NOT NULL OR hc.classification >= 3) AND hx.path <@ hc.path)))
-			ORDER BY e.updated_at DESC, (d.lang = $2) DESC LIMIT 1000`, args...)
+			ORDER BY e.updated_at DESC, (d.lang = $2) DESC LIMIT 1000`, acl.Planned(args)...)
 	}
 	if err != nil {
 		return nil, err
@@ -163,12 +163,19 @@ func (s *Service) searchCategories(ctx context.Context, q string, tags []string,
 		res.Elements[i].Snippet = sn
 	}
 	p := identity.From(ctx)
-	like := "%" + strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(q), "%", ""), "_", "") + "%"
+	// a backslash is the escape of LIKE: written twice, it stands for itself
+	like := "%" + strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(q), "%", ""), "_", ""), `\`, `\\`) + "%"
+	// titles::text ILIKE first: a quick look at the whole titles as text
+	// leaves out most categories before each title is read on its own
+	// (half the time with 100 000 categories). The text of JSON writes ",
+	// \ and control characters with a backslash, so a term with these
+	// skips the quick look.
+	quick := strings.IndexFunc(like, func(r rune) bool { return r == '"' || r == '\\' || r < 0x20 }) < 0
 	crow, err := s.pool.Query(ctx, `SELECT id, titles, tags FROM categories WHERE deleted_at IS NULL AND (
-			($1 <> '%%' AND EXISTS (SELECT 1 FROM jsonb_each_text(titles) t WHERE t.value ILIKE $1))
+			($1 <> '%%' AND (NOT $4 OR titles::text ILIKE $1) AND EXISTS (SELECT 1 FROM jsonb_each_text(titles) t WHERE t.value ILIKE $1))
 			OR (cardinality($2::text[]) > 0 AND tags @> $2)) AND ($3::bigint[] IS NULL OR id = ANY($3))
 			AND ($3::bigint[] IS NOT NULL OR NOT EXISTS (SELECT 1 FROM categories hc WHERE (hc.hidden OR hc.archived_at IS NOT NULL OR hc.classification >= 3) AND categories.path <@ hc.path))
-			ORDER BY nlevel(path), position LIMIT 200`, like, tags, scope)
+			ORDER BY nlevel(path), position LIMIT 200`, like, tags, scope, quick)
 	if err != nil {
 		return nil, err
 	}
@@ -679,7 +686,7 @@ func (s *Service) Recent(ctx context.Context, category int64, limit int) ([]Rece
 		WHERE e.deleted_at IS NULL AND NOT e.hidden AND c.deleted_at IS NULL
 		AND ($1::bigint = 0 OR c.path <@ (SELECT path FROM categories WHERE id=$1::bigint))
 		AND `+f.SQL("e", &args)+`
-		ORDER BY e.updated_at DESC LIMIT $2`, args...)
+		ORDER BY e.updated_at DESC LIMIT $2`, acl.Planned(args)...)
 	if err != nil {
 		return nil, err
 	}
@@ -707,23 +714,79 @@ func (s *Service) RecentlyEditedByMe(ctx context.Context, limit int) ([]RecentIt
 	if err != nil {
 		return nil, err
 	}
-	args := []any{p.UserID, limit}
-	// acl: filtered (ElementFilter)
-	rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id, e.titles, max(r.created_at) AS at
-		FROM element_revisions r JOIN elements e ON e.id = r.element_id JOIN categories c ON c.id = e.category_id
-		WHERE r.created_by = $1 AND e.deleted_at IS NULL AND c.deleted_at IS NULL AND `+f.SQL("e", &args)+`
-		GROUP BY e.id, e.category_id, e.titles ORDER BY at DESC LIMIT $2`, args...)
-	if err != nil {
-		return nil, err
+	// The person's revisions newest first, through the index on
+	// (created_by, created_at), in batches: a person who imported or
+	// edited millions of revisions is not read in full (load test of large
+	// wikis, 24.12.2026). Each page counts once, at its newest own
+	// revision; pages the person may no longer see or that are deleted are
+	// skipped, so the result is the same as reading everything.
+	const batch = 1000
+	out := []RecentItem{}
+	seen := map[int64]bool{}
+	var curAt time.Time
+	var curID int64
+	for first := true; len(out) < limit; first = false {
+		rows, err := s.pool.Query(ctx, `SELECT id, element_id, created_at FROM element_revisions
+			WHERE created_by = $1 AND ($2 OR created_at < $3 OR (created_at = $3 AND id < $4))
+			ORDER BY created_at DESC, id DESC LIMIT $5`, p.UserID, first, curAt, curID, batch)
+		if err != nil {
+			return nil, err
+		}
+		type rev struct {
+			id, element int64
+			at          time.Time
+		}
+		revs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (rev, error) {
+			var x rev
+			return x, r.Scan(&x.id, &x.element, &x.at)
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(revs) == 0 {
+			break
+		}
+		curAt, curID = revs[len(revs)-1].at, revs[len(revs)-1].id
+		var ids []int64
+		at := map[int64]time.Time{}
+		for _, r := range revs {
+			if !seen[r.element] {
+				seen[r.element] = true
+				ids = append(ids, r.element)
+				at[r.element] = r.at
+			}
+		}
+		if len(ids) > 0 {
+			args := []any{ids}
+			// acl: filtered (ElementFilter)
+			rows, err := s.pool.Query(ctx, `SELECT e.id, e.category_id, e.titles FROM elements e JOIN categories c ON c.id = e.category_id
+				WHERE e.id = ANY($1) AND e.deleted_at IS NULL AND c.deleted_at IS NULL AND `+f.SQL("e", &args), args...)
+			if err != nil {
+				return nil, err
+			}
+			found, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (RecentItem, error) {
+				var x RecentItem
+				return x, r.Scan(&x.ID, &x.CategoryID, &x.Titles)
+			})
+			if err != nil {
+				return nil, err
+			}
+			byID := map[int64]RecentItem{}
+			for _, x := range found {
+				x.UpdatedAt = at[x.ID]
+				byID[x.ID] = x
+			}
+			for _, id := range ids { // in the order of the revisions
+				if x, ok := byID[id]; ok && len(out) < limit {
+					out = append(out, x)
+				}
+			}
+		}
+		if len(revs) < batch {
+			break
+		}
 	}
-	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (RecentItem, error) {
-		var x RecentItem
-		return x, r.Scan(&x.ID, &x.CategoryID, &x.Titles, &x.UpdatedAt)
-	})
-	if out == nil {
-		out = []RecentItem{}
-	}
-	return out, err
+	return out, nil
 }
 
 // searchExternal queries a search backend and applies tags, trash and

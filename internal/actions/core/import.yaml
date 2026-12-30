@@ -264,6 +264,84 @@ actions:
         as: admin
         path_params_json: '{"system": "nothing"}'
         status: 404
+  - id: core.import.names
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/imports/names
+    query:
+      json: '{"type": "object", "properties": {"q": {"type": "string", "maxLength": 1000}, "after": {"type": "string"}}}'
+    success_status: 200
+    summary:
+      text:
+        en: The names of authors of imports who matched no account, with their versions and comments and accounts of the same name as suggestions (a page of 50, after the name after)
+        de: Die Namen von Autorinnen und Autoren aus Importen ohne Konto, mit ihren Versionen und Kommentaren und Konten gleichen Namens als Vorschlag (je 50, nach dem Namen after)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    cli: {command: [import, names]}
+    ui: {entry: /app/admin/import}
+    examples:
+      - name: default
+        as: admin
+        expect_json: '{"names": [], "more": false}'
+  - id: core.import.names.assign
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/imports/names/assign
+    success_status: 200
+    summary:
+      text:
+        en: Assign a name of an import without an account to an account (its versions and comments get the account; never done by the wiki on its own)
+        de: Einen Namen aus einem Import ohne Konto einem Konto zuordnen (seine Versionen und Kommentare bekommen das Konto; das Wiki tut das nie von selbst)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["name", "user_id"], "properties": {"name": {"type": "string", "minLength": 1}, "user_id": {"type": "integer", "minimum": 1}}}'
+    safety: {changes: true, audit_event: import.author_assign}
+    cli: {command: [import, name-assign], args: [name]}
+    ui: {entry: /app/admin/import, control: {text: {en: Assign an account, de: Konto zuordnen}}}
+    examples:
+      - name: unknown
+        as: admin
+        body_json: '{"name": "Nobody of the source", "user_id": ${self.id}}'
+        status: 404
+  - id: core.import.names.assigned
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/imports/names/assigned
+    query:
+      json: '{"type": "object", "properties": {"q": {"type": "string", "maxLength": 1000}, "before": {"type": "integer", "minimum": 1}}}'
+    success_status: 200
+    summary:
+      text:
+        en: The names of imports assigned to accounts, the newest first (a page of 50, before the assignment before)
+        de: Die Namen aus Importen, die Konten zugeordnet sind, die neuesten zuerst (je 50, vor der Zuordnung before)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    cli: {command: [import, names-assigned]}
+    ui: {entry: /app/admin/import}
+    examples:
+      - name: default
+        as: admin
+        expect_json: '{"assignments": [], "more": false}'
+  - id: core.import.names.unassign
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/admin/imports/names/assigned/{id}
+    response:
+      json: '{"type": "object", "properties": {"counts": {"type": "object", "description": "versions (revisions) and entries of plugins (e.g. comments) that show the name again"}}}'
+    success_status: 200
+    summary:
+      text:
+        en: Take an assignment of a name back (its versions and comments that still exist show the name again)
+        de: Eine Zuordnung eines Namens aufheben (ihre Versionen und Kommentare, die noch bestehen, zeigen wieder den Namen)
+    permission: {key: core.import.run, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    safety: {changes: true, audit_event: import.author_unassign}
+    cli: {command: [import, name-unassign], args: [id]}
+    ui: {entry: /app/admin/import, control: {text: {en: Undo the assignment, de: Zuordnung aufheben}}}
+    examples:
+      - name: unknown
+        as: admin
+        path_params_json: '{"id": "999999"}'
+        status: 404
   - id: core.import.undo_preview
     category: CATEGORY_ACTION
     method: GET

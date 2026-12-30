@@ -91,6 +91,9 @@ func (p *Plugin) Setup(host *coreplugin.Host) error {
 	host.RegisterElementType(Type{})
 	host.RegisterMacro(resultsMacro{p})
 	host.Files.AddReference("plugin_form_submissions", "files")
+	if host.Library != nil {
+		host.Library.RegisterSource(p.fileSource())
+	}
 	host.RegisterWorker("deliver", 30*time.Second, p.deliver)
 	host.RegisterWorker("retention", time.Hour, p.retention)
 	p.routes()

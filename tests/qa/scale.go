@@ -194,6 +194,10 @@ func scale(o Options, w *World, s *ScaleSeed) error {
 			if i%10 == 0 { // large: a few times are enough
 				a.c.DoOp("read: navigation tree", "GET", "/api/v1/categories/tree", nil)
 			}
+			// the category pickers: the start (upper levels and the way to a
+			// category) and a search in the titles
+			a.c.DoOp("read: category picker", "GET", fmt.Sprintf("/api/v1/categories/picker?around=%d", s.Root), nil)
+			a.c.DoOp("read: category picker search", "GET", "/api/v1/categories/picker?q=scale", nil)
 			if a.c != guest {
 				a.c.DoOp("read: dashboard (my latest)", "GET", "/api/v1/recent?by=me&limit=8", nil)
 			}

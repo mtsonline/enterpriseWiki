@@ -31,7 +31,8 @@ window.addEventListener('message', (ev: MessageEvent) => {
     deterministicIds: true,
     fontFamily: 'system-ui, sans-serif',
     layout: 'dagre',
-    flowchart: { htmlLabels: false },
+    // labels are SVG text: since Mermaid 13 HTML labels need a plugin of
+    // their own, which the frame does not load (no HTML in the drawing)
   });
   mermaid.render('ewd', d.source).then(({ svg }) => {
     box.innerHTML = svg;

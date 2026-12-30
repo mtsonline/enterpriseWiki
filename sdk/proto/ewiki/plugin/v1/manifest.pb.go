@@ -79,7 +79,7 @@ func (x ConnectionDef_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ConnectionDef_Kind.Descriptor instead.
 func (ConnectionDef_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{13, 0}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{15, 0}
 }
 
 type MacroDef_Rendering int32
@@ -131,7 +131,7 @@ func (x MacroDef_Rendering) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MacroDef_Rendering.Descriptor instead.
 func (MacroDef_Rendering) EnumDescriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{15, 0}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{17, 0}
 }
 
 type EditorCommandDef_Kind int32
@@ -189,7 +189,7 @@ func (x EditorCommandDef_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use EditorCommandDef_Kind.Descriptor instead.
 func (EditorCommandDef_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{18, 0}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{20, 0}
 }
 
 type AuthProviderDef_Kind int32
@@ -239,7 +239,7 @@ func (x AuthProviderDef_Kind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AuthProviderDef_Kind.Descriptor instead.
 func (AuthProviderDef_Kind) EnumDescriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{19, 0}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{21, 0}
 }
 
 type UiContribution_Way int32
@@ -295,7 +295,7 @@ func (x UiContribution_Way) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use UiContribution_Way.Descriptor instead.
 func (UiContribution_Way) EnumDescriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{25, 0}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{27, 0}
 }
 
 type Manifest struct {
@@ -411,9 +411,13 @@ type Manifest struct {
 	SignatureMethods   []*NamedDef           `protobuf:"bytes,66,rep,name=signature_methods,json=signatureMethods,proto3" json:"signature_methods,omitempty"`
 	FederationProvider bool                  `protobuf:"varint,67,opt,name=federation_provider,json=federationProvider,proto3" json:"federation_provider,omitempty"`
 	// Signing keys of the plugin's own (capability keys@1).
-	Keys          []*KeyDef         `protobuf:"bytes,73,rep,name=keys,proto3" json:"keys,omitempty"`
-	Ui            []*UiContribution `protobuf:"bytes,68,rep,name=ui,proto3" json:"ui,omitempty"`
-	Themes        []*ThemeDef       `protobuf:"bytes,69,rep,name=themes,proto3" json:"themes,omitempty"`
+	Keys   []*KeyDef         `protobuf:"bytes,73,rep,name=keys,proto3" json:"keys,omitempty"`
+	Ui     []*UiContribution `protobuf:"bytes,68,rep,name=ui,proto3" json:"ui,omitempty"`
+	Themes []*ThemeDef       `protobuf:"bytes,69,rep,name=themes,proto3" json:"themes,omitempty"`
+	// Forms for everyone, guests too, drawn by the host as a block of pages.
+	PublicForms []*PublicFormDef `protobuf:"bytes,75,rep,name=public_forms,json=publicForms,proto3" json:"public_forms,omitempty"`
+	// Pages of the host behind a link from an e-mail, with a button.
+	ConfirmPages  []*ConfirmPageDef `protobuf:"bytes,76,rep,name=confirm_pages,json=confirmPages,proto3" json:"confirm_pages,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -966,6 +970,228 @@ func (x *Manifest) GetThemes() []*ThemeDef {
 	return nil
 }
 
+func (x *Manifest) GetPublicForms() []*PublicFormDef {
+	if x != nil {
+		return x.PublicForms
+	}
+	return nil
+}
+
+func (x *Manifest) GetConfirmPages() []*ConfirmPageDef {
+	if x != nil {
+		return x.ConfirmPages
+	}
+	return nil
+}
+
+// PublicFormDef is a form for everyone, guests too (a sign-up, a request).
+// The host draws it as the block <plugin-id>.<name> from fields, checks
+// what is sent against fields, counts per address and hour, and calls the
+// public action with the settings of the block (in the path where the
+// action has path parameters) and the body {"settings", "fields"}. The
+// browser learns only the host's texts, never an answer of the plugin.
+type PublicFormDef struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Name        string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Label       *LocalizedText         `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Description *LocalizedText         `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	// JSON schema of an object of at most 10 fields: strings (format email
+	// allowed) and booleans; title and description of each are its label.
+	Fields *Schema `protobuf:"bytes,4,opt,name=fields,proto3" json:"fields,omitempty"`
+	// JSON schema of the settings of the block (the editor's dialog).
+	Settings *Schema `protobuf:"bytes,5,opt,name=settings,proto3" json:"settings,omitempty"`
+	// Id of an action of the plugin with public = true.
+	Action string         `protobuf:"bytes,6,opt,name=action,proto3" json:"action,omitempty"`
+	Submit *LocalizedText `protobuf:"bytes,7,opt,name=submit,proto3" json:"submit,omitempty"`
+	// Shown after a successful send.
+	Done          *LocalizedText `protobuf:"bytes,8,opt,name=done,proto3" json:"done,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublicFormDef) Reset() {
+	*x = PublicFormDef{}
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublicFormDef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublicFormDef) ProtoMessage() {}
+
+func (x *PublicFormDef) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublicFormDef.ProtoReflect.Descriptor instead.
+func (*PublicFormDef) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *PublicFormDef) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PublicFormDef) GetLabel() *LocalizedText {
+	if x != nil {
+		return x.Label
+	}
+	return nil
+}
+
+func (x *PublicFormDef) GetDescription() *LocalizedText {
+	if x != nil {
+		return x.Description
+	}
+	return nil
+}
+
+func (x *PublicFormDef) GetFields() *Schema {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+func (x *PublicFormDef) GetSettings() *Schema {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+func (x *PublicFormDef) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *PublicFormDef) GetSubmit() *LocalizedText {
+	if x != nil {
+		return x.Submit
+	}
+	return nil
+}
+
+func (x *PublicFormDef) GetDone() *LocalizedText {
+	if x != nil {
+		return x.Done
+	}
+	return nil
+}
+
+// ConfirmPageDef is a page of the host for a link in an e-mail
+// (/app/x/<plugin-id>/confirm/<name>?token=…). Opening it changes nothing
+// (mail programs open links in advance); only its button calls the public
+// action with {"token"}. The host shows done or failed.
+type ConfirmPageDef struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Name   string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Title  *LocalizedText         `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Text   *LocalizedText         `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	Button *LocalizedText         `protobuf:"bytes,4,opt,name=button,proto3" json:"button,omitempty"`
+	// Id of an action of the plugin with public = true.
+	Action        string         `protobuf:"bytes,5,opt,name=action,proto3" json:"action,omitempty"`
+	Done          *LocalizedText `protobuf:"bytes,6,opt,name=done,proto3" json:"done,omitempty"`
+	Failed        *LocalizedText `protobuf:"bytes,7,opt,name=failed,proto3" json:"failed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConfirmPageDef) Reset() {
+	*x = ConfirmPageDef{}
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmPageDef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmPageDef) ProtoMessage() {}
+
+func (x *ConfirmPageDef) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmPageDef.ProtoReflect.Descriptor instead.
+func (*ConfirmPageDef) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ConfirmPageDef) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ConfirmPageDef) GetTitle() *LocalizedText {
+	if x != nil {
+		return x.Title
+	}
+	return nil
+}
+
+func (x *ConfirmPageDef) GetText() *LocalizedText {
+	if x != nil {
+		return x.Text
+	}
+	return nil
+}
+
+func (x *ConfirmPageDef) GetButton() *LocalizedText {
+	if x != nil {
+		return x.Button
+	}
+	return nil
+}
+
+func (x *ConfirmPageDef) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *ConfirmPageDef) GetDone() *LocalizedText {
+	if x != nil {
+		return x.Done
+	}
+	return nil
+}
+
+func (x *ConfirmPageDef) GetFailed() *LocalizedText {
+	if x != nil {
+		return x.Failed
+	}
+	return nil
+}
+
 // NamedDef describes an extension point that needs a name, texts and
 // optionally a configuration and patterns. What "patterns" means depends
 // on the list: address patterns (link previews, search sources), content
@@ -993,7 +1219,7 @@ type NamedDef struct {
 
 func (x *NamedDef) Reset() {
 	*x = NamedDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[1]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1005,7 +1231,7 @@ func (x *NamedDef) String() string {
 func (*NamedDef) ProtoMessage() {}
 
 func (x *NamedDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[1]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1018,7 +1244,7 @@ func (x *NamedDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamedDef.ProtoReflect.Descriptor instead.
 func (*NamedDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{1}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *NamedDef) GetName() string {
@@ -1133,7 +1359,7 @@ type Grant struct {
 
 func (x *Grant) Reset() {
 	*x = Grant{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[2]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1145,7 +1371,7 @@ func (x *Grant) String() string {
 func (*Grant) ProtoMessage() {}
 
 func (x *Grant) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[2]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1158,7 +1384,7 @@ func (x *Grant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Grant.ProtoReflect.Descriptor instead.
 func (*Grant) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{2}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Grant) GetKey() string {
@@ -1206,7 +1432,7 @@ type PermissionDef struct {
 
 func (x *PermissionDef) Reset() {
 	*x = PermissionDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[3]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1218,7 +1444,7 @@ func (x *PermissionDef) String() string {
 func (*PermissionDef) ProtoMessage() {}
 
 func (x *PermissionDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[3]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1231,7 +1457,7 @@ func (x *PermissionDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionDef.ProtoReflect.Descriptor instead.
 func (*PermissionDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{3}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PermissionDef) GetKey() string {
@@ -1300,7 +1526,7 @@ type LimitDef struct {
 
 func (x *LimitDef) Reset() {
 	*x = LimitDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[4]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1312,7 +1538,7 @@ func (x *LimitDef) String() string {
 func (*LimitDef) ProtoMessage() {}
 
 func (x *LimitDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[4]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1325,7 +1551,7 @@ func (x *LimitDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LimitDef.ProtoReflect.Descriptor instead.
 func (*LimitDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{4}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *LimitDef) GetKey() string {
@@ -1391,7 +1617,7 @@ type EventSubscription struct {
 
 func (x *EventSubscription) Reset() {
 	*x = EventSubscription{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[5]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1403,7 +1629,7 @@ func (x *EventSubscription) String() string {
 func (*EventSubscription) ProtoMessage() {}
 
 func (x *EventSubscription) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[5]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1416,7 +1642,7 @@ func (x *EventSubscription) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventSubscription.ProtoReflect.Descriptor instead.
 func (*EventSubscription) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{5}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *EventSubscription) GetType() string {
@@ -1452,7 +1678,7 @@ type Job struct {
 
 func (x *Job) Reset() {
 	*x = Job{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[6]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1464,7 +1690,7 @@ func (x *Job) String() string {
 func (*Job) ProtoMessage() {}
 
 func (x *Job) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[6]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1477,7 +1703,7 @@ func (x *Job) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Job.ProtoReflect.Descriptor instead.
 func (*Job) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{6}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Job) GetName() string {
@@ -1531,7 +1757,7 @@ type Resources struct {
 
 func (x *Resources) Reset() {
 	*x = Resources{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[7]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1543,7 +1769,7 @@ func (x *Resources) String() string {
 func (*Resources) ProtoMessage() {}
 
 func (x *Resources) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[7]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1556,7 +1782,7 @@ func (x *Resources) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Resources.ProtoReflect.Descriptor instead.
 func (*Resources) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{7}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Resources) GetMemoryMb() int64 {
@@ -1622,7 +1848,7 @@ type NotificationKindDef struct {
 
 func (x *NotificationKindDef) Reset() {
 	*x = NotificationKindDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[8]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1634,7 +1860,7 @@ func (x *NotificationKindDef) String() string {
 func (*NotificationKindDef) ProtoMessage() {}
 
 func (x *NotificationKindDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[8]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1647,7 +1873,7 @@ func (x *NotificationKindDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotificationKindDef.ProtoReflect.Descriptor instead.
 func (*NotificationKindDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{8}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *NotificationKindDef) GetKind() string {
@@ -1687,7 +1913,7 @@ type LanguageDef struct {
 
 func (x *LanguageDef) Reset() {
 	*x = LanguageDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[9]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1699,7 +1925,7 @@ func (x *LanguageDef) String() string {
 func (*LanguageDef) ProtoMessage() {}
 
 func (x *LanguageDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[9]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1712,7 +1938,7 @@ func (x *LanguageDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LanguageDef.ProtoReflect.Descriptor instead.
 func (*LanguageDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{9}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *LanguageDef) GetLanguage() string {
@@ -1749,7 +1975,7 @@ type DataDef struct {
 
 func (x *DataDef) Reset() {
 	*x = DataDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1761,7 +1987,7 @@ func (x *DataDef) String() string {
 func (*DataDef) ProtoMessage() {}
 
 func (x *DataDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1774,7 +2000,7 @@ func (x *DataDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataDef.ProtoReflect.Descriptor instead.
 func (*DataDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{10}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *DataDef) GetKey() string {
@@ -1821,7 +2047,7 @@ type PersonalDataDef struct {
 
 func (x *PersonalDataDef) Reset() {
 	*x = PersonalDataDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1833,7 +2059,7 @@ func (x *PersonalDataDef) String() string {
 func (*PersonalDataDef) ProtoMessage() {}
 
 func (x *PersonalDataDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1846,7 +2072,7 @@ func (x *PersonalDataDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonalDataDef.ProtoReflect.Descriptor instead.
 func (*PersonalDataDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{11}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PersonalDataDef) GetWhat() *LocalizedText {
@@ -1918,7 +2144,7 @@ type KeyDef struct {
 
 func (x *KeyDef) Reset() {
 	*x = KeyDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1930,7 +2156,7 @@ func (x *KeyDef) String() string {
 func (*KeyDef) ProtoMessage() {}
 
 func (x *KeyDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1943,7 +2169,7 @@ func (x *KeyDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyDef.ProtoReflect.Descriptor instead.
 func (*KeyDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{12}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *KeyDef) GetName() string {
@@ -2014,7 +2240,7 @@ type ConnectionDef struct {
 
 func (x *ConnectionDef) Reset() {
 	*x = ConnectionDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[13]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2026,7 +2252,7 @@ func (x *ConnectionDef) String() string {
 func (*ConnectionDef) ProtoMessage() {}
 
 func (x *ConnectionDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[13]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2039,7 +2265,7 @@ func (x *ConnectionDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionDef.ProtoReflect.Descriptor instead.
 func (*ConnectionDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{13}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ConnectionDef) GetName() string {
@@ -2151,7 +2377,7 @@ type ElementTypeDef struct {
 
 func (x *ElementTypeDef) Reset() {
 	*x = ElementTypeDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[14]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2163,7 +2389,7 @@ func (x *ElementTypeDef) String() string {
 func (*ElementTypeDef) ProtoMessage() {}
 
 func (x *ElementTypeDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[14]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2176,7 +2402,7 @@ func (x *ElementTypeDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ElementTypeDef.ProtoReflect.Descriptor instead.
 func (*ElementTypeDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{14}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ElementTypeDef) GetType() string {
@@ -2278,7 +2504,7 @@ type MacroDef struct {
 
 func (x *MacroDef) Reset() {
 	*x = MacroDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[15]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2290,7 +2516,7 @@ func (x *MacroDef) String() string {
 func (*MacroDef) ProtoMessage() {}
 
 func (x *MacroDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[15]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2303,7 +2529,7 @@ func (x *MacroDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MacroDef.ProtoReflect.Descriptor instead.
 func (*MacroDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{15}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *MacroDef) GetName() string {
@@ -2421,7 +2647,7 @@ type ContentPolicyDef struct {
 
 func (x *ContentPolicyDef) Reset() {
 	*x = ContentPolicyDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[16]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2433,7 +2659,7 @@ func (x *ContentPolicyDef) String() string {
 func (*ContentPolicyDef) ProtoMessage() {}
 
 func (x *ContentPolicyDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[16]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2446,7 +2672,7 @@ func (x *ContentPolicyDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContentPolicyDef.ProtoReflect.Descriptor instead.
 func (*ContentPolicyDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{16}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ContentPolicyDef) GetName() string {
@@ -2519,7 +2745,7 @@ type LinkPreviewDef struct {
 
 func (x *LinkPreviewDef) Reset() {
 	*x = LinkPreviewDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[17]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2531,7 +2757,7 @@ func (x *LinkPreviewDef) String() string {
 func (*LinkPreviewDef) ProtoMessage() {}
 
 func (x *LinkPreviewDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[17]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2544,7 +2770,7 @@ func (x *LinkPreviewDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkPreviewDef.ProtoReflect.Descriptor instead.
 func (*LinkPreviewDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{17}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *LinkPreviewDef) GetName() string {
@@ -2585,7 +2811,7 @@ type EditorCommandDef struct {
 
 func (x *EditorCommandDef) Reset() {
 	*x = EditorCommandDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[18]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2597,7 +2823,7 @@ func (x *EditorCommandDef) String() string {
 func (*EditorCommandDef) ProtoMessage() {}
 
 func (x *EditorCommandDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[18]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2610,7 +2836,7 @@ func (x *EditorCommandDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorCommandDef.ProtoReflect.Descriptor instead.
 func (*EditorCommandDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{18}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *EditorCommandDef) GetName() string {
@@ -2690,7 +2916,7 @@ type AuthProviderDef struct {
 
 func (x *AuthProviderDef) Reset() {
 	*x = AuthProviderDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[19]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2702,7 +2928,7 @@ func (x *AuthProviderDef) String() string {
 func (*AuthProviderDef) ProtoMessage() {}
 
 func (x *AuthProviderDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[19]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2715,7 +2941,7 @@ func (x *AuthProviderDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthProviderDef.ProtoReflect.Descriptor instead.
 func (*AuthProviderDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{19}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *AuthProviderDef) GetKind() AuthProviderDef_Kind {
@@ -2795,7 +3021,7 @@ type InboundMailDef struct {
 
 func (x *InboundMailDef) Reset() {
 	*x = InboundMailDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[20]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2807,7 +3033,7 @@ func (x *InboundMailDef) String() string {
 func (*InboundMailDef) ProtoMessage() {}
 
 func (x *InboundMailDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[20]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2820,7 +3046,7 @@ func (x *InboundMailDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboundMailDef.ProtoReflect.Descriptor instead.
 func (*InboundMailDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{20}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *InboundMailDef) GetAddress() string {
@@ -2861,7 +3087,7 @@ type SourceKindDef struct {
 
 func (x *SourceKindDef) Reset() {
 	*x = SourceKindDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[21]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2873,7 +3099,7 @@ func (x *SourceKindDef) String() string {
 func (*SourceKindDef) ProtoMessage() {}
 
 func (x *SourceKindDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[21]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2886,7 +3112,7 @@ func (x *SourceKindDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceKindDef.ProtoReflect.Descriptor instead.
 func (*SourceKindDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{21}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SourceKindDef) GetKind() *NamedDef {
@@ -2922,7 +3148,7 @@ type WorkflowTriggerDef struct {
 
 func (x *WorkflowTriggerDef) Reset() {
 	*x = WorkflowTriggerDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[22]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2934,7 +3160,7 @@ func (x *WorkflowTriggerDef) String() string {
 func (*WorkflowTriggerDef) ProtoMessage() {}
 
 func (x *WorkflowTriggerDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[22]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2947,7 +3173,7 @@ func (x *WorkflowTriggerDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowTriggerDef.ProtoReflect.Descriptor instead.
 func (*WorkflowTriggerDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{22}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *WorkflowTriggerDef) GetTrigger() *NamedDef {
@@ -2980,7 +3206,7 @@ type AIPurposeDef struct {
 
 func (x *AIPurposeDef) Reset() {
 	*x = AIPurposeDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[23]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2992,7 +3218,7 @@ func (x *AIPurposeDef) String() string {
 func (*AIPurposeDef) ProtoMessage() {}
 
 func (x *AIPurposeDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[23]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3005,7 +3231,7 @@ func (x *AIPurposeDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIPurposeDef.ProtoReflect.Descriptor instead.
 func (*AIPurposeDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{23}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *AIPurposeDef) GetPurpose() string {
@@ -3062,7 +3288,7 @@ type ThemeDef struct {
 
 func (x *ThemeDef) Reset() {
 	*x = ThemeDef{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[24]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3074,7 +3300,7 @@ func (x *ThemeDef) String() string {
 func (*ThemeDef) ProtoMessage() {}
 
 func (x *ThemeDef) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[24]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3087,7 +3313,7 @@ func (x *ThemeDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThemeDef.ProtoReflect.Descriptor instead.
 func (*ThemeDef) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{24}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ThemeDef) GetId() string {
@@ -3191,7 +3417,7 @@ type UiContribution struct {
 
 func (x *UiContribution) Reset() {
 	*x = UiContribution{}
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[25]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3203,7 +3429,7 @@ func (x *UiContribution) String() string {
 func (*UiContribution) ProtoMessage() {}
 
 func (x *UiContribution) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[25]
+	mi := &file_ewiki_plugin_v1_manifest_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3216,7 +3442,7 @@ func (x *UiContribution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UiContribution.ProtoReflect.Descriptor instead.
 func (*UiContribution) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{25}
+	return file_ewiki_plugin_v1_manifest_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *UiContribution) GetId() string {
@@ -3300,7 +3526,7 @@ var File_ewiki_plugin_v1_manifest_proto protoreflect.FileDescriptor
 
 const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\n" +
-	"\x1eewiki/plugin/v1/manifest.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/action.proto\x1a\x1cewiki/plugin/v1/common.proto\"\x82 \n" +
+	"\x1eewiki/plugin/v1/manifest.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/action.proto\x1a\x1cewiki/plugin/v1/common.proto\"\x8b!\n" +
 	"\bManifest\x12)\n" +
 	"\x10manifest_version\x18\x01 \x01(\tR\x0fmanifestVersion\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x18\n" +
@@ -3382,7 +3608,26 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\x13federation_provider\x18C \x01(\bR\x12federationProvider\x12+\n" +
 	"\x04keys\x18I \x03(\v2\x17.ewiki.plugin.v1.KeyDefR\x04keys\x12/\n" +
 	"\x02ui\x18D \x03(\v2\x1f.ewiki.plugin.v1.UiContributionR\x02ui\x121\n" +
-	"\x06themes\x18E \x03(\v2\x19.ewiki.plugin.v1.ThemeDefR\x06themes\"\xc2\x02\n" +
+	"\x06themes\x18E \x03(\v2\x19.ewiki.plugin.v1.ThemeDefR\x06themes\x12A\n" +
+	"\fpublic_forms\x18K \x03(\v2\x1e.ewiki.plugin.v1.PublicFormDefR\vpublicForms\x12D\n" +
+	"\rconfirm_pages\x18L \x03(\v2\x1f.ewiki.plugin.v1.ConfirmPageDefR\fconfirmPages\"\x85\x03\n" +
+	"\rPublicFormDef\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x124\n" +
+	"\x05label\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05label\x12@\n" +
+	"\vdescription\x18\x03 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\vdescription\x12/\n" +
+	"\x06fields\x18\x04 \x01(\v2\x17.ewiki.plugin.v1.SchemaR\x06fields\x123\n" +
+	"\bsettings\x18\x05 \x01(\v2\x17.ewiki.plugin.v1.SchemaR\bsettings\x12\x16\n" +
+	"\x06action\x18\x06 \x01(\tR\x06action\x126\n" +
+	"\x06submit\x18\a \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x06submit\x122\n" +
+	"\x04done\x18\b \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x04done\"\xca\x02\n" +
+	"\x0eConfirmPageDef\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x124\n" +
+	"\x05title\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05title\x122\n" +
+	"\x04text\x18\x03 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x04text\x126\n" +
+	"\x06button\x18\x04 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x06button\x12\x16\n" +
+	"\x06action\x18\x05 \x01(\tR\x06action\x122\n" +
+	"\x04done\x18\x06 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x04done\x126\n" +
+	"\x06failed\x18\a \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x06failed\"\xc2\x02\n" +
 	"\bNamedDef\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x124\n" +
 	"\x05label\x18\x02 \x01(\v2\x1e.ewiki.plugin.v1.LocalizedTextR\x05label\x12@\n" +
@@ -3616,7 +3861,7 @@ func file_ewiki_plugin_v1_manifest_proto_rawDescGZIP() []byte {
 }
 
 var file_ewiki_plugin_v1_manifest_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_ewiki_plugin_v1_manifest_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_ewiki_plugin_v1_manifest_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_ewiki_plugin_v1_manifest_proto_goTypes = []any{
 	(ConnectionDef_Kind)(0),     // 0: ewiki.plugin.v1.ConnectionDef.Kind
 	(MacroDef_Rendering)(0),     // 1: ewiki.plugin.v1.MacroDef.Rendering
@@ -3624,140 +3869,155 @@ var file_ewiki_plugin_v1_manifest_proto_goTypes = []any{
 	(AuthProviderDef_Kind)(0),   // 3: ewiki.plugin.v1.AuthProviderDef.Kind
 	(UiContribution_Way)(0),     // 4: ewiki.plugin.v1.UiContribution.Way
 	(*Manifest)(nil),            // 5: ewiki.plugin.v1.Manifest
-	(*NamedDef)(nil),            // 6: ewiki.plugin.v1.NamedDef
-	(*Grant)(nil),               // 7: ewiki.plugin.v1.Grant
-	(*PermissionDef)(nil),       // 8: ewiki.plugin.v1.PermissionDef
-	(*LimitDef)(nil),            // 9: ewiki.plugin.v1.LimitDef
-	(*EventSubscription)(nil),   // 10: ewiki.plugin.v1.EventSubscription
-	(*Job)(nil),                 // 11: ewiki.plugin.v1.Job
-	(*Resources)(nil),           // 12: ewiki.plugin.v1.Resources
-	(*NotificationKindDef)(nil), // 13: ewiki.plugin.v1.NotificationKindDef
-	(*LanguageDef)(nil),         // 14: ewiki.plugin.v1.LanguageDef
-	(*DataDef)(nil),             // 15: ewiki.plugin.v1.DataDef
-	(*PersonalDataDef)(nil),     // 16: ewiki.plugin.v1.PersonalDataDef
-	(*KeyDef)(nil),              // 17: ewiki.plugin.v1.KeyDef
-	(*ConnectionDef)(nil),       // 18: ewiki.plugin.v1.ConnectionDef
-	(*ElementTypeDef)(nil),      // 19: ewiki.plugin.v1.ElementTypeDef
-	(*MacroDef)(nil),            // 20: ewiki.plugin.v1.MacroDef
-	(*ContentPolicyDef)(nil),    // 21: ewiki.plugin.v1.ContentPolicyDef
-	(*LinkPreviewDef)(nil),      // 22: ewiki.plugin.v1.LinkPreviewDef
-	(*EditorCommandDef)(nil),    // 23: ewiki.plugin.v1.EditorCommandDef
-	(*AuthProviderDef)(nil),     // 24: ewiki.plugin.v1.AuthProviderDef
-	(*InboundMailDef)(nil),      // 25: ewiki.plugin.v1.InboundMailDef
-	(*SourceKindDef)(nil),       // 26: ewiki.plugin.v1.SourceKindDef
-	(*WorkflowTriggerDef)(nil),  // 27: ewiki.plugin.v1.WorkflowTriggerDef
-	(*AIPurposeDef)(nil),        // 28: ewiki.plugin.v1.AIPurposeDef
-	(*ThemeDef)(nil),            // 29: ewiki.plugin.v1.ThemeDef
-	(*UiContribution)(nil),      // 30: ewiki.plugin.v1.UiContribution
-	(*LocalizedText)(nil),       // 31: ewiki.plugin.v1.LocalizedText
-	(*Schema)(nil),              // 32: ewiki.plugin.v1.Schema
-	(*Action)(nil),              // 33: ewiki.plugin.v1.Action
-	(Permission_Scope)(0),       // 34: ewiki.plugin.v1.Permission.Scope
+	(*PublicFormDef)(nil),       // 6: ewiki.plugin.v1.PublicFormDef
+	(*ConfirmPageDef)(nil),      // 7: ewiki.plugin.v1.ConfirmPageDef
+	(*NamedDef)(nil),            // 8: ewiki.plugin.v1.NamedDef
+	(*Grant)(nil),               // 9: ewiki.plugin.v1.Grant
+	(*PermissionDef)(nil),       // 10: ewiki.plugin.v1.PermissionDef
+	(*LimitDef)(nil),            // 11: ewiki.plugin.v1.LimitDef
+	(*EventSubscription)(nil),   // 12: ewiki.plugin.v1.EventSubscription
+	(*Job)(nil),                 // 13: ewiki.plugin.v1.Job
+	(*Resources)(nil),           // 14: ewiki.plugin.v1.Resources
+	(*NotificationKindDef)(nil), // 15: ewiki.plugin.v1.NotificationKindDef
+	(*LanguageDef)(nil),         // 16: ewiki.plugin.v1.LanguageDef
+	(*DataDef)(nil),             // 17: ewiki.plugin.v1.DataDef
+	(*PersonalDataDef)(nil),     // 18: ewiki.plugin.v1.PersonalDataDef
+	(*KeyDef)(nil),              // 19: ewiki.plugin.v1.KeyDef
+	(*ConnectionDef)(nil),       // 20: ewiki.plugin.v1.ConnectionDef
+	(*ElementTypeDef)(nil),      // 21: ewiki.plugin.v1.ElementTypeDef
+	(*MacroDef)(nil),            // 22: ewiki.plugin.v1.MacroDef
+	(*ContentPolicyDef)(nil),    // 23: ewiki.plugin.v1.ContentPolicyDef
+	(*LinkPreviewDef)(nil),      // 24: ewiki.plugin.v1.LinkPreviewDef
+	(*EditorCommandDef)(nil),    // 25: ewiki.plugin.v1.EditorCommandDef
+	(*AuthProviderDef)(nil),     // 26: ewiki.plugin.v1.AuthProviderDef
+	(*InboundMailDef)(nil),      // 27: ewiki.plugin.v1.InboundMailDef
+	(*SourceKindDef)(nil),       // 28: ewiki.plugin.v1.SourceKindDef
+	(*WorkflowTriggerDef)(nil),  // 29: ewiki.plugin.v1.WorkflowTriggerDef
+	(*AIPurposeDef)(nil),        // 30: ewiki.plugin.v1.AIPurposeDef
+	(*ThemeDef)(nil),            // 31: ewiki.plugin.v1.ThemeDef
+	(*UiContribution)(nil),      // 32: ewiki.plugin.v1.UiContribution
+	(*LocalizedText)(nil),       // 33: ewiki.plugin.v1.LocalizedText
+	(*Schema)(nil),              // 34: ewiki.plugin.v1.Schema
+	(*Action)(nil),              // 35: ewiki.plugin.v1.Action
+	(Permission_Scope)(0),       // 36: ewiki.plugin.v1.Permission.Scope
 }
 var file_ewiki_plugin_v1_manifest_proto_depIdxs = []int32{
-	31, // 0: ewiki.plugin.v1.Manifest.name:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 1: ewiki.plugin.v1.Manifest.description:type_name -> ewiki.plugin.v1.LocalizedText
-	7,  // 2: ewiki.plugin.v1.Manifest.grants:type_name -> ewiki.plugin.v1.Grant
-	8,  // 3: ewiki.plugin.v1.Manifest.permissions:type_name -> ewiki.plugin.v1.PermissionDef
-	9,  // 4: ewiki.plugin.v1.Manifest.limits:type_name -> ewiki.plugin.v1.LimitDef
-	32, // 5: ewiki.plugin.v1.Manifest.settings:type_name -> ewiki.plugin.v1.Schema
-	33, // 6: ewiki.plugin.v1.Manifest.actions:type_name -> ewiki.plugin.v1.Action
-	11, // 7: ewiki.plugin.v1.Manifest.jobs:type_name -> ewiki.plugin.v1.Job
-	12, // 8: ewiki.plugin.v1.Manifest.resources:type_name -> ewiki.plugin.v1.Resources
-	13, // 9: ewiki.plugin.v1.Manifest.notification_kinds:type_name -> ewiki.plugin.v1.NotificationKindDef
-	14, // 10: ewiki.plugin.v1.Manifest.languages:type_name -> ewiki.plugin.v1.LanguageDef
-	15, // 11: ewiki.plugin.v1.Manifest.element_data:type_name -> ewiki.plugin.v1.DataDef
-	15, // 12: ewiki.plugin.v1.Manifest.person_data:type_name -> ewiki.plugin.v1.DataDef
-	16, // 13: ewiki.plugin.v1.Manifest.personal_data:type_name -> ewiki.plugin.v1.PersonalDataDef
-	18, // 14: ewiki.plugin.v1.Manifest.connections:type_name -> ewiki.plugin.v1.ConnectionDef
-	10, // 15: ewiki.plugin.v1.Manifest.events:type_name -> ewiki.plugin.v1.EventSubscription
-	6,  // 16: ewiki.plugin.v1.Manifest.emits:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 17: ewiki.plugin.v1.Manifest.realtime_channels:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 18: ewiki.plugin.v1.Manifest.collab_documents:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 19: ewiki.plugin.v1.Manifest.federation_messages:type_name -> ewiki.plugin.v1.NamedDef
-	19, // 20: ewiki.plugin.v1.Manifest.element_types:type_name -> ewiki.plugin.v1.ElementTypeDef
-	20, // 21: ewiki.plugin.v1.Manifest.macros:type_name -> ewiki.plugin.v1.MacroDef
-	6,  // 22: ewiki.plugin.v1.Manifest.property_types:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 23: ewiki.plugin.v1.Manifest.templates:type_name -> ewiki.plugin.v1.NamedDef
-	21, // 24: ewiki.plugin.v1.Manifest.content_policies:type_name -> ewiki.plugin.v1.ContentPolicyDef
-	22, // 25: ewiki.plugin.v1.Manifest.link_previews:type_name -> ewiki.plugin.v1.LinkPreviewDef
-	23, // 26: ewiki.plugin.v1.Manifest.editor_commands:type_name -> ewiki.plugin.v1.EditorCommandDef
-	6,  // 27: ewiki.plugin.v1.Manifest.publish_options:type_name -> ewiki.plugin.v1.NamedDef
-	26, // 28: ewiki.plugin.v1.Manifest.source_kinds:type_name -> ewiki.plugin.v1.SourceKindDef
-	6,  // 29: ewiki.plugin.v1.Manifest.content_kinds:type_name -> ewiki.plugin.v1.NamedDef
-	24, // 30: ewiki.plugin.v1.Manifest.auth_providers:type_name -> ewiki.plugin.v1.AuthProviderDef
-	6,  // 31: ewiki.plugin.v1.Manifest.access_decisions:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 32: ewiki.plugin.v1.Manifest.search_sources:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 33: ewiki.plugin.v1.Manifest.notification_channels:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 34: ewiki.plugin.v1.Manifest.chat_integrations:type_name -> ewiki.plugin.v1.NamedDef
-	25, // 35: ewiki.plugin.v1.Manifest.inbound_mail:type_name -> ewiki.plugin.v1.InboundMailDef
-	6,  // 36: ewiki.plugin.v1.Manifest.calendar_providers:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 37: ewiki.plugin.v1.Manifest.workflow_steps:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 38: ewiki.plugin.v1.Manifest.workflow_conditions:type_name -> ewiki.plugin.v1.NamedDef
-	27, // 39: ewiki.plugin.v1.Manifest.workflow_triggers:type_name -> ewiki.plugin.v1.WorkflowTriggerDef
-	6,  // 40: ewiki.plugin.v1.Manifest.form_field_types:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 41: ewiki.plugin.v1.Manifest.file_handlers:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 42: ewiki.plugin.v1.Manifest.thumbnails:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 43: ewiki.plugin.v1.Manifest.storage_drivers:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 44: ewiki.plugin.v1.Manifest.office_programs:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 45: ewiki.plugin.v1.Manifest.importers:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 46: ewiki.plugin.v1.Manifest.exporters:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 47: ewiki.plugin.v1.Manifest.analytics_reports:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 48: ewiki.plugin.v1.Manifest.ai_providers:type_name -> ewiki.plugin.v1.NamedDef
-	28, // 49: ewiki.plugin.v1.Manifest.ai_purposes:type_name -> ewiki.plugin.v1.AIPurposeDef
-	6,  // 50: ewiki.plugin.v1.Manifest.signature_methods:type_name -> ewiki.plugin.v1.NamedDef
-	17, // 51: ewiki.plugin.v1.Manifest.keys:type_name -> ewiki.plugin.v1.KeyDef
-	30, // 52: ewiki.plugin.v1.Manifest.ui:type_name -> ewiki.plugin.v1.UiContribution
-	29, // 53: ewiki.plugin.v1.Manifest.themes:type_name -> ewiki.plugin.v1.ThemeDef
-	31, // 54: ewiki.plugin.v1.NamedDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 55: ewiki.plugin.v1.NamedDef.description:type_name -> ewiki.plugin.v1.LocalizedText
-	32, // 56: ewiki.plugin.v1.NamedDef.config:type_name -> ewiki.plugin.v1.Schema
-	32, // 57: ewiki.plugin.v1.NamedDef.output:type_name -> ewiki.plugin.v1.Schema
-	31, // 58: ewiki.plugin.v1.Grant.reason:type_name -> ewiki.plugin.v1.LocalizedText
-	34, // 59: ewiki.plugin.v1.PermissionDef.scope:type_name -> ewiki.plugin.v1.Permission.Scope
-	31, // 60: ewiki.plugin.v1.PermissionDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 61: ewiki.plugin.v1.PermissionDef.description:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 62: ewiki.plugin.v1.LimitDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 63: ewiki.plugin.v1.LimitDef.help:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 64: ewiki.plugin.v1.NotificationKindDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	32, // 65: ewiki.plugin.v1.DataDef.schema:type_name -> ewiki.plugin.v1.Schema
-	31, // 66: ewiki.plugin.v1.PersonalDataDef.what:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 67: ewiki.plugin.v1.PersonalDataDef.purpose:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 68: ewiki.plugin.v1.PersonalDataDef.retention:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 69: ewiki.plugin.v1.PersonalDataDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 70: ewiki.plugin.v1.PersonalDataDef.basis:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 71: ewiki.plugin.v1.KeyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 72: ewiki.plugin.v1.KeyDef.purpose:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 73: ewiki.plugin.v1.ConnectionDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	0,  // 74: ewiki.plugin.v1.ConnectionDef.kind:type_name -> ewiki.plugin.v1.ConnectionDef.Kind
-	31, // 75: ewiki.plugin.v1.ElementTypeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 76: ewiki.plugin.v1.ElementTypeDef.description:type_name -> ewiki.plugin.v1.LocalizedText
-	32, // 77: ewiki.plugin.v1.ElementTypeDef.body:type_name -> ewiki.plugin.v1.Schema
-	31, // 78: ewiki.plugin.v1.MacroDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 79: ewiki.plugin.v1.MacroDef.description:type_name -> ewiki.plugin.v1.LocalizedText
-	32, // 80: ewiki.plugin.v1.MacroDef.params:type_name -> ewiki.plugin.v1.Schema
-	1,  // 81: ewiki.plugin.v1.MacroDef.rendering:type_name -> ewiki.plugin.v1.MacroDef.Rendering
-	31, // 82: ewiki.plugin.v1.ContentPolicyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 83: ewiki.plugin.v1.EditorCommandDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	2,  // 84: ewiki.plugin.v1.EditorCommandDef.kind:type_name -> ewiki.plugin.v1.EditorCommandDef.Kind
-	32, // 85: ewiki.plugin.v1.EditorCommandDef.params:type_name -> ewiki.plugin.v1.Schema
-	3,  // 86: ewiki.plugin.v1.AuthProviderDef.kind:type_name -> ewiki.plugin.v1.AuthProviderDef.Kind
-	31, // 87: ewiki.plugin.v1.AuthProviderDef.name:type_name -> ewiki.plugin.v1.LocalizedText
-	32, // 88: ewiki.plugin.v1.AuthProviderDef.instance_settings:type_name -> ewiki.plugin.v1.Schema
-	6,  // 89: ewiki.plugin.v1.AuthProviderDef.presets:type_name -> ewiki.plugin.v1.NamedDef
-	31, // 90: ewiki.plugin.v1.InboundMailDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	6,  // 91: ewiki.plugin.v1.SourceKindDef.kind:type_name -> ewiki.plugin.v1.NamedDef
-	6,  // 92: ewiki.plugin.v1.WorkflowTriggerDef.trigger:type_name -> ewiki.plugin.v1.NamedDef
-	31, // 93: ewiki.plugin.v1.AIPurposeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 94: ewiki.plugin.v1.AIPurposeDef.data:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 95: ewiki.plugin.v1.ThemeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
-	31, // 96: ewiki.plugin.v1.UiContribution.title:type_name -> ewiki.plugin.v1.LocalizedText
-	4,  // 97: ewiki.plugin.v1.UiContribution.way:type_name -> ewiki.plugin.v1.UiContribution.Way
-	98, // [98:98] is the sub-list for method output_type
-	98, // [98:98] is the sub-list for method input_type
-	98, // [98:98] is the sub-list for extension type_name
-	98, // [98:98] is the sub-list for extension extendee
-	0,  // [0:98] is the sub-list for field type_name
+	33,  // 0: ewiki.plugin.v1.Manifest.name:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 1: ewiki.plugin.v1.Manifest.description:type_name -> ewiki.plugin.v1.LocalizedText
+	9,   // 2: ewiki.plugin.v1.Manifest.grants:type_name -> ewiki.plugin.v1.Grant
+	10,  // 3: ewiki.plugin.v1.Manifest.permissions:type_name -> ewiki.plugin.v1.PermissionDef
+	11,  // 4: ewiki.plugin.v1.Manifest.limits:type_name -> ewiki.plugin.v1.LimitDef
+	34,  // 5: ewiki.plugin.v1.Manifest.settings:type_name -> ewiki.plugin.v1.Schema
+	35,  // 6: ewiki.plugin.v1.Manifest.actions:type_name -> ewiki.plugin.v1.Action
+	13,  // 7: ewiki.plugin.v1.Manifest.jobs:type_name -> ewiki.plugin.v1.Job
+	14,  // 8: ewiki.plugin.v1.Manifest.resources:type_name -> ewiki.plugin.v1.Resources
+	15,  // 9: ewiki.plugin.v1.Manifest.notification_kinds:type_name -> ewiki.plugin.v1.NotificationKindDef
+	16,  // 10: ewiki.plugin.v1.Manifest.languages:type_name -> ewiki.plugin.v1.LanguageDef
+	17,  // 11: ewiki.plugin.v1.Manifest.element_data:type_name -> ewiki.plugin.v1.DataDef
+	17,  // 12: ewiki.plugin.v1.Manifest.person_data:type_name -> ewiki.plugin.v1.DataDef
+	18,  // 13: ewiki.plugin.v1.Manifest.personal_data:type_name -> ewiki.plugin.v1.PersonalDataDef
+	20,  // 14: ewiki.plugin.v1.Manifest.connections:type_name -> ewiki.plugin.v1.ConnectionDef
+	12,  // 15: ewiki.plugin.v1.Manifest.events:type_name -> ewiki.plugin.v1.EventSubscription
+	8,   // 16: ewiki.plugin.v1.Manifest.emits:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 17: ewiki.plugin.v1.Manifest.realtime_channels:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 18: ewiki.plugin.v1.Manifest.collab_documents:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 19: ewiki.plugin.v1.Manifest.federation_messages:type_name -> ewiki.plugin.v1.NamedDef
+	21,  // 20: ewiki.plugin.v1.Manifest.element_types:type_name -> ewiki.plugin.v1.ElementTypeDef
+	22,  // 21: ewiki.plugin.v1.Manifest.macros:type_name -> ewiki.plugin.v1.MacroDef
+	8,   // 22: ewiki.plugin.v1.Manifest.property_types:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 23: ewiki.plugin.v1.Manifest.templates:type_name -> ewiki.plugin.v1.NamedDef
+	23,  // 24: ewiki.plugin.v1.Manifest.content_policies:type_name -> ewiki.plugin.v1.ContentPolicyDef
+	24,  // 25: ewiki.plugin.v1.Manifest.link_previews:type_name -> ewiki.plugin.v1.LinkPreviewDef
+	25,  // 26: ewiki.plugin.v1.Manifest.editor_commands:type_name -> ewiki.plugin.v1.EditorCommandDef
+	8,   // 27: ewiki.plugin.v1.Manifest.publish_options:type_name -> ewiki.plugin.v1.NamedDef
+	28,  // 28: ewiki.plugin.v1.Manifest.source_kinds:type_name -> ewiki.plugin.v1.SourceKindDef
+	8,   // 29: ewiki.plugin.v1.Manifest.content_kinds:type_name -> ewiki.plugin.v1.NamedDef
+	26,  // 30: ewiki.plugin.v1.Manifest.auth_providers:type_name -> ewiki.plugin.v1.AuthProviderDef
+	8,   // 31: ewiki.plugin.v1.Manifest.access_decisions:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 32: ewiki.plugin.v1.Manifest.search_sources:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 33: ewiki.plugin.v1.Manifest.notification_channels:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 34: ewiki.plugin.v1.Manifest.chat_integrations:type_name -> ewiki.plugin.v1.NamedDef
+	27,  // 35: ewiki.plugin.v1.Manifest.inbound_mail:type_name -> ewiki.plugin.v1.InboundMailDef
+	8,   // 36: ewiki.plugin.v1.Manifest.calendar_providers:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 37: ewiki.plugin.v1.Manifest.workflow_steps:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 38: ewiki.plugin.v1.Manifest.workflow_conditions:type_name -> ewiki.plugin.v1.NamedDef
+	29,  // 39: ewiki.plugin.v1.Manifest.workflow_triggers:type_name -> ewiki.plugin.v1.WorkflowTriggerDef
+	8,   // 40: ewiki.plugin.v1.Manifest.form_field_types:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 41: ewiki.plugin.v1.Manifest.file_handlers:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 42: ewiki.plugin.v1.Manifest.thumbnails:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 43: ewiki.plugin.v1.Manifest.storage_drivers:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 44: ewiki.plugin.v1.Manifest.office_programs:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 45: ewiki.plugin.v1.Manifest.importers:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 46: ewiki.plugin.v1.Manifest.exporters:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 47: ewiki.plugin.v1.Manifest.analytics_reports:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 48: ewiki.plugin.v1.Manifest.ai_providers:type_name -> ewiki.plugin.v1.NamedDef
+	30,  // 49: ewiki.plugin.v1.Manifest.ai_purposes:type_name -> ewiki.plugin.v1.AIPurposeDef
+	8,   // 50: ewiki.plugin.v1.Manifest.signature_methods:type_name -> ewiki.plugin.v1.NamedDef
+	19,  // 51: ewiki.plugin.v1.Manifest.keys:type_name -> ewiki.plugin.v1.KeyDef
+	32,  // 52: ewiki.plugin.v1.Manifest.ui:type_name -> ewiki.plugin.v1.UiContribution
+	31,  // 53: ewiki.plugin.v1.Manifest.themes:type_name -> ewiki.plugin.v1.ThemeDef
+	6,   // 54: ewiki.plugin.v1.Manifest.public_forms:type_name -> ewiki.plugin.v1.PublicFormDef
+	7,   // 55: ewiki.plugin.v1.Manifest.confirm_pages:type_name -> ewiki.plugin.v1.ConfirmPageDef
+	33,  // 56: ewiki.plugin.v1.PublicFormDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 57: ewiki.plugin.v1.PublicFormDef.description:type_name -> ewiki.plugin.v1.LocalizedText
+	34,  // 58: ewiki.plugin.v1.PublicFormDef.fields:type_name -> ewiki.plugin.v1.Schema
+	34,  // 59: ewiki.plugin.v1.PublicFormDef.settings:type_name -> ewiki.plugin.v1.Schema
+	33,  // 60: ewiki.plugin.v1.PublicFormDef.submit:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 61: ewiki.plugin.v1.PublicFormDef.done:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 62: ewiki.plugin.v1.ConfirmPageDef.title:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 63: ewiki.plugin.v1.ConfirmPageDef.text:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 64: ewiki.plugin.v1.ConfirmPageDef.button:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 65: ewiki.plugin.v1.ConfirmPageDef.done:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 66: ewiki.plugin.v1.ConfirmPageDef.failed:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 67: ewiki.plugin.v1.NamedDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 68: ewiki.plugin.v1.NamedDef.description:type_name -> ewiki.plugin.v1.LocalizedText
+	34,  // 69: ewiki.plugin.v1.NamedDef.config:type_name -> ewiki.plugin.v1.Schema
+	34,  // 70: ewiki.plugin.v1.NamedDef.output:type_name -> ewiki.plugin.v1.Schema
+	33,  // 71: ewiki.plugin.v1.Grant.reason:type_name -> ewiki.plugin.v1.LocalizedText
+	36,  // 72: ewiki.plugin.v1.PermissionDef.scope:type_name -> ewiki.plugin.v1.Permission.Scope
+	33,  // 73: ewiki.plugin.v1.PermissionDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 74: ewiki.plugin.v1.PermissionDef.description:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 75: ewiki.plugin.v1.LimitDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 76: ewiki.plugin.v1.LimitDef.help:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 77: ewiki.plugin.v1.NotificationKindDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	34,  // 78: ewiki.plugin.v1.DataDef.schema:type_name -> ewiki.plugin.v1.Schema
+	33,  // 79: ewiki.plugin.v1.PersonalDataDef.what:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 80: ewiki.plugin.v1.PersonalDataDef.purpose:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 81: ewiki.plugin.v1.PersonalDataDef.retention:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 82: ewiki.plugin.v1.PersonalDataDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 83: ewiki.plugin.v1.PersonalDataDef.basis:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 84: ewiki.plugin.v1.KeyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 85: ewiki.plugin.v1.KeyDef.purpose:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 86: ewiki.plugin.v1.ConnectionDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	0,   // 87: ewiki.plugin.v1.ConnectionDef.kind:type_name -> ewiki.plugin.v1.ConnectionDef.Kind
+	33,  // 88: ewiki.plugin.v1.ElementTypeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 89: ewiki.plugin.v1.ElementTypeDef.description:type_name -> ewiki.plugin.v1.LocalizedText
+	34,  // 90: ewiki.plugin.v1.ElementTypeDef.body:type_name -> ewiki.plugin.v1.Schema
+	33,  // 91: ewiki.plugin.v1.MacroDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 92: ewiki.plugin.v1.MacroDef.description:type_name -> ewiki.plugin.v1.LocalizedText
+	34,  // 93: ewiki.plugin.v1.MacroDef.params:type_name -> ewiki.plugin.v1.Schema
+	1,   // 94: ewiki.plugin.v1.MacroDef.rendering:type_name -> ewiki.plugin.v1.MacroDef.Rendering
+	33,  // 95: ewiki.plugin.v1.ContentPolicyDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 96: ewiki.plugin.v1.EditorCommandDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	2,   // 97: ewiki.plugin.v1.EditorCommandDef.kind:type_name -> ewiki.plugin.v1.EditorCommandDef.Kind
+	34,  // 98: ewiki.plugin.v1.EditorCommandDef.params:type_name -> ewiki.plugin.v1.Schema
+	3,   // 99: ewiki.plugin.v1.AuthProviderDef.kind:type_name -> ewiki.plugin.v1.AuthProviderDef.Kind
+	33,  // 100: ewiki.plugin.v1.AuthProviderDef.name:type_name -> ewiki.plugin.v1.LocalizedText
+	34,  // 101: ewiki.plugin.v1.AuthProviderDef.instance_settings:type_name -> ewiki.plugin.v1.Schema
+	8,   // 102: ewiki.plugin.v1.AuthProviderDef.presets:type_name -> ewiki.plugin.v1.NamedDef
+	33,  // 103: ewiki.plugin.v1.InboundMailDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	8,   // 104: ewiki.plugin.v1.SourceKindDef.kind:type_name -> ewiki.plugin.v1.NamedDef
+	8,   // 105: ewiki.plugin.v1.WorkflowTriggerDef.trigger:type_name -> ewiki.plugin.v1.NamedDef
+	33,  // 106: ewiki.plugin.v1.AIPurposeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 107: ewiki.plugin.v1.AIPurposeDef.data:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 108: ewiki.plugin.v1.ThemeDef.label:type_name -> ewiki.plugin.v1.LocalizedText
+	33,  // 109: ewiki.plugin.v1.UiContribution.title:type_name -> ewiki.plugin.v1.LocalizedText
+	4,   // 110: ewiki.plugin.v1.UiContribution.way:type_name -> ewiki.plugin.v1.UiContribution.Way
+	111, // [111:111] is the sub-list for method output_type
+	111, // [111:111] is the sub-list for method input_type
+	111, // [111:111] is the sub-list for extension type_name
+	111, // [111:111] is the sub-list for extension extendee
+	0,   // [0:111] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_manifest_proto_init() }
@@ -3773,7 +4033,7 @@ func file_ewiki_plugin_v1_manifest_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ewiki_plugin_v1_manifest_proto_rawDesc), len(file_ewiki_plugin_v1_manifest_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   26,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

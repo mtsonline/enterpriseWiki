@@ -8,7 +8,8 @@ import { chart, type ChartData } from './charts';
 export interface Column { key: string; label: string; type: string; options?: Options; builtin?: boolean }
 export interface Row { can_edit?: boolean; block?: string; id: number; title: string; link: string; type: string; category_id: number; tags: string[]; created_at: string; updated_at: string; created_by: number | null; updated_by: number | null; values: Record<string, unknown> }
 export interface Group { key: unknown; key2?: unknown; value: number; count: number }
-export interface Result { rows?: Row[]; groups?: Group[]; total: number; columns: Column[]; refs: Record<string, Ref> }
+/** more: there are more rows than total (they are counted only up to a limit beyond the page) */
+export interface Result { rows?: Row[]; groups?: Group[]; total: number; more?: boolean; columns: Column[]; refs: Record<string, Ref> }
 export interface Filter { key: string; op: string; value?: unknown }
 export interface SortKey { key: string; desc?: boolean }
 
@@ -457,7 +458,7 @@ export async function reportWidget(el: HTMLElement): Promise<void> {
     const n = res.rows?.length ?? 0;
     if (!grouped && res.total > n) {
       const lim = Number(p.limit) || 100;
-      pager.append(h('span', null, t('props.shown_of', { from: offset + 1, to: offset + n, total: res.total })), ' ',
+      pager.append(h('span', null, t(res.more ? 'props.shown_of_more' : 'props.shown_of', { from: offset + 1, to: offset + n, total: res.total })), ' ',
         offset > 0 ? button(t('props.prev_page'), () => { offset = Math.max(0, offset - lim); void load(); }, { variant: 'subtle' }) : '',
         offset + n < res.total ? button(t('props.next_page'), () => { offset += lim; void load(); }, { variant: 'subtle' }) : '');
     }

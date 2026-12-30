@@ -303,7 +303,12 @@ func (s *Server) wrap(next http.Handler) http.Handler {
 			httpx.WriteError(sw, r, errDemoVisitor)
 			return
 		}
-		if p := identity.From(ctx); !p.InProcess() && s.rateLimited(sw, r, p.ID(), cfg) {
+		if s.app.Media.TokenPath(r.URL.Path) {
+			// office servers: counted per access token, refused tokens per address
+			if s.officeLimited(sw, r, cfg) {
+				return
+			}
+		} else if p := identity.From(ctx); !p.InProcess() && s.rateLimited(sw, r, p.ID(), cfg) {
 			return
 		}
 		// S-02: the size of the body depends on the caller and the route

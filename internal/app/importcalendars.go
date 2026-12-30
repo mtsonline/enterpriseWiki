@@ -350,7 +350,11 @@ func (w *importWriter) event(n int, l *importfile.Line) error {
 		w.written[l.Ref] = res.ID
 	}
 	if res.UIDChanged {
-		w.item(&w.res.Review, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Title, Code: "uid_changed", Detail: l.UID, Target: cal})
+		code := "uid_changed"
+		if res.UIDInTrash {
+			code = "uid_in_trash"
+		}
+		w.item(&w.res.Review, ImportItem{Line: n, Ref: l.Ref, Kind: l.Kind, Title: l.Title, Code: code, Detail: l.UID, Target: cal})
 	}
 	w.res.Counts["event"]++
 	return nil

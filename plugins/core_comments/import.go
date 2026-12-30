@@ -82,10 +82,16 @@ func (p *Plugin) importComment(ctx context.Context, in content.ImportedComment) 
 	if author == "" {
 		author = "?"
 	}
+	// a name of the source without an account is kept as such, so that an
+	// administrator can assign it to an account later (importnames.go)
+	var imported *string
+	if in.Author == nil && author != "?" {
+		imported = &author
+	}
 	var id int64
 	err = pgx.BeginFunc(ctx, host.DB, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO plugin_comments(element_id, parent_id, author_id, author, body, status, created_at, updated_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$7) RETURNING id`, in.ElementID, parent, in.Author, author, body, statusPublished, in.At).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO plugin_comments(element_id, parent_id, author_id, author, body, status, created_at, updated_at, imported_author)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8) RETURNING id`, in.ElementID, parent, in.Author, author, body, statusPublished, in.At, imported).Scan(&id); err != nil {
 			return err
 		}
 		if err := policy.Log(ctx, tx, "comment", id); err != nil {

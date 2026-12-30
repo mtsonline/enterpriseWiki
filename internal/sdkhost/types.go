@@ -322,6 +322,8 @@ type Spec struct {
 	Content ContentBackend
 	// Media reads the wiki's media for the person of a call (media@1).
 	Media MediaBackend
+	// Files keeps the plugin's own file area (files@1; nil: not offered).
+	Files FilesBackend
 	// Events serves Events.Subscribe (nil: the plugin gets no events).
 	Events EventStore
 	// Sandbox confines the plugin's process (see sandbox.go).
@@ -413,8 +415,11 @@ type Call struct {
 	RequestID string
 	Principal *pluginv1.Principal
 	Site      string
-	Language  string
-	ActionID  string
+	// SiteURL is the address of the site (its base URL), for links the
+	// plugin puts into e-mails.
+	SiteURL  string
+	Language string
+	ActionID string
 	// Path below /api/v1/x/<plugin-id>/ (without the leading slash).
 	Path           string
 	PathParamsJSON string

@@ -2,6 +2,8 @@ package server_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"os/exec"
@@ -37,6 +39,23 @@ func TestSDKDeleteData(t *testing.T) {
 	storage := e.app.Config.Get().Storage.Path
 	file := filepath.Join(storage, "sdk-plugins", "example.hello", "keep.txt")
 	if err := os.WriteFile(file, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// a file of its area in the wiki (files@1), as the host stores it
+	area := []byte("a file of the area")
+	sum := sha256.Sum256(area)
+	hash := hex.EncodeToString(sum[:])
+	blob := filepath.Join(storage, "sdk-files", hash[:2], hash[2:4], hash)
+	if err := os.MkdirAll(filepath.Dir(blob), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blob, area, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.app.Instance.Shared.Exec(context.Background(), `INSERT INTO sdk_file_blobs(hash, size) VALUES ($1, $2)`, hash, len(area)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.app.Instance.Shared.Exec(context.Background(), `INSERT INTO sdk_plugin_files(plugin_id, path, hash, size, content_type) VALUES ('example.hello', 'kept/area.txt', $1, $2, 'text/plain')`, hash, len(area)); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.app.Config.Update(func(c *config.Config) error {
@@ -96,13 +115,18 @@ func TestSDKDeleteData(t *testing.T) {
 		admin.must("POST", base+"/example.hello/data/delete", map[string]any{"confirm": "example.hello"}, &res, 200)
 	}
 	// the backup: the files (and the database with pg_dump)
-	tars, db, settings := 0, 0, 0
+	tars, db, settings, areas := 0, 0, 0, 0
 	for _, f := range res.Backup {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatalf("backup file %s: %v", f, err)
 		}
 		switch {
+		case filepath.Base(f) == "file-area.tar":
+			if !strings.Contains(string(b), "kept/area.txt") || !strings.Contains(string(b), string(area)) {
+				t.Fatalf("backup of the file area: %q", b)
+			}
+			areas++
 		case strings.HasSuffix(f, ".tar"):
 			tars++
 		case filepath.Base(f) == "settings.json":
@@ -114,11 +138,15 @@ func TestSDKDeleteData(t *testing.T) {
 			db++
 		}
 	}
-	if tars == 0 || settings != 1 || (hasDump == nil && db == 0) {
+	if tars == 0 || settings != 1 || areas != 1 || (hasDump == nil && db == 0) {
 		t.Fatalf("backup: %v", res.Backup)
 	}
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Fatalf("the plugin's files are still there: %v", err)
+	}
+	var paths int
+	if err := e.app.Instance.Shared.QueryRow(context.Background(), `SELECT count(*) FROM sdk_plugin_files WHERE plugin_id = 'example.hello'`).Scan(&paths); err != nil || paths != 0 {
+		t.Fatalf("the plugin's file area after deleting its data: %d %v", paths, err)
 	}
 	if _, ok := e.app.Config.Get().Settings["example.hello"]; ok {
 		t.Fatal("the plugin's settings are still there")

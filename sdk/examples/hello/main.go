@@ -119,6 +119,8 @@ type hello struct {
 	// when the events of each person are (for FreeBusy)
 	calTimes map[string]map[string][2]time.Time
 	stop     context.CancelFunc
+	// the wish box: a public form and a confirmation page (wishes.go)
+	wishes wishBox
 }
 
 // Start starts the plugin and its stream of events (manifest: events).
@@ -386,6 +388,7 @@ func (h *hello) mux() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"card": card, "by": plugin.Call(r.Context()).GetPrincipal().GetPerson().GetUsername(), "manages": res.GetAllowed()})
 	})
+	h.routeGreetingFiles(mux)
 	// a file of the media library, read for the person of the request: the
 	// wiki hands over only what that person may download
 	mux.HandleFunc("GET /media/{medium}/lines", func(w http.ResponseWriter, r *http.Request) {
@@ -544,6 +547,7 @@ func (h *hello) mux() http.Handler {
 	mux.HandleFunc("PUT /note", note)
 	mux.HandleFunc("PATCH /note", note)
 	mux.HandleFunc("DELETE /note", note)
+	h.wishes.routes(mux) // the public form and the confirmation page (wishes.go)
 	return mux
 }
 

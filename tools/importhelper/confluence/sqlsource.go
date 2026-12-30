@@ -3,6 +3,8 @@ package confluence
 import (
 	"fmt"
 	"os"
+	"sort"
+	"strings"
 
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
 	"github.com/mtsonline/enterprisewiki/tools/importhelper/sqldump"
@@ -101,6 +103,33 @@ func (e *Export) SQLDumpRead() (read []sqldump.Table, skipped int) {
 		}
 	}
 	return read, skipped
+}
+
+// maxPluginTablesListed limits the list of tables of apps in the output.
+const maxPluginTablesListed = 80
+
+// SQLDumpPluginTables returns the tables of apps (their names start with
+// "AO_") that the dump holds with rows and this program does not read,
+// the largest first: each is data of an app that is not carried over. The
+// name of a table names the app, never content. more counts the tables
+// left out of the list.
+func (e *Export) SQLDumpPluginTables() (tables []sqldump.Table, more int) {
+	for _, t := range e.sqlSeen {
+		if !t.Read && t.Rows > 0 && strings.HasPrefix(strings.ToUpper(t.Name), "AO_") {
+			tables = append(tables, sqldump.Table{Name: t.Name, Rows: t.Rows})
+		}
+	}
+	sort.SliceStable(tables, func(i, j int) bool {
+		if tables[i].Rows != tables[j].Rows {
+			return tables[i].Rows > tables[j].Rows
+		}
+		return tables[i].Name < tables[j].Name
+	})
+	if len(tables) > maxPluginTablesListed {
+		more = len(tables) - maxPluginTablesListed
+		tables = tables[:maxPluginTablesListed]
+	}
+	return tables, more
 }
 
 func readSQLDump(path string, o sqldump.Options) ([]sqldump.Table, error) {

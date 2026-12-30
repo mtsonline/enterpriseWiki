@@ -8,6 +8,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
+	"github.com/mtsonline/enterprisewiki/internal/limits"
 )
 
 // FindOptions filters FindElements.
@@ -30,8 +31,10 @@ type FoundElement struct {
 }
 
 // FindElements lists the elements the caller may view (all of them for
-// administrators), with paging and the total count.
-func (s *Service) FindElements(ctx context.Context, o FindOptions) ([]FoundElement, int, error) {
+// administrators), with paging and the count. The count goes only up to
+// core.request.count_ahead beyond the offset; more reports that there are
+// more (counting all pages of a large wiki costs more than the page).
+func (s *Service) FindElements(ctx context.Context, o FindOptions) (list []FoundElement, total int, more bool, err error) {
 	if o.Limit <= 0 || o.Limit > 500 {
 		o.Limit = 50
 	}
@@ -42,14 +45,14 @@ func (s *Service) FindElements(ctx context.Context, o FindOptions) ([]FoundEleme
 	if o.Category != 0 {
 		scope, err := s.Scope(ctx, o.Category, o.Recursive)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, false, err
 		}
 		cats = scope
 	}
 	// pages the caller may see (their own rights apply)
 	f, err := s.acl.ElementFilter(ctx, identity.From(ctx), acl.View)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, false, err
 	}
 	order := "e.updated_at DESC, e.id DESC"
 	switch o.Sort {
@@ -61,24 +64,28 @@ func (s *Service) FindElements(ctx context.Context, o FindOptions) ([]FoundEleme
 		order = "e.type, lower(COALESCE(e.titles->>$5, e.titles->>e.original_lang)), e.id"
 	}
 	q := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(o.Q), "%", ""), "_", "")
-	where := `e.deleted_at IS NULL AND ($1::bigint[] IS NULL OR e.category_id = ANY($1)) AND ($2 = '' OR e.type = $2)
+	where := `e.deleted_at IS NULL AND ($1::bigint[] IS NULL OR ` + acl.InList("e.category_id", "$1", "bigint") + `) AND ($2 = '' OR e.type = $2)
 		AND ($3 = '' OR e.short_url ILIKE '%' || $3 || '%' OR EXISTS (SELECT 1 FROM jsonb_each_text(e.titles) t WHERE t.value ILIKE '%' || $3 || '%'))`
 	args := []any{cats, o.Type, q, o.Limit, o.Lang, o.Offset}
 	fw := f.SQL("e", &args)
-	cargs := []any{cats, o.Type, q}
+	o.Offset = max(o.Offset, 0)
+	ahead := o.Offset + int(limits.Value(s.cfg.Get(), limits.ListCountAhead))
+	cargs := []any{cats, o.Type, q, ahead + 1}
 	cw := f.SQL("e", &cargs)
-	var total int
 	// acl: filtered (ElementFilter)
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM elements e WHERE `+where+` AND `+cw, cargs...).Scan(&total); err != nil {
-		return nil, 0, err
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM elements e WHERE `+where+` AND `+cw+` LIMIT $4) x`, acl.Planned(cargs)...).Scan(&total); err != nil {
+		return nil, 0, false, err
+	}
+	if total > ahead {
+		total, more = ahead, true
 	}
 	// acl: filtered (ElementFilter)
 	rows, err := s.pool.Query(ctx, `SELECT `+elemCols+`, COALESCE(NULLIF(e.titles->>$5, ''), e.titles->>e.original_lang, '')
-		FROM elements e WHERE `+where+` AND `+fw+` ORDER BY `+order+` LIMIT $4 OFFSET $6`, args...)
+		FROM elements e WHERE `+where+` AND `+fw+` ORDER BY `+order+` LIMIT $4 OFFSET $6`, acl.Planned(args)...)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, false, err
 	}
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (FoundElement, error) {
+	list, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (FoundElement, error) {
 		var f FoundElement
 		e := &f.Element
 		var imported *string
@@ -91,7 +98,7 @@ func (s *Service) FindElements(ctx context.Context, o FindOptions) ([]FoundEleme
 		return f, err
 	})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, false, err
 	}
 	// category paths
 	ids := make([]int64, 0, len(list))
@@ -100,10 +107,10 @@ func (s *Service) FindElements(ctx context.Context, o FindOptions) ([]FoundEleme
 	}
 	paths, err := s.categoryPaths(ctx, ids, o.Lang)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, false, err
 	}
 	for i := range list {
 		list[i].CategoryPath = paths[list[i].CategoryID]
 	}
-	return list, total, nil
+	return list, total, more, nil
 }

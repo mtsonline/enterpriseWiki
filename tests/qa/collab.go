@@ -74,10 +74,15 @@ var qaMagic = []byte("QAEW")
 
 // syncMsg builds a sync message (y-protocols "update") whose payload
 // carries the sender and the time of sending: [0, 2, len, magic, sender, ns, padding].
-func syncMsg(sender uint64, pad int) []byte {
+func syncMsg(sender uint64, pad int) []byte { return syncMsgSeq(sender, 0, pad) }
+
+// syncMsgSeq is syncMsg with the sender's running number of the message
+// after the time (so receivers find lost messages): [… ns, seq, padding].
+func syncMsgSeq(sender, seq uint64, pad int) []byte {
 	p := append([]byte{}, qaMagic...)
 	p = binary.BigEndian.AppendUint64(p, sender)
 	p = binary.BigEndian.AppendUint64(p, uint64(time.Now().UnixNano())) // #nosec G115 -- a time after 1970
+	p = binary.BigEndian.AppendUint64(p, seq)
 	p = append(p, make([]byte, pad)...)
 	out := []byte{msgSync, 2}
 	out = appendVarUint(out, uint64(len(p)))
@@ -96,6 +101,19 @@ func parseSync(b []byte) (sender uint64, age time.Duration, ok bool) {
 	sender = binary.BigEndian.Uint64(p[4:12])
 	sent := int64(binary.BigEndian.Uint64(p[12:20])) // #nosec G115 -- written by syncMsg
 	return sender, time.Duration(time.Now().UnixNano() - sent), true
+}
+
+// parseSyncSeq is parseSync with the running number of syncMsgSeq.
+func parseSyncSeq(b []byte) (sender, seq uint64, age time.Duration, ok bool) {
+	sender, age, ok = parseSync(b)
+	if !ok {
+		return 0, 0, 0, false
+	}
+	_, p, _ := readVarUint(b[2:])
+	if len(p) < 28 {
+		return 0, 0, 0, false
+	}
+	return sender, binary.BigEndian.Uint64(p[20:28]), age, true
 }
 
 // awarenessMsg builds the awareness state of one Yjs client claiming name.

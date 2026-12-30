@@ -87,12 +87,13 @@ Guest cache
   cache status | cache clear
 
 Media library
-  media list|upload|info|update|replace|edit|versions|purge-versions|restore|usage|acl|download|delete|viewers|open   (ewiki media for details)
+  media list|files|upload|info|update|replace|edit|versions|purge-versions|restore|usage|acl|download|delete|viewers|open   (ewiki media for details)
   demo status|create|remove|rebuild|settings|reset-site   demo content of all features (create --visitor: account demo/demo); rebuild it, daily with settings --rebuild-at HH:MM; reset the site
 
 License (Business Source License 1.1, free for private use of natural persons)
   site list | create NAME --host H[,H] [--title T] | update NAME [...] | delete NAME --yes
   site admins | site admins add|remove USER_ID     instance administrators
+  cluster nodes | token | join TOKEN | revoke ID | security | authority   network of the cluster (ewiki cluster for details)
   license show | install KEY|@file|- | remove
   license notices               licenses of the third-party components
 
@@ -191,6 +192,7 @@ Plugins
   plugin sdk events list PLUGIN [--state open|failed] | retry PLUGIN EVENT | discard PLUGIN EVENT
                                 the events of an SDK plugin: waiting or failed ones;
                                 deliver a failed one again or discard it (audit log)
+  plugin sdk files PLUGIN        the own file area of an SDK plugin: use and first files
   plugin sdk jobs PLUGIN         the jobs of an SDK plugin with their latest runs
   plugin sdk run-job PLUGIN JOB [--dry-run]
                                 start a job of an SDK plugin by hand (where its manifest
@@ -839,6 +841,8 @@ func (e *env) dispatch(args []string) error {
 		err = e.demoCmd(args[1:])
 	case "site":
 		err = e.siteCmd(args[1:])
+	case "cluster":
+		err = e.clusterCmd(args[1:])
 	case "license":
 		err = e.licenseCmd(args[1:])
 	case "signature":

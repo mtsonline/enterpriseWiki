@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -213,10 +214,24 @@ func (s *Store) Check(ctx context.Context, r io.Reader, name string) (*File, err
 // of the store and checks it as every upload is checked; the caller
 // removes the file at the returned path.
 func (s *Store) stage(ctx context.Context, r io.Reader, name string, limit int64) (*File, string, error) {
-	if err := os.MkdirAll(s.root(), 0o750); err != nil {
+	var scan ScanFunc
+	if f := s.scan.Load(); f != nil {
+		scan = *f
+	}
+	return Stage(ctx, s.root(), r, name, limit, scan)
+}
+
+// Stage writes the content of r (at most limit bytes) to a temporary file
+// in dir and checks it as every upload is checked: size, pixels of
+// images, the type from the content, then scan (nil: no scanner). The
+// caller moves or removes the file at the returned path. Other stores of
+// files (the file areas of SDK plugins) use it, so that no file reaches
+// the wiki without these checks.
+func Stage(ctx context.Context, dir string, r io.Reader, name string, limit int64, scan ScanFunc) (*File, string, error) {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, "", err
 	}
-	tmp, err := os.CreateTemp(s.root(), ".upload-*")
+	tmp, err := os.CreateTemp(dir, ".upload-*")
 	if err != nil {
 		return nil, "", err
 	}
@@ -273,8 +288,8 @@ func (s *Store) stage(ctx context.Context, r io.Reader, name string, limit int64
 	f.Mime = DetectMime(head, f.Name)
 	// scanners (viruses, rules of the organisation) see every file before
 	// it is stored; a refusal stores nothing
-	if scan := s.scan.Load(); scan != nil && *scan != nil {
-		if err := (*scan)(ctx, tmp.Name(), f); err != nil {
+	if scan != nil {
+		if err := scan(ctx, tmp.Name(), f); err != nil {
 			return nil, "", err
 		}
 	}
@@ -370,6 +385,13 @@ func (s *Store) Serve(w http.ResponseWriter, r *http.Request, f *File, downloadN
 		return
 	}
 	defer func() { _ = fh.Close() }()
+	ServeContent(w, r, fh, f, downloadName, inline, "private, max-age=31536000, immutable")
+}
+
+// ServeContent writes the content of a file with the safe headers of Serve
+// (inline only for types safe to display, nosniff, a strict policy) and
+// the given Cache-Control.
+func ServeContent(w http.ResponseWriter, r *http.Request, content io.ReadSeeker, f *File, downloadName string, inline bool, cache string) {
 	if downloadName == "" {
 		downloadName = f.Name
 	}
@@ -388,21 +410,34 @@ func (s *Store) Serve(w http.ResponseWriter, r *http.Request, f *File, downloadN
 	} else {
 		h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox")
 	}
-	h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	h.Set("Cache-Control", cache)
 	h.Set("ETag", `"`+f.Hash+`"`)
-	http.ServeContent(w, r, "", f.CreatedAt, fh)
+	http.ServeContent(w, r, "", f.CreatedAt, content)
 }
 
-// GC deletes files that are older than a day and no longer referenced by any
-// revision (attachments or images in rich text).
-func (s *Store) GC(ctx context.Context) (int, error) {
-	q := `SELECT hash FROM files f WHERE created_at < now() - interval '1 day'
-		AND NOT EXISTS (SELECT 1 FROM element_revisions r WHERE strpos(r.body::text, f.hash) > 0)`
+// coreRefs are the columns of the core that may contain file hashes: the
+// versions of elements, their drafts and the element templates. A file a
+// draft or a template refers to is kept although no version shows it yet
+// (an attachment saved as a draft must not be lost).
+var coreRefs = [][2]string{{"element_revisions", "body"}, {"element_drafts", "body"}, {"element_templates", "body"}}
+
+// unreferenced is the condition that nothing refers to the file f: the
+// columns of the core and those declared with AddReference.
+func unreferenced() string {
 	refMu.Lock()
-	for _, r := range extraRefs {
-		q += fmt.Sprintf(` AND NOT EXISTS (SELECT 1 FROM %s x WHERE strpos(x.%s::text, f.hash) > 0)`, r[0], r[1])
+	defer refMu.Unlock()
+	var q strings.Builder
+	for _, r := range append(slices.Clone(coreRefs), extraRefs...) {
+		fmt.Fprintf(&q, ` AND NOT EXISTS (SELECT 1 FROM %s x WHERE strpos(x.%s::text, f.hash) > 0)`, r[0], r[1])
 	}
-	refMu.Unlock()
+	return q.String()
+}
+
+// GC deletes files that are older than a day and that nothing refers to
+// any more: no version, draft or template of an element (attachments or
+// images in rich text) and no column declared with AddReference.
+func (s *Store) GC(ctx context.Context) (int, error) {
+	q := `SELECT hash FROM files f WHERE created_at < now() - interval '1 day'` + unreferenced()
 	rows, err := s.pool.Query(ctx, q)
 	if err != nil {
 		return 0, err
@@ -569,13 +604,7 @@ func (s *Store) RemoveUnreferenced(ctx context.Context, hashes []string) (int, e
 	if len(hashes) == 0 {
 		return 0, nil
 	}
-	q := `SELECT hash FROM files f WHERE hash = ANY($1)
-		AND NOT EXISTS (SELECT 1 FROM element_revisions r WHERE strpos(r.body::text, f.hash) > 0)`
-	refMu.Lock()
-	for _, r := range extraRefs {
-		q += fmt.Sprintf(` AND NOT EXISTS (SELECT 1 FROM %s x WHERE strpos(x.%s::text, f.hash) > 0)`, r[0], r[1])
-	}
-	refMu.Unlock()
+	q := `SELECT hash FROM files f WHERE hash = ANY($1)` + unreferenced()
 	rows, err := s.pool.Query(ctx, q, hashes)
 	if err != nil {
 		return 0, err

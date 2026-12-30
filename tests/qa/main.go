@@ -8,6 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -22,6 +24,8 @@ const usage = `usage: qa <command> [flags]
   cleanup      remove the QA area, accounts and groups
   scale-seed   the area and template rows of the scale test        -> scale-seed.json
   scale        response times of a very large wiki (data of scale.sql) -> scale.json
+  live         live collaboration of many working groups: editors and
+               whiteboards in pages, on many pages at once        -> live.json
   all          seed, functional, load, pentest, static, report
 
 Flags (all commands):
@@ -55,6 +59,14 @@ func main() {
 	fs.BoolVar(&o.SpoofIPs, "spoof-ips", false, "")
 	fs.BoolVar(&o.Force, "force", false, "")
 	var lo LoadOptions
+	var lv LiveOptions
+	fs.StringVar(&lv.Stages, "live-stages", "1x1x5,1x20x6,10x10x6,50x10x6", "live: pages x instances per page x persons per instance, per stage")
+	fs.DurationVar(&lv.Hold, "live-hold", 60*time.Second, "live: measuring time per stage")
+	fs.StringVar(&lv.Office, "live-office", "10x4,50x4", "live: office documents x persons per document, per stage (the generator plays the office server)")
+	fs.Float64Var(&lv.Rate, "live-rate", 3, "live: changes per second and person in the editor (whiteboards: the pointer twice as often)")
+	liveNodes := fs.String("live-nodes", "", "live: base URLs of all nodes of a cluster, separated by commas (the persons of a room are spread over them)")
+	fs.StringVar(&lv.FailNode, "live-fail-node", "", "live: a last stage in which this node (one of -live-nodes) fails")
+	fs.IntVar(&lv.FailPID, "live-fail-pid", 0, "live: the process of -live-fail-node on this machine, stopped during the last stage")
 	fs.StringVar(&lo.Stages, "stages", "100,500,1000,2500,5000,10000", "load: concurrent virtual users per stage")
 	fs.DurationVar(&lo.Hold, "hold", 40*time.Second, "load: duration of a stage")
 	fs.DurationVar(&lo.Think, "think", 5*time.Second, "load: mean think time between two requests of a user (0: none)")
@@ -71,6 +83,15 @@ func main() {
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	_ = fs.Parse(os.Args[2:])
 	o.AdminPass = os.Getenv("EWIKI_QA_ADMIN_PASSWORD")
+	for _, n := range strings.Split(*liveNodes, ",") {
+		if n = strings.TrimRight(strings.TrimSpace(n), "/"); n != "" {
+			lv.Nodes = append(lv.Nodes, n)
+		}
+	}
+	if lv.FailNode != "" && (!slices.Contains(lv.Nodes, strings.TrimRight(lv.FailNode, "/")) || lv.FailPID <= 0 || len(lv.Nodes) < 2) {
+		fail(fmt.Errorf("-live-fail-node needs -live-fail-pid and must be one of at least two -live-nodes"))
+	}
+	lv.FailNode = strings.TrimRight(lv.FailNode, "/")
 	if *ca != "" {
 		fail(trustCA(*ca))
 	}
@@ -124,6 +145,8 @@ func main() {
 		fail(writeJSON(o.Out, "scale-seed.json", sd))
 		// one line for tests/qa/local.sh, which passes it to scale.sql
 		fmt.Printf("scale-seed: root=%d tpl=%d admin=%d readers=%d\n", sd.Root, sd.Tpl, sd.Admin, sd.Readers)
+	case "live":
+		fail(live(o, lv, world()))
 	case "scale":
 		var sd ScaleSeed
 		if err := readJSON(o.Out, "scale-seed.json", &sd); err != nil || sd.Base != o.Base {

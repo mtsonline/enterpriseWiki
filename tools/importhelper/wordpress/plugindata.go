@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/importfile"
 )
@@ -80,6 +82,13 @@ func (b *builder) properties(it *item) []importfile.Property {
 	}
 	if v := it.meta["_EventURL"]; safeURL(v) {
 		add("event_url", v)
+	}
+	// a plugin of the old site would have taken the post back at this
+	// moment (seconds since 1970); the wiki must not show it for ever
+	// without anybody knowing
+	if n, err := strconv.ParseInt(strings.TrimSpace(it.meta["_expiration-date"]), 10, 64); err == nil && n > 0 && n < 1<<40 && it.meta["_expiration-date-status"] == "saved" {
+		add("expires_at", time.Unix(n, 0).UTC().Format(time.RFC3339))
+		b.conv.lose("date at which the old site would have taken a post back (kept as the property expires_at; the wiki does not act on it by itself)")
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

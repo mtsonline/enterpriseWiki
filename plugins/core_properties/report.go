@@ -367,7 +367,10 @@ func (r report) rowTable(b *strings.Builder, q *Query, res *Result, lang string)
 		b.WriteString(`</tr>`)
 	}
 	b.WriteString(`</tbody></table>`)
-	if res.Total > len(res.Rows) {
+	switch {
+	case res.More:
+		fmt.Fprintf(b, `<p class="ew-muted">%s</p>`, html.EscapeString(fmt.Sprintf(pick(lm("%d of more than %d elements shown.", "%d von mehr als %d Elementen angezeigt."), lang), len(res.Rows), res.Total)))
+	case res.Total > len(res.Rows):
 		fmt.Fprintf(b, `<p class="ew-muted">%s</p>`, html.EscapeString(fmt.Sprintf(pick(lm("%d of %d elements shown.", "%d von %d Elementen angezeigt."), lang), len(res.Rows), res.Total)))
 	}
 }

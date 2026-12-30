@@ -92,7 +92,14 @@ func (p *Plugin) importEvent(ctx context.Context, in content.ImportedEvent) (con
 		}
 		if taken {
 			// e.g. imported again after an undone import: the old calendar
-			// is in the trash with its events
+			// is in the trash with its events. It stays there (decision of
+			// the project owner of 27.12.2026: restored, it is there twice),
+			// and the result says so.
+			// acl: only whether the holder of the UID is in the trash
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM plugin_events ev JOIN elements e ON e.id = ev.calendar_id
+				JOIN categories c ON c.id = e.category_id WHERE ev.uid = $1 AND (e.deleted_at IS NOT NULL OR c.deleted_at IS NOT NULL))`, uid).Scan(&res.UIDInTrash); err != nil {
+				return err
+			}
 			uid, res.UIDChanged = newUID(host), true
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO plugin_events(calendar_id, uid, title, description, location, url, category, starts_at, ends_at, all_day, tz,
@@ -206,4 +213,45 @@ func (p *Plugin) importChanges(ctx context.Context, elements []int64, since time
 		c.At = &at
 		return c, err
 	})
+}
+
+// relinkEvent puts the addresses of the wiki in the description of an event
+// of the full import and in those of its changed occurrences (the second
+// pass, after all lines; the import names only events its run wrote, from
+// import_refs). Its link (url) is always an address outside and stays. The
+// time of the event stays, nobody is told and the iCalendar SEQUENCE is
+// kept: the import is still being written.
+func (p *Plugin) relinkEvent(ctx context.Context, run, id int64, rewrite func(string) string) (bool, error) {
+	changed := false
+	err := pgx.BeginFunc(ctx, p.host.DB, func(tx pgx.Tx) error {
+		var desc string
+		var overrides map[string]map[string]any
+		// acl: internal – an event the run wrote (named by the import)
+		err := tx.QueryRow(ctx, `SELECT description, overrides FROM plugin_events WHERE id = $1 FOR UPDATE`, id).Scan(&desc, &overrides)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		next := rewrite(desc)
+		moved := next != desc
+		for _, o := range overrides {
+			if d, ok := o["description"].(string); ok {
+				if nd := rewrite(d); nd != d {
+					o["description"] = nd
+					moved = true
+				}
+			}
+		}
+		if !moved {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, `UPDATE plugin_events SET description = $2, overrides = $3 WHERE id = $1`, id, next, overrides); err != nil {
+			return err
+		}
+		changed = true
+		return audit.Log(ctx, tx, "event.import_links", "event", id, nil, map[string]any{"run": run})
+	})
+	return changed, err
 }

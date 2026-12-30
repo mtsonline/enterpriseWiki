@@ -44,6 +44,9 @@ type Service struct {
 	markImporters sync.Map
 	// importUndo: what plugins say about undoing a run (importundo.go)
 	importUndo importUndoRegistry
+	// importNames: plugins that keep entries of names of the source
+	// without an account (importnames.go)
+	importNames importNameRegistry
 	// status is the provider of status properties (RegisterStatusProvider)
 	status statusProviders
 	pool   *pgxpool.Pool
