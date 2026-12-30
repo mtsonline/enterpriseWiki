@@ -657,7 +657,7 @@ Depending on the setup you sign in with user name and password (local account or
 - **Sessions**: where you are signed in; end single sessions or "Sign out everywhere else",
 - **API keys** for scripts: choose permissions, category and expiry date. The key is only shown once,
 - **SSH keys** for passwordless sign-in to the API,
-- **Business card** (photo, function, department, phone, office, "About me") for team pages. Who sees your photo (only you, signed-in people or everyone) you choose within the limits set by the administration,
+- **Business card** (photo and the user fields: title before the name, first name, last name, title after the name, function, department, phone, mobile, office, "About me" and the fields the administration adds) for team pages and your person page. A field your sign-in provider sets is shown locked; you change it there. Some fields only the administration changes. Who sees your photo (only you, signed-in people or everyone) you choose within the limits set by the administration,
 - **Watches**, **assigned watches** and **feed and calendar links**,
 - **E-mail notifications** (also for mentions and shared pages),
 - **Hint on long sentences:** only if the site offers it. *As the site decides* follows the setting of the administration; *On* or *Off* is your own choice (also `ewiki pref set readability on --as NAME`).
@@ -667,7 +667,7 @@ Depending on the setup you sign in with user name and password (local account or
 
 Wherever a person is named (under a page, in the history, in comments and drafts, in cases of processes, as the author of posts and events, on team pages and in the people blocks, in form submissions, access requests, the trash and the administration), the name is a button – if you may open this person. It opens a menu:
 
-- **Open profile:** the page of the person (`/app/people/…`) with the business card: photo (as the person allows), function, department, phone, mobile, office, "About me".
+- **Open profile:** the page of the person (`/app/people/…`) with the business card: photo (as the person allows) and the user fields you may see.
 - **Send e-mail:** only when you may see the address (see below). It opens your e-mail program.
 - Plugins can add entries, e.g. a call.
 

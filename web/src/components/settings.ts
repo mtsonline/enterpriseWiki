@@ -40,6 +40,7 @@ export const MAPPING_FIELDS = (): SettingField[] => [
   { key: 'default_roles', label: t('mapping.default_roles'), type: 'list', help: t('mapping.list_help') },
   { key: 'keep_unmapped_groups', label: t('mapping.keep_unmapped'), type: 'bool', help: t('mapping.keep_unmapped_help') },
   { key: 'username_from', label: t('mapping.username_from'), help: t('mapping.username_from_help'), placeholder: 'uid' },
+  { key: 'field_mapping', label: t('mapping.field_mapping'), type: 'map', help: t('mapping.field_mapping_help') },
   { key: 'jit', label: t('mapping.jit'), type: 'bool', default: true, help: t('mapping.jit_help') },
   { key: 'trust_email', label: t('mapping.trust_email'), type: 'bool', help: t('mapping.trust_email_help') },
   { key: 'email_verified', label: t('mapping.email_verified'), type: 'bool', help: t('mapping.email_verified_help') },

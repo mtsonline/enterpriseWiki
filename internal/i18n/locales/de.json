@@ -3048,6 +3048,8 @@
  "alias.managed_self": "Kommt von Ihrem Anmeldeverfahren und kann hier nicht geändert werden.",
  "mapping.username_from": "Benutzername aus Attribut",
  "mapping.username_from_help": "Attribut, Claim oder SAML-Attribut, das zum Benutzernamen im Wiki wird (z. B. uid, cn, preferred_username). Wird bei jeder Anmeldung aktualisiert; ist der Name vergeben, bleibt der bisherige.",
+ "mapping.field_mapping": "Benutzerfelder aus Attributen",
+ "mapping.field_mapping_help": "Eine Zeile je Feld: Schlüssel des Benutzerfelds = Attribut oder Claim, zum Beispiel first_name = givenName. Die Schlüssel stehen unter Administration → Benutzerfelder. Solche Felder sind im Profil gesperrt.",
  "mfa.title": "Anmeldefaktoren",
  "mfa.chain_help": "Ihre Anmeldung fragt die Faktoren in dieser Reihenfolge ab; Faktoren mit derselben Nummer sind Alternativen. Eine Anmeldung braucht {required} Faktor(en).",
  "mfa.first_factor": "Passwort oder Anmeldeverfahren",

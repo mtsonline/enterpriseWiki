@@ -3048,6 +3048,8 @@
  "alias.managed_self": "Comes from your sign-in method and cannot be changed here.",
  "mapping.username_from": "User name from attribute",
  "mapping.username_from_help": "Attribute, claim or SAML attribute that becomes the user name in the wiki (e.g. uid, cn, preferred_username). Updated at every sign-in; if the name is taken, the previous one stays.",
+ "mapping.field_mapping": "User fields from attributes",
+ "mapping.field_mapping_help": "One line per field: key of the user field = attribute or claim, e.g. first_name = givenName. The keys are listed under Administration → User fields. Such fields are locked in the profile.",
  "mfa.title": "Sign-in factors",
  "mfa.chain_help": "Your sign-in asks the factors in this order; factors with the same number are alternatives. A sign-in needs {required} factor(s).",
  "mfa.first_factor": "Password or sign-in provider",
