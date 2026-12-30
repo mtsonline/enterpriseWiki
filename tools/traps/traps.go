@@ -10690,4 +10690,18 @@ var traps = []trap{
 		New:  "",
 		Pkg:  "./internal/server/", Tests: "^TestSDKChatConfirm$",
 	},
+	{
+		ID: "publicforms.note-link-any", About: "a block of a public form shows a link to any address",
+		File: "internal/app/sdkpublicforms.go",
+		Old:  "\treturn err == nil && u.Scheme == \"https\" && u.Host != \"\" && u.User == nil\n",
+		New:  "\treturn err == nil && u != nil\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPublicForms$",
+	},
+	{
+		ID: "publicforms.note-unbounded", About: "a shown setting of a public form has no length limit",
+		File: "internal/sdkplugins/publicforms.go",
+		Old:  "\t\tcase p.Type != \"string\" || p.MaxLength == nil || *p.MaxLength > limit:\n",
+		New:  "\t\tcase p.Type != \"string\":\n",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestFormNotes$",
+	},
 }

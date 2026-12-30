@@ -73,3 +73,19 @@ func TestFillPath(t *testing.T) {
 		}
 	}
 }
+
+// TestNoteLinkOK: a link shown with a public form leads to https or to a
+// path of the wiki only.
+func TestNoteLinkOK(t *testing.T) {
+	for _, ok := range []string{"https://example.com/privacy", "/app/help", "/privacy#data"} {
+		if !noteLinkOK(ok) {
+			t.Errorf("%q refused", ok)
+		}
+	}
+	for _, bad := range []string{"javascript:alert(1)", "http://example.com", "//evil.example.com", "/\\evil.example.com",
+		"https://user:pw@example.com", "https:///path", "data:text/html,x", "mailto:a@example.com", "privacy"} {
+		if noteLinkOK(bad) {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
