@@ -1,0 +1,233 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strconv"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/mtsonline/enterprisewiki/sdk/plugin"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+)
+
+// The block "Manage the newsletter" (macro pro.newsletter.manage) stands
+// in the page of each newsletter. The wiki shows its HTML to everyone and,
+// to a signed-in reader, its live view (ui: manage): the contacts and the
+// issues with forms and buttons, each only to who has the permission on
+// this newsletter. The forms and buttons name the newsletter (and the
+// issue or contact) in their params; the wiki fills them into the path of
+// the action and checks the permission there again, as on every call.
+
+const (
+	viewContacts = 50 // contacts shown, the newest
+	viewDrafts   = 20 // drafts shown with their forms
+	viewSent     = 20 // sent issues shown
+)
+
+// manageBlock is the block in Markdown, as the editor writes it.
+const manageBlock = "::" + pluginID + ".manage\n"
+
+type node = map[string]any
+
+func tr(en, de string) map[string]string { return map[string]string{"en": en, "de": de} }
+
+// RenderMacro gives the HTML of the block for everyone (print, search,
+// readers without the live view): a short hint, never data of the
+// newsletter.
+func (n *newsletter) RenderMacro(_ context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error) {
+	if req.GetName() != "manage" {
+		return nil, status.Error(codes.NotFound, "block")
+	}
+	text := "Who manages this newsletter sees its contacts and issues here."
+	if req.GetContext().GetLanguage() == "de" {
+		text = "Wer diesen Newsletter verwaltet, sieht hier seine Kontakte und Ausgaben."
+	}
+	return &pluginv1.RenderMacroResponse{Html: `<p class="ew-help">` + text + `</p>`}, nil
+}
+
+// DescribeView describes the live view of the block for the person who
+// reads the page (the wiki checked that they may see it).
+func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeViewRequest) (*pluginv1.DescribeViewResponse, error) {
+	if req.GetView() != "manage" {
+		return nil, status.Error(codes.NotFound, "view")
+	}
+	var params struct {
+		Element int64 `json:"element"`
+	}
+	if err := json.Unmarshal([]byte(req.GetParamsJson()), &params); err != nil || params.Element <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "parameters")
+	}
+	db := n.database()
+	if db == nil {
+		return nil, status.Error(codes.Unavailable, "not started")
+	}
+	// the host answers for the person who reads (call token)
+	ctx = plugin.ForCall(plugin.WithCall(ctx, req.GetContext()))
+	may := map[string]bool{}
+	for _, key := range []string{"pro.newsletter.contacts", "pro.newsletter.write", "pro.newsletter.send"} {
+		res, err := n.host.CheckPermission(ctx, &pluginv1.CheckPermissionRequest{
+			Key: key, Object: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(params.Element, 10)}})
+		if err != nil {
+			return nil, status.Error(codes.Unavailable, "the host did not answer")
+		}
+		may[key] = res.GetAllowed()
+	}
+	st := site(req.GetContext())
+	children := []node{}
+	if may["pro.newsletter.contacts"] {
+		part, err := contactsPart(ctx, db, st, params.Element)
+		if err != nil {
+			return nil, err
+		}
+		children = append(children, part)
+	}
+	if may["pro.newsletter.write"] || may["pro.newsletter.send"] {
+		part, err := issuesPart(ctx, db, st, params.Element, may["pro.newsletter.write"], may["pro.newsletter.send"])
+		if err != nil {
+			return nil, err
+		}
+		children = append(children, part)
+	}
+	if len(children) == 0 {
+		children = append(children, node{"kind": "text", "tone": "muted",
+			"text": tr("Who manages this newsletter sees its contacts and issues here.", "Wer diesen Newsletter verwaltet, sieht hier seine Kontakte und Ausgaben.")})
+	}
+	tree, err := json.Marshal(node{"kind": "stack", "children": children})
+	if err != nil {
+		return nil, err
+	}
+	return &pluginv1.DescribeViewResponse{TreeJson: string(tree)}, nil
+}
+
+// contactsPart: the number of active contacts, the newest with a button
+// to remove each, and the form to add one.
+func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, error) {
+	var total int64
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM contacts WHERE site = $2 AND newsletter = $1 AND state = 'active'`, nl, st).Scan(&total); err != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id, address, name, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')
+		FROM contacts WHERE site = $3 AND newsletter = $1 AND state = 'active' ORDER BY id DESC LIMIT $2`, nl, viewContacts, st)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	defer func() { _ = rows.Close() }()
+	table := []map[string]string{}
+	var remove []node
+	for rows.Next() {
+		var id int64
+		var addr, name, added string
+		if err := rows.Scan(&id, &addr, &name, &added); err != nil {
+			return nil, status.Error(codes.Unavailable, "database")
+		}
+		table = append(table, map[string]string{"address": addr, "name": name, "added": added})
+		remove = append(remove, node{"kind": "button", "variant": "danger", "action": "pro.newsletter.contacts.remove",
+			"label":  tr("Remove "+addr, addr+" entfernen"),
+			"params": node{"newsletter": strconv.FormatInt(nl, 10), "contact": strconv.FormatInt(id, 10)}})
+	}
+	if rows.Err() != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	children := []node{}
+	if len(table) == 0 {
+		children = append(children, node{"kind": "notice", "tone": "info", "text": tr("No contacts yet.", "Noch keine Kontakte.")})
+	} else {
+		if total > int64(len(table)) {
+			children = append(children, node{"kind": "text", "tone": "muted", "text": tr(
+				fmt.Sprintf("The %d newest of %d contacts. All of them: API or command line (pro.newsletter.contacts.list).", len(table), total),
+				fmt.Sprintf("Die %d neuesten von %d Kontakten. Alle: API oder Kommandozeile (pro.newsletter.contacts.list).", len(table), total))})
+		}
+		children = append(children, node{"kind": "table", "label": tr("Contacts", "Kontakte"), "rows": table, "columns": []node{
+			{"key": "address", "label": tr("E-mail address", "E-Mail-Adresse")},
+			{"key": "name", "label": tr("Name", "Name")},
+			{"key": "added", "label": tr("Added", "Hinzugefügt")}}})
+		children = append(children, node{"kind": "section", "title": tr("Remove a contact", "Einen Kontakt entfernen"), "children": remove})
+	}
+	children = append(children, node{"kind": "form", "label": tr("Add a contact", "Einen Kontakt hinzufügen"),
+		"action": "pro.newsletter.contacts.add", "params": node{"newsletter": strconv.FormatInt(nl, 10)},
+		"submit": tr("Add", "Hinzufügen"), "fields": []node{
+			{"name": "address", "label": tr("E-mail address", "E-Mail-Adresse"), "type": "text", "required": true},
+			{"name": "name", "label": tr("Name", "Name"), "type": "text"},
+			{"name": "consent", "label": tr("The contact agreed to receive this newsletter", "Der Kontakt hat dem Empfang dieses Newsletters zugestimmt"), "type": "bool", "required": true}}})
+	return node{"kind": "section", "title": tr(fmt.Sprintf("Contacts (%d)", total), fmt.Sprintf("Kontakte (%d)", total)), "children": children}, nil
+}
+
+// issuesPart: the drafts, each with its form (write) and the buttons for
+// a test, sending (send) and deleting; the form for a new draft; the sent
+// issues.
+func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, send bool) (node, error) {
+	id := strconv.FormatInt(nl, 10)
+	children := []node{}
+	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts, st)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	defer func() { _ = drafts.Close() }()
+	for drafts.Next() {
+		var issue int64
+		var subject, body string
+		if err := drafts.Scan(&issue, &subject, &body); err != nil {
+			return nil, status.Error(codes.Unavailable, "database")
+		}
+		p := node{"newsletter": id, "issue": strconv.FormatInt(issue, 10)}
+		part := []node{}
+		if write {
+			part = append(part, node{"kind": "form", "label": tr("Draft: "+subject, "Entwurf: "+subject),
+				"action": "pro.newsletter.issues.update", "params": p, "submit": tr("Save the draft", "Entwurf speichern"),
+				"fields": []node{
+					{"name": "subject", "label": tr("Subject", "Betreff"), "type": "text", "value": subject, "required": true},
+					{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "value": body, "required": true}}},
+				node{"kind": "button", "label": tr("Send a test to me", "Einen Test an mich schicken"), "action": "pro.newsletter.issues.test", "params": p, "variant": "secondary"},
+				node{"kind": "button", "label": tr("Delete the draft "+subject, "Den Entwurf "+subject+" löschen"), "action": "pro.newsletter.issues.remove", "params": p, "variant": "danger"})
+		} else {
+			part = append(part, node{"kind": "text", "text": tr("Draft: "+subject, "Entwurf: "+subject)})
+		}
+		if send {
+			part = append(part, node{"kind": "button", "label": tr("Send "+subject+" to all contacts", subject+" an alle Kontakte verschicken"),
+				"action": "pro.newsletter.issues.send", "params": p, "variant": "primary"})
+		}
+		children = append(children, node{"kind": "section", "title": tr("Draft: "+subject, "Entwurf: "+subject), "children": part})
+	}
+	if drafts.Err() != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	if write {
+		children = append(children, node{"kind": "form", "label": tr("New issue", "Neue Ausgabe"),
+			"action": "pro.newsletter.issues.add", "params": node{"newsletter": id}, "submit": tr("Save as draft", "Als Entwurf speichern"),
+			"fields": []node{
+				{"name": "subject", "label": tr("Subject", "Betreff"), "type": "text", "required": true},
+				{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "required": true}}})
+	}
+	sent, err := db.QueryContext(ctx, `SELECT subject, to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI "UTC"'), COALESCE(recipients, 0)
+		FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'sent' ORDER BY sent_at DESC, id DESC LIMIT $2`, nl, viewSent, st)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	defer func() { _ = sent.Close() }()
+	rows := []map[string]string{}
+	for sent.Next() {
+		var subject, at string
+		var recipients int64
+		if err := sent.Scan(&subject, &at, &recipients); err != nil {
+			return nil, status.Error(codes.Unavailable, "database")
+		}
+		rows = append(rows, map[string]string{"subject": subject, "sent": at, "recipients": strconv.FormatInt(recipients, 10)})
+	}
+	if sent.Err() != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	if len(rows) > 0 {
+		children = append(children, node{"kind": "table", "label": tr("Sent issues", "Verschickte Ausgaben"), "rows": rows, "columns": []node{
+			{"key": "subject", "label": tr("Subject", "Betreff")},
+			{"key": "sent", "label": tr("Sent", "Verschickt")},
+			{"key": "recipients", "label": tr("Recipients", "Empfänger")}}})
+	}
+	if len(children) == 0 {
+		children = append(children, node{"kind": "notice", "tone": "info", "text": tr("No issues yet.", "Noch keine Ausgaben.")})
+	}
+	return node{"kind": "section", "title": tr("Issues", "Ausgaben"), "children": children}, nil
+}

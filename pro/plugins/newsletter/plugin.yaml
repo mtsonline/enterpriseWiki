@@ -1,0 +1,339 @@
+# The Pro newsletter: a newsletter is an element of the wiki (a page with
+# the type pro.newsletter.newsletter) and an instance with permissions of
+# its own. Its contacts and issues live in the plugin's own database; an
+# issue goes out as list mail of the wiki (one message per contact, with
+# the wiki's address to leave the list, RFC 8058), so the wiki's limits of
+# sending and its record of who left apply.
+manifest_version: "1"
+id: pro.newsletter
+version: 0.1.0
+name:
+  text: {en: Newsletter, de: Newsletter}
+description:
+  text:
+    en: Newsletters with contacts and issues, sent as list mail of the wiki.
+    de: Newsletter mit Kontakten und Ausgaben, verschickt als Listenmail des Wikis.
+author: Enterprise Wiki
+license: LicenseRef-Enterprise-Wiki-Pro
+sdk: ">=1.0"
+requires: [actions@1, content@1, events@1, host@1]
+database: true
+serves: [Privacy, Macros, Views]
+grants:
+  - key: content.read
+    reason:
+      text: {en: "Checks that a newsletter is one of its pages, as the person who asks may see it.", de: "Prüft, dass ein Newsletter eine seiner Seiten ist, so wie die fragende Person sie sehen darf."}
+  - key: content.write
+    reason:
+      text: {en: "Creates the page of a new newsletter where the person who asks may create pages.", de: "Legt die Seite eines neuen Newsletters an, wo die fragende Person Seiten anlegen darf."}
+  - key: mail.send
+    reason:
+      text: {en: "Sends a test of an issue to the person who asks, the issues to the contacts as list mail (once the administration allows list mail) and the link to confirm a sign-up to its address (once the administration allows e-mail to other addresses).", de: "Schickt der fragenden Person einen Test einer Ausgabe, den Kontakten die Ausgaben als Listenmail (sobald die Administration Listenmail erlaubt) und den Link zum Bestätigen einer Anmeldung an ihre Adresse (sobald die Administration E-Mail an andere Adressen erlaubt)."}
+  - key: "ui.slot:macro.island"
+    reason:
+      text: {en: "Shows the contacts and issues of a newsletter in its page, with forms and buttons, to who manages it.", de: "Zeigt die Kontakte und Ausgaben eines Newsletters in seiner Seite, mit Formularen und Knöpfen, für wer ihn verwaltet."}
+  - key: audit.write
+    reason:
+      text: {en: "Records added and removed contacts and sent issues in the audit log of the wiki.", de: "Vermerkt hinzugefügte und entfernte Kontakte und verschickte Ausgaben im Audit-Protokoll des Wikis."}
+events:
+  - type: core.mail.unsubscribed
+limits:
+  - key: pro.newsletter.recipients
+    label: {text: {en: Recipients of an issue, de: Empfänger einer Ausgabe}}
+    help: {text: {en: "How many contacts one issue may reach. A larger newsletter is refused before anything is sent, as a guard against sending to many by mistake.", de: "Wie viele Kontakte eine Ausgabe erreichen darf. Ein größerer Newsletter wird abgelehnt, bevor etwas verschickt wird, als Schutz vor versehentlichem Massenversand."}}
+    unit: count
+    default: 10000
+    min: 1
+    max: 1000000
+  - key: pro.newsletter.pending
+    label: {text: {en: Sign-ups waiting per newsletter, de: Wartende Anmeldungen je Newsletter}}
+    help: {text: {en: "How many sign-ups of one newsletter may wait for their confirmation at the same time. Further sign-ups are refused until some are confirmed or deleted.", de: "Wie viele Anmeldungen eines Newsletters gleichzeitig auf ihre Bestätigung warten dürfen. Weitere Anmeldungen werden abgelehnt, bis welche bestätigt oder gelöscht sind."}}
+    unit: count
+    default: 10000
+    min: 1
+    max: 1000000
+  - key: pro.newsletter.pending_days
+    label: {text: {en: Days to confirm a sign-up, de: Tage zum Bestätigen einer Anmeldung}}
+    help: {text: {en: "After how many days a sign-up that was not confirmed is deleted, with its address. The link in the e-mail stops working then.", de: "Nach wie vielen Tagen eine nicht bestätigte Anmeldung mit ihrer Adresse gelöscht wird. Der Link in der E-Mail gilt dann nicht mehr."}}
+    unit: days
+    default: 7
+    min: 1
+    max: 30
+jobs:
+  # deletes the sign-ups not confirmed in time (signup.go)
+  - name: pending-cleanup
+    interval_seconds: 3600
+    timeout_seconds: 60
+permissions:
+  - key: pro.newsletter.manage
+    scope: SCOPE_CATEGORY
+    instance: pro.newsletter.newsletter
+    label: {text: {en: Manage a newsletter, de: Einen Newsletter verwalten}}
+  - key: pro.newsletter.write
+    scope: SCOPE_CATEGORY
+    instance: pro.newsletter.newsletter
+    label: {text: {en: Write issues of a newsletter, de: Ausgaben eines Newsletters schreiben}}
+  - key: pro.newsletter.send
+    scope: SCOPE_CATEGORY
+    instance: pro.newsletter.newsletter
+    label: {text: {en: Send issues of a newsletter, de: Ausgaben eines Newsletters verschicken}}
+  - key: pro.newsletter.contacts
+    scope: SCOPE_CATEGORY
+    instance: pro.newsletter.newsletter
+    label: {text: {en: Manage the contacts of a newsletter, de: Die Kontakte eines Newsletters verwalten}}
+personal_data:
+  - name: contacts
+    label: {text: {en: Contacts of newsletters, de: Kontakte von Newslettern}}
+    what: {text: {en: "E-mail address and name of a contact, who added it and when; after leaving only a hash of the address. For a person of the wiki also the contacts and issues they added, wrote or sent.", de: "E-Mail-Adresse und Name eines Kontakts, wer ihn wann hinzugefügt hat; nach dem Abmelden nur ein Hash der Adresse. Für eine Person des Wikis auch die Kontakte und Ausgaben, die sie hinzugefügt, geschrieben oder verschickt hat."}}
+    purpose: {text: {en: Sending the issues of the newsletter., de: Versand der Ausgaben des Newsletters.}}
+    basis: {text: {en: "Art. 6 (1) a GDPR: consent of the contact, confirmed by the manager who adds it or by the contact with the link of the sign-up (double opt-in; the version of the consent text is kept).", de: "Art. 6 Abs. 1 lit. a DSGVO: Einwilligung des Kontakts, bestätigt von der verwaltenden Person beim Hinzufügen oder vom Kontakt mit dem Link der Anmeldung (Double-Opt-in; die Fassung des Einwilligungstexts wird gespeichert)."}}
+    retention: {text: {en: "Until the contact leaves or is removed; then only the hash of the address. A sign-up that is not confirmed is deleted after the days set by the administration (7 by default).", de: "Bis sich der Kontakt abmeldet oder entfernt wird; danach nur der Hash der Adresse. Eine nicht bestätigte Anmeldung wird nach den von der Administration eingestellten Tagen gelöscht (Vorgabe 7)."}}
+# the live view of the block "Manage the newsletter" in the page of each
+# newsletter (views.go)
+ui:
+  - id: manage
+    slot: macro.island
+    title: {text: {en: Manage the newsletter, de: Den Newsletter verwalten}}
+    way: WAY_BLOCKS
+macros:
+  - name: manage
+    label: {text: {en: Manage the newsletter, de: Den Newsletter verwalten}}
+    description: {text: {en: "The contacts and issues of the newsletter of this page, for who manages it.", de: "Die Kontakte und Ausgaben des Newsletters dieser Seite, für wer ihn verwaltet."}}
+    group: data
+    params:
+      json: '{"type": "object", "additionalProperties": false, "properties": {}}'
+    rendering: RENDERING_LIVE
+    island: manage
+element_types:
+  - type: pro.newsletter.newsletter
+    label: {text: {en: Newsletter, de: Newsletter}}
+    description: {text: {en: "A page that introduces a newsletter; its contacts and issues belong to it.", de: "Eine Seite, die einen Newsletter vorstellt; seine Kontakte und Ausgaben gehören zu ihr."}}
+    extends: core.html
+actions:
+  - id: pro.newsletter.create
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters
+    summary: {text: {en: Create a newsletter, de: Einen Newsletter anlegen}}
+    description: {text: {en: "Creates the page of the newsletter in a category where the person may create pages.", de: "Legt die Seite des Newsletters in einer Kategorie an, in der die Person Seiten anlegen darf."}}
+    permission: {key: core.category.create, scope: SCOPE_CATEGORY, category_param: category}
+    safety: {changes: true}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "required": ["category"], "properties": {"category": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 200}, "text": {"type": "string", "maxLength": 10000}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
+    success_status: 201
+    examples:
+      - name: default
+        given: ['core.categories.create#default']
+        query_json: '{"category": "${given.core.categories.create#default.id}"}'
+        body_json: '{"title": "Newsletter ${unique}", "text": "News of the team."}'
+  - id: pro.newsletter.contacts.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: newsletters/{newsletter}/contacts
+    summary: {text: {en: List the contacts of a newsletter, de: Die Kontakte eines Newsletters auflisten}}
+    permission: {key: pro.newsletter.contacts, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"q": {"type": "string", "maxLength": 100}, "after": {"type": "string", "pattern": "^[0-9]{1,18}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"contacts": {"type": "array"}, "active": {"type": "integer"}, "next": {"type": "string"}}}'
+    success_status: 200
+    examples:
+      - name: default
+        given: ['pro.newsletter.contacts.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        expect_json: '{"active": 1}'
+  - id: pro.newsletter.contacts.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/contacts
+    summary: {text: {en: Add a contact to a newsletter, de: Einen Kontakt zu einem Newsletter hinzufügen}}
+    description: {text: {en: "The person who adds a contact confirms that it agreed to receive the newsletter.", de: "Wer einen Kontakt hinzufügt, bestätigt, dass er dem Empfang des Newsletters zugestimmt hat."}}
+    permission: {key: pro.newsletter.contacts, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["address", "consent"], "properties": {"address": {"type": "string", "format": "email", "maxLength": 254}, "name": {"type": "string", "maxLength": 200}, "consent": {"const": true}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "added": {"type": "boolean"}}}'
+    success_status: 201
+    examples:
+      - name: default
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"address": "reader-${unique}@example.com", "name": "Reader", "consent": true}'
+  - id: pro.newsletter.contacts.remove
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: newsletters/{newsletter}/contacts/{contact}
+    summary: {text: {en: Remove a contact from a newsletter, de: Einen Kontakt aus einem Newsletter entfernen}}
+    permission: {key: pro.newsletter.contacts, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "contact"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "contact": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
+    examples:
+      - name: default
+        given: ['pro.newsletter.contacts.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "contact": "${given.pro.newsletter.contacts.add#default.id}"}'
+  - id: pro.newsletter.issues.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: newsletters/{newsletter}/issues
+    summary: {text: {en: List the issues of a newsletter, de: Die Ausgaben eines Newsletters auflisten}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"issues": {"type": "array"}}}'
+    success_status: 200
+    examples:
+      - name: default
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+  - id: pro.newsletter.issues.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/issues
+    summary: {text: {en: Write a new issue (a draft), de: Eine neue Ausgabe schreiben (ein Entwurf)}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["subject", "body"], "properties": {"subject": {"type": "string", "minLength": 1, "maxLength": 200}, "body": {"type": "string", "minLength": 1, "maxLength": 100000}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
+    success_status: 201
+    examples:
+      - name: default
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"subject": "Issue ${unique}", "body": "Hello, this is our news."}'
+  - id: pro.newsletter.issues.update
+    category: CATEGORY_ACTION
+    method: PUT
+    path: newsletters/{newsletter}/issues/{issue}
+    summary: {text: {en: Change a draft, de: Einen Entwurf ändern}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["subject", "body"], "properties": {"subject": {"type": "string", "minLength": 1, "maxLength": 200}, "body": {"type": "string", "minLength": 1, "maxLength": 100000}}}'
+    success_status: 204
+    examples:
+      - name: default
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+        body_json: '{"subject": "Issue ${unique}", "body": "Changed news."}'
+  - id: pro.newsletter.issues.remove
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: newsletters/{newsletter}/issues/{issue}
+    summary: {text: {en: Delete a draft, de: Einen Entwurf löschen}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
+    examples:
+      - name: default
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+  - id: pro.newsletter.issues.test
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/issues/{issue}/test
+    summary: {text: {en: Send a test of an issue to yourself, de: Einen Test einer Ausgabe an sich selbst schicken}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
+    examples:
+      - name: default
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+  - id: pro.newsletter.issues.send
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/issues/{issue}/send
+    summary: {text: {en: Send an issue to all contacts, de: Eine Ausgabe an alle Kontakte schicken}}
+    description: {text: {en: "Sends the draft as list mail to every active contact and keeps it as sent. Needs list mail allowed for the plugin.", de: "Schickt den Entwurf als Listenmail an jeden aktiven Kontakt und bewahrt ihn als verschickt auf. Dafür muss Listenmail für das Plugin erlaubt sein."}}
+    permission: {key: pro.newsletter.send, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"sent": {"type": "integer"}}}'
+    success_status: 200
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+        status: 403
+  # the public form "Newsletter sign-up" (public_forms: signup): guests too.
+  # The wiki fills {newsletter} from the settings of the block and sends
+  # {"settings", "fields"}; the answer is never shown, only the texts below
+  - id: pro.newsletter.signup
+    category: CATEGORY_ACTION
+    method: POST
+    path: signups/{newsletter}
+    summary: {text: {en: Sign up for a newsletter (a public form), de: Sich für einen Newsletter anmelden (ein öffentliches Formular)}}
+    description: {text: {en: "The address gets an e-mail with a link to confirm; only then is it a contact. The answer is the same whether the address is a contact already or not.", de: "Die Adresse bekommt eine E-Mail mit einem Link zum Bestätigen; erst dann ist sie ein Kontakt. Die Antwort ist gleich, ob die Adresse schon ein Kontakt ist oder nicht."}}
+    public: true
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "additionalProperties": false, "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["settings", "fields"], "properties": {"settings": {"type": "object"}, "fields": {"type": "object", "additionalProperties": false, "required": ["address", "consent"], "properties": {"address": {"type": "string", "format": "email", "maxLength": 254}, "name": {"type": "string", "maxLength": 200}, "consent": {"const": true}}}}}'
+    success_status: 202
+    examples:
+      - name: no_newsletter
+        as: guest
+        path_params_json: '{"newsletter": "999999999"}'
+        body_json: '{"settings": {"newsletter": "999999999"}, "fields": {"address": "guest-${unique}@example.com", "consent": true}}'
+        status: 404
+  # the action of the confirmation page: the wiki sends {"token"} after the
+  # button on its page was pressed (opening the link changes nothing)
+  - id: pro.newsletter.signup.confirm
+    category: CATEGORY_ACTION
+    method: POST
+    path: signup-confirmations
+    summary: {text: {en: Confirm a sign-up (the button of the confirmation page), de: Eine Anmeldung bestätigen (der Knopf der Bestätigungsseite)}}
+    public: true
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["token"], "properties": {"token": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}'
+    success_status: 204
+    examples:
+      - name: unknown_token
+        as: guest
+        body_json: '{"token": "0000000000000000000000000000000000000000000000000000000000000000"}'
+        status: 404
+public_forms:
+  - name: signup
+    label: {text: {en: Newsletter sign-up, de: Newsletter-Anmeldung}}
+    description: {text: {en: "Sign up for this newsletter. You get an e-mail with a link to confirm.", de: "Melden Sie sich für diesen Newsletter an. Sie bekommen eine E-Mail mit einem Link zum Bestätigen."}}
+    fields:
+      json: '{"type": "object", "additionalProperties": false, "required": ["address", "consent"], "properties": {"address": {"type": "string", "format": "email", "maxLength": 254, "title": "E-mail address", "x-ewiki-i18n": {"de": {"title": "E-Mail-Adresse"}}}, "name": {"type": "string", "maxLength": 200, "title": "Name (optional)", "x-ewiki-i18n": {"de": {"title": "Name (freiwillig)"}}}, "consent": {"type": "boolean", "const": true, "title": "I want to receive this newsletter by e-mail. I can leave it with the link in every issue.", "x-ewiki-i18n": {"de": {"title": "Ich möchte diesen Newsletter per E-Mail erhalten. Ich kann ihn mit dem Link in jeder Ausgabe abbestellen."}}}}}'
+    settings:
+      json: '{"type": "object", "additionalProperties": false, "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$", "title": "Number of the newsletter (its page)", "x-ewiki-i18n": {"de": {"title": "Nummer des Newsletters (seiner Seite)"}}}}}'
+    action: pro.newsletter.signup
+    submit: {text: {en: Sign up, de: Anmelden}}
+    done: {text: {en: "Thank you. Please confirm with the link in the e-mail we sent you.", de: "Danke. Bitte bestätigen Sie mit dem Link in der E-Mail, die wir Ihnen geschickt haben."}}
+confirm_pages:
+  - name: signup
+    title: {text: {en: Confirm your sign-up, de: Anmeldung bestätigen}}
+    text: {text: {en: "Do you want to receive this newsletter?", de: "Möchten Sie diesen Newsletter erhalten?"}}
+    button: {text: {en: Confirm, de: Bestätigen}}
+    action: pro.newsletter.signup.confirm
+    done: {text: {en: Your sign-up is confirmed. Thank you., de: Ihre Anmeldung ist bestätigt. Danke.}}
+    failed: {text: {en: "This link is no longer valid. Please sign up again.", de: "Dieser Link gilt nicht mehr. Bitte melden Sie sich erneut an."}}

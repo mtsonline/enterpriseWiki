@@ -18,7 +18,7 @@ Ein **SDK-Plugin** läuft als eigener Prozess, vom Wiki abgeschottet, und sprich
 (cd sdk && go build -o /usr/local/bin/ewiki-plugin ./cmd/ewiki-plugin)
 ewiki-plugin new --sdk "$PWD/sdk" --author "Acme" acme.timesheet ../acme.timesheet
 cd ../acme.timesheet && go mod tidy && go test ./...
-ewiki-plugin lint .           # mit --strict gelten die Regeln des Projekts als Fehler
+ewiki-plugin lint .           # mit --strict gelten die Regeln des Projekts als Fehler; --license ID: das Plugin selbst hat diese Lizenz
 ewiki-plugin test .           # startet das Plugin wie das Wiki
 ```
 
