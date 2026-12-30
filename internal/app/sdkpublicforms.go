@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"net/mail"
+	"net/url"
 	"strconv"
 	"strings"
 	"unicode"
@@ -47,8 +48,26 @@ func (x *publicFormBlock) Params() []content.MacroParam {
 
 // Render draws the form. The HTML is the same for every reader.
 func (x *publicFormBlock) Render(_ context.Context, mc content.MacroContext) (string, error) {
-	if _, err := x.settings(mc.Params); err != nil {
+	settings, err := x.settings(mc.Params)
+	if err != nil {
 		return "", err
+	}
+	// the texts of this block (settings marked x-ewiki-show), plain text
+	shown := map[string]string{}
+	var linkNote *sdkplugins.FormNote
+	for i, n := range x.f.Notes {
+		v := note(settings, n)
+		if v == "" {
+			continue
+		}
+		key := n.Show
+		if n.Show == "label" {
+			key = "label:" + n.Field
+		}
+		shown[key] = v
+		if n.Show == "link" {
+			linkNote = &x.f.Notes[i]
+		}
 	}
 	lang := mc.Lang
 	text := func(m map[string]string) string {
@@ -65,6 +84,9 @@ func (x *publicFormBlock) Render(_ context.Context, mc content.MacroContext) (st
 	if d := text(x.f.Def.GetDescription().GetText()); d != "" {
 		fmt.Fprintf(&b, `<p class="ew-public-form-intro">%s</p>`, esc(d))
 	}
+	if v := shown["intro"]; v != "" {
+		fmt.Fprintf(&b, `<p class="ew-public-form-intro">%s</p>`, esc(v))
+	}
 	fmt.Fprintf(&b, `<form class="ew-public-form-form" data-public-form="%s" data-element="%d" data-index="%d">`,
 		esc(x.f.Plugin+"/"+x.f.Def.GetName()), mc.ElementID, mc.Index)
 	required := map[string]string{"en": "(required)", "de": "(Pflichtfeld)"}
@@ -76,6 +98,9 @@ func (x *publicFormBlock) Render(_ context.Context, mc content.MacroContext) (st
 			described = fmt.Sprintf(` aria-describedby="%s-h"`, fid)
 		}
 		label := esc(text(f.Labels))
+		if v := shown["label:"+f.Name]; v != "" {
+			label = esc(v)
+		}
 		if f.Required {
 			label += ` <span class="ew-public-form-required">` + esc(text(required)) + `</span>`
 		}
@@ -103,6 +128,12 @@ func (x *publicFormBlock) Render(_ context.Context, mc content.MacroContext) (st
 			fmt.Fprintf(&b, `<p class="ew-help" id="%s-h">%s</p>`, fid, esc(help))
 		}
 	}
+	if v := shown["notice"]; v != "" {
+		fmt.Fprintf(&b, `<p class="ew-public-form-notice">%s</p>`, esc(v))
+	}
+	if linkNote != nil {
+		fmt.Fprintf(&b, `<p class="ew-public-form-notice"><a href="%s">%s</a></p>`, esc(shown["link"]), esc(text(linkNote.Labels)))
+	}
 	loading := map[string]string{"en": "Loading …", "de": "Wird geladen …"}
 	fmt.Fprintf(&b, `<p class="ew-public-form-action"><button type="submit" class="ew-btn ew-btn--primary" disabled>%s</button></p>`,
 		esc(text(x.f.Def.GetSubmit().GetText())))
@@ -129,7 +160,29 @@ func (x *publicFormBlock) settings(text map[string]string) (map[string]any, erro
 	if dec.Decode(&v) != nil || x.f.Settings == nil || x.f.Settings.Validate(anyOf(raw)) != nil {
 		return nil, apperr.BadRequest("the settings of this block are not valid")
 	}
+	for _, n := range x.f.Notes {
+		if link, _ := v[n.Setting].(string); n.Show == "link" && link != "" && !noteLinkOK(link) {
+			return nil, apperr.BadRequest("the link of this block must start with https:// or with / (a page of the wiki)")
+		}
+	}
 	return v, nil
+}
+
+// noteLinkOK: a link shown with a public form leads to an https address
+// or to a path of the wiki, never to a script or another scheme.
+func noteLinkOK(s string) bool {
+	if strings.HasPrefix(s, "/") {
+		return !strings.HasPrefix(s, "//") && !strings.HasPrefix(s, "/\\")
+	}
+	u, err := url.Parse(s)
+	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
+}
+
+// note is the shown value of a setting (x-ewiki-show), "" when it is
+// empty or not a text.
+func note(settings map[string]any, n sdkplugins.FormNote) string {
+	v, _ := settings[n.Setting].(string)
+	return strings.TrimSpace(v)
 }
 
 // anyOf decodes JSON for a schema check (numbers as the validator takes them).

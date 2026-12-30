@@ -56,6 +56,11 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 		return
 	}
 	var in struct {
+		// the settings of the block as the wiki read them from the page:
+		// the consent text the person saw when the block has its own
+		Settings struct {
+			ConsentText string `json:"consent_text"`
+		} `json:"settings"`
 		Fields struct {
 			Address string `json:"address"`
 			Name    string `json:"name"`
@@ -76,7 +81,8 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 	// only a newsletter the plugin knows (made with its action or used by
 	// someone with a permission on it): the block names it by a number
 	var titleJSON []byte
-	err = db.QueryRowContext(r.Context(), `SELECT title FROM newsletters WHERE site = $1 AND id = $2`, st, nl).Scan(&titleJSON)
+	var footer string
+	err = db.QueryRowContext(r.Context(), `SELECT title, footer FROM newsletters WHERE site = $1 AND id = $2`, st, nl).Scan(&titleJSON, &footer)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "no such newsletter", http.StatusNotFound)
 		return
@@ -97,7 +103,13 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 		http.Error(w, "no randomness", http.StatusInternalServerError)
 		return
 	}
+	version, consentText := consentOf(in.Settings.ConsentText)
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
+		if consentText != "" {
+			if _, err := tx.ExecContext(r.Context(), `INSERT INTO consent_texts (version, text) VALUES ($1, $2) ON CONFLICT (version) DO NOTHING`, version, consentText); err != nil {
+				return err
+			}
+		}
 		var active bool
 		if err := tx.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'active' AND lower(address) = $3)`,
 			st, nl, addr).Scan(&active); err != nil {
@@ -108,8 +120,8 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 		}
 		// a sign-up that waits gets a new link (the old one ends); a new
 		// one counts against the limit of waiting sign-ups
-		res, err := tx.ExecContext(r.Context(), `UPDATE contacts SET confirm_hash = $4, name = $5, added_at = now()
-			WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = $3`, st, nl, addr, hash[:], strings.TrimSpace(in.Fields.Name))
+		res, err := tx.ExecContext(r.Context(), `UPDATE contacts SET confirm_hash = $4, name = $5, consent_version = $6, added_at = now()
+			WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = $3`, st, nl, addr, hash[:], strings.TrimSpace(in.Fields.Name), version)
 		if err != nil {
 			return err
 		}
@@ -123,11 +135,11 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 			}
 			ah := addressHash(addr)
 			if _, err := tx.ExecContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, confirm_hash, address_hash)
-				VALUES ($1, $2, $3, $4, 'pending', 'signup', $5, $6, $7)`, st, nl, addr, strings.TrimSpace(in.Fields.Name), consentSignup, hash[:], ah[:]); err != nil {
+				VALUES ($1, $2, $3, $4, 'pending', 'signup', $5, $6, $7)`, st, nl, addr, strings.TrimSpace(in.Fields.Name), version, hash[:], ah[:]); err != nil {
 				return err
 			}
 		}
-		return confirmMail(r.Context(), tx, call, title, addr, token)
+		return confirmMail(r.Context(), tx, call, title, footer, addr, token)
 	})
 	var pgErr *pgconn.PgError
 	switch {
@@ -149,7 +161,7 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 // confirmMail puts the e-mail with the link to confirm into the outbox of
 // the transaction (to this one address, which needs the administration's
 // permission for e-mail to other addresses).
-func confirmMail(ctx context.Context, tx *sql.Tx, call *pluginv1.CallContext, title map[string]string, addr, token string) error {
+func confirmMail(ctx context.Context, tx *sql.Tx, call *pluginv1.CallContext, title map[string]string, footer, addr, token string) error {
 	link := strings.TrimRight(call.GetSiteUrl(), "/") + "/app/confirm/" + pluginID + "/signup?token=" + url.QueryEscape(token)
 	name := func(lang string) string {
 		if t := title[lang]; t != "" {
@@ -163,11 +175,17 @@ func confirmMail(ctx context.Context, tx *sql.Tx, call *pluginv1.CallContext, ti
 	subject, _ := json.Marshal(map[string]string{
 		"en": "Please confirm: " + name("en"),
 		"de": "Bitte bestätigen: " + name("de")})
+	// only the confirmation, the link and the footer (imprint): the e-mail
+	// carries no advertising (it goes out before any consent)
+	foot := ""
+	if footer != "" {
+		foot = "\n\n--\n" + footer
+	}
 	body, _ := json.Marshal(map[string]string{
 		"en": "Someone signed up this address for the newsletter \"" + name("en") + "\".\n\nTo receive it, confirm with this link: " + link +
-			"\n\nIf it was not you, do nothing: without the confirmation the address is deleted.",
+			"\n\nIf it was not you, do nothing: without the confirmation the address is deleted." + foot,
 		"de": "Jemand hat diese Adresse für den Newsletter „" + name("de") + "“ angemeldet.\n\nUm ihn zu erhalten, bestätigen Sie mit diesem Link: " + link +
-			"\n\nWaren Sie es nicht, tun Sie nichts: Ohne Bestätigung wird die Adresse gelöscht."})
+			"\n\nWaren Sie es nicht, tun Sie nichts: Ohne Bestätigung wird die Adresse gelöscht." + foot})
 	_, err := tx.ExecContext(ctx, `SELECT ewiki_outbox.mail($1, NULL, NULL, $2::jsonb, $3::jsonb, NULL, NULL, ARRAY[$4]::text[])`,
 		site(call), string(subject), string(body), addr)
 	return err
@@ -258,6 +276,18 @@ func (n *newsletter) RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*
 		return nil, status.Error(codes.Unavailable, err.Error())
 	}
 	return &pluginv1.RunJobResponse{Summary: strconv.FormatInt(k, 10) + " unconfirmed sign-ups deleted"}, nil
+}
+
+// consentOf is the version of the consent text a sign-up agreed to: the
+// default of the form, or for a block with its own text "custom-" and the
+// start of its SHA-256, with the text to keep.
+func consentOf(text string) (version, keep string) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return consentSignup, ""
+	}
+	h := sha256.Sum256([]byte(text))
+	return "custom-" + hex.EncodeToString(h[:8]), text
 }
 
 // newToken is a token for the link of a confirmation (256 random bits,

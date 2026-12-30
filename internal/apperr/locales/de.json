@@ -24,6 +24,7 @@
  "the visibility of a field is nobody, users or public": "Die Sichtbarkeit eines Felds ist nobody, users oder public",
  "unknown profile field %q (see the user fields)": "Unbekanntes Profilfeld %q (siehe die Benutzerfelder)",
  "user field not found": "Benutzerfeld nicht gefunden",
+ "the link of this block must start with https:// or with / (a page of the wiki)": "Der Link dieses Bausteins muss mit https:// oder mit / (einer Seite des Wikis) beginnen",
  "this node has joined already": "Dieser Knoten ist bereits beigetreten",
  "the answers do not fit the form of the importer": "Die Antworten passen nicht zum Formular des Importers",
  "the answers are a JSON object of at most %d KB": "Die Antworten sind ein JSON-Objekt mit höchstens %d KB",

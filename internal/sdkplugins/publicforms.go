@@ -35,7 +35,34 @@ type PublicForm struct {
 	Field []FormField
 	// Action is the public action the form calls.
 	Action *pluginv1.Action
+	// Notes are the settings of the block the host shows with the form
+	// (x-ewiki-show), in the order of the schema.
+	Notes []FormNote
 }
+
+// FormNote is a setting of a public form's block that the host shows with
+// the form when it is not empty, so each block can carry its own texts
+// (for example the legal notes of a newsletter sign-up):
+//
+//   - "intro": a paragraph below the description of the form;
+//   - "notice": a paragraph above the button;
+//   - "link": a link above the button (https or a path of the wiki), its
+//     text the title of the setting;
+//   - "label:<field>": the label of that field instead of the manifest's.
+//
+// Each is plain text, never markup. The plugin gets the settings with
+// every submission, so it knows which texts were shown.
+type FormNote struct {
+	Setting string
+	Show    string // "intro", "notice", "link" or "label"
+	Field   string // for "label": the field
+	Labels  map[string]string
+}
+
+const (
+	maxNoteLength  = 4000 // characters of a shown setting
+	maxNoteLinkLen = 1000 // characters of a link setting
+)
 
 // FormField is one field of a public form as the host draws it.
 type FormField struct {
@@ -57,6 +84,7 @@ type ConfirmPage struct {
 type publicFormEntry struct {
 	fields, settings *jsonschema.Schema
 	field            []FormField
+	notes            []FormNote
 }
 
 // checkPublicForms checks the public forms and confirmation pages: names
@@ -132,7 +160,11 @@ func checkPublicForms(mf *pluginv1.Manifest) (map[string]publicFormEntry, error)
 		if settings == nil {
 			settings, _ = compileSchema(`{"type": "object", "additionalProperties": false}`)
 		}
-		out[name] = publicFormEntry{fields: fields, settings: settings, field: field}
+		notes, err := formNotes(d.GetSettings().GetJson(), field)
+		if err != nil {
+			return nil, fmt.Errorf("%s: settings: %w", what, err)
+		}
+		out[name] = publicFormEntry{fields: fields, settings: settings, field: field, notes: notes}
 	}
 	seen := map[string]bool{}
 	for _, d := range mf.GetConfirmPages() {
@@ -155,6 +187,75 @@ func checkPublicForms(mf *pluginv1.Manifest) (map[string]publicFormEntry, error)
 		if len(pathParamNames(a.GetPath())) > 0 {
 			return nil, fmt.Errorf("%s: action %s must have no path parameters (it gets only the token)", what, a.GetId())
 		}
+	}
+	return out, nil
+}
+
+// formNotes reads the settings marked x-ewiki-show: each a string with a
+// maxLength within the limits (a link with format uri), shown once per
+// place and field.
+func formNotes(text string, fields []FormField) ([]FormNote, error) {
+	if text == "" {
+		return nil, nil
+	}
+	var doc struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	if err := json.Unmarshal([]byte(text), &doc); err != nil {
+		return nil, err
+	}
+	known := map[string]bool{}
+	for _, f := range fields {
+		known[f.Name] = true
+	}
+	seen := map[string]bool{}
+	var out []FormNote
+	for _, name := range schemaParamNames(text) {
+		var p struct {
+			Type      string `json:"type"`
+			Format    string `json:"format"`
+			MaxLength *int   `json:"maxLength"`
+			Show      string `json:"x-ewiki-show"`
+			Title     string `json:"title"`
+			I18n      map[string]struct {
+				Title string `json:"title"`
+			} `json:"x-ewiki-i18n"`
+		}
+		if err := json.Unmarshal(doc.Properties[name], &p); err != nil {
+			return nil, fmt.Errorf("setting %s: %w", name, err)
+		}
+		if p.Show == "" {
+			continue
+		}
+		show, field, _ := strings.Cut(p.Show, ":")
+		limit := maxNoteLength
+		switch {
+		case show == "label" && !known[field]:
+			return nil, fmt.Errorf("setting %s: x-ewiki-show %q names no field of the form", name, p.Show)
+		case show == "link":
+			limit = maxNoteLinkLen
+			if p.Format != "uri" || p.Title == "" {
+				return nil, fmt.Errorf("setting %s: a link needs format uri and a title (its text)", name)
+			}
+		case show != "intro" && show != "notice" && show != "label":
+			return nil, fmt.Errorf("setting %s: x-ewiki-show is intro, notice, link or label:<field>", name)
+		case show != "label" && field != "":
+			return nil, fmt.Errorf("setting %s: x-ewiki-show %q takes no field", name, p.Show)
+		}
+		switch {
+		case p.Type != "string" || p.MaxLength == nil || *p.MaxLength > limit:
+			return nil, fmt.Errorf("setting %s: a shown setting is a string with maxLength of at most %d", name, limit)
+		case seen[p.Show]:
+			return nil, fmt.Errorf("setting %s: x-ewiki-show %q is used twice", name, p.Show)
+		}
+		seen[p.Show] = true
+		labels := map[string]string{"en": p.Title}
+		for lang, t := range p.I18n {
+			if t.Title != "" {
+				labels[lang] = t.Title
+			}
+		}
+		out = append(out, FormNote{Setting: name, Show: show, Field: field, Labels: labels})
 	}
 	return out, nil
 }
@@ -252,7 +353,7 @@ func (m *Manager) PublicForms() []PublicForm {
 		}
 		for _, d := range e.manifest.GetPublicForms() {
 			pf := e.forms[d.GetName()]
-			out = append(out, PublicForm{Plugin: e.info.ID, Def: d, Fields: pf.fields, Settings: pf.settings, Field: pf.field,
+			out = append(out, PublicForm{Plugin: e.info.ID, Def: d, Fields: pf.fields, Settings: pf.settings, Field: pf.field, Notes: pf.notes,
 				Action: actionOf(e.manifest, d.GetAction())})
 		}
 	}
