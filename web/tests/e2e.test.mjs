@@ -11390,7 +11390,7 @@ test('media library: files of every source with their places, filter by source',
   assert.match(href ?? '', /^\/api\/v1\/published-files\/\d+$/);
   const got = await page.evaluate(async (u) => { const r = await __e2eFetch(u, { credentials: 'same-origin' }); return [r.status, await r.text()]; }, href);
   assert.deepEqual(got, [200, `Published ${run}`]);
-  await pubDet.getByRole('button', { name: /^(close|schließen)$/i }).click();
+  await pubDet.getByRole('button', { name: /^(close|schließen)$/i }).last().click();
   await call('DELETE', `/api/v1/x/example.hello/files/${pub}/publish`);
   await call('DELETE', `/api/v1/x/example.hello/files/${pub}`);
 });

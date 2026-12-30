@@ -702,11 +702,20 @@ function sourceLabel(p: FilePlace): string {
   return (CORE_SOURCES as readonly string[]).includes(p.kind) ? t(`media.source.${p.kind}`) : ownName(p.label_names) || (p.label ? t(p.label) : p.kind);
 }
 
+/** Address that delivers the file of a place: a file a plugin published to
+ * the site (its place is sdk:ID, a name only the wiki gives) comes from
+ * GET /api/v1/published-files/{id}, the file of any other place from the
+ * address the server names. */
+function placeFile(p: FilePlace): string | undefined {
+  const published = /^sdk:([1-9]\d*)$/.exec(p.ref ?? '');
+  return published && p.file ? `/api/v1/published-files/${published[1]}` : p.file;
+}
+
 /** Thumbnail of a file of any source: pictures where a place delivers them. */
 function fileThumb(f: LibraryFile): HTMLElement {
   const medium = f.places.find((p) => p.kind === 'media' && p.id);
-  // files of pages and drafts, and files plugins published (/api/v1/published-files/ID)
-  const pic = isImage(f) ? (medium ? mediaURL({ id: medium.id! }, { w: 200 }) : f.places.find((p) => p.file?.startsWith('/api/v1/files/') || p.file?.startsWith('/api/v1/published-files/'))?.file) : undefined;
+  // files of pages and drafts, and files plugins published
+  const pic = isImage(f) ? (medium ? mediaURL({ id: medium.id! }, { w: 200 }) : f.places.map(placeFile).find((u) => u?.startsWith('/api/v1/files/') || u?.startsWith('/api/v1/published-files/'))) : undefined;
   if (pic) {
     const img = h('img', { src: pic, alt: '', loading: 'lazy', width: 200, height: 200, draggable: medium?.view_only ? 'false' : 'true' });
     return medium?.view_only ? protect(img) : img;
@@ -718,12 +727,12 @@ function fileThumb(f: LibraryFile): HTMLElement {
 /** Details of a file outside the media library: its places with links and
  * the address to open it where a place delivers it. */
 function fileDetails(f: LibraryFile): void {
-  const open = f.places.find((p) => p.file);
+  const open = f.places.map(placeFile).find((u) => u);
   const list = placeList(f.places, () => dlg.close());
   const dlg = openDialog(f.name, h('div', null,
     h('p', null, `${f.mime} · ${humanSize(f.size)} · ${fmtDate(f.created_at, state.lang)}`),
     h('h3', null, t('media.places')), list,
-    open?.file ? h('p', null, h('a', { href: open.file, class: 'ew-btn ew-btn--secondary', target: '_blank', rel: 'noopener' }, t('media.file_open'))) : null),
+    open ? h('p', null, h('a', { href: open, class: 'ew-btn ew-btn--secondary', target: '_blank', rel: 'noopener' }, t('media.file_open'))) : null),
   [button(t('common.close'), () => dlg.close(), { variant: 'subtle' })]);
 }
 
