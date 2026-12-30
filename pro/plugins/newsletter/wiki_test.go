@@ -246,11 +246,17 @@ func TestNewsletterInWiki(t *testing.T) {
 // the list.
 func leaveLink(t *testing.T, addr string) string {
 	t.Helper()
+	return mailFind(t, addr, regexp.MustCompile(`/api/v1/mail/unsubscribe/pro\.newsletter/[0-9]+/[0-9a-f]{32}`))
+}
+
+// mailFind waits for a message to addr whose text matches link and
+// returns the match.
+func mailFind(t *testing.T, addr string, link *regexp.Regexp) string {
+	t.Helper()
 	dir := os.Getenv("EWIKI_PRO_MAIL_DIR")
 	if dir == "" {
 		t.Skip("EWIKI_PRO_MAIL_DIR is not set: run tests/pro/wiki.sh")
 	}
-	link := regexp.MustCompile(`/api/v1/mail/unsubscribe/pro\.newsletter/[0-9]+/[0-9a-f]{32}`)
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
 		files, _ := filepath.Glob(filepath.Join(dir, "*.eml"))
 		for _, f := range files {
@@ -264,7 +270,7 @@ func leaveLink(t *testing.T, addr string) string {
 			}
 		}
 	}
-	t.Fatalf("no message with an address to leave for %s", addr)
+	t.Fatalf("no message for %s with %s", addr, link)
 	return ""
 }
 
@@ -358,5 +364,104 @@ func TestNewsletterManageView(t *testing.T) {
 	}
 	if st, _ := r.do("GET", nlPath+"/contacts", nil); st != 403 {
 		t.Fatalf("a reader lists the contacts: %d", st)
+	}
+}
+
+// guest is a client of the wiki under test that is not signed in.
+func guest(t *testing.T) *wiki {
+	t.Helper()
+	base := os.Getenv("EWIKI_PRO_URL")
+	if base == "" {
+		t.Skip("EWIKI_PRO_URL is not set: run tests/pro/wiki.sh")
+	}
+	jar, _ := cookiejar.New(nil)
+	return &wiki{t: t, base: base, hc: &http.Client{Jar: jar, Timeout: 60 * time.Second}}
+}
+
+// TestNewsletterSignUp: a guest signs up with the block of a page, gets
+// an e-mail with a link and becomes a contact only with the button of the
+// confirmation page (double opt-in). The answers do not tell whether an
+// address is a contact already.
+func TestNewsletterSignUp(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl, page struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Sign-up " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Open news", "text": "For everyone."}, &nl, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Join us " + stamp,
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", nl.ID)}}, &page, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	g := guest(t)
+	form := "/api/v1/plugins/forms/pro.newsletter/signup"
+	addr := "guest-" + stamp + "@example.com"
+	signUp := map[string]any{"element": page.ID, "index": 1, "lang": "en", "fields": map[string]any{"address": addr, "name": "Guest", "consent": true}}
+
+	// without e-mail to other addresses the plugin cannot send the link:
+	// the sign-up fails and nothing is kept
+	if st, _ := g.do("POST", form, signUp); st < 400 {
+		t.Fatalf("a sign-up without e-mail to other addresses: %d", st)
+	}
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_external": true}, nil, 200)
+	// consent is required
+	if st, _ := g.do("POST", form, map[string]any{"element": page.ID, "index": 1, "fields": map[string]any{"address": addr}}); st != 400 {
+		t.Fatalf("a sign-up without consent: %d", st)
+	}
+	var done struct {
+		Message string `json:"message"`
+	}
+	g.must("POST", form, signUp, &done, 200)
+	if !strings.Contains(done.Message, "confirm") {
+		t.Fatalf("the answer: %q", done.Message)
+	}
+	var list struct {
+		Contacts []struct {
+			Address string `json:"address"`
+		} `json:"contacts"`
+		Active int `json:"active"`
+	}
+	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+	if list.Active != 0 {
+		t.Fatalf("a sign-up is a contact before it is confirmed: %+v", list)
+	}
+	link := mailFind(t, addr, regexp.MustCompile(`/app/confirm/pro\.newsletter/signup\?token=[0-9a-f]{64}`))
+	token := link[strings.Index(link, "token=")+len("token="):]
+
+	// the confirmation page: opening it changes nothing, the button does
+	confirm := "/api/v1/plugins/confirm/pro.newsletter/signup"
+	g.must("GET", confirm, nil, nil, 200)
+	var res struct {
+		Confirmed bool `json:"confirmed"`
+	}
+	g.must("POST", confirm, map[string]any{"token": token}, &res, 200)
+	if !res.Confirmed {
+		t.Fatal("the sign-up was not confirmed")
+	}
+	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+	if list.Active != 1 || list.Contacts[0].Address != addr {
+		t.Fatalf("the confirmed contact: %+v", list)
+	}
+	// a link counts once
+	g.must("POST", confirm, map[string]any{"token": token}, &res, 200)
+	if res.Confirmed {
+		t.Fatal("a link was confirmed twice")
+	}
+	// signing up again with an address that is a contact: the same answer,
+	// and still one contact
+	g.must("POST", form, signUp, &done, 200)
+	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+	if list.Active != 1 {
+		t.Fatalf("a second sign-up of a contact: %+v", list)
+	}
+	// a block for a page that is no newsletter signs up nobody
+	var other struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Fake " + stamp,
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", page.ID)}}, &other, 201)
+	if st, _ := g.do("POST", form, map[string]any{"element": other.ID, "index": 1, "fields": map[string]any{"address": "x-" + addr, "consent": true}}); st < 400 {
+		t.Fatalf("a sign-up for a page that is no newsletter: %d", st)
 	}
 }

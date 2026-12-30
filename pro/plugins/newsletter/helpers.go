@@ -54,7 +54,31 @@ func (n *newsletter) createNewsletter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, _ := strconv.ParseInt(e.GetRef().GetId(), 10, 64)
+	title, _ := json.Marshal(map[string]string{lang: in.Title})
+	if db := n.database(); db != nil {
+		// a failure here only delays it: the newsletter becomes known with
+		// the first action on it
+		_, _ = db.ExecContext(r.Context(), `INSERT INTO newsletters (site, id, title) VALUES ($1, $2, $3::jsonb) ON CONFLICT (site, id) DO UPDATE SET title = EXCLUDED.title`,
+			site(call), id, string(title))
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+}
+
+// knowNewsletter notes a newsletter of the site that the host has just
+// checked, with the title of its page as the caller sees it (asked only
+// the first time).
+func (n *newsletter) knowNewsletter(ctx context.Context, db *sql.DB, st string, nl int64) error {
+	var known bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM newsletters WHERE site = $1 AND id = $2)`, st, nl).Scan(&known); err != nil || known {
+		return err
+	}
+	title := []byte("{}")
+	if e, err := n.host.Content.GetElement(plugin.ForCall(ctx), &pluginv1.GetElementRequest{
+		Ref: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(nl, 10)}}); err == nil {
+		title, _ = json.Marshal(e.GetTitle().GetText())
+	}
+	_, err := db.ExecContext(ctx, `INSERT INTO newsletters (site, id, title) VALUES ($1, $2, $3::jsonb) ON CONFLICT (site, id) DO NOTHING`, st, nl, string(title))
+	return err
 }
 
 // pathID reads a positive id of the path (the host checked the pattern).
@@ -76,6 +100,10 @@ func personID(call *pluginv1.CallContext) int64 {
 }
 
 // site is the site of the call as the outbox names it.
+// siteOf is the site of the request a handler serves. The ids of pages
+// belong to a site, so every newsletter is its site and its id.
+func siteOf(r *http.Request) string { return site(plugin.Call(r.Context())) }
+
 func site(call *pluginv1.CallContext) string {
 	if s := call.GetSite(); s != "" {
 		return s

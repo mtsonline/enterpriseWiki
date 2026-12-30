@@ -26,14 +26,26 @@ Wer einen Kontakt hinzufügt, bestätigt, dass er dem Empfang zugestimmt hat. Di
 
 ## Administration
 - **Listenmail:** Zum Verschicken braucht das Plugin *Listenmail an Abonnenten* (*Administration → Plugins*); bis dahin antwortet das Verschicken mit `403`, und nichts geht hinaus.
-- **Grenzwert:** `pro.newsletter.recipients` (Vorgabe 10 000) begrenzt die Kontakte, die eine Ausgabe erreichen darf; ein größerer Newsletter wird abgelehnt, bevor etwas verschickt wird.
-- **Datenschutz:** Es wird keine IP-Adresse gespeichert. Ein Kontakt, der sich abmeldet oder entfernt wird, behält nur einen Hash seiner Adresse. Das Plugin gibt seine Daten an (`personal_data`) und beantwortet Auskunft und Löschung des Wikis für eine Person.
+- **Anmeldung:** Für den Link braucht das Plugin *E-Mail an andere Adressen*; bis dahin scheitert eine Anmeldung, und nichts wird gespeichert.
+- **Grenzwerte:** `pro.newsletter.recipients` (Vorgabe 10 000) begrenzt die Kontakte, die eine Ausgabe erreichen darf; ein größerer Newsletter wird abgelehnt, bevor etwas verschickt wird. `pro.newsletter.pending` (Vorgabe 10 000) begrenzt die Anmeldungen eines Newsletters, die auf ihre Bestätigung warten; `pro.newsletter.pending_days` (Vorgabe 7) ist, wie lange eine wartet.
+- **Sites:** Jeder Newsletter gehört zu seiner Site; Kontakte und Ausgaben einer Site sind auf einer anderen nie zu sehen.
+- **Datenschutz:** Es wird keine IP-Adresse gespeichert. Für jeden Kontakt speichert das Plugin, wie die Einwilligung gegeben wurde (von einer verwaltenden Person hinzugefügt oder bestätigte Anmeldung), und die Fassung des Einwilligungstexts. Ein Kontakt, der sich abmeldet oder entfernt wird, behält nur einen Hash seiner Adresse. Das Plugin gibt seine Daten an (`personal_data`) und beantwortet Auskunft und Löschung des Wikis für eine Person.
 
 ## In der Seite des Newsletters
 Die Seite eines neuen Newsletters endet mit dem Baustein *Den Newsletter verwalten*. Wer ein Recht auf den Newsletter hat, sieht dort live: die Zahl der Kontakte, die 50 neuesten mit je einem Knopf zum Entfernen und das Formular zum Hinzufügen (*Kontakte verwalten*); die Entwürfe mit ihren Formularen, einem Test an sich selbst und dem Löschen (*Ausgaben schreiben*) und dem Verschicken (*Ausgaben verschicken*), das Formular für eine neue Ausgabe und die verschickten Ausgaben. Alle anderen Lesenden sehen nur einen kurzen Hinweis, nie Kontakte oder Ausgaben. Formulare und Knöpfe nennen den Newsletter in ihren params; das Wiki setzt ihn in den Pfad der Aktion und prüft dort das Recht erneut. Bearbeitende können den Baustein in der Seite verschieben.
 
+## Anmelden (Double-Opt-in)
+Der Baustein *Newsletter-Anmeldung* (in der Gruppe *Formulare*) kann auf jeder Seite stehen, auch für Gäste; seine Einstellung ist die Nummer des Newsletters (seiner Seite). Das Wiki zeichnet das Formular (E-Mail-Adresse, Name auf Wunsch, Einwilligung), prüft die Felder und begrenzt die Versuche. Die Adresse bekommt eine E-Mail mit einem Link zur Bestätigungsseite des Wikis; erst der Knopf dort macht sie zum Kontakt. Das Öffnen des Links ändert nichts, so bestätigen E-Mail-Programme, die Links öffnen, nicht von selbst. Eine Anmeldung, die nicht rechtzeitig bestätigt wird, wird mit ihrer Adresse gelöscht (Aufgabe `pending-cleanup`, jede Stunde). Die Antworten verraten nie, ob eine Adresse schon ein Kontakt ist.
+
+Eine Anmeldung wird nur für einen Newsletter angenommen, den das Plugin kennt: angelegt mit seiner Aktion oder einmal von jemandem mit einem Recht darauf genutzt.
+
+| Aktion | Route | Wer |
+|---|---|---|
+| Anmelden (das öffentliche Formular) | `POST signups/{id}` | alle, über den Baustein |
+| Bestätigen (der Knopf der Bestätigungsseite) | `POST signup-confirmations` mit `token` | alle mit dem Link |
+
 ## Noch nicht
-Als Nächstes kommt der Anmelde-Baustein für Gäste mit Double-Opt-in. Import, Vorlagen, geplante Ausgaben und Statistik kommen in späteren Schritten.
+Import, Vorlagen, geplante Ausgaben und Statistik kommen in späteren Schritten.
 
 ## Tests
 `tests/pro/test.sh pro` (Prüfungen, Einheitstests, `ewiki-plugin test`) und `tests/pro/wiki.sh pro` (das Plugin in einem echten Wiki, `wiki_test.go`).

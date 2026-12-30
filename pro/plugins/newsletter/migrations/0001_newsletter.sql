@@ -3,33 +3,64 @@
 -- is the column "newsletter" here. The host runs this with the plugin's own
 -- role, in its own schema.
 
+-- The newsletters the plugin knows: made with its action, or used by
+-- someone with a permission on them (the host checked then that the page
+-- is a newsletter). A sign-up is taken only for a newsletter known here,
+-- since the public form names it by a number anyone can type. The title
+-- is the one of the page when it was last used, for the e-mail of a
+-- sign-up.
+CREATE TABLE newsletters (
+    site        text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
+    id          bigint NOT NULL CHECK (id > 0),
+    title       jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(title) = 'object' AND length(title::text) <= 4000),
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (site, id)
+);
+
 -- Contacts of a newsletter. An active contact gets the issues as list mail
 -- (ewiki_outbox.bulk_mail); its id is the subscription the wiki puts into
--- the address to leave. Data protection: no IP address is kept; who left
--- keeps only a hash of the address (so a later sign-up is a new consent),
--- the address and the name are removed.
+-- the address to leave. A contact that signed up itself is pending until
+-- it confirms with the link of the e-mail (double opt-in; only the hash of
+-- the token is kept) and is deleted if it does not confirm in time. Data
+-- protection: no IP address is kept; who left keeps only a hash of the
+-- address (so a later sign-up is a new consent), the address and the name
+-- are removed.
 CREATE TABLE contacts (
     id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    -- a newsletter is its site and the id of its page there (the ids of
+    -- pages belong to a site)
+    site            text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
     newsletter      bigint NOT NULL CHECK (newsletter > 0),
     address         text CHECK (address IS NULL OR length(address) BETWEEN 3 AND 254),
     name            text NOT NULL DEFAULT '' CHECK (length(name) <= 200),
-    state           text NOT NULL CHECK (state IN ('active', 'left')),
-    -- how the contact came: added by a manager of the newsletter (their id)
-    source          text NOT NULL CHECK (source IN ('manager')),
+    state           text NOT NULL CHECK (state IN ('pending', 'active', 'left')),
+    -- how the contact came: added by a manager of the newsletter (their
+    -- id), or signed up itself with the block of a page
+    source          text NOT NULL CHECK (source IN ('manager', 'signup')),
+    -- the text of the consent the contact gave (its version, see signup.go)
+    consent_version text NOT NULL DEFAULT '' CHECK (length(consent_version) <= 40),
+    -- SHA-256 of the token in the link of the confirmation, while pending
+    confirm_hash    bytea CHECK (confirm_hash IS NULL OR length(confirm_hash) = 32),
+    confirmed_at    timestamptz,
     added_by        bigint,
     added_at        timestamptz NOT NULL DEFAULT now(),
     left_at         timestamptz,
     -- SHA-256 of the lower-case address, kept after leaving
     address_hash    bytea NOT NULL CHECK (length(address_hash) = 32),
-    CHECK ((state = 'left') = (address IS NULL))
+    CHECK ((state = 'left') = (address IS NULL)),
+    CHECK ((state = 'pending') = (confirm_hash IS NOT NULL))
 );
-CREATE UNIQUE INDEX contacts_active ON contacts (newsletter, lower(address)) WHERE state = 'active';
-CREATE INDEX contacts_newsletter ON contacts (newsletter, id);
+CREATE UNIQUE INDEX contacts_active ON contacts (site, newsletter, lower(address)) WHERE state = 'active';
+CREATE UNIQUE INDEX contacts_pending ON contacts (site, newsletter, lower(address)) WHERE state = 'pending';
+CREATE UNIQUE INDEX contacts_confirm ON contacts (confirm_hash) WHERE state = 'pending';
+CREATE INDEX contacts_pending_age ON contacts (added_at) WHERE state = 'pending';
+CREATE INDEX contacts_newsletter ON contacts (site, newsletter, id);
 
 -- Issues of a newsletter: drafts until they are sent, then kept as sent
 -- (text, time and the number of recipients) and never changed again.
 CREATE TABLE issues (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    site        text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
     newsletter  bigint NOT NULL CHECK (newsletter > 0),
     subject     text NOT NULL CHECK (length(subject) BETWEEN 1 AND 200),
     body        text NOT NULL CHECK (length(body) BETWEEN 1 AND 100000),
@@ -42,4 +73,4 @@ CREATE TABLE issues (
     recipients  int,
     CHECK ((state = 'sent') = (sent_at IS NOT NULL))
 );
-CREATE INDEX issues_newsletter ON issues (newsletter, id DESC);
+CREATE INDEX issues_newsletter ON issues (site, newsletter, id DESC);

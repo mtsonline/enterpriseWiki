@@ -22,14 +22,21 @@ func (n *newsletter) ExportPersonalData(req *pluginv1.PersonalDataRequest, s grp
 	}
 	ctx := s.Context()
 	who, addr := req.GetPerson().GetId(), req.GetPerson().GetEmail()
+	// a site with accounts of its own names it in the scope; with shared
+	// accounts the person belongs to every site
+	scope := req.GetPerson().GetScope().GetSite()
 	out := map[string]any{}
-	queries := map[string]string{
-		"contacts_with_your_address": `SELECT newsletter, id, name, added_at FROM contacts WHERE state = 'active' AND lower(address) = lower($2) AND $2 <> '' ORDER BY id LIMIT 10000`,
-		"contacts_you_added":         `SELECT newsletter, id, '' , added_at FROM contacts WHERE added_by = $1 AND $1 > 0 ORDER BY id LIMIT 10000`,
-		"issues_you_wrote_or_sent":   `SELECT newsletter, id, subject, created_at FROM issues WHERE (created_by = $1 OR sent_by = $1) AND $1 > 0 ORDER BY id LIMIT 10000`,
+	// $1: the scope's site or '', $2: the address or the person's id
+	queries := map[string]struct {
+		sql string
+		arg any
+	}{
+		"contacts_with_your_address": {`SELECT newsletter, id, name, added_at FROM contacts WHERE ($1 = '' OR site = $1) AND state IN ('active', 'pending') AND lower(address) = lower($2) AND $2 <> '' ORDER BY id LIMIT 10000`, addr},
+		"contacts_you_added":         {`SELECT newsletter, id, '' , added_at FROM contacts WHERE ($1 = '' OR site = $1) AND added_by = $2 AND $2 > 0 ORDER BY id LIMIT 10000`, who},
+		"issues_you_wrote_or_sent":   {`SELECT newsletter, id, subject, created_at FROM issues WHERE ($1 = '' OR site = $1) AND (created_by = $2 OR sent_by = $2) AND $2 > 0 ORDER BY id LIMIT 10000`, who},
 	}
 	for key, q := range queries {
-		rows, err := db.QueryContext(ctx, q, who, addr)
+		rows, err := db.QueryContext(ctx, q.sql, scope, q.arg)
 		if err != nil {
 			return err
 		}
@@ -68,24 +75,32 @@ func (n *newsletter) ErasePersonalData(ctx context.Context, req *pluginv1.EraseP
 		return nil, errors.New("not started")
 	}
 	who, addr := req.GetPerson().GetId(), req.GetPerson().GetEmail()
+	scope := req.GetPerson().GetScope().GetSite()
 	var erased, anonymised int64
 	err := inTx(ctx, db, func(tx *sql.Tx) error {
 		if addr != "" {
-			res, err := tx.ExecContext(ctx, leaveContact+` WHERE state = 'active' AND lower(address) = lower($1)`, addr)
+			res, err := tx.ExecContext(ctx, leaveContact+` WHERE ($2 = '' OR site = $2) AND state = 'active' AND lower(address) = lower($1)`, addr, scope)
 			if err != nil {
 				return err
 			}
 			erased, _ = res.RowsAffected()
+			// a sign-up that was never confirmed gave no consent: it goes
+			res, err = tx.ExecContext(ctx, `DELETE FROM contacts WHERE ($2 = '' OR site = $2) AND state = 'pending' AND lower(address) = lower($1)`, addr, scope)
+			if err != nil {
+				return err
+			}
+			k, _ := res.RowsAffected()
+			erased += k
 		}
 		if who <= 0 {
 			return nil
 		}
 		for _, q := range []string{
-			`UPDATE contacts SET added_by = NULL WHERE added_by = $1`,
-			`UPDATE issues SET created_by = NULL WHERE created_by = $1`,
-			`UPDATE issues SET sent_by = NULL WHERE sent_by = $1`,
+			`UPDATE contacts SET added_by = NULL WHERE ($2 = '' OR site = $2) AND added_by = $1`,
+			`UPDATE issues SET created_by = NULL WHERE ($2 = '' OR site = $2) AND created_by = $1`,
+			`UPDATE issues SET sent_by = NULL WHERE ($2 = '' OR site = $2) AND sent_by = $1`,
 		} {
-			res, err := tx.ExecContext(ctx, q, who)
+			res, err := tx.ExecContext(ctx, q, who, scope)
 			if err != nil {
 				return err
 			}

@@ -76,16 +76,17 @@ func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeVie
 		}
 		may[key] = res.GetAllowed()
 	}
+	st := site(req.GetContext())
 	children := []node{}
 	if may["pro.newsletter.contacts"] {
-		part, err := contactsPart(ctx, db, params.Element)
+		part, err := contactsPart(ctx, db, st, params.Element)
 		if err != nil {
 			return nil, err
 		}
 		children = append(children, part)
 	}
 	if may["pro.newsletter.write"] || may["pro.newsletter.send"] {
-		part, err := issuesPart(ctx, db, params.Element, may["pro.newsletter.write"], may["pro.newsletter.send"])
+		part, err := issuesPart(ctx, db, st, params.Element, may["pro.newsletter.write"], may["pro.newsletter.send"])
 		if err != nil {
 			return nil, err
 		}
@@ -104,13 +105,13 @@ func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeVie
 
 // contactsPart: the number of active contacts, the newest with a button
 // to remove each, and the form to add one.
-func contactsPart(ctx context.Context, db *sql.DB, nl int64) (node, error) {
+func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, error) {
 	var total int64
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM contacts WHERE newsletter = $1 AND state = 'active'`, nl).Scan(&total); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM contacts WHERE site = $2 AND newsletter = $1 AND state = 'active'`, nl, st).Scan(&total); err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
 	}
 	rows, err := db.QueryContext(ctx, `SELECT id, address, name, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')
-		FROM contacts WHERE newsletter = $1 AND state = 'active' ORDER BY id DESC LIMIT $2`, nl, viewContacts)
+		FROM contacts WHERE site = $3 AND newsletter = $1 AND state = 'active' ORDER BY id DESC LIMIT $2`, nl, viewContacts, st)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
 	}
@@ -158,10 +159,10 @@ func contactsPart(ctx context.Context, db *sql.DB, nl int64) (node, error) {
 // issuesPart: the drafts, each with its form (write) and the buttons for
 // a test, sending (send) and deleting; the form for a new draft; the sent
 // issues.
-func issuesPart(ctx context.Context, db *sql.DB, nl int64, write, send bool) (node, error) {
+func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, send bool) (node, error) {
 	id := strconv.FormatInt(nl, 10)
 	children := []node{}
-	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body FROM issues WHERE newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts)
+	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts, st)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
 	}
@@ -202,7 +203,7 @@ func issuesPart(ctx context.Context, db *sql.DB, nl int64, write, send bool) (no
 				{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "required": true}}})
 	}
 	sent, err := db.QueryContext(ctx, `SELECT subject, to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI "UTC"'), COALESCE(recipients, 0)
-		FROM issues WHERE newsletter = $1 AND state = 'sent' ORDER BY sent_at DESC, id DESC LIMIT $2`, nl, viewSent)
+		FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'sent' ORDER BY sent_at DESC, id DESC LIMIT $2`, nl, viewSent, st)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
 	}

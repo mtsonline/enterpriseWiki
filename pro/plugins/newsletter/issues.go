@@ -51,7 +51,7 @@ func listIssues(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	rows, err := db.QueryContext(r.Context(), `SELECT id, subject, body, state,
 		to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
 		COALESCE(to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''), COALESCE(recipients, 0)
-		FROM issues WHERE newsletter = $1 ORDER BY id DESC LIMIT 100`, nl)
+		FROM issues WHERE site = $2 AND newsletter = $1 ORDER BY id DESC LIMIT 100`, nl, siteOf(r))
 	if err != nil {
 		dbError(w)
 		return
@@ -85,8 +85,8 @@ func addIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	var id int64
-	if err := db.QueryRowContext(r.Context(), `INSERT INTO issues (newsletter, subject, body, created_by) VALUES ($1, $2, $3, $4) RETURNING id`,
-		nl, in.Subject, in.Body, personID(plugin.Call(r.Context()))).Scan(&id); err != nil {
+	if err := db.QueryRowContext(r.Context(), `INSERT INTO issues (site, newsletter, subject, body, created_by) VALUES ($5, $1, $2, $3, $4) RETURNING id`,
+		nl, in.Subject, in.Body, personID(plugin.Call(r.Context())), siteOf(r)).Scan(&id); err != nil {
 		dbError(w)
 		return
 	}
@@ -105,7 +105,7 @@ func updateIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
-		if err := lockDraft(r.Context(), tx, nl, id); err != nil {
+		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(r.Context(), `UPDATE issues SET subject = $2, body = $3, updated_at = now() WHERE id = $1`, id, in.Subject, in.Body)
@@ -121,7 +121,7 @@ func removeIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
-		if err := lockDraft(r.Context(), tx, nl, id); err != nil {
+		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(r.Context(), `DELETE FROM issues WHERE id = $1`, id)
@@ -145,7 +145,7 @@ func testIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	}
 	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
 		var subject, body string
-		err := tx.QueryRowContext(r.Context(), `SELECT subject, body FROM issues WHERE id = $1 AND newsletter = $2`, id, nl).Scan(&subject, &body)
+		err := tx.QueryRowContext(r.Context(), `SELECT subject, body FROM issues WHERE id = $1 AND site = $3 AND newsletter = $2`, id, nl, site(call)).Scan(&subject, &body)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errNotFound
 		}
@@ -180,7 +180,7 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 	}
 	sent := 0
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
-		if err := lockDraft(r.Context(), tx, nl, id); err != nil {
+		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
 			return err
 		}
 		var subject, body string
@@ -188,7 +188,7 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 			return err
 		}
 		var count int64
-		if err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM contacts WHERE newsletter = $1 AND state = 'active'`, nl).Scan(&count); err != nil {
+		if err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM contacts WHERE site = $2 AND newsletter = $1 AND state = 'active'`, nl, site(call)).Scan(&count); err != nil {
 			return err
 		}
 		if count > limit {
@@ -200,7 +200,7 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 			"de": body + "\n\n--\nUm diesen Newsletter nicht mehr zu erhalten: {{unsubscribe_url}}"})
 		after := int64(0)
 		for {
-			portion, last, err := contactPortion(r.Context(), tx, nl, after)
+			portion, last, err := contactPortion(r.Context(), tx, site(call), nl, after)
 			if err != nil {
 				return err
 			}
@@ -240,9 +240,9 @@ var errTooMany = errors.New("too many recipients")
 
 // contactPortion returns the next sendPortion active contacts after the id
 // after, as recipients of list mail, and the last id.
-func contactPortion(ctx context.Context, tx *sql.Tx, nl, after int64) ([]map[string]any, int64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, address FROM contacts WHERE newsletter = $1 AND state = 'active' AND id > $2 ORDER BY id LIMIT $3`,
-		nl, after, sendPortion)
+func contactPortion(ctx context.Context, tx *sql.Tx, st string, nl, after int64) ([]map[string]any, int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, address FROM contacts WHERE site = $4 AND newsletter = $1 AND state = 'active' AND id > $2 ORDER BY id LIMIT $3`,
+		nl, after, sendPortion, st)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -261,11 +261,11 @@ func contactPortion(ctx context.Context, tx *sql.Tx, nl, after int64) ([]map[str
 	return out, last, rows.Err()
 }
 
-// lockDraft locks the issue of the newsletter for a change: errNotFound if
-// there is none, errNotDraft if it was sent.
-func lockDraft(ctx context.Context, tx *sql.Tx, nl, id int64) error {
+// lockDraft locks the issue of the newsletter of the site for a change:
+// errNotFound if there is none, errNotDraft if it was sent.
+func lockDraft(ctx context.Context, tx *sql.Tx, st string, nl, id int64) error {
 	var state string
-	err := tx.QueryRowContext(ctx, `SELECT state FROM issues WHERE id = $1 AND newsletter = $2 FOR UPDATE`, id, nl).Scan(&state)
+	err := tx.QueryRowContext(ctx, `SELECT state FROM issues WHERE id = $1 AND site = $3 AND newsletter = $2 FOR UPDATE`, id, nl, st).Scan(&state)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return errNotFound

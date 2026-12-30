@@ -130,16 +130,35 @@ func (n *newsletter) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestP
 func (n *newsletter) mux() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /newsletters", n.createNewsletter)
-	mux.HandleFunc("GET /newsletters/{newsletter}/contacts", n.withDB(listContacts))
-	mux.HandleFunc("POST /newsletters/{newsletter}/contacts", n.withDB(addContact))
-	mux.HandleFunc("DELETE /newsletters/{newsletter}/contacts/{contact}", n.withDB(removeContact))
-	mux.HandleFunc("GET /newsletters/{newsletter}/issues", n.withDB(listIssues))
-	mux.HandleFunc("POST /newsletters/{newsletter}/issues", n.withDB(addIssue))
-	mux.HandleFunc("PUT /newsletters/{newsletter}/issues/{issue}", n.withDB(updateIssue))
-	mux.HandleFunc("DELETE /newsletters/{newsletter}/issues/{issue}", n.withDB(removeIssue))
-	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/test", n.withDB(testIssue))
-	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/send", n.withDB(n.sendIssue))
+	mux.HandleFunc("GET /newsletters/{newsletter}/contacts", n.managed(listContacts))
+	mux.HandleFunc("POST /newsletters/{newsletter}/contacts", n.managed(addContact))
+	mux.HandleFunc("DELETE /newsletters/{newsletter}/contacts/{contact}", n.managed(removeContact))
+	mux.HandleFunc("GET /newsletters/{newsletter}/issues", n.managed(listIssues))
+	mux.HandleFunc("POST /newsletters/{newsletter}/issues", n.managed(addIssue))
+	mux.HandleFunc("PUT /newsletters/{newsletter}/issues/{issue}", n.managed(updateIssue))
+	mux.HandleFunc("DELETE /newsletters/{newsletter}/issues/{issue}", n.managed(removeIssue))
+	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/test", n.managed(testIssue))
+	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/send", n.managed(n.sendIssue))
+	mux.HandleFunc("POST /signups/{newsletter}", n.withDB(n.signUp))
+	mux.HandleFunc("POST /signup-confirmations", n.withDB(n.confirmSignUp))
 	return mux
+}
+
+// managed is withDB for the actions on one newsletter: the host checked
+// that the page is a newsletter and the caller's permission on it, so the
+// plugin notes the newsletter as known (signup.go) before the action runs.
+func (n *newsletter) managed(fn func(http.ResponseWriter, *http.Request, *sql.DB)) http.HandlerFunc {
+	return n.withDB(func(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+		nl, ok := pathID(w, r, "newsletter")
+		if !ok {
+			return
+		}
+		if err := n.knowNewsletter(r.Context(), db, siteOf(r), nl); err != nil {
+			dbError(w)
+			return
+		}
+		fn(w, r, db)
+	})
 }
 
 // withDB hands the database to an action, or answers 503 before the start.

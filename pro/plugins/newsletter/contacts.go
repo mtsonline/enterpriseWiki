@@ -18,7 +18,7 @@ import (
 // leaveContact is the update that ends a contact: only the hash of the
 // address stays (data protection: nothing more than what proves the
 // earlier consent ended).
-const leaveContact = `UPDATE contacts SET state = 'left', left_at = now(), address = NULL, name = ''`
+const leaveContact = `UPDATE contacts SET state = 'left', left_at = now(), address = NULL, name = '', confirm_hash = NULL`
 
 // contactsPage is how many contacts one answer lists.
 const contactsPage = 100
@@ -40,10 +40,11 @@ func listContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	}
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	q := strings.ToLower(r.URL.Query().Get("q"))
+	st := siteOf(r)
 	rows, err := db.QueryContext(r.Context(), `SELECT id, address, name, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
-		FROM contacts WHERE newsletter = $1 AND state = 'active' AND id > $2
+		FROM contacts WHERE site = $5 AND newsletter = $1 AND state = 'active' AND id > $2
 		AND ($3 = '' OR strpos(lower(address), $3) > 0 OR strpos(lower(name), $3) > 0)
-		ORDER BY id LIMIT $4`, nl, after, q, contactsPage+1)
+		ORDER BY id LIMIT $4`, nl, after, q, contactsPage+1, st)
 	if err != nil {
 		dbError(w)
 		return
@@ -68,7 +69,7 @@ func listContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		next = strconv.FormatInt(out[len(out)-1].ID, 10)
 	}
 	var active int
-	if err := db.QueryRowContext(r.Context(), `SELECT count(*) FROM contacts WHERE newsletter = $1 AND state = 'active'`, nl).Scan(&active); err != nil {
+	if err := db.QueryRowContext(r.Context(), `SELECT count(*) FROM contacts WHERE site = $2 AND newsletter = $1 AND state = 'active'`, nl, st).Scan(&active); err != nil {
 		dbError(w)
 		return
 	}
@@ -97,19 +98,25 @@ func addContact(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	call := plugin.Call(r.Context())
+	st := site(call)
 	var id int64
 	added := false
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(r.Context(), `SELECT id FROM contacts WHERE newsletter = $1 AND state = 'active' AND lower(address) = $2`, nl, addr).Scan(&id)
+		err := tx.QueryRowContext(r.Context(), `SELECT id FROM contacts WHERE site = $3 AND newsletter = $1 AND state = 'active' AND lower(address) = $2`, nl, addr, st).Scan(&id)
 		if err == nil {
 			return nil
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		// the consent the manager confirms takes the place of a sign-up
+		// that still waits for its confirmation
+		if _, err := tx.ExecContext(r.Context(), `DELETE FROM contacts WHERE site = $3 AND newsletter = $1 AND state = 'pending' AND lower(address) = $2`, nl, addr, st); err != nil {
+			return err
+		}
 		h := addressHash(addr)
-		if err := tx.QueryRowContext(r.Context(), `INSERT INTO contacts (newsletter, address, name, state, source, added_by, address_hash)
-			VALUES ($1, $2, $3, 'active', 'manager', $4, $5) RETURNING id`, nl, addr, strings.TrimSpace(in.Name), personID(call), h[:]).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, added_by, address_hash, confirmed_at)
+			VALUES ($7, $1, $2, $3, 'active', 'manager', $4, $5, $6, now()) RETURNING id`, nl, addr, strings.TrimSpace(in.Name), consentManager, personID(call), h[:], st).Scan(&id); err != nil {
 			return err
 		}
 		added = true
@@ -146,7 +153,7 @@ func removeContact(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	call := plugin.Call(r.Context())
 	found := false
 	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(r.Context(), leaveContact+` WHERE id = $1 AND newsletter = $2 AND state = 'active'`, id, nl)
+		res, err := tx.ExecContext(r.Context(), leaveContact+` WHERE id = $1 AND site = $3 AND newsletter = $2 AND state = 'active'`, id, nl, site(call))
 		if err != nil {
 			return err
 		}
