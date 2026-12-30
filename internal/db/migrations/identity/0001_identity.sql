@@ -45,9 +45,15 @@ CREATE TABLE users (
     prefs          jsonb NOT NULL DEFAULT '{}',
     -- e-mail preferences per kind, e.g. {"tasks": true, "comments": false}; missing keys mean "on"
     notify         jsonb NOT NULL DEFAULT '{}',
-    -- profile ("business card") maintained by the user or admins; not
-    -- overwritten by identity providers (unlike attributes)
+    -- the values of the user fields (user_fields; key -> text) and of the
+    -- profile photo (photo, photo_visibility, email_hidden), maintained by
+    -- the person or admins, or by a sign-in provider for the fields it
+    -- maps (field_sources)
     profile        jsonb NOT NULL DEFAULT '{}',
+    -- who set a field last when it was not the person or an admin: key ->
+    -- the provider ("ldap", "oidc:corp", "scim"); such a field is locked
+    -- in the profile (like alias_source)
+    field_sources  jsonb NOT NULL DEFAULT '{}',
     -- optional wiki user name (unique, also for signing in); set by the
     -- person, an administrator or a sign-in provider (alias_source)
     alias          text CHECK (alias ~ '^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$'),
@@ -106,6 +112,37 @@ CREATE TABLE groups (
 -- those of a category only within it
 CREATE UNIQUE INDEX groups_name ON groups(name) WHERE category_id IS NULL;
 CREATE UNIQUE INDEX groups_category_name ON groups(category_site, category_id, lower(name)) WHERE category_id IS NOT NULL;
+
+-- The fields of every user account, defined by the administration
+-- (decision of 30.12.2026): placeholders {{person.<key>}} everywhere, the
+-- mapping of sign-in providers and the business card use them. A field
+-- that is removed is archived: hidden everywhere, its values kept, until
+-- it is restored or purged on purpose. The defaults are rows like any
+-- other (builtin: their labels come from the translations).
+CREATE TABLE user_fields (
+    key         text PRIMARY KEY CHECK (key ~ '^[a-z][a-z0-9_]{1,39}$' AND key NOT IN ('display_name', 'email', 'username', 'id', 'photo', 'photo_visibility', 'email_hidden')),
+    labels      jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(labels) = 'object' AND length(labels::text) <= 2000),
+    help        jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(help) = 'object' AND length(help::text) <= 4000),
+    type        text NOT NULL DEFAULT 'text' CHECK (type IN ('text', 'textarea', 'email', 'url', 'phone', 'date', 'select')),
+    options     jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(options) = 'array' AND jsonb_array_length(options) <= 100),
+    max_length  int NOT NULL DEFAULT 200 CHECK (max_length BETWEEN 1 AND 4000),
+    required    boolean NOT NULL DEFAULT false,
+    -- who sees the value: only the person and who manages accounts, the
+    -- signed-in people who may open people, or everybody
+    visibility  text NOT NULL DEFAULT 'users' CHECK (visibility IN ('nobody', 'users', 'public')),
+    -- who may change it: the person, or only who manages accounts
+    editable_by text NOT NULL DEFAULT 'self' CHECK (editable_by IN ('self', 'admins')),
+    sort        int NOT NULL DEFAULT 0,
+    builtin     boolean NOT NULL DEFAULT false,
+    archived_at timestamptz,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO user_fields (key, sort, builtin, max_length, type) VALUES
+    ('title_before', 10, true, 100, 'text'), ('first_name', 20, true, 200, 'text'), ('last_name', 30, true, 200, 'text'),
+    ('title_after', 40, true, 100, 'text'), ('job_title', 50, true, 200, 'text'), ('department', 60, true, 200, 'text'),
+    ('phone', 70, true, 200, 'phone'), ('mobile', 80, true, 200, 'phone'), ('office', 90, true, 200, 'text'),
+    ('about', 100, true, 2000, 'textarea');
 
 CREATE TABLE roles (
     id          bigserial PRIMARY KEY,
