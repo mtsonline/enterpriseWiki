@@ -62,6 +62,8 @@ plugin_settings:
 
 **User name from the directory.** With `username_from` the wiki takes an attribute or claim as the user name (alias) on every sign-in, e.g. `username_from: uid` or `cn` with LDAP, `preferred_username` with OpenID Connect. Without `username_from` people can optionally enter a user name in their profile (administrators under *Users → Edit*; CLI `ewiki user alias NAME [ALIAS]`). A user name is unique (case does not matter), 2–64 characters of letters, digits, `.`, `_` and `-`. You can also sign in with it, unless a local account has the same name; a new local account may not have the name of an existing user name.
 
+**User fields from the directory.** With `field_mapping` the wiki takes user fields from attributes or claims on every sign-in and directory sync, e.g. `field_mapping: {first_name: givenName, last_name: sn, title_before: personalTitle, department: department}` with LDAP or `{first_name: given_name, last_name: family_name}` with OpenID Connect (any field of *Administration → User fields*, also the ones you add). Such a field is locked in the profile for the person and the administration, as the user name is; if the provider stops mapping it, it is unlocked and keeps its value. A value that does not fit its field (too long, not an address …) is left out and logged. SCIM sets `first_name`, `last_name`, `title_before` and `title_after` from `name.givenName`, `familyName`, `honorificPrefix` and `honorificSuffix`. Archived fields are never written.
+
 External groups are compared ignoring case, either with the full value (e.g. DN) or with the short name (`cn=HR,ou=…` also matches the key `hr`). You then assign permissions to the local groups and roles as usual.
 
 ## E-mail addresses, linked sign-ins and invitations

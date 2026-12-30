@@ -6,7 +6,8 @@ import { t } from '../core/i18n';
 import { navigate, type RouteCtx } from '../core/router';
 import { isAdmin, state } from '../core/state';
 import { announce, toast } from '../core/announce';
-import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, select, textInput } from '../components/ui';
+import { button, checkbox, confirmDialog, errorText, field, formDialog, openDialog, select, textArea, textInput } from '../components/ui';
+import { fieldLabel, type UserField } from '../components/profilecard';
 import { setContext } from '../components/widgets';
 import { feedKeysBlock } from '../components/feeds';
 
@@ -293,4 +294,72 @@ export async function scimAdmin(panel: HTMLElement): Promise<void> {
     !isAdmin() ? h('p', { class: 'ew-notice ew-notice--info' }, t('scim.admins_only'))
       : providers.length ? add : h('p', { class: 'ew-notice ew-notice--info' }, t('scim.no_provider')),
     table(t('admin.scim'), [t('scim.name'), t('scim.provider'), t('scim.subject_from'), t('scim.on_delete'), t('scim.last_used'), t('common.actions')], rows, t('scim.none')));
+}
+
+/** Administration: the fields of every user account (placeholders
+ * {{person.<key>}}, mapping of sign-in providers, business card). A
+ * removed field is archived: hidden, its values kept; deleting it for
+ * good is a separate step on an archived field. */
+export async function userFieldsAdmin(panel: HTMLElement): Promise<void> {
+  const list = await api.get<UserField[]>('admin/user-fields');
+  const render = () => void userFieldsAdmin(panel);
+  const run = async (fn: () => Promise<unknown>, done: string) => {
+    try { await fn(); toast(done); render(); } catch (e) { toast(errorText(e), 'error'); }
+  };
+  const rows = list.map((f) => {
+    const name = fieldLabel(f);
+    return h('tr', null,
+      h('th', { scope: 'row' }, name), h('td', null, h('code', null, `{{person.${f.key}}}`)),
+      h('td', null, t(`userfields.type.${f.type}`)), h('td', null, t(`userfields.vis.${f.visibility}`)),
+      h('td', null, t(`userfields.edit.${f.editable_by}`)), h('td', null, f.archived_at ? t('userfields.archived') : t('userfields.active')),
+      h('td', { class: 'ew-actions' },
+        button(t('common.edit'), () => fieldDialog(f, render), { variant: 'link', ariaLabel: `${t('common.edit')}: ${name}` }),
+        f.archived_at
+          ? button(t('userfields.restore'), () => run(() => api.post(`admin/user-fields/${f.key}/restore`), t('userfields.restored')), { variant: 'link', ariaLabel: `${t('userfields.restore')}: ${name}` })
+          : button(t('userfields.archive'), async () => {
+            if (await confirmDialog(t('userfields.archive_confirm', { name }), t('userfields.archive'))) await run(() => api.post(`admin/user-fields/${f.key}/archive`), t('userfields.archived_done'));
+          }, { variant: 'link', ariaLabel: `${t('userfields.archive')}: ${name}` }),
+        !f.archived_at ? null : button(t('userfields.purge'), async () => {
+          if (await confirmDialog(t('userfields.purge_confirm', { name }), t('userfields.purge'), true)) await run(() => api.del(`admin/user-fields/${f.key}`), t('userfields.purged'));
+        }, { variant: 'link', ariaLabel: `${t('userfields.purge')}: ${name}` })));
+  });
+  mount(panel, h('h1', null, t('admin.userfields')), h('p', { class: 'ew-help' }, t('userfields.help')),
+    button(t('userfields.add'), () => fieldDialog(null, render), { variant: 'primary' }),
+    table(t('admin.userfields'), [t('userfields.label'), t('userfields.placeholder'), t('userfields.type'), t('userfields.visibility'), t('userfields.editable_by'), t('userfields.state'), t('common.actions')], rows, t('userfields.none')));
+}
+
+/** The form of a new field (f null) or of an existing one. */
+function fieldDialog(f: UserField | null, done: () => void): void {
+  const key = textInput({ value: f?.key ?? '', required: true, maxlength: 40 });
+  key.disabled = !!f;
+  const en = textInput({ value: f?.labels.en ?? '', required: !f?.builtin, maxlength: 100 });
+  const de = textInput({ value: f?.labels.de ?? '', maxlength: 100 });
+  const type = select(['text', 'textarea', 'email', 'url', 'phone', 'date', 'select'].map((v) => ({ value: v, label: t(`userfields.type.${v}`) })), f?.type ?? 'text');
+  const options = textArea({ value: (f?.options ?? []).map((o) => o.value).join('\n'), rows: 4 });
+  const vis = select(['nobody', 'users', 'public'].map((v) => ({ value: v, label: t(`userfields.vis.${v}`) })), f?.visibility ?? 'users');
+  const edit = select(['self', 'admins'].map((v) => ({ value: v, label: t(`userfields.edit.${v}`) })), f?.editable_by ?? 'self');
+  const required = checkbox(t('userfields.required'), f?.required ?? false);
+  const sort = textInput({ value: String(f?.sort ?? 0), type: 'number' });
+  formDialog(f ? `${t('common.edit')}: ${fieldLabel(f)}` : t('userfields.add'), [
+    field(t('userfields.key'), key, { required: true, help: t('userfields.key_help') }),
+    field(t('userfields.label_en'), en, { required: !f?.builtin, help: f?.builtin ? t('userfields.builtin_help') : undefined }),
+    field(t('userfields.label_de'), de),
+    field(t('userfields.type'), type),
+    field(t('userfields.options'), options, { help: t('userfields.options_help') }),
+    field(t('userfields.visibility'), vis, { help: t('userfields.visibility_help') }),
+    field(t('userfields.editable_by'), edit),
+    required.el,
+    field(t('userfields.sort'), sort)], f ? t('common.save') : t('userfields.add'), async () => {
+    const labels: Record<string, string> = {};
+    if (en.value.trim()) labels.en = en.value.trim();
+    if (de.value.trim()) labels.de = de.value.trim();
+    const opts = type.value === 'select' ? options.value.split('\n').map((v) => v.trim()).filter(Boolean)
+      .map((v) => ({ value: v, labels: f?.options.find((o) => o.value === v)?.labels ?? {} })) : [];
+    const body = { key: key.value.trim(), labels, help: f?.help ?? {}, type: type.value, options: opts, max_length: type.value === f?.type ? f.max_length : 0,
+      required: required.input.checked, visibility: vis.value, editable_by: edit.value, sort: Number(sort.value) || 0 };
+    if (f) await api.put(`admin/user-fields/${f.key}`, body);
+    else await api.post('admin/user-fields', body);
+    toast(t('common.saved'));
+    setTimeout(done, 0);
+  });
 }

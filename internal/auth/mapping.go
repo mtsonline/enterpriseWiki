@@ -18,6 +18,7 @@ import (
 //	jit: true               # unknown people get an account at their first sign-in
 //	email_verified: false   # the directory confirms the addresses (OIDC: claim email_verified)
 //	trust_email: false      # link a new sign-in with a confirmed address to the account with that address automatically
+//	field_mapping: {first_name: givenName, last_name: sn}   # user field -> attribute of the provider (userfields.go)
 //
 // Group matching is case-insensitive. Local memberships (assigned in the
 // admin UI) are never touched by the synchronization.
@@ -33,6 +34,9 @@ type Mapping struct {
 	// AliasFrom names the attribute (LDAP uid/cn, OIDC claim, SAML
 	// attribute) that becomes the wiki user name (setting username_from).
 	AliasFrom string
+	// FieldMapping names, per user field, the attribute it is taken from
+	// (setting field_mapping); such a field is locked in the profile.
+	FieldMapping map[string]string
 }
 
 // MappingFromSettings reads the mapping keys of a plugin_settings section.
@@ -40,7 +44,7 @@ func MappingFromSettings(s map[string]any) Mapping {
 	m := Mapping{GroupMapping: StringMap(s["group_mapping"]), RoleMapping: StringMap(s["role_mapping"]),
 		DefaultGroups: StringList(s["default_groups"]), DefaultRoles: StringList(s["default_roles"]), KeepUnmappedGroups: true,
 		JIT: BoolSetting(s, "jit", true), EmailVerified: BoolSetting(s, "email_verified", false), TrustEmail: BoolSetting(s, "trust_email", false),
-		AliasFrom: Setting(s, "username_from", "")}
+		AliasFrom: Setting(s, "username_from", ""), FieldMapping: StringMap(s["field_mapping"])}
 	if v, ok := s["keep_unmapped_groups"].(bool); ok {
 		m.KeepUnmappedGroups = v
 	}
@@ -62,6 +66,12 @@ func (m Mapping) Apply(id *ExternalIdentity) {
 			if len(v) > 0 {
 				id.Alias = strings.TrimSpace(fmt.Sprint(v[0]))
 			}
+		}
+	}
+	if len(m.FieldMapping) > 0 {
+		id.Fields = map[string]string{}
+		for field, attr := range m.FieldMapping {
+			id.Fields[strings.TrimSpace(field)] = attrValue(id.Attributes[strings.TrimSpace(attr)])
 		}
 	}
 	id.TrustEmail = m.TrustEmail
@@ -109,6 +119,28 @@ func (m Mapping) Apply(id *ExternalIdentity) {
 		roles[r] = true
 	}
 	id.Groups, id.Roles = keys(groups), keys(roles)
+}
+
+// attrValue is the first value of an attribute as text (LDAP and SAML
+// attributes may have several values).
+func attrValue(v any) string {
+	switch x := v.(type) {
+	case string:
+		return strings.TrimSpace(x)
+	case []string:
+		if len(x) > 0 {
+			return strings.TrimSpace(x[0])
+		}
+	case []any:
+		if len(x) > 0 {
+			return strings.TrimSpace(fmt.Sprint(x[0]))
+		}
+	case nil:
+		return ""
+	default:
+		return strings.TrimSpace(fmt.Sprint(x))
+	}
+	return ""
 }
 
 // groupName shortens a distinguished name (cn=HR,ou=groups,...) to its first value.

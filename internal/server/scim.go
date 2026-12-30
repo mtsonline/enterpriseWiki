@@ -37,9 +37,11 @@ func scimInbound(path string) bool {
 }
 
 type scimName struct {
-	GivenName  string `json:"givenName,omitempty"`
-	FamilyName string `json:"familyName,omitempty"`
-	Formatted  string `json:"formatted,omitempty"`
+	GivenName       string `json:"givenName,omitempty"`
+	FamilyName      string `json:"familyName,omitempty"`
+	HonorificPrefix string `json:"honorificPrefix,omitempty"`
+	HonorificSuffix string `json:"honorificSuffix,omitempty"`
+	Formatted       string `json:"formatted,omitempty"`
 }
 
 type scimEmail struct {
@@ -293,8 +295,9 @@ func scimUserOut(u *auth.ScimUser, base string) *scimUserDoc {
 	d := &scimUserDoc{Schemas: []string{scimUserSchema}, ID: id, ExternalID: u.ExternalID, UserName: u.UserName,
 		DisplayName: u.DisplayName, Active: &u.Active,
 		Meta: &scimMeta{ResourceType: "User", Created: scimTime(u.Created), LastModified: scimTime(u.Modified), Location: base + "/Users/" + id}}
-	if u.GivenName != "" || u.FamilyName != "" {
-		d.Name = &scimName{GivenName: u.GivenName, FamilyName: u.FamilyName, Formatted: strings.TrimSpace(u.GivenName + " " + u.FamilyName)}
+	if u.GivenName != "" || u.FamilyName != "" || u.HonorificPrefix != "" || u.HonorificSuffix != "" {
+		d.Name = &scimName{GivenName: u.GivenName, FamilyName: u.FamilyName, HonorificPrefix: u.HonorificPrefix, HonorificSuffix: u.HonorificSuffix,
+			Formatted: strings.Join(strings.Fields(u.HonorificPrefix+" "+u.GivenName+" "+u.FamilyName+" "+u.HonorificSuffix), " ")}
 	}
 	for _, e := range u.Emails {
 		d.Emails = append(d.Emails, scimEmail{Value: e.Value, Type: "work", Primary: e.Primary})
@@ -313,6 +316,7 @@ func scimDecodeUser(r *http.Request) (auth.ScimUser, error) {
 	u := auth.ScimUser{UserName: d.UserName, ExternalID: d.ExternalID, DisplayName: d.DisplayName, Active: d.Active == nil || *d.Active}
 	if d.Name != nil {
 		u.GivenName, u.FamilyName = d.Name.GivenName, d.Name.FamilyName
+		u.HonorificPrefix, u.HonorificSuffix = d.Name.HonorificPrefix, d.Name.HonorificSuffix
 		if u.DisplayName == "" {
 			u.DisplayName = d.Name.Formatted
 		}
@@ -423,6 +427,10 @@ func scimSetUserAttr(u *auth.ScimUser, kind, path string, v json.RawMessage) err
 		u.GivenName, err = str()
 	case p == "name.familyname":
 		u.FamilyName, err = str()
+	case p == "name.honorificprefix":
+		u.HonorificPrefix, err = str()
+	case p == "name.honorificsuffix":
+		u.HonorificSuffix, err = str()
 	case p == "name.formatted":
 		var f string
 		if f, err = str(); err == nil && f != "" {
@@ -436,6 +444,7 @@ func scimSetUserAttr(u *auth.ScimUser, kind, path string, v json.RawMessage) err
 			}
 		}
 		u.GivenName, u.FamilyName = n.GivenName, n.FamilyName
+		u.HonorificPrefix, u.HonorificSuffix = n.HonorificPrefix, n.HonorificSuffix
 	case p == "emails":
 		var list []scimEmail
 		if !remove {
