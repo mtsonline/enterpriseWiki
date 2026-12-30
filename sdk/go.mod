@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/bufbuild/protocompile v0.14.1
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
