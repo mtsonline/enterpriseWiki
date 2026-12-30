@@ -46,7 +46,7 @@ var (
 		"content.read": true, "content.write": true, "users.read": true, "groups.read": true, "emails.read": true,
 		"directory.sync": true, "files.read": true, "files.write": true, "mail.send": true, "notify.send": true,
 		"audit.write": true, "ai.use": true, "live.publish": true, "federation.send": true, "schedule": true,
-		"workflow.run": true,
+		"workflow.run": true, "chat.request": true,
 		// provider grants (concept 5.8)
 		"auth.provide": true, "content.index": true, "content.inspect": true, "files.inspect": true,
 		"storage.provide": true, "office.provide": true, "mail.sign": true, "audit.export": true,

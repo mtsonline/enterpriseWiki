@@ -2,9 +2,13 @@
 //
 // Data in and out, and observation:
 // - Importer: content from other systems (other wikis, file shares,
-//   archives). The plugin reads the source and streams elements; the
-//   host creates them with the rights of the person importing, keeps a
-//   mapping of source ids for repeated imports, and reports.
+//   archives). The plugin reads the source and streams an import file:
+//   its lines, files and manifest in the format of the full import
+//   (docs/en/developer/import-file.md; the SDK writes them with
+//   sdk/importfile.StreamWriter). The host builds the file, checks it
+//   like an uploaded one and runs the full import with it: dry run,
+//   questions, matching of people, writing with the rights of the person
+//   importing, report, undo. The plugin never writes into the wiki.
 // - Exporter: formats for elements and categories (PDF, Word, EPUB,
 //   static HTML, ...); the host passes what the person may see.
 // - AuditSink: copies of audit events to other systems (SIEM, archive);
@@ -47,6 +51,8 @@ service Analytics {
 
 message ImportDescribeRequest {
   string importer = 1;
+  // The person who imports (the form may depend on their connections).
+  CallContext context = 2;
 }
 
 message ImportDescribeResponse {
@@ -60,56 +66,49 @@ message ImportDescribeResponse {
 message ImportRequest {
   CallContext context = 1;
   string importer = 2;
+  // The answers to the form of Describe (checked against its schema).
   string answers_json = 3;
-  ObjectRef target_category = 4;
-  // Only report what would be imported.
-  bool dry_run = 5;
-  // Where a previous run stopped (opaque), to continue.
+  // Where a delivery stopped (the last ImportProgress.resume), to go on.
   string resume = 6;
+  reserved 4, 5;
+  reserved "target_category", "dry_run";
 }
 
+// ImportItem is one part of the import file the plugin delivers, in this
+// order: lines (in the order of their kinds) and files in any mix, then
+// one manifest. Progress and warnings may come in between.
 message ImportItem {
   oneof item {
-    ImportElement element = 1;
-    ImportFile file = 2;
     ImportProgress progress = 3;
     ImportWarning warning = 4;
+    ImportLine line = 5;
+    ImportBlob blob = 6;
+    ImportManifest manifest = 7;
   }
+  reserved 1, 2;
+  reserved "element", "file";
 }
 
-message ImportElement {
-  // Id in the source; the host maps it to the new element and replaces
-  // links between imported items.
-  string source_id = 1;
-  string parent_source_id = 2;
-  // True for a category (space, folder), false for an element.
-  bool category = 3;
-  string type = 4;
-  LocalizedText title = 5;
-  string body_json = 6;
-  string properties_json = 7;
-  repeated string tags = 8;
-  // Authors and times from the source (people matched by e-mail).
-  string created_by_email = 9;
-  google.protobuf.Timestamp created_at = 10;
-  string updated_by_email = 11;
-  google.protobuf.Timestamp updated_at = 12;
-  // Earlier versions, oldest first (body_json each).
-  repeated string history_json = 13;
-  // Rights in the source, mapped to the wiki's (JSON, reviewed in the dry
-  // run).
-  string permissions_json = 14;
+// ImportLine is one line of content.jsonl (one JSON object, as the format
+// describes it).
+message ImportLine {
+  string json = 1;
 }
 
-message ImportFile {
-  string source_id = 1;
-  string element_source_id = 2;
-  string name = 3;
-  string content_type = 4;
-  // Small files inline; larger ones through the plugin's file area, the
-  // host moves them.
-  bytes data = 5;
-  string staged_path = 6;
+// ImportBlob is a part of a file of the import; the parts of one file come
+// one after the other, the last with last set and the SHA-256 of the whole
+// content (hex), which the lines name it by.
+message ImportBlob {
+  bytes data = 1;
+  bool last = 2;
+  string sha256 = 3;
+}
+
+// ImportManifest ends the delivery: manifest.json (counts, entries and
+// files are filled in by the host) and report.json (optional).
+message ImportManifest {
+  string manifest_json = 1;
+  string report_json = 2;
 }
 
 message ImportProgress {

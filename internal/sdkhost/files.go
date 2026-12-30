@@ -52,6 +52,11 @@ type FilesBackend interface {
 	// Link returns a short-lived address for the browser of the person of
 	// caller, valid only for that person and that content.
 	Link(ctx context.Context, pluginID, path string, download bool, caller *Caller) (string, time.Time, error)
+	// Publish lists the file at path in the media library of site (a
+	// copy in the files of the site); Unpublish takes it away and says
+	// whether it was published there.
+	Publish(ctx context.Context, pluginID, path, site string) error
+	Unpublish(ctx context.Context, pluginID, path, site string) (bool, error)
 }
 
 // ErrFileNotFound is what a backend answers for a path without a file.
@@ -299,4 +304,42 @@ func (s *filesService) FileLink(ctx context.Context, req *pluginv1.FileLinkReque
 		return nil, fileError(err)
 	}
 	return &pluginv1.FileLinkResponse{Url: url, ExpiresAt: timestamppb.New(exp)}, nil
+}
+
+// PublishFile lists a file of the area in the media library of a site
+// (grant files.write; the manifest names media_source).
+func (s *filesService) PublishFile(ctx context.Context, req *pluginv1.PublishFileRequest) (*pluginv1.PublishFileResponse, error) {
+	b, err := s.backend(GrantFilesWrite)
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckFilePath(req.GetPath()); err != nil {
+		return nil, badPath(err)
+	}
+	if req.GetSite() == "" {
+		return nil, status.Error(codes.InvalidArgument, "name the site")
+	}
+	if err := b.Publish(ctx, s.p.spec.ID, req.GetPath(), req.GetSite()); err != nil {
+		return nil, fileError(err)
+	}
+	return &pluginv1.PublishFileResponse{}, nil
+}
+
+// UnpublishFile takes a published file out of the media library of a site.
+func (s *filesService) UnpublishFile(ctx context.Context, req *pluginv1.UnpublishFileRequest) (*pluginv1.UnpublishFileResponse, error) {
+	b, err := s.backend(GrantFilesWrite)
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckFilePath(req.GetPath()); err != nil {
+		return nil, badPath(err)
+	}
+	if req.GetSite() == "" {
+		return nil, status.Error(codes.InvalidArgument, "name the site")
+	}
+	done, err := b.Unpublish(ctx, s.p.spec.ID, req.GetPath(), req.GetSite())
+	if err != nil {
+		return nil, fileError(err)
+	}
+	return &pluginv1.UnpublishFileResponse{Unpublished: done}, nil
 }

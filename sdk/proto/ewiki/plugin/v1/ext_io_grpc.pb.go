@@ -2,9 +2,13 @@
 //
 // Data in and out, and observation:
 // - Importer: content from other systems (other wikis, file shares,
-//   archives). The plugin reads the source and streams elements; the
-//   host creates them with the rights of the person importing, keeps a
-//   mapping of source ids for repeated imports, and reports.
+//   archives). The plugin reads the source and streams an import file:
+//   its lines, files and manifest in the format of the full import
+//   (docs/en/developer/import-file.md; the SDK writes them with
+//   sdk/importfile.StreamWriter). The host builds the file, checks it
+//   like an uploaded one and runs the full import with it: dry run,
+//   questions, matching of people, writing with the rights of the person
+//   importing, report, undo. The plugin never writes into the wiki.
 // - Exporter: formats for elements and categories (PDF, Word, EPUB,
 //   static HTML, ...); the host passes what the person may see.
 // - AuditSink: copies of audit events to other systems (SIEM, archive);
