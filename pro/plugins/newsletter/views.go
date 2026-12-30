@@ -155,6 +155,11 @@ func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 			{"key": "added", "label": tr("Added", "Hinzugefügt")}}})
 		children = append(children, node{"kind": "section", "title": tr("Remove a contact", "Einen Kontakt entfernen"), "children": remove})
 	}
+	audience, err := audienceOf(ctx, db, st, nl)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	children = append(children, audiencePart(nl, audience))
 	children = append(children, node{"kind": "form", "label": tr("Add a contact", "Einen Kontakt hinzufügen"),
 		"action": "pro.newsletter.contacts.add", "params": node{"newsletter": strconv.FormatInt(nl, 10)},
 		"submit": tr("Add", "Hinzufügen"), "fields": []node{
@@ -257,4 +262,30 @@ func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 				{"name": "footer", "label": tr("Footer, for example the imprint", "Fußzeile, zum Beispiel das Impressum"), "type": "textarea", "value": footer,
 					"help": tr("It ends every issue and the e-mail of a sign-up.", "Sie beendet jede Ausgabe und die E-Mail einer Anmeldung.")}}},
 	}}, nil
+}
+
+// audiencePart: the people and groups of the wiki the newsletter goes to,
+// each with a button to remove it, and the form to add one.
+func audiencePart(nl int64, list []audienceEntry) node {
+	id := strconv.FormatInt(nl, 10)
+	children := []node{{"kind": "text", "tone": "muted", "text": tr(
+		"When an issue is sent, the addresses of these people and of the members of these groups become contacts, as you may see them; who left the newsletter stays out.",
+		"Beim Verschicken einer Ausgabe werden die Adressen dieser Personen und der Mitglieder dieser Gruppen Kontakte, so wie Sie sie sehen dürfen; wer sich abgemeldet hat, bleibt draußen.")}}
+	for _, e := range list {
+		kind := tr("person", "Person")
+		if e.Kind == "group" {
+			kind = tr("group", "Gruppe")
+		}
+		children = append(children, node{"kind": "button", "variant": "danger", "action": "pro.newsletter.audience.remove",
+			"label":  tr("Remove the "+kind["en"]+" "+e.Label, kind["de"]+" "+e.Label+" entfernen"),
+			"params": node{"newsletter": id, "kind": e.Kind, "ref": strconv.FormatInt(e.ID, 10)}})
+	}
+	children = append(children, node{"kind": "form", "label": tr("Add a person or group of the wiki", "Eine Person oder Gruppe des Wikis hinzufügen"),
+		"action": "pro.newsletter.audience.add", "params": node{"newsletter": id}, "submit": tr("Add", "Hinzufügen"),
+		"fields": []node{
+			{"name": "kind", "label": tr("Kind", "Art"), "type": "select", "required": true, "value": "group", "options": []node{
+				{"value": "group", "label": tr("Group (by its name)", "Gruppe (über ihren Namen)")},
+				{"value": "person", "label": tr("Person (by e-mail address or user name)", "Person (über E-Mail-Adresse oder Benutzernamen)")}}},
+			{"name": "name", "label": tr("Name", "Name"), "type": "text", "required": true}}})
+	return node{"kind": "section", "title": tr(fmt.Sprintf("People and groups of the wiki (%d)", len(list)), fmt.Sprintf("Personen und Gruppen des Wikis (%d)", len(list))), "children": children}
 }

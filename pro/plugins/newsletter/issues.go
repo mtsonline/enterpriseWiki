@@ -183,9 +183,23 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 		http.Error(w, "the host did not answer", http.StatusBadGateway)
 		return
 	}
+	// the people and groups of the wiki, as the sender may see them (asked
+	// before the transaction: the host is not part of it)
+	wiki, err := n.audienceAddresses(plugin.ForCall(r.Context()), db, site(call), nl, limit)
+	switch {
+	case errors.Is(err, errAudienceTooLarge):
+		http.Error(w, "the newsletter has more recipients than an issue may reach (limit "+recipientsLimit+")", http.StatusConflict)
+		return
+	case err != nil:
+		peopleError(w, err)
+		return
+	}
 	sent := 0
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
 		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
+			return err
+		}
+		if err := addWikiContacts(r.Context(), tx, site(call), nl, wiki, personID(call)); err != nil {
 			return err
 		}
 		var subject, body string

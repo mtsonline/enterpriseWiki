@@ -48,7 +48,7 @@ CREATE TABLE contacts (
     state           text NOT NULL CHECK (state IN ('pending', 'active', 'left')),
     -- how the contact came: added by a manager of the newsletter (their
     -- id), or signed up itself with the block of a page
-    source          text NOT NULL CHECK (source IN ('manager', 'signup')),
+    source          text NOT NULL CHECK (source IN ('manager', 'signup', 'wiki')),
     -- the text of the consent the contact gave (its version, see signup.go)
     consent_version text NOT NULL DEFAULT '' CHECK (length(consent_version) <= 40),
     -- SHA-256 of the token in the link of the confirmation, while pending
@@ -67,6 +67,21 @@ CREATE UNIQUE INDEX contacts_pending ON contacts (site, newsletter, lower(addres
 CREATE UNIQUE INDEX contacts_confirm ON contacts (confirm_hash) WHERE state = 'pending';
 CREATE INDEX contacts_pending_age ON contacts (added_at) WHERE state = 'pending';
 CREATE INDEX contacts_newsletter ON contacts (site, newsletter, id);
+
+-- People and groups of the wiki an issue goes to besides the contacts. A
+-- manager adds them as they may see them; when an issue is sent, their
+-- members (as the sender may see them) become contacts with the source
+-- "wiki", except an address that left this newsletter before.
+CREATE TABLE audience (
+    site        text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
+    newsletter  bigint NOT NULL CHECK (newsletter > 0),
+    kind        text NOT NULL CHECK (kind IN ('person', 'group')),
+    ref         bigint NOT NULL CHECK (ref > 0),
+    label       text NOT NULL DEFAULT '' CHECK (length(label) <= 300),
+    added_by    bigint,
+    added_at    timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (site, newsletter, kind, ref)
+);
 
 -- Issues of a newsletter: drafts until they are sent, then kept as sent
 -- (text, time and the number of recipients) and never changed again.
