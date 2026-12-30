@@ -406,3 +406,136 @@ func (s *Service) FieldSources(ctx context.Context, uid int64) (map[string]strin
 	}
 	return out, nil
 }
+
+// syncFields takes the values of the user fields a sign-in provider maps
+// into the account and marks them as the provider's (locked in the
+// profile). A field the provider stopped mapping is unlocked and keeps
+// its value; a value that does not fit its field is left out (and logged),
+// never stored. Unknown or archived fields are ignored. Profile, sources
+// and the audit entry change together.
+func (s *Service) syncFields(ctx context.Context, uid int64, ext *ExternalIdentity) error {
+	if ext.Provider == "local" {
+		return nil
+	}
+	return db.Tx(ctx, s.pool, func(tx pgx.Tx) error { return s.syncFieldsTx(ctx, tx, uid, ext.Provider, ext.Fields) })
+}
+
+// syncFieldsTx is syncFields within tx (SCIM writes the account in its own
+// transaction): values maps the fields the provider sets.
+func (s *Service) syncFieldsTx(ctx context.Context, tx pgx.Tx, uid int64, provider string, values map[string]string) error {
+	return s.syncFieldsBulk(ctx, tx, provider, map[int64]map[string]string{uid: values})
+}
+
+// syncFieldsBulk takes the values of many accounts of one provider in a
+// few statements (the directory sync): values maps each account to the
+// fields the provider sets (nil: none). One audit entry for all accounts
+// that changed.
+func (s *Service) syncFieldsBulk(ctx context.Context, tx pgx.Tx, provider string, values map[int64]map[string]string) error {
+	if len(values) == 0 {
+		return nil
+	}
+	fields, err := listUserFields(ctx, tx, false)
+	if err != nil {
+		return err
+	}
+	ids := make([]int64, 0, len(values))
+	for id := range values {
+		ids = append(ids, id)
+	}
+	rows, err := tx.Query(ctx, `SELECT id, profile, field_sources FROM users WHERE id = ANY($1) ORDER BY id FOR UPDATE`, ids)
+	if err != nil {
+		return err
+	}
+	type account struct {
+		id               int64
+		profile, sources map[string]string
+		changed          map[string]string
+	}
+	var changed []account
+	for rows.Next() {
+		var a account
+		if err := rows.Scan(&a.id, &a.profile, &a.sources); err != nil {
+			rows.Close()
+			return err
+		}
+		if a.changed = s.applyFieldValues(fields, provider, values[a.id], &a.profile, &a.sources); len(a.changed) > 0 {
+			changed = append(changed, a)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	upd := make([]int64, len(changed))
+	profiles := make([]map[string]string, len(changed))
+	sources := make([]map[string]string, len(changed))
+	for i, a := range changed {
+		upd[i], profiles[i], sources[i] = a.id, a.profile, a.sources
+	}
+	if _, err := tx.Exec(ctx, `UPDATE users u SET profile = t.p, field_sources = t.s, updated_at = now()
+		FROM unnest($1::bigint[], $2::jsonb[], $3::jsonb[]) AS t(id, p, s) WHERE u.id = t.id`, upd, profiles, sources); err != nil {
+		return err
+	}
+	if len(changed) == 1 {
+		return audit.Log(ctx, tx, "user.fields.sync", "user", changed[0].id, nil, map[string]any{"provider": provider, "fields": changed[0].changed})
+	}
+	// many accounts (a directory sync): one entry, as the sync itself
+	list := make([]map[string]any, len(changed))
+	for i, a := range changed {
+		list[i] = map[string]any{"user": a.id, "fields": a.changed}
+	}
+	return audit.Log(ctx, tx, "user.fields.sync", "provider", 0, nil, map[string]any{"provider": provider, "accounts": list})
+}
+
+// applyFieldValues puts the values of a provider into a profile and its
+// sources and returns what changed: a mapped field takes the value (one
+// that does not fit its field is left out and logged) and is marked as the
+// provider's; a field the provider marked but maps no longer is unlocked
+// and keeps its value.
+func (s *Service) applyFieldValues(fields []UserField, provider string, values map[string]string, profile, sources *map[string]string) map[string]string {
+	if *profile == nil {
+		*profile = map[string]string{}
+	}
+	if *sources == nil {
+		*sources = map[string]string{}
+	}
+	p, src := *profile, *sources
+	changed := map[string]string{}
+	for _, f := range fields {
+		v, mapped := values[f.Key]
+		switch {
+		case mapped:
+			v = cleanFieldValue(f, v)
+			if err := checkFieldValue(f, v); err != nil {
+				s.log.Warn("value of a sign-in provider does not fit its user field", "provider", provider, "field", f.Key, "err", err)
+				continue
+			}
+			if p[f.Key] != v || src[f.Key] != provider {
+				changed[f.Key] = v
+			}
+			if v == "" {
+				delete(p, f.Key)
+			} else {
+				p[f.Key] = v
+			}
+			src[f.Key] = provider
+		case src[f.Key] == provider:
+			delete(src, f.Key) // no longer mapped: the person may change it again
+			changed[f.Key] = p[f.Key]
+		}
+	}
+	return changed
+}
+
+// cleanFieldValue trims a value of a provider and makes it one line for
+// fields that are one line (directories may bring line breaks).
+func cleanFieldValue(f UserField, v string) string {
+	v = strings.TrimSpace(v)
+	if f.Type == "textarea" {
+		return v
+	}
+	return strings.Join(strings.FieldsFunc(v, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+}
