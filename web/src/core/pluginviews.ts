@@ -16,6 +16,7 @@ import { button, checkbox, errorText, field, select, textArea, textInput } from 
 import { tabs } from '../components/tabs';
 import { toast } from './announce';
 import { showRemoteView } from './remoteview';
+import { actionPath } from './actionpath';
 
 type Text = Record<string, string>;
 
@@ -125,8 +126,9 @@ export async function showFileView(box: HTMLElement, medium: number, fv: FileVie
 export interface DrawCtx { act: (action: string, body: Record<string, unknown>, kind: 'click' | 'submit') => Promise<void> }
 
 /** Calls an action of the view's plugin through the wiki and returns its answer (an error is thrown). */
-export async function callAction(plugin: string, a: ViewAction, body: Record<string, unknown>): Promise<unknown> {
-  const path = `/api/v1/x/${encodeURIComponent(plugin)}/${a.path}`;
+export async function callAction(plugin: string, a: ViewAction, values: Record<string, unknown>): Promise<unknown> {
+  const { path: sub, body } = actionPath(a.path, values);
+  const path = `/api/v1/x/${encodeURIComponent(plugin)}/${sub}`;
   switch (a.method) {
     case 'GET': return api.get(path);
     case 'POST': return api.post(path, body);
@@ -222,7 +224,9 @@ function form(n: UINode, ctx: DrawCtx): HTMLElement {
   el.addEventListener('submit', (ev) => {
     ev.preventDefault();
     if (!el.reportValidity()) return;
-    void ctx.act(n.action ?? '', Object.fromEntries(read.map((r) => r())), 'submit');
+    // the params name what the form is for (an instance, for example); the
+    // server made sure no field has one of their names
+    void ctx.act(n.action ?? '', { ...(n.params ?? {}), ...Object.fromEntries(read.map((r) => r())) }, 'submit');
   });
   return el;
 }

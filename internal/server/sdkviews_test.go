@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -93,4 +94,47 @@ func TestSDKViews(t *testing.T) {
 	guest.must("GET", "/api/v1/plugins/views/example.hello/greetings", nil, nil, 401)
 	// the form's action works through the wiki like any other
 	vera.must("PUT", "/api/v1/x/example.hello/greeting/name", map[string]string{"name": "Vera V."}, nil, 200)
+
+	// a form and a button for one greeting name it in their params, which
+	// fill the {name} of the action's path (files/{name})
+	var c struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Greeted"}}, &c, 201)
+	var d struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/drafts", map[string]any{"category_id": c.ID, "type": "core.html", "title": "Greeted page", "body": htmlBody("<p>x</p>")}, &d, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/drafts/%d/publish", d.ID), map[string]any{"options": map[string]any{"example.hello.greet-readers": map[string]string{"text": "Hello there"}}}, nil, 200)
+	waitFor(t, "the greeting at the plugin", func() bool {
+		var g struct {
+			Greetings int64 `json:"greetings"`
+		}
+		admin.must("GET", "/api/v1/x/example.hello/greeting", nil, &g, 200)
+		return g.Greetings == 1
+	})
+	var w struct {
+		Tree struct {
+			Children []struct {
+				Kind   string         `json:"kind"`
+				Action string         `json:"action"`
+				Params map[string]any `json:"params"`
+			} `json:"children"`
+		} `json:"tree"`
+		Actions map[string]struct {
+			Method string `json:"method"`
+			Path   string `json:"path"`
+		} `json:"actions"`
+	}
+	admin.must("GET", "/api/v1/plugins/views/example.hello/greetings", nil, &w, 200)
+	if n := len(w.Tree.Children); n != 5 || w.Tree.Children[3].Kind != "form" || w.Tree.Children[3].Params["name"] != "greeting-1" ||
+		w.Tree.Children[4].Kind != "button" || w.Tree.Children[4].Params["name"] != "greeting-1" {
+		t.Fatalf("the view with a greeting: %+v", w.Tree.Children)
+	}
+	if a := w.Actions["example.hello.files.put"]; a.Method != "PUT" || a.Path != "files/{name}" {
+		t.Fatalf("the action of the form: %+v", w.Actions)
+	}
+	if a := w.Actions["example.hello.files.delete"]; a.Method != "DELETE" || a.Path != "files/{name}" {
+		t.Fatalf("the action of the button: %+v", w.Actions)
+	}
 }

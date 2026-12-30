@@ -112,6 +112,24 @@ func TestLintClean(t *testing.T) {
 	}
 }
 
+// TestLintOwnLicense: with --license the plugin must have exactly that
+// licence (the Pro plugins), and a permissive one is then refused.
+func TestLintOwnLicense(t *testing.T) {
+	dir, m := scaffoldManifest(t)
+	write(t, filepath.Join(dir, "plugin.yaml"), strings.Replace(m, "license: Apache-2.0", "license: LicenseRef-Example-Pro", 1))
+	if err := run([]string{"lint", "--strict", "--license", "LicenseRef-Example-Pro", dir}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("the named licence: %v", err)
+	}
+	if err := run([]string{"lint", "--strict", dir}, &bytes.Buffer{}); err == nil {
+		t.Fatal("without --license the licence must be permissive")
+	}
+	write(t, filepath.Join(dir, "plugin.yaml"), m)
+	var log bytes.Buffer
+	if err := run([]string{"lint", "--license", "LicenseRef-Example-Pro", dir}, &log); err == nil || !strings.Contains(log.String(), `license "Apache-2.0" is not "LicenseRef-Example-Pro"`) {
+		t.Fatalf("another licence than the named one: %v\n%s", err, log.String())
+	}
+}
+
 // TestLintGo: code that is not formatted is named.
 func TestLintGo(t *testing.T) {
 	sdk, _ := filepath.Abs("../..")
