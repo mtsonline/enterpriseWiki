@@ -40,6 +40,8 @@ const (
 type newsletter struct {
 	pluginv1.UnimplementedPluginServer
 	pluginv1.UnimplementedPrivacyServer
+	pluginv1.UnimplementedMacrosServer
+	pluginv1.UnimplementedViewsServer
 	host *plugin.Host
 	mu   sync.Mutex
 	db   *sql.DB

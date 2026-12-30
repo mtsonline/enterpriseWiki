@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -38,7 +39,10 @@ func (n *newsletter) createNewsletter(w http.ResponseWriter, r *http.Request) {
 	if lang == "" {
 		lang = "en"
 	}
-	body, _ := json.Marshal(map[string]any{"format": "markdown", "source": in.Text, "fields": map[string]any{}})
+	// the page ends with the block that shows its contacts and issues to
+	// who manages the newsletter (views.go); the editors may move it
+	source := strings.TrimRight(in.Text, "\n") + "\n\n" + manageBlock
+	body, _ := json.Marshal(map[string]any{"format": "markdown", "source": source, "fields": map[string]any{}})
 	e, err := n.host.Content.CreateElement(plugin.ForCall(r.Context()), &pluginv1.CreateElementRequest{
 		Type:     newsletterType,
 		Category: &pluginv1.ObjectRef{Kind: "category", Id: r.URL.Query().Get("category")},

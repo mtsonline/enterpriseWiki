@@ -29,8 +29,11 @@ Wer einen Kontakt hinzufügt, bestätigt, dass er dem Empfang zugestimmt hat. Di
 - **Grenzwert:** `pro.newsletter.recipients` (Vorgabe 10 000) begrenzt die Kontakte, die eine Ausgabe erreichen darf; ein größerer Newsletter wird abgelehnt, bevor etwas verschickt wird.
 - **Datenschutz:** Es wird keine IP-Adresse gespeichert. Ein Kontakt, der sich abmeldet oder entfernt wird, behält nur einen Hash seiner Adresse. Das Plugin gibt seine Daten an (`personal_data`) und beantwortet Auskunft und Löschung des Wikis für eine Person.
 
+## In der Seite des Newsletters
+Die Seite eines neuen Newsletters endet mit dem Baustein *Den Newsletter verwalten*. Wer ein Recht auf den Newsletter hat, sieht dort live: die Zahl der Kontakte, die 50 neuesten mit je einem Knopf zum Entfernen und das Formular zum Hinzufügen (*Kontakte verwalten*); die Entwürfe mit ihren Formularen, einem Test an sich selbst und dem Löschen (*Ausgaben schreiben*) und dem Verschicken (*Ausgaben verschicken*), das Formular für eine neue Ausgabe und die verschickten Ausgaben. Alle anderen Lesenden sehen nur einen kurzen Hinweis, nie Kontakte oder Ausgaben. Formulare und Knöpfe nennen den Newsletter in ihren params; das Wiki setzt ihn in den Pfad der Aktion und prüft dort das Recht erneut. Bearbeitende können den Baustein in der Seite verschieben.
+
 ## Noch nicht
-Die Seiten in der Oberfläche (Kontakte, Ausgaben, Verschicken) und der Anmelde-Baustein für Gäste mit Double-Opt-in brauchen zuerst zwei Ergänzungen im SDK (Vorschlag vom 24.12.2026). Import, Vorlagen, geplante Ausgaben und Statistik kommen in späteren Schritten.
+Als Nächstes kommt der Anmelde-Baustein für Gäste mit Double-Opt-in. Import, Vorlagen, geplante Ausgaben und Statistik kommen in späteren Schritten.
 
 ## Tests
 `tests/pro/test.sh pro` (Prüfungen, Einheitstests, `ewiki-plugin test`) und `tests/pro/wiki.sh pro` (das Plugin in einem echten Wiki, `wiki_test.go`).

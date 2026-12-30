@@ -29,8 +29,11 @@ Whoever adds a contact confirms that it agreed to receive the newsletter. The sa
 - **Limit:** `pro.newsletter.recipients` (default 10 000) bounds the contacts one issue may reach; a larger newsletter is refused before anything is sent.
 - **Data protection:** no IP address is kept. A contact that leaves or is removed keeps only a hash of its address. The plugin declares its data (`personal_data`) and answers the wiki's export and erasure for a person.
 
+## In the page of the newsletter
+A new newsletter's page ends with the block *Manage the newsletter*. Who has a permission on the newsletter sees there, live: the number of contacts, the 50 newest with a button to remove each and the form to add one (*Manage contacts*); the drafts with their forms, a test to yourself and deleting (*Write issues*) and sending (*Send issues*), the form for a new issue and the sent issues. Every other reader sees only a short hint, never contacts or issues. The forms and buttons name the newsletter in their params; the wiki fills it into the path of the action and checks the permission there again. Editors may move the block in the page.
+
 ## Not yet
-The pages in the interface (contacts, issues, sending) and the sign-up block for guests with double opt-in need two additions to the SDK first (proposal of 24.12.2026). Import, templates, scheduled issues and statistics come in later steps.
+The sign-up block for guests with double opt-in comes next. Import, templates, scheduled issues and statistics come in later steps.
 
 ## Tests
 `tests/pro/test.sh pro` (checks, unit tests, `ewiki-plugin test`) and `tests/pro/wiki.sh pro` (the plugin in a real wiki, `wiki_test.go`).

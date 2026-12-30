@@ -15,6 +15,7 @@ import (
 	"mime/quotedprintable"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -265,4 +266,97 @@ func leaveLink(t *testing.T, addr string) string {
 	}
 	t.Fatalf("no message with an address to leave for %s", addr)
 	return ""
+}
+
+// TestNewsletterManageView: the page of a newsletter carries the block
+// "Manage the newsletter"; its live view shows contacts and issues only
+// to who has the permission on this newsletter, and its forms and buttons
+// name the newsletter in their params, which the wiki fills into the path.
+func TestNewsletterManageView(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl, reader struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Views " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Club news", "text": "News of the club."}, &nl, 201)
+	// the page shows the block (its HTML for everyone, the live view for
+	// signed-in readers)
+	var page struct {
+		HTML string `json:"html"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", nl.ID), nil, &page, 200)
+	if !strings.Contains(page.HTML, "pro.newsletter.manage") {
+		t.Fatalf("the page has no block to manage the newsletter: %s", page.HTML)
+	}
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": "member@example.com", "name": "Member", "consent": true}, nil, 201)
+	var draft struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", nlPath+"/issues", map[string]string{"subject": "Spring", "body": "Hello"}, &draft, 201)
+
+	type viewNode struct {
+		Kind     string         `json:"kind"`
+		Action   string         `json:"action"`
+		Params   map[string]any `json:"params"`
+		Children []viewNode     `json:"children"`
+	}
+	type view struct {
+		Tree    viewNode `json:"tree"`
+		Actions map[string]struct {
+			Method string `json:"method"`
+			Path   string `json:"path"`
+		} `json:"actions"`
+	}
+	var walk func(n viewNode, out map[string]map[string]any)
+	walk = func(n viewNode, out map[string]map[string]any) {
+		if n.Action != "" {
+			out[n.Action] = n.Params
+		}
+		for _, c := range n.Children {
+			walk(c, out)
+		}
+	}
+	viewPath := "/api/v1/plugins/views/pro.newsletter/manage?params=" + url.QueryEscape(fmt.Sprintf(`{"element":%d,"index":1}`, nl.ID))
+	var v view
+	admin.must("GET", viewPath, nil, &v, 200)
+	named := map[string]map[string]any{}
+	walk(v.Tree, named)
+	id := fmt.Sprint(nl.ID)
+	for _, a := range []string{"pro.newsletter.contacts.add", "pro.newsletter.contacts.remove", "pro.newsletter.issues.add",
+		"pro.newsletter.issues.update", "pro.newsletter.issues.test", "pro.newsletter.issues.remove", "pro.newsletter.issues.send"} {
+		if named[a] == nil || named[a]["newsletter"] != id {
+			t.Errorf("the view has no %s for the newsletter: %v", a, named[a])
+		}
+		if v.Actions[a].Path == "" {
+			t.Errorf("the view does not tell how to call %s", a)
+		}
+	}
+	if named["pro.newsletter.issues.update"]["issue"] != fmt.Sprint(draft.ID) {
+		t.Errorf("the form of the draft names another issue: %v", named["pro.newsletter.issues.update"])
+	}
+	// the form adds a contact through the path the wiki fills (as the
+	// browser does, internal/uitree and web/src/core/actionpath.ts)
+	admin.must("POST", "/api/v1/x/pro.newsletter/"+strings.Replace(v.Actions["pro.newsletter.contacts.add"].Path, "{newsletter}", id, 1),
+		map[string]any{"address": "second@example.com", "consent": true}, nil, 201)
+
+	// a reader of the page sees no contacts and no issues, and cannot
+	// reach them through the actions either
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "reader" + stamp, "password": "Reader-Pw-123456789", "display_name": "Reader"}, &reader, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": reader.ID, "preset": "reader"}, nil, 201)
+	r := signIn(t, "reader"+stamp, "Reader-Pw-123456789")
+	var rv view
+	r.must("GET", viewPath, nil, &rv, 200)
+	seen := map[string]map[string]any{}
+	walk(rv.Tree, seen)
+	if len(seen) != 0 || len(rv.Actions) != 0 {
+		t.Fatalf("a reader sees actions of the newsletter: %v %v", seen, rv.Actions)
+	}
+	if b, _ := json.Marshal(rv.Tree); strings.Contains(string(b), "member@example.com") || strings.Contains(string(b), "Spring") {
+		t.Fatalf("a reader sees data of the newsletter: %s", b)
+	}
+	if st, _ := r.do("GET", nlPath+"/contacts", nil); st != 403 {
+		t.Fatalf("a reader lists the contacts: %d", st)
+	}
 }

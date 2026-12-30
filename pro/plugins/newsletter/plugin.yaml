@@ -18,7 +18,7 @@ license: LicenseRef-Enterprise-Wiki-Pro
 sdk: ">=1.0"
 requires: [actions@1, content@1, events@1, host@1]
 database: true
-serves: [Privacy]
+serves: [Privacy, Macros, Views]
 grants:
   - key: content.read
     reason:
@@ -29,6 +29,9 @@ grants:
   - key: mail.send
     reason:
       text: {en: "Sends a test of an issue to the person who asks, and the issues to the contacts as list mail (once the administration allows list mail).", de: "Schickt der fragenden Person einen Test einer Ausgabe und den Kontakten die Ausgaben als Listenmail (sobald die Administration Listenmail erlaubt)."}
+  - key: "ui.slot:macro.island"
+    reason:
+      text: {en: "Shows the contacts and issues of a newsletter in its page, with forms and buttons, to who manages it.", de: "Zeigt die Kontakte und Ausgaben eines Newsletters in seiner Seite, mit Formularen und Knöpfen, für wer ihn verwaltet."}
   - key: audit.write
     reason:
       text: {en: "Records added and removed contacts and sent issues in the audit log of the wiki.", de: "Vermerkt hinzugefügte und entfernte Kontakte und verschickte Ausgaben im Audit-Protokoll des Wikis."}
@@ -66,6 +69,22 @@ personal_data:
     purpose: {text: {en: Sending the issues of the newsletter., de: Versand der Ausgaben des Newsletters.}}
     basis: {text: {en: "Art. 6 (1) a GDPR: consent of the contact, confirmed by the manager who adds it.", de: "Art. 6 Abs. 1 lit. a DSGVO: Einwilligung des Kontakts, bestätigt von der verwaltenden Person beim Hinzufügen."}}
     retention: {text: {en: "Until the contact leaves or is removed; then only the hash of the address.", de: "Bis sich der Kontakt abmeldet oder entfernt wird; danach nur der Hash der Adresse."}}
+# the live view of the block "Manage the newsletter" in the page of each
+# newsletter (views.go)
+ui:
+  - id: manage
+    slot: macro.island
+    title: {text: {en: Manage the newsletter, de: Den Newsletter verwalten}}
+    way: WAY_BLOCKS
+macros:
+  - name: manage
+    label: {text: {en: Manage the newsletter, de: Den Newsletter verwalten}}
+    description: {text: {en: "The contacts and issues of the newsletter of this page, for who manages it.", de: "Die Kontakte und Ausgaben des Newsletters dieser Seite, für wer ihn verwaltet."}}
+    group: data
+    params:
+      json: '{"type": "object", "additionalProperties": false, "properties": {}}'
+    rendering: RENDERING_LIVE
+    island: manage
 element_types:
   - type: pro.newsletter.newsletter
     label: {text: {en: Newsletter, de: Newsletter}}
