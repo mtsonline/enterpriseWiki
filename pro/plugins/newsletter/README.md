@@ -34,10 +34,17 @@ Whoever adds a contact confirms that it agreed to receive the newsletter. The sa
 ## In the page of the newsletter
 A new newsletter's page ends with the block *Manage the newsletter*. Who has a permission on the newsletter sees there, live: the number of contacts, the 50 newest with a button to remove each and the form to add one (*Manage contacts*); the drafts with their forms, a test to yourself and deleting (*Write issues*) and sending (*Send issues*), the form for a new issue and the sent issues. Every other reader sees only a short hint, never contacts or issues. The forms and buttons name the newsletter in their params; the wiki fills it into the path of the action and checks the permission there again. Editors may move the block in the page.
 
+## People and groups of the wiki
+Besides contacts, a newsletter goes to people and groups of the wiki that someone with *Manage contacts* chose (a person by e-mail address or user name, a group by its name, as they may see them): `GET`, `POST newsletters/{id}/audience`, `DELETE newsletters/{id}/audience/{kind}/{id}`, also in the block *Manage the newsletter*. When an issue is sent, the addresses of these people and of the group members, as the sender may see them, become contacts with the source `wiki`; an address that left the newsletter stays out. The plugin needs the grants `users.read`, `groups.read` and `emails.read`.
+
 ## Signing up (double opt-in)
 The block *Newsletter sign-up* (in the group *Forms*) can stand on any page, for guests too; its setting is the number of the newsletter (its page). The wiki draws the form (e-mail address, name if wished, consent), checks the fields and limits the attempts. The address gets an e-mail with a link to the wiki's confirmation page; only the button there makes it a contact. Opening the link changes nothing, so mail programs that open links do not confirm. A sign-up that is not confirmed in time is deleted with its address (job `pending-cleanup`, every hour). The answers never tell whether an address is a contact already.
 
 A sign-up is taken only for a newsletter the plugin knows: made with its action, or used once by someone with a permission on it.
+
+**Legal notes of each block (optional):** what the newsletter is about and how often it comes (shown below the title), an own text of the consent (instead of the default), a note on data protection and a link to the privacy policy (above the button). Left empty, the block shows none of them, for example for internal news whose contacts the managers add. Each contact keeps the version of the consent text it agreed to; an own text is kept once, and the list of contacts names it (`consent_texts`), with how the consent was given (`source`) and when it was confirmed (`confirmed_at`).
+
+**Footer:** who manages the newsletter sets a footer, for example the imprint (`GET`, `PUT newsletters/{id}/settings`, also in the block *Manage the newsletter*, which shows the number of the newsletter for the sign-up block). It ends every issue, every test and the e-mail of a sign-up, which otherwise carries only the confirmation and its link.
 
 | Action | Route | Who |
 |---|---|---|

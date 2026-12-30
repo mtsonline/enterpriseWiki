@@ -29,6 +29,11 @@ type contact struct {
 	Address string `json:"address"`
 	Name    string `json:"name"`
 	AddedAt string `json:"added_at"`
+	// the proof of the consent: how it was given ("manager" or "signup"),
+	// the version of its text and when it was confirmed
+	Source      string `json:"source"`
+	Consent     string `json:"consent"`
+	ConfirmedAt string `json:"confirmed_at,omitempty"`
 }
 
 // listContacts lists the active contacts of a newsletter in pages of
@@ -41,7 +46,8 @@ func listContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	q := strings.ToLower(r.URL.Query().Get("q"))
 	st := siteOf(r)
-	rows, err := db.QueryContext(r.Context(), `SELECT id, address, name, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+	rows, err := db.QueryContext(r.Context(), `SELECT id, address, name, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+		source, consent_version, COALESCE(to_char(confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '')
 		FROM contacts WHERE site = $5 AND newsletter = $1 AND state = 'active' AND id > $2
 		AND ($3 = '' OR strpos(lower(address), $3) > 0 OR strpos(lower(name), $3) > 0)
 		ORDER BY id LIMIT $4`, nl, after, q, contactsPage+1, st)
@@ -53,7 +59,7 @@ func listContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	out := []contact{}
 	for rows.Next() {
 		var c contact
-		if err := rows.Scan(&c.ID, &c.Address, &c.Name, &c.AddedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Address, &c.Name, &c.AddedAt, &c.Source, &c.Consent, &c.ConfirmedAt); err != nil {
 			dbError(w)
 			return
 		}
@@ -73,7 +79,35 @@ func listContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		dbError(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"contacts": out, "active": active, "next": next})
+	// the own consent texts of blocks that these contacts agreed to
+	versions := []string{}
+	for _, c := range out {
+		if strings.HasPrefix(c.Consent, "custom-") {
+			versions = append(versions, c.Consent)
+		}
+	}
+	texts := map[string]string{}
+	if len(versions) > 0 {
+		trows, err := db.QueryContext(r.Context(), `SELECT version, text FROM consent_texts WHERE version = ANY($1)`, versions)
+		if err != nil {
+			dbError(w)
+			return
+		}
+		defer func() { _ = trows.Close() }()
+		for trows.Next() {
+			var v, t string
+			if err := trows.Scan(&v, &t); err != nil {
+				dbError(w)
+				return
+			}
+			texts[v] = t
+		}
+		if trows.Err() != nil {
+			dbError(w)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contacts": out, "active": active, "next": next, "consent_texts": texts})
 }
 
 // addContact adds an active contact. The person confirms the contact's

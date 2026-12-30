@@ -392,7 +392,19 @@ func TestNewsletterSignUp(t *testing.T) {
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
 	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Open news", "text": "For everyone."}, &nl, 201)
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Join us " + stamp,
-		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", nl.ID)}}, &page, 201)
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf(`::pro.newsletter.signup{newsletter="%d" about="Monthly news of the club." consent_text="Yes, send me the club news." privacy="We keep only your address." privacy_url="/app/help"}`+"\n", nl.ID)}}, &page, 201)
+	// the legal notes of this block, shown with the form
+	var shown struct {
+		HTML string `json:"html"`
+	}
+	guest(t).must("GET", fmt.Sprintf("/api/v1/elements/%d", page.ID), nil, &shown, 200)
+	for _, want := range []string{"Monthly news of the club.", ">Yes, send me the club news.", "We keep only your address.", `href="/app/help"`} {
+		if !strings.Contains(shown.HTML, want) {
+			t.Fatalf("the block lacks %q: %s", want, shown.HTML)
+		}
+	}
+	// the footer of the newsletter ends the e-mail of a sign-up
+	admin.must("PUT", fmt.Sprintf("%s/newsletters/%d/settings", x, nl.ID), map[string]string{"footer": "Example Club, 1 Example Street"}, nil, 204)
 	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
 	g := guest(t)
 	form := "/api/v1/plugins/forms/pro.newsletter/signup"
@@ -418,15 +430,20 @@ func TestNewsletterSignUp(t *testing.T) {
 	}
 	var list struct {
 		Contacts []struct {
-			Address string `json:"address"`
+			Address     string `json:"address"`
+			Source      string `json:"source"`
+			Consent     string `json:"consent"`
+			ConfirmedAt string `json:"confirmed_at"`
 		} `json:"contacts"`
-		Active int `json:"active"`
+		Active       int               `json:"active"`
+		ConsentTexts map[string]string `json:"consent_texts"`
 	}
 	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
 	if list.Active != 0 {
 		t.Fatalf("a sign-up is a contact before it is confirmed: %+v", list)
 	}
 	link := mailFind(t, addr, regexp.MustCompile(`/app/confirm/pro\.newsletter/signup\?token=[0-9a-f]{64}`))
+	mailFind(t, addr, regexp.MustCompile(`Example Club, 1 Example Street`))
 	token := link[strings.Index(link, "token=")+len("token="):]
 
 	// the confirmation page: opening it changes nothing, the button does
@@ -442,6 +459,11 @@ func TestNewsletterSignUp(t *testing.T) {
 	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
 	if list.Active != 1 || list.Contacts[0].Address != addr {
 		t.Fatalf("the confirmed contact: %+v", list)
+	}
+	// the proof: a sign-up, confirmed, with the block's own consent text
+	if c := list.Contacts[0]; c.Source != "signup" || c.ConfirmedAt == "" || !strings.HasPrefix(c.Consent, "custom-") ||
+		list.ConsentTexts[c.Consent] != "Yes, send me the club news." {
+		t.Fatalf("the proof of the consent: %+v", list)
 	}
 	// a link counts once
 	g.must("POST", confirm, map[string]any{"token": token}, &res, 200)
@@ -464,4 +486,70 @@ func TestNewsletterSignUp(t *testing.T) {
 	if st, _ := g.do("POST", form, map[string]any{"element": other.ID, "index": 1, "fields": map[string]any{"address": "x-" + addr, "consent": true}}); st < 400 {
 		t.Fatalf("a sign-up for a page that is no newsletter: %d", st)
 	}
+}
+
+// TestNewsletterAudience: people and groups of the wiki receive an issue:
+// their addresses become contacts when it is sent, except one that left
+// the newsletter before.
+func TestNewsletterAudience(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl, grp, ana, ben struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Audience " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Staff news", "text": "Inside news."}, &nl, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Staff " + stamp}, &grp, 201)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ana" + stamp, "password": "Ana-Pw-1234567890", "display_name": "Ana", "email": "ana" + stamp + "@example.com"}, &ana, 201)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ben" + stamp, "password": "Ben-Pw-1234567890", "display_name": "Ben", "email": "ben" + stamp + "@example.com"}, &ben, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/groups/%d/members/%d", grp.ID, ana.ID), nil, nil, 204)
+
+	admin.must("POST", nlPath+"/audience", map[string]string{"kind": "group", "name": "Staff " + stamp}, nil, 201)
+	admin.must("POST", nlPath+"/audience", map[string]string{"kind": "person", "name": "ben" + stamp + "@example.com"}, nil, 201)
+	if st, _ := admin.do("POST", nlPath+"/audience", map[string]string{"kind": "group", "name": "Nobody " + stamp}); st != 404 {
+		t.Fatalf("an unknown group: %d", st)
+	}
+	var aud struct {
+		Audience []struct {
+			Kind  string `json:"kind"`
+			ID    int64  `json:"id"`
+			Label string `json:"label"`
+		} `json:"audience"`
+	}
+	admin.must("GET", nlPath+"/audience", nil, &aud, 200)
+	if len(aud.Audience) != 2 {
+		t.Fatalf("the audience: %+v", aud)
+	}
+	// Ben left this newsletter once: he stays out
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": "ben" + stamp + "@example.com", "consent": true}, nil, 201)
+	var list struct {
+		Contacts []struct {
+			ID      int64  `json:"id"`
+			Address string `json:"address"`
+			Source  string `json:"source"`
+		} `json:"contacts"`
+		Active int `json:"active"`
+	}
+	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+	admin.must("DELETE", fmt.Sprintf("%s/contacts/%d", nlPath, list.Contacts[0].ID), nil, nil, 204)
+
+	var is struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", nlPath+"/issues", map[string]string{"subject": "Staff issue", "body": "Hello staff"}, &is, 201)
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_bulk": true}, nil, 200)
+	var sent struct {
+		Sent int `json:"sent"`
+	}
+	admin.must("POST", fmt.Sprintf("%s/issues/%d/send", nlPath, is.ID), nil, &sent, 200)
+	if sent.Sent != 1 {
+		t.Fatalf("sent to %d, want 1 (Ana)", sent.Sent)
+	}
+	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
+	if list.Active != 1 || list.Contacts[0].Address != "ana"+stamp+"@example.com" || list.Contacts[0].Source != "wiki" {
+		t.Fatalf("the contacts after sending: %+v", list)
+	}
+	admin.must("DELETE", fmt.Sprintf("%s/audience/group/%d", nlPath, grp.ID), nil, nil, 204)
+	admin.must("DELETE", fmt.Sprintf("%s/audience/group/%d", nlPath, grp.ID), nil, nil, 404)
 }
