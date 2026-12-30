@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -36,16 +37,17 @@ var DefaultLimits = Limits{Nodes: 2000, Depth: 20, Bytes: 256 << 10}
 
 // Lengths of texts and lists.
 const (
-	maxText     = 2000 // characters of one text
-	maxLabel    = 200
-	maxItems    = 500 // entries of a list, rows of a table
-	maxColumns  = 20
-	maxFields   = 50
-	maxOptions  = 200
-	maxTabs     = 20
-	maxURL      = 2048
-	maxParams   = 4 << 10 // bytes of the parameters of a button
-	maxLanguage = 10      // languages of one text
+	maxText      = 2000 // characters of one text
+	maxLabel     = 200
+	maxItems     = 500 // entries of a list, rows of a table
+	maxColumns   = 20
+	maxFields    = 50
+	maxOptions   = 200
+	maxTabs      = 20
+	maxURL       = 2048
+	maxParams    = 4 << 10 // bytes of the parameters of a button or form
+	maxPathValue = 200     // characters of a value in an action's path
+	maxLanguage  = 10      // languages of one text
 )
 
 // Text is a text in one or more languages: a plain string, or an object
@@ -150,8 +152,9 @@ var (
 )
 
 // ActionOf tells whether an action id belongs to the plugin (the check
-// of buttons and forms).
-type ActionOf func(id string) bool
+// of buttons and forms) and names the parameters of its path ({name}
+// segments), which the params of the button or form must fill.
+type ActionOf func(id string) (pathParams []string, ok bool)
 
 // Parse reads and checks a tree: its size, every node, every text and
 // link, and that buttons and forms name an action of the plugin.
@@ -238,16 +241,8 @@ func (c *checker) node(n *Node, depth int, at string) error {
 		if !variants[n.Variant] {
 			return fmt.Errorf("%s: variant %q is not offered", at, n.Variant)
 		}
-		if len(n.Params) > maxParams {
-			return fmt.Errorf("%s: the parameters are larger than %d KB", at, maxParams>>10)
-		}
-		if len(n.Params) > 0 {
-			var obj map[string]any
-			if json.Unmarshal(n.Params, &obj) != nil {
-				return fmt.Errorf("%s: the parameters must be an object", at)
-			}
-		}
-		return c.actionOK(n.Action, at)
+		_, err := c.actionOK(n, at)
+		return err
 	case "form":
 		return c.formOK(n, at)
 	case "tabs":
@@ -301,7 +296,7 @@ func (c *checker) only(n *Node, at string) error {
 		"stack": {"children"}, "columns": {"children"}, "section": {"title", "children"},
 		"heading": {"text", "level"}, "text": {"text", "tone"}, "notice": {"text", "tone"}, "link": {"text", "href"},
 		"list": {"items"}, "table": {"label", "columns", "rows"}, "button": {"label", "action", "params", "variant"},
-		"form": {"label", "action", "fields", "submit"}, "tabs": {"label", "tabs"}, "progress": {"label", "value", "max"},
+		"form": {"label", "action", "params", "fields", "submit"}, "tabs": {"label", "tabs"}, "progress": {"label", "value", "max"},
 	}
 	ok, known := allowed[n.Kind]
 	if !known {
@@ -327,15 +322,81 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-func (c *checker) actionOK(id, at string) error {
-	if id == "" || c.action == nil || !c.action(id) {
-		return fmt.Errorf("%s: %q is not an action of the plugin", at, id)
+// actionOK checks that a button or form names an action of the plugin
+// and that its params are an object that gives every parameter of the
+// action's path a value of exactly one segment. It returns the params.
+func (c *checker) actionOK(n *Node, at string) (map[string]any, error) {
+	var path []string
+	ok := false
+	if n.Action != "" && c.action != nil {
+		path, ok = c.action(n.Action)
 	}
-	return nil
+	if !ok {
+		return nil, fmt.Errorf("%s: %q is not an action of the plugin", at, n.Action)
+	}
+	if len(n.Params) > maxParams {
+		return nil, fmt.Errorf("%s: the parameters are larger than %d KB", at, maxParams>>10)
+	}
+	params := map[string]any{}
+	if len(n.Params) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(n.Params))
+		dec.UseNumber()
+		if dec.Decode(&params) != nil || params == nil {
+			return nil, fmt.Errorf("%s: the parameters must be an object", at)
+		}
+	}
+	for _, name := range path {
+		if !PathValueOK(params[name]) {
+			return nil, fmt.Errorf("%s: the parameter %q of the action's path needs a value of one segment", at, name)
+		}
+	}
+	return params, nil
+}
+
+// PathValueOK tells whether a value can fill a {name} segment of an
+// action's path: a string or number that stays exactly one segment (the
+// path reaches the plugin as it is, so never a step elsewhere).
+func PathValueOK(v any) bool {
+	var s string
+	switch t := v.(type) {
+	case string:
+		s = t
+	case json.Number:
+		s = t.String()
+	default:
+		return false
+	}
+	return s != "" && s != "." && s != ".." && utf8.RuneCountInString(s) <= maxPathValue && !strings.ContainsAny(s, "/?#%\\") && !hasControl(s)
+}
+
+// PathParams names the parameters of a path ({name} segments).
+func PathParams(path string) []string {
+	var names []string
+	for _, seg := range strings.Split(path, "/") {
+		if name, ok := strings.CutPrefix(seg, "{"); ok {
+			if name, ok = strings.CutSuffix(name, "}"); ok {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+func hasControl(s string) bool {
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *checker) formOK(n *Node, at string) error {
 	if err := text(n.Label, maxLabel, true, at+".label"); err != nil {
+		return err
+	}
+	params, err := c.actionOK(n, at)
+	if err != nil {
 		return err
 	}
 	if err := text(n.Submit, maxLabel, true, at+".submit"); err != nil {
@@ -350,6 +411,10 @@ func (c *checker) formOK(n *Node, at string) error {
 		switch {
 		case !nameRe.MatchString(f.Name) || seen[f.Name]:
 			return fmt.Errorf("%s: the name %q is not valid or not unique", fat, f.Name)
+		case params[f.Name] != nil:
+			// a value of the form never replaces one of the params (the
+			// instance the form is for, for example)
+			return fmt.Errorf("%s: the name %q is also a parameter of the form", fat, f.Name)
 		case !fieldTypes[f.Type]:
 			return fmt.Errorf("%s: the type %q is not offered", fat, f.Type)
 		case utf8.RuneCountInString(f.Value) > maxText:
@@ -375,7 +440,7 @@ func (c *checker) formOK(n *Node, at string) error {
 			}
 		}
 	}
-	return c.actionOK(n.Action, at)
+	return nil
 }
 
 func tableOK(n *Node, at string) error {

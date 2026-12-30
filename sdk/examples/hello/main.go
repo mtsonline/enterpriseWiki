@@ -1284,8 +1284,12 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 	case "greetings":
 		h.mu.Lock()
 		rows := []map[string]string{}
+		var newest *greeted
 		for i := len(h.greeted) - 1; i >= 0 && len(rows) < 50; i-- {
 			g := h.greeted[i]
+			if newest == nil {
+				newest = &g
+			}
 			rows = append(rows, map[string]string{"number": strconv.FormatInt(g.number, 10), "text": g.text})
 		}
 		h.mu.Unlock()
@@ -1302,6 +1306,18 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 				"submit": t("Save", "Speichern"), "fields": []node{
 					{"name": "name", "label": t("Name", "Name"), "type": "text", "required": true}}},
 		}}
+		if newest != nil {
+			// a form and a button for one greeting: their params fill the
+			// {name} of the action's path (files/{name}), the wiki checks
+			// that when it checks the tree and again when it is called
+			file := "greeting-" + strconv.FormatInt(newest.number, 10)
+			tree["children"] = append(tree["children"].([]node),
+				node{"kind": "form", "label": t("Keep the newest greeting as a file", "Den neuesten Gruß als Datei behalten"),
+					"action": "example.hello.files.put", "params": node{"name": file}, "submit": t("Keep", "Behalten"),
+					"fields": []node{{"name": "text", "label": t("Text", "Text"), "type": "textarea", "value": newest.text, "required": true}}},
+				node{"kind": "button", "label": t("Delete the file "+file, "Die Datei "+file+" löschen"),
+					"action": "example.hello.files.delete", "params": node{"name": file}, "variant": "danger"})
+		}
 	case "status":
 		tree = node{"kind": "section", "title": t("Counts", "Zahlen"), "children": []node{
 			{"kind": "list", "items": []map[string]string{

@@ -5548,8 +5548,8 @@ var traps = []trap{
 	{
 		ID: "views.foreign-action", About: "a view names an action of another plugin and the browser may call it",
 		File: "internal/uitree/uitree.go",
-		Old:  "\tif id == \"\" || c.action == nil || !c.action(id) {",
-		New:  "\tif id == \"\" {",
+		Old:  "\tif !ok {\n\t\treturn nil, fmt.Errorf(\"%s: %q is not an action of the plugin\", at, n.Action)",
+		New:  "\tif !ok && n.Action == \"\" {\n\t\treturn nil, fmt.Errorf(\"%s: %q is not an action of the plugin\", at, n.Action)",
 		Pkg:  "./internal/uitree/", Tests: "^TestParse$",
 	},
 	{
@@ -5618,15 +5618,15 @@ var traps = []trap{
 	{
 		ID: "remote.foreign-action", About: "a tree of a script names an action of another plugin",
 		File: "internal/app/sdkremoteui.go",
-		Old:  "\t\t_, ok := actions[id]\n\t\treturn ok\n",
-		New:  "\t\t_, ok := actions[id]\n\t\treturn ok || id != \"\"\n",
+		Old:  "\t\treturn known(id)\n",
+		New:  "\t\tif p, ok := known(id); ok || id == \"\" {\n\t\t\treturn p, ok\n\t\t}\n\t\treturn nil, true\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKRemoteViews$",
 	},
 	{
 		ID: "remote.event-name", About: "an event of a tree of a script has any name",
 		File: "internal/app/sdkremoteui.go",
-		Old:  "\t\t\treturn eventRe.MatchString(name)\n",
-		New:  "\t\t\treturn name != \"\"\n",
+		Old:  "\t\t\treturn nil, eventRe.MatchString(name)\n",
+		New:  "\t\t\treturn nil, name != \"\"\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKRemoteViews$",
 	},
 	{
@@ -10570,5 +10570,19 @@ var traps = []trap{
 		Old:  "\t\tif errors.Is(err, ErrExplorerUnavailable) {\n\t\t\t// no answer says nothing about the chain: never fewer\n",
 		New:  "\t\tif errors.Is(err, ErrExplorerUnavailable) && false {\n\t\t\t// no answer says nothing about the chain: never fewer\n",
 		Pkg:  "./internal/keys/", Tests: "^TestExplorerRetry$",
+	},
+	{
+		ID: "uitree.path-value-unchecked", About: "a button or form fills the path of an action with any value",
+		File: "internal/uitree/uitree.go",
+		Old:  "\t\tif !PathValueOK(params[name]) {\n",
+		New:  "\t\tif params[name] == nil {\n",
+		Pkg:  "./internal/uitree/", Tests: "^TestParse$",
+	},
+	{
+		ID: "uitree.form-field-overrides-params", About: "a field of a form has the name of one of its params",
+		File: "internal/uitree/uitree.go",
+		Old:  "\t\tcase params[f.Name] != nil:\n",
+		New:  "\t\tcase false && params[f.Name] != nil:\n",
+		Pkg:  "./internal/uitree/", Tests: "^TestParse$",
 	},
 }
