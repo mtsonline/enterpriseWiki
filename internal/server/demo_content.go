@@ -424,7 +424,14 @@ func demoPeople(d *demoRun, r *demoRefs) {
 			d.err = err
 			return
 		}
+		// the user fields of the defaults (first and last name, title)
+		first, last, _ := strings.Cut(pp.name, " ")
+		title := ""
+		if pp.lead {
+			title = "Mag."
+		}
 		d.call(http.MethodPut, fmt.Sprintf("/api/v1/admin/users/%d/profile", uid), map[string]string{
+			"first_name": first, "last_name": last, "title_before": title,
 			"job_title": pp.job, "department": pp.dept, "phone": "+43 00 234 56 7" + strconv.Itoa(i), "office": "Raum " + strconv.Itoa(101+i),
 			"about": "Demo-Konto der " + companyDE + " (keine Anmeldung möglich).",
 		}, nil)
