@@ -10680,7 +10680,7 @@ var traps = []trap{
 		ID: "publicforms.note-link-any", About: "a block of a public form shows a link to any address",
 		File: "internal/app/sdkpublicforms.go",
 		Old:  "\treturn err == nil && u.Scheme == \"https\" && u.Host != \"\" && u.User == nil\n",
-		New:  "\treturn err == nil\n",
+		New:  "\treturn err == nil && u != nil\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPublicForms$",
 	},
 	{
