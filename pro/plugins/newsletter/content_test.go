@@ -45,8 +45,8 @@ func TestPlaceholders(t *testing.T) {
 // TestCleanName: a name is one line.
 func TestCleanName(t *testing.T) {
 	for in, want := range map[string]string{
-		" Ana  Example ":              "Ana Example",
-		"Ana\r\nBcc: x@example.com":   "Ana Bcc: x@example.com",
+		" Ana  Example ":                "Ana Example",
+		"Ana\r\nBcc: x@example.com":     "Ana Bcc: x@example.com",
 		"Ana\tB\u2028C\u0085D\x00E\x7f": "Ana B C D E",
 	} {
 		if got := cleanName(in); got != want {

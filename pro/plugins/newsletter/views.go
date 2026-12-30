@@ -224,7 +224,7 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 					{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "value": body, "required": true, "help": placeholderHelp}}},
 				node{"kind": "button", "label": tr("Send a test to me", "Einen Test an mich schicken"), "action": "pro.newsletter.issues.test", "params": p, "variant": "secondary"},
 				node{"kind": "form", "label": tr("Send a test to people of the wiki", "Einen Test an Personen des Wikis schicken"),
-					"action": "pro.newsletter.issues.test", "params": p, "submit": tr("Send the test", "Test schicken"), "fields": []node{
+					"action": "pro.newsletter.issues.test_people", "params": p, "submit": tr("Send the test", "Test schicken"), "fields": []node{
 						{"name": "people", "label": tr("E-mail addresses or user names (up to 10, separated by commas)", "E-Mail-Adressen oder Benutzernamen (bis zu 10, durch Kommas getrennt)"),
 							"type": "text", "required": true}}},
 				node{"kind": "button", "label": tr("Delete the draft "+subject, "Den Entwurf "+subject+" löschen"), "action": "pro.newsletter.issues.remove", "params": p, "variant": "danger"})

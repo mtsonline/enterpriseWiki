@@ -157,8 +157,8 @@ func removeIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 // maxTestPeople bounds the people of the wiki one test goes to.
 const maxTestPeople = 10
 
-// testIssue sends the issue, marked as a test, to the person who asks or
-// to people of the wiki the sender names (by e-mail address or user name,
+// testIssue sends the issue, marked as a test, to the person who asks
+// (action test) or to people of the wiki the sender names (test-people) (by e-mail address or user name,
 // as the sender may see them), through the outbox to their accounts: the
 // wiki finds the addresses. A test never goes to other addresses, so it
 // cannot carry mail to anyone outside the wiki.
@@ -184,6 +184,10 @@ func (n *newsletter) testIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 	}
 	people := strings.FieldsFunc(in.People, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == '\r' })
 	people = slices.DeleteFunc(people, func(s string) bool { return strings.TrimSpace(s) == "" })
+	if len(people) == 0 && strings.HasSuffix(r.URL.Path, "/test-people") {
+		http.Error(w, "name the people of the test", http.StatusBadRequest)
+		return
+	}
 	if len(people) > maxTestPeople {
 		http.Error(w, "a test goes to at most 10 people", http.StatusBadRequest)
 		return

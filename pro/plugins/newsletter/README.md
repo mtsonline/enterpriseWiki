@@ -22,7 +22,8 @@ All under `/api/v1/x/pro.newsletter/`; the command line has the same actions.
 | New draft | `POST newsletters/{id}/issues` with `subject`, `body` | Write issues |
 | Change or delete a draft | `PUT`, `DELETE newsletters/{id}/issues/{issue}` | Write issues |
 | Check before sending | `GET newsletters/{id}/issues/{issue}/check` | Write issues |
-| Test to yourself or to people of the wiki | `POST newsletters/{id}/issues/{issue}/test`, optionally with `people` (up to 10 e-mail addresses or user names, separated by commas) | Write issues |
+| Test to yourself | `POST newsletters/{id}/issues/{issue}/test` | Write issues |
+| Test to people of the wiki | `POST newsletters/{id}/issues/{issue}/test-people` with `people` (up to 10 e-mail addresses or user names, separated by commas) | Write issues |
 | Send | `POST newsletters/{id}/issues/{issue}/send` | Send issues |
 
 A subject is one line of up to 190 characters, a text has up to 17 000 characters (room for the footer within the wiki's limit for e-mail). `{{person.display_name}}` in the subject or text is the name of each contact (or the name fallback of the newsletter), `{{person.email}}` their address; a test shows marks instead (`[name]`, `[e-mail address]`). The check before sending names unknown placeholders, links without `https` or without a text, links that are no web links, and images (an e-mail as text shows only their address), and counts the contacts without a name when `{{person.display_name}}` has no fallback; the block *Manage the newsletter* shows the same with each draft. A test goes only to people of the wiki, as the sender may see them, never to other addresses. Names are kept on one line: line breaks and control characters become spaces.

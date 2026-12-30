@@ -51,7 +51,7 @@ type problem struct {
 
 var (
 	placeholderRe = regexp.MustCompile(`\{\{[^{}]{0,60}\}\}`)
-	mdLinkRe      = regexp.MustCompile(`(!?)\[([^\]]{0,500})\]\(([^)\s]{0,2000})\)`)
+	mdLinkRe      = regexp.MustCompile(`(!?)\[([^\]]{0,500})\]\(([^)\s]{0,1000})\)`)
 	plainURLRe    = regexp.MustCompile(`\bhttp://[^\s)>\]]+`)
 )
 

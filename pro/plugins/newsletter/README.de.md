@@ -22,7 +22,8 @@ Alle unter `/api/v1/x/pro.newsletter/`; die Kommandozeile hat dieselben Aktionen
 | Neuer Entwurf | `POST newsletters/{id}/issues` mit `subject`, `body` | Ausgaben schreiben |
 | Entwurf ändern oder löschen | `PUT`, `DELETE newsletters/{id}/issues/{issue}` | Ausgaben schreiben |
 | Vor dem Verschicken prüfen | `GET newsletters/{id}/issues/{issue}/check` | Ausgaben schreiben |
-| Test an sich selbst oder an Personen des Wikis | `POST newsletters/{id}/issues/{issue}/test`, wahlweise mit `people` (bis zu 10 E-Mail-Adressen oder Benutzernamen, durch Kommas getrennt) | Ausgaben schreiben |
+| Test an sich selbst | `POST newsletters/{id}/issues/{issue}/test` | Ausgaben schreiben |
+| Test an Personen des Wikis | `POST newsletters/{id}/issues/{issue}/test-people` mit `people` (bis zu 10 E-Mail-Adressen oder Benutzernamen, durch Kommas getrennt) | Ausgaben schreiben |
 | Verschicken | `POST newsletters/{id}/issues/{issue}/send` | Ausgaben verschicken |
 
 Ein Betreff ist eine Zeile mit bis zu 190 Zeichen, ein Text hat bis zu 17 000 Zeichen (Platz für die Fußzeile innerhalb der Grenze des Wikis für E-Mails). `{{person.display_name}}` in Betreff oder Text ist der Name jedes Kontakts (oder der Ersatzname des Newsletters), `{{person.email}}` seine Adresse; ein Test zeigt stattdessen Markierungen (`[Name]`, `[E-Mail-Adresse]`). Die Prüfung vor dem Verschicken nennt unbekannte Platzhalter, Links ohne `https` oder ohne Text, Links, die keine Weblinks sind, und Bilder (eine E-Mail als Text zeigt nur ihre Adresse) und zählt die Kontakte ohne Namen, wenn `{{person.display_name}}` keinen Ersatznamen hat; der Baustein *Den Newsletter verwalten* zeigt dasselbe bei jedem Entwurf. Ein Test geht nur an Personen des Wikis, so wie die sendende Person sie sehen darf, nie an andere Adressen. Namen bleiben einzeilig: Zeilenumbrüche und Steuerzeichen werden zu Leerzeichen.

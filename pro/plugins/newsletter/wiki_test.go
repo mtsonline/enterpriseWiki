@@ -763,10 +763,10 @@ func TestNewsletterContent(t *testing.T) {
 
 	// a test to a person of the wiki, by user name; never to others
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "cleo" + stamp, "password": "Cleo-Pw-1234567890", "display_name": "Cleo", "email": addr("cleo")}, &cleo, 201)
-	if st, _ := admin.do("POST", issuePath+"/test", map[string]string{"people": "nobody-" + addr("x")}); st != 404 {
+	if st, _ := admin.do("POST", issuePath+"/test-people", map[string]string{"people": "nobody-" + addr("x")}); st != 404 {
 		t.Fatalf("a test to an address outside the wiki: %d", st)
 	}
-	admin.must("POST", issuePath+"/test", map[string]string{"people": "cleo" + stamp}, nil, 204)
+	admin.must("POST", issuePath+"/test-people", map[string]string{"people": "cleo" + stamp}, nil, 204)
 	mailFind(t, addr("cleo"), regexp.MustCompile(`Hello dear reader, this goes to (\[e-mail address\]|\[E-Mail-Adresse\])\.`))
 
 	// sent: each contact with their own name, or the fallback

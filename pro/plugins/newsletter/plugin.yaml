@@ -401,19 +401,35 @@ actions:
     category: CATEGORY_ACTION
     method: POST
     path: newsletters/{newsletter}/issues/{issue}/test
-    summary: {text: {en: Send a test of an issue, de: Einen Test einer Ausgabe schicken}}
-    description: {text: {en: "To yourself, or to up to 10 people of the wiki (people: e-mail addresses or user names, separated by commas, as you may see them); never to other addresses. {{person.display_name}} and {{person.email}} show as marks.", de: "An Sie selbst oder an bis zu 10 Personen des Wikis (people: E-Mail-Adressen oder Benutzernamen, durch Kommas getrennt, so wie Sie sie sehen dürfen); nie an andere Adressen. {{person.display_name}} und {{person.email}} erscheinen als Markierungen."}}
+    summary: {text: {en: Send a test of an issue to yourself, de: Einen Test einer Ausgabe an sich selbst schicken}}
+    description: {text: {en: "{{person.display_name}} and {{person.email}} show as marks.", de: "{{person.display_name}} und {{person.email}} erscheinen als Markierungen."}}
     permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
     safety: {changes: true}
     path_params:
       json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
-    body:
-      json: '{"type": "object", "additionalProperties": false, "properties": {"people": {"type": "string", "maxLength": 3000}}}'
     success_status: 204
     examples:
       - name: default
         given: ['pro.newsletter.issues.add#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+  - id: pro.newsletter.issues.test_people
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/issues/{issue}/test-people
+    summary: {text: {en: Send a test of an issue to people of the wiki, de: Einen Test einer Ausgabe an Personen des Wikis schicken}}
+    description: {text: {en: "To up to 10 people of the wiki (people: e-mail addresses or user names, separated by commas, as you may see them); never to other addresses. {{person.display_name}} and {{person.email}} show as marks.", de: "An bis zu 10 Personen des Wikis (people: E-Mail-Adressen oder Benutzernamen, durch Kommas getrennt, so wie Sie sie sehen dürfen); nie an andere Adressen. {{person.display_name}} und {{person.email}} erscheinen als Markierungen."}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["people"], "properties": {"people": {"type": "string", "minLength": 1, "maxLength": 3000}}}'
+    success_status: 204
+    examples:
+      - name: default
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+        body_json: '{"people": "nobody-${unique}@example.com"}'
   - id: pro.newsletter.issues.send
     category: CATEGORY_ACTION
     method: POST
