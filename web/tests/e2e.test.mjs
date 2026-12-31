@@ -2596,10 +2596,10 @@ test('live preview beside the editor: the page as it will look, as desktop, tabl
   assert.equal(page.url(), at, 'still in the editor');
   assert.equal(await src.isVisible(), true, 'the editor is still there');
   await page.getByRole('button', { name: /^(visual mode|visueller modus)$/i }).click();
-  // off again (the choice is kept for the next editor)
+  // back to the desktop, then off again (both choices are kept for the next editor)
+  await page.locator('.ewe-preview').getByRole('button', { name: /^desktop$/i }).click();
   await toggle.click();
   assert.equal(await page.locator('.ewe-preview').isHidden(), true);
-  await page.locator('.ewe-preview').getByRole('button', { name: /^desktop$/i }).evaluate((b) => b.click());
   await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
   await idle();
   assert.match(await page.locator('.ew-content').first().innerText(), /Seen in the preview/);
