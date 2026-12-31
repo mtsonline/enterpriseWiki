@@ -366,7 +366,8 @@ func (pl *Plugin) vars(ctx context.Context, tx pgx.Tx, x *Instance, a actorInfo)
 		"date": now.Format("2006-01-02"), "time": now.Format("15:04"),
 		"last.action": a.action, "last.note": a.note,
 	}
-	fields, err := pl.host.Auth.UserFields(ctx, false)
+	// in the transaction: a second connection could wait for itself (TestManyWritesWithFewConnections)
+	fields, err := auth.ListUserFields(ctx, tx, false)
 	if err != nil {
 		pl.host.Log.Warn("user fields not read for placeholders", "err", err) // they stay empty, the rest is filled
 	}

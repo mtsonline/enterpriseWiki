@@ -88,10 +88,14 @@ func scanUserField(row pgx.Row) (UserField, error) {
 // UserFields lists the field definitions in their order; archived ones
 // only with all (for the administration).
 func (s *Service) UserFields(ctx context.Context, all bool) ([]UserField, error) {
-	return listUserFields(ctx, s.pool, all)
+	return ListUserFields(ctx, s.pool, all)
 }
 
-func listUserFields(ctx context.Context, q db.Querier, all bool) ([]UserField, error) {
+// ListUserFields is UserFields with the given querier: within a
+// transaction, pass the transaction, so that the list never waits for a
+// second connection of the pool (with few connections it would wait for
+// itself).
+func ListUserFields(ctx context.Context, q db.Querier, all bool) ([]UserField, error) {
 	rows, err := q.Query(ctx, `SELECT `+userFieldCols+` FROM user_fields WHERE $1 OR archived_at IS NULL ORDER BY sort, key`, all)
 	if err != nil {
 		return nil, err
@@ -434,7 +438,7 @@ func (s *Service) syncFieldsBulk(ctx context.Context, tx pgx.Tx, provider string
 	if len(values) == 0 {
 		return nil
 	}
-	fields, err := listUserFields(ctx, tx, false)
+	fields, err := ListUserFields(ctx, tx, false)
 	if err != nil {
 		return err
 	}
