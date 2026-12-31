@@ -2851,6 +2851,13 @@ test('user fields of all accounts', async () => {
   const row = page.locator('tr', { hasText: `{{person.${key}}}` });
   await row.waitFor();
   await a11y('user fields');
+  // changed: visible to everybody (the person page of guests shows it)
+  await row.getByRole('button', { name: /^(edit|bearbeiten):/i }).click();
+  const edit = page.locator('dialog[open]');
+  await edit.getByLabel(/^(visible to|sichtbar für)/i).selectOption('public');
+  await edit.locator('button[type=submit]').click();
+  await page.locator('tr', { hasText: `{{person.${key}}}` }).filter({ hasText: /\b(everybody|alle)\b/i }).waitFor();
+  assert.equal((await call('GET', '/api/v1/user-fields')).find((f) => f.key === key)?.visibility, 'public', 'visibility saved');
   // the person fills it in the business card; the person page shows it
   await page.goto(BASE + '/app/profile');
   await idle();
