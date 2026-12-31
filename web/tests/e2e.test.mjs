@@ -2565,9 +2565,14 @@ test('live preview beside the editor: the page as it will look, as desktop, tabl
   const toggle = page.getByRole('button', { name: /^(live preview|live-vorschau)$/i });
   await toggle.click();
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  // the button keeps the focus (it is a toggle): back to the text
+  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('ewe-preview-toggle')), true, 'focus stays on the button');
   const frame = page.frameLocator('.ewe-preview-frame');
   await frame.locator('main.ew-content h2', { hasText: 'Seen in the preview' }).waitFor();
   // a change is shown a moment later, without saving
+  await ed.locator('h2').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
   await page.keyboard.type('Typed **later**');
   await frame.locator('main.ew-content strong', { hasText: 'later' }).waitFor();
   // the width of a phone: the frame is laid out 390 pixels wide
@@ -2576,21 +2581,20 @@ test('live preview beside the editor: the page as it will look, as desktop, tabl
   assert.equal(await width(), 390, 'phone width');
   await page.locator('.ewe-preview').getByRole('button', { name: /^tablet$/i }).click();
   assert.equal(await width(), 820, 'tablet width');
-  // links in the preview do not leave the editor
-  await page.keyboard.type('\n[away](/app/tasks)');
-  const link = frame.locator('main.ew-content a', { hasText: 'away' });
-  await link.waitFor();
-  await link.click({ force: true });
-  const at = page.url();
-  await idle();
-  assert.equal(page.url(), at, 'still in the editor');
-  assert.equal(await ed.isVisible(), true, 'the editor is still there');
   await a11y('editor with the live preview');
   // Markdown mode: the preview follows the source
   await page.getByRole('button', { name: /^(markdown mode|markdown-modus)$/i }).click();
   const src = page.locator('textarea.ewe-markdown');
-  await src.fill((await src.inputValue()) + '\n\nFrom *Markdown*\n');
+  await src.fill((await src.inputValue()) + '\n\nFrom *Markdown* and [away](/app/tasks)\n');
   await frame.locator('main.ew-content em', { hasText: 'Markdown' }).waitFor();
+  // links in the preview do not leave the editor
+  const link = frame.locator('main.ew-content a', { hasText: 'away' });
+  await link.waitFor();
+  const at = page.url();
+  await link.click({ force: true });
+  await idle();
+  assert.equal(page.url(), at, 'still in the editor');
+  assert.equal(await src.isVisible(), true, 'the editor is still there');
   await page.getByRole('button', { name: /^(visual mode|visueller modus)$/i }).click();
   // off again (the choice is kept for the next editor)
   await toggle.click();
@@ -6814,13 +6818,13 @@ test('buttons of the formatting toolbar: chosen by a category; saving the settin
     await page.getByRole('button', { name: /^(save|speichern)$/i }).click();
     await page.locator('.ew-toast', { hasText: /saved|gespeichert/i }).first().waitFor();
     assert.deepEqual((await call('GET', `/api/v1/categories/${sub.id}`)).category.editor_tools, ['strong', 'em', 'link']);
-    // the editor shows only these (and the switch to Markdown)
+    // the editor shows only these (and the live preview and the switch to Markdown)
     await page.goto(`${BASE}/e/${el.id}/edit`);
     await idle();
     const bar = page.locator('.ew-pos--element-format [role=toolbar]');
     await bar.getByRole('button', { name: /^(bold|fett)$/i }).waitFor();
     const names = await bar.locator('button, select').evaluateAll((xs) => xs.filter((x) => !x.hidden).map((x) => x.getAttribute('aria-label') ?? x.textContent));
-    assert.equal(names.length, 4, `bold, italic, link, Markdown: ${names}`);
+    assert.equal(names.length, 5, `bold, italic, link, live preview, Markdown: ${names}`);
     assert.equal(await bar.getByRole('button', { name: /^(image|bild)$/i }).count(), 0, 'image hidden');
     // the general settings keep values the form does not show (personal arrangement, the site's toolbar)
     await call('PUT', '/api/v1/admin/settings', { ui: { ...before.ui, personal_placement: true, editor_tools: ['*'] }, retention: { ...before.retention, mail_days: 17 } });
