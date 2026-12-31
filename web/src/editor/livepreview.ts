@@ -68,7 +68,10 @@ export function createLivePreview(markdown: () => string, lang: string): LivePre
   const frame = h('iframe', { class: 'ewe-preview-frame', title: t('editor.preview_frame'), tabindex: '-1' });
   // the frame is a picture of the page: the editor stays the place to work
   frame.setAttribute('aria-hidden', 'true');
-  const stage = h('div', { class: 'ewe-preview-stage' }, frame);
+  // the frame joins the page only when the preview is first shown: every
+  // frame is a document of its own, and an editor without the preview
+  // should not pay for one
+  const stage = h('div', { class: 'ewe-preview-stage' });
   const el = h('section', { class: 'ewe-preview', 'aria-label': t('editor.preview'), hidden: true },
     h('div', { class: 'ewe-preview-head', role: 'group', 'aria-label': t('editor.preview_views') }, ...buttons),
     status, stage);
@@ -170,6 +173,7 @@ export function createLivePreview(markdown: () => string, lang: string): LivePre
       if (gone) return;
       on = v;
       el.hidden = !v;
+      if (v && !frame.isConnected) stage.append(frame);
       if (v) { shownSource = null; void render(); } else if (timer) { clearTimeout(timer); timer = null; }
     },
     shown: () => on,

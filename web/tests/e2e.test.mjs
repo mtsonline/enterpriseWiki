@@ -2562,6 +2562,9 @@ test('live preview beside the editor: the page as it will look, as desktop, tabl
   const ed = page.locator('.ewe-prose');
   await ed.click();
   await page.keyboard.type('## Seen in the preview\n');
+  // without the preview the editor has no frame (a frame is a document of its
+  // own; it made the browser test of the next editor wait for the network)
+  assert.equal(await page.locator('.ewe-preview-frame').count(), 0, 'no frame while the preview is hidden');
   const toggle = page.getByRole('button', { name: /^(live preview|live-vorschau)$/i });
   await toggle.click();
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
