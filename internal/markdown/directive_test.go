@@ -30,7 +30,10 @@ func TestDirectives(t *testing.T) {
 }
 
 func TestAttrsRoundTrip(t *testing.T) {
-	p := map[string]string{"a": "1", "title": `He said "hi" \o/`, "empty": "", "sp": "two words"}
+	// a value of several lines keeps its line breaks (a formula, a
+	// command); a backslash before an n stays a backslash and an n
+	p := map[string]string{"a": "1", "title": `He said "hi" \o/`, "empty": "", "sp": "two words",
+		"lines": "line 1\nline 2 {x}", "slash_n": `C:\new`}
 	f := FormatAttrs(p)
 	got, ok := ParseAttrs(f[1 : len(f)-1])
 	if !ok || len(got) != len(p) {
@@ -40,5 +43,8 @@ func TestAttrsRoundTrip(t *testing.T) {
 		if got[k] != v {
 			t.Errorf("%s: %q != %q", k, got[k], v)
 		}
+	}
+	if strings.Contains(f, "\n") {
+		t.Errorf("the attributes are not one line: %q", f)
 	}
 }

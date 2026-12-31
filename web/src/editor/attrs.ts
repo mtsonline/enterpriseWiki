@@ -21,7 +21,8 @@ export function parseAttrs(s: string): Record<string, string> | null {
       let closed = false;
       while (j < s.length) {
         const c = s[j];
-        if (c === '\\' && j + 1 < s.length) { val += s[j + 1]; j += 2; continue; }
+        // \n is a line break (a value of several lines), any other character stands for itself
+        if (c === '\\' && j + 1 < s.length) { val += s[j + 1] === 'n' ? '\n' : s[j + 1]; j += 2; continue; }
         if (c === '"') { closed = true; j++; break; }
         val += c;
         j++;
@@ -45,7 +46,8 @@ export function formatAttrs(params: Record<string, string>): string {
   if (!keys.length) return '';
   return '{' + keys.map((k) => {
     const v = params[k];
-    return v !== '' && !/[\s"}\\]/.test(v) ? `${k}=${v}` : `${k}="${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, ' ')}"`;
+    // a line break is kept as \n, so that the directive stays one line
+    return v !== '' && !/[\s"}\\]/.test(v) ? `${k}=${v}` : `${k}="${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r\n|\r|\n/g, '\\n')}"`;
   }).join(' ') + '}';
 }
 
