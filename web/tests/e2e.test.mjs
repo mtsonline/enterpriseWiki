@@ -2856,7 +2856,8 @@ test('user fields of all accounts', async () => {
   const edit = page.locator('dialog[open]');
   await edit.getByLabel(/^(visible to|sichtbar für)/i).selectOption('public');
   await edit.locator('button[type=submit]').click();
-  await page.locator('tr', { hasText: `{{person.${key}}}` }).filter({ hasText: /\b(everybody|alle)\b/i }).waitFor();
+  // (the cells of a row run together in its text: no word boundaries)
+  await page.locator('tr', { hasText: `{{person.${key}}}` }).locator('td', { hasText: /^(everybody|alle)$/i }).waitFor();
   assert.equal((await call('GET', '/api/v1/user-fields')).find((f) => f.key === key)?.visibility, 'public', 'visibility saved');
   // the person fills it in the business card; the person page shows it
   await page.goto(BASE + '/app/profile');
