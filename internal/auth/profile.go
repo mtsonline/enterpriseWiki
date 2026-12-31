@@ -16,12 +16,11 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 )
 
-// ProfileFields are the fields of a user's profile ("business card").
-// photo is the SHA-256 of an uploaded image (GET /api/v1/files/{hash});
-// photo_visibility is the person's choice who sees it (see PhotoPolicy);
-// email_hidden ("true") hides the own e-mail address from other people, if
-// the administration allows it (see EmailPolicy).
-var ProfileFields = []string{"job_title", "department", "phone", "mobile", "office", "about", "photo", "photo_visibility", "email_hidden"}
+// The profile of a user holds the values of the user fields (userfields.go)
+// and the profile photo: photo is the SHA-256 of an uploaded image (GET
+// /api/v1/files/{hash}); photo_visibility is the person's choice who sees
+// it (see PhotoPolicy); email_hidden ("true") hides the own e-mail address
+// from other people, if the administration allows it (see EmailPolicy).
 
 // Visibility levels of profile photos, narrowest first: nobody (only the
 // person), signed-in people, everybody. People with the permission
@@ -113,9 +112,12 @@ func (s *Service) Profile(ctx context.Context, uid int64) (map[string]string, er
 	return p, nil
 }
 
-// SetProfile replaces the given fields of a profile (empty = remove). The
-// caller must be the user or manage accounts (core.users.manage, which
-// also changes names, addresses and passwords).
+// SetProfile replaces the given fields of a profile (empty = remove): the
+// user fields that are not archived and the photo keys. The caller must be
+// the user or manage accounts (core.users.manage, which also changes
+// names, addresses and passwords); a field editable only by admins needs
+// core.users.manage, and a field a sign-in provider maps is locked for
+// everybody (users.field_sources).
 func (s *Service) SetProfile(ctx context.Context, uid int64, in map[string]string) (map[string]string, error) {
 	p := identity.From(ctx)
 	if p == nil || (p.UserID != uid && !perm.HasP(p, "core.users.manage")) {
@@ -134,21 +136,41 @@ func (s *Service) SetProfile(ctx context.Context, uid int64, in map[string]strin
 		return nil, err
 	}
 	before := maps.Clone(cur)
-	allowed := map[string]bool{}
-	for _, f := range ProfileFields {
-		allowed[f] = true
+	fields, err := s.UserFields(ctx, false)
+	if err != nil {
+		return nil, err
 	}
+	byKey := map[string]UserField{}
+	for _, f := range fields {
+		byKey[f.Key] = f
+	}
+	sources, err := s.FieldSources(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	manager := perm.HasP(p, "core.users.manage")
 	for k, v := range in {
-		if !allowed[k] {
-			return nil, apperr.BadRequest("unknown profile field %q (allowed: %s)", k, strings.Join(ProfileFields, ", "))
-		}
 		v = strings.TrimSpace(v)
-		max := 200
-		if k == "about" {
-			max = 2000
-		}
-		if utf8.RuneCountInString(v) > max {
-			return nil, apperr.BadRequest("%s: at most %d characters", k, max)
+		if f, ok := byKey[k]; ok {
+			if cur[k] == v {
+				continue // unchanged: a form sends every field, the locked ones too
+			}
+			switch {
+			case sources[k] != "":
+				return nil, apperr.Forbidden("%s comes from the sign-in provider %s and is changed there", k, sources[k])
+			case f.EditableBy == "admins" && !manager:
+				return nil, apperr.Forbidden("%s is changed only by who manages accounts", k)
+			}
+			if f.Required && v == "" {
+				return nil, apperr.BadRequest("%s is required", k)
+			}
+			if err := checkFieldValue(f, v); err != nil {
+				return nil, err
+			}
+		} else if !photoKeys[k] {
+			return nil, apperr.BadRequest("unknown profile field %q (see the user fields)", k)
+		} else if utf8.RuneCountInString(v) > 200 {
+			return nil, apperr.BadRequest("%s: at most %d characters", k, 200)
 		}
 		if k == "photo_visibility" && v != "" {
 			pol := s.PhotoPolicy()

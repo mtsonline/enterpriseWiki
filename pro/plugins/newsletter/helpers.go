@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -175,4 +176,18 @@ func contentError(w http.ResponseWriter, err error) {
 	default:
 		http.Error(w, "the wiki did not answer", http.StatusBadGateway)
 	}
+}
+
+// cleanName makes a name one line: control characters (line breaks, tabs)
+// become spaces, runs of spaces one. Names go into the subject of issues
+// ({{person.display_name}}), so a name must never bring a header of its own.
+func cleanName(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
+}
+
+// oneLine tells whether s has no control characters (a subject).
+func oneLine(s string) bool {
+	return !strings.ContainsFunc(s, unicode.IsControl)
 }

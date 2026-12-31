@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -195,16 +196,16 @@ func peopleError(w http.ResponseWriter, err error) {
 var errAudienceTooLarge = errors.New("too many recipients from the wiki")
 
 // audienceAddresses resolves the people and groups of the newsletter as
-// the sender may see them: the first address of each person who is not
-// disabled, at most max addresses.
-func (n *newsletter) audienceAddresses(ctx context.Context, db *sql.DB, st string, nl, max int64) ([]string, error) {
+// the sender may see them: the first address and the display name of each
+// person who is not disabled, at most max of them.
+func (n *newsletter) audienceAddresses(ctx context.Context, db *sql.DB, st string, nl, max int64) ([]newContact, error) {
 	list, err := audienceOf(ctx, db, st, nl)
 	if err != nil {
 		return nil, err
 	}
 	seen := map[string]bool{}
 	done := map[int64]bool{}
-	var out []string
+	var out []newContact
 	take := func(p *pluginv1.Person) error {
 		if p.GetDisabled() || len(p.GetEmails()) == 0 {
 			return nil
@@ -215,7 +216,11 @@ func (n *newsletter) audienceAddresses(ctx context.Context, db *sql.DB, st strin
 			return nil
 		}
 		seen[addr] = true
-		out = append(out, addr)
+		name := cleanName(p.GetRef().GetDisplayName())
+		if utf8.RuneCountInString(name) > 200 {
+			name = ""
+		}
+		out = append(out, newContact{address: addr, name: name})
 		if int64(len(out)) > max {
 			return errAudienceTooLarge
 		}
@@ -267,18 +272,11 @@ func (n *newsletter) audienceAddresses(ctx context.Context, db *sql.DB, st strin
 	return out, nil
 }
 
-// addWikiContacts makes the addresses contacts of the newsletter (source
+// addWikiContacts makes the people contacts of the newsletter (source
 // "wiki") within tx, except those that are contacts already and those
-// that left the newsletter before (their hash is kept).
-func addWikiContacts(ctx context.Context, tx *sql.Tx, st string, nl int64, addrs []string, by int64) error {
-	for _, addr := range addrs {
-		h := addressHash(addr)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO contacts (site, newsletter, address, state, source, consent_version, added_by, address_hash, confirmed_at)
-			SELECT $1, $2, $3, 'active', 'wiki', $4, $5, $6, now()
-			WHERE NOT EXISTS (SELECT 1 FROM contacts WHERE site = $1 AND newsletter = $2 AND (lower(address) = $3 AND state = 'active' OR state = 'left' AND address_hash = $6))
-			ON CONFLICT DO NOTHING`, st, nl, addr, consentWiki, by, h[:]); err != nil {
-			return err
-		}
-	}
-	return nil
+// that left the newsletter before (their hash is kept). A sign-up that
+// waits stays: the person confirms it or it ends.
+func addWikiContacts(ctx context.Context, tx *sql.Tx, st string, nl int64, people []newContact, by int64) error {
+	_, _, err := addContactsTx(ctx, tx, st, nl, people, contactSource{"wiki", consentWiki, false}, by)
+	return err
 }

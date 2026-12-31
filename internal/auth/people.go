@@ -32,13 +32,10 @@ type Person struct {
 	ID          int64             `json:"id"`
 	DisplayName string            `json:"display_name"`
 	Handle      string            `json:"handle"`
-	Card        map[string]string `json:"card"`            // job_title, department, phone, mobile, office, about, photo
+	Card        map[string]string `json:"card"`            // the user fields the caller may see (userfields.go) and photo
 	Email       string            `json:"email,omitempty"` // only when the caller may see it
 	Self        bool              `json:"self"`
 }
-
-// cardFields are the fields of the business card shown on a person page.
-var cardFields = []string{"job_title", "department", "phone", "mobile", "office", "about"}
 
 // mayOpenPeople reports whether p may open people at all (signed in, with
 // the permission and a list scope for users).
@@ -172,10 +169,14 @@ func (s *Service) Person(ctx context.Context, id int64) (*Person, error) {
 		return nil, err
 	}
 	x.Self = p.ID() == id
+	fields, err := s.UserFields(ctx, false)
+	if err != nil {
+		return nil, err
+	}
 	x.Card = map[string]string{}
-	for _, f := range cardFields {
-		if v := profile[f]; v != "" {
-			x.Card[f] = v
+	for _, f := range fields {
+		if v := profile[f.Key]; v != "" && FieldVisible(ctx, f, id) {
+			x.Card[f.Key] = v
 		}
 	}
 	if v := profile["photo"]; v != "" && s.PhotoVisible(ctx, id, profile["photo_visibility"]) {

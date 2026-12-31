@@ -132,6 +132,7 @@ func keyMayWrite(fn h.Handler) h.Handler {
 // an entry are for administrators only.
 var adminPerms = []struct{ prefix, perm string }{
 	{"/api/v1/admin/users", "core.users.manage"},
+	{"/api/v1/admin/user-fields", "core.users.manage"},
 	{"/api/v1/admin/keys", "core.keys.view"},
 	{"PUT /api/v1/admin/keys/policies", "core.keys.manage"},
 	{"POST /api/v1/admin/keys/requests", "core.keys.manage"},
@@ -268,6 +269,7 @@ func (s *Server) routes() {
 	s.routesWatches()
 	s.routesFeeds()
 	s.routesProfile()
+	s.routesUserFields()
 	s.routesCache()
 	s.routesLookup()
 	s.routesInventory()

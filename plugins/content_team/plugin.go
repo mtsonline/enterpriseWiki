@@ -197,6 +197,27 @@ func has(list []string, s string) bool {
 	return false
 }
 
+// userFieldsFor answers whether the viewer (ctx) may see a user field in
+// the account uid: only a field that is not archived, as its visibility
+// says (auth.FieldVisible). On a team page made public for guests
+// (Config.Public, with content.team.public) a field for signed-in people
+// shows to guests too, as the contact details did before the user
+// fields; a field for nobody never shows. One query per page.
+func userFieldsFor(ctx context.Context, hs *coreplugin.Host, public bool) (func(key string, uid int64) bool, error) {
+	list, err := hs.Auth.UserFields(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	defs := map[string]auth.UserField{}
+	for _, f := range list {
+		defs[f.Key] = f
+	}
+	return func(key string, uid int64) bool {
+		f, ok := defs[key]
+		return ok && (auth.FieldVisible(ctx, f, uid) || (public && f.Visibility == "users"))
+	}, nil
+}
+
 // members loads the members of the configured groups. Profile photos are
 // only included if the viewer (ctx) may see them.
 func members(ctx context.Context, hs *coreplugin.Host, c *Config) ([]Section, error) {
@@ -213,6 +234,10 @@ func members(ctx context.Context, hs *coreplugin.Host, c *Config) ([]Section, er
 		return nil, err
 	}
 	defer rows.Close()
+	fieldOK, err := userFieldsFor(ctx, hs, c.Public)
+	if err != nil {
+		return nil, err
+	}
 	byGroup := map[int64]*Section{}
 	order := []int64{}
 	all := map[int64]*Member{}
@@ -239,7 +264,7 @@ func members(ctx context.Context, hs *coreplugin.Host, c *Config) ([]Section, er
 				if hs.Auth.PhotoVisible(ctx, uid, profile["photo_visibility"]) {
 					m.Fields[f] = profile[f]
 				}
-			default:
+			case fieldOK(f, uid):
 				m.Fields[f] = profile[f]
 			}
 		}
@@ -323,6 +348,10 @@ func people(ctx context.Context, hs *coreplugin.Host, c *Config, byGroup bool, i
 		return nil, err
 	}
 	defer rows.Close()
+	fieldOK, err := userFieldsFor(ctx, hs, c.Public)
+	if err != nil {
+		return nil, err
+	}
 	s := Section{Members: []Member{}}
 	for rows.Next() {
 		var uid int64
@@ -345,7 +374,9 @@ func people(ctx context.Context, hs *coreplugin.Host, c *Config, byGroup bool, i
 					m.Fields[f] = profile[f]
 				}
 			default:
-				m.Fields[f] = profile[f]
+				if fieldOK(f, uid) {
+					m.Fields[f] = profile[f]
+				}
 			}
 			if m.Fields[f] == "" {
 				delete(m.Fields, f)

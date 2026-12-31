@@ -20,6 +20,7 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/internal/acl"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/auth"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/netguard"
@@ -304,8 +305,8 @@ func evaluate(x *Instance, s *Step) bool {
 var Placeholders = []string{
 	"case.id", "case.title", "case.url", "case.status", "case.step", "case.started_at",
 	"workflow.title", "workflow.url", "tasks.url",
-	"starter.name", "starter.email", "starter.username",
-	"actor.name", "actor.email", "actor.username",
+	"starter.name", "starter.email", "starter.username", "starter.<user field>",
+	"actor.name", "actor.email", "actor.username", "actor.<user field>",
 	"last.action", "last.note",
 	"site.name", "site.url", "date", "time", "case.due",
 	"trigger.name", "trigger.event", "trigger.actor", "trigger.time", "trigger.object.id", "trigger.object.title", "trigger.object.url",
@@ -324,6 +325,7 @@ func render(tpl string, vars map[string]string) string {
 
 type userRow struct {
 	name, email, username string
+	profile               map[string]string // the values of the user fields
 }
 
 func loadUser(ctx context.Context, q pgx.Tx, id *int64) userRow {
@@ -331,9 +333,23 @@ func loadUser(ctx context.Context, q pgx.Tx, id *int64) userRow {
 	if id == nil {
 		return u
 	}
-	_ = q.QueryRow(ctx, `SELECT CASE WHEN display_name='' THEN username ELSE display_name END, email, username || '@' || provider FROM users WHERE id=$1`, *id).
-		Scan(&u.name, &u.email, &u.username)
+	_ = q.QueryRow(ctx, `SELECT CASE WHEN display_name='' THEN username ELSE display_name END, email, username || '@' || provider, profile FROM users WHERE id=$1`, *id).
+		Scan(&u.name, &u.email, &u.username, &u.profile)
 	return u
+}
+
+// personVars puts the user fields of a person into the placeholders
+// {{<who>.<key>}} (the same keys as {{person.<key>}} elsewhere, decision
+// of 30.12.2026) and {{<who>.display_name}}. A field visible only to the
+// person and the administration never goes into a message: messages
+// reach other people.
+func personVars(v map[string]string, who string, u userRow, fields []auth.UserField) {
+	v[who+".display_name"] = u.name
+	for _, f := range fields {
+		if f.Visibility != "nobody" {
+			v[who+"."+f.Key] = u.profile[f.Key]
+		}
+	}
 }
 
 // vars builds the placeholder values of a case.
@@ -350,13 +366,20 @@ func (pl *Plugin) vars(ctx context.Context, tx pgx.Tx, x *Instance, a actorInfo)
 		"date": now.Format("2006-01-02"), "time": now.Format("15:04"),
 		"last.action": a.action, "last.note": a.note,
 	}
+	// in the transaction: a second connection could wait for itself (TestManyWritesWithFewConnections)
+	fields, err := auth.ListUserFields(ctx, tx, false)
+	if err != nil {
+		pl.host.Log.Warn("user fields not read for placeholders", "err", err) // they stay empty, the rest is filled
+	}
 	st := loadUser(ctx, tx, x.StartedByID)
+	personVars(v, "starter", st, fields)
 	v["starter.name"], v["starter.email"], v["starter.username"] = st.name, st.email, st.username
 	if a.p != nil {
 		au := loadUser(ctx, tx, a.id())
 		if au.name == "" {
 			au.name = a.p.DisplayName
 		}
+		personVars(v, "actor", au, fields)
 		v["actor.name"], v["actor.email"], v["actor.username"] = au.name, au.email, a.p.Handle()
 	}
 	for k := range x.Data { // values set by steps (set, http, create, subflow)

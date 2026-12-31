@@ -59,11 +59,14 @@ type ScimUser struct {
 	DisplayName string
 	GivenName   string
 	FamilyName  string
-	Emails      []ScimEmail
-	Active      bool
-	Groups      []ScimRef
-	Created     time.Time
-	Modified    time.Time
+	// honorificPrefix and honorificSuffix of the SCIM core schema (titles)
+	HonorificPrefix string
+	HonorificSuffix string
+	Emails          []ScimEmail
+	Active          bool
+	Groups          []ScimRef
+	Created         time.Time
+	Modified        time.Time
 }
 
 // ScimGroup is a provisioned group.
@@ -261,6 +264,8 @@ func (s *Service) scanScimUsers(ctx context.Context, rows pgx.Rows) ([]ScimUser,
 		err := r.Scan(&u.ID, &u.UserName, &u.ExternalID, &u.DisplayName, &attrs, &u.Active, &u.Created, &u.Modified)
 		u.GivenName, _ = attrs["scim_given_name"].(string)
 		u.FamilyName, _ = attrs["scim_family_name"].(string)
+		u.HonorificPrefix, _ = attrs["scim_honorific_prefix"].(string)
+		u.HonorificSuffix, _ = attrs["scim_honorific_suffix"].(string)
 		return u, err
 	})
 	if err != nil || len(out) == 0 {
@@ -368,7 +373,8 @@ func checkScimUser(u *ScimUser) error {
 	if !usernameRe.MatchString(u.UserName) {
 		return apperr.BadRequest("userName must be 1-128 letters, digits and . _ @ + -")
 	}
-	if len(u.ExternalID) > 256 || len(u.DisplayName) > 200 || len(u.GivenName) > 100 || len(u.FamilyName) > 100 || len(u.Emails) > 10 {
+	if len(u.ExternalID) > 256 || len(u.DisplayName) > 200 || len(u.GivenName) > 100 || len(u.FamilyName) > 100 ||
+		len(u.HonorificPrefix) > 100 || len(u.HonorificSuffix) > 100 || len(u.Emails) > 10 {
 		return apperr.BadRequest("value too long")
 	}
 	if u.DisplayName == "" {
@@ -507,8 +513,15 @@ func (s *Service) scimNoticeApprover(ctx context.Context, tx pgx.Tx, id int64, u
 // scimWriteUser stores the attributes and addresses of a provisioned person.
 func (s *Service) scimWriteUser(ctx context.Context, tx pgx.Tx, c *ScimClient, id int64, u *ScimUser, _ string) error {
 	if _, err := tx.Exec(ctx, `UPDATE users SET external_id=$2, display_name=$3, disabled=$4,
-		attributes = attributes || jsonb_build_object('scim_given_name', $5::text, 'scim_family_name', $6::text), updated_at=now()
-		WHERE id=$1`, id, u.ExternalID, u.DisplayName, !u.Active, u.GivenName, u.FamilyName); err != nil {
+		attributes = attributes || jsonb_build_object('scim_given_name', $5::text, 'scim_family_name', $6::text,
+			'scim_honorific_prefix', $7::text, 'scim_honorific_suffix', $8::text), updated_at=now()
+		WHERE id=$1`, id, u.ExternalID, u.DisplayName, !u.Active, u.GivenName, u.FamilyName, u.HonorificPrefix, u.HonorificSuffix); err != nil {
+		return err
+	}
+	// the names and titles of the directory are the user fields of the
+	// account (decision of 30.12.2026), locked as the directory's
+	if err := s.syncFieldsTx(ctx, tx, id, "scim", map[string]string{"first_name": u.GivenName, "last_name": u.FamilyName,
+		"title_before": u.HonorificPrefix, "title_after": u.HonorificSuffix}); err != nil {
 		return err
 	}
 	if !u.Active {

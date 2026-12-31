@@ -4,14 +4,14 @@
 import { api } from '../core/api';
 import { h, mount } from '../core/dom';
 import { t } from '../core/i18n';
+import { state } from '../core/state';
 import type { RouteCtx } from '../core/router';
 import { toast } from '../core/announce';
 import { button, pageHeader } from '../components/ui';
 import { setContext } from '../components/widgets';
 import { personActions, type Person } from '../components/person';
 import { errorPage } from './content';
-
-const FIELDS = ['job_title', 'department', 'phone', 'mobile', 'office'];
+import { fieldLabel, type UserField } from '../components/profilecard';
 
 function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.slice(0, 1)).join('').toUpperCase() || '?';
@@ -24,8 +24,9 @@ function tel(v: string): string {
 export async function personView({ params, main }: RouteCtx): Promise<void> {
   setContext(0, [], []);
   let p: Person;
+  let fields: UserField[];
   try {
-    p = await api.get<Person>(`people/${Number(params.id)}`);
+    [p, fields] = await Promise.all([api.get<Person>(`people/${Number(params.id)}`), api.get<UserField[]>('user-fields')]);
   } catch (e) {
     errorPage(main, e);
     return;
@@ -38,11 +39,17 @@ export async function personView({ params, main }: RouteCtx): Promise<void> {
   const rows: HTMLElement[] = [];
   const row = (label: string, value: Node | string) => rows.push(h('dt', null, label), h('dd', null, value));
   if (p.handle) row(t('person.handle'), p.handle);
-  for (const f of FIELDS) {
-    const v = p.card[f];
-    if (!v) continue;
-    row(t(`profile.card_${f}`), f === 'phone' || f === 'mobile' ? h('a', { href: `tel:${tel(v)}` }, v) : v);
+  // the fields the server let the viewer see, in the order of the administration
+  const value = (f: UserField, v: string): Node | string =>
+    f.type === 'phone' ? h('a', { href: `tel:${tel(v)}` }, v)
+      : f.type === 'email' ? h('a', { href: `mailto:${v}` }, v)
+        : f.type === 'url' && /^https?:\/\//i.test(v) ? h('a', { href: v, rel: 'noopener noreferrer' }, v)
+          : f.type === 'select' ? (f.options.find((o) => o.value === v)?.labels[state.lang] || v) : v;
+  for (const f of fields) {
+    const v = p.card[f.key];
+    if (v && f.type !== 'textarea') row(fieldLabel(f), value(f, v));
   }
+  const texts = fields.filter((f) => f.type === 'textarea' && p.card[f.key]);
   if (p.email) row(t('person.email'), h('a', { href: `mailto:${p.email}` }, p.email));
   const actions = h('div', { class: 'ew-person-actions' },
     p.email ? h('a', { class: 'ew-btn ew-btn--secondary', href: `mailto:${p.email}` }, t('person.send_email')) : null,
@@ -56,6 +63,6 @@ export async function personView({ params, main }: RouteCtx): Promise<void> {
       photo,
       h('div', null,
         rows.length ? h('dl', { class: 'ew-dl' }, ...rows) : null,
-        p.card.about ? h('div', null, h('h2', null, t('profile.card_about')), h('p', { class: 'ew-person-about' }, p.card.about)) : null,
+        ...texts.map((f) => h('div', null, h('h2', null, fieldLabel(f)), h('p', { class: 'ew-person-about' }, p.card[f.key]))),
         actions.childElementCount ? actions : null)));
 }
