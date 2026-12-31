@@ -3,7 +3,6 @@ package server
 import (
 	"net/http"
 
-	"github.com/mtsonline/enterprisewiki/internal/auth"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 )
 
@@ -17,8 +16,7 @@ func (s *Server) routesProfile() {
 		if err != nil {
 			return nil, err
 		}
-		prof, err := s.app.Auth.Profile(r.Context(), p.ID())
-		return map[string]any{"profile": prof, "fields": auth.ProfileFields, "photo_policy": s.app.Auth.PhotoPolicy(), "email_policy": s.app.Auth.EmailPolicy()}, err
+		return s.profileAnswer(r, p.ID())
 	})
 	// GET /api/v1/people/{id} – what the caller may see of a person
 	// (business card, e-mail address only if allowed)
@@ -51,8 +49,7 @@ func (s *Server) routesProfile() {
 		if err != nil {
 			return nil, err
 		}
-		prof, err := s.app.Auth.Profile(r.Context(), id)
-		return map[string]any{"profile": prof, "fields": auth.ProfileFields, "photo_policy": s.app.Auth.PhotoPolicy(), "email_policy": s.app.Auth.EmailPolicy()}, err
+		return s.profileAnswer(r, id)
 	})
 	// action: core.users.profile.set
 	s.handle("PUT /api/v1/admin/users/{id}/profile", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -69,4 +66,24 @@ func (s *Server) routesProfile() {
 		}
 		return s.app.Auth.SetProfile(r.Context(), id, in)
 	})
+}
+
+// profileAnswer is the profile of a user for its form: the values, the
+// user fields that are not archived, which of them a sign-in provider set
+// (locked), and the rules for the photo and the e-mail address.
+func (s *Server) profileAnswer(r *http.Request, uid int64) (any, error) {
+	prof, err := s.app.Auth.Profile(r.Context(), uid)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := s.app.Auth.UserFields(r.Context(), false)
+	if err != nil {
+		return nil, err
+	}
+	sources, err := s.app.Auth.FieldSources(r.Context(), uid)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"profile": prof, "fields": fields, "sources": sources,
+		"photo_policy": s.app.Auth.PhotoPolicy(), "email_policy": s.app.Auth.EmailPolicy()}, nil
 }

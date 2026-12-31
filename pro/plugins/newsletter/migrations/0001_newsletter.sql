@@ -16,6 +16,12 @@ CREATE TABLE newsletters (
     -- the footer of every issue and of the e-mail of a sign-up, for
     -- example the imprint the law asks for (set by who manages it)
     footer      text NOT NULL DEFAULT '' CHECK (length(footer) <= 2000),
+    -- the name in issues for a contact without one ({{name}})
+    name_fallback text NOT NULL DEFAULT '' CHECK (length(name_fallback) <= 100 AND name_fallback !~ '[[:cntrl:]]'),
+    -- the e-mail to a contact who confirmed the sign-up (none if empty)
+    welcome_subject text NOT NULL DEFAULT '' CHECK (length(welcome_subject) <= 190 AND welcome_subject !~ '[[:cntrl:]]'),
+    welcome_body    text NOT NULL DEFAULT '' CHECK (length(welcome_body) <= 10000),
+    CHECK ((welcome_subject = '') = (welcome_body = '')),
     created_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (site, id)
 );
@@ -44,7 +50,8 @@ CREATE TABLE contacts (
     site            text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
     newsletter      bigint NOT NULL CHECK (newsletter > 0),
     address         text CHECK (address IS NULL OR length(address) BETWEEN 3 AND 254),
-    name            text NOT NULL DEFAULT '' CHECK (length(name) <= 200),
+    -- one line: the name goes into the subject of issues ({{name}})
+    name            text NOT NULL DEFAULT '' CHECK (length(name) <= 200 AND name !~ '[[:cntrl:]]'),
     state           text NOT NULL CHECK (state IN ('pending', 'active', 'left')),
     -- how the contact came: added by a manager of the newsletter (their
     -- id), or signed up itself with the block of a page
@@ -89,8 +96,10 @@ CREATE TABLE issues (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     site        text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
     newsletter  bigint NOT NULL CHECK (newsletter > 0),
-    subject     text NOT NULL CHECK (length(subject) BETWEEN 1 AND 200),
-    body        text NOT NULL CHECK (length(body) BETWEEN 1 AND 100000),
+    -- the limits leave room for "[Test] ", the footer and the line to
+    -- leave the list within those of the wiki's mail (200 and 20 000)
+    subject     text NOT NULL CHECK (length(subject) BETWEEN 1 AND 190 AND subject !~ '[[:cntrl:]]'),
+    body        text NOT NULL CHECK (length(body) BETWEEN 1 AND 17000),
     state       text NOT NULL DEFAULT 'draft' CHECK (state IN ('draft', 'sent')),
     created_by  bigint,
     created_at  timestamptz NOT NULL DEFAULT now(),

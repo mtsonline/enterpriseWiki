@@ -58,6 +58,9 @@ type ExternalIdentity struct {
 	Attributes map[string]any
 	// Alias is the wiki user name the provider maps (see Mapping.AliasFrom).
 	Alias string
+	// Fields are the values of user fields the provider maps (see
+	// Mapping.FieldMapping); nil when it maps none.
+	Fields map[string]string
 	// SessionID and LogoutHint let the provider end the session later
 	// (single logout): OIDC sid and id token, SAML SessionIndex and NameID.
 	SessionID, LogoutHint string
@@ -552,6 +555,9 @@ func (s *Service) syncIdentity(ctx context.Context, ext *ExternalIdentity) (int6
 		}
 		if linked {
 			s.syncAlias(ctx, uid, ext)
+			if err := s.syncFields(ctx, uid, ext); err != nil {
+				return 0, err
+			}
 			return uid, s.syncMemberships(ctx, uid, ext)
 		}
 	}
@@ -590,6 +596,9 @@ func (s *Service) syncIdentity(ctx context.Context, ext *ExternalIdentity) (int6
 	}
 	if ext.Provider != "local" {
 		s.syncAlias(ctx, id, ext)
+		if err := s.syncFields(ctx, id, ext); err != nil {
+			return 0, err
+		}
 	}
 	return id, s.syncMemberships(ctx, id, ext)
 }

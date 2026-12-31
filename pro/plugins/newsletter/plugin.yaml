@@ -292,7 +292,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     response:
-      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "footer": {"type": "string"}}}'
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "footer": {"type": "string"}, "name_fallback": {"type": "string"}, "welcome_subject": {"type": "string"}, "welcome_body": {"type": "string"}}}'
     success_status: 200
     examples:
       - name: default
@@ -303,19 +303,19 @@ actions:
     method: PUT
     path: newsletters/{newsletter}/settings
     summary: {text: {en: Change the settings of a newsletter, de: Die Einstellungen eines Newsletters ändern}}
-    description: {text: {en: "The footer ends every issue and the e-mail of a sign-up, for example with the imprint.", de: "Die Fußzeile beendet jede Ausgabe und die E-Mail einer Anmeldung, zum Beispiel mit dem Impressum."}}
+    description: {text: {en: "The footer ends every issue and every e-mail of a sign-up, for example with the imprint. The name fallback stands for {{person.display_name}} for a contact without a name. The welcome e-mail (subject and text, or neither) goes to each contact who confirms the sign-up. A field that is left out stays as it is.", de: "Die Fußzeile beendet jede Ausgabe und jede E-Mail einer Anmeldung, zum Beispiel mit dem Impressum. Der Ersatzname steht für {{person.display_name}} bei einem Kontakt ohne Namen. Die Willkommens-E-Mail (Betreff und Text, oder keines von beiden) geht an jeden Kontakt, der die Anmeldung bestätigt. Ein weggelassenes Feld bleibt, wie es ist."}}
     permission: {key: pro.newsletter.manage, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
     safety: {changes: true}
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["footer"], "properties": {"footer": {"type": "string", "maxLength": 2000}}}'
+      json: '{"type": "object", "additionalProperties": false, "properties": {"footer": {"type": "string", "maxLength": 2000}, "name_fallback": {"type": "string", "maxLength": 100}, "welcome_subject": {"type": "string", "maxLength": 190}, "welcome_body": {"type": "string", "maxLength": 10000}}}'
     success_status: 204
     examples:
       - name: default
         given: ['pro.newsletter.create#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
-        body_json: '{"footer": "Example Ltd, 1 Example Street, example.com"}'
+        body_json: '{"footer": "Example Ltd, 1 Example Street, example.com", "name_fallback": "reader", "welcome_subject": "Welcome", "welcome_body": "Hello {{person.display_name}}, thank you for signing up."}'
   - id: pro.newsletter.issues.list
     category: CATEGORY_ACTION
     method: GET
@@ -341,7 +341,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["subject", "body"], "properties": {"subject": {"type": "string", "minLength": 1, "maxLength": 200}, "body": {"type": "string", "minLength": 1, "maxLength": 100000}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["subject", "body"], "properties": {"subject": {"type": "string", "minLength": 1, "maxLength": 190}, "body": {"type": "string", "minLength": 1, "maxLength": 17000}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}}}'
     success_status: 201
@@ -360,7 +360,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["subject", "body"], "properties": {"subject": {"type": "string", "minLength": 1, "maxLength": 200}, "body": {"type": "string", "minLength": 1, "maxLength": 100000}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["subject", "body"], "properties": {"subject": {"type": "string", "minLength": 1, "maxLength": 190}, "body": {"type": "string", "minLength": 1, "maxLength": 17000}}}'
     success_status: 204
     examples:
       - name: default
@@ -381,11 +381,28 @@ actions:
       - name: default
         given: ['pro.newsletter.issues.add#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+  - id: pro.newsletter.issues.check
+    category: CATEGORY_ACTION
+    method: GET
+    path: newsletters/{newsletter}/issues/{issue}/check
+    summary: {text: {en: Check an issue before sending, de: Eine Ausgabe vor dem Verschicken prüfen}}
+    description: {text: {en: "Finds unknown placeholders, links without https or without a text, and images (a plain text e-mail shows only their address); counts the contacts without a name if the issue uses {{person.display_name}} without a name fallback. Changes nothing.", de: "Findet unbekannte Platzhalter, Links ohne https oder ohne Text und Bilder (eine Text-E-Mail zeigt nur ihre Adresse); zählt die Kontakte ohne Namen, wenn die Ausgabe {{person.display_name}} ohne Ersatznamen nutzt. Ändert nichts."}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"problems": {"type": "array"}, "contacts_without_name": {"type": "integer"}}}'
+    success_status: 200
+    examples:
+      - name: default
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
   - id: pro.newsletter.issues.test
     category: CATEGORY_ACTION
     method: POST
     path: newsletters/{newsletter}/issues/{issue}/test
     summary: {text: {en: Send a test of an issue to yourself, de: Einen Test einer Ausgabe an sich selbst schicken}}
+    description: {text: {en: "{{person.display_name}} and {{person.email}} show as marks.", de: "{{person.display_name}} und {{person.email}} erscheinen als Markierungen."}}
     permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
     safety: {changes: true}
     path_params:
@@ -395,6 +412,24 @@ actions:
       - name: default
         given: ['pro.newsletter.issues.add#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+  - id: pro.newsletter.issues.test_people
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/issues/{issue}/test-people
+    summary: {text: {en: Send a test of an issue to people of the wiki, de: Einen Test einer Ausgabe an Personen des Wikis schicken}}
+    description: {text: {en: "To up to 10 people of the wiki (people: e-mail addresses or user names, separated by commas, as you may see them); never to other addresses. {{person.display_name}} and {{person.email}} show as marks.", de: "An bis zu 10 Personen des Wikis (people: E-Mail-Adressen oder Benutzernamen, durch Kommas getrennt, so wie Sie sie sehen dürfen); nie an andere Adressen. {{person.display_name}} und {{person.email}} erscheinen als Markierungen."}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["people"], "properties": {"people": {"type": "string", "minLength": 1, "maxLength": 3000}}}'
+    success_status: 204
+    examples:
+      - name: default
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+        body_json: '{"people": "nobody-${unique}@example.com"}'
   - id: pro.newsletter.issues.send
     category: CATEGORY_ACTION
     method: POST

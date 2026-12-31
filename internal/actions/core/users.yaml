@@ -858,3 +858,137 @@ actions:
         en: "Delete a group (SCIM 2.0, for directories)"
         de: "Gruppe löschen (SCIM 2.0, für Verzeichnisse)"
     safety: {changes: true}
+  - id: core.user_fields.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/user-fields
+    success_status: 200
+    summary:
+      text:
+        en: List the fields of user accounts
+        de: Felder der Benutzerkonten auflisten
+    signed_in: true
+    cli: {command: [user-fields, list], builtin: true}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+  - id: core.user_fields.admin.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/user-fields
+    success_status: 200
+    summary:
+      text:
+        en: List all fields of user accounts, the archived ones too
+        de: Alle Felder der Benutzerkonten auflisten, auch die archivierten
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    cli: {command: [user-fields, list], builtin: true}
+    ui: {entry: /app/admin/userfields}
+    examples:
+      - name: default
+        as: member
+  - id: core.user_fields.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/user-fields
+    success_status: 201
+    summary:
+      text:
+        en: Add a field to all user accounts
+        de: Allen Benutzerkonten ein Feld hinzufügen
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true, audit_event: user.field.add}
+    cli: {command: [user-fields, add], builtin: true}
+    ui: {entry: /app/admin/userfields}
+    examples:
+      - name: default
+        as: member
+        body_json: '{"key": "f_${unique}", "labels": {"en": "Room", "de": "Raum"}, "visibility": "users"}'
+        expect_json: '{"type": "text", "editable_by": "self"}'
+      - name: reserved
+        as: member
+        body_json: '{"key": "email", "labels": {"en": "E-mail"}}'
+        status: 400
+  - id: core.user_fields.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: /api/v1/admin/user-fields/{key}
+    success_status: 200
+    summary:
+      text:
+        en: Change a field of user accounts
+        de: Ein Feld der Benutzerkonten ändern
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true, audit_event: user.field.set}
+    cli: {command: [user-fields, set], builtin: true}
+    ui: {entry: /app/admin/userfields}
+    examples:
+      - name: default
+        as: member
+        given: ['core.user_fields.add#default']
+        path_params_json: '{"key": "${given.core.user_fields.add#default.key}"}'
+        body_json: '{"labels": {"en": "Office room"}, "visibility": "nobody", "editable_by": "admins"}'
+        expect_json: '{"visibility": "nobody", "editable_by": "admins"}'
+  - id: core.user_fields.archive
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/user-fields/{key}/archive
+    success_status: 204
+    summary:
+      text:
+        en: Archive a field of user accounts (hidden, values kept)
+        de: Ein Feld der Benutzerkonten archivieren (ausgeblendet, Werte bleiben)
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true, audit_event: user.field.archive}
+    cli: {command: [user-fields, archive], builtin: true}
+    ui: {entry: /app/admin/userfields}
+    examples:
+      - name: default
+        as: member
+        given: ['core.user_fields.add#default']
+        path_params_json: '{"key": "${given.core.user_fields.add#default.key}"}'
+  - id: core.user_fields.restore
+    category: CATEGORY_ACTION
+    method: POST
+    path: /api/v1/admin/user-fields/{key}/restore
+    success_status: 204
+    summary:
+      text:
+        en: Restore an archived field of user accounts
+        de: Ein archiviertes Feld der Benutzerkonten wiederherstellen
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true, audit_event: user.field.restore}
+    cli: {command: [user-fields, restore], builtin: true}
+    ui: {entry: /app/admin/userfields}
+    examples:
+      - name: default
+        as: member
+        given: ['core.user_fields.archive#default']
+        path_params_json: '{"key": "${given.core.user_fields.add#default.key}"}'
+  - id: core.user_fields.purge
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/admin/user-fields/{key}
+    response:
+      json: '{"type": "object", "properties": {"accounts": {"type": "integer", "description": "the accounts whose value was deleted"}}}'
+    success_status: 200
+    summary:
+      text:
+        en: Delete an archived field of user accounts and its values for good
+        de: Ein archiviertes Feld der Benutzerkonten und seine Werte endgültig löschen
+    permission: {key: core.users.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true, recent_sign_in: true, audit_event: user.field.purge}
+    cli: {command: [user-fields, purge], builtin: true}
+    ui: {entry: /app/admin/userfields}
+    examples:
+      - name: default
+        as: admin
+        given: ['core.user_fields.archive#default']
+        path_params_json: '{"key": "${given.core.user_fields.add#default.key}"}'
+        expect_json: '{"accounts": 0}'
+      - name: active
+        as: admin
+        given: ['core.user_fields.add#default']
+        path_params_json: '{"key": "${given.core.user_fields.add#default.key}"}'
+        status: 409

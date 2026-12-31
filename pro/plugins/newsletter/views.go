@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 
@@ -214,13 +213,20 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		}
 		p := node{"newsletter": id, "issue": strconv.FormatInt(issue, 10)}
 		part := []node{}
+		if found := checkText(subject, body); len(found) > 0 {
+			part = append(part, problemsPart(found))
+		}
 		if write {
 			part = append(part, node{"kind": "form", "label": tr("Draft: "+subject, "Entwurf: "+subject),
 				"action": "pro.newsletter.issues.update", "params": p, "submit": tr("Save the draft", "Entwurf speichern"),
 				"fields": []node{
 					{"name": "subject", "label": tr("Subject", "Betreff"), "type": "text", "value": subject, "required": true},
-					{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "value": body, "required": true}}},
+					{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "value": body, "required": true, "help": placeholderHelp}}},
 				node{"kind": "button", "label": tr("Send a test to me", "Einen Test an mich schicken"), "action": "pro.newsletter.issues.test", "params": p, "variant": "secondary"},
+				node{"kind": "form", "label": tr("Send a test to people of the wiki", "Einen Test an Personen des Wikis schicken"),
+					"action": "pro.newsletter.issues.test_people", "params": p, "submit": tr("Send the test", "Test schicken"), "fields": []node{
+						{"name": "people", "label": tr("E-mail addresses or user names (up to 10, separated by commas)", "E-Mail-Adressen oder Benutzernamen (bis zu 10, durch Kommas getrennt)"),
+							"type": "text", "required": true}}},
 				node{"kind": "button", "label": tr("Delete the draft "+subject, "Den Entwurf "+subject+" löschen"), "action": "pro.newsletter.issues.remove", "params": p, "variant": "danger"})
 		} else {
 			part = append(part, node{"kind": "text", "text": tr("Draft: "+subject, "Entwurf: "+subject)})
@@ -239,7 +245,7 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 			"action": "pro.newsletter.issues.add", "params": node{"newsletter": id}, "submit": tr("Save as draft", "Als Entwurf speichern"),
 			"fields": []node{
 				{"name": "subject", "label": tr("Subject", "Betreff"), "type": "text", "required": true},
-				{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "required": true}}})
+				{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "required": true, "help": placeholderHelp}}})
 	}
 	sent, err := db.QueryContext(ctx, `SELECT subject, to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI "UTC"'), COALESCE(recipients, 0)
 		FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'sent' ORDER BY sent_at DESC, id DESC LIMIT $2`, nl, viewSent, st)
@@ -271,22 +277,51 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 	return node{"kind": "section", "title": tr("Issues", "Ausgaben"), "children": children}, nil
 }
 
+// placeholderHelp explains the placeholders of an issue.
+var placeholderHelp = tr("{{person.display_name}} is the name of each contact, {{person.email}} their address.",
+	"{{person.display_name}} ist der Name jedes Kontakts, {{person.email}} seine Adresse.")
+
+// problemsPart shows the findings of the checks before sending.
+func problemsPart(found []problem) node {
+	what := map[string][2]string{
+		"placeholder": {"Unknown placeholder, it arrives as typed: ", "Unbekannter Platzhalter, er kommt so an, wie er geschrieben ist: "},
+		"link-text":   {"Link without a text: ", "Link ohne Text: "},
+		"link-scheme": {"Link that is not a web link: ", "Link, der kein Weblink ist: "},
+		"link-http":   {"Link without https (not encrypted): ", "Link ohne https (nicht verschlüsselt): "},
+		"image":       {"Image: an e-mail as text shows only its address: ", "Bild: Eine E-Mail als Text zeigt nur seine Adresse: "},
+	}
+	items := make([]any, 0, len(found))
+	for _, f := range found {
+		label := what[f.Kind]
+		items = append(items, tr(label[0]+f.Text, label[1]+f.Text))
+	}
+	return node{"kind": "section", "title": tr("Check before sending", "Prüfung vor dem Verschicken"), "children": []node{
+		{"kind": "notice", "tone": "warning", "text": tr(fmt.Sprintf("Look at %d things before sending.", len(found)), fmt.Sprintf("Sehen Sie sich vor dem Verschicken %d Dinge an.", len(found)))},
+		{"kind": "list", "items": items}}}
+}
+
 // settingsPart: the number of the newsletter (for its sign-up block) and
-// the form of its footer, for who manages it.
+// the form of its settings (footer, name fallback, welcome e-mail), for
+// who manages it.
 func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, error) {
-	var footer string
-	err := db.QueryRowContext(ctx, `SELECT footer FROM newsletters WHERE site = $1 AND id = $2`, st, nl).Scan(&footer)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	cur, err := readSettings(ctx, db, st, nl)
+	if err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
 	}
 	id := strconv.FormatInt(nl, 10)
 	return node{"kind": "section", "title": tr("Settings", "Einstellungen"), "children": []node{
 		{"kind": "text", "text": tr("Number of this newsletter, for the block \"Newsletter sign-up\": "+id,
 			"Nummer dieses Newsletters, für den Baustein „Newsletter-Anmeldung“: "+id)},
-		{"kind": "form", "label": tr("Footer of every e-mail", "Fußzeile jeder E-Mail"), "action": "pro.newsletter.settings.put",
+		{"kind": "form", "label": tr("Settings of the e-mails", "Einstellungen der E-Mails"), "action": "pro.newsletter.settings.put",
 			"params": node{"newsletter": id}, "submit": tr("Save", "Speichern"), "fields": []node{
-				{"name": "footer", "label": tr("Footer, for example the imprint", "Fußzeile, zum Beispiel das Impressum"), "type": "textarea", "value": footer,
-					"help": tr("It ends every issue and the e-mail of a sign-up.", "Sie beendet jede Ausgabe und die E-Mail einer Anmeldung.")}}},
+				{"name": "footer", "label": tr("Footer, for example the imprint", "Fußzeile, zum Beispiel das Impressum"), "type": "textarea", "value": cur.Footer,
+					"help": tr("It ends every issue and every e-mail of a sign-up.", "Sie beendet jede Ausgabe und jede E-Mail einer Anmeldung.")},
+				{"name": "name_fallback", "label": tr("Name for contacts without one", "Name für Kontakte ohne Namen"), "type": "text", "value": cur.NameFallback,
+					"help": tr("Stands for {{person.display_name}}, for example \"reader\". Empty: {{person.display_name}} stays empty.", "Steht für {{person.display_name}}, zum Beispiel „Leserin und Leser“. Leer: {{person.display_name}} bleibt leer.")},
+				{"name": "welcome_subject", "label": tr("Subject of the welcome e-mail", "Betreff der Willkommens-E-Mail"), "type": "text", "value": cur.WelcomeSubject},
+				{"name": "welcome_body", "label": tr("Text of the welcome e-mail", "Text der Willkommens-E-Mail"), "type": "textarea", "value": cur.WelcomeBody,
+					"help": tr("Goes to each contact who confirms the sign-up. Leave subject and text empty for none.",
+						"Geht an jeden Kontakt, der die Anmeldung bestätigt. Betreff und Text leer lassen für keine.")}}},
 	}}, nil
 }
 

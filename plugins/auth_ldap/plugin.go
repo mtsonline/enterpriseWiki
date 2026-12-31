@@ -16,6 +16,7 @@
 //	group_filter: (|(member={dn})(uniqueMember={dn})(memberUid={username}))
 //	group_name_attribute: cn
 //	+ group_mapping / role_mapping / default_groups / default_roles / keep_unmapped_groups
+//	+ field_mapping: {first_name: givenName, last_name: sn}   # user fields from attributes
 package auth_ldap
 
 import (
@@ -31,6 +32,7 @@ import (
 	"net"
 	"net/http"
 	neturl "net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -276,7 +278,22 @@ func entryAttributes(s map[string]any) []string {
 	if a := auth.Setting(s, "username_from", ""); a != "" {
 		attrs = append(attrs, a)
 	}
-	return attrs
+	// the attributes the user fields are taken from (field_mapping)
+	return append(attrs, mappedAttributes(s)...)
+}
+
+// mappedAttributes are the attributes of the setting field_mapping, in a
+// fixed order.
+func mappedAttributes(s map[string]any) []string {
+	m := auth.StringMap(s["field_mapping"])
+	out := make([]string, 0, len(m))
+	for _, a := range m {
+		if a = strings.TrimSpace(a); a != "" && !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // entryIdentity builds the identity of a directory entry (without groups).
@@ -287,6 +304,9 @@ func (p *Provider) entryIdentity(s map[string]any, e *ldap.Entry, fallbackUser s
 		Email: e.GetAttributeValue(auth.Setting(s, "attr_email", "mail")), DisplayName: e.GetAttributeValue(auth.Setting(s, "attr_display_name", "cn")),
 		Attributes: map[string]any{"dn": e.DN}}
 	if a := auth.Setting(s, "username_from", ""); a != "" {
+		id.Attributes[a] = e.GetAttributeValue(a)
+	}
+	for _, a := range mappedAttributes(s) {
 		id.Attributes[a] = e.GetAttributeValue(a)
 	}
 	if id.Username == "" {

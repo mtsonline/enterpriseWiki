@@ -2880,6 +2880,61 @@ test('SCIM provisioning clients', async () => {
   }
 });
 
+test('user fields of all accounts', async () => {
+  const toastOn = (re) => page.locator('.ew-toast', { hasText: re }).first().waitFor();
+  const key = `desk${run}`.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40);
+  await page.goto(`${BASE}/app/admin/userfields`);
+  await idle();
+  await page.getByRole('button', { name: /^(add a field|feld hinzufügen)$/i }).click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.getByLabel(/^(key|schlüssel)/i).fill(key);
+  await dlg.getByLabel(/^(label \(english\)|bezeichnung \(englisch\))/i).fill(`Desk ${run}`);
+  await dlg.getByLabel(/^(label \(german\)|bezeichnung \(deutsch\))/i).fill(`Schreibtisch ${run}`);
+  await a11y('add a user field');
+  await dlg.locator('button[type=submit]').click();
+  const row = page.locator('tr', { hasText: `{{person.${key}}}` });
+  await row.waitFor();
+  await a11y('user fields');
+  // changed: visible to everybody (the person page of guests shows it)
+  await row.getByRole('button', { name: /^(edit|bearbeiten):/i }).click();
+  const edit = page.locator('dialog[open]');
+  await edit.getByLabel(/^(visible to|sichtbar für)/i).selectOption('public');
+  await edit.locator('button[type=submit]').click();
+  // (the cells of a row run together in its text: no word boundaries)
+  await page.locator('tr', { hasText: `{{person.${key}}}` }).locator('td', { hasText: /^(everybody|alle)$/i }).waitFor();
+  assert.equal((await call('GET', '/api/v1/user-fields')).find((f) => f.key === key)?.visibility, 'public', 'visibility saved');
+  // the person fills it in the business card; the person page shows it
+  await page.goto(BASE + '/app/profile');
+  await idle();
+  await page.getByLabel(new RegExp(`^(desk|schreibtisch) ${run}`, 'i')).fill('B 2.17');
+  await page.locator('#ew-card button[type=submit]').click();
+  await toastOn(/saved|gespeichert/i);
+  const me = (await call('GET', '/api/v1/auth/me')).user;
+  await page.goto(`${BASE}/app/people/${me.id}`);
+  await idle();
+  await page.getByText('B 2.17').waitFor();
+  await a11y('person page with a user field');
+  // archived: hidden, the value kept; restored: back
+  await page.goto(`${BASE}/app/admin/userfields`);
+  await idle();
+  await page.locator('tr', { hasText: `{{person.${key}}}` }).getByRole('button', { name: /^(archive|archivieren):/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(archive|archivieren)$/i }).click();
+  await toastOn(/field archived|feld archiviert/i);
+  assert.ok(!(await call('GET', '/api/v1/user-fields')).some((f) => f.key === key), 'archived field listed');
+  assert.equal((await call('GET', '/api/v1/me/profile')).profile[key], 'B 2.17', 'value kept');
+  await page.locator('tr', { hasText: `{{person.${key}}}` }).getByRole('button', { name: /^(restore|wiederherstellen):/i }).click();
+  await toastOn(/field restored|feld wiederhergestellt/i);
+  assert.ok((await call('GET', '/api/v1/user-fields')).some((f) => f.key === key), 'restored field listed');
+  // deleting for good needs an archived field
+  await call('POST', `/api/v1/admin/user-fields/${key}/archive`);
+  await page.goto(`${BASE}/app/admin/userfields`);
+  await idle();
+  await page.locator('tr', { hasText: `{{person.${key}}}` }).getByRole('button', { name: /^(delete for good|endgültig löschen):/i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(delete for good|endgültig löschen)$/i }).click();
+  await toastOn(/field and values deleted|feld und werte gelöscht/i);
+  assert.equal((await call('GET', '/api/v1/me/profile')).profile[key], undefined, 'value deleted');
+});
+
 // TOTP code of a base32 secret (RFC 6238) for the second-factor tests
 function totpCode(secret, offset = 0) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';

@@ -656,7 +656,7 @@ Je nach Einrichtung melden Sie sich mit Benutzername und Passwort an (lokales Ko
 - **Sitzungen**: wo Sie angemeldet sind; einzelne Sitzungen beenden oder „Überall sonst abmelden“,
 - **API-Keys** für Skripte: Rechte, Kategorie und Ablaufdatum wählen. Der Schlüssel wird nur einmal angezeigt,
 - **SSH-Schlüssel** für die passwortlose Anmeldung an der API,
-- **Visitenkarte** (Foto, Funktion, Abteilung, Telefon, Büro, „Über mich“) für Team-Seiten. Wer Ihr Foto sieht (nur Sie, angemeldete Personen oder alle), wählen Sie im Rahmen der Vorgaben der Administration,
+- **Visitenkarte** (Foto und die Benutzerfelder: Titel vor dem Namen, Vorname, Nachname, Titel nach dem Namen, Funktion, Abteilung, Telefon, Mobil, Büro, „Über mich“ und die Felder, die die Administration hinzufügt) für Team-Seiten und Ihre Personenseite. Ein Feld, das Ihr Anmeldeanbieter setzt, ist gesperrt; Sie ändern es dort. Manche Felder ändert nur die Administration. Wer Ihr Foto sieht (nur Sie, angemeldete Personen oder alle), wählen Sie im Rahmen der Vorgaben der Administration,
 - **Beobachtungen**, **zugewiesene Beobachtungen** und **Feed- und Kalender-Links**,
 - **E-Mail-Benachrichtigungen** (auch für Erwähnungen und geteilte Seiten),
 - **Hinweis auf lange Sätze:** nur, wenn die Website ihn anbietet. *Wie die Website es vorgibt* folgt der Einstellung der Administration; *An* oder *Aus* ist Ihre eigene Wahl (auch `ewiki pref set readability on --as NAME`).
@@ -666,7 +666,7 @@ Je nach Einrichtung melden Sie sich mit Benutzername und Passwort an (lokales Ko
 
 Überall, wo eine Person genannt wird (unter einer Seite, im Verlauf, in Kommentaren und Entwürfen, in Vorgängen von Abläufen, als Autor von Beiträgen und Terminen, auf Team-Seiten und in den Personen-Bausteinen, in Formular-Einsendungen, Zugangsanfragen, im Papierkorb und in der Administration), ist der Name ein Knopf – wenn Sie diese Person öffnen dürfen. Er öffnet ein Menü:
 
-- **Profil öffnen:** die Seite der Person (`/app/people/…`) mit der Visitenkarte: Foto (wie die Person es erlaubt), Funktion, Abteilung, Telefon, Mobil, Büro, „Über mich“.
+- **Profil öffnen:** die Seite der Person (`/app/people/…`) mit der Visitenkarte: Foto (wie die Person es erlaubt) und die Benutzerfelder, die Sie sehen dürfen.
 - **E-Mail senden:** nur, wenn Sie die Adresse sehen dürfen (siehe unten). Es öffnet Ihr E-Mail-Programm.
 - Plugins können Einträge hinzufügen, z. B. einen Anruf.
 

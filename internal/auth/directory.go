@@ -269,6 +269,17 @@ func (s *Service) syncDirectoryTx(ctx context.Context, tx pgx.Tx, in DirectorySy
 		}
 		rep.Updated = int(tag.RowsAffected())
 	}
+	// the user fields the provider maps (field_mapping), for all accounts
+	// of the directory at once; accounts of a SCIM client keep its values
+	fieldValues := map[int64]map[string]string{}
+	for subject, e := range entries {
+		if a, ok := current[subject]; ok && !a.scim {
+			fieldValues[a.id] = e.Fields
+		}
+	}
+	if err := s.syncFieldsBulk(ctx, tx, p, fieldValues); err != nil {
+		return fmt.Errorf("user fields: %w", err)
+	}
 	if len(disable) > 0 {
 		if _, err := tx.Exec(ctx, `UPDATE users SET disabled = true, disabled_by = 'directory', updated_at = now() WHERE id = ANY($1)`, disable); err != nil {
 			return err

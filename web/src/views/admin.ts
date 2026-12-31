@@ -30,7 +30,7 @@ import { canTranslateAny, hasPerm, isAdmin, isInstanceAdmin, state } from '../co
 import { globalEditor, loadCatalog, permLabel } from '../components/permissions';
 import { permissionsAdmin } from './adminPermissions';
 import { auditAdmin } from './adminAudit';
-import { adminIdentityDialog, inviteDialog, scimAdmin } from './identity';
+import { adminIdentityDialog, inviteDialog, scimAdmin, userFieldsAdmin } from './identity';
 import type { Group, MediaViewers, Quota, Role } from '../core/types';
 import { quotaText } from '../components/quota';
 import { groupName } from '../components/subjects';
@@ -54,11 +54,11 @@ import { packageInspect, packageKeys, packageLeftovers, packageRevocations, pack
 
 interface User { id: number; username: string; provider: string; handle: string; display_name: string; email: string; language: string; disabled: boolean; locked_until: string | null; created_at: string; last_login_at: string | null; groups: number[]; roles: number[]; alias: string | null; alias_source: string; mfa: boolean; upload_quota_mb?: number | null; upload?: Quota }
 
-const CORE_SECTIONS = ['overview', 'users', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'connections', 'updates', 'settings', 'limits', 'data', 'consent', 'privacy', 'erasure', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'import', 'license', 'sites', 'cluster', 'maintenance', 'demo'];
+const CORE_SECTIONS = ['overview', 'users', 'userfields', 'mfa', 'scim', 'groups', 'roles', 'permissions', 'elements', 'website', 'plugins', 'connections', 'updates', 'settings', 'limits', 'data', 'consent', 'privacy', 'erasure', 'mail', 'webhooks', 'cache', 'templates', 'dashboard', 'languages', 'audit', 'keys', 'watches', 'import', 'license', 'sites', 'cluster', 'maintenance', 'demo'];
 
 /** global permission of each administration page ('' = category managers too) */
 const SECTION_PERMS: Record<string, string> = {
-  users: 'core.users.manage', scim: 'core.users.manage', mfa: 'core.settings.manage', groups: 'core.groups.manage', roles: 'core.roles.manage', permissions: '',
+  users: 'core.users.manage', userfields: 'core.users.manage', scim: 'core.users.manage', mfa: 'core.settings.manage', groups: 'core.groups.manage', roles: 'core.roles.manage', permissions: '',
   elements: 'core.elements.admin', plugins: 'core.plugins.manage', connections: 'core.plugins.connections.shared.manage', updates: 'core.plugins.manage', settings: 'core.settings.manage', dashboard: 'core.settings.manage', website: 'core.settings.manage', limits: 'core.settings.manage', data: 'core.settings.manage', consent: 'core.settings.manage', privacy: 'core.settings.manage', erasure: 'core.users.manage',
   mail: 'core.mail.manage', webhooks: 'core.webhooks.manage', cache: 'core.system.manage', languages: 'core.i18n.manage',
   audit: 'core.audit.view', keys: 'core.keys.view', watches: 'core.watches.assign', import: 'core.import.run', license: 'core.license.manage',
@@ -68,7 +68,7 @@ const SECTION_PERMS: Record<string, string> = {
 const CORE_AREAS: Record<string, AdminArea> = {
   overview: 'overview',
   mfa: 'auth', scim: 'auth',
-  users: 'people', groups: 'people', roles: 'people', permissions: 'people', watches: 'people',
+  users: 'people', userfields: 'people', groups: 'people', roles: 'people', permissions: 'people', watches: 'people',
   templates: 'appearance', dashboard: 'appearance', languages: 'appearance',
   elements: 'content', website: 'content', data: 'content', import: 'content', demo: 'content',
   webhooks: 'integrations', mail: 'integrations', connections: 'integrations',
@@ -86,7 +86,8 @@ export function adminSections(): { id: string; label: string; area: AdminArea }[
     if (s === 'sites' || s === 'cluster') return isInstanceAdmin();
     if (s === 'overview' || s === 'demo' || s === 'maintenance') return isAdmin();
     // license and plugin installation concern the whole instance
-    if (s === 'scim') return hasPerm(k) && (state.site.site === 'main' || isInstanceAdmin());
+    // the accounts belong to the instance: their fields are set on the main site
+    if (s === 'scim' || s === 'userfields') return hasPerm(k) && (state.site.site === 'main' || isInstanceAdmin());
     if (s === 'license' || s === 'updates') return hasPerm(k) && (state.site.site === 'main' || isInstanceAdmin());
     return k === '' ? !!state.user && (isAdmin() || hasPerm('core.categories.admin') || state.managesCategories) : hasPerm(k);
   }).map((s) => ({ id: s, label: t(`admin.${s}`), area: CORE_AREAS[s] ?? 'operations' }));
@@ -227,6 +228,7 @@ export async function adminView({ params, query, main }: RouteCtx): Promise<void
       case 'overview': await overviewAdmin(panel); break;
       case 'users': await users(panel, query); break;
       case 'scim': await scimAdmin(panel); break;
+      case 'userfields': await userFieldsAdmin(panel); break;
       case 'mfa': await mfaAdmin(panel); break;
       case 'groups': await groups(panel); break;
       case 'roles': await roles(panel); break;
