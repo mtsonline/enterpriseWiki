@@ -214,3 +214,17 @@
 .ewe-cell-own { inline-size: 3rem; block-size: 2.25rem; padding: 0; border: 1px solid var(--ew-border); }
 .ewe-cell-sample { margin: .5rem 0 0; padding: .4rem .6rem; border: 1px solid var(--ew-border); border-radius: 4px; }
 :is(.ew-content, .ewe-prose) [data-ew-bg] :is(a, code) { color: inherit; }
+/* the live preview beside the editor (below it on narrow screens): the page
+   in the width of a desktop, a tablet or a phone, scaled to fit */
+.ewe-split { display: block; }
+.ewe-editor--preview .ewe-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+@media (max-width: 64rem) { .ewe-editor--preview .ewe-split { grid-template-columns: minmax(0, 1fr); } }
+.ewe-work { min-width: 0; }
+.ewe-preview { border-inline-start: 1px solid var(--ew-border); padding: .5rem; min-width: 0; position: sticky; top: 0; max-height: 100vh; overflow: auto; }
+@media (max-width: 64rem) { .ewe-preview { border-inline-start: 0; border-top: 1px solid var(--ew-border); position: static; max-height: none; } }
+.ewe-preview[hidden] { display: none; }
+.ewe-preview-head { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .25rem; }
+.ewe-preview-status { min-height: 1.25rem; margin: 0 0 .25rem; color: var(--ew-text-muted); font-size: .875rem; }
+.ewe-preview-stage { position: relative; overflow: hidden; background: var(--ew-bg); border: 1px solid var(--ew-border); border-radius: var(--ew-radius); }
+.ewe-preview-frame { display: block; border: 0; transform-origin: 0 0; background: var(--ew-bg); }
+.ewe-preview[data-view="phone"] .ewe-preview-stage, .ewe-preview[data-view="tablet"] .ewe-preview-stage { margin-inline: auto; }

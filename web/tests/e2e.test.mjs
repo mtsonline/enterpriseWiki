@@ -2557,6 +2557,50 @@ test('visual editor: Markdown input, tables, Markdown mode, keyboard', async () 
   assert.equal(await content.locator('.ew-style.ew-fg-red', { hasText: 'Markdown' }).count(), 1, 'styled text');
 });
 
+test('live preview beside the editor: the page as it will look, as desktop, tablet and phone, also in Markdown mode', async () => {
+  await newPage('core.html', `Preview ${run}`);
+  const ed = page.locator('.ewe-prose');
+  await ed.click();
+  await page.keyboard.type('## Seen in the preview\n');
+  const toggle = page.getByRole('button', { name: /^(live preview|live-vorschau)$/i });
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  const frame = page.frameLocator('.ewe-preview-frame');
+  await frame.locator('main.ew-content h2', { hasText: 'Seen in the preview' }).waitFor();
+  // a change is shown a moment later, without saving
+  await page.keyboard.type('Typed **later**');
+  await frame.locator('main.ew-content strong', { hasText: 'later' }).waitFor();
+  // the width of a phone: the frame is laid out 390 pixels wide
+  await page.locator('.ewe-preview').getByRole('button', { name: /^(phone|handy)$/i }).click();
+  const width = () => page.locator('.ewe-preview-frame').evaluate((f) => f.contentDocument.documentElement.clientWidth);
+  assert.equal(await width(), 390, 'phone width');
+  await page.locator('.ewe-preview').getByRole('button', { name: /^tablet$/i }).click();
+  assert.equal(await width(), 820, 'tablet width');
+  // links in the preview do not leave the editor
+  await page.keyboard.type('\n[away](/app/tasks)');
+  const link = frame.locator('main.ew-content a', { hasText: 'away' });
+  await link.waitFor();
+  await link.click({ force: true });
+  const at = page.url();
+  await idle();
+  assert.equal(page.url(), at, 'still in the editor');
+  assert.equal(await ed.isVisible(), true, 'the editor is still there');
+  await a11y('editor with the live preview');
+  // Markdown mode: the preview follows the source
+  await page.getByRole('button', { name: /^(markdown mode|markdown-modus)$/i }).click();
+  const src = page.locator('textarea.ewe-markdown');
+  await src.fill((await src.inputValue()) + '\n\nFrom *Markdown*\n');
+  await frame.locator('main.ew-content em', { hasText: 'Markdown' }).waitFor();
+  await page.getByRole('button', { name: /^(visual mode|visueller modus)$/i }).click();
+  // off again (the choice is kept for the next editor)
+  await toggle.click();
+  assert.equal(await page.locator('.ewe-preview').isHidden(), true);
+  await page.locator('.ewe-preview').getByRole('button', { name: /^desktop$/i }).evaluate((b) => b.click());
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
+  assert.match(await page.locator('.ew-content').first().innerText(), /Seen in the preview/);
+});
+
 test('own anchors of headings and sizes of images: kept through the visual editor, the image dialog sets them, the page shows them', async () => {
   const cat = await m6Category();
   const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', title: `Sizes ${run}`,

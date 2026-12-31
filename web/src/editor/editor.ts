@@ -46,6 +46,7 @@ import type { MacroInfo, MacroParts } from '../core/types';
 import { parse, serialize } from './markdown';
 import { CELL_BG, CELL_COLORS, CELL_SWATCHES, MAX_IMAGE_SIZE, imageSize, schema, textOn } from './schema';
 import { readabilityPlugin, refreshReadability } from './readability';
+import { createLivePreview, type LivePreview } from './livepreview';
 import { debounce, ReadabilityHint, readabilityMaxChars, readabilityRules, textareaItems } from '../components/readability';
 
 export type EditorMode = 'visual' | 'markdown';
@@ -820,6 +821,10 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
   let mode: EditorMode = opts.mode ?? (() => { try { return localStorage.getItem(MODE_KEY) === 'markdown' ? 'markdown' : 'visual'; } catch { return 'visual'; } })();
   let escaped = false;
   const helpId = uid('ewe-help');
+  // the live preview beside the editor (created with the DOM below); every
+  // change of the content, own or of others, renders it again
+  let preview: LivePreview | null = null;
+  const changed = () => { opts.onChange?.(); preview?.changed(); };
 
   // ------------------------------------------------ dialogs (need the view)
 
@@ -943,7 +948,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
       textarea.setRangeText(`\n${src.trim()}\n`, textarea.selectionStart, textarea.selectionEnd, 'end');
       binding?.changed();
       textarea.focus();
-      opts.onChange?.();
+      changed();
       return;
     }
     const doc = parse(src);
@@ -974,7 +979,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
       if (mode === 'markdown') {
         textarea.setRangeText(`\n::include${formatAttrs(params)}\n`, from, to, 'end');
         binding?.changed();
-        opts.onChange?.();
+        changed();
       } else {
         // the selection may have moved while the dialog was open: replace what was chosen
         const node = nodes.macro.create({ name: 'include', params, leaf: true });
@@ -1017,7 +1022,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
       textarea.setRangeText(`${pre}${src}\n`, start, end, 'end');
       binding?.changed();
       textarea.focus();
-      opts.onChange?.();
+      changed();
       return;
     }
     const list = parse(src).firstChild;
@@ -1045,7 +1050,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
       textarea.setRangeText(md, textarea.selectionStart, textarea.selectionEnd, 'end');
       binding?.changed();
       textarea.focus();
-      opts.onChange?.();
+      changed();
     } else {
       // a single paragraph joins the text at the cursor; blocks stay blocks
       const doc = parse(md);
@@ -1111,7 +1116,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
       if (e) {
         textarea.setRangeText(e, textarea.selectionStart, textarea.selectionEnd, 'end');
         binding?.changed();
-        opts.onChange?.();
+        changed();
       }
       textarea.focus();
       return;
@@ -1143,7 +1148,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
       textarea.setRangeText(snippet, start, end, 'end');
       binding?.changed();
       textarea.focus();
-      opts.onChange?.();
+      changed();
       return;
     }
     const { state } = v;
@@ -1368,7 +1373,10 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
     const prev = sep.previousElementSibling;
     if (!prev || prev.classList.contains('ewe-sep')) sep.remove();
   }
-  toolbar.append(h('span', { class: 'ewe-spacer' }), modeBtn);
+  // the live preview: shows the page beside the editor (always offered,
+  // like the mode switch)
+  const previewBtn = h('button', { type: 'button', class: 'ewe-tool ewe-preview-toggle', 'aria-pressed': 'false' }, t('editor.preview'));
+  toolbar.append(h('span', { class: 'ewe-spacer' }), previewBtn, modeBtn);
 
   // own buttons of macros (plugins declare them), after the macro button
   void loadMacros().then((ms) => {
@@ -1566,7 +1574,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
   const surface = h('div', { class: 'ewe-surface' });
   const describedBy = hint ? `${helpId} ${hint.summaryId}` : helpId;
   const textarea = h('textarea', { class: 'ew-input ewe-markdown', rows: 20, 'aria-labelledby': opts.labelId, 'aria-describedby': describedBy, lang: opts.lang, spellcheck: 'true' });
-  textarea.addEventListener('input', () => { opts.onChange?.(); rhMarkdown.run(); });
+  textarea.addEventListener('input', () => { changed(); rhMarkdown.run(); });
   // suggestions of blocks while typing in Markdown: "/" at the start of a
   // line or ":name"
   let mdAt = { from: 0, to: 0, typed: '' };
@@ -1574,7 +1582,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
     if (textarea.value.length >= mdAt.to && mdAt.from < mdAt.to) {
       textarea.setRangeText('', mdAt.from, mdAt.to, 'end');
       binding?.changed();
-      opts.onChange?.();
+      changed();
     }
     void suggestRun(view, c);
   });
@@ -1597,7 +1605,19 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
   const mdWrap = h('div', { class: 'ewe-md-wrap', hidden: true }, textarea);
   const help = h('p', { class: 'ew-help ewe-help', id: helpId });
   const liveBox = h('div', { class: 'ewe-live', hidden: true });
-  const root = h('div', { class: 'ewe-editor' }, opts.toolbarHost ? null : toolbar, liveBox, surface, mdWrap, help, hint?.el ?? null);
+  preview = createLivePreview(() => (mode === 'markdown' ? textarea.value.replace(/\r\n?/g, '\n') : serialize(view.state.doc)), opts.lang);
+  const work = h('div', { class: 'ewe-work' }, liveBox, surface, mdWrap, help, hint?.el ?? null);
+  const root = h('div', { class: 'ewe-editor' }, opts.toolbarHost ? null : toolbar, h('div', { class: 'ewe-split' }, work, preview.el));
+  const PREVIEW_KEY = 'ewiki.editor.preview';
+  const showPreview = (on: boolean) => {
+    preview!.show(on);
+    previewBtn.setAttribute('aria-pressed', String(on));
+    root.classList.toggle('ewe-editor--preview', on);
+    try { localStorage.setItem(PREVIEW_KEY, on ? '1' : ''); } catch { /* kept for this page only */ }
+  };
+  // as the person left it (after the view exists: the preview reads it)
+  queueMicrotask(() => { try { if (localStorage.getItem(PREVIEW_KEY) === '1') showPreview(true); } catch { /* off */ } });
+  previewBtn.addEventListener('click', () => { showPreview(!preview!.shown()); announce(t(preview!.shown() ? 'editor.preview_on' : 'editor.preview_off')); });
   opts.toolbarHost?.replaceChildren(toolbar);
   container.append(root);
 
@@ -1667,7 +1687,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
       const s = view.state.apply(tr);
       view.updateState(s);
       updateToolbar(s);
-      if (tr.docChanged) opts.onChange?.();
+      if (tr.docChanged) changed();
     },
   });
   // right click or a long press on a block (not in its text): its menu
@@ -1709,7 +1729,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
     liveLine(livePeers.length ? t('editor.live_editing') : t('editor.live_alone'));
   }
   const bindMd = () => {
-    if (live && liveOn && mode === 'markdown' && !binding) binding = new TextareaBinding(textarea, live.text, live.awareness, () => opts.onChange?.());
+    if (live && liveOn && mode === 'markdown' && !binding) binding = new TextareaBinding(textarea, live.text, live.awareness, changed);
   };
   const unbindMd = () => { binding?.destroy(); binding = null; };
   if (opts.collab) {
@@ -1872,7 +1892,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
     saved: (rev: number) => { if (liveOn && opts.collab) live?.saved(rev, opts.collab.userId); },
     live: () => ({ on: liveOn, leader: liveOn && !!live?.leader, peers: livePeers }),
     // the view first: its plugins stop listening to the shared document
-    destroy: () => { rhMarkdown.cancel(); unbindMd(); view.destroy(); live?.destroy(); root.remove(); toolbar.remove(); },
+    destroy: () => { rhMarkdown.cancel(); unbindMd(); preview?.destroy(); view.destroy(); live?.destroy(); root.remove(); toolbar.remove(); },
   };
 }
 
