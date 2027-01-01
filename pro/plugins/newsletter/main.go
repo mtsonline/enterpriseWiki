@@ -42,6 +42,7 @@ type newsletter struct {
 	pluginv1.UnimplementedPrivacyServer
 	pluginv1.UnimplementedMacrosServer
 	pluginv1.UnimplementedViewsServer
+	pluginv1.UnimplementedElementTypesServer
 	host *plugin.Host
 	mu   sync.Mutex
 	db   *sql.DB
@@ -137,9 +138,10 @@ func (n *newsletter) mux() http.Handler {
 	mux.HandleFunc("GET /newsletters/{newsletter}/contacts/export", n.managed(exportContacts))
 	mux.HandleFunc("GET /newsletters/{newsletter}/issues", n.managed(listIssues))
 	mux.HandleFunc("POST /newsletters/{newsletter}/issues", n.managed(addIssue))
+	mux.HandleFunc("POST /newsletters/{newsletter}/issue-pages", n.managed(n.addIssuePage))
 	mux.HandleFunc("PUT /newsletters/{newsletter}/issues/{issue}", n.managed(updateIssue))
 	mux.HandleFunc("DELETE /newsletters/{newsletter}/issues/{issue}", n.managed(removeIssue))
-	mux.HandleFunc("GET /newsletters/{newsletter}/issues/{issue}/check", n.managed(checkIssue))
+	mux.HandleFunc("GET /newsletters/{newsletter}/issues/{issue}/check", n.managed(n.checkIssue))
 	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/test", n.managed(n.testIssue))
 	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/test-people", n.managed(n.testIssue))
 	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/send", n.managed(n.sendIssue))

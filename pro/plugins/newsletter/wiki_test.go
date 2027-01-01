@@ -775,3 +775,102 @@ func TestNewsletterContent(t *testing.T) {
 	mailFind(t, addr("ana"), regexp.MustCompile(`Hello Ana Bcc: evil@example.com, this goes to `+regexp.QuoteMeta(addr("ana"))))
 	mailFind(t, addr("ben"), regexp.MustCompile(`Hello dear reader, this goes to `+regexp.QuoteMeta(addr("ben"))))
 }
+
+// TestNewsletterIssuePage: an issue written as a page goes out as HTML
+// with a text part, the check reads the page, and once sent the page stays
+// as it went out (saving and restoring an old version are refused).
+func TestNewsletterIssuePage(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl, cleo struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Pages " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Designed news", "text": "For you."}, &nl, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	addr := func(n string) string { return n + stamp + "@example.com" }
+	admin.must("PUT", nlPath+"/settings", map[string]string{"footer": "Example Ltd", "name_fallback": "dear reader"}, nil, 204)
+	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "consent": true, "data": "email,name\n" + addr("dora") + ",Dora\n"}, nil, 200)
+
+	if st, _ := admin.do("POST", nlPath+"/issue-pages", map[string]string{"title": "Two\nlines"}); st != 400 {
+		t.Fatalf("a title with a line break: %d", st)
+	}
+	var page struct {
+		ID      int64 `json:"id"`
+		Element int64 `json:"element"`
+	}
+	admin.must("POST", nlPath+"/issue-pages", map[string]string{"title": "Page issue " + stamp}, &page, 201)
+	if page.ID <= 0 || page.Element <= 0 {
+		t.Fatalf("the new issue: %+v", page)
+	}
+	issuePath := fmt.Sprintf("%s/issues/%d", nlPath, page.ID)
+	elementPath := fmt.Sprintf("/api/v1/elements/%d", page.Element)
+	source := "# Hello\n\nDear {{person.display_name}}, read [the site](https://example.com/news).\n\n![A photo](/api/v1/media/1/file)\n"
+	save := func(title string, newsletter int64) (int, []byte) {
+		return admin.do("PUT", elementPath, map[string]any{"lang": "en", "title": title,
+			"body": map[string]any{"format": "markdown", "source": source, "fields": map[string]any{"newsletter": newsletter}}})
+	}
+	if st, b := save("Designed "+stamp, nl.ID); st != 200 {
+		t.Fatalf("saving the page: %d %s", st, b)
+	}
+	// an issue stays with its newsletter
+	if st, _ := save("Designed "+stamp, nl.ID+1000000); st != 400 {
+		t.Fatalf("moving the issue to another newsletter: %d", st)
+	}
+
+	var check struct {
+		Problems []struct {
+			Kind string `json:"kind"`
+		} `json:"problems"`
+	}
+	kinds := func() map[string]bool {
+		admin.must("GET", issuePath+"/check", nil, &check, 200)
+		k := map[string]bool{}
+		for _, p := range check.Problems {
+			k[p.Kind] = true
+		}
+		return k
+	}
+	if k := kinds(); !k["page-image"] || !k["no-html"] || len(k) != 2 {
+		t.Fatalf("the check without HTML: %+v", check)
+	}
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_bulk": true, "mail_html": true}, nil, 200)
+	if k := kinds(); !k["page-image"] || len(k) != 1 {
+		t.Fatalf("the check with HTML: %+v", check)
+	}
+
+	// a test: the title is the subject, the page the HTML, with a text part
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "cleo" + stamp, "password": "Cleo-Pw-1234567890", "display_name": "Cleo", "email": addr("cleo")}, &cleo, 201)
+	admin.must("POST", issuePath+"/test-people", map[string]string{"people": "cleo" + stamp}, nil, 204)
+	mailFind(t, addr("cleo"), regexp.MustCompile(`\[Test\] Designed `+stamp))
+	mailFind(t, addr("cleo"), regexp.MustCompile(`<h1>Hello</h1>`))
+	mailFind(t, addr("cleo"), regexp.MustCompile(`Dear dear reader, read the site \(https://example\.com/news\)`))
+
+	// sent: each contact with their name, the HTML with the link to leave
+	admin.must("POST", issuePath+"/send", nil, nil, 200)
+	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read <a href="https://example\.com/news"`))
+	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read the site \(https://example\.com/news\)`))
+
+	// the page stays as it went out
+	if st, b := save("Changed "+stamp, nl.ID); st != 400 || !bytes.Contains(b, []byte("sent")) {
+		t.Fatalf("changing a sent issue: %d %s", st, b)
+	}
+	if st, b := admin.do("POST", elementPath+"/restore", map[string]any{"lang": "en", "rev": 1}); st != 400 || !bytes.Contains(b, []byte("sent")) {
+		t.Fatalf("restoring an old version of a sent issue: %d %s", st, b)
+	}
+	var issues struct {
+		Issues []struct {
+			ID       int64  `json:"id"`
+			State    string `json:"state"`
+			Subject  string `json:"subject"`
+			Element  int64  `json:"element"`
+			Revision int64  `json:"revision"`
+		} `json:"issues"`
+	}
+	admin.must("GET", nlPath+"/issues", nil, &issues, 200)
+	for _, i := range issues.Issues {
+		if i.ID == page.ID && (i.State != "sent" || i.Subject != "Designed "+stamp || i.Element != page.Element || i.Revision != 2) {
+			t.Fatalf("the sent issue: %+v", i)
+		}
+	}
+}

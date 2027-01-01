@@ -107,23 +107,41 @@ func checkText(subject, body string) []problem {
 // checkIssue answers the findings of the checks for a draft, and how many
 // active contacts have no name if the issue uses {{person.display_name}} without a name
 // fallback.
-func checkIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+func (n *newsletter) checkIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	nl, id, ok := issuePath(w, r)
 	if !ok {
 		return
 	}
 	st := siteOf(r)
-	var subject, body, fallback string
-	err := db.QueryRowContext(r.Context(), `SELECT i.subject, i.body, COALESCE(n.name_fallback, '') FROM issues i
-		LEFT JOIN newsletters n ON n.site = i.site AND n.id = i.newsletter
-		WHERE i.id = $1 AND i.site = $2 AND i.newsletter = $3`, id, st, nl).Scan(&subject, &body, &fallback)
-	if errors.Is(err, sql.ErrNoRows) {
+	c, err := n.readIssue(r, db, nl, id)
+	if errors.Is(err, errNotFound) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
 	if err != nil {
+		contentError(w, err)
+		return
+	}
+	var fallback string
+	if err := db.QueryRowContext(r.Context(), `SELECT COALESCE(name_fallback, '') FROM newsletters WHERE site = $1 AND id = $2`, st, nl).Scan(&fallback); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		dbError(w)
 		return
+	}
+	subject, body := c.Subject, c.Text
+	var found []problem
+	if c.Element != 0 {
+		// a page: its text has no Markdown, its images go out as images
+		found = checkPage(subject, body, c.Interactive, c.Images)
+		var allowed bool
+		if err := db.QueryRowContext(r.Context(), `SELECT mail_html FROM ewiki_outbox.config`).Scan(&allowed); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			dbError(w)
+			return
+		}
+		if !allowed && len(found) < maxProblems {
+			found = append(found, problem{Kind: "no-html", Text: ""})
+		}
+	} else {
+		found = checkText(subject, body)
 	}
 	nameless := int64(0)
 	if fallback == "" && strings.Contains(subject+body, tagName) {
@@ -133,5 +151,26 @@ func checkIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"problems": checkText(subject, body), "contacts_without_name": nameless})
+	writeJSON(w, http.StatusOK, map[string]any{"problems": found, "contacts_without_name": nameless})
+}
+
+// checkPage finds, for an issue written as a page, the unknown
+// placeholders and unencrypted links of its text, whether the page has
+// blocks that work only on the page (in an e-mail they show as they are
+// when the page loads, without working) and whether it has images (the
+// wiki sends no images in e-mails of plugins).
+func checkPage(subject, text string, interactive, images bool) []problem {
+	out := []problem{}
+	for _, f := range checkText(subject, text) {
+		if f.Kind == "placeholder" || f.Kind == "link-http" {
+			out = append(out, f)
+		}
+	}
+	if interactive && len(out) < maxProblems {
+		out = append(out, problem{Kind: "interactive", Text: ""})
+	}
+	if images && len(out) < maxProblems {
+		out = append(out, problem{Kind: "page-image", Text: ""})
+	}
+	return out
 }

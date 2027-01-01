@@ -147,7 +147,7 @@ func answerChange(w http.ResponseWriter, err error) {
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, errNotFound):
 		http.Error(w, "no such issue", http.StatusNotFound)
-	case errors.Is(err, errNotDraft):
+	case errors.Is(err, errNotDraft), errors.Is(err, errIsPage):
 		http.Error(w, err.Error(), http.StatusConflict)
 	default:
 		dbError(w)

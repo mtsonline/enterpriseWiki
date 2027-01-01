@@ -578,10 +578,8 @@ func (s *Service) prepareElement(ctx context.Context, in ElementInput) (*element
 	if err != nil {
 		return nil, err
 	}
-	if p, ok := t.(Preparer); ok {
-		if in.Body, err = p.Prepare(ctx, s, in.CategoryID, in.Lang, title, in.Body); err != nil {
-			return nil, err
-		}
+	if in.Body, err = prepareBody(ctx, t, s, 0, in.CategoryID, in.Lang, title, in.Body); err != nil {
+		return nil, err
 	}
 	body, err := t.Normalize(in.Body)
 	if err != nil {
@@ -821,10 +819,8 @@ func (s *Service) saveElement(ctx context.Context, id int64, in SaveInput, check
 	if err != nil {
 		return nil, err
 	}
-	if p, ok := t.(Preparer); ok {
-		if in.Body, err = p.Prepare(ctx, s, e.CategoryID, in.Lang, title, in.Body); err != nil {
-			return nil, err
-		}
+	if in.Body, err = prepareBody(ctx, t, s, e.ID, e.CategoryID, in.Lang, title, in.Body); err != nil {
+		return nil, err
 	}
 	body, err := t.Normalize(in.Body)
 	if err != nil {
@@ -1400,6 +1396,11 @@ func (s *Service) restoreRev(ctx context.Context, tx pgx.Tx, e *Element, lang st
 	}
 	if g, ok := s.Type(e.Type).(Guard); ok {
 		if err := g.CheckChange(ctx, s, e, curBody, body); err != nil {
+			return false, err
+		}
+	}
+	if c, ok := s.Type(e.Type).(RestoreChecker); ok {
+		if err := c.CheckRestore(ctx, e, lang, body); err != nil {
 			return false, err
 		}
 	}

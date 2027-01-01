@@ -96,6 +96,16 @@ func decodeSDKBody(raw json.RawMessage) (sdkBody, error) {
 	return b, nil
 }
 
+// forPlugin is the body as the plugin checks and renders it, without what
+// was rendered before.
+func (b sdkBody) forPlugin() ([]byte, error) {
+	return json.Marshal(struct {
+		Format string          `json:"format"`
+		Source string          `json:"source"`
+		Fields json.RawMessage `json:"fields"`
+	}{b.Format, b.Source, b.Fields})
+}
+
 // base is the type of the core it builds on (core.html).
 func (x *sdkElementType) base() (content.ElementType, error) {
 	t := x.a.Content.Type(sdkplugins.ExtendsHTML)
@@ -194,11 +204,11 @@ func (x *sdkElementType) Normalize(raw json.RawMessage) (json.RawMessage, error)
 	return json.Marshal(b)
 }
 
-// Prepare implements content.Preparer: before saving, the plugin checks
-// the element and renders it (each if its manifest says so), without a
-// person and within the limits of blocks. What a client sent as rendered
-// is always replaced.
-func (x *sdkElementType) Prepare(ctx context.Context, _ *content.Service, _ int64, lang, _ string, raw json.RawMessage) (json.RawMessage, error) {
+// PrepareElement implements content.ElementPreparer: before saving, the
+// plugin checks the element (with its number, empty for a new one) and
+// renders it (each if its manifest says so), without a person and within
+// the limits of blocks. What a client sent as rendered is always replaced.
+func (x *sdkElementType) PrepareElement(ctx context.Context, _ *content.Service, elementID, _ int64, lang, _ string, raw json.RawMessage) (json.RawMessage, error) {
 	b, err := decodeSDKBody(raw)
 	if err != nil {
 		return nil, apperr.BadRequest("%s", err.Error())
@@ -217,30 +227,13 @@ func (x *sdkElementType) Prepare(ctx context.Context, _ *content.Service, _ int6
 	deadline, _ := tctx.Deadline()
 	// no principal and no call token: the same result for every reader
 	cc := &pluginv1.CallContext{Site: x.a.Site, Language: lang, Deadline: timestamppb.New(deadline)}
-	whole, err := json.Marshal(struct {
-		Format string          `json:"format"`
-		Source string          `json:"source"`
-		Fields json.RawMessage `json:"fields"`
-	}{b.Format, b.Source, b.Fields})
+	whole, err := b.forPlugin()
 	if err != nil {
 		return nil, err
 	}
 	if def.GetValidate() {
-		res, err := x.a.Instance.SDK.ValidateElement(tctx, x.et.Plugin, &pluginv1.ValidateElementRequest{Context: cc, Type: def.GetType(), BodyJson: string(whole)})
-		if err != nil {
-			x.a.Log.Warn("SDK plugin: element not checked", "plugin", x.et.Plugin, "type", def.GetType(), "err", err)
-			return nil, errTypeUnavailable
-		}
-		if problems := res.GetProblems(); len(problems) > 0 {
-			msgs := make([]string, 0, len(problems))
-			for _, p := range problems[:min(len(problems), 10)] {
-				m := clip(p.GetMessage(), 200)
-				if f := clip(p.GetField(), 64); f != "" {
-					m = f + ": " + m
-				}
-				msgs = append(msgs, m)
-			}
-			return nil, apperr.BadRequest("the element is not valid: %s", strings.Join(msgs, "; "))
+		if err := x.validate(tctx, cc, elementID, whole); err != nil {
+			return nil, err
 		}
 	}
 	if def.GetRender() {
@@ -258,6 +251,55 @@ func (x *sdkElementType) Prepare(ctx context.Context, _ *content.Service, _ int6
 		}
 	}
 	return json.Marshal(b)
+}
+
+// validate asks the plugin to check an element (elementID 0 for a new
+// one); its problems refuse the save with up to ten of their messages.
+func (x *sdkElementType) validate(ctx context.Context, cc *pluginv1.CallContext, elementID int64, whole []byte) error {
+	req := &pluginv1.ValidateElementRequest{Context: cc, Type: x.et.Def.GetType(), BodyJson: string(whole)}
+	if elementID > 0 {
+		req.Element = &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(elementID, 10)}
+	}
+	res, err := x.a.Instance.SDK.ValidateElement(ctx, x.et.Plugin, req)
+	if err != nil {
+		x.a.Log.Warn("SDK plugin: element not checked", "plugin", x.et.Plugin, "type", x.et.Def.GetType(), "err", err)
+		return errTypeUnavailable
+	}
+	if problems := res.GetProblems(); len(problems) > 0 {
+		msgs := make([]string, 0, len(problems))
+		for _, p := range problems[:min(len(problems), 10)] {
+			m := clip(p.GetMessage(), 200)
+			if f := clip(p.GetField(), 64); f != "" {
+				m = f + ": " + m
+			}
+			msgs = append(msgs, m)
+		}
+		return apperr.BadRequest("the element is not valid: %s", strings.Join(msgs, "; "))
+	}
+	return nil
+}
+
+// CheckRestore implements content.RestoreChecker: an old version becomes
+// the content again only if the plugin accepts it for this element, as a
+// save would be (a plugin may keep an element as it is, for example a
+// sent newsletter issue).
+func (x *sdkElementType) CheckRestore(ctx context.Context, el *content.Element, lang string, raw json.RawMessage) error {
+	if !x.et.Def.GetValidate() {
+		return nil
+	}
+	b, err := decodeSDKBody(raw)
+	if err != nil {
+		return apperr.BadRequest("%s", err.Error())
+	}
+	whole, err := b.forPlugin()
+	if err != nil {
+		return err
+	}
+	tctx, cancel := context.WithTimeout(ctx, time.Duration(limits.Value(x.a.Config.Get(), limits.SDKMacroSeconds))*time.Second)
+	defer cancel()
+	deadline, _ := tctx.Deadline()
+	cc := &pluginv1.CallContext{Site: x.a.Site, Language: lang, Deadline: timestamppb.New(deadline)}
+	return x.validate(tctx, cc, el.ID, whole)
 }
 
 // renderedData checks the values a rendering gives: keys of the plugin's

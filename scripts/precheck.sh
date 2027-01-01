@@ -30,7 +30,10 @@
 #   EWIKI_PRECHECK_PG=postgres://wiki:wiki@localhost:5432   (default)
 # Optional: EWIKI_PRECHECK_PORT (default 18080; a11y uses the port after it),
 # EWIKI_PRECHECK_JOBS (parallel
-# long parts, default: number of CPUs, at most 4).
+# long parts, default: number of CPUs, at most 4),
+# EWIKI_PRECHECK_GO_PARTS (the parts of "go", default "1 2 3 0 pro": three
+# shards of internal/server, the other packages and the Pro plugins in a
+# wiki; a slow machine can run them in two calls, each part green once).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -265,11 +268,17 @@ if want go; then
 			echo "SoftHSM did not start: TestRealPKCS11 is skipped (see $WORK/pkcs11.log)"
 		fi
 	fi
-	say "Go tests (race detector), 4 parts, $JOBS at a time"
+	goparts="${EWIKI_PRECHECK_GO_PARTS:-1 2 3 0 pro}"
+	say "Go tests (race detector), parts $goparts, $JOBS at a time"
 	# the browser tests are the longest part: start them first
 	want e2e && run e2e e2e
-	for s in 1 2 3 0; do run "go-$s" gotest "$s"; done
-	run pro prowiki
+	for s in $goparts; do
+		case "$s" in
+		0 | 1 | 2 | 3) run "go-$s" gotest "$s" ;;
+		pro) run pro prowiki ;;
+		*) echo "EWIKI_PRECHECK_GO_PARTS: unknown part $s" >&2; exit 2 ;;
+		esac
+	done
 elif want e2e; then
 	run e2e e2e
 fi

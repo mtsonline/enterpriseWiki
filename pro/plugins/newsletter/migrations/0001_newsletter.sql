@@ -99,7 +99,12 @@ CREATE TABLE issues (
     -- the limits leave room for "[Test] ", the footer and the line to
     -- leave the list within those of the wiki's mail (200 and 20 000)
     subject     text NOT NULL CHECK (length(subject) BETWEEN 1 AND 190 AND subject !~ '[[:cntrl:]]'),
-    body        text NOT NULL CHECK (length(body) BETWEEN 1 AND 17000),
+    -- an issue is a text (body) or a page of the wiki (element, the type
+    -- pro.newsletter.issue, written with the editor); revision: the version
+    -- of the page that went out
+    body        text NOT NULL DEFAULT '' CHECK (length(body) <= 17000),
+    element     bigint CHECK (element > 0),
+    revision    bigint CHECK (revision > 0),
     state       text NOT NULL DEFAULT 'draft' CHECK (state IN ('draft', 'sent')),
     created_by  bigint,
     created_at  timestamptz NOT NULL DEFAULT now(),
@@ -107,6 +112,10 @@ CREATE TABLE issues (
     sent_by     bigint,
     sent_at     timestamptz,
     recipients  int,
-    CHECK ((state = 'sent') = (sent_at IS NOT NULL))
+    CHECK ((state = 'sent') = (sent_at IS NOT NULL)),
+    CHECK (element IS NOT NULL OR length(body) >= 1),
+    CHECK (revision IS NULL OR element IS NOT NULL)
 );
+-- a page is the issue of one newsletter
+CREATE UNIQUE INDEX issues_element ON issues (site, element) WHERE element IS NOT NULL;
 CREATE INDEX issues_newsletter ON issues (site, newsletter, id DESC);
