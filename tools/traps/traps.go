@@ -1170,6 +1170,13 @@ var traps = []trap{
 		Pkg:  "./internal/markdown/", Tests: "^TestAttrsRoundTrip$",
 	},
 	{
+		ID: "collab.format-shares-room", About: "editors of two document formats share a live editing room and delete each other's nodes",
+		File: "internal/server/collab.go",
+		Old:  `strconv.FormatInt(id, 10) + "/" + lang + format`,
+		New:  `strconv.FormatInt(id, 10) + "/" + lang + strings.Repeat(format, 0)`,
+		Pkg:  "./internal/server/", Tests: "^TestCollab$",
+	},
+	{
 		ID: "chart.dark-low-contrast", About: "a chart colour is too light for the light page",
 		File: "web/src/styles/base.css",
 		Old:  "--ewl-chart-3: #15803d;",
