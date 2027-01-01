@@ -16,7 +16,7 @@ import (
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
-// Recipients from the wiki: people and groups an issue goes to besides
+// Recipients from the wiki: people, groups and roles an issue goes to besides
 // the contacts. The host answers every question about them as the person
 // who asks may see them (People with the call token), so a manager adds
 // only people and groups they see, and an issue reaches only the members
@@ -98,8 +98,15 @@ func (n *newsletter) addAudience(w http.ResponseWriter, r *http.Request, db *sql
 			return
 		}
 		e = audienceEntry{Kind: "group", ID: g.GetRef().GetId(), Label: g.GetRef().GetName()}
+	case "role":
+		role, err := n.roleNamed(ctx, name)
+		if err != nil {
+			peopleError(w, err)
+			return
+		}
+		e = audienceEntry{Kind: "role", ID: role.GetRef().GetId(), Label: role.GetRef().GetName()}
 	default:
-		http.Error(w, "kind is person or group", http.StatusBadRequest)
+		http.Error(w, "kind is person, group or role", http.StatusBadRequest)
 		return
 	}
 	if e.ID <= 0 {
@@ -177,6 +184,27 @@ func (n *newsletter) groupNamed(ctx context.Context, name string) (*pluginv1.Gro
 	return nil, status.Error(codes.NotFound, "no such group")
 }
 
+// roleNamed finds the role with exactly this name among those the person
+// may see (grant roles.read).
+func (n *newsletter) roleNamed(ctx context.Context, name string) (*pluginv1.Role, error) {
+	cursor := ""
+	for range 20 { // at most 20 pages of roles that contain the name
+		res, err := n.host.People.ListRoles(ctx, &pluginv1.ListRolesRequest{Query: name, Page: &pluginv1.PageRequest{Size: 100, Cursor: cursor}})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range res.GetRoles() {
+			if strings.EqualFold(r.GetRef().GetName(), name) {
+				return r, nil
+			}
+		}
+		if cursor = res.GetPage().GetNextCursor(); cursor == "" {
+			break
+		}
+	}
+	return nil, status.Error(codes.NotFound, "no such role")
+}
+
 // peopleError answers a refusal of the People service.
 func peopleError(w http.ResponseWriter, err error) {
 	switch status.Code(err) {
@@ -248,10 +276,17 @@ func (n *newsletter) audienceAddresses(ctx context.Context, db *sql.DB, st strin
 			if err := person(e.ID); err != nil {
 				return nil, err
 			}
-		case "group":
+		case "group", "role":
 			cursor := ""
 			for {
-				res, err := n.host.People.ListMembers(ctx, &pluginv1.ListMembersRequest{Group: &pluginv1.GroupRef{Id: e.ID}, Page: &pluginv1.PageRequest{Size: 100, Cursor: cursor}})
+				page := &pluginv1.PageRequest{Size: 100, Cursor: cursor}
+				var res *pluginv1.ListPeopleResponse
+				var err error
+				if e.Kind == "group" {
+					res, err = n.host.People.ListMembers(ctx, &pluginv1.ListMembersRequest{Group: &pluginv1.GroupRef{Id: e.ID}, Page: page})
+				} else {
+					res, err = n.host.People.ListRoleMembers(ctx, &pluginv1.ListRoleMembersRequest{Role: &pluginv1.RoleRef{Id: e.ID}, Page: page})
+				}
 				if status.Code(err) == codes.NotFound {
 					break
 				}

@@ -341,30 +341,34 @@ func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 	}}, nil
 }
 
-// audiencePart: the people and groups of the wiki the newsletter goes to,
+// audiencePart: the people, groups and roles of the wiki the newsletter goes to,
 // each with a button to remove it, and the form to add one.
 func audiencePart(nl int64, list []audienceEntry) node {
 	id := strconv.FormatInt(nl, 10)
 	children := []node{{"kind": "text", "tone": "muted", "text": tr(
-		"When an issue is sent, the addresses of these people and of the members of these groups become contacts, as you may see them; who left the newsletter stays out.",
-		"Beim Verschicken einer Ausgabe werden die Adressen dieser Personen und der Mitglieder dieser Gruppen Kontakte, so wie Sie sie sehen dürfen; wer sich abgemeldet hat, bleibt draußen.")}}
+		"When an issue is sent, the addresses of these people, of the members of these groups and of the people with these roles become contacts, as you may see them; who left the newsletter stays out.",
+		"Beim Verschicken einer Ausgabe werden die Adressen dieser Personen, der Mitglieder dieser Gruppen und der Personen mit diesen Rollen Kontakte, so wie Sie sie sehen dürfen; wer sich abgemeldet hat, bleibt draußen.")}}
 	for _, e := range list {
 		kind := tr("person", "Person")
-		if e.Kind == "group" {
+		switch e.Kind {
+		case "group":
 			kind = tr("group", "Gruppe")
+		case "role":
+			kind = tr("role", "Rolle")
 		}
 		children = append(children, node{"kind": "button", "variant": "danger", "action": "pro.newsletter.audience.remove",
 			"label":  tr("Remove the "+kind["en"]+" "+e.Label, kind["de"]+" "+e.Label+" entfernen"),
 			"params": node{"newsletter": id, "kind": e.Kind, "ref": strconv.FormatInt(e.ID, 10)}})
 	}
-	children = append(children, node{"kind": "form", "label": tr("Add a person or group of the wiki", "Eine Person oder Gruppe des Wikis hinzufügen"),
+	children = append(children, node{"kind": "form", "label": tr("Add a person, group or role of the wiki", "Eine Person, Gruppe oder Rolle des Wikis hinzufügen"),
 		"action": "pro.newsletter.audience.add", "params": node{"newsletter": id}, "submit": tr("Add", "Hinzufügen"),
 		"fields": []node{
 			{"name": "kind", "label": tr("Kind", "Art"), "type": "select", "required": true, "value": "group", "options": []node{
 				{"value": "group", "label": tr("Group (by its name)", "Gruppe (über ihren Namen)")},
+				{"value": "role", "label": tr("Role (by its name)", "Rolle (über ihren Namen)")},
 				{"value": "person", "label": tr("Person (by e-mail address or user name)", "Person (über E-Mail-Adresse oder Benutzernamen)")}}},
 			{"name": "name", "label": tr("Name", "Name"), "type": "text", "required": true}}})
-	return node{"kind": "section", "title": tr(fmt.Sprintf("People and groups of the wiki (%d)", len(list)), fmt.Sprintf("Personen und Gruppen des Wikis (%d)", len(list))), "children": children}
+	return node{"kind": "section", "title": tr(fmt.Sprintf("People, groups and roles of the wiki (%d)", len(list)), fmt.Sprintf("Personen, Gruppen und Rollen des Wikis (%d)", len(list))), "children": children}
 }
 
 // testButtons are the buttons of a draft for a test to oneself and to

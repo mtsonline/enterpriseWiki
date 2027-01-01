@@ -87,7 +87,7 @@ CREATE INDEX contacts_newsletter ON contacts (site, newsletter, id);
 CREATE TABLE audience (
     site        text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
     newsletter  bigint NOT NULL CHECK (newsletter > 0),
-    kind        text NOT NULL CHECK (kind IN ('person', 'group')),
+    kind        text NOT NULL CHECK (kind IN ('person', 'group', 'role')),
     ref         bigint NOT NULL CHECK (ref > 0),
     label       text NOT NULL DEFAULT '' CHECK (length(label) <= 300),
     added_by    bigint,

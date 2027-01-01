@@ -541,7 +541,7 @@ func TestNewsletterSignUp(t *testing.T) {
 func TestNewsletterAudience(t *testing.T) {
 	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
 	stamp := fmt.Sprint(time.Now().UnixNano())
-	var cat, nl, grp, ana, ben struct {
+	var cat, nl, grp, ana, ben, role, roleGrp struct {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Audience " + stamp}}, &cat, 201)
@@ -551,7 +551,20 @@ func TestNewsletterAudience(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ana" + stamp, "password": "Ana-Pw-1234567890", "display_name": "Ana", "email": "ana" + stamp + "@example.com"}, &ana, 201)
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ben" + stamp, "password": "Ben-Pw-1234567890", "display_name": "Ben", "email": "ben" + stamp + "@example.com"}, &ben, 201)
 	admin.must("PUT", fmt.Sprintf("/api/v1/admin/groups/%d/members/%d", grp.ID, ana.ID), nil, nil, 204)
+	// a role: Cai has it directly, Dora through a group
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Readers " + stamp, "permissions": []string{}}, &role, 201)
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Reading club " + stamp, "roles": []int64{role.ID}}, &roleGrp, 201)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "cai" + stamp, "password": "Cai-Pw-1234567890", "display_name": "Cai", "email": "cai" + stamp + "@example.com", "roles": []int64{role.ID}}, nil, 201)
+	var dora struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "dora" + stamp, "password": "Dora-Pw-1234567890", "display_name": "Dora", "email": "dora" + stamp + "@example.com"}, &dora, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/groups/%d/members/%d", roleGrp.ID, dora.ID), nil, nil, 204)
 
+	admin.must("POST", nlPath+"/audience", map[string]string{"kind": "role", "name": "Readers " + stamp}, nil, 201)
+	if st, _ := admin.do("POST", nlPath+"/audience", map[string]string{"kind": "role", "name": "Nobody " + stamp}); st != 404 {
+		t.Fatalf("an unknown role: %d", st)
+	}
 	admin.must("POST", nlPath+"/audience", map[string]string{"kind": "group", "name": "Staff " + stamp}, nil, 201)
 	admin.must("POST", nlPath+"/audience", map[string]string{"kind": "person", "name": "ben" + stamp + "@example.com"}, nil, 201)
 	if st, _ := admin.do("POST", nlPath+"/audience", map[string]string{"kind": "group", "name": "Nobody " + stamp}); st != 404 {
@@ -565,7 +578,7 @@ func TestNewsletterAudience(t *testing.T) {
 		} `json:"audience"`
 	}
 	admin.must("GET", nlPath+"/audience", nil, &aud, 200)
-	if len(aud.Audience) != 2 {
+	if len(aud.Audience) != 3 {
 		t.Fatalf("the audience: %+v", aud)
 	}
 	// Ben left this newsletter once: he stays out
@@ -590,15 +603,20 @@ func TestNewsletterAudience(t *testing.T) {
 		Sent int `json:"sent"`
 	}
 	admin.must("POST", fmt.Sprintf("%s/issues/%d/send", nlPath, is.ID), nil, &sent, 200)
-	if sent.Sent != 1 {
-		t.Fatalf("sent to %d, want 1 (Ana)", sent.Sent)
+	if sent.Sent != 3 {
+		t.Fatalf("sent to %d, want 3 (Ana, Cai, Dora)", sent.Sent)
 	}
 	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
-	if list.Active != 1 || list.Contacts[0].Address != "ana"+stamp+"@example.com" || list.Contacts[0].Source != "wiki" {
+	got := map[string]string{}
+	for _, c := range list.Contacts {
+		got[c.Address] = c.Source
+	}
+	if list.Active != 3 || got["ana"+stamp+"@example.com"] != "wiki" || got["cai"+stamp+"@example.com"] != "wiki" || got["dora"+stamp+"@example.com"] != "wiki" {
 		t.Fatalf("the contacts after sending: %+v", list)
 	}
 	admin.must("DELETE", fmt.Sprintf("%s/audience/group/%d", nlPath, grp.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("%s/audience/group/%d", nlPath, grp.ID), nil, nil, 404)
+	admin.must("DELETE", fmt.Sprintf("%s/audience/role/%d", nlPath, role.ID), nil, nil, 204)
 }
 
 // TestNewsletterImportExport: contacts of an old newsletter come in as CSV

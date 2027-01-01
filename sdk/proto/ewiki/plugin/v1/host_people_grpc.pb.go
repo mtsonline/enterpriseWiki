@@ -27,14 +27,17 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	People_Resolve_FullMethodName       = "/ewiki.plugin.v1.People/Resolve"
-	People_GetPerson_FullMethodName     = "/ewiki.plugin.v1.People/GetPerson"
-	People_ListPeople_FullMethodName    = "/ewiki.plugin.v1.People/ListPeople"
-	People_GetGroup_FullMethodName      = "/ewiki.plugin.v1.People/GetGroup"
-	People_ListGroups_FullMethodName    = "/ewiki.plugin.v1.People/ListGroups"
-	People_ListMembers_FullMethodName   = "/ewiki.plugin.v1.People/ListMembers"
-	People_GetPersonData_FullMethodName = "/ewiki.plugin.v1.People/GetPersonData"
-	People_PutPersonData_FullMethodName = "/ewiki.plugin.v1.People/PutPersonData"
+	People_Resolve_FullMethodName         = "/ewiki.plugin.v1.People/Resolve"
+	People_GetPerson_FullMethodName       = "/ewiki.plugin.v1.People/GetPerson"
+	People_ListPeople_FullMethodName      = "/ewiki.plugin.v1.People/ListPeople"
+	People_GetGroup_FullMethodName        = "/ewiki.plugin.v1.People/GetGroup"
+	People_ListGroups_FullMethodName      = "/ewiki.plugin.v1.People/ListGroups"
+	People_ListMembers_FullMethodName     = "/ewiki.plugin.v1.People/ListMembers"
+	People_GetRole_FullMethodName         = "/ewiki.plugin.v1.People/GetRole"
+	People_ListRoles_FullMethodName       = "/ewiki.plugin.v1.People/ListRoles"
+	People_ListRoleMembers_FullMethodName = "/ewiki.plugin.v1.People/ListRoleMembers"
+	People_GetPersonData_FullMethodName   = "/ewiki.plugin.v1.People/GetPersonData"
+	People_PutPersonData_FullMethodName   = "/ewiki.plugin.v1.People/PutPersonData"
 )
 
 // PeopleClient is the client API for People service.
@@ -52,6 +55,12 @@ type PeopleClient interface {
 	ListGroups(ctx context.Context, in *ListGroupsRequest, opts ...grpc.CallOption) (*ListGroupsResponse, error)
 	// Members, with nested groups resolved.
 	ListMembers(ctx context.Context, in *ListMembersRequest, opts ...grpc.CallOption) (*ListPeopleResponse, error)
+	// Roles of the wiki (grant roles.read), as the person of the call may
+	// see them; members (directly or through a group) only for who manages
+	// roles (core.roles.manage), as in the administration.
+	GetRole(ctx context.Context, in *GetRoleRequest, opts ...grpc.CallOption) (*Role, error)
+	ListRoles(ctx context.Context, in *ListRolesRequest, opts ...grpc.CallOption) (*ListRolesResponse, error)
+	ListRoleMembers(ctx context.Context, in *ListRoleMembersRequest, opts ...grpc.CallOption) (*ListPeopleResponse, error)
 	// The plugin's own data about a person (manifest: person_data), e.g.
 	// preferences. Declared as personal data; exported and erased with the
 	// person (Privacy).
@@ -127,6 +136,36 @@ func (c *peopleClient) ListMembers(ctx context.Context, in *ListMembersRequest, 
 	return out, nil
 }
 
+func (c *peopleClient) GetRole(ctx context.Context, in *GetRoleRequest, opts ...grpc.CallOption) (*Role, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Role)
+	err := c.cc.Invoke(ctx, People_GetRole_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *peopleClient) ListRoles(ctx context.Context, in *ListRolesRequest, opts ...grpc.CallOption) (*ListRolesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListRolesResponse)
+	err := c.cc.Invoke(ctx, People_ListRoles_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *peopleClient) ListRoleMembers(ctx context.Context, in *ListRoleMembersRequest, opts ...grpc.CallOption) (*ListPeopleResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPeopleResponse)
+	err := c.cc.Invoke(ctx, People_ListRoleMembers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *peopleClient) GetPersonData(ctx context.Context, in *GetPersonDataRequest, opts ...grpc.CallOption) (*PersonData, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(PersonData)
@@ -162,6 +201,12 @@ type PeopleServer interface {
 	ListGroups(context.Context, *ListGroupsRequest) (*ListGroupsResponse, error)
 	// Members, with nested groups resolved.
 	ListMembers(context.Context, *ListMembersRequest) (*ListPeopleResponse, error)
+	// Roles of the wiki (grant roles.read), as the person of the call may
+	// see them; members (directly or through a group) only for who manages
+	// roles (core.roles.manage), as in the administration.
+	GetRole(context.Context, *GetRoleRequest) (*Role, error)
+	ListRoles(context.Context, *ListRolesRequest) (*ListRolesResponse, error)
+	ListRoleMembers(context.Context, *ListRoleMembersRequest) (*ListPeopleResponse, error)
 	// The plugin's own data about a person (manifest: person_data), e.g.
 	// preferences. Declared as personal data; exported and erased with the
 	// person (Privacy).
@@ -194,6 +239,15 @@ func (UnimplementedPeopleServer) ListGroups(context.Context, *ListGroupsRequest)
 }
 func (UnimplementedPeopleServer) ListMembers(context.Context, *ListMembersRequest) (*ListPeopleResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListMembers not implemented")
+}
+func (UnimplementedPeopleServer) GetRole(context.Context, *GetRoleRequest) (*Role, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetRole not implemented")
+}
+func (UnimplementedPeopleServer) ListRoles(context.Context, *ListRolesRequest) (*ListRolesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListRoles not implemented")
+}
+func (UnimplementedPeopleServer) ListRoleMembers(context.Context, *ListRoleMembersRequest) (*ListPeopleResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListRoleMembers not implemented")
 }
 func (UnimplementedPeopleServer) GetPersonData(context.Context, *GetPersonDataRequest) (*PersonData, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetPersonData not implemented")
@@ -330,6 +384,60 @@ func _People_ListMembers_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _People_GetRole_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRoleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PeopleServer).GetRole(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: People_GetRole_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PeopleServer).GetRole(ctx, req.(*GetRoleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _People_ListRoles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListRolesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PeopleServer).ListRoles(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: People_ListRoles_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PeopleServer).ListRoles(ctx, req.(*ListRolesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _People_ListRoleMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListRoleMembersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PeopleServer).ListRoleMembers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: People_ListRoleMembers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PeopleServer).ListRoleMembers(ctx, req.(*ListRoleMembersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _People_GetPersonData_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetPersonDataRequest)
 	if err := dec(in); err != nil {
@@ -396,6 +504,18 @@ var People_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListMembers",
 			Handler:    _People_ListMembers_Handler,
+		},
+		{
+			MethodName: "GetRole",
+			Handler:    _People_GetRole_Handler,
+		},
+		{
+			MethodName: "ListRoles",
+			Handler:    _People_ListRoles_Handler,
+		},
+		{
+			MethodName: "ListRoleMembers",
+			Handler:    _People_ListRoleMembers_Handler,
 		},
 		{
 			MethodName: "GetPersonData",
