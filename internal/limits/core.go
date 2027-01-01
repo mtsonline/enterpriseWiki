@@ -263,7 +263,7 @@ func init() {
 		Def{Key: SDKCallBody, Group: "requests", Unit: "kb", Default: 1024, Min: 1, Max: 65536,
 			Label: "Requests to SDK plugins", Help: "How large the body of a request to an SDK plugin may be. The wiki checks it before the plugin sees it."},
 		Def{Key: SDKCallBodyMax, Group: "requests", Unit: "kb", Default: 32768, Min: 1, Max: 65536,
-			Label: "Largest requests to SDK plugins", Help: "The most an action of an SDK plugin may take with a limit of its own (for example an import of a file). A plugin whose limit is larger by default is refused."},
+			Label: "Largest requests to SDK plugins", Help: "The highest limit an action of an SDK plugin may set for its requests, for example for an import. A plugin whose limit is larger by default is refused."},
 		Def{Key: SDKCallAnswer, Group: "requests", Unit: "kb", Default: 10240, Min: 1, Max: 1048576,
 			Label: "Answers of SDK plugins", Help: "How large the answer of an SDK plugin may be. A larger answer is broken off."},
 		Def{Key: SDKMemoryMB, Group: "plugins", Unit: "mb", Default: 1024, Min: 64, Max: 65536,
