@@ -69,6 +69,8 @@ func TestSDKViews(t *testing.T) {
 				Kind   string            `json:"kind"`
 				Text   map[string]string `json:"text"`
 				Action string            `json:"action"`
+				Source string            `json:"source"`
+				HTML   string            `json:"html"`
 			} `json:"children"`
 		} `json:"tree"`
 		Actions map[string]struct {
@@ -77,9 +79,13 @@ func TestSDKViews(t *testing.T) {
 		} `json:"actions"`
 	}
 	vera.must("GET", "/api/v1/plugins/views/example.hello/greetings?lang=de", nil, &v, 200)
-	if v.Tree.Kind != "stack" || len(v.Tree.Children) != 3 || !strings.Contains(v.Tree.Children[0].Text["de"], "Hallo vera") ||
-		v.Tree.Children[2].Action != "example.hello.greeting.name" {
+	if v.Tree.Kind != "stack" || len(v.Tree.Children) != 4 || !strings.Contains(v.Tree.Children[0].Text["de"], "Hallo vera") ||
+		v.Tree.Children[3].Action != "example.hello.greeting.name" {
 		t.Fatalf("the view: %+v", v.Tree)
+	}
+	// the Markdown of the plugin: rendered and cleaned by the wiki
+	if md := v.Tree.Children[1]; md.Kind != "markdown" || !strings.Contains(md.HTML, "<strong>Dateien</strong>") || !strings.Contains(md.HTML, `href="/app/help"`) {
+		t.Fatalf("the Markdown of the view: %+v", md)
 	}
 	// only the action the tree names, with how to call it
 	if len(v.Actions) != 1 || v.Actions["example.hello.greeting.name"].Method != "PUT" || v.Actions["example.hello.greeting.name"].Path != "greeting/name" {
@@ -127,8 +133,8 @@ func TestSDKViews(t *testing.T) {
 		} `json:"actions"`
 	}
 	admin.must("GET", "/api/v1/plugins/views/example.hello/greetings", nil, &w, 200)
-	if n := len(w.Tree.Children); n != 5 || w.Tree.Children[3].Kind != "form" || w.Tree.Children[3].Params["name"] != "greeting-1" ||
-		w.Tree.Children[4].Kind != "button" || w.Tree.Children[4].Params["name"] != "greeting-1" {
+	if n := len(w.Tree.Children); n != 6 || w.Tree.Children[4].Kind != "form" || w.Tree.Children[4].Params["name"] != "greeting-1" ||
+		w.Tree.Children[5].Kind != "button" || w.Tree.Children[5].Params["name"] != "greeting-1" {
 		t.Fatalf("the view with a greeting: %+v", w.Tree.Children)
 	}
 	if a := w.Actions["example.hello.files.put"]; a.Method != "PUT" || a.Path != "files/{name}" {
