@@ -12,6 +12,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
+	"github.com/mtsonline/enterprisewiki/internal/uitree"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
@@ -120,5 +121,18 @@ func TestSchemaParamsMarkdown(t *testing.T) {
 	ps := schemaParams(`{"type":"object","properties":{"about":{"type":"string","format":"markdown","title":"About"},"note":{"type":"string"}},"required":["about"]}`)
 	if len(ps) != 2 || ps[0].Name != "about" || ps[0].Type != "markdown" || !ps[0].Required || ps[1].Type != "text" {
 		t.Fatalf("params: %+v", ps)
+	}
+}
+
+// The Markdown of a plugin's view is rendered and cleaned by the wiki: the
+// browser shows it without trusting the plugin.
+func TestRenderMarkdownNodes(t *testing.T) {
+	tree := &uitree.Node{Kind: "stack", Children: []*uitree.Node{
+		{Kind: "markdown", Source: "Some **bold** [link](/app/help) <script>alert(1)</script> <img src=\"https://example.com/p.png\">"},
+	}}
+	renderMarkdownNodes(tree)
+	h := tree.Children[0].HTML
+	if !strings.Contains(h, "<strong>bold</strong>") || !strings.Contains(h, `href="/app/help"`) || strings.Contains(h, "<script") || strings.Contains(h, "example.com") {
+		t.Fatalf("html: %s", h)
 	}
 }
