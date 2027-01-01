@@ -50,7 +50,7 @@ In the editor, **Save as draft** stores the state without publishing it; **Ctrl+
 **Block templates:** select blocks in a page (text, layout and wiki blocks with their options) and choose *Save as block template*: only for you, for a category and below, a space or for everybody (like page templates). *Insert a block template* puts a template at the cursor, also in Markdown mode. Once inserted it is part of the page: later changes of the template do not change the page. For content that should stay the same everywhere, use the block *Include page*.
 
 ### New sub-category
-The currently open category is automatically selected as the parent category. You can enter title and description for every language.
+The currently open category is automatically selected as the parent category. You can enter title and description for every language. You write the description with the editor (bold, italic, links, lists, quotes, code; as Markdown in Markdown mode), also in the category settings and when translating. It appears formatted on the category page and in overviews. A description shows no headings, pictures or blocks. Where only text fits, such as in the feed, the description for search engines and the list of spaces, it appears without formatting.
 
 ### Editing pages
 Pages are stored as **Markdown** (GitHub Markdown). There are two editors; you choose which one you use in your **profile** (*Editor for pages*), otherwise the default of the site applies.

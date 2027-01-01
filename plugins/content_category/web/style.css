@@ -5,6 +5,8 @@
 .ewo-cards { margin-top: .5rem; }
 .ewo-cards .ewo-title { font-size: 1.15rem; margin: 0 0 .25rem; }
 .ewo-desc { color: var(--ew-text-muted); margin: .25rem 0 .5rem; }
+.ewo-desc > :first-child { margin-top: 0; }
+.ewo-desc > :last-child { margin-bottom: 0; }
 .ewo-list { list-style: none; padding: 0; margin: 0; }
 .ewo-list .ewo-item { padding: .5rem 0; border-bottom: 1px solid var(--ew-border); }
 .ewo-list .ewo-title { font-size: 1.05rem; margin: 0; }

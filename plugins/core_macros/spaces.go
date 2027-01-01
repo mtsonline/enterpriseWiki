@@ -76,7 +76,8 @@ func (spacelist) Render(ctx context.Context, mc content.MacroContext) (string, e
 		if sp.Archived {
 			b.WriteString(` <span class="ew-badge">` + esc(tr(mc.Lang, "archived", "archiviert")) + `</span>`)
 		}
-		if d := strings.TrimSpace(sp.Description); d != "" {
+		// the description is Markdown: its text in the short list
+		if d := content.DescriptionText(sp.Description); d != "" {
 			b.WriteString(`<p class="ew-spacelist-desc">` + esc(d) + `</p>`)
 		}
 		b.WriteString(`</li>`)
@@ -126,7 +127,8 @@ func (spacedetails) Render(ctx context.Context, mc content.MacroContext) (string
 	row := func(k, v string) { fmt.Fprintf(&b, `<dt>%s</dt><dd>%s</dd>`, esc(k), v) }
 	row(tr(mc.Lang, "Space", "Bereich"), fmt.Sprintf(`<a href="%s">%s</a>`, esc(spaceHref(sp.ID)), esc(title)))
 	if strings.TrimSpace(desc) != "" {
-		row(tr(mc.Lang, "Description", "Beschreibung"), esc(desc))
+		// the description is Markdown, shown cleaned like on the category page
+		row(tr(mc.Lang, "Description", "Beschreibung"), content.DescriptionHTML(desc))
 	}
 	if sp.Archived {
 		row(tr(mc.Lang, "State", "Zustand"), esc(tr(mc.Lang, "archived (read only)", "archiviert (nur lesen)")))

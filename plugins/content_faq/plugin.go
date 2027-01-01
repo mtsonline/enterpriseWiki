@@ -296,7 +296,8 @@ func RenderSections(b *strings.Builder, secs []Section, c *Config) {
 		fmt.Fprintf(b, `<details class="ewq-section ewq-depth-%d" id="s-%d" data-id="%d"%s><summary class="ewq-section-title"><h%d>%s%s</h%d></summary><div class="ewq-section-body">`,
 			s.Depth, s.ID, s.ID, open, hl, num, esc(s.Title), hl)
 		if s.Description != "" {
-			b.WriteString(`<p class="ewq-section-desc">` + esc(s.Description) + `</p>`)
+			// the description of the category is Markdown, shown cleaned
+			b.WriteString(`<div class="ewq-section-desc">` + content.DescriptionHTML(s.Description) + `</div>`)
 		}
 		questions(s)
 		for i := range children[s.ID] {

@@ -18,6 +18,8 @@
 .ewq-section-body { padding: .5rem 1rem .75rem; }
 .ewq-section .ewq-section { background: var(--ew-bg); }
 .ewq-section-desc { color: var(--ew-text-muted); margin: .25rem 0 .5rem; }
+.ewq-section-desc > :first-child { margin-top: 0; }
+.ewq-section-desc > :last-child { margin-bottom: 0; }
 /* questions */
 .ewq-q { border-bottom: 1px solid var(--ew-border); }
 .ewq-q:last-child { border-bottom: none; }

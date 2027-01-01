@@ -50,7 +50,7 @@ Im Editor speichert **Als Entwurf speichern** den Stand, ohne ihn zu veröffentl
 **Baustein-Vorlagen:** Markieren Sie Bausteine in einer Seite (Text, Layout- und Wiki-Bausteine mit ihren Optionen) und wählen Sie *Als Baustein-Vorlage speichern*: nur für Sie, für eine Kategorie und darunter, einen Bereich oder für alle (wie Seitenvorlagen). *Baustein-Vorlage einfügen* setzt eine Vorlage an der Schreibmarke ein, auch im Markdown-Modus. Eingefügt ist sie ein Teil der Seite: Spätere Änderungen der Vorlage ändern die Seite nicht. Für Inhalte, die überall gleich bleiben sollen, nehmen Sie den Baustein *Seite einbinden*.
 
 ### Neue Unterkategorie
-Die aktuell geöffnete Kategorie ist automatisch als übergeordnete Kategorie ausgewählt. Titel und Beschreibung können Sie für jede Sprache eingeben.
+Die aktuell geöffnete Kategorie ist automatisch als übergeordnete Kategorie ausgewählt. Titel und Beschreibung können Sie für jede Sprache eingeben. Die Beschreibung schreiben Sie mit dem Editor (fett, kursiv, Links, Listen, Zitate, Code; im Markdown-Modus als Markdown), auch in den Kategorie-Einstellungen und beim Übersetzen. Sie erscheint auf der Kategorieseite und in Übersichten so formatiert. Überschriften, Bilder und Bausteine zeigt eine Beschreibung nicht. Wo nur Text passt, etwa im Feed, in der Beschreibung für Suchmaschinen und in der Bereichs-Liste, steht sie ohne Formatierung.
 
 ### Seiten bearbeiten
 Seiten werden als **Markdown** gespeichert (GitHub-Markdown). Es gibt zwei Editoren; welchen Sie verwenden, legen Sie im **Profil** fest (*Editor für Seiten*), sonst gilt die Vorgabe der Site.

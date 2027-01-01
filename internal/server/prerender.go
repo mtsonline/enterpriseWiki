@@ -248,7 +248,8 @@ func (s *Server) prerenderCategory(ctx context.Context, p *Prerendered, id int64
 	if id == content.SiteCategory {
 		p.Title = s.app.Config.Get().UI.SiteName
 	}
-	desc := pickTitle(c.Descriptions, lang, def)
+	// the description is Markdown: as text for the page's description
+	desc := content.DescriptionText(pickTitle(c.Descriptions, lang, def))
 	// the first default element in the content (one the reader may view):
 	// its title is the title of the start page (decision of the project
 	// owner, 30.11.2026)

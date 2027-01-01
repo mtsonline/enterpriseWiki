@@ -19,7 +19,11 @@ func (s *Server) routesCategories() {
 	// action: core.categories.list
 	s.handle("GET /api/v1/categories", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		parent, _ := strconv.ParseInt(r.URL.Query().Get("parent"), 10, 64)
-		return s.app.Content.ChildrenOpt(r.Context(), parent, r.URL.Query().Get("hidden") == "1")
+		cs, err := s.app.Content.ChildrenOpt(r.Context(), parent, r.URL.Query().Get("hidden") == "1")
+		for i := range cs {
+			cs[i].WithDescriptionsHTML()
+		}
+		return cs, err
 	})
 	// action: core.categories.tree
 	s.handle("GET /api/v1/categories/tree", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -75,6 +79,7 @@ func (s *Server) routesCategories() {
 		if err != nil {
 			return nil, err
 		}
+		c.WithDescriptionsHTML()
 		bc, err := s.app.Content.Breadcrumbs(r.Context(), c)
 		if err != nil {
 			return nil, err

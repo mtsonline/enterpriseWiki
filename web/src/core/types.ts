@@ -114,7 +114,10 @@ export interface Category {
   position: number;
   slug: string;
   titles: LangMap;
+  /** Markdown, as written */
   descriptions: LangMap;
+  /** the descriptions as shown, cleaned by the server (in the answers that show them) */
+  descriptions_html?: LangMap;
   tags: string[];
   feed: 'off' | 'on' | 'recursive';
   short_url: string;

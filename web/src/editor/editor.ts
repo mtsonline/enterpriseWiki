@@ -74,6 +74,8 @@ export interface MarkdownEditorOptions {
   mode?: EditorMode;
   /** Called after every change of the content. */
   onChange?: () => void;
+  /** Whether the live preview is offered (default true; not for short texts). */
+  preview?: boolean;
   /**
    * Live editing with the other editors of the element (the Markdown
    * passed in is used if this editor is the first one).
@@ -1430,7 +1432,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
   // the live preview: shows the page beside the editor (always offered,
   // like the mode switch)
   const previewBtn = h('button', { type: 'button', class: 'ewe-tool ewe-preview-toggle', 'aria-pressed': 'false' }, t('editor.preview'));
-  toolbar.append(h('span', { class: 'ewe-spacer' }), previewBtn, modeBtn);
+  toolbar.append(h('span', { class: 'ewe-spacer' }), ...(opts.preview === false ? [] : [previewBtn]), modeBtn);
 
   // own buttons of macros (plugins declare them), after the macro button
   void loadMacros().then((ms) => {
@@ -1670,7 +1672,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
     try { localStorage.setItem(PREVIEW_KEY, on ? '1' : ''); } catch { /* kept for this page only */ }
   };
   // as the person left it (after the view exists: the preview reads it)
-  queueMicrotask(() => { try { if (localStorage.getItem(PREVIEW_KEY) === '1') showPreview(true); } catch { /* off */ } });
+  queueMicrotask(() => { try { if (opts.preview !== false && localStorage.getItem(PREVIEW_KEY) === '1') showPreview(true); } catch { /* off */ } });
   previewBtn.addEventListener('click', () => { showPreview(!preview!.shown()); announce(t(preview!.shown() ? 'editor.preview_on' : 'editor.preview_off')); });
   opts.toolbarHost?.replaceChildren(toolbar);
   container.append(root);
