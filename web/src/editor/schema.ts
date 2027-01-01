@@ -118,10 +118,18 @@ const nodes: Record<string, NodeSpec> = {
   },
   // macros: a leaf (::name{...}) or a container with content (:::name{...})
   macro: {
-    group: 'block', content: 'block*', defining: true, isolating: true,
+    // a leaf has no content, a container at least one part
+    group: 'block', content: 'macro_part*', defining: true, isolating: true,
     attrs: { name: { default: '' }, params: { default: {} as Record<string, string> }, leaf: { default: false } },
     parseDOM: [{ tag: 'div[data-macro]', priority: 60, getAttrs: (d) => { const a = macroAttrs(d as HTMLElement); return a && { ...a, leaf: !(d as HTMLElement).textContent?.trim() && !(d as HTMLElement).querySelector('img') }; } }],
     toDOM: (n) => ['div', { class: 'ewe-macro', 'data-macro': n.attrs.name }, 0],
+  },
+  // a part of a container macro (a column, a tab, a card …; a macro without
+  // parts has one): in Markdown the parts are separated by a horizontal rule
+  macro_part: {
+    content: 'block+', defining: true, isolating: true,
+    parseDOM: [{ tag: 'div[data-macro-part]' }],
+    toDOM: () => ['div', { class: 'ewe-part', 'data-macro-part': '' }, 0],
   },
   text: { group: 'inline' },
   image: {

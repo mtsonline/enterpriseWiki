@@ -60,7 +60,13 @@ function directiveBlock(state: StateBlock, startLine: number, endLine: number, s
   const oldLineMax = state.lineMax;
   state.parentType = 'container' as typeof state.parentType;
   state.lineMax = next;
+  // the body is made of parts (the columns, tabs … of the block): a
+  // horizontal rule at the top level of the body separates two parts
+  state.push('macro_part_open', 'div', 1).block = true;
+  const first = state.tokens.length;
   state.md.block.tokenize(state, startLine + 1, next);
+  splitParts(state, first);
+  state.push('macro_part_close', 'div', -1).block = true;
   state.parentType = oldParent;
   state.lineMax = oldLineMax;
   state.push('directive_close', 'div', -1).block = true;
@@ -161,6 +167,25 @@ function attributes(state: StateCore): void {
   }
 }
 
+/** Turns the horizontal rules at the top level of a body (the tokens from
+ * first on) into the end of one part and the start of the next. */
+function splitParts(state: StateBlock, first: number): void {
+  let depth = 0;
+  for (let i = first; i < state.tokens.length; i++) {
+    const tok = state.tokens[i];
+    if (depth === 0 && tok.type === 'hr') {
+      const close = new state.Token('macro_part_close', 'div', -1);
+      const open = new state.Token('macro_part_open', 'div', 1);
+      close.block = open.block = true;
+      close.level = open.level = tok.level;
+      state.tokens.splice(i, 1, close, open);
+      i++;
+      continue;
+    }
+    depth += tok.nesting;
+  }
+}
+
 export const md = markdownit('default', { html: true, linkify: false, breaks: false })
   .use((m: MarkdownIt) => {
     m.block.ruler.before('fence', 'directive', directiveBlock, { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
@@ -203,6 +228,7 @@ export const parser = new MarkdownParser(schema, md, {
   html_inline: { node: 'html_inline', getAttrs: (t) => ({ html: t.content }) },
   directive_leaf: { node: 'macro', getAttrs: (t) => ({ name: metaOf(t).name, params: metaOf(t).params, leaf: true }) },
   directive: { block: 'macro', getAttrs: (t) => ({ name: metaOf(t).name, params: metaOf(t).params, leaf: false }) },
+  macro_part: { block: 'macro_part' },
   directive_inline: { node: 'macro_inline', getAttrs: (t) => ({ name: metaOf(t).name, params: metaOf(t).params, label: metaOf(t).label }) },
   table: { block: 'table' },
   thead: { ignore: true },
@@ -376,13 +402,19 @@ export const serializer = new MarkdownSerializer({
     const fence = ':'.repeat(3 + macroDepth(node));
     state.write(fence + name + formatAttrs(params));
     state.ensureNewLine();
-    if (node.childCount) state.renderContent(node);
+    // the parts, a horizontal rule between two (like a rule in the text)
+    node.forEach((part, _off, i) => {
+      if (i > 0) { state.write('---'); state.closeBlock(part); }
+      state.renderContent(part);
+    });
     // the fence follows the content directly (no blank line)
     (state as unknown as { closed: unknown }).closed = null;
     state.ensureNewLine();
     state.write(fence);
     state.closeBlock(node);
   },
+  // written by the macro around it (see macro)
+  macro_part(state, node) { state.renderContent(node); },
   macro_inline(state, node) {
     const { name, params, label } = node.attrs as { name: string; params: Record<string, string>; label: string };
     state.write(':' + name + '[' + label.replace(/\]/g, '\\]') + ']' + formatAttrs(params));
