@@ -5107,8 +5107,8 @@ var traps = []trap{
 	{
 		ID: "sdkelem.problems-ignored", About: "an element is saved although its plugin found problems in it",
 		File: "internal/app/sdkelements.go",
-		Old:  "\t\tif problems := res.GetProblems(); len(problems) > 0 {",
-		New:  "\t\tif problems := res.GetProblems(); len(problems) > 1000 {",
+		Old:  "\tif problems := res.GetProblems(); len(problems) > 0 {",
+		New:  "\tif problems := res.GetProblems(); len(problems) > 1000 {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKElementTypes$",
 	},
 	{
