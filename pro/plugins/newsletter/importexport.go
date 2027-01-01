@@ -32,7 +32,14 @@ const consentImport = "import-1"
 // importInput is the body of an import.
 type importInput struct {
 	Format string `json:"format"` // "csv" or "vcard"
-	Data   string `json:"data"`
+	// the text of the file, or the file itself (the file field of the
+	// block, checked and scanned by the wiki before): exactly one of them
+	Data string `json:"data"`
+	File *struct {
+		Name string `json:"name"`
+		Type string `json:"type"`
+		Data []byte `json:"data"` // Base64 in JSON
+	} `json:"file"`
 	// CSV: the column of the addresses and of the names, by the text of
 	// the first row (case does not matter) or empty for "email"/"name";
 	// the separator is found from the first row (, ; or tab)
@@ -63,9 +70,16 @@ func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *
 		return
 	}
 	var in importInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || !in.Consent {
-		http.Error(w, "invalid body", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || !in.Consent || (in.Data == "") == (in.File == nil) {
+		http.Error(w, "invalid body: consent and either data or file", http.StatusBadRequest)
 		return
+	}
+	if in.File != nil {
+		if !utf8.Valid(in.File.Data) {
+			http.Error(w, "the file is not a text in UTF-8", http.StatusBadRequest)
+			return
+		}
+		in.Data = strings.TrimPrefix(string(in.File.Data), "\uFEFF") // a byte order mark of spreadsheet programs
 	}
 	max, err := n.limit(r.Context(), importLimit)
 	if err != nil {

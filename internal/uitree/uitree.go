@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -140,11 +141,14 @@ type Column struct {
 type Field struct {
 	Name     string   `json:"name"`
 	Label    Text     `json:"label"`
-	Type     string   `json:"type"` // text, textarea, markdown, number, date, bool, select
+	Type     string   `json:"type"` // text, textarea, markdown, number, date, bool, select, file
 	Value    string   `json:"value,omitempty"`
 	Help     Text     `json:"help,omitempty"`
 	Required bool     `json:"required,omitempty"`
 	Options  []Option `json:"options,omitempty"`
+	// Accept lists, for a file field, the extensions and types the browser
+	// offers (the action checks the file itself, see x-ewiki-file)
+	Accept []string `json:"accept,omitempty"`
 }
 
 // Option is a choice of a select field.
@@ -168,15 +172,17 @@ var (
 	}
 	variants = map[string]bool{"": true, "primary": true, "secondary": true, "danger": true}
 	// markdown: written with the editor of the wiki; the plugin gets the Markdown
-	fieldTypes = map[string]bool{"text": true, "textarea": true, "markdown": true, "number": true, "date": true, "bool": true, "select": true}
+	fieldTypes = map[string]bool{"text": true, "textarea": true, "markdown": true, "number": true, "date": true, "bool": true, "select": true, "file": true}
+	acceptRe   = regexp.MustCompile(`^(\.[a-z0-9]{1,16}|[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/([a-z0-9][a-z0-9!#$&^_.+-]{0,99}|\*))$`)
 	nameRe     = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 	langRe     = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$`)
 )
 
-// ActionOf tells whether an action id belongs to the plugin (the check
-// of buttons and forms) and names the parameters of its path ({name}
-// segments), which the params of the button or form must fill.
-type ActionOf func(id string) (pathParams []string, ok bool)
+// ActionOf tells whether an action id belongs to the plugin (the check of
+// buttons and forms), names the parameters of its path ({name} segments),
+// which the params of the button or form must fill, and the properties of
+// its body that take a file, the only ones a file field may fill.
+type ActionOf func(id string) (pathParams, files []string, ok bool)
 
 // Parse reads and checks a tree: its size, every node, every text and
 // link, and that buttons and forms name an action of the plugin.
@@ -268,7 +274,7 @@ func (c *checker) node(n *Node, depth int, at string) error {
 		if !variants[n.Variant] {
 			return fmt.Errorf("%s: variant %q is not offered", at, n.Variant)
 		}
-		_, err := c.actionOK(n, at)
+		_, _, err := c.actionOK(n, at)
 		return err
 	case "form":
 		return c.formOK(n, at)
@@ -354,32 +360,32 @@ func contains(list []string, s string) bool {
 // actionOK checks that a button or form names an action of the plugin
 // and that its params are an object that gives every parameter of the
 // action's path a value of exactly one segment. It returns the params.
-func (c *checker) actionOK(n *Node, at string) (map[string]any, error) {
+func (c *checker) actionOK(n *Node, at string) (params map[string]any, files []string, err error) {
 	var path []string
 	ok := false
 	if n.Action != "" && c.action != nil {
-		path, ok = c.action(n.Action)
+		path, files, ok = c.action(n.Action)
 	}
 	if !ok {
-		return nil, fmt.Errorf("%s: %q is not an action of the plugin", at, n.Action)
+		return nil, nil, fmt.Errorf("%s: %q is not an action of the plugin", at, n.Action)
 	}
 	if len(n.Params) > maxParams {
-		return nil, fmt.Errorf("%s: the parameters are larger than %d KB", at, maxParams>>10)
+		return nil, nil, fmt.Errorf("%s: the parameters are larger than %d KB", at, maxParams>>10)
 	}
-	params := map[string]any{}
+	params = map[string]any{}
 	if len(n.Params) > 0 {
 		dec := json.NewDecoder(bytes.NewReader(n.Params))
 		dec.UseNumber()
 		if dec.Decode(&params) != nil || params == nil {
-			return nil, fmt.Errorf("%s: the parameters must be an object", at)
+			return nil, nil, fmt.Errorf("%s: the parameters must be an object", at)
 		}
 	}
 	for _, name := range path {
 		if !PathValueOK(params[name]) {
-			return nil, fmt.Errorf("%s: the parameter %q of the action's path needs a value of one segment", at, name)
+			return nil, nil, fmt.Errorf("%s: the parameter %q of the action's path needs a value of one segment", at, name)
 		}
 	}
-	return params, nil
+	return params, files, nil
 }
 
 // PathValueOK tells whether a value can fill a {name} segment of an
@@ -424,7 +430,7 @@ func (c *checker) formOK(n *Node, at string) error {
 	if err := text(n.Label, maxLabel, true, at+".label"); err != nil {
 		return err
 	}
-	params, err := c.actionOK(n, at)
+	params, files, err := c.actionOK(n, at)
 	if err != nil {
 		return err
 	}
@@ -452,6 +458,16 @@ func (c *checker) formOK(n *Node, at string) error {
 			return fmt.Errorf("%s: 1 to %d options", fat, maxOptions)
 		case f.Type != "select" && len(f.Options) > 0:
 			return fmt.Errorf("%s: options only for select", fat)
+		case (f.Type == "file") != slices.Contains(files, f.Name):
+			// a file goes only where the action checks a file, and no
+			// other value goes there
+			return fmt.Errorf("%s: a file field fills exactly a property of the action that takes a file", fat)
+		case f.Type == "file" && f.Value != "":
+			return fmt.Errorf("%s: a file field has no value", fat)
+		case f.Type != "file" && len(f.Accept) > 0:
+			return fmt.Errorf("%s: accept only for a file field", fat)
+		case len(f.Accept) > maxOptions || slices.ContainsFunc(f.Accept, func(a string) bool { return !acceptRe.MatchString(a) }):
+			return fmt.Errorf("%s: accept lists up to %d extensions (.csv) or types (text/csv)", fat, maxOptions)
 		}
 		seen[f.Name] = true
 		if err := text(f.Label, maxLabel, true, fat+".label"); err != nil {

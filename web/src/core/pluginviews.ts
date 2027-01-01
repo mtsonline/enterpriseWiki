@@ -31,7 +31,7 @@ export interface UINode {
   columns?: { key: string; label: Text }[];
   rows?: Record<string, string>[];
   action?: string; params?: Record<string, unknown>; variant?: string;
-  fields?: { name: string; label: Text; type: string; value?: string; help?: Text; required?: boolean; options?: { value: string; label: Text }[] }[];
+  fields?: { name: string; label: Text; type: string; value?: string; help?: Text; required?: boolean; options?: { value: string; label: Text }[]; accept?: string[] }[];
   submit?: Text;
   tabs?: { title: Text; children: UINode[] }[];
   value?: number; max?: number;
@@ -194,7 +194,8 @@ export function draw(n: UINode, ctx: DrawCtx): HTMLElement {
 }
 
 function form(n: UINode, ctx: DrawCtx): HTMLElement {
-  const read: (() => [string, unknown])[] = [];
+  // each field gives its value; a file is read when the form is sent
+  const read: (() => [string, unknown] | Promise<[string, unknown]>)[] = [];
   // required fields the browser cannot check itself (the editor of a Markdown field)
   const needed: { ta: HTMLTextAreaElement; label: string }[] = [];
   const controls = (n.fields ?? []).map((f) => {
@@ -226,6 +227,17 @@ function form(n: UINode, ctx: DrawCtx): HTMLElement {
         read.push(() => [f.name, a.value]);
         return field(label, a, { help, required: f.required });
       }
+      case 'file': {
+        // one file, sent as {name, type, data}; the server checks its type,
+        // its content and its size, and runs the upload scanners
+        const i = h('input', { type: 'file', name: f.name, accept: (f.accept ?? []).join(',') || undefined }) as HTMLInputElement;
+        i.required = !!f.required;
+        read.push(async () => {
+          const file = i.files?.[0];
+          return [f.name, file ? { name: file.name, type: file.type || 'application/octet-stream', data: await base64Of(file) } : null];
+        });
+        return field(label, i, { help, required: f.required });
+      }
       default: {
         const i = textInput({ value: f.value, name: f.name, type: f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text', required: f.required });
         read.push(() => [f.name, f.type === 'number' && i.value !== '' ? Number(i.value) : i.value]);
@@ -249,7 +261,16 @@ function form(n: UINode, ctx: DrawCtx): HTMLElement {
     }
     // the params name what the form is for (an instance, for example); the
     // server made sure no field has one of their names
-    void ctx.act(n.action ?? '', { ...(n.params ?? {}), ...Object.fromEntries(read.map((r) => r())) }, 'submit');
+    void Promise.all(read.map((r) => r())).then((values) =>
+      ctx.act(n.action ?? '', { ...(n.params ?? {}), ...Object.fromEntries(values) }, 'submit'));
   });
   return el;
+}
+
+/** the content of a file in Base64, for the JSON body of an action */
+async function base64Of(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }

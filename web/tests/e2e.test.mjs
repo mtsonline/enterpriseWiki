@@ -956,6 +956,22 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   const keptRes = await kept;
   assert.equal(keptRes.status(), 200, 'the form keeps the greeting as a file');
   assert.match(keptRes.request().postData() ?? '', /and \*\*more\*\*/, 'the plugin gets the Markdown');
+  // a file field: the browser sends the file, the wiki checks its type and
+  // content and scans it before the plugin gets it
+  const uploadForm = page.getByRole('form', { name: /^(upload a greeting from a text file|einen gruß aus einer textdatei hochladen)$/i });
+  const fileInput = uploadForm.getByLabel(/^(text file|textdatei)/i);
+  await fileInput.setInputFiles({ name: 'greeting.txt', mimeType: 'text/plain', buffer: Buffer.from(`Hello from a file ${run}`) });
+  const uploaded = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+\/upload$/.test(r.url()));
+  await uploadForm.getByRole('button', { name: /^(upload|hochladen)$/i }).click();
+  const uploadedRes = await uploaded;
+  assert.equal(uploadedRes.status(), 200, 'the file of the form reaches the plugin');
+  assert.equal(JSON.parse(uploadedRes.request().postData() ?? '{}').file?.name, 'greeting.txt', 'sent as {name, type, data}');
+  await a11y('a view of a plugin with a file field', page);
+  await page.getByRole('form', { name: /^(upload a greeting from a text file|einen gruß aus einer textdatei hochladen)$/i }).getByLabel(/^(text file|textdatei)/i)
+    .setInputFiles({ name: 'greeting.txt', mimeType: 'text/plain', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]) });
+  const refusedUpload = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+\/upload$/.test(r.url()));
+  await page.getByRole('form', { name: /^(upload a greeting from a text file|einen gruß aus einer textdatei hochladen)$/i }).getByRole('button', { name: /^(upload|hochladen)$/i }).click();
+  assert.equal((await refusedUpload).status(), 400, 'a picture sent as a text file is refused by the wiki');
   const removed = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+$/.test(r.url()) && r.request().method() === 'DELETE');
   await page.getByRole('button', { name: /^(delete the file|die datei) greeting-\d+( löschen)?$/i }).click();
   assert.equal((await removed).status(), 204, 'the button deletes the file');
