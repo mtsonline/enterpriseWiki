@@ -22,7 +22,7 @@ const CollabPath = "/api/v1/collab/"
 
 // routesCollab: live editing of a page.
 //
-//	GET /api/v1/collab/elements/{id}/{lang}   WebSocket (y-protocols)
+//	GET /api/v1/collab/elements/{id}/{lang}   WebSocket (y-protocols); ?format=N: the format of the editor's document
 //
 // Only signed-in users with the right to edit the element (session cookie,
 // same origin) connect; the session and the right are checked again every
@@ -57,6 +57,10 @@ func (s *Server) serveCollab(w http.ResponseWriter, r *http.Request) error {
 	if !slices.Contains(s.app.Config.Get().I18n.Languages, lang) {
 		return apperr.BadRequest("unknown language %q", lang)
 	}
+	format, err := collabFormat(r.URL.Query().Get("format"))
+	if err != nil {
+		return err
+	}
 	if err := s.app.Content.CanEditElement(r.Context(), id); err != nil {
 		return err
 	}
@@ -78,7 +82,10 @@ func (s *Server) serveCollab(w http.ResponseWriter, r *http.Request) error {
 		return nil // Accept has answered
 	}
 	defer func() { _ = c.CloseNow() }()
-	key := s.app.Site + "/element/" + strconv.FormatInt(id, 10) + "/" + lang
+	// editors with another document format never share a room: an editor
+	// that cannot read the other's nodes would delete them from the shared
+	// document (browser tabs opened before an update)
+	key := s.app.Site + "/element/" + strconv.FormatInt(id, 10) + "/" + lang + format
 	user := collab.User{ID: p.UserID, Name: displayName(p)}
 	token := cookie.Value
 	allowed := func(ctx context.Context) bool {
@@ -96,6 +103,20 @@ func (s *Server) serveCollab(w http.ResponseWriter, r *http.Request) error {
 		s.log.Debug("live editing ended", "element", id, "err", err)
 	}
 	return nil
+}
+
+// collabFormat checks the format of the editor's document named in the
+// query (?format=N, 1 to 99; none: the format before formats were named)
+// and gives the part of the room key for it.
+func collabFormat(v string) (string, error) {
+	if v == "" {
+		return "", nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > 99 || strconv.Itoa(n) != v {
+		return "", apperr.BadRequest("the format of the editor must be a number from 1 to 99")
+	}
+	return "/format-" + v, nil
 }
 
 func displayName(p *identity.Principal) string {

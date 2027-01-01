@@ -8,6 +8,7 @@ import * as encoding from 'lib0/encoding';
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
+import { DOC_FORMAT } from './schema';
 
 const MSG_SYNC = 0;
 const MSG_AWARENESS = 1;
@@ -191,7 +192,8 @@ export class Collab {
   }
 }
 
-/** The address of the live editing connection of an element. */
+/** The address of the live editing connection of an element; editors
+ * with another document format (DOC_FORMAT) are kept apart by the server. */
 export function collabURL(elementId: number, lang: string): string {
-  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/collab/elements/${elementId}/${encodeURIComponent(lang)}`;
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/collab/elements/${elementId}/${encodeURIComponent(lang)}?format=${DOC_FORMAT}`;
 }

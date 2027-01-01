@@ -47,6 +47,8 @@ import { parse, serialize } from './markdown';
 import { CELL_BG, CELL_COLORS, CELL_SWATCHES, MAX_IMAGE_SIZE, imageSize, schema, textOn } from './schema';
 import { readabilityPlugin, refreshReadability } from './readability';
 import { createLivePreview, type LivePreview } from './livepreview';
+import { part, partsPlugin, removeEmptyPart } from './parts';
+import { PartView, frameSource, mergeFrame, partViews, readFrame, type PartFrame } from './partframe';
 import { debounce, ReadabilityHint, readabilityMaxChars, readabilityRules, textareaItems } from '../components/readability';
 
 export type EditorMode = 'visual' | 'markdown';
@@ -315,12 +317,16 @@ void loadMacros().then((ms) => {
 const macroName = (name: string) => macroLabel(macroInfos.get(name)?.labels) || name;
 const partsLabel = (p: MacroParts) => macroLabel(p.labels);
 
+/** The content of part i of a new macro with parts: its title and text, or a text. */
+function partBlocks(p: MacroParts, text: string): PMNode[] {
+  return p.titled
+    ? [nodes.heading.create({ level: 3 }, schema.text(text)), nodes.paragraph.create(null, schema.text(t('editor.macro_body')))]
+    : [nodes.paragraph.create(null, schema.text(text))];
+}
+
 /** The body of a new macro with parts: two parts to fill in. */
 function partsBody(p: MacroParts): PMNode[] {
-  const part = (i: number) => p.titled
-    ? [nodes.heading.create({ level: 3 }, schema.text(`${partsLabel(p)} ${i}`)), nodes.paragraph.create(null, schema.text(t('editor.macro_body')))]
-    : [nodes.paragraph.create(null, schema.text(`${partsLabel(p)} ${i}`))];
-  return [...part(1), nodes.horizontal_rule.create(), ...part(2)];
+  return [1, 2].map((i) => part(partBlocks(p, `${partsLabel(p)} ${i}`)));
 }
 
 /** The same as Markdown (the Markdown mode of the editor). */
@@ -401,7 +407,8 @@ function moveBlock(dir: -1 | 1): Command {
     const $f = sel.$from;
     for (let d = $f.depth; d >= 1; d--) {
       const up = $f.node(d - 1).type;
-      if (up === nodes.doc || up === nodes.macro) candidates.push($f.before(d));
+      // a block in the page or in a part, or a part among the parts of its block
+      if (up === nodes.doc || up === nodes.macro_part || up === nodes.macro) candidates.push($f.before(d));
     }
     if (!candidates.length || !view) return false;
     const canMove = (pos: number) => {
@@ -425,6 +432,10 @@ class MacroView implements NodeView {
   private pictureOf = '';
   private sizer: HTMLElement;
   private hsizer: HTMLElement;
+  // a container: the place of its body, and the frame of the page around it
+  private bodyHost: HTMLElement | null = null;
+  private frame: PartFrame | null = null;
+  private frameOf = '';
   constructor(private node: PMNode, private host: Host, private getPos: GetPos) {
     this.title = h('span', { class: 'ewe-macro-name' });
     this.info = h('span', { class: 'ewe-macro-params' });
@@ -473,7 +484,8 @@ class MacroView implements NodeView {
       this.dom.append(this.picture);
     } else {
       this.contentDOM = h('div', { class: 'ewe-macro-body' });
-      this.dom.append(this.contentDOM);
+      this.bodyHost = h('div', { class: 'ewe-macro-bodyhost' }, this.contentDOM);
+      this.dom.append(this.bodyHost);
     }
     // the width: a handle at the right edge, by mouse or with the arrow keys
     // (a slider; saved as the option "max_width", the same as in Options)
@@ -628,6 +640,49 @@ class MacroView implements NodeView {
       if (this.dom.style.getPropertyValue('--ewe-part') !== next) this.dom.style.setProperty('--ewe-part', next);
     }
     if (this.picture && info?.picture) this.showPicture();
+    if (this.contentDOM && info) this.showFrame();
+    this.lookParts();
+  }
+  /** Asks for the frame of the page around the parts (see partframe.ts). */
+  private showFrame() {
+    const count = this.node.childCount;
+    const src = frameSource(this.node.attrs.name as string, this.node.attrs.params as Record<string, string>, count);
+    if (src === this.frameOf) return;
+    this.frameOf = src;
+    macroPicture(src, (html) => {
+      if (this.frameOf !== src) return; // changed meanwhile
+      this.useFrame(html ? readFrame(html, count) : null);
+    });
+  }
+  /** Puts the body into the frame (or back into the plain layout). */
+  private useFrame(next: PartFrame | null) {
+    const body = this.contentDOM!;
+    if (next && this.frame && mergeFrame(this.frame, next, body)) {
+      this.lookParts();
+      return;
+    }
+    const v = this.host.view();
+    const sel = v.hasFocus() && body.contains(document.getSelection()?.anchorNode ?? null) ? v.state.selection : null;
+    if (next) {
+      this.bodyHost!.replaceChildren(next.el);
+      next.slot.replaceWith(body);
+    } else this.bodyHost!.replaceChildren(body);
+    this.frame = next;
+    this.dom.classList.toggle('ewe-macro--framed', !!next);
+    this.lookParts();
+    // the body moved: the cursor of the person typing goes back where it was
+    if (sel) {
+      try {
+        const a = v.domAtPos(sel.anchor), hd = v.domAtPos(sel.head);
+        document.getSelection()?.setBaseAndExtent(a.node, a.offset, hd.node, hd.offset);
+      } catch { v.focus(); }
+    }
+  }
+  /** Gives each part the look of its place in the frame. */
+  private lookParts() {
+    if (!this.contentDOM) return;
+    const cells = this.frame?.cells ?? [];
+    Array.from(this.contentDOM.children).forEach((el, i) => partViews.get(el)?.look(this.frame ? cells[Math.min(i, cells.length - 1)] ?? null : null));
   }
   private showPicture() {
     const pic = this.picture!;
@@ -650,15 +705,11 @@ class MacroView implements NodeView {
     const p = this.getPos();
     if (!parts || p === undefined) return;
     const v = this.host.view();
-    let n = 1;
-    this.node.forEach((c) => { if (c.type === nodes.horizontal_rule) n++; });
-    const text = `${partsLabel(parts)} ${n + 1}`;
-    const add = parts.titled
-      ? [nodes.horizontal_rule.create(), nodes.heading.create({ level: 3 }, schema.text(text)), nodes.paragraph.create(null, schema.text(t('editor.macro_body')))]
-      : [nodes.horizontal_rule.create(), nodes.paragraph.create(null, schema.text(text))];
+    const text = `${partsLabel(parts)} ${this.node.childCount + 1}`;
+    const add = part(partBlocks(parts, text));
     const end = p + this.node.nodeSize - 1; // the end of the body
     const tr = v.state.tr.insert(end, add);
-    const start = end + add[0].nodeSize + 1; // inside the title (or text)
+    const start = end + 2; // inside the title (or text) of the new part
     tr.setSelection(TextSelection.create(tr.doc, start, start + text.length));
     v.dispatch(tr.scrollIntoView());
     v.focus();
@@ -668,6 +719,8 @@ class MacroView implements NodeView {
     if (node.type !== this.node.type || node.attrs.leaf !== this.node.attrs.leaf) return false;
     this.node = node;
     this.render();
+    // parts drawn anew by the editor get their look after it drew them
+    queueMicrotask(() => this.lookParts());
     return true;
   }
   destroy() { waitingViews.delete(this); }
@@ -1165,12 +1218,13 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
       tr = state.tr.wrap(range, wrapping);
     } else {
       // a macro with parts starts with two parts to fill in
-      const body = c.parts ? partsBody(c.parts) : [nodes.paragraph.create(null, schema.text(t('editor.macro_body')))];
+      const body = c.parts ? partsBody(c.parts) : [part([nodes.paragraph.create(null, schema.text(t('editor.macro_body')))])];
       const node = c.hasBody ? nodes.macro.create(attrs, body) : nodes.macro.create(attrs);
       tr = insertBlock(state, node);
       // select the placeholder text of the body (or put the cursor after a leaf macro)
       const at = inserted(tr, state, nodes.macro);
-      if (at >= 0 && c.hasBody) tr.setSelection(TextSelection.create(tr.doc, at + 2, at + 2 + body[0].textContent.length));
+      // macro > part > first block > its text
+      if (at >= 0 && c.hasBody) tr.setSelection(TextSelection.create(tr.doc, at + 3, at + 3 + body[0].firstChild!.textContent.length));
       else if (at >= 0) {
         // the cursor goes into a paragraph after a leaf macro (a new one at
         // the end): the next block is inserted after it, never in its place
@@ -1437,7 +1491,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
 
   const tab = (c: Command): Command => (s, d, v) => !escaped && c(s, d, v);
   const keys: Record<string, Command> = {
-    'Mod-z': doUndo, 'Shift-Mod-z': doRedo, 'Mod-y': doRedo, Backspace: chainCommands(undoInputRule, joinBackward, selectNodeBackward),
+    'Mod-z': doUndo, 'Shift-Mod-z': doRedo, 'Mod-y': doRedo, Backspace: chainCommands(undoInputRule, removeEmptyPart, joinBackward, selectNodeBackward), Delete: removeEmptyPart,
     'Mod-b': toggleMark(marks.strong), 'Mod-i': toggleMark(marks.em), 'Mod-Shift-x': toggleMark(marks.strike), 'Mod-e': toggleMark(marks.code),
     'Mod-k': (_s, _d, v) => { if (v) void linkDialog(v); return true; },
     'Mod-Shift-8': toggleList(nodes.bullet_list), 'Mod-Shift-7': toggleList(nodes.ordered_list), 'Mod-Shift-9': toggleList(nodes.bullet_list, true),
@@ -1556,12 +1610,12 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
     if (rhRules && hint && mode === 'markdown') { const r = textareaItems(textarea, rhRules, rhMax); hint.update(r.items, r.truncated); }
   });
   const plugins = [
-    suggestPlugin, escapePlugin, rules, keymap(keys), keymap(baseKeymap), history(), dropCursor(), gapCursor(), tableEditing(), ...rhPlugins,
+    suggestPlugin, escapePlugin, rules, keymap(keys), keymap(baseKeymap), history(), dropCursor(), gapCursor(), tableEditing(), partsPlugin, ...rhPlugins,
   ];
   const livePlugins = (c: Collab) => [
     suggestPlugin, escapePlugin, rules, keymap(keys), keymap(baseKeymap),
     ySyncPlugin(c.fragment), yCursorPlugin(c.awareness, { cursorBuilder, selectionBuilder }), yUndoPlugin(),
-    dropCursor(), gapCursor(), tableEditing(), ...rhPlugins,
+    dropCursor(), gapCursor(), tableEditing(), partsPlugin, ...rhPlugins,
   ];
 
   const docOf = (src: string) => {
@@ -1635,6 +1689,7 @@ export function createMarkdownEditor(container: HTMLElement, opts: MarkdownEdito
     },
     nodeViews: {
       macro: (n, _v, g) => new MacroView(n, host, g),
+      macro_part: (n) => new PartView(n),
       macro_inline: (n, _v, g) => new ChipView(n, host, g),
       html_block: (n, _v, g) => new ChipView(n, host, g),
       html_inline: (n, _v, g) => new ChipView(n, host, g),

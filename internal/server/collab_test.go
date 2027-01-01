@@ -94,6 +94,11 @@ func TestCollab(t *testing.T) {
 	if _, res, err := admin.dial(t, "/api/v1/collab/elements/"+strconv.FormatInt(el.ID, 10)+"/xx", origin); err == nil || res == nil || res.StatusCode != 400 {
 		t.Fatalf("bad language: %v %v", err, res)
 	}
+	for _, f := range []string{"abc", "0", "100", "02", "-1"} {
+		if _, res, err := admin.dial(t, path+"?format="+f, origin); err == nil || res == nil || res.StatusCode != 400 {
+			t.Fatalf("bad format %q: %v %v", f, err, res)
+		}
+	}
 
 	// two editors: peers, relaying, awareness with the real name
 	a, _, err := admin.dial(t, path, origin)
@@ -125,6 +130,17 @@ func TestCollab(t *testing.T) {
 	if err := json.Unmarshal(b, &ctl); err != nil || ctl.First || ctl.Leader || ctl.Peers != 1 || ctl.Users[0].Name != "Admin" {
 		t.Fatalf("second control: %s", b)
 	}
+	// an editor with another document format gets a room of its own (it
+	// could not read the nodes of the others and would delete them)
+	other, _, err := admin2.dial(t, path+"?format=2", origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, b = readMsg(t, other)
+	if err := json.Unmarshal(b, &ctl); err != nil || !ctl.First || ctl.Peers != 0 {
+		t.Fatalf("other format: %s", b)
+	}
+	_ = other.CloseNow()
 	_, _ = readMsg(t, a) // a learns about b
 	wctx, wc := context.WithTimeout(context.Background(), 5*time.Second)
 	defer wc()
