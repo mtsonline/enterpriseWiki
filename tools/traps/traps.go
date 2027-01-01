@@ -1163,6 +1163,13 @@ var traps = []trap{
 		Pkg:  "./plugins/core_layout/", Tests: "^TestChart$",
 	},
 	{
+		ID: "markdown.attr-newline-lost", About: "a setting with several lines is written with a raw line break and loses it",
+		File: "internal/markdown/directive.go",
+		Old:  "strings.NewReplacer(`\\`, `\\\\`, `\"`, `\\\"`, \"\\r\\n\", `\\n`, \"\\n\", `\\n`, \"\\r\", `\\n`)",
+		New:  "strings.NewReplacer(`\\`, `\\\\`, `\"`, `\\\"`)",
+		Pkg:  "./internal/markdown/", Tests: "^TestAttrsRoundTrip$",
+	},
+	{
 		ID: "chart.dark-low-contrast", About: "a chart colour is too light for the light page",
 		File: "web/src/styles/base.css",
 		Old:  "--ewl-chart-3: #15803d;",

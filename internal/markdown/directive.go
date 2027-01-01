@@ -66,7 +66,14 @@ func ParseAttrs(s string) (map[string]string, bool) {
 			for j < len(s) {
 				c := s[j]
 				if c == '\\' && j+1 < len(s) {
-					val.WriteByte(s[j+1])
+					// \n is a line break (a value of several lines, e.g. a
+					// formula or a command), any other character stands
+					// for itself (\" \\)
+					if s[j+1] == 'n' {
+						val.WriteByte('\n')
+					} else {
+						val.WriteByte(s[j+1])
+					}
 					j += 2
 					continue
 				}
@@ -116,7 +123,8 @@ func FormatAttrs(params map[string]string) string {
 		if v != "" && !strings.ContainsAny(v, " \t\"}\\\n") {
 			b.WriteString(v)
 		} else {
-			b.WriteString(`"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", " ").Replace(v) + `"`)
+			// a line break is kept as \n: the directive stays one line
+			b.WriteString(`"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\r\n", `\n`, "\n", `\n`, "\r", `\n`).Replace(v) + `"`)
 		}
 	}
 	b.WriteByte('}')
