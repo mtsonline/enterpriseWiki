@@ -407,7 +407,8 @@ function moveBlock(dir: -1 | 1): Command {
     const $f = sel.$from;
     for (let d = $f.depth; d >= 1; d--) {
       const up = $f.node(d - 1).type;
-      if (up === nodes.doc || up === nodes.macro) candidates.push($f.before(d));
+      // a block in the page or in a part, or a part among the parts of its block
+      if (up === nodes.doc || up === nodes.macro_part || up === nodes.macro) candidates.push($f.before(d));
     }
     if (!candidates.length || !view) return false;
     const canMove = (pos: number) => {

@@ -2609,7 +2609,9 @@ test('live preview beside the editor: the page as it will look, as desktop, tabl
 });
 
 test('layout blocks in the visual editor: their parts laid out like the page, in three widths, still editable', async () => {
-  const cat = await m6Category();
+  // a category of its own: nothing placed beside its pages, so the page and
+  // the editor give the content the same room
+  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Layout ${run}` } })).id;
   const source = [
     ':::columns', 'Left', '', '---', '', 'Middle', '', '---', '', 'Right', ':::', '',
     ':::cards{columns=3}', '### One', '', 'a', '', '---', '', '### Two', '', 'b', '', '---', '', '### Three', '', 'c', ':::', '',
