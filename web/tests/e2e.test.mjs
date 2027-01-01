@@ -2609,41 +2609,49 @@ test('live preview beside the editor: the page as it will look, as desktop, tabl
 });
 
 test('layout blocks in the visual editor: their parts laid out like the page, in three widths, still editable', async () => {
-  // a category of its own: nothing placed beside its pages, so the page and
-  // the editor give the content the same room
-  const cat = (await call('POST', '/api/v1/categories', { titles: { en: `Layout ${run}` } })).id;
-  const source = [
-    ':::columns', 'Left', '', '---', '', 'Middle', '', '---', '', 'Right', ':::', '',
-    ':::cards{columns=3}', '### One', '', 'a', '', '---', '', '### Two', '', 'b', '', '---', '', '### Three', '', 'c', ':::', '',
-    ':::grid{desktop=3 tablet=2 mobile=1}', 'G1', '', '---', '', 'G2', '', '---', '', 'G3', ':::', '',
-    ':::panel{type=info}', 'In a panel', ':::',
-  ].join('\n');
-  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', lang: 'en', title: `Layout ${run}`, body: { format: 'markdown', source } });
-  // where the parts stand: how many rows, and the share of the width of each
-  const shape = (boxes) => {
-    const left = Math.min(...boxes.map((b) => b.x)), right = Math.max(...boxes.map((b) => b.x + b.width));
-    const rows = new Set(boxes.map((b) => Math.round(b.y / 8))).size;
-    return { rows, widths: boxes.map((b) => b.width / (right - left)) };
+  const cat = (await call('POST', '/api/v1/categories', { parent_id: await m6Category(), titles: { en: `Layout ${run}` } })).id;
+  const blocks = {
+    columns: ':::columns\nLeft\n\n---\n\nMiddle\n\n---\n\nRight\n:::',
+    cards: ':::cards{columns=3}\n### One\n\na\n\n---\n\n### Two\n\nb\n\n---\n\n### Three\n\nc\n:::',
+    grid: ':::grid{desktop=3 tablet=2 mobile=1}\nG1\n\n---\n\nG2\n\n---\n\nG3\n:::',
   };
+  const source = [...Object.values(blocks), ':::panel{type=info}\nIn a panel\n:::'].join('\n\n');
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', lang: 'en', title: `Layout ${run}`, body: { format: 'markdown', source } });
+  // the page's own HTML of each block, as the page shows it
+  const html = {};
+  for (const [name, src] of Object.entries(blocks)) {
+    html[name] = (await call('POST', '/api/v1/elements/preview', { type: 'core.html', lang: 'en', body: { format: 'markdown', source: src } })).html;
+  }
   const pageParts = { columns: '.ew-columns > .ew-column', cards: '.ewl-cards > .ewl-card', grid: '.ewl-grid > .ewl-cell' };
   const viewport = page.viewportSize();
   try {
     for (const width of [1280, 820, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(`${BASE}/e/${el.id}`);
-      await idle();
-      const onPage = {};
-      for (const [name, sel] of Object.entries(pageParts)) {
-        onPage[name] = shape(await page.locator(`.ew-content ${sel}`).evaluateAll((xs) => xs.map((x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; })));
-      }
       await page.goto(`${BASE}/e/${el.id}/edit`);
       await idle();
       await page.locator('.ewe-macro--framed').nth(3).waitFor();
-      for (const name of Object.keys(pageParts)) {
-        const parts = page.locator(`.ewe-macro[data-macro="${name}"] .ewe-macro-body > .ewe-part`);
-        const inEditor = shape(await parts.evaluateAll((xs) => xs.map((x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; })));
-        assert.equal(inEditor.rows, onPage[name].rows, `${name} at ${width}: rows`);
-        inEditor.widths.forEach((w, i) => assert.ok(Math.abs(w - onPage[name].widths[i]) < 0.05, `${name} at ${width}: part ${i + 1} is ${w}, on the page ${onPage[name].widths[i]}`));
+      for (const [name, sel] of Object.entries(pageParts)) {
+        // the page's HTML in a box as wide as the frame of the block in the
+        // editor: with the same room the parts must stand the same
+        const result = await page.evaluate(({ name, sel, html }) => {
+          const frame = document.querySelector(`.ewe-macro[data-macro="${name}"] .ewe-part-frame`);
+          const box = document.createElement('div');
+          box.className = 'ew-content';
+          box.style.cssText = `position:absolute;left:0;top:0;visibility:hidden;width:${frame.getBoundingClientRect().width}px`;
+          box.innerHTML = html;
+          document.body.append(box);
+          const shape = (els) => {
+            const bs = els.map((x) => x.getBoundingClientRect());
+            const left = Math.min(...bs.map((b) => b.x)), right = Math.max(...bs.map((b) => b.right));
+            return { rows: new Set(bs.map((b) => Math.round(b.y / 8))).size, widths: bs.map((b) => b.width / (right - left)) };
+          };
+          const out = { page: shape([...box.querySelectorAll(sel)]), editor: shape([...frame.querySelectorAll('.ewe-macro-body > .ewe-part')]) };
+          box.remove();
+          return out;
+        }, { name, sel, html: html[name] });
+        assert.equal(result.editor.rows, result.page.rows, `${name} at ${width}: rows`);
+        assert.equal(result.editor.widths.length, 3, `${name} at ${width}: parts`);
+        result.editor.widths.forEach((w, i) => assert.ok(Math.abs(w - result.page.widths[i]) < 0.02, `${name} at ${width}: part ${i + 1} is ${w}, on the page ${result.page.widths[i]}`));
       }
       // the panel has the look of the page around its text
       assert.equal(await page.locator('.ewe-macro[data-macro="panel"] .ewe-part-frame').count(), 1, `panel at ${width}`);
