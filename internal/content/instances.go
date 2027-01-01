@@ -271,3 +271,45 @@ func (s *Service) InstanceLabelsOf(ctx context.Context, elementID int64) (plugin
 	mk := manageKey(inst.Type)
 	return r.pluginID, mk != "" && slices.Contains(mine, mk), nil
 }
+
+// maxInstanceScan bounds the pages of a type looked at for one list of
+// instances: a person may see more pages of the type than they may use,
+// and the list checks each one in memory; whoever has more finds theirs
+// with the search (q).
+const maxInstanceScan = 2000
+
+// FindInstances lists the pages of the element type typ on which the
+// caller has the instance permission key (for the choice of an instance in
+// the settings of a block), by title, at most limit of them (default 50,
+// at most 200). q filters by the title. key must be an instance
+// permission of typ.
+func (s *Service) FindInstances(ctx context.Context, typ, key, q, lang string, limit int) ([]FoundElement, error) {
+	if d, ok := perm.Lookup(key); !ok || d.Instance == "" || d.Instance != typ {
+		return nil, apperr.BadRequest("%s is not a permission of instances of %s", key, typ)
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	p := identity.From(ctx)
+	out := []FoundElement{}
+	const page = 500
+	for offset := 0; offset < maxInstanceScan && len(out) < limit; offset += page {
+		list, _, _, err := s.FindElements(ctx, FindOptions{Q: q, Type: typ, Sort: "title", Lang: lang, Limit: page, Offset: offset})
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range list {
+			// the rules of instances are in memory (acl snapshot): no query per page
+			if s.acl.CanInstance(ctx, p, acl.Instance{ID: e.ID, Type: e.Type, CategoryID: e.CategoryID}, key) {
+				out = append(out, e)
+				if len(out) == limit {
+					break
+				}
+			}
+		}
+		if len(list) < page {
+			break
+		}
+	}
+	return out, nil
+}

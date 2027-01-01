@@ -148,6 +148,9 @@ func checkPublicForms(mf *pluginv1.Manifest) (map[string]publicFormEntry, error)
 		if err != nil {
 			return nil, fmt.Errorf("%s: settings: %w", what, err)
 		}
+		if err := checkInstanceSettings(mf, what, d.GetSettings().GetJson()); err != nil {
+			return nil, err
+		}
 		named := map[string]bool{}
 		for _, p := range schemaParamNames(d.GetSettings().GetJson()) {
 			named[p] = true

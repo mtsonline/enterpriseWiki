@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -483,14 +484,49 @@ func TestNewsletterSignUp(t *testing.T) {
 	if list.Active != 1 {
 		t.Fatalf("a second sign-up of a contact: %+v", list)
 	}
-	// a block for a page that is no newsletter signs up nobody
-	var other struct {
+	// the newsletter of the block is chosen from a list: only the
+	// newsletters the person manages; saving a page checks it again
+	var inst struct {
+		Items []struct {
+			ID int64 `json:"id"`
+		} `json:"items"`
+	}
+	offered := func(w *wiki) bool {
+		w.must("GET", "/api/v1/instances?type=pro.newsletter.newsletter&permission=pro.newsletter.manage&limit=200", nil, &inst, 200)
+		return slices.ContainsFunc(inst.Items, func(i struct {
+			ID int64 `json:"id"`
+		}) bool {
+			return i.ID == nl.ID
+		})
+	}
+	if !offered(admin) {
+		t.Fatalf("the newsletter is not offered to choose: %+v", inst)
+	}
+	// a page that is no newsletter is refused as the newsletter of a block
+	if st, b := admin.do("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Fake " + stamp,
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", page.ID)}}); st != 403 {
+		t.Fatalf("a block for a page that is no newsletter: %d %s", st, b)
+	}
+	// an editor of the category who does not manage the newsletter: the
+	// list is empty, a new block is refused, the page stays editable
+	var editor struct {
 		ID int64 `json:"id"`
 	}
-	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Fake " + stamp,
-		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", page.ID)}}, &other, 201)
-	if st, _ := g.do("POST", form, map[string]any{"element": other.ID, "index": 1, "fields": map[string]any{"address": "x-" + addr, "consent": true}}); st < 400 {
-		t.Fatalf("a sign-up for a page that is no newsletter: %d", st)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "editor" + stamp, "password": "Editor-Pw-123456789", "display_name": "Editor"}, &editor, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": editor.ID, "preset": "editor"}, nil, 201)
+	ed := signIn(t, "editor"+stamp, "Editor-Pw-123456789")
+	if offered(ed) {
+		t.Fatalf("the newsletter is offered to an editor who does not manage it: %+v", inst)
+	}
+	if st, b := ed.do("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Other " + stamp,
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", nl.ID)}}); st != 403 {
+		t.Fatalf("a block for a newsletter the editor does not manage: %d %s", st, b)
+	}
+	source := fmt.Sprintf(`::pro.newsletter.signup{newsletter="%d" about="Monthly news of the club." consent_text="Yes, send me the club news." privacy="We keep only your address." privacy_url="/app/help"}`+"\n", nl.ID)
+	ed.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "Join us now " + stamp,
+		"body": map[string]string{"format": "markdown", "source": "A new line.\n\n" + source}}, nil, 200)
+	if st, b := admin.do("GET", "/api/v1/instances?type=pro.newsletter.newsletter&permission=pro.newsletter.write", nil); st != 400 {
+		t.Fatalf("a permission of another type: %d %s", st, b)
 	}
 }
 

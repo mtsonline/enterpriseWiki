@@ -946,6 +946,16 @@ macros:
       json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
     rendering: RENDERING_LIVE
     island: greeting-island
+  # a greeting for one card, chosen by name from the cards the person may
+  # sign (x-ewiki-instance): the wiki lists only those and checks it again
+  # when the page is saved
+  - name: card-greeting
+    label: {text: {en: Greeting for a card (example plugin), de: Gruß für eine Karte (Beispiel-Plugin)}}
+    description: {text: {en: A greeting that points to a greeting card., de: "Ein Gruß, der auf eine Grußkarte zeigt."}}
+    group: text
+    params:
+      json: '{"type": "object", "additionalProperties": false, "required": ["card"], "properties": {"card": {"type": "integer", "minimum": 1, "title": "Card", "x-ewiki-i18n": {"de": {"title": "Karte"}}, "x-ewiki-instance": {"type": "example.hello.card", "permission": "example.hello.card.sign"}}}}'
+    rendering: RENDERING_STATIC
 # public forms: blocks the wiki draws itself from plain fields (text,
 # e-mail, yes/no) and sends to a public action; and confirmation pages for
 # links in e-mails, at /app/confirm/<plugin>/<name>?token=…

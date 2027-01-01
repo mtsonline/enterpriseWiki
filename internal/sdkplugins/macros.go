@@ -76,6 +76,9 @@ func checkMacros(mf *pluginv1.Manifest) (map[string]*jsonschema.Schema, error) {
 		if err != nil {
 			return nil, fmt.Errorf("macro %s: parameters: %w", name, err)
 		}
+		if err := checkInstanceSettings(mf, "macro "+name, d.GetParams().GetJson()); err != nil {
+			return nil, err
+		}
 		out[name] = s
 	}
 	return out, nil

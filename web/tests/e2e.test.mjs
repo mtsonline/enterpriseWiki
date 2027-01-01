@@ -1192,6 +1192,22 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click();
   await page.waitForURL((u) => !u.pathname.endsWith('/edit'));
   await page.locator('main .example-hello', { hasText: /the team!$/ }).waitFor();
+  // a setting that chooses an instance: the dialog lists the cards the
+  // person may sign by name, the page shows the chosen one
+  const cardEl = await call('POST', '/api/v1/elements', { category_id: sumCat.id, type: 'example.hello.card', title: `Card for ${run}`, lang: 'en',
+    body: { format: 'markdown', source: 'Hi', fields: { to: 'Team' } } });
+  const cardPage = await call('POST', '/api/v1/elements', { category_id: sumCat.id, type: 'core.html', title: `Card greeting ${run}`,
+    body: { format: 'markdown', source: `::example.hello.card-greeting{card="${cardEl.id}"}\n` } });
+  await page.goto(`${BASE}/e/${cardPage.id}/edit`);
+  await idle();
+  await page.locator('.ewe-macro[data-macro="example.hello.card-greeting"]').getByRole('button', { name: /^(edit block|baustein bearbeiten)/i }).click();
+  const cardDialog = page.getByRole('dialog', { name: /^(greeting for a card \(example plugin\)|gruß für eine karte \(beispiel-plugin\))$/i });
+  const cardChoice = cardDialog.getByRole('combobox', { name: /^(card|karte)/i });
+  await cardChoice.locator(`option[value="${cardEl.id}"]`).waitFor({ state: 'attached' });
+  assert.equal(await cardChoice.inputValue(), String(cardEl.id), 'the chosen card, by name');
+  assert.match(await cardChoice.locator(`option[value="${cardEl.id}"]`).innerText(), new RegExp(`Card for ${run}$`), 'the card by its title');
+  await a11y('a setting that chooses an instance', page);
+  await cardDialog.getByRole('button', { name: /^(cancel|abbrechen)$/i }).click();
 
   // a list from a source of the plugin (the pages greeted when they were
   // published): the page keeps a placeholder; the browser asks for the

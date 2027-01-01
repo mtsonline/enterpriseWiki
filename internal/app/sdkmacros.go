@@ -73,6 +73,34 @@ func (s sdkMacroSource) SourceMacro(name string) (content.SourcedMacro, bool) {
 // SourceMacros implements content.MacroSource.
 func (s sdkMacroSource) SourceMacros() []content.SourcedMacro { return s.list() }
 
+// OffMacro implements content.OffMacroSource.
+func (s sdkMacroSource) OffMacro(name string) bool {
+	return s.a.Instance != nil && s.a.Instance.SDK.OffBlock(name)
+}
+
+// instanceUses are the instances the settings of a block choose (settings
+// with x-ewiki-instance in its schema).
+func instanceUses(schema string, params map[string]string) []content.InstanceUse {
+	var out []content.InstanceUse
+	for _, is := range sdkplugins.InstanceSettingsOf(schema) {
+		v, ok := params[is.Name]
+		if !ok || v == "" {
+			continue
+		}
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || id <= 0 {
+			id = 0 // no number of a page: refused when the page is saved
+		}
+		out = append(out, content.InstanceUse{ElementID: id, Type: is.Type, Permission: is.Permission})
+	}
+	return out
+}
+
+// GuardInstances implements content.InstanceGuardedMacro.
+func (x *sdkMacro) GuardInstances(params map[string]string) []content.InstanceUse {
+	return instanceUses(x.m.Def.GetParams().GetJson(), params)
+}
+
 // sdkMacro is a macro of an SDK plugin as the pages see it.
 type sdkMacro struct {
 	a *App
@@ -106,7 +134,11 @@ func (x *sdkMacro) Params() []content.MacroParam {
 
 // schemaProp is what the dialog needs of a property of the schema.
 type schemaProp struct {
-	Type    string   `json:"type"`
+	Type     string `json:"type"`
+	Instance *struct {
+		Type       string `json:"type"`
+		Permission string `json:"permission"`
+	} `json:"x-ewiki-instance"`
 	Title   string   `json:"title"`
 	Format  string   `json:"format"`
 	Enum    []string `json:"enum"`
@@ -149,6 +181,9 @@ func schemaParams(schema string) []content.MacroParam {
 		}
 		mp := content.MacroParam{Name: name, Labels: labels, Type: "text", Required: slices.Contains(top.Required, name)}
 		switch {
+		case p.Instance != nil:
+			// the number of a page of a type, chosen from a list
+			mp.Type, mp.Instance = "instance", &content.ParamInstance{Type: p.Instance.Type, Permission: p.Instance.Permission}
 		case len(p.Enum) > 0:
 			mp.Type, mp.Options = "select", p.Enum
 		case p.Type == "boolean":
@@ -188,6 +223,13 @@ func paramsJSON(schema string, params map[string]string) ([]byte, error) {
 	for _, p := range schemaParams(schema) {
 		types[p.Name] = p.Type
 	}
+	// an instance is a number where the schema says integer
+	var props struct {
+		Properties map[string]struct {
+			Type string `json:"type"`
+		} `json:"properties"`
+	}
+	_ = json.Unmarshal([]byte(schema), &props)
 	obj := map[string]any{}
 	for k, v := range params {
 		if k == content.OptionsParam {
@@ -200,6 +242,16 @@ func paramsJSON(schema string, params map[string]string) ([]byte, error) {
 			n, err := strconv.ParseFloat(v, 64)
 			if err != nil {
 				return nil, fmt.Errorf("%s: not a number", k)
+			}
+			obj[k] = n
+		case "instance":
+			if props.Properties[k].Type != "integer" {
+				obj[k] = v
+				break
+			}
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("%s: not the number of a page", k)
 			}
 			obj[k] = n
 		default:
