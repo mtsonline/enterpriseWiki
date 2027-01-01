@@ -9,6 +9,10 @@ import { h } from '../core/dom';
 /** the buttons of a short text: formatting of text, links, lists, quotes */
 export const SHORT_TEXT_TOOLS = ['strong', 'em', 'strike', 'code', 'link', 'bullet', 'ordered', 'quote', 'undo', 'redo'];
 
+/** the buttons of a Markdown field of a plugin (SDK type markdown): also
+ * headings, tables and pictures of the media library */
+export const FIELD_TOOLS = ['block', ...SHORT_TEXT_TOOLS.slice(0, -2), 'table', 'image', 'undo', 'redo'];
+
 /**
  * markdownArea returns the textarea of the field (give it to field() like
  * any control); the editor takes its place as soon as both are on the page.

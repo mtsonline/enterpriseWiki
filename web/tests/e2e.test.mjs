@@ -941,10 +941,21 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await idle();
   const fileForm = page.getByRole('form', { name: /^(keep the newest greeting as a file|den neuesten gruß als datei behalten)$/i });
   await fileForm.waitFor();
+  // Markdown of the plugin, rendered and cleaned by the wiki
+  assert.equal(await page.locator('.ew-pv-markdown strong').count(), 1, 'the Markdown of the plugin formatted');
+  assert.equal(await page.locator('.ew-pv-markdown a[href="/app/help"]').count(), 1, 'its link');
   await a11y('a view of a plugin with a form for one greeting', page);
+  // its text is a field of the type markdown: written with the editor of the
+  // wiki, the plugin gets the Markdown
+  const text = fileForm.locator('.ew-markdownarea .ewe-prose');
+  await text.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' and **more**');
   const kept = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+$/.test(r.url()) && r.request().method() === 'PUT');
   await fileForm.getByRole('button', { name: /^(keep|behalten)$/i }).click();
-  assert.equal((await kept).status(), 200, 'the form keeps the greeting as a file');
+  const keptRes = await kept;
+  assert.equal(keptRes.status(), 200, 'the form keeps the greeting as a file');
+  assert.match(keptRes.request().postData() ?? '', /and \*\*more\*\*/, 'the plugin gets the Markdown');
   const removed = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+$/.test(r.url()) && r.request().method() === 'DELETE');
   await page.getByRole('button', { name: /^(delete the file|die datei) greeting-\d+( löschen)?$/i }).click();
   assert.equal((await removed).status(), 204, 'the button deletes the file');

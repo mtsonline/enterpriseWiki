@@ -159,6 +159,10 @@ func schemaParams(schema string) []content.MacroParam {
 			mp.Type = "date"
 		case p.Format == "uri":
 			mp.Type = "url"
+		case p.Format == "markdown":
+			// written with the editor of the wiki (a field of an element
+			// type, a block, an option …); the plugin gets the Markdown
+			mp.Type = "markdown"
 		case p.Format == "password":
 			mp.Type = "password"
 		}

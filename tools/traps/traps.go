@@ -1184,6 +1184,13 @@ var traps = []trap{
 		Pkg:  "./internal/content/", Tests: "^TestDescriptionHTML$",
 	},
 	{
+		ID: "sdk.view-markdown-unsanitized", About: "the Markdown of a plugin's view reaches the browser without cleaning",
+		File: "internal/app/sdkviews.go",
+		Old:  "n.HTML = sdkMacroPolicy().Sanitize(out)",
+		New:  "n.HTML = out",
+		Pkg:  "./internal/app/", Tests: "^TestRenderMarkdownNodes$",
+	},
+	{
 		ID: "chart.dark-low-contrast", About: "a chart colour is too light for the light page",
 		File: "web/src/styles/base.css",
 		Old:  "--ewl-chart-3: #15803d;",

@@ -7,6 +7,7 @@ import type { MacroInfo, MacroParam, MacroParts } from '../core/types';
 import { button, checkbox, errorText, field, formDialog, openDialog, select, textArea, textInput } from '../components/ui';
 import { showPluginView } from '../core/pluginviews';
 import { currentCategory, currentSpace } from '../components/widgets';
+import { FIELD_TOOLS, markdownArea } from '../components/markdownarea';
 
 let cache: Promise<MacroInfo[]> | null = null;
 
@@ -112,6 +113,11 @@ export function paramControl(p: MacroParam, value: string, ctx: Omit<MacroParamC
     case 'textarea': {
       const ta = textArea({ value, rows: 4 });
       ta.classList.add('ewe-mono');
+      return { el: field(name, ta, { required: p.required }), get: () => ta.value };
+    }
+    case 'markdown': {
+      // written with the editor of the wiki (it keeps the Markdown in the textarea)
+      const ta = markdownArea({ value, rows: 4, tools: FIELD_TOOLS });
       return { el: field(name, ta, { required: p.required }), get: () => ta.value };
     }
     default: {

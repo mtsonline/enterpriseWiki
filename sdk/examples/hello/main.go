@@ -1323,8 +1323,14 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 			list = node{"kind": "table", "label": t("Greetings", "Grüße"), "rows": rows, "columns": []node{
 				{"key": "number", "label": t("Number", "Nummer")}, {"key": "text", "label": t("Greeting", "Gruß")}}}
 		}
+		// Markdown of the plugin: the wiki renders and cleans it
+		about := "Greetings are kept as **files** of the plugin. Read more in the [help](/app/help)."
+		if req.GetContext().GetLanguage() == "de" {
+			about = "Grüße werden als **Dateien** des Plugins behalten. Mehr dazu in der [Hilfe](/app/help)."
+		}
 		tree = node{"kind": "stack", "children": []node{
 			{"kind": "text", "text": t("Hello "+reader+", these are the greetings of the example plugin.", "Hallo "+reader+", das sind die Grüße des Beispiel-Plugins.")},
+			{"kind": "markdown", "source": about},
 			list,
 			{"kind": "form", "label": t("Your name for greetings", "Ihr Name für Grüße"), "action": "example.hello.greeting.name",
 				"submit": t("Save", "Speichern"), "fields": []node{
@@ -1338,7 +1344,8 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 			tree["children"] = append(tree["children"].([]node),
 				node{"kind": "form", "label": t("Keep the newest greeting as a file", "Den neuesten Gruß als Datei behalten"),
 					"action": "example.hello.files.put", "params": node{"name": file}, "submit": t("Keep", "Behalten"),
-					"fields": []node{{"name": "text", "label": t("Text", "Text"), "type": "textarea", "value": newest.text, "required": true}}},
+					// Markdown, written with the editor of the wiki
+					"fields": []node{{"name": "text", "label": t("Text", "Text"), "type": "markdown", "value": newest.text, "required": true}}},
 				node{"kind": "button", "label": t("Delete the file "+file, "Die Datei "+file+" löschen"),
 					"action": "example.hello.files.delete", "params": node{"name": file}, "variant": "danger"})
 		}

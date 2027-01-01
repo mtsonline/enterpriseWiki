@@ -3,14 +3,16 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"github.com/mtsonline/enterprisewiki/internal/content"
+	"html"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
+	"github.com/mtsonline/enterprisewiki/internal/markdown"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
@@ -410,7 +412,24 @@ func (a *App) checkTree(plugin, view string, raw []byte, actions map[string]View
 	}
 	used := map[string]ViewAction{}
 	collectActions(tree, actions, used)
+	renderMarkdownNodes(tree)
 	return tree, used, nil
+}
+
+// renderMarkdownNodes gives each markdown node of a checked tree its HTML:
+// the plugin's Markdown rendered and cleaned like the blocks of SDK plugins
+// (sdkMacroPolicy), so the browser shows it without trusting the plugin.
+func renderMarkdownNodes(tree *uitree.Node) {
+	tree.Walk(func(n *uitree.Node) {
+		if n.Kind != "markdown" {
+			return
+		}
+		out, err := markdown.ToHTML(n.Source)
+		if err != nil {
+			out = "<p>" + html.EscapeString(n.Source) + "</p>"
+		}
+		n.HTML = sdkMacroPolicy().Sanitize(out)
+	})
 }
 
 // actionsOf tells the check of a tree which actions it may name and the

@@ -134,6 +134,7 @@ func (a *App) CheckRemoteTree(ctx context.Context, plugin, view string, raw []by
 	}
 	used := map[string]ViewAction{}
 	collectActions(tree, actions, used)
+	renderMarkdownNodes(tree)
 	for id := range used {
 		if strings.HasPrefix(id, remoteui.EventPrefix) {
 			delete(used, id)
