@@ -17,9 +17,10 @@ import (
 // CallTokenHeader is the metadata key of the call token.
 const CallTokenHeader = "ewiki-call-token" // #nosec G101 -- the name of a metadata key, not a credential
 
-// MaxBody is the largest request body ServeHTTP takes (the host limits it
-// per action before).
-const MaxBody = 32 << 20
+// MaxBody is the largest request body ServeHTTP takes: the most the host
+// can allow for an action (expert setting core.plugins.sdk_body_max_kb at
+// its highest); the host limits each action before.
+const MaxBody = 64 << 20
 
 type callKey struct{}
 

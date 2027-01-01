@@ -280,6 +280,10 @@ type Options struct {
 	SandboxOff bool
 	// Limits of each plugin; the zero value takes sdkhost.DefaultLimits.
 	Limits sdkhost.Limits
+	// BodyCeiling is the most an action may take with a limit of its own
+	// (expert setting core.plugins.sdk_body_max_kb, in bytes); a plugin
+	// whose limit is larger by default is refused. 0: not checked.
+	BodyCeiling int64
 	// Runner starts the plugins in the runner's service (plugins.runner);
 	// empty starts them from this process. Their directories then lie
 	// below its data directory instead of Dir.
@@ -317,14 +321,14 @@ func (m *Manager) Load(list []config.SDKDevPlugin, o Options) {
 		e := &entry{conf: c, info: Info{Dev: true, Program: c.Program, Net: slices.Clone(c.Net), Internal: c.AllowInternal, Grants: slices.Clone(c.Grants),
 			Runner: o.Runner.Socket != ""}}
 		m.entries = append(m.entries, e)
-		if err := e.load(seen, m.opts.Limits); err != nil {
+		if err := e.load(seen, m.opts.Limits, m.opts.BodyCeiling); err != nil {
 			e.info.Error = err.Error()
 			m.log.Error("SDK plugin not usable", "program", c.Program, "err", err)
 		}
 	}
 }
 
-func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
+func (e *entry) load(seen map[string]bool, lim sdkhost.Limits, bodyCeiling int64) error {
 	raw, err := os.ReadFile(e.conf.Manifest) // #nosec G304 -- a path from config.yaml
 	if err != nil {
 		return fmt.Errorf("manifest: %w", err)
@@ -490,6 +494,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 	if _, err := withResources(mf, lim); err != nil {
 		return err
 	}
+	if err := checkBodyCeiling(mf, bodyCeiling); err != nil {
+		return err
+	}
 	// the texts lie next to the manifest (also in an unpacked package)
 	if e.texts, err = loadLanguages(mf, filepath.Dir(e.conf.Manifest)); err != nil {
 		return err
@@ -503,6 +510,9 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits) error {
 		return err
 	}
 	if err := registerPermissions(mf); err != nil {
+		return err
+	}
+	if err := registerLimits(mf); err != nil {
 		return err
 	}
 	registerNotificationKinds(mf)
@@ -641,6 +651,38 @@ func (m *Manager) Forward(mt *Match, w http.ResponseWriter, r *http.Request, c s
 // on a category or on one instance. Every type with instance permissions
 // has one ending in ".manage": who has it changes the instance's
 // permissions (content.Service.SetInstanceRights).
+// registerLimits makes the limits of the manifest expert settings of the
+// wiki (Administration → Expert settings), in a group of the plugin, so
+// that the administration sets them like those of the core; the plugin
+// reads them with GetSettings. The texts are English there; the other
+// languages come from the manifest (LimitTexts).
+func registerLimits(mf *pluginv1.Manifest) error {
+	for _, l := range mf.GetLimits() {
+		label, help := l.GetLabel().GetText()["en"], l.GetHelp().GetText()["en"]
+		if label == "" {
+			label = l.GetKey()
+		}
+		if err := limits.Replace(mf.GetId(), limits.Def{Key: l.GetKey(), Group: mf.GetId(), Label: label, Help: help,
+			Unit: l.GetUnit(), Default: l.GetDefault(), Min: l.GetMin(), Max: l.GetMax()}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// LimitTexts are the label and help of a limit of the usable plugin id in
+// every language of its manifest (nil: no such limit).
+func (m *Manager) LimitTexts(id, key string) (label, help map[string]string) {
+	e := m.entry(id)
+	if e == nil || e.manifest == nil {
+		return nil, nil
+	}
+	if l := limitDef(e.manifest, key); l != nil {
+		return l.GetLabel().GetText(), l.GetHelp().GetText()
+	}
+	return nil, nil
+}
+
 func registerPermissions(mf *pluginv1.Manifest) error {
 	types := map[string]bool{}
 	for _, t := range mf.GetElementTypes() {
@@ -913,8 +955,50 @@ func CheckSupported(mf *pluginv1.Manifest) error {
 		}
 	}
 	for _, a := range mf.GetActions() {
-		if a.GetSafety().GetBodyLimit() != "" {
-			return fmt.Errorf("action %s: safety.body_limit is not supported for SDK plugins yet (the limit core.plugins.sdk_body_kb applies)", a.GetId())
+		if key := a.GetSafety().GetBodyLimit(); key != "" {
+			if l := limitDef(mf, key); l == nil || (l.GetUnit() != "kb" && l.GetUnit() != "mb") {
+				return fmt.Errorf("action %s: safety.body_limit %q is not a limit of the manifest in kb or mb", a.GetId(), key)
+			}
+		}
+	}
+	return nil
+}
+
+// limitDef is the limit of the manifest with the key (nil: none).
+func limitDef(mf *pluginv1.Manifest, key string) *pluginv1.LimitDef {
+	for _, l := range mf.GetLimits() {
+		if l.GetKey() == key {
+			return l
+		}
+	}
+	return nil
+}
+
+// limitBytes is a value of a limit in kb or mb, in bytes.
+func limitBytes(l *pluginv1.LimitDef, v int64) int64 {
+	if l.GetUnit() == "mb" {
+		return v << 20
+	}
+	return v << 10
+}
+
+// checkBodyCeiling refuses a plugin whose own limit of a request body
+// (safety.body_limit) is larger by default than the ceiling of the
+// administration (core.plugins.sdk_body_max_kb): the plugin says it
+// needs that much, so it is refused with the reason rather than given
+// less. ceiling 0 checks nothing (no wiki configured).
+func checkBodyCeiling(mf *pluginv1.Manifest, ceiling int64) error {
+	if ceiling <= 0 {
+		return nil
+	}
+	for _, a := range mf.GetActions() {
+		l := limitDef(mf, a.GetSafety().GetBodyLimit())
+		if l == nil {
+			continue
+		}
+		if b := limitBytes(l, l.GetDefault()); b > ceiling {
+			return fmt.Errorf("action %s: its limit %s (%d kB by default) is more than this wiki allows for requests to plugins (%d kB, expert setting core.plugins.sdk_body_max_kb)",
+				a.GetId(), l.GetKey(), b>>10, ceiling>>10)
 		}
 	}
 	return nil

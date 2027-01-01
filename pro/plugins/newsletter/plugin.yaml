@@ -70,11 +70,18 @@ limits:
     max: 30
   - key: pro.newsletter.import_rows
     label: {text: {en: Rows of one import of contacts, de: Zeilen eines Imports von Kontakten}}
-    help: {text: {en: "How many contacts one import (CSV or vCards) may bring. The size of the request is limited as well (core.request.body_kb); a larger file is imported in parts, and contacts already there are skipped.", de: "Wie viele Kontakte ein Import (CSV oder vCards) bringen darf. Auch die Größe der Anfrage ist begrenzt (core.request.body_kb); eine größere Datei wird in Teilen importiert, schon vorhandene Kontakte werden übersprungen."}}
+    help: {text: {en: "How many contacts one import (CSV or vCards) may bring. The size of the file is limited as well (pro.newsletter.import_kb); a larger file is imported in parts, and contacts already there are skipped.", de: "Wie viele Kontakte ein Import (CSV oder vCards) bringen darf. Auch die Größe der Datei ist begrenzt (pro.newsletter.import_kb); eine größere Datei wird in Teilen importiert, schon vorhandene Kontakte werden übersprungen."}}
     unit: count
     default: 20000
     min: 1
     max: 200000
+  - key: pro.newsletter.import_kb
+    label: {text: {en: Size of one import of contacts, de: Größe eines Imports von Kontakten}}
+    help: {text: {en: "How large the request of one import of contacts may be. At most what the administration allows for requests to plugins (core.plugins.sdk_body_max_kb).", de: "Wie groß die Anfrage eines Imports von Kontakten sein darf. Höchstens, was die Administration für Anfragen an Plugins erlaubt (core.plugins.sdk_body_max_kb)."}}
+    unit: kb
+    default: 10240
+    min: 64
+    max: 65536
 jobs:
   # deletes the sign-ups not confirmed in time (signup.go)
   - name: pending-cleanup
@@ -201,11 +208,11 @@ actions:
     summary: {text: {en: Import contacts from CSV or vCards, de: Kontakte aus CSV oder vCards importieren}}
     description: {text: {en: "The person who imports confirms that every contact agreed to receive the newsletter. An address that left the newsletter is not added again; one that is a contact already stays as it is. All or nothing.", de: "Wer importiert, bestätigt, dass jeder Kontakt dem Empfang des Newsletters zugestimmt hat. Eine Adresse, die sich abgemeldet hat, wird nicht wieder hinzugefügt; eine, die schon Kontakt ist, bleibt, wie sie ist. Alles oder nichts."}}
     permission: {key: pro.newsletter.contacts, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
-    safety: {changes: true}
+    safety: {changes: true, body_limit: pro.newsletter.import_kb}
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["format", "data", "consent"], "properties": {"format": {"enum": ["csv", "vcard"]}, "data": {"type": "string", "minLength": 1, "maxLength": 4000000}, "address_column": {"type": "string", "maxLength": 100}, "name_column": {"type": "string", "maxLength": 100}, "consent": {"const": true}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["format", "data", "consent"], "properties": {"format": {"enum": ["csv", "vcard"]}, "data": {"type": "string", "minLength": 1, "maxLength": 67108864}, "address_column": {"type": "string", "maxLength": 100}, "name_column": {"type": "string", "maxLength": 100}, "consent": {"const": true}}}'
     response:
       json: '{"type": "object", "properties": {"added": {"type": "integer"}, "existing": {"type": "integer"}, "left": {"type": "integer"}, "invalid": {"type": "array"}, "invalid_count": {"type": "integer"}}}'
     success_status: 200

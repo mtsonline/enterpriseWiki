@@ -55,6 +55,22 @@ func withResources(mf *pluginv1.Manifest, l sdkhost.Limits) (sdkhost.Limits, err
 	return l, nil
 }
 
+// MaxBody is the largest request body of the action a of the plugin id:
+// the plugin's own limit of the action (safety.body_limit, as the expert
+// settings set it) up to the ceiling of the administration, or else the
+// limit for calls of plugins; lowered by the manifest (MaxRequest).
+func (m *Manager) MaxBody(id string, a *pluginv1.Action, configured map[string]int64, general, ceiling int64) int64 {
+	max := general
+	if key := a.GetSafety().GetBodyLimit(); key != "" {
+		if e := m.entry(id); e != nil && e.manifest != nil {
+			if l := limitDef(e.manifest, key); l != nil {
+				max = min(limitBytes(l, m.Limits(id, configured)[key]), ceiling)
+			}
+		}
+	}
+	return m.MaxRequest(id, max)
+}
+
 // MaxRequest is the largest request body for the plugin id: the expert
 // setting maxBody, or less where its manifest asks for less
 // (resources.max_request_kb).

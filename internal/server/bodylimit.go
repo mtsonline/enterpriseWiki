@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 )
@@ -89,6 +90,8 @@ func (s *Server) limitBody(w http.ResponseWriter, r *http.Request) (release func
 		return release, nil
 	case key == limits.RequestImportMB && cfg.Limits[key] == 0 && cfg.Server.MaxBodyMB > 0:
 		max = int64(cfg.Server.MaxBodyMB) << 20 // the older setting server.max_body_mb
+	case key == limits.SDKCallBody:
+		max = s.sdkRequestMax(r, cfg)
 	case key != "":
 		max = limits.Bytes(cfg, key)
 	case s.app.Media.TokenPath(r.URL.Path):
@@ -113,4 +116,22 @@ func (s *Server) limitBody(w http.ResponseWriter, r *http.Request) (release func
 		release = largeGate.release
 	}
 	return release, nil
+}
+
+// sdkRequestMax is the limit of a request to an action of an SDK plugin:
+// the action's own limit where it has one (up to the ceiling of the
+// administration), else the limit for calls of plugins. A request that
+// matches no action keeps that limit and gets its 404 later.
+func (s *Server) sdkRequestMax(r *http.Request, cfg *config.Config) int64 {
+	general := limits.Bytes(cfg, limits.SDKCallBody)
+	if s.app.Instance == nil {
+		return general
+	}
+	rest, _ := strings.CutPrefix(r.URL.Path, "/api/v1/x/")
+	pluginID, path, _ := strings.Cut(rest, "/")
+	a := s.app.Instance.SDK.Action(pluginID, r.Method, path)
+	if a == nil {
+		return general
+	}
+	return sdkMaxBody(s.app.Instance.SDK, pluginID, a, cfg)
 }

@@ -20,6 +20,10 @@ type LimitInfo struct {
 	Changed bool  `json:"changed"` // differs from the default
 	// Active is false for limits of plugins that are switched off.
 	Active bool `json:"active"`
+	// Labels and Helps are the texts of a limit of an SDK plugin in the
+	// languages of its manifest (the core's come from the UI texts).
+	Labels map[string]string `json:"labels,omitempty"`
+	Helps  map[string]string `json:"helps,omitempty"`
 }
 
 // routesLimits registers the expert settings: all technical limits of the
@@ -30,7 +34,13 @@ func (s *Server) routesLimits() {
 		out := []LimitInfo{}
 		for _, d := range limits.List() {
 			v := limits.Value(c, d.Key)
-			out = append(out, LimitInfo{Def: d, Value: v, Changed: v != d.Default, Active: d.Owner == "core" || s.app.Kernel.Enabled(d.Owner)})
+			info := LimitInfo{Def: d, Value: v, Changed: v != d.Default, Active: d.Owner == "core" || s.app.Kernel.Enabled(d.Owner)}
+			if !info.Active && s.app.Instance.SDK != nil {
+				// a limit of an SDK plugin that is loaded
+				info.Labels, info.Helps = s.app.Instance.SDK.LimitTexts(d.Owner, d.Key)
+				info.Active = info.Labels != nil
+			}
+			out = append(out, info)
 		}
 		return out
 	}

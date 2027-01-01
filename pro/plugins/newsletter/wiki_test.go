@@ -617,6 +617,43 @@ func TestNewsletterImportExport(t *testing.T) {
 		t.Fatalf("the report of the vCard import: %+v", rep)
 	}
 
+	// an import larger than the wiki's limit for calls of plugins (1 MB):
+	// the action's own limit (pro.newsletter.import_kb), up to the ceiling
+	big := map[string]any{"format": "csv", "consent": true, "data": "email,note\n" + addr("gus") + "," + strings.Repeat("x", 2<<20) + "\n"}
+	admin.must("POST", nlPath+"/contacts/import", big, &rep, 200)
+	if rep.Added != 1 {
+		t.Fatalf("the large import: %+v", rep)
+	}
+	// the plugin's limits are expert settings of the wiki, with its texts
+	var lim struct {
+		Limits []struct {
+			Key    string            `json:"key"`
+			Group  string            `json:"group"`
+			Active bool              `json:"active"`
+			Labels map[string]string `json:"labels"`
+		} `json:"limits"`
+	}
+	admin.must("GET", "/api/v1/admin/limits", nil, &lim, 200)
+	listed := false
+	for _, l := range lim.Limits {
+		if l.Key == "pro.newsletter.import_kb" {
+			listed = l.Group == "pro.newsletter" && l.Active && l.Labels["de"] == "Größe eines Imports von Kontakten"
+		}
+	}
+	if !listed {
+		t.Fatalf("the limit of the import among the expert settings: %+v", lim)
+	}
+	for _, limit := range []map[string]any{{"pro.newsletter.import_kb": 1024}, {"core.plugins.sdk_body_max_kb": 1024}} {
+		admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": limit}, nil, 200)
+		if st, b := admin.do("POST", nlPath+"/contacts/import", big); st != 413 {
+			t.Fatalf("an import above %v: %d %s", limit, st, b)
+		}
+		for k := range limit {
+			limit[k] = nil
+		}
+		admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": limit}, nil, 200)
+	}
+
 	var list struct {
 		Contacts []struct {
 			Address string `json:"address"`
@@ -629,7 +666,7 @@ func TestNewsletterImportExport(t *testing.T) {
 	for _, c := range list.Contacts {
 		names[c.Address] = c.Name
 	}
-	if list.Active != 4 || names[addr("ana")] != "Ana" || names[addr("dora")] != "Dora" || names[addr("finn")] != "Finn, the second" || names[addr("eve")] != "=SUM(A1)" {
+	if list.Active != 5 || names[addr("ana")] != "Ana" || names[addr("dora")] != "Dora" || names[addr("finn")] != "Finn, the second" || names[addr("eve")] != "=SUM(A1)" {
 		t.Fatalf("the contacts after the imports: %+v", list)
 	}
 	if _, ok := names[addr("cleo")]; ok {
@@ -641,7 +678,7 @@ func TestNewsletterImportExport(t *testing.T) {
 		t.Fatalf("export: %d %s", st, body)
 	}
 	recs, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
-	if err != nil || len(recs) != 5 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at" {
+	if err != nil || len(recs) != 6 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at" {
 		t.Fatalf("the export: %v %q", err, body)
 	}
 	for _, r := range recs[1:] {

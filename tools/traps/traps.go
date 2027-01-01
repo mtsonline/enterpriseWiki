@@ -5105,6 +5105,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKElementTypes$",
 	},
 	{
+		ID: "sdk.body-above-ceiling", About: "an action of an SDK plugin takes a larger request than the ceiling of the administration",
+		File: "internal/sdkplugins/resources.go",
+		Old:  "max = min(limitBytes(l, m.Limits(id, configured)[key]), ceiling)",
+		New:  "max = limitBytes(l, m.Limits(id, configured)[key])",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestBodyLimit$",
+	},
+	{
+		ID: "sdk.body-ceiling-unchecked", About: "a plugin whose own request limit is above the ceiling is loaded",
+		File: "internal/sdkplugins/sdkplugins.go",
+		Old:  "if b := limitBytes(l, l.GetDefault()); b > ceiling {",
+		New:  "if b := limitBytes(l, l.GetDefault()); b > ceiling*1000 {",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestBodyLimit$",
+	},
+	{
 		ID: "sdkelem.problems-ignored", About: "an element is saved although its plugin found problems in it",
 		File: "internal/app/sdkelements.go",
 		Old:  "\tif problems := res.GetProblems(); len(problems) > 0 {",
@@ -8781,9 +8795,9 @@ var traps = []trap{
 	},
 	{
 		ID: "resources.body-ignored", About: "requests larger than a plugin accepts reach it",
-		File: "internal/server/api_sdkplugins.go",
-		Old:  "maxBody := m.MaxRequest(pluginID, limits.Bytes(c, limits.SDKCallBody))",
-		New:  "maxBody := limits.Bytes(c, limits.SDKCallBody)",
+		File: "internal/sdkplugins/resources.go",
+		Old:  "return m.MaxRequest(id, max)",
+		New:  "return max",
 		Pkg:  "./internal/server/", Tests: "^TestSDKResources$",
 	},
 	{
