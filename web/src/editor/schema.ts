@@ -177,4 +177,12 @@ const marks: Record<string, MarkSpec> = {
   code: { parseDOM: [{ tag: 'code' }], toDOM: () => ['code', 0], excludes: '_' },
 };
 
+/**
+ * The format of the editor's document. It goes up whenever the structure of
+ * the nodes changes (2: the parts of container macros became nodes), so
+ * live editing never joins editors of two formats (browser tabs opened
+ * before an update): one could not read the other's nodes.
+ */
+export const DOC_FORMAT = 2;
+
 export const schema = new Schema({ nodes, marks });

@@ -2262,7 +2262,7 @@ test('editor: macros with parts, pictures of blocks, preview keeps the work, lea
   // the horizontal rule of the toolbar starts a new part; typing goes on below it
   await page.getByRole('button', { name: /^(horizontal line|trennlinie)$/i }).click();
   await page.keyboard.type(`Question D${run}`);
-  assert.equal(await acc.locator('.ewe-macro-body > hr').count(), 3, 'four parts');
+  assert.equal(await acc.locator('.ewe-macro-body > .ewe-part').count(), 4, 'four parts');
   assert.match(await acc.locator('.ewe-macro-body').innerText(), new RegExp(`Question A${run}[\\s\\S]*Question C${run}[\\s\\S]*Answer C[\\s\\S]*Question D${run}`));
   // a block without content shows how it looks
   await page.locator('.ewe-prose > p').first().click();
@@ -2606,6 +2606,69 @@ test('live preview beside the editor: the page as it will look, as desktop, tabl
   await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
   await idle();
   assert.match(await page.locator('.ew-content').first().innerText(), /Seen in the preview/);
+});
+
+test('layout blocks in the visual editor: their parts laid out like the page, in three widths, still editable', async () => {
+  const cat = await m6Category();
+  const source = [
+    ':::columns', 'Left', '', '---', '', 'Middle', '', '---', '', 'Right', ':::', '',
+    ':::cards{columns=3}', '### One', '', 'a', '', '---', '', '### Two', '', 'b', '', '---', '', '### Three', '', 'c', ':::', '',
+    ':::grid{desktop=3 tablet=2 mobile=1}', 'G1', '', '---', '', 'G2', '', '---', '', 'G3', ':::', '',
+    ':::panel{type=info}', 'In a panel', ':::',
+  ].join('\n');
+  const el = await call('POST', '/api/v1/elements', { category_id: cat, type: 'core.html', lang: 'en', title: `Layout ${run}`, body: { format: 'markdown', source } });
+  // where the parts stand: how many rows, and the share of the width of each
+  const shape = (boxes) => {
+    const left = Math.min(...boxes.map((b) => b.x)), right = Math.max(...boxes.map((b) => b.x + b.width));
+    const rows = new Set(boxes.map((b) => Math.round(b.y / 8))).size;
+    return { rows, widths: boxes.map((b) => b.width / (right - left)) };
+  };
+  const pageParts = { columns: '.ew-columns > .ew-column', cards: '.ewl-cards > .ewl-card', grid: '.ewl-grid > .ewl-cell' };
+  const viewport = page.viewportSize();
+  try {
+    for (const width of [1280, 820, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${BASE}/e/${el.id}`);
+      await idle();
+      const onPage = {};
+      for (const [name, sel] of Object.entries(pageParts)) {
+        onPage[name] = shape(await page.locator(`.ew-content ${sel}`).evaluateAll((xs) => xs.map((x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; })));
+      }
+      await page.goto(`${BASE}/e/${el.id}/edit`);
+      await idle();
+      await page.locator('.ewe-macro--framed').nth(3).waitFor();
+      for (const name of Object.keys(pageParts)) {
+        const parts = page.locator(`.ewe-macro[data-macro="${name}"] .ewe-macro-body > .ewe-part`);
+        const inEditor = shape(await parts.evaluateAll((xs) => xs.map((x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width }; })));
+        assert.equal(inEditor.rows, onPage[name].rows, `${name} at ${width}: rows`);
+        inEditor.widths.forEach((w, i) => assert.ok(Math.abs(w - onPage[name].widths[i]) < 0.05, `${name} at ${width}: part ${i + 1} is ${w}, on the page ${onPage[name].widths[i]}`));
+      }
+      // the panel has the look of the page around its text
+      assert.equal(await page.locator('.ewe-macro[data-macro="panel"] .ewe-part-frame').count(), 1, `panel at ${width}`);
+      if (width === 1280) await a11y('layout blocks in the visual editor');
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+  // still editable: a word typed into the middle column lands there, a rule
+  // typed in a column starts a new column, Backspace in an empty one takes it away
+  const cols = page.locator('.ewe-macro[data-macro="columns"] .ewe-macro-body > .ewe-part');
+  await cols.nth(1).locator('p').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' typed');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('---');
+  assert.equal(await cols.count(), 4, 'a rule starts a new column');
+  // (right after the rule Backspace would undo it, like every input rule)
+  await page.keyboard.type('x');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  assert.equal(await cols.count(), 3, 'Backspace takes the empty column away');
+  await page.getByRole('button', { name: /^(markdown mode|markdown-modus)$/i }).click();
+  assert.match(await page.locator('textarea.ewe-markdown').inputValue(), /:::columns\nLeft\n\n---\n\nMiddle typed\n\n---\n\nRight\n:::/);
+  await page.getByRole('button', { name: /^(visual mode|visueller modus)$/i }).click();
+  await opens('e', () => page.getByRole('button', { name: /^(publish|veröffentlichen)$/i }).click(), page);
+  await idle();
 });
 
 test('own anchors of headings and sizes of images: kept through the visual editor, the image dialog sets them, the page shows them', async () => {

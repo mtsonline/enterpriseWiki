@@ -1421,6 +1421,7 @@
  "unknown keys: %s": "Unbekannte Schlüssel: %s",
  "unknown kind %q": "Unbekannte Art %q",
  "unknown language %q": "Unbekannte Sprache %q",
+ "the format of the editor must be a number from 1 to 99": "Das Format des Editors muss eine Zahl von 1 bis 99 sein",
  "unknown limit %q": "Unbekannter Grenzwert %q",
  "unknown mode %q": "Unbekannte Art %q",
  "unknown or disabled block %q": "Unbekannter oder ausgeschalteter Baustein %q",
