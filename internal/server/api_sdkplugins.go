@@ -130,6 +130,17 @@ func (s *Server) forwardMatched(w http.ResponseWriter, r *http.Request, m *sdkpl
 	if err := mt.Check(r.URL.Query(), body); err != nil {
 		return apperr.BadRequest("invalid request: %v", err)
 	}
+	// files in the body: their type and content, then the upload scanners
+	// of the wiki, as for every file it stores
+	files, err := mt.Files(body)
+	if err != nil {
+		return apperr.BadRequest("invalid request: %v", err)
+	}
+	for _, f := range files {
+		if err := s.app.ScanData(r.Context(), f.Name, f.Type, f.Data); err != nil {
+			return err
+		}
+	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	params, _ := json.Marshal(mt.PathParams)
 	call := sdkhost.Call{

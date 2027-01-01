@@ -129,6 +129,9 @@ type ActionInfo struct {
 	// Inbound is the verification of an inbound endpoint ("" for an
 	// action people call)
 	Inbound string `json:"inbound,omitempty"`
+	// Files are the properties of the body that take a file
+	// ("x-ewiki-file"), for the file fields of forms of views
+	Files []string `json:"files,omitempty"`
 }
 
 // entry is one configured plugin.
@@ -351,8 +354,13 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits, bodyCeiling int64
 	}
 	e.info.Kinds = slices.Clone(mf.GetKinds())
 	for _, a := range mf.GetActions() {
-		e.info.Actions = append(e.info.Actions, ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
-			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != "", Inbound: inboundName(a)})
+		files, _ := compileFiles(a.GetBody().GetJson()) // an error refuses the plugin in compileActions
+		info := ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
+			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != "", Inbound: inboundName(a)}
+		for _, f := range files {
+			info.Files = append(info.Files, f.name)
+		}
+		e.info.Actions = append(e.info.Actions, info)
 	}
 	if seen[mf.GetId()] {
 		return fmt.Errorf("the plugin %s is configured twice", mf.GetId())

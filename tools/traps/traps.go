@@ -5105,6 +5105,27 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKElementTypes$",
 	},
 	{
+		ID: "sdk.request-file-unscanned", About: "a file in a request to an action of an SDK plugin reaches it without the upload scanners",
+		File: "internal/server/api_sdkplugins.go",
+		Old:  "if err := s.app.ScanData(r.Context(), f.Name, f.Type, f.Data); err != nil {",
+		New:  "if err := error(nil); err != nil {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKScanner$",
+	},
+	{
+		ID: "sdk.request-file-type-unchecked", About: "a file whose content does not fit its type reaches an action of an SDK plugin",
+		File: "internal/sdkplugins/files.go",
+		Old:  "if !contentFits(typ, data) {",
+		New:  "if false && !contentFits(typ, data) {",
+		Pkg:  "./internal/sdkplugins/", Tests: "^TestFiles$",
+	},
+	{
+		ID: "uitree.file-field-anywhere", About: "a file field of a plugin view fills a property that the action does not check as a file",
+		File: "internal/uitree/uitree.go",
+		Old:  `case (f.Type == "file") != slices.Contains(files, f.Name):`,
+		New:  `case f.Type != "file" && slices.Contains(files, f.Name):`,
+		Pkg:  "./internal/uitree/", Tests: "^TestParse$",
+	},
+	{
 		ID: "sdk.body-above-ceiling", About: "an action of an SDK plugin takes a larger request than the ceiling of the administration",
 		File: "internal/sdkplugins/resources.go",
 		Old:  "max = min(limitBytes(l, m.Limits(id, configured)[key]), ceiling)",
@@ -5590,8 +5611,8 @@ var traps = []trap{
 	{
 		ID: "views.foreign-action", About: "a view names an action of another plugin and the browser may call it",
 		File: "internal/uitree/uitree.go",
-		Old:  "\tif !ok {\n\t\treturn nil, fmt.Errorf(\"%s: %q is not an action of the plugin\", at, n.Action)",
-		New:  "\tif !ok && n.Action == \"\" {\n\t\treturn nil, fmt.Errorf(\"%s: %q is not an action of the plugin\", at, n.Action)",
+		Old:  "\tif !ok {\n\t\treturn nil, nil, fmt.Errorf(\"%s: %q is not an action of the plugin\", at, n.Action)",
+		New:  "\tif !ok && n.Action == \"\" {\n\t\treturn nil, nil, fmt.Errorf(\"%s: %q is not an action of the plugin\", at, n.Action)",
 		Pkg:  "./internal/uitree/", Tests: "^TestParse$",
 	},
 	{
@@ -5667,8 +5688,8 @@ var traps = []trap{
 	{
 		ID: "remote.event-name", About: "an event of a tree of a script has any name",
 		File: "internal/app/sdkremoteui.go",
-		Old:  "\t\t\treturn nil, eventRe.MatchString(name)\n",
-		New:  "\t\t\treturn nil, name != \"\"\n",
+		Old:  "\t\t\treturn nil, nil, eventRe.MatchString(name)\n",
+		New:  "\t\t\treturn nil, nil, name != \"\"\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKRemoteViews$",
 	},
 	{

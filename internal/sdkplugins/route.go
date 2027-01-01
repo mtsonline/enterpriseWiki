@@ -31,6 +31,7 @@ type action struct {
 	def               *pluginv1.Action
 	segs              []string // literal segments, or "{name}" for a parameter
 	path, query, body *jsonschema.Schema
+	files             []fileSpec // properties of the body that take a file (files.go)
 }
 
 // compileActions prepares the actions of a manifest.
@@ -46,6 +47,9 @@ func compileActions(mf *pluginv1.Manifest) ([]*action, error) {
 			return nil, fmt.Errorf("action %s: query: %w", a.GetId(), err)
 		}
 		if c.body, err = compileSchema(a.GetBody().GetJson()); err != nil {
+			return nil, fmt.Errorf("action %s: body: %w", a.GetId(), err)
+		}
+		if c.files, err = compileFiles(a.GetBody().GetJson()); err != nil {
 			return nil, fmt.Errorf("action %s: body: %w", a.GetId(), err)
 		}
 		out = append(out, c)

@@ -62,6 +62,9 @@ type PluginView struct {
 type ViewAction struct {
 	Method string `json:"method"`
 	Path   string `json:"path"`
+	// Files are the properties of the body that take a file (for the
+	// check of file fields; the browser does not need them)
+	Files []string `json:"-"`
 }
 
 // ViewInfo names a view a person may open (for menus).
@@ -394,7 +397,7 @@ func (a *App) viewActions(plugin, slot string) map[string]ViewAction {
 			// an action with parameters in its path is offered too: the
 			// button or form names their values in its params, checked
 			// when the tree is checked (uitree), and the browser fills them
-			actions[ac.ID] = ViewAction{Method: ac.Method, Path: ac.Path}
+			actions[ac.ID] = ViewAction{Method: ac.Method, Path: ac.Path, Files: ac.Files}
 		}
 	}
 	return actions
@@ -435,12 +438,12 @@ func renderMarkdownNodes(tree *uitree.Node) {
 // actionsOf tells the check of a tree which actions it may name and the
 // parameters of their paths.
 func actionsOf(actions map[string]ViewAction) uitree.ActionOf {
-	return func(id string) ([]string, bool) {
+	return func(id string) ([]string, []string, bool) {
 		ac, ok := actions[id]
 		if !ok {
-			return nil, false
+			return nil, nil, false
 		}
-		return uitree.PathParams(ac.Path), true
+		return uitree.PathParams(ac.Path), ac.Files, true
 	}
 }
 

@@ -6,13 +6,17 @@ import (
 	"testing"
 )
 
-// mine: the actions of the test plugin; example.test.item.* have the
+// mine: the actions of the test plugin; example.test.import takes a file
+// in upload; example.test.item.* have the
 // path items/{item}.
-func mine(id string) ([]string, bool) {
+func mine(id string) ([]string, []string, bool) {
 	if strings.HasPrefix(id, "example.test.item.") {
-		return []string{"item"}, true
+		return []string{"item"}, nil, true
 	}
-	return nil, strings.HasPrefix(id, "example.test.")
+	if id == "example.test.import" {
+		return nil, []string{"upload"}, true
+	}
+	return nil, nil, strings.HasPrefix(id, "example.test.")
 }
 
 // TestParse: every kind with its fields is accepted; everything else is
@@ -36,6 +40,8 @@ func TestParse(t *testing.T) {
 		{"kind": "button", "label": "Open", "action": "example.test.item.open", "params": {"item": "a-1"}},
 		{"kind": "form", "label": "Rename", "action": "example.test.item.rename", "params": {"item": 7, "note": "x"}, "submit": "Save", "fields": [
 			{"name": "title", "label": "Title", "type": "text"}]},
+		{"kind": "form", "label": "Import", "action": "example.test.import", "submit": "Import", "fields": [
+			{"name": "upload", "label": "File", "type": "file", "accept": [".csv", "text/csv", "image/*"], "required": true}]},
 		{"kind": "tabs", "label": "Views", "tabs": [{"title": "One", "children": [{"kind": "text", "text": "x"}]}]},
 		{"kind": "progress", "label": "Done", "value": 3, "max": 10}]}`
 	n, err := Parse([]byte(good), DefaultLimits, mine)
@@ -69,7 +75,12 @@ func TestParse(t *testing.T) {
 		"markdown empty":   {`{"kind": "markdown", "source": " "}`, "a source of 1 to"},
 		"markdown html":    {`{"kind": "markdown", "source": "x", "html": "<script>alert(1)</script>"}`, "does not belong"},
 		"row key":          {`{"kind": "table", "label": "t", "columns": [{"key": "a", "label": "A"}], "rows": [{"b": "x"}]}`, "is not a column"},
-		"field type":       {`{"kind": "form", "label": "f", "action": "example.test.s", "submit": "s", "fields": [{"name": "a", "label": "A", "type": "file"}]}`, "not offered"},
+		"field type":       {`{"kind": "form", "label": "f", "action": "example.test.s", "submit": "s", "fields": [{"name": "a", "label": "A", "type": "color"}]}`, "not offered"},
+		"file elsewhere":   {`{"kind": "form", "label": "f", "action": "example.test.s", "submit": "s", "fields": [{"name": "a", "label": "A", "type": "file"}]}`, "takes a file"},
+		"text in file":     {`{"kind": "form", "label": "f", "action": "example.test.import", "submit": "s", "fields": [{"name": "upload", "label": "A", "type": "text"}]}`, "takes a file"},
+		"file value":       {`{"kind": "form", "label": "f", "action": "example.test.import", "submit": "s", "fields": [{"name": "upload", "label": "A", "type": "file", "value": "x"}]}`, "has no value"},
+		"accept of text":   {`{"kind": "form", "label": "f", "action": "example.test.s", "submit": "s", "fields": [{"name": "a", "label": "A", "type": "text", "accept": [".csv"]}]}`, "accept only"},
+		"accept pattern":   {`{"kind": "form", "label": "f", "action": "example.test.import", "submit": "s", "fields": [{"name": "upload", "label": "A", "type": "file", "accept": ["*"]}]}`, "accept lists"},
 		"twice":            {`{"kind": "form", "label": "f", "action": "example.test.s", "submit": "s", "fields": [{"name": "a", "label": "A", "type": "text"}, {"name": "a", "label": "B", "type": "text"}]}`, "not unique"},
 		"params array":     {`{"kind": "button", "label": "x", "action": "example.test.go", "params": [1]}`, "must be an object"},
 		"path not filled":  {`{"kind": "button", "label": "x", "action": "example.test.item.open"}`, "needs a value of one segment"},

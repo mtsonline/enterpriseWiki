@@ -123,9 +123,10 @@ func (a *App) CheckRemoteTree(ctx context.Context, plugin, view string, raw []by
 	cfg := a.Config.Get()
 	lim := uitree.Limits{Nodes: int(limits.Value(cfg, limits.SDKViewNodes)), Depth: uitree.DefaultLimits.Depth, Bytes: int(limits.Bytes(cfg, limits.SDKViewKB))}
 	known := actionsOf(actions)
-	tree, err := uitree.Parse(raw, lim, func(id string) ([]string, bool) {
+	tree, err := uitree.Parse(raw, lim, func(id string) ([]string, []string, bool) {
 		if name, ok := strings.CutPrefix(id, remoteui.EventPrefix); ok {
-			return nil, eventRe.MatchString(name)
+			// an event of the page's own script: no path, no file
+			return nil, nil, eventRe.MatchString(name)
 		}
 		return known(id)
 	})
