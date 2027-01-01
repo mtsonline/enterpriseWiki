@@ -20,6 +20,7 @@ All under `/api/v1/x/pro.newsletter/`; the command line has the same actions.
 | Export contacts | `GET newsletters/{id}/contacts/export` (CSV) | Manage contacts |
 | Issues | `GET newsletters/{id}/issues` | Write issues |
 | New draft | `POST newsletters/{id}/issues` with `subject`, `body` | Write issues |
+| New issue as a page | `POST newsletters/{id}/issue-pages` with `title` | Write issues |
 | Change or delete a draft | `PUT`, `DELETE newsletters/{id}/issues/{issue}` | Write issues |
 | Check before sending | `GET newsletters/{id}/issues/{issue}/check` | Write issues |
 | Test to yourself | `POST newsletters/{id}/issues/{issue}/test` | Write issues |
@@ -28,10 +29,13 @@ All under `/api/v1/x/pro.newsletter/`; the command line has the same actions.
 
 A subject is one line of up to 190 characters, a text has up to 17 000 characters (room for the footer within the wiki's limit for e-mail). `{{person.display_name}}` in the subject or text is the name of each contact (or the name fallback of the newsletter), `{{person.email}}` their address; a test shows marks instead (`[name]`, `[e-mail address]`). The check before sending names unknown placeholders, links without `https` or without a text, links that are no web links, and images (an e-mail as text shows only their address), and counts the contacts without a name when `{{person.display_name}}` has no fallback; the block *Manage the newsletter* shows the same with each draft. A test goes only to people of the wiki, as the sender may see them, never to other addresses. Names are kept on one line: line breaks and control characters become spaces.
 
+**An issue as a page:** *New issue as a page* makes a page of the type *Newsletter issue* in the category of the newsletter. You write and design it with the editor of the wiki, visually or in Markdown. Its title is the subject. A test, the check and sending read the page as it is at that moment. It goes out as an HTML e-mail with a text part: headings, paragraphs, lists, tables and links stay; links of the wiki become full addresses. The wiki sends no styles and no images in e-mails of plugins, so the e-mail is plainer than the page. The check names images, blocks that work only on the page (such as tabs, sliders or forms) and whether HTML is allowed for the plugin; without it the issue goes out as text only. Sending records the version of the page that went out. After that the page cannot be saved again or set back to an old version; start a new issue for changes. Such a draft is not changed through `PUT newsletters/{id}/issues/{issue}` (`409`). Deleting the draft keeps the page.
+
 Whoever adds a contact confirms that it agreed to receive the newsletter. The same address is one contact. A sent issue never changes and cannot be deleted. Sending puts every contact into the wiki's outbox in one transaction: all or none.
 
 ## Administration
 - **List mail:** sending needs *List mail to subscribers* for the plugin (*Administration → Plugins*); until then sending answers `403` and nothing is sent.
+- **HTML:** an issue written as a page goes out as HTML only with *HTML in e-mails* for the plugin; otherwise as text.
 - **Sign-up:** sending the link needs *E-mail to other addresses* for the plugin; until then a sign-up fails and nothing is kept.
 - **Limits:** `pro.newsletter.recipients` (default 10 000) bounds the contacts one issue may reach; a larger newsletter is refused before anything is sent. `pro.newsletter.pending` (default 10 000) bounds the sign-ups of one newsletter that wait for their confirmation; `pro.newsletter.pending_days` (default 7) is how long one waits.
 - **Sites:** each newsletter belongs to its site; contacts and issues of one site are never seen on another.

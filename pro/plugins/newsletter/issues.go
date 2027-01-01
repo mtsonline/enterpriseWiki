@@ -35,6 +35,10 @@ type issue struct {
 	UpdatedAt  string `json:"updated_at"`
 	SentAt     string `json:"sent_at,omitempty"`
 	Recipients int    `json:"recipients,omitempty"`
+	// Element is the page of an issue written as a page, Revision its
+	// version that went out
+	Element  int64 `json:"element,omitempty"`
+	Revision int64 `json:"revision,omitempty"`
 }
 
 // issueInput is the body of a new or changed draft.
@@ -58,6 +62,9 @@ func (in issueInput) valid() string {
 // errNotDraft: the issue was sent and stays as it is.
 var errNotDraft = errors.New("the issue was sent and cannot change")
 
+// errIsPage: the issue is written as a page and changes on its page.
+var errIsPage = errors.New("the issue is a page; change it on its page")
+
 // listIssues lists the latest 100 issues of a newsletter, newest first.
 func listIssues(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	nl, ok := pathID(w, r, "newsletter")
@@ -66,7 +73,8 @@ func listIssues(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	}
 	rows, err := db.QueryContext(r.Context(), `SELECT id, subject, body, state,
 		to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-		COALESCE(to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''), COALESCE(recipients, 0)
+		COALESCE(to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''), COALESCE(recipients, 0),
+		COALESCE(element, 0), COALESCE(revision, 0)
 		FROM issues WHERE site = $2 AND newsletter = $1 ORDER BY id DESC LIMIT 100`, nl, siteOf(r))
 	if err != nil {
 		dbError(w)
@@ -76,7 +84,7 @@ func listIssues(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	out := []issue{}
 	for rows.Next() {
 		var x issue
-		if err := rows.Scan(&x.ID, &x.Subject, &x.Body, &x.State, &x.UpdatedAt, &x.SentAt, &x.Recipients); err != nil {
+		if err := rows.Scan(&x.ID, &x.Subject, &x.Body, &x.State, &x.UpdatedAt, &x.SentAt, &x.Recipients, &x.Element, &x.Revision); err != nil {
 			dbError(w)
 			return
 		}
@@ -132,8 +140,15 @@ func updateIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(r.Context(), `UPDATE issues SET subject = $2, body = $3, updated_at = now() WHERE id = $1`, id, in.Subject, in.Body)
-		return err
+		// an issue written as a page is changed on its page
+		res, err := tx.ExecContext(r.Context(), `UPDATE issues SET subject = $2, body = $3, updated_at = now() WHERE id = $1 AND element IS NULL`, id, in.Subject, in.Body)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return errIsPage
+		}
+		return nil
 	})
 	answerChange(w, err)
 }
@@ -207,30 +222,59 @@ func (n *newsletter) testIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 			}
 		}
 	}
-	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
-		var subject, body string
-		err := tx.QueryRowContext(r.Context(), `SELECT subject, body FROM issues WHERE id = $1 AND site = $3 AND newsletter = $2`, id, nl, site(call)).Scan(&subject, &body)
-		if errors.Is(err, sql.ErrNoRows) {
-			return errNotFound
-		}
-		if err != nil {
-			return err
-		}
-		footer, fallback, err := lettersOf(r.Context(), tx, site(call), nl)
-		if err != nil {
-			return err
-		}
-		subj, _ := json.Marshal(map[string]string{"en": "[Test] " + testMarks(subject, "en", fallback), "de": "[Test] " + testMarks(subject, "de", fallback)})
-		text, _ := json.Marshal(map[string]string{"en": testMarks(body, "en", fallback) + footer, "de": testMarks(body, "de", fallback) + footer})
-		people, _ := json.Marshal(ids)
-		_, err = tx.ExecContext(r.Context(), `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb)`,
-			site(call), string(people), string(subj), string(text))
-		if err != nil {
-			return err
-		}
-		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.test", nl, map[string]any{"issue": id, "people": ids})
-	})
+	// the issue, for an issue written as a page the page as the person may
+	// see it (asked before the transaction: the host is not part of it)
+	c, err := n.readIssue(r, db, nl, id)
+	if err != nil && !errors.Is(err, errNotFound) {
+		contentError(w, err)
+		return
+	}
+	if err == nil {
+		err = inTx(r.Context(), db, func(tx *sql.Tx) error {
+			footer, fallback, err := lettersOf(r.Context(), tx, site(call), nl)
+			if err != nil {
+				return err
+			}
+			subj, _ := json.Marshal(map[string]string{"en": "[Test] " + testMarks(c.Subject, "en", fallback), "de": "[Test] " + testMarks(c.Subject, "de", fallback)})
+			text, _ := json.Marshal(map[string]string{"en": testMarks(c.Text, "en", fallback) + footer, "de": testMarks(c.Text, "de", fallback) + footer})
+			var htmlParts []byte
+			if c.HTML != "" {
+				htmlParts, _ = json.Marshal(map[string]string{"en": testMarks(c.HTML, "en", fallback) + htmlFooter(footer, "en", false), "de": testMarks(c.HTML, "de", fallback) + htmlFooter(footer, "de", false)})
+			}
+			people, _ := json.Marshal(ids)
+			err = withHTML(r.Context(), tx, htmlParts, func(h any) error {
+				_, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb, NULL, NULL, NULL, $5::jsonb)`,
+					site(call), string(people), string(subj), string(text), h)
+				return err
+			})
+			if err != nil {
+				return err
+			}
+			return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.test", nl, map[string]any{"issue": id, "people": ids})
+		})
+	}
 	answerChange(w, err)
+}
+
+// withHTML queues an e-mail with its HTML part, or with the text part only
+// where the administration did not allow HTML for the plugin (the outbox
+// refuses it with 42501; a savepoint keeps the transaction).
+func withHTML(ctx context.Context, tx *sql.Tx, htmlParts []byte, queue func(h any) error) error {
+	if htmlParts == nil {
+		return queue(nil)
+	}
+	if _, err := tx.ExecContext(ctx, `SAVEPOINT with_html`); err != nil {
+		return err
+	}
+	err := queue(string(htmlParts))
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "42501" && strings.Contains(pgErr.Message, "HTML") {
+		if _, err := tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT with_html`); err != nil {
+			return err
+		}
+		return queue(nil)
+	}
+	return err
 }
 
 // sendIssue sends a draft to every active contact as list mail, in
@@ -260,16 +304,23 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 		peopleError(w, err)
 		return
 	}
+	// the issue, for an issue written as a page the page as the sender may
+	// see it now (the version that goes out is recorded with it)
+	c, err := n.readIssue(r, db, nl, id)
+	if errors.Is(err, errNotFound) {
+		answerChange(w, err)
+		return
+	}
+	if err != nil {
+		contentError(w, err)
+		return
+	}
 	sent := 0
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
 		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
 			return err
 		}
 		if err := addWikiContacts(r.Context(), tx, site(call), nl, wiki, personID(call)); err != nil {
-			return err
-		}
-		var subject, body string
-		if err := tx.QueryRowContext(r.Context(), `SELECT subject, body FROM issues WHERE id = $1`, id).Scan(&subject, &body); err != nil {
 			return err
 		}
 		var count int64
@@ -283,11 +334,16 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 		if err != nil {
 			return err
 		}
-		subject, body = personalize(subject), personalize(body)
+		subject, body := personalize(c.Subject), personalize(c.Text)
 		subj, _ := json.Marshal(map[string]string{"en": subject, "de": subject})
 		text, _ := json.Marshal(map[string]string{
 			"en": body + footer + "\n\n--\nTo receive this newsletter no more: {{unsubscribe_url}}",
 			"de": body + footer + "\n\n--\nUm diesen Newsletter nicht mehr zu erhalten: {{unsubscribe_url}}"})
+		var htmlParts []byte
+		if c.HTML != "" {
+			page := personalize(c.HTML)
+			htmlParts, _ = json.Marshal(map[string]string{"en": page + htmlFooter(footer, "en", true), "de": page + htmlFooter(footer, "de", true)})
+		}
 		after := int64(0)
 		for {
 			portion, last, err := contactPortion(r.Context(), tx, site(call), nl, after, fallback)
@@ -298,18 +354,26 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 				break
 			}
 			b, _ := json.Marshal(portion)
-			if _, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.bulk_mail($1, $2::jsonb, $3::jsonb, $4::jsonb)`,
-				site(call), string(b), string(subj), string(text)); err != nil {
+			if err := withHTML(r.Context(), tx, htmlParts, func(h any) error {
+				_, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.bulk_mail($1, $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb)`,
+					site(call), string(b), string(subj), string(text), h)
+				return err
+			}); err != nil {
 				return err
 			}
 			sent += len(portion)
 			after = last
 		}
-		if _, err := tx.ExecContext(r.Context(), `UPDATE issues SET state = 'sent', sent_at = now(), sent_by = $2, recipients = $3 WHERE id = $1`,
-			id, personID(call), sent); err != nil {
+		// the subject and, for a page, the version that went out
+		if _, err := tx.ExecContext(r.Context(), `UPDATE issues SET state = 'sent', sent_at = now(), sent_by = $2, recipients = $3, subject = $4, revision = NULLIF($5, 0) WHERE id = $1`,
+			id, personID(call), sent, c.Subject, c.Revision); err != nil {
 			return err
 		}
-		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.send", nl, map[string]any{"issue": id, "recipients": sent})
+		detail := map[string]any{"issue": id, "recipients": sent}
+		if c.Element != 0 {
+			detail["element"], detail["revision"] = c.Element, c.Revision
+		}
+		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.send", nl, detail)
 	})
 	var pgErr *pgconn.PgError
 	switch {

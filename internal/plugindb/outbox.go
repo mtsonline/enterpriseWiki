@@ -422,6 +422,8 @@ CREATE OR REPLACE TRIGGER entries_wake AFTER INSERT ON ewiki_outbox.entries FOR 
 REVOKE ALL ON ALL TABLES IN SCHEMA ewiki_outbox FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ewiki_outbox FROM PUBLIC;
 GRANT USAGE ON SCHEMA ewiki_outbox TO {{role}};
+-- the plugin may read what the administration allowed it (no limits, no entries)
+GRANT SELECT (mail_external, mail_html, mail_attachments, mail_bulk) ON ewiki_outbox.config TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.audit(text, text, text, bigint, jsonb, text, text) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.notify(text, text, bigint[], bigint[], jsonb, jsonb, text, text, bigint, text, text) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text, text[], jsonb, jsonb) TO {{role}};

@@ -61,6 +61,33 @@ type Preparer interface {
 	Prepare(ctx context.Context, svc *Service, categoryID int64, lang, title string, body json.RawMessage) (json.RawMessage, error)
 }
 
+// ElementPreparer is a Preparer that also learns which element is saved
+// (0 for a new one), e.g. for a plugin that keeps a sent newsletter issue
+// as it went out. A type that implements it is asked this instead of
+// Prepare.
+type ElementPreparer interface {
+	PrepareElement(ctx context.Context, svc *Service, elementID, categoryID int64, lang, title string, body json.RawMessage) (json.RawMessage, error)
+}
+
+// RestoreChecker is implemented by element types that check an old
+// revision before it becomes the content again (restoring a version
+// saves no body through Prepare).
+type RestoreChecker interface {
+	CheckRestore(ctx context.Context, el *Element, lang string, body json.RawMessage) error
+}
+
+// prepareBody completes a body before it is validated, with the element
+// where the type wants to know it (ElementPreparer).
+func prepareBody(ctx context.Context, t ElementType, svc *Service, elementID, categoryID int64, lang, title string, body json.RawMessage) (json.RawMessage, error) {
+	if p, ok := t.(ElementPreparer); ok {
+		return p.PrepareElement(ctx, svc, elementID, categoryID, lang, title, body)
+	}
+	if p, ok := t.(Preparer); ok {
+		return p.Prepare(ctx, svc, categoryID, lang, title, body)
+	}
+	return body, nil
+}
+
 // SecretHolder is implemented by element types that keep secrets outside
 // of the body (package secrets): the references in a saved body are bound
 // to the element in the transaction of the change.

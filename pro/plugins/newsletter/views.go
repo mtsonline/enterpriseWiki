@@ -200,34 +200,40 @@ func importPart(nl int64, total int64) node {
 func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, send bool) (node, error) {
 	id := strconv.FormatInt(nl, 10)
 	children := []node{}
-	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts, st)
+	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body, COALESCE(element, 0) FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts, st)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
 	}
 	defer func() { _ = drafts.Close() }()
 	for drafts.Next() {
-		var issue int64
+		var issue, element int64
 		var subject, body string
-		if err := drafts.Scan(&issue, &subject, &body); err != nil {
+		if err := drafts.Scan(&issue, &subject, &body, &element); err != nil {
 			return nil, status.Error(codes.Unavailable, "database")
 		}
 		p := node{"newsletter": id, "issue": strconv.FormatInt(issue, 10)}
 		part := []node{}
-		if found := checkText(subject, body); len(found) > 0 {
+		if element != 0 {
+			// written as a page: the editor of the wiki; the checks read the
+			// page when a test or the sending is asked for (the subject here
+			// is the title when the page was made)
+			part = append(part, node{"kind": "text", "text": tr("This issue is a page. Its title is the subject; the checks run with each test and when sending.",
+				"Diese Ausgabe ist eine Seite. Ihr Titel ist der Betreff; die Prüfungen laufen bei jedem Test und beim Verschicken.")})
+			if write {
+				part = append(part, node{"kind": "link", "text": tr("Edit the page "+subject, "Die Seite "+subject+" bearbeiten"), "href": "/e/" + strconv.FormatInt(element, 10) + "/edit"})
+			}
+		} else if found := checkText(subject, body); len(found) > 0 {
 			part = append(part, problemsPart(found))
 		}
-		if write {
+		if write && element != 0 {
+			part = append(part, testButtons(p, subject)...)
+		} else if write {
 			part = append(part, node{"kind": "form", "label": tr("Draft: "+subject, "Entwurf: "+subject),
 				"action": "pro.newsletter.issues.update", "params": p, "submit": tr("Save the draft", "Entwurf speichern"),
 				"fields": []node{
 					{"name": "subject", "label": tr("Subject", "Betreff"), "type": "text", "value": subject, "required": true},
-					{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "value": body, "required": true, "help": placeholderHelp}}},
-				node{"kind": "button", "label": tr("Send a test to me", "Einen Test an mich schicken"), "action": "pro.newsletter.issues.test", "params": p, "variant": "secondary"},
-				node{"kind": "form", "label": tr("Send a test to people of the wiki", "Einen Test an Personen des Wikis schicken"),
-					"action": "pro.newsletter.issues.test_people", "params": p, "submit": tr("Send the test", "Test schicken"), "fields": []node{
-						{"name": "people", "label": tr("E-mail addresses or user names (up to 10, separated by commas)", "E-Mail-Adressen oder Benutzernamen (bis zu 10, durch Kommas getrennt)"),
-							"type": "text", "required": true}}},
-				node{"kind": "button", "label": tr("Delete the draft "+subject, "Den Entwurf "+subject+" löschen"), "action": "pro.newsletter.issues.remove", "params": p, "variant": "danger"})
+					{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "value": body, "required": true, "help": placeholderHelp}}})
+			part = append(part, testButtons(p, subject)...)
 		} else {
 			part = append(part, node{"kind": "text", "text": tr("Draft: "+subject, "Entwurf: "+subject)})
 		}
@@ -241,6 +247,12 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		return nil, status.Error(codes.Unavailable, "database")
 	}
 	if write {
+		children = append(children, node{"kind": "form", "label": tr("New issue as a page", "Neue Ausgabe als Seite"),
+			"action": "pro.newsletter.issues.page", "params": node{"newsletter": id}, "submit": tr("Create the page", "Seite anlegen"),
+			"fields": []node{
+				{"name": "title", "label": tr("Subject (the title of the page)", "Betreff (der Titel der Seite)"), "type": "text", "required": true,
+					"help": tr("The page is made in the category of the newsletter. You write and design it there with the editor.",
+						"Die Seite entsteht in der Kategorie des Newsletters. Dort schreiben und gestalten Sie sie mit dem Editor.")}}})
 		children = append(children, node{"kind": "form", "label": tr("New issue", "Neue Ausgabe"),
 			"action": "pro.newsletter.issues.add", "params": node{"newsletter": id}, "submit": tr("Save as draft", "Als Entwurf speichern"),
 			"fields": []node{
@@ -289,6 +301,9 @@ func problemsPart(found []problem) node {
 		"link-scheme": {"Link that is not a web link: ", "Link, der kein Weblink ist: "},
 		"link-http":   {"Link without https (not encrypted): ", "Link ohne https (nicht verschlüsselt): "},
 		"image":       {"Image: an e-mail as text shows only its address: ", "Bild: Eine E-Mail als Text zeigt nur seine Adresse: "},
+		"no-html":     {"HTML in e-mails is not allowed for this plugin (its settings in the administration). The e-mail goes out as text only.", "HTML in E-Mails ist für dieses Plugin nicht erlaubt (seine Einstellungen in der Administration). Die E-Mail geht nur als Text hinaus."},
+		"page-image":  {"The page has images. The e-mail does not show them.", "Die Seite hat Bilder. Die E-Mail zeigt sie nicht."},
+		"interactive": {"The page has blocks that work only on the page (for example tabs, sliders or forms). The e-mail shows them without their function.", "Die Seite hat Blöcke, die nur auf der Seite funktionieren (zum Beispiel Reiter, Schieberegler oder Formulare). Die E-Mail zeigt sie ohne ihre Funktion."},
 	}
 	items := make([]any, 0, len(found))
 	for _, f := range found {
@@ -349,4 +364,16 @@ func audiencePart(nl int64, list []audienceEntry) node {
 				{"value": "person", "label": tr("Person (by e-mail address or user name)", "Person (über E-Mail-Adresse oder Benutzernamen)")}}},
 			{"name": "name", "label": tr("Name", "Name"), "type": "text", "required": true}}})
 	return node{"kind": "section", "title": tr(fmt.Sprintf("People and groups of the wiki (%d)", len(list)), fmt.Sprintf("Personen und Gruppen des Wikis (%d)", len(list))), "children": children}
+}
+
+// testButtons are the buttons of a draft for a test to oneself and to
+// people of the wiki, and to delete it.
+func testButtons(p node, subject string) []node {
+	return []node{
+		{"kind": "button", "label": tr("Send a test to me", "Einen Test an mich schicken"), "action": "pro.newsletter.issues.test", "params": p, "variant": "secondary"},
+		{"kind": "form", "label": tr("Send a test to people of the wiki", "Einen Test an Personen des Wikis schicken"),
+			"action": "pro.newsletter.issues.test_people", "params": p, "submit": tr("Send the test", "Test schicken"), "fields": []node{
+				{"name": "people", "label": tr("E-mail addresses or user names (up to 10, separated by commas)", "E-Mail-Adressen oder Benutzernamen (bis zu 10, durch Kommas getrennt)"),
+					"type": "text", "required": true}}},
+		{"kind": "button", "label": tr("Delete the draft "+subject, "Den Entwurf "+subject+" löschen"), "action": "pro.newsletter.issues.remove", "params": p, "variant": "danger"}}
 }

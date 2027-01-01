@@ -18,7 +18,7 @@ license: LicenseRef-Enterprise-Wiki-Pro
 sdk: ">=1.0"
 requires: [actions@1, content@1, events@1, host@1, people@1]
 database: true
-serves: [Privacy, Macros, Views]
+serves: [Privacy, Macros, Views, ElementTypes]
 grants:
   - key: content.read
     reason:
@@ -125,6 +125,16 @@ element_types:
     label: {text: {en: Newsletter, de: Newsletter}}
     description: {text: {en: "A page that introduces a newsletter; its contacts and issues belong to it.", de: "Eine Seite, die einen Newsletter vorstellt; seine Kontakte und Ausgaben gehören zu ihr."}}
     extends: core.html
+  # an issue written as a page with the editor of the wiki (a page of the
+  # category of its newsletter); the plugin keeps a sent issue as it went
+  # out: ValidateElement refuses every change after sending
+  - type: pro.newsletter.issue
+    label: {text: {en: Newsletter issue, de: Newsletter-Ausgabe}}
+    description: {text: {en: "An issue of a newsletter, written and designed like a page; it goes out as e-mail.", de: "Eine Ausgabe eines Newsletters, geschrieben und gestaltet wie eine Seite; sie geht als E-Mail hinaus."}}
+    extends: core.html
+    validate: true
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["newsletter"], "properties": {"newsletter": {"type": "integer", "minimum": 1, "maximum": 999999999999999999, "title": "Number of the newsletter", "x-ewiki-i18n": {"de": {"title": "Nummer des Newsletters"}}}}}'
 actions:
   - id: pro.newsletter.create
     category: CATEGORY_ACTION
@@ -350,6 +360,26 @@ actions:
         given: ['pro.newsletter.create#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
         body_json: '{"subject": "Issue ${unique}", "body": "Hello, this is our news."}'
+  - id: pro.newsletter.issues.page
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/issue-pages
+    summary: {text: {en: Start an issue written as a page, de: Eine Ausgabe als Seite beginnen}}
+    description: {text: {en: "Creates a page of the type Newsletter issue in the category of the newsletter, written with the editor of the wiki; the issue goes out as HTML e-mail with a text part.", de: "Legt eine Seite vom Typ Newsletter-Ausgabe in der Kategorie des Newsletters an, geschrieben mit dem Editor des Wikis; die Ausgabe geht als HTML-E-Mail mit Text-Fassung hinaus."}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 190}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "element": {"type": "integer"}, "path": {"type": "string"}}}'
+    success_status: 201
+    examples:
+      - name: default
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"title": "Issue ${unique}"}'
   - id: pro.newsletter.issues.update
     category: CATEGORY_ACTION
     method: PUT
