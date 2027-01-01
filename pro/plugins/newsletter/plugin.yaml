@@ -280,7 +280,7 @@ actions:
     category: CATEGORY_ACTION
     method: POST
     path: newsletters/{newsletter}/audience
-    summary: {text: {en: Add a person, group or role of the wiki to a newsletter, de: Eine Person, Gruppe oder Rolle des Wikis zu einem Newsletter hinzufügen}}
+    summary: {text: {en: "Add a person, group or role of the wiki to a newsletter", de: "Eine Person, Gruppe oder Rolle des Wikis zu einem Newsletter hinzufügen"}}
     description: {text: {en: "A person by e-mail address or user name, a group or role by its name, as the person who asks may see them. When an issue is sent, their addresses become contacts, except those that left the newsletter.", de: "Eine Person über E-Mail-Adresse oder Benutzernamen, eine Gruppe oder Rolle über ihren Namen, so wie die fragende Person sie sehen darf. Beim Verschicken einer Ausgabe werden ihre Adressen Kontakte, außer denen, die sich vom Newsletter abgemeldet haben."}}
     permission: {key: pro.newsletter.contacts, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
     safety: {changes: true}
@@ -301,7 +301,7 @@ actions:
     category: CATEGORY_ACTION
     method: DELETE
     path: newsletters/{newsletter}/audience/{kind}/{ref}
-    summary: {text: {en: Remove a person, group or role of the wiki from a newsletter, de: Eine Person, Gruppe oder Rolle des Wikis von einem Newsletter entfernen}}
+    summary: {text: {en: "Remove a person, group or role of the wiki from a newsletter", de: "Eine Person, Gruppe oder Rolle des Wikis von einem Newsletter entfernen"}}
     permission: {key: pro.newsletter.contacts, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
     safety: {changes: true}
     path_params:
