@@ -5154,6 +5154,13 @@ var traps = []trap{
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestInstanceSettings$",
 	},
 	{
+		ID: "publicforms.page-missing", About: "the plugin of a public form does not learn the page of the block",
+		File: "internal/server/api_sdkplugins.go",
+		Old:  "FormPage: formPageOf(r.Context()),",
+		New:  "FormPage: nil,",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPublicForms$",
+	},
+	{
 		ID: "sdk.body-above-ceiling", About: "an action of an SDK plugin takes a larger request than the ceiling of the administration",
 		File: "internal/sdkplugins/resources.go",
 		Old:  "max = min(limitBytes(l, m.Limits(id, configured)[key]), ceiling)",

@@ -27,7 +27,10 @@ type wish struct {
 	Public    bool   `json:"public"`
 	Confirmed bool   `json:"confirmed"`
 	Link      string `json:"link,omitempty"`
-	token     string
+	// Page is the title of the page the wish was left on, as the wiki names
+	// it with the call (form_page)
+	Page  string `json:"page"`
+	token string
 }
 
 type wishBox struct {
@@ -52,7 +55,8 @@ func (b *wishBox) routes(mux *http.ServeMux) {
 		raw := make([]byte, 32)
 		_, _ = rand.Read(raw)
 		b.mu.Lock()
-		b.wishes = append(b.wishes, &wish{Box: r.PathValue("box"), Wish: in.Fields.Wish, Public: in.Fields.Public, token: hex.EncodeToString(raw)})
+		page := plugin.Call(r.Context()).GetFormPage().GetTitle()
+		b.wishes = append(b.wishes, &wish{Box: r.PathValue("box"), Wish: in.Fields.Wish, Public: in.Fields.Public, Page: page, token: hex.EncodeToString(raw)})
 		if len(b.wishes) > maxWishes {
 			b.wishes = b.wishes[len(b.wishes)-maxWishes:]
 		}

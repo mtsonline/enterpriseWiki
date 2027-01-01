@@ -526,7 +526,11 @@ type CallContext struct {
 	// Address of the site of the call ("https://wiki.example.com"), to build
 	// links for e-mail, for example to a confirmation page of the plugin.
 	// Set for calls of the plugin's actions (HandleHttp), empty elsewhere.
-	SiteUrl       string `protobuf:"bytes,8,opt,name=site_url,json=siteUrl,proto3" json:"site_url,omitempty"`
+	SiteUrl string `protobuf:"bytes,8,opt,name=site_url,json=siteUrl,proto3" json:"site_url,omitempty"`
+	// The page of the block a public form was sent from, as the person saw
+	// it (a proof of where someone signed up). Set only for calls of the
+	// public action of a form, empty elsewhere.
+	FormPage      *FormPage `protobuf:"bytes,9,opt,name=form_page,json=formPage,proto3" json:"form_page,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -617,6 +621,76 @@ func (x *CallContext) GetSiteUrl() string {
 	return ""
 }
 
+func (x *CallContext) GetFormPage() *FormPage {
+	if x != nil {
+		return x.FormPage
+	}
+	return nil
+}
+
+// FormPage is the page a public form stands on.
+type FormPage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Number of the page (element).
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Its title and readable path in the language of the call.
+	Title         string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	Path          string `protobuf:"bytes,3,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FormPage) Reset() {
+	*x = FormPage{}
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FormPage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FormPage) ProtoMessage() {}
+
+func (x *FormPage) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FormPage.ProtoReflect.Descriptor instead.
+func (*FormPage) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *FormPage) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *FormPage) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *FormPage) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
 // ErrorInfo is attached to failed calls as a gRPC status detail, in both
 // directions. Code is stable and machine readable, the same codes as in
 // the wiki's HTTP API ("not_found", "forbidden", "conflict",
@@ -641,7 +715,7 @@ type ErrorInfo struct {
 
 func (x *ErrorInfo) Reset() {
 	*x = ErrorInfo{}
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[7]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -653,7 +727,7 @@ func (x *ErrorInfo) String() string {
 func (*ErrorInfo) ProtoMessage() {}
 
 func (x *ErrorInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[7]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -666,7 +740,7 @@ func (x *ErrorInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErrorInfo.ProtoReflect.Descriptor instead.
 func (*ErrorInfo) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{7}
+	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ErrorInfo) GetCode() string {
@@ -717,7 +791,7 @@ type PageRequest struct {
 
 func (x *PageRequest) Reset() {
 	*x = PageRequest{}
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[8]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -729,7 +803,7 @@ func (x *PageRequest) String() string {
 func (*PageRequest) ProtoMessage() {}
 
 func (x *PageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[8]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -742,7 +816,7 @@ func (x *PageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageRequest.ProtoReflect.Descriptor instead.
 func (*PageRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{8}
+	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PageRequest) GetSize() int32 {
@@ -769,7 +843,7 @@ type PageResponse struct {
 
 func (x *PageResponse) Reset() {
 	*x = PageResponse{}
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[9]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -781,7 +855,7 @@ func (x *PageResponse) String() string {
 func (*PageResponse) ProtoMessage() {}
 
 func (x *PageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[9]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -794,7 +868,7 @@ func (x *PageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageResponse.ProtoReflect.Descriptor instead.
 func (*PageResponse) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{9}
+	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PageResponse) GetNextCursor() string {
@@ -823,7 +897,7 @@ type Schema struct {
 
 func (x *Schema) Reset() {
 	*x = Schema{}
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -835,7 +909,7 @@ func (x *Schema) String() string {
 func (*Schema) ProtoMessage() {}
 
 func (x *Schema) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -848,7 +922,7 @@ func (x *Schema) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Schema.ProtoReflect.Descriptor instead.
 func (*Schema) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{10}
+	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Schema) GetJson() string {
@@ -872,7 +946,7 @@ type FileData struct {
 
 func (x *FileData) Reset() {
 	*x = FileData{}
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -884,7 +958,7 @@ func (x *FileData) String() string {
 func (*FileData) ProtoMessage() {}
 
 func (x *FileData) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -897,7 +971,7 @@ func (x *FileData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileData.ProtoReflect.Descriptor instead.
 func (*FileData) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{11}
+	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *FileData) GetName() string {
@@ -931,7 +1005,7 @@ type Chunk struct {
 
 func (x *Chunk) Reset() {
 	*x = Chunk{}
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -943,7 +1017,7 @@ func (x *Chunk) String() string {
 func (*Chunk) ProtoMessage() {}
 
 func (x *Chunk) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_common_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -956,7 +1030,7 @@ func (x *Chunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Chunk.ProtoReflect.Descriptor instead.
 func (*Chunk) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{12}
+	return file_ewiki_plugin_v1_common_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Chunk) GetData() []byte {
@@ -1005,7 +1079,7 @@ const file_ewiki_plugin_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"KIND_GUEST\x10\x02\x12\x0f\n" +
 	"\vKIND_PLUGIN\x10\x03\x12\x0f\n" +
-	"\vKIND_SYSTEM\x10\x04\"\xa5\x02\n" +
+	"\vKIND_SYSTEM\x10\x04\"\xdd\x02\n" +
 	"\vCallContext\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x128\n" +
@@ -1016,7 +1090,12 @@ const file_ewiki_plugin_v1_common_proto_rawDesc = "" +
 	"\blanguage\x18\x05 \x01(\tR\blanguage\x126\n" +
 	"\bdeadline\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\bdeadline\x12\x1b\n" +
 	"\taction_id\x18\a \x01(\tR\bactionId\x12\x19\n" +
-	"\bsite_url\x18\b \x01(\tR\asiteUrl\"\x93\x01\n" +
+	"\bsite_url\x18\b \x01(\tR\asiteUrl\x126\n" +
+	"\tform_page\x18\t \x01(\v2\x19.ewiki.plugin.v1.FormPageR\bformPage\"D\n" +
+	"\bFormPage\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12\x12\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\"\x93\x01\n" +
 	"\tErrorInfo\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x14\n" +
@@ -1051,7 +1130,7 @@ func file_ewiki_plugin_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_ewiki_plugin_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_ewiki_plugin_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_ewiki_plugin_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_ewiki_plugin_v1_common_proto_goTypes = []any{
 	(Principal_Kind)(0),           // 0: ewiki.plugin.v1.Principal.Kind
 	(*LocalizedText)(nil),         // 1: ewiki.plugin.v1.LocalizedText
@@ -1061,29 +1140,31 @@ var file_ewiki_plugin_v1_common_proto_goTypes = []any{
 	(*ObjectRef)(nil),             // 5: ewiki.plugin.v1.ObjectRef
 	(*Principal)(nil),             // 6: ewiki.plugin.v1.Principal
 	(*CallContext)(nil),           // 7: ewiki.plugin.v1.CallContext
-	(*ErrorInfo)(nil),             // 8: ewiki.plugin.v1.ErrorInfo
-	(*PageRequest)(nil),           // 9: ewiki.plugin.v1.PageRequest
-	(*PageResponse)(nil),          // 10: ewiki.plugin.v1.PageResponse
-	(*Schema)(nil),                // 11: ewiki.plugin.v1.Schema
-	(*FileData)(nil),              // 12: ewiki.plugin.v1.FileData
-	(*Chunk)(nil),                 // 13: ewiki.plugin.v1.Chunk
-	nil,                           // 14: ewiki.plugin.v1.LocalizedText.TextEntry
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(*FormPage)(nil),              // 8: ewiki.plugin.v1.FormPage
+	(*ErrorInfo)(nil),             // 9: ewiki.plugin.v1.ErrorInfo
+	(*PageRequest)(nil),           // 10: ewiki.plugin.v1.PageRequest
+	(*PageResponse)(nil),          // 11: ewiki.plugin.v1.PageResponse
+	(*Schema)(nil),                // 12: ewiki.plugin.v1.Schema
+	(*FileData)(nil),              // 13: ewiki.plugin.v1.FileData
+	(*Chunk)(nil),                 // 14: ewiki.plugin.v1.Chunk
+	nil,                           // 15: ewiki.plugin.v1.LocalizedText.TextEntry
+	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
 }
 var file_ewiki_plugin_v1_common_proto_depIdxs = []int32{
-	14, // 0: ewiki.plugin.v1.LocalizedText.text:type_name -> ewiki.plugin.v1.LocalizedText.TextEntry
+	15, // 0: ewiki.plugin.v1.LocalizedText.text:type_name -> ewiki.plugin.v1.LocalizedText.TextEntry
 	2,  // 1: ewiki.plugin.v1.PersonRef.scope:type_name -> ewiki.plugin.v1.Scope
 	2,  // 2: ewiki.plugin.v1.GroupRef.scope:type_name -> ewiki.plugin.v1.Scope
 	2,  // 3: ewiki.plugin.v1.ObjectRef.scope:type_name -> ewiki.plugin.v1.Scope
 	0,  // 4: ewiki.plugin.v1.Principal.kind:type_name -> ewiki.plugin.v1.Principal.Kind
 	3,  // 5: ewiki.plugin.v1.Principal.person:type_name -> ewiki.plugin.v1.PersonRef
 	6,  // 6: ewiki.plugin.v1.CallContext.principal:type_name -> ewiki.plugin.v1.Principal
-	15, // 7: ewiki.plugin.v1.CallContext.deadline:type_name -> google.protobuf.Timestamp
-	8,  // [8:8] is the sub-list for method output_type
-	8,  // [8:8] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	16, // 7: ewiki.plugin.v1.CallContext.deadline:type_name -> google.protobuf.Timestamp
+	8,  // 8: ewiki.plugin.v1.CallContext.form_page:type_name -> ewiki.plugin.v1.FormPage
+	9,  // [9:9] is the sub-list for method output_type
+	9,  // [9:9] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_common_proto_init() }
@@ -1097,7 +1178,7 @@ func file_ewiki_plugin_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ewiki_plugin_v1_common_proto_rawDesc), len(file_ewiki_plugin_v1_common_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   14,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

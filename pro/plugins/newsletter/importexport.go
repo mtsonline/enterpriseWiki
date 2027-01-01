@@ -290,7 +290,8 @@ func exportContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	st := site(call)
 	rows, err := db.QueryContext(r.Context(), `SELECT address, name, source, consent_version,
 		to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-		COALESCE(to_char(confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '')
+		COALESCE(to_char(confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''),
+		page_title, page_path
 		FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'active' ORDER BY id`, st, nl)
 	if err != nil {
 		dbError(w)
@@ -299,17 +300,19 @@ func exportContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	defer func() { _ = rows.Close() }()
 	var buf bytes.Buffer
 	cw := csv.NewWriter(&buf)
-	_ = cw.Write([]string{"email", "name", "source", "consent", "added_at", "confirmed_at"})
+	_ = cw.Write([]string{"email", "name", "source", "consent", "added_at", "confirmed_at", "page_title", "page_path"})
 	count := 0
 	for rows.Next() {
-		rec := make([]string, 6)
-		if err := rows.Scan(&rec[0], &rec[1], &rec[2], &rec[3], &rec[4], &rec[5]); err != nil {
+		rec := make([]string, 8)
+		if err := rows.Scan(&rec[0], &rec[1], &rec[2], &rec[3], &rec[4], &rec[5], &rec[6], &rec[7]); err != nil {
 			dbError(w)
 			return
 		}
-		// a spreadsheet program must not read a name as a formula
-		if rec[1] != "" && strings.ContainsRune("=+-@\t\r", rune(rec[1][0])) {
-			rec[1] = "'" + rec[1]
+		// a spreadsheet program must not read a name or a title as a formula
+		for _, i := range []int{1, 6} {
+			if rec[i] != "" && strings.ContainsRune("=+-@\t\r", rune(rec[i][0])) {
+				rec[i] = "'" + rec[i]
+			}
 		}
 		_ = cw.Write(rec)
 		count++

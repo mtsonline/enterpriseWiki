@@ -142,6 +142,19 @@ message CallContext {
   // links for e-mail, for example to a confirmation page of the plugin.
   // Set for calls of the plugin's actions (HandleHttp), empty elsewhere.
   string site_url = 8;
+  // The page of the block a public form was sent from, as the person saw
+  // it (a proof of where someone signed up). Set only for calls of the
+  // public action of a form, empty elsewhere.
+  FormPage form_page = 9;
+}
+
+// FormPage is the page a public form stands on.
+message FormPage {
+  // Number of the page (element).
+  string id = 1;
+  // Its title and readable path in the language of the call.
+  string title = 2;
+  string path = 3;
 }
 
 // ErrorInfo is attached to failed calls as a gRPC status detail, in both

@@ -58,6 +58,11 @@ CREATE TABLE contacts (
     source          text NOT NULL CHECK (source IN ('manager', 'signup', 'wiki')),
     -- the text of the consent the contact gave (its version, see signup.go)
     consent_version text NOT NULL DEFAULT '' CHECK (length(consent_version) <= 40),
+    -- for a sign-up: the page of the block, as the person saw it (the
+    -- proof of where the consent was given; the wiki names it)
+    page_id         bigint CHECK (page_id IS NULL OR page_id > 0),
+    page_title      text NOT NULL DEFAULT '' CHECK (length(page_title) <= 500),
+    page_path       text NOT NULL DEFAULT '' CHECK (length(page_path) <= 2000),
     -- SHA-256 of the token in the link of the confirmation, while pending
     confirm_hash    bytea CHECK (confirm_hash IS NULL OR length(confirm_hash) = 32),
     confirmed_at    timestamptz,
