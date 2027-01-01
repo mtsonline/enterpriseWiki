@@ -37,7 +37,8 @@ var DefaultLimits = Limits{Nodes: 2000, Depth: 20, Bytes: 256 << 10}
 
 // Lengths of texts and lists.
 const (
-	maxText      = 2000 // characters of one text
+	maxText      = 2000  // characters of one text
+	maxMarkdown  = 20000 // characters of Markdown (a markdown node, the value of a markdown field)
 	maxLabel     = 200
 	maxItems     = 500 // entries of a list, rows of a table
 	maxColumns   = 20
@@ -107,6 +108,26 @@ type Node struct {
 	// progress
 	Value int `json:"value,omitempty"`
 	Max   int `json:"max,omitempty"`
+	// markdown: the Markdown of the plugin; HTML is what the wiki made of
+	// it, cleaned (set by the wiki after the check, never by the plugin)
+	Source string `json:"source,omitempty"`
+	HTML   string `json:"html,omitempty"`
+}
+
+// Walk calls f for n and every node below it (children and tabs).
+func (n *Node) Walk(f func(*Node)) {
+	if n == nil {
+		return
+	}
+	f(n)
+	for _, c := range n.Children {
+		c.Walk(f)
+	}
+	for _, tb := range n.Tabs {
+		for _, c := range tb.Children {
+			c.Walk(f)
+		}
+	}
 }
 
 // Column is a column of a table: the key of the rows and its heading.
@@ -119,7 +140,7 @@ type Column struct {
 type Field struct {
 	Name     string   `json:"name"`
 	Label    Text     `json:"label"`
-	Type     string   `json:"type"` // text, textarea, number, date, bool, select
+	Type     string   `json:"type"` // text, textarea, markdown, number, date, bool, select
 	Value    string   `json:"value,omitempty"`
 	Help     Text     `json:"help,omitempty"`
 	Required bool     `json:"required,omitempty"`
@@ -145,8 +166,9 @@ var (
 		"text":   {"": true, "muted": true, "strong": true},
 		"notice": {"info": true, "success": true, "warning": true, "error": true},
 	}
-	variants   = map[string]bool{"": true, "primary": true, "secondary": true, "danger": true}
-	fieldTypes = map[string]bool{"text": true, "textarea": true, "number": true, "date": true, "bool": true, "select": true}
+	variants = map[string]bool{"": true, "primary": true, "secondary": true, "danger": true}
+	// markdown: written with the editor of the wiki; the plugin gets the Markdown
+	fieldTypes = map[string]bool{"text": true, "textarea": true, "markdown": true, "number": true, "date": true, "bool": true, "select": true}
 	nameRe     = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 	langRe     = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$`)
 )
@@ -217,6 +239,11 @@ func (c *checker) node(n *Node, depth int, at string) error {
 			return fmt.Errorf("%s: tone %q is not offered", at, n.Tone)
 		}
 		return text(n.Text, maxText, true, at+".text")
+	case "markdown":
+		if strings.TrimSpace(n.Source) == "" || utf8.RuneCountInString(n.Source) > maxMarkdown {
+			return fmt.Errorf("%s: a source of 1 to %d characters", at, maxMarkdown)
+		}
+		return nil
 	case "link":
 		if err := text(n.Text, maxLabel, true, at+".text"); err != nil {
 			return err
@@ -290,13 +317,15 @@ func (c *checker) only(n *Node, at string) error {
 		"tone": n.Tone != "", "level": n.Level != 0, "href": n.Href != "", "items": n.Items != nil,
 		"columns": n.Columns != nil, "rows": n.Rows != nil, "action": n.Action != "", "params": n.Params != nil,
 		"variant": n.Variant != "", "fields": n.Fields != nil, "submit": n.Submit != nil, "tabs": n.Tabs != nil,
-		"value": n.Value != 0, "max": n.Max != 0,
+		"value": n.Value != 0, "max": n.Max != 0, "source": n.Source != "", "html": n.HTML != "",
 	}
 	allowed := map[string][]string{
 		"stack": {"children"}, "columns": {"children"}, "section": {"title", "children"},
 		"heading": {"text", "level"}, "text": {"text", "tone"}, "notice": {"text", "tone"}, "link": {"text", "href"},
 		"list": {"items"}, "table": {"label", "columns", "rows"}, "button": {"label", "action", "params", "variant"},
 		"form": {"label", "action", "params", "fields", "submit"}, "tabs": {"label", "tabs"}, "progress": {"label", "value", "max"},
+		// (html is filled by the wiki: no kind takes it from a plugin)
+		"markdown": {"source"},
 	}
 	ok, known := allowed[n.Kind]
 	if !known {
@@ -417,7 +446,7 @@ func (c *checker) formOK(n *Node, at string) error {
 			return fmt.Errorf("%s: the name %q is also a parameter of the form", fat, f.Name)
 		case !fieldTypes[f.Type]:
 			return fmt.Errorf("%s: the type %q is not offered", fat, f.Type)
-		case utf8.RuneCountInString(f.Value) > maxText:
+		case utf8.RuneCountInString(f.Value) > maxText && (f.Type != "markdown" || utf8.RuneCountInString(f.Value) > maxMarkdown):
 			return fmt.Errorf("%s: the value is too long", fat)
 		case f.Type == "select" && (len(f.Options) == 0 || len(f.Options) > maxOptions):
 			return fmt.Errorf("%s: 1 to %d options", fat, maxOptions)

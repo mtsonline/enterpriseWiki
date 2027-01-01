@@ -9,10 +9,11 @@
 // script builds the trees itself (remoteview.ts); they are drawn the same
 // way after the server checked them.
 import { api } from './api';
-import { h, mount } from './dom';
+import { FIELD_TOOLS, markdownArea } from '../components/markdownarea';
+import { h, mount, trustedHTML } from './dom';
 import { state } from './state';
 import { t } from './i18n';
-import { button, checkbox, errorText, field, select, textArea, textInput } from '../components/ui';
+import { button, checkbox, errorText, field, select, setFieldError, textArea, textInput } from '../components/ui';
 import { tabs } from '../components/tabs';
 import { toast } from './announce';
 import { showRemoteView } from './remoteview';
@@ -24,6 +25,8 @@ export interface UINode {
   kind: string;
   children?: UINode[];
   text?: Text; title?: Text; label?: Text; tone?: string; level?: number; href?: string;
+  /** markdown: the HTML the server made of the plugin's Markdown, cleaned */
+  html?: string;
   items?: Text[];
   columns?: { key: string; label: Text }[];
   rows?: Record<string, string>[];
@@ -181,6 +184,8 @@ export function draw(n: UINode, ctx: DrawCtx): HTMLElement {
     }
     case 'form': return form(n, ctx);
     case 'tabs': return h('div', { class: 'ew-pv-tabs' }, ...tabs(inLang(n.label), (n.tabs ?? []).map((tb) => ({ label: inLang(tb.title), panel: h('div', null, ...kids(tb.children)) }))).nodes);
+    // Markdown of the plugin, rendered and cleaned by the server
+    case 'markdown': return trustedHTML(n.html ?? '', 'ew-content ew-pv-markdown');
     case 'progress': return h('p', null, h('label', null, inLang(n.label), ' ',
       h('progress', { value: String(n.value ?? 0), max: String(n.max ?? 1) }), ` ${n.value ?? 0} / ${n.max ?? 1}`));
   }
@@ -190,6 +195,8 @@ export function draw(n: UINode, ctx: DrawCtx): HTMLElement {
 
 function form(n: UINode, ctx: DrawCtx): HTMLElement {
   const read: (() => [string, unknown])[] = [];
+  // required fields the browser cannot check itself (the editor of a Markdown field)
+  const needed: { ta: HTMLTextAreaElement; label: string }[] = [];
   const controls = (n.fields ?? []).map((f) => {
     const label = inLang(f.label);
     const help = inLang(f.help) || undefined;
@@ -211,6 +218,14 @@ function form(n: UINode, ctx: DrawCtx): HTMLElement {
         read.push(() => [f.name, a.value]);
         return field(label, a, { help, required: f.required });
       }
+      case 'markdown': {
+        // written with the editor of the wiki; the plugin gets the Markdown
+        const a = markdownArea({ value: f.value, tools: FIELD_TOOLS });
+        a.name = f.name;
+        if (f.required) needed.push({ ta: a, label });
+        read.push(() => [f.name, a.value]);
+        return field(label, a, { help, required: f.required });
+      }
       default: {
         const i = textInput({ value: f.value, name: f.name, type: f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text', required: f.required });
         read.push(() => [f.name, f.type === 'number' && i.value !== '' ? Number(i.value) : i.value]);
@@ -224,6 +239,14 @@ function form(n: UINode, ctx: DrawCtx): HTMLElement {
   el.addEventListener('submit', (ev) => {
     ev.preventDefault();
     if (!el.reportValidity()) return;
+    for (const { ta, label } of needed) {
+      setFieldError(ta, ta.value.trim() ? '' : t('editor.field_required', { name: label }));
+    }
+    const empty = needed.find(({ ta }) => !ta.value.trim());
+    if (empty) {
+      (empty.ta.nextElementSibling?.querySelector<HTMLElement>('.ewe-prose') ?? empty.ta).focus();
+      return;
+    }
     // the params name what the form is for (an instance, for example); the
     // server made sure no field has one of their names
     void ctx.act(n.action ?? '', { ...(n.params ?? {}), ...Object.fromEntries(read.map((r) => r())) }, 'submit');

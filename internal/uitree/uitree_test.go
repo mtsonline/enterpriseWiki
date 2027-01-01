@@ -28,8 +28,10 @@ func TestParse(t *testing.T) {
 		{"kind": "table", "label": "Things", "columns": [{"key": "name", "label": "Name"}], "rows": [{"name": "x"}]},
 		{"kind": "section", "title": "More", "children": [{"kind": "columns", "children": [{"kind": "text", "text": "1"}, {"kind": "text", "text": "2"}]}]},
 		{"kind": "button", "label": "Go", "action": "example.test.go", "params": {"n": 1}, "variant": "primary"},
+		{"kind": "markdown", "source": "Some **Markdown** of the plugin"},
 		{"kind": "form", "label": "Edit", "action": "example.test.save", "submit": "Save", "fields": [
 			{"name": "title", "label": "Title", "type": "text", "required": true},
+			{"name": "about", "label": "About", "type": "markdown", "value": "Some **bold** text"},
 			{"name": "kind", "label": "Kind", "type": "select", "options": [{"value": "a", "label": "A"}]}]},
 		{"kind": "button", "label": "Open", "action": "example.test.item.open", "params": {"item": "a-1"}},
 		{"kind": "form", "label": "Rename", "action": "example.test.item.rename", "params": {"item": 7, "note": "x"}, "submit": "Save", "fields": [
@@ -64,6 +66,8 @@ func TestParse(t *testing.T) {
 		"too deep":         {deep, "deeper than"},
 		"too many":         {many, "more than 2000 nodes"},
 		"heading level":    {`{"kind": "heading", "level": 1, "text": "x"}`, "level 2 to 4"},
+		"markdown empty":   {`{"kind": "markdown", "source": " "}`, "a source of 1 to"},
+		"markdown html":    {`{"kind": "markdown", "source": "x", "html": "<script>alert(1)</script>"}`, "does not belong"},
 		"row key":          {`{"kind": "table", "label": "t", "columns": [{"key": "a", "label": "A"}], "rows": [{"b": "x"}]}`, "is not a column"},
 		"field type":       {`{"kind": "form", "label": "f", "action": "example.test.s", "submit": "s", "fields": [{"name": "a", "label": "A", "type": "file"}]}`, "not offered"},
 		"twice":            {`{"kind": "form", "label": "f", "action": "example.test.s", "submit": "s", "fields": [{"name": "a", "label": "A", "type": "text"}, {"name": "a", "label": "B", "type": "text"}]}`, "not unique"},

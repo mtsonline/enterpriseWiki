@@ -412,7 +412,7 @@ export const ELEMENT_PERMS = [
 export interface MacroParam {
   name: string;
   labels: Record<string, string>;
-  type: 'text' | 'textarea' | 'number' | 'select' | 'bool' | 'url' | 'date' | 'time' | 'password' | `custom:${string}`;
+  type: 'text' | 'textarea' | 'markdown' | 'number' | 'select' | 'bool' | 'url' | 'date' | 'time' | 'password' | `custom:${string}`;
   options?: string[];
   option_labels?: Record<string, Record<string, string>>;
   default?: string;

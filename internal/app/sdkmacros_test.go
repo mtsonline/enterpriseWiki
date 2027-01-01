@@ -113,3 +113,12 @@ func compileForTest(schema string) (*jsonschema.Schema, error) {
 	}
 	return c.Compile("t.json")
 }
+
+// A property with the format markdown is a field written with the editor
+// of the wiki (SDK field type markdown, decision of 31.12.2026).
+func TestSchemaParamsMarkdown(t *testing.T) {
+	ps := schemaParams(`{"type":"object","properties":{"about":{"type":"string","format":"markdown","title":"About"},"note":{"type":"string"}},"required":["about"]}`)
+	if len(ps) != 2 || ps[0].Name != "about" || ps[0].Type != "markdown" || !ps[0].Required || ps[1].Type != "text" {
+		t.Fatalf("params: %+v", ps)
+	}
+}
