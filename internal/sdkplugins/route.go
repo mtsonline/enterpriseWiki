@@ -127,6 +127,15 @@ func (m *Manager) Find(ctx context.Context, pluginID, method, path string) (*Mat
 	return mt, nil
 }
 
+// Action is the action of the plugin that method and path go to (nil:
+// none), without starting the plugin.
+func (m *Manager) Action(pluginID, method, path string) *pluginv1.Action {
+	if mt := m.lookup(pluginID, method, path); mt != nil {
+		return mt.Action
+	}
+	return nil
+}
+
 // lookup matches a request to an action of the manifest (nil: none);
 // matching needs no running plugin.
 func (m *Manager) lookup(pluginID, method, path string) *Match {

@@ -50,6 +50,17 @@ var (
 // Register declares a limit of owner ("core" or a plugin id). Declaring the
 // same limit again (further sites share the process) is fine.
 func Register(owner string, d Def) error {
+	return register(owner, d, false)
+}
+
+// Replace declares a limit of an SDK plugin, or replaces the one it
+// declared before: a new version of the plugin may change its range or
+// default. A limit of another owner is never replaced.
+func Replace(owner string, d Def) error {
+	return register(owner, d, true)
+}
+
+func register(owner string, d Def, replace bool) error {
 	d.Owner = owner
 	switch {
 	case !keyRe.MatchString(d.Key) || !strings.HasPrefix(d.Key, owner+"."):
@@ -63,7 +74,7 @@ func Register(owner string, d Def) error {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if old, ok := defs[d.Key]; ok && old != d {
+	if old, ok := defs[d.Key]; ok && old != d && (!replace || old.Owner != owner) {
 		return fmt.Errorf("limit %s is declared twice with different values", d.Key)
 	}
 	defs[d.Key] = d

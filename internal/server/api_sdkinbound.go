@@ -60,7 +60,7 @@ func (s *Server) forwardInbound(w http.ResponseWriter, r *http.Request, m *sdkpl
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
 		return &apperr.Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Msg: "too many requests to this endpoint"}
 	}
-	maxBody := m.MaxRequest(pluginID, limits.Bytes(c, limits.SDKCallBody))
+	maxBody := sdkMaxBody(m, pluginID, a, c)
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
 	if err != nil {
 		return apperr.BadRequest("the request could not be read")

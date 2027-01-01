@@ -11,6 +11,8 @@ import { button, errorText, field, pageHeader, setFieldError, textInput } from '
 interface Limit {
   key: string; owner: string; group: string; label: string; help: string; unit: string;
   default: number; min: number; max: number; restart?: boolean; value: number; changed: boolean; active: boolean;
+  /** texts of a limit of an SDK plugin, by language (from its manifest) */
+  labels?: Record<string, string>; helps?: Record<string, string>;
 }
 
 interface Proxy { header: string; trusted: number; untrusted: { peer: string; header: string; last: string; requests: number }[] }
@@ -29,6 +31,9 @@ export async function limitsAdmin(panel: HTMLElement): Promise<void> {
   const groups = new Map<string, Limit[]>();
   for (const l of res.limits) groups.set(l.group, [...(groups.get(l.group) ?? []), l]);
 
+  // the texts of a limit: translated by the UI, by the manifest of an SDK plugin, or as declared
+  const label = (l: Limit) => l.labels?.[state.lang] || tr(`limit.${l.key}`, l.label);
+  const help = (l: Limit) => l.helps?.[state.lang] || tr(`limit.${l.key}.help`, l.help);
   const row = (l: Limit): HTMLElement => {
     const input = textInput({ value: String(l.value), type: 'number', name: l.key });
     input.min = String(l.min);
@@ -38,14 +43,14 @@ export async function limitsAdmin(panel: HTMLElement): Promise<void> {
     input.disabled = !res.editable;
     inputs.set(l.key, input);
     const facts = [
-      tr(`limit.${l.key}.help`, l.help),
+      help(l),
       t('limits.range', { unit: t(`limits.unit_name.${l.unit}`), default: withUnit(l.default, l.unit), min: l.min.toLocaleString(), max: l.max.toLocaleString() }),
       l.owner === 'core' ? '' : t('limits.owner', { plugin: l.owner }) + (l.active ? '' : ` ${t('limits.inactive')}`),
       l.restart ? t('limits.restart') : '',
     ].filter(Boolean).join(' ');
     const reset = res.editable ? button(t('limits.reset'), () => { input.value = String(l.default); input.focus(); },
-      { variant: 'subtle', ariaLabel: t('limits.reset_of', { name: tr(`limit.${l.key}`, l.label) }) }) : null;
-    return h('div', { class: 'ew-limit' }, field(tr(`limit.${l.key}`, l.label), input, { help: facts }), reset);
+      { variant: 'subtle', ariaLabel: t('limits.reset_of', { name: label(l) }) }) : null;
+    return h('div', { class: 'ew-limit' }, field(label(l), input, { help: facts }), reset);
   };
 
   const form = h('form', { class: 'ew-form', novalidate: true }, alert,

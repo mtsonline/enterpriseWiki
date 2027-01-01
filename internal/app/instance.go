@@ -240,7 +240,7 @@ func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger, check bool) s
 		log.Error("SDK plugins cannot start: the wiki's own program is unknown", "err", err)
 	}
 	return sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"), Launcher: launcher,
-		HostVersion: version.Version, Backend: sdkBackend{in: in}, People: sdkPeople{in: in}, PersonData: sdkPersonData{in: in}, Connections: sdkConnections{in: in}, Content: sdkContent{in: in}, Media: sdkMedia{sdkContent{in: in}}, Files: sdkFiles{in: in}, Events: in.events, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c),
+		HostVersion: version.Version, Backend: sdkBackend{in: in}, People: sdkPeople{in: in}, PersonData: sdkPersonData{in: in}, Connections: sdkConnections{in: in}, Content: sdkContent{in: in}, Media: sdkMedia{sdkContent{in: in}}, Files: sdkFiles{in: in}, Events: in.events, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c), BodyCeiling: limits.Bytes(c, limits.SDKCallBodyMax),
 		Runner: runnerOf(c, check), Database: in.pluginDatabase}
 }
 

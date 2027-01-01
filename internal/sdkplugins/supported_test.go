@@ -20,12 +20,60 @@ func TestCheckSupported(t *testing.T) {
 		Safety: &pluginv1.Safety{Changes: true, RecentSignIn: true}})); err != nil {
 		t.Fatalf("a plain action: %v", err)
 	}
-	for name, a := range map[string]*pluginv1.Action{
-		"body limit": {Category: pluginv1.Action_CATEGORY_ACTION, Safety: &pluginv1.Safety{BodyLimit: "acme.x.body_kb"}},
-	} {
-		if err := CheckSupported(mf(a)); err == nil {
-			t.Errorf("%s: accepted", name)
+	// a limit of the request body names a limit of the manifest in kb or mb
+	limited := func(unit string) *pluginv1.Manifest {
+		m := mf(&pluginv1.Action{Category: pluginv1.Action_CATEGORY_ACTION, Safety: &pluginv1.Safety{BodyLimit: "acme.x.body_kb"}})
+		if unit != "" {
+			m.Limits = []*pluginv1.LimitDef{{Key: "acme.x.body_kb", Unit: unit, Default: 4096, Min: 1, Max: 8192}}
 		}
+		return m
+	}
+	if err := CheckSupported(limited("kb")); err != nil {
+		t.Fatalf("a body limit in kb: %v", err)
+	}
+	for name, m := range map[string]*pluginv1.Manifest{"undeclared": limited(""), "not a size": limited("count")} {
+		if err := CheckSupported(m); err == nil || !strings.Contains(err.Error(), "safety.body_limit") {
+			t.Errorf("body limit %s: %v", name, err)
+		}
+	}
+}
+
+// TestBodyLimit: an action with a limit of its own takes requests up to
+// that limit as the administration sets it, never above the ceiling; a
+// plugin whose limit is larger by default than the ceiling is refused;
+// resources.max_request_kb still lowers it.
+func TestBodyLimit(t *testing.T) {
+	big := &pluginv1.Action{Id: "acme.x.import", Safety: &pluginv1.Safety{BodyLimit: "acme.x.import_kb"}}
+	plain := &pluginv1.Action{Id: "acme.x.plain"}
+	mf := &pluginv1.Manifest{Id: "acme.x", Actions: []*pluginv1.Action{big, plain},
+		Limits: []*pluginv1.LimitDef{{Key: "acme.x.import_kb", Unit: "mb", Default: 8, Min: 1, Max: 100}}}
+	m := &Manager{entries: []*entry{{info: Info{ID: "acme.x"}, manifest: mf}}}
+	const general, ceiling = 1 << 20, 32 << 20
+	for name, c := range map[string]struct {
+		a          *pluginv1.Action
+		configured map[string]int64
+		want       int64
+	}{
+		"default":           {big, nil, 8 << 20},
+		"set higher":        {big, map[string]int64{"acme.x.import_kb": 20}, 20 << 20},
+		"above the ceiling": {big, map[string]int64{"acme.x.import_kb": 100}, ceiling},
+		"outside its range": {big, map[string]int64{"acme.x.import_kb": 500}, 8 << 20},
+		"without own limit": {plain, map[string]int64{"acme.x.import_kb": 20}, general},
+	} {
+		if got := m.MaxBody("acme.x", c.a, c.configured, general, ceiling); got != c.want {
+			t.Errorf("%s: %d, want %d", name, got, c.want)
+		}
+	}
+	mf.Resources = &pluginv1.Resources{MaxRequestKb: 2048}
+	if got := m.MaxBody("acme.x", big, nil, general, ceiling); got != 2<<20 {
+		t.Errorf("lowered by the manifest: %d", got)
+	}
+	mf.Resources = nil
+	if err := checkBodyCeiling(mf, ceiling); err != nil {
+		t.Fatalf("within the ceiling: %v", err)
+	}
+	if err := checkBodyCeiling(mf, 4<<20); err == nil || !strings.Contains(err.Error(), "core.plugins.sdk_body_max_kb") {
+		t.Fatalf("above the ceiling: %v", err)
 	}
 }
 
