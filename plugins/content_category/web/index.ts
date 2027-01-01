@@ -3,7 +3,7 @@
 // the widgets that load the overview with the permissions of the reader
 // and show it in the views of the core.
 import {
-  api, categorySelect, checkbox, displayEditor, elementSelect, field, h, mount, overviewView, pick, qs, registerEditor, registerWidget, select, state, subcategoriesView, t, textArea, textInput,
+  api, categorySelect, checkbox, displayEditor, elementSelect, field, h, mount, overviewView, pick, qs, registerEditor, registerWidget, select, state, subcategoriesView, t, textArea, textInput, trustedHTML,
   type Category, type CategoryDisplay, type CategoryOverview, type EditorInstance,
 } from '@ewiki/coreplugin';
 import './style.css';
@@ -44,11 +44,12 @@ function createEditor(kind: 'overview' | 'pages') {
 
 /** The description and the tags of the category. */
 function info(c: Category): HTMLElement | null {
-  const text = pick(c.descriptions, L(), D());
+  // the description is Markdown, shown as the server cleaned it
+  const text = pick(c.descriptions_html ?? {}, L(), D());
   const tags = c.tags ?? [];
   if (!text && !tags.length) return null;
   return h('div', { class: 'ew-category-info' },
-    text ? h('p', { class: 'ew-lead' }, text) : null,
+    text ? trustedHTML(text, 'ew-lead ew-content') : null,
     tags.length ? h('ul', { class: 'ew-tags', 'aria-label': t('common.tags') }, ...tags.map((tg) => h('li', null, h('a', { href: `/app/search?tags=${encodeURIComponent(tg)}`, class: 'ew-tag' }, `#${tg}`)))) : null);
 }
 

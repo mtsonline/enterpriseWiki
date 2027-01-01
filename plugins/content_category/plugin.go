@@ -207,11 +207,15 @@ func (p *Plugin) Setup(hs *coreplugin.Host) error {
 		if err != nil {
 			return nil, err
 		}
-		out := Shown{Type: typ, Config: c, Category: category, Overview: ov, Subcategories: []content.Category{}}
+		// the descriptions (Markdown) as shown, like on the category page
+		out := Shown{Type: typ, Config: c, Category: category.WithDescriptionsHTML(), Overview: ov, Subcategories: []content.Category{}}
 		if c.Subcategories {
 			subs, err := hs.Content.Children(ctx, cat)
 			if err != nil {
 				return nil, err
+			}
+			for i := range subs {
+				subs[i].WithDescriptionsHTML()
 			}
 			if subs != nil {
 				out.Subcategories = subs

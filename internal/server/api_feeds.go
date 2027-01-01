@@ -98,7 +98,7 @@ func (s *Server) routesFeeds() {
 		}
 		base := feed.BaseURL(s.app.Config.Get().Server.BaseURL, r)
 		f := feed.Feed{ID: fmt.Sprintf("%s/c/%d", base, id), Title: feed.Pick(c.Titles, lang) + " – " + s.app.Config.Get().UI.SiteName,
-			Subtitle: feed.Pick(c.Descriptions, lang), Link: fmt.Sprintf("%s/c/%d", base, id), Self: feed.SelfURL(base, r), Lang: lang, Updated: c.UpdatedAt}
+			Subtitle: content.DescriptionText(feed.Pick(c.Descriptions, lang)), Link: fmt.Sprintf("%s/c/%d", base, id), Self: feed.SelfURL(base, r), Lang: lang, Updated: c.UpdatedAt}
 		f.Entries = feed.FromListing(base, list)
 		s.feedImages(r, base, private, list, f.Entries)
 		if !s.app.Config.Get().UI.PlainEmails {

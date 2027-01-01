@@ -17,7 +17,7 @@ func TestSpaceBlocks(t *testing.T) {
 		ID int64 `json:"id"`
 	}
 	var open, closed, old, sub, rea obj
-	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Handbook okapi"}, "descriptions": map[string]string{"en": "All <rules>"}}, &open, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Handbook okapi"}, "descriptions": map[string]string{"en": `All \<rules\> **now**`}}, &open, 201) // Markdown: the escaped signs are text
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Board walrus"}}, &closed, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Old lynx"}}, &old, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Chapter"}, "parent_id": closed.ID}, &sub, 201)
@@ -50,7 +50,7 @@ func TestSpaceBlocks(t *testing.T) {
 		t.Fatalf("two lists: %s", h)
 	}
 	if !strings.Contains(parts[0], fmt.Sprintf(`href="/c/%d"`, open.ID)) || !strings.Contains(parts[0], "Handbook okapi") || strings.Contains(parts[0], "Old lynx") ||
-		strings.Contains(h, "Board walrus") || strings.Contains(h, "<rules>") || !strings.Contains(h, "All &lt;rules&gt;") {
+		strings.Contains(h, "Board walrus") || strings.Contains(h, "<rules>") || !strings.Contains(h, "All &lt;rules&gt; now") || strings.Contains(h, "**now**") {
 		t.Errorf("list of spaces for the reader: %s", h)
 	}
 	if !strings.Contains(parts[1], "Old lynx") || !strings.Contains(parts[1], "archived") {

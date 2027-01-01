@@ -11,6 +11,7 @@ import { initialRulesEditor, type DraftRule } from '../components/initialRules';
 import { firstInstanceRulesEditor, type FirstInstanceRule } from '../components/instanceRights';
 import { tabs } from '../components/tabs';
 import { button, checkbox, confirmDialog, errorText, field, formDialog, langFields, loading, openDialog, pageHeader, textArea, textInput, select } from '../components/ui';
+import { markdownArea } from '../components/markdownarea';
 import { moreActions } from '../components/moreActions';
 import { categorySelect } from '../components/pickers';
 import { breadcrumbs, can, canAnyPart, canPart, ctx, currentCategory, invalidateTree, langName, setContext, setParts, setSpace } from '../components/widgets';
@@ -295,7 +296,8 @@ function arrangeCategoryDialog(c: Category): void {
 /** The blocks of category pages (views/category.ts) with the parts of this file. */
 export function registerCategoryPageBlocks(): void {
   registerCategoryBlocks(categoryManage,
-    (cp) => [pick(cp.category.descriptions, L(), D()) ? h('p', { class: 'ew-lead' }, pick(cp.category.descriptions, L(), D())) : null, tagList(cp.category.tags)],
+    // the description is Markdown, shown as the server cleaned it
+    (cp) => [pick(cp.category.descriptions_html ?? {}, L(), D()) ? trustedHTML(pick(cp.category.descriptions_html ?? {}, L(), D()), 'ew-lead ew-content') : null, tagList(cp.category.tags)],
     // the title: that of the first default element in the content, else the
     // name of the category (decision of the project owner, 30.11.2026)
     async (cp) => h('h1', null, state.editMode ? h('span', { class: 'ew-num' }, `${cp.category.number} `) : null,
@@ -308,7 +310,7 @@ export function registerCategoryPageBlocks(): void {
       h('h2', { id: 'ew-subs-title' }, t('category.subcategories')),
       h('ul', { class: 'ew-cards' }, ...cp.subs.map((s, i) => h('li', { class: 'ew-card' },
         h('h3', null, h('a', { href: `/c/${s.id}` }, pick(s.titles, L(), D()))),
-        pick(s.descriptions, L(), D()) ? h('p', null, pick(s.descriptions, L(), D())) : null,
+        pick(s.descriptions_html ?? {}, L(), D()) ? trustedHTML(pick(s.descriptions_html ?? {}, L(), D()), 'ew-card-desc ew-content') : null,
         h('p', { class: 'ew-meta' }, t('category.counts', { pages: s.element_count })),
         edit ? reorderButtons(cp.category.id, cp.subs, i) : null))));
   });
@@ -342,7 +344,7 @@ export function newCategoryDialog(parent: number): void {
     const parentPick = await categorySelect({ selected: parent, perm: 'manage', noneLabel: hasPerm('core.categories.create_top') ? t('category.top_level') : undefined });
     const parentSel = parentPick.control;
     const titles = langFields(t('common.title'), {}, { required: true });
-    const descs = langFields(t('common.description'), {}, { multiline: true });
+    const descs = langFields(t('common.description'), {}, { markdown: true });
     const tags = textInput({ name: 'tags' });
     const tagsField = field(t('common.tags'), tags, { help: t('common.tags_help') });
     // a category offered as template: structure, settings, permissions and
@@ -418,12 +420,12 @@ function categoryTranslationsDialog(c: Category): void {
 function translateCategoryDialog(c: Category, lang: string, done: () => void): void {
   const orig = c.original_lang || D();
   const title = textInput({ value: c.titles[lang] ?? '', lang, maxlength: 200 });
-  const desc = textArea({ value: c.descriptions[lang] ?? '', rows: 4, lang });
+  const desc = markdownArea({ value: c.descriptions[lang] ?? '', rows: 4, lang });
   const isOrig = lang === orig;
   formDialog(t('translation.category_translate', { lang: langName(lang) }), [
     isOrig ? null : h('dl', { class: 'ew-facts' },
       h('dt', null, t('translation.original_in', { lang: langName(orig) })), h('dd', { lang: orig }, c.titles[orig] ?? ''),
-      c.descriptions[orig] ? h('dt', null, t('common.description')) : null, c.descriptions[orig] ? h('dd', { lang: orig }, c.descriptions[orig]) : null),
+      c.descriptions_html?.[orig] ? h('dt', null, t('common.description')) : null, c.descriptions_html?.[orig] ? h('dd', { lang: orig }, trustedHTML(c.descriptions_html[orig], 'ew-content')) : null),
     field(t('common.title'), title, { required: isOrig, help: isOrig ? undefined : t('translation.empty_removes') }),
     field(t('common.description'), desc),
   ], t('common.save'), async () => {

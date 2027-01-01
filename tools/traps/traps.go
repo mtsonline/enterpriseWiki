@@ -1177,6 +1177,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestCollab$",
 	},
 	{
+		ID: "category.description-unsanitized", About: "the Markdown of a category description is shown without cleaning (scripts, pictures of other sites)",
+		File: "internal/content/description.go",
+		Old:  "return strings.TrimSpace(descriptionPolicy().Sanitize(out))",
+		New:  "return strings.TrimSpace(out)",
+		Pkg:  "./internal/content/", Tests: "^TestDescriptionHTML$",
+	},
+	{
 		ID: "chart.dark-low-contrast", About: "a chart colour is too light for the light page",
 		File: "web/src/styles/base.css",
 		Old:  "--ewl-chart-3: #15803d;",

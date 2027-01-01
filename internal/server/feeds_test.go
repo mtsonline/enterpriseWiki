@@ -13,7 +13,8 @@ func TestFeeds(t *testing.T) {
 	admin := e.client()
 	admin.login("admin", adminPW)
 	var news, team, hidden cat
-	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "News"}}, &news, 201)
+	// the description is Markdown: the feed has its text without formatting
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "News"}, "descriptions": map[string]string{"en": "The **latest** news of [the team](/c/2)"}}, &news, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": news.ID, "titles": map[string]string{"en": "Team news"}}, &team, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"parent_id": news.ID, "titles": map[string]string{"en": "Board"}}, &hidden, 201)
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", news.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
@@ -37,8 +38,9 @@ func TestFeeds(t *testing.T) {
 		t.Fatalf("atom: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 	var atom struct {
-		Title   string `xml:"title"`
-		Entries []struct {
+		Title    string `xml:"title"`
+		Subtitle string `xml:"subtitle"`
+		Entries  []struct {
 			Title   string `xml:"title"`
 			Summary string `xml:"summary"`
 			Link    struct {
@@ -51,6 +53,9 @@ func TestFeeds(t *testing.T) {
 	}
 	if len(atom.Entries) != 2 || strings.Contains(body, "Budget") || !strings.Contains(body, "Launch &amp; party") || !strings.Contains(body, "We launch today") {
 		t.Fatalf("guest atom feed: %s", body)
+	}
+	if atom.Subtitle != "The latest news of the team" {
+		t.Fatalf("subtitle: %q", atom.Subtitle)
 	}
 	// conditional request
 	resp2, _ := guest.raw(path, map[string]string{"If-None-Match": resp.Header.Get("ETag")})

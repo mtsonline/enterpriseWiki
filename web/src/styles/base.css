@@ -440,6 +440,11 @@ legend { font-weight: 700; padding: 0 .25rem; }
 .ew-format-host > [role=toolbar] { border: 1px solid var(--ew-input-border); border-radius: var(--ew-radius); }
 .ew-num { color: var(--ew-text-muted); font-weight: 500; }
 .ew-lead { font-size: 1.1rem; color: var(--ew-text-muted); }
+/* the description of a category (Markdown): its paragraphs without outer margins */
+.ew-lead > :first-child, .ew-card-desc > :first-child { margin-top: 0; }
+.ew-lead > :last-child, .ew-card-desc > :last-child { margin-bottom: 0; }
+/* a short text with the editor (markdownArea): a smaller writing area */
+.ew-markdownarea .ewe-prose, .ew-markdownarea .ewe-markdown { min-height: 7rem; }
 .ew-meta { color: var(--ew-text-muted); font-size: .92rem; }
 .ew-muted { color: var(--ew-text-muted); }
 .ew-content { overflow-wrap: anywhere; }

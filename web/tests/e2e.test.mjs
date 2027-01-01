@@ -5316,6 +5316,39 @@ test('approval of comments', async () => {
   await page.locator('.ew-toast', { hasText: /approval of comments saved|freigabe von kommentaren gespeichert/i }).first().waitFor();
 });
 
+test('the description of a category: written with the editor in Markdown, shown formatted and cleaned', async () => {
+  const cat = await call('POST', '/api/v1/categories', { parent_id: await m6Category(), titles: { en: `Described ${run}` },
+    descriptions: { en: 'Tools for the **team**, see [the docs](/app/search).\n\n<script>window.bad = 1</script>\n\n- one\n- two' } });
+  await page.goto(`${BASE}/c/${cat.id}`);
+  await idle();
+  const lead = page.locator('.ew-lead').first();
+  await lead.locator('strong', { hasText: 'team' }).waitFor();
+  assert.equal(await lead.locator('a[href="/app/search"]').count(), 1, 'a link');
+  assert.equal(await lead.locator('li').count(), 2, 'a list');
+  assert.equal(await page.evaluate(() => window.bad), undefined, 'no script');
+  assert.equal(await lead.locator('script').count(), 0);
+  // written with the editor of the wiki (a small set of buttons, no live preview)
+  await page.goto(`${BASE}/c/${cat.id}/settings`);
+  await idle();
+  const ed = page.locator('.ew-markdownarea .ewe-prose').first();
+  await ed.waitFor();
+  const bar = page.locator('.ew-markdownarea [role=toolbar]').first();
+  assert.equal(await bar.getByRole('button', { name: /^(live preview|live-vorschau)$/i }).count(), 0, 'no preview for a short text');
+  assert.equal(await bar.getByRole('button', { name: /^(bold|fett)$/i }).count(), 1);
+  await ed.locator('li', { hasText: 'two' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('three');
+  await a11y('the description of a category in the editor');
+  await saveSettings();
+  const saved = (await call('GET', `/api/v1/categories/${cat.id}`)).category;
+  assert.match(saved.descriptions.en, /- one\n- two\n- three/);
+  assert.match(saved.descriptions.en, /\*\*team\*\*/, 'the formatting kept as Markdown');
+  await page.goto(`${BASE}/c/${cat.id}`);
+  await idle();
+  assert.equal(await page.locator('.ew-lead li').count(), 3);
+});
+
 test('edit category texts and the default page from the category view', async () => {
   // the first top-level category; a new wiki gives it no default page (the
   // welcome page lies in the category Website): one is placed on its start page

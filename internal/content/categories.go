@@ -33,7 +33,10 @@ type Category struct {
 	Slug         string            `json:"slug"`
 	Titles       map[string]string `json:"titles"`
 	Descriptions map[string]string `json:"descriptions"`
-	Tags         []string          `json:"tags"`
+	// DescriptionsHTML: the descriptions (Markdown) as shown, cleaned; only
+	// in the answers of the interface that show them (WithDescriptionsHTML)
+	DescriptionsHTML map[string]string `json:"descriptions_html,omitempty"`
+	Tags             []string          `json:"tags"`
 	// Feed: off | on (elements of this category) | recursive (with subcategories)
 	Feed      string `json:"feed"`
 	ShortURL  string `json:"short_url"`

@@ -333,8 +333,9 @@ func buildDemo(d *demoRun) {
 	}
 	// ---- the demo area: a space with three areas and a start page for visitors
 	r.root = d.category(0, "Demo: Enterprise Wiki", "Demo: Enterprise Wiki",
-		"Three ways into the wiki: an example company, a tour of all features and the portal of a university – created under Administration → Demo, removed there without a trace.",
-		"Drei Wege ins Wiki: eine Beispiel-Firma, ein Rundgang durch alle Funktionen und das Portal einer Hochschule – angelegt unter Administration → Demo und dort spurlos wieder entfernt.", nil)
+		// the description is Markdown (written with the editor): it shows the formatting
+		"**Three ways into the wiki:** an example company, a tour of all features and the portal of a university – created under *Administration → Demo*, removed there without a trace.",
+		"**Drei Wege ins Wiki:** eine Beispiel-Firma, ein Rundgang durch alle Funktionen und das Portal einer Hochschule – angelegt unter *Administration → Demo* und dort spurlos wieder entfernt.", nil)
 	d.call(http.MethodPost, fmt.Sprintf("/api/v1/categories/%d/acl", r.root), map[string]any{"subject_type": "authenticated", "preset": "reader"}, nil)
 	demoPeople(d, r)
 	demoMedia(d, r)

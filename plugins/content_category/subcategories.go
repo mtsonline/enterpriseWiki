@@ -172,7 +172,8 @@ func (SubsType) Render(ctx context.Context, rc content.RenderContext, raw json.R
 			}
 			fmt.Fprintf(&b, `<li class="%s"><%s class="ewo-title"><a href="%s">%s</a></%s>`, item, tag, esc(href("c", x.ID, x.ShortURL)), esc(pick(x.Titles, rc.Lang)), tag)
 			if d := pick(x.Descriptions, rc.Lang); c.Descriptions && d != "" {
-				b.WriteString(`<p class="ewo-desc">` + esc(d) + `</p>`)
+				// the description is Markdown, shown cleaned like on the category page
+				b.WriteString(`<div class="ewo-desc">` + content.DescriptionHTML(d) + `</div>`)
 			}
 			if c.Elements {
 				els, err := svc.ListElements(ctx, x.ID)

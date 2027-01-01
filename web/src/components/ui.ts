@@ -5,6 +5,7 @@ import { t } from '../core/i18n';
 import { state } from '../core/state';
 import { toast } from '../core/announce';
 import { onLeave } from '../core/router';
+import { markdownArea } from './markdownarea';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'link' | 'subtle';
 
@@ -99,10 +100,12 @@ export function pageHeader(title: string, ...actions: Child[]): HTMLElement {
 }
 
 /** Inputs for a multi-language text (one input per configured language). */
-export function langFields(label: string, values: Record<string, string>, opts: { multiline?: boolean; required?: boolean } = {}): { el: HTMLElement; get: () => Record<string, string> } {
+/** multiline: a text area; markdown: a text area written with the editor (markdownArea). */
+export function langFields(label: string, values: Record<string, string>, opts: { multiline?: boolean; markdown?: boolean; required?: boolean } = {}): { el: HTMLElement; get: () => Record<string, string> } {
   const inputs: Record<string, HTMLInputElement | HTMLTextAreaElement> = {};
   const rows = state.site.languages.map((lang) => {
-    const ctl = opts.multiline ? textArea({ value: values[lang] ?? '', lang, rows: 2 }) : textInput({ value: values[lang] ?? '', lang, maxlength: 200 });
+    const ctl = opts.markdown ? markdownArea({ value: values[lang] ?? '', lang, rows: 3 })
+      : opts.multiline ? textArea({ value: values[lang] ?? '', lang, rows: 2 }) : textInput({ value: values[lang] ?? '', lang, maxlength: 200 });
     inputs[lang] = ctl;
     const langName = t(`lang.${lang}`) === `lang.${lang}` ? lang.toUpperCase() : t(`lang.${lang}`);
     return field(`${label} (${langName})`, ctl, { required: opts.required && lang === state.site.default_language });

@@ -233,7 +233,7 @@ function general(panel: HTMLElement, c: Category, pageDirty: () => boolean): Set
   if (!c.site && canPart('core.categories.archive')) panel.append(archiveSection(c, pageDirty));
   if (c.archived) return null; // read-only: texts and settings stay as they are
   const titles = langFields(t('common.title'), c.titles, { required: true });
-  const descs = langFields(t('common.description'), c.descriptions, { multiline: true });
+  const descs = langFields(t('common.description'), c.descriptions, { markdown: true });
   const tags = textInput({ value: c.tags.join(', ') });
   const short = shortURLInput(c.short_url);
   const only = shortOnlyBox(!!c.short_only);
