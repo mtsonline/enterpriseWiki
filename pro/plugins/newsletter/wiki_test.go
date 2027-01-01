@@ -530,7 +530,7 @@ func TestNewsletterSignUp(t *testing.T) {
 	source := fmt.Sprintf(`::pro.newsletter.signup{newsletter="%d" about="Monthly news of the club." consent_text="Yes, send me the club news." privacy="We keep only your address." privacy_url="/app/help"}`+"\n", nl.ID)
 	ed.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "Join us now " + stamp,
 		"body": map[string]string{"format": "markdown", "source": "A new line.\n\n" + source}}, nil, 200)
-	if st, b := admin.do("GET", "/api/v1/instances?type=pro.newsletter.newsletter&permission=pro.newsletter.write", nil); st != 400 {
+	if st, b := admin.do("GET", "/api/v1/instances?type=pro.newsletter.issue&permission=pro.newsletter.manage", nil); st != 400 {
 		t.Fatalf("a permission of another type: %d %s", st, b)
 	}
 }
