@@ -979,8 +979,11 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await uploadForm.getByLabel(/^(text file|textdatei)/i)
     .setInputFiles({ name: 'greeting.txt', mimeType: 'text/plain', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]) });
   const refusedByType = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+\/upload$/.test(r.url()));
+  expectedStatus.add(400); // the answer of the wiki to the wrong file
   await uploadForm.getByRole('button', { name: /^(upload|hochladen)$/i }).click();
   assert.equal((await refusedByType).status(), 400, 'a picture sent as a text file is refused by the wiki');
+  await page.locator('.ew-toast--error').first().waitFor();
+  expectedStatus.clear();
   const removed = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+$/.test(r.url()) && r.request().method() === 'DELETE');
   await page.getByRole('button', { name: /^(delete the file|die datei) greeting-\d+( löschen)?$/i }).click();
   assert.equal((await removed).status(), 204, 'the button deletes the file');
