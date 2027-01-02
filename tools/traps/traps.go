@@ -1551,7 +1551,7 @@ var traps = []trap{
 		ID: "workflow.step-trigger", About: "a step of an SDK plugin does not get the trigger that started the case",
 		File: "internal/app/sdkworkflow.go",
 		Old:  "		TriggerJson: trigger}",
-		New:  "		TriggerJson: \"\"}",
+		New:  "		TriggerJson: trigger[:0]}",
 		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowTriggers$",
 	},
 	{
