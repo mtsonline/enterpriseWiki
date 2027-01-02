@@ -1,9 +1,12 @@
 package mail
 
 import (
+	"html"
 	"net/url"
 	"regexp"
+	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/microcosm-cc/bluemonday"
 )
@@ -84,3 +87,16 @@ var mailStyleValues = map[string]*regexp.Regexp{
 
 // SanitizeHTML cleans HTML of others for an e-mail.
 func SanitizeHTML(s string) string { return htmlPolicy().Sanitize(s) }
+
+// PreheaderHTML is the hidden start of an HTML part with the preview text
+// that mail programs show next to the subject: plain text (escaped, one
+// line of at most 200 characters), not shown in the message itself and
+// hidden from screen readers, which read the message. The wiki adds it
+// after cleaning, so its styles are its own.
+func PreheaderHTML(text string) string {
+	text = strings.Join(strings.FieldsFunc(text, unicode.IsControl), " ")
+	if r := []rune(text); len(r) > 200 {
+		text = string(r[:200])
+	}
+	return `<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all" aria-hidden="true">` + html.EscapeString(text) + `</div>`
+}

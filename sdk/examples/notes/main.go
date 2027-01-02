@@ -677,8 +677,10 @@ func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, addres
 	if err != nil {
 		return err
 	}
-	var htmlPart, files, pictures any // NULL unless asked for
+	var htmlPart, files, pictures, preheader any // NULL unless asked for
 	if parts.html {
+		// the preview text mail programs show next to the subject
+		preheader = `{"en": "A note for you"}`
 		page := "<p><b>A note:</b> " + html.EscapeString(text) + "</p>"
 		if parts.picture {
 			// the picture is a part of the message (kept once as a set,
@@ -707,8 +709,8 @@ func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, addres
 		addresses = []string{}
 	}
 	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb,
-		addresses => NULLIF($5::text[], '{}'), html => $6::jsonb, attachments => $7::jsonb, images_key => $8::text)`,
-		site, string(ids), string(subject), string(body), addresses, htmlPart, files, pictures)
+		addresses => NULLIF($5::text[], '{}'), html => $6::jsonb, attachments => $7::jsonb, images_key => $8::text, preheader => $9::jsonb)`,
+		site, string(ids), string(subject), string(body), addresses, htmlPart, files, pictures, preheader)
 	return err
 }
 

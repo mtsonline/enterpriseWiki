@@ -266,6 +266,9 @@ func (s *Service) prepare(m *Message) error {
 	if len(m.Text) > 200000 {
 		m.Text = strings.ToValidUTF8(m.Text[:200000], "")
 	}
+	if m.Preheader != "" && m.HTML != "" {
+		m.HTML = PreheaderHTML(m.Preheader) + m.HTML
+	}
 	if len(m.HTML) > 2000000 {
 		m.HTML = ""
 	}
