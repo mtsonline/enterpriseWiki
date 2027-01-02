@@ -288,7 +288,7 @@ func init() {
 		Def{Key: SDKMailImagesKB, Group: "plugins", Unit: "kb", Default: 5120, Min: 64, Max: 20480,
 			Label: "Pictures of an e-mail of an SDK plugin", Help: "How large the pictures of one e-mail of an SDK plugin may be together. They are parts of the message, nothing is loaded from elsewhere. Applies from the next start of the plugin."},
 		Def{Key: SDKMandateDays, Group: "plugins", Unit: "days", Default: 90, Min: 1, Max: 366,
-			Label: "Mandates of SDK plugins", Help: "How far ahead an SDK plugin may act for a person, for what the person started in it (for example a newsletter sent at a set time)."},
+			Label: "Mandates of SDK plugins", Help: "How far ahead, in days, an SDK plugin may act for a person. Example: a newsletter sent at a set time."},
 		Def{Key: SDKMandatesPerPerson, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 10000,
 			Label: "Open mandates per person and plugin", Help: "How many mandates an SDK plugin may hold for one person at the same time."},
 		Def{Key: SDKOutboxOpen, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,
