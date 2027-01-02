@@ -1548,6 +1548,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKContent$",
 	},
 	{
+		ID: "sdk.list-summary", About: "a list of a plugin carries no beginning of the text of its elements",
+		File: "internal/app/sdkcontent.go",
+		Old:  `Language: e.Lang, Summary: e.Summary}`,
+		New:  `Language: e.Lang, Summary: e.Summary[:0]}`,
+		Pkg:  "./internal/server/", Tests: "^TestSDKContent$",
+	},
+	{
 		ID: "people.card-own", About: "the list_own permission shows people outside the own groups",
 		File: "plugins/content_team/macros.go",
 		Old:  "\tcase auth.ListOwn:\n\t\tif !ok {",

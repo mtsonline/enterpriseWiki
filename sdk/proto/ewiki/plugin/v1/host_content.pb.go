@@ -265,8 +265,12 @@ type Element struct {
 	// already with the right to view (body_json needs the right to edit).
 	// Only from GetElement.
 	TypeFieldsJson string `protobuf:"bytes,18,opt,name=type_fields_json,json=typeFieldsJson,proto3" json:"type_fields_json,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The beginning of the text as plain text (at most 300 characters), in
+	// the language of the title, as the lists of the wiki show it. Only from
+	// ListElements.
+	Summary       string `protobuf:"bytes,19,opt,name=summary,proto3" json:"summary,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Element) Reset() {
@@ -422,6 +426,13 @@ func (x *Element) GetTranslations() []*Translation {
 func (x *Element) GetTypeFieldsJson() string {
 	if x != nil {
 		return x.TypeFieldsJson
+	}
+	return ""
+}
+
+func (x *Element) GetSummary() string {
+	if x != nil {
+		return x.Summary
 	}
 	return ""
 }
@@ -3052,7 +3063,7 @@ const file_ewiki_plugin_v1_host_content_proto_rawDesc = "" +
 	"\x12RESULT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fRESULT_ALLOW\x10\x01\x12\x0f\n" +
 	"\vRESULT_WARN\x10\x02\x12\x11\n" +
-	"\rRESULT_REFUSE\x10\x03\"\x92\x06\n" +
+	"\rRESULT_REFUSE\x10\x03\"\xac\x06\n" +
 	"\aElement\x12,\n" +
 	"\x03ref\x18\x01 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\x03ref\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x126\n" +
@@ -3076,7 +3087,8 @@ const file_ewiki_plugin_v1_host_content_proto_rawDesc = "" +
 	"\blanguage\x18\x0f \x01(\tR\blanguage\x12E\n" +
 	"\x0etranslation_of\x18\x10 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefB\x02\x18\x01R\rtranslationOf\x12@\n" +
 	"\ftranslations\x18\x11 \x03(\v2\x1c.ewiki.plugin.v1.TranslationR\ftranslations\x12(\n" +
-	"\x10type_fields_json\x18\x12 \x01(\tR\x0etypeFieldsJson\"A\n" +
+	"\x10type_fields_json\x18\x12 \x01(\tR\x0etypeFieldsJson\x12\x18\n" +
+	"\asummary\x18\x13 \x01(\tR\asummary\"A\n" +
 	"\vTranslation\x12\x1a\n" +
 	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\"\x96\x01\n" +

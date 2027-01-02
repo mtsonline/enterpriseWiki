@@ -276,13 +276,14 @@ func (n *notes) mux() http.Handler {
 			return
 		}
 		type page struct {
-			ID    string `json:"id"`
-			Title string `json:"title"`
-			Type  string `json:"type"`
+			ID      string `json:"id"`
+			Title   string `json:"title"`
+			Type    string `json:"type"`
+			Summary string `json:"summary"`
 		}
 		out := []page{}
 		for _, e := range res.GetElements() {
-			out = append(out, page{e.GetRef().GetId(), e.GetTitle().GetText()[e.GetLanguage()], e.GetType()})
+			out = append(out, page{e.GetRef().GetId(), e.GetTitle().GetText()[e.GetLanguage()], e.GetType(), e.GetSummary()})
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"pages": out, "next": res.GetPage().GetNextCursor()})
