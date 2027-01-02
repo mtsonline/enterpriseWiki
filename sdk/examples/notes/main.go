@@ -210,7 +210,7 @@ func (n *notes) mux() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": p.GetRef().GetId(), "handle": p.GetRef().GetUsername(),
-			"name": p.GetRef().GetDisplayName(), "email": p.GetRef().GetEmail(), "card": json.RawMessage(cardOrEmpty(p.GetProfileJson()))})
+			"name": p.GetRef().GetDisplayName(), "email": p.GetRef().GetEmail(), "language": p.GetLanguage(), "card": json.RawMessage(cardOrEmpty(p.GetProfileJson()))})
 	})
 	// roles of the wiki and the people with one (People service, grant
 	// roles.read): the people only for who manages roles
