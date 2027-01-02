@@ -192,8 +192,10 @@ actions:
     permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
     path_params:
       json: '{"type": "object", "required": ["page"], "properties": {"page": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"lang": {"type": "string", "maxLength": 64, "description": "a language of the wiki; the wiki checks it"}}}'
     response:
-      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "title": {"type": "string"}, "type": {"type": "string"}, "category": {"type": "integer"}, "path": {"type": "string"}, "html": {"type": "string"}}}'
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "title": {"type": "string"}, "type": {"type": "string"}, "category": {"type": "integer"}, "path": {"type": "string"}, "html": {"type": "string"}, "language": {"type": "string"}, "versions": {"type": "object"}}}'
     success_status: 200
     examples:
       - name: default

@@ -86,13 +86,18 @@ func categoryRef(id int64) *pluginv1.ObjectRef {
 	return &pluginv1.ObjectRef{Kind: "category", Id: strconv.FormatInt(id, 10)}
 }
 
-// GetElement returns an element as the API shows it to the caller.
-func (b sdkContent) GetElement(ctx context.Context, q sdkhost.ContentQuery, id int64, withBody bool) (*pluginv1.Element, error) {
+// GetElement returns an element as the API shows it to the caller, in lang
+// (a language of the wiki; empty for its default language) or, without a
+// translation in it, in its original language.
+func (b sdkContent) GetElement(ctx context.Context, q sdkhost.ContentQuery, id int64, lang string, withBody bool) (*pluginv1.Element, error) {
 	a, ctx, ok := b.as(ctx, q)
 	if !ok {
 		return nil, errNothing
 	}
-	v, err := a.Content.GetElement(ctx, id, "", withBody)
+	if lang != "" && !a.Content.ValidLang(lang) {
+		return nil, status.Error(codes.InvalidArgument, "language: not a language of the wiki")
+	}
+	v, err := a.Content.GetElement(ctx, id, lang, withBody)
 	if err != nil {
 		return nil, contentError(err)
 	}
@@ -110,6 +115,11 @@ func element(v *content.ElementView) *pluginv1.Element {
 		Path: v.URL, Language: v.ShownLang}
 	if v.Body != nil {
 		out.BodyJson = string(v.Body)
+	}
+	for _, t := range v.Translations {
+		if t.Status != "missing" { // only the versions there are
+			out.Translations = append(out.Translations, &pluginv1.Translation{Language: t.Lang, Status: t.Status})
+		}
 	}
 	if v.UpdatedByID != nil { // only for readers who may open the person
 		out.UpdatedBy = &pluginv1.PersonRef{Id: *v.UpdatedByID, DisplayName: v.UpdatedBy}

@@ -114,7 +114,7 @@ type PeopleBackend interface {
 // person of the call (capability content@1); what that person may not see
 // answers like what does not exist.
 type ContentBackend interface {
-	GetElement(ctx context.Context, q ContentQuery, id int64, withBody bool) (*pluginv1.Element, error)
+	GetElement(ctx context.Context, q ContentQuery, id int64, lang string, withBody bool) (*pluginv1.Element, error)
 	// ListElements lists the elements of a category (with its
 	// subcategories if recursive; only of the given types, if any), at
 	// most size from offset; next is the next offset or -1 when there is
