@@ -436,6 +436,8 @@ type Call struct {
 	// PassHeaders are further request headers for the plugin (an inbound
 	// endpoint's pass_headers, checked by the manifest check).
 	PassHeaders []string
+	// FormPage is the page of the block of a public form (nil elsewhere).
+	FormPage *pluginv1.FormPage
 }
 
 // errTooLarge: the request body is larger than the action allows.

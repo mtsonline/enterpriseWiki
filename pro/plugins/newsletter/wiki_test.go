@@ -484,6 +484,11 @@ func TestNewsletterSignUp(t *testing.T) {
 	if list.Active != 1 {
 		t.Fatalf("a second sign-up of a contact: %+v", list)
 	}
+	// the proof of the consent names the page of the block, as the person
+	// saw it (the wiki tells the plugin)
+	if st, b := admin.do("GET", nlPath+"/contacts/export", nil); st != 200 || !strings.Contains(string(b), ",Join us "+stamp+",") {
+		t.Fatalf("the page of the sign-up in the export: %d %s", st, b)
+	}
 	// the newsletter of the block is chosen from a list: only the
 	// newsletters the person manages; saving a page checks it again
 	var inst struct {
@@ -734,7 +739,7 @@ func TestNewsletterImportExport(t *testing.T) {
 		t.Fatalf("export: %d %s", st, body)
 	}
 	recs, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
-	if err != nil || len(recs) != 7 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at" {
+	if err != nil || len(recs) != 7 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at,page_title,page_path" {
 		t.Fatalf("the export: %v %q", err, body)
 	}
 	for _, r := range recs[1:] {

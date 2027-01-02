@@ -141,6 +141,8 @@ type macroPage struct {
 type FoundMacro struct {
 	Name   string
 	Params map[string]string
+	// Title and URL of the page the block stands on, in the language asked
+	Title, URL string
 }
 
 type macroPageKey struct{}
@@ -193,12 +195,14 @@ func SourceRefresh(ctx context.Context) bool {
 func (s *Service) MacroAt(ctx context.Context, id int64, index int, lang string) (*FoundMacro, error) {
 	found := &FoundMacro{}
 	ctx = context.WithValue(ctx, macroPageKey{}, &macroPage{element: id, index: index, only: true, found: found})
-	if _, err := s.GetElement(ctx, id, lang, false); err != nil {
+	v, err := s.GetElement(ctx, id, lang, false)
+	if err != nil {
 		return nil, err
 	}
 	if found.Name == "" {
 		return nil, apperr.NotFound("block")
 	}
+	found.Title, found.URL = v.Title, v.URL
 	return found, nil
 }
 

@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
 // Public forms and confirmation pages of SDK plugins (plan
@@ -59,7 +61,7 @@ func (s *Server) routesSDKPublicForms() {
 		if err != nil {
 			return nil, err
 		}
-		status, err := s.callPublicAction(r, plugin, call.Form.Action.GetId(), call.Path, call.Body)
+		status, err := s.callPublicAction(r.WithContext(withFormPage(r.Context(), call.Page)), plugin, call.Form.Action.GetId(), call.Path, call.Body)
 		if err != nil {
 			return nil, err
 		}
@@ -211,4 +213,17 @@ func localText(m map[string]string, lang string) string {
 		return t
 	}
 	return m["en"]
+}
+
+// formPageKey carries the page of a public form to the call of its action.
+type formPageKey struct{}
+
+func withFormPage(ctx context.Context, p *pluginv1.FormPage) context.Context {
+	return context.WithValue(ctx, formPageKey{}, p)
+}
+
+// formPageOf is the page of a public form of the request (nil elsewhere).
+func formPageOf(ctx context.Context) *pluginv1.FormPage {
+	p, _ := ctx.Value(formPageKey{}).(*pluginv1.FormPage)
+	return p
 }

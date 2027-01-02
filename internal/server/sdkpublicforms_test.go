@@ -128,12 +128,13 @@ func TestSDKPublicForms(t *testing.T) {
 	// the wishes arrived in the box of the page, with links on the site
 	var list struct {
 		Wishes []struct {
-			Box, Wish, Link string
-			Confirmed       bool
+			Box, Wish, Link, Page string
+			Confirmed             bool
 		} `json:"wishes"`
 	}
 	admin.must("GET", "/api/v1/x/example.hello/wishes", nil, &list, 200)
-	if len(list.Wishes) != 2 || list.Wishes[0].Box != "office" || list.Wishes[0].Wish != "More plants" ||
+	// the plugin learns the page of the block (form_page), as the guest saw it
+	if len(list.Wishes) != 2 || list.Wishes[0].Box != "office" || list.Wishes[0].Wish != "More plants" || list.Wishes[0].Page != "Wishes" ||
 		!strings.HasPrefix(list.Wishes[0].Link, "https://wiki.example.com/app/confirm/example.hello/wish?token=") {
 		t.Fatalf("the wishes: %+v", list.Wishes)
 	}

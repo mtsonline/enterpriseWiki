@@ -146,7 +146,7 @@ func (s *Server) forwardMatched(w http.ResponseWriter, r *http.Request, m *sdkpl
 	call := sdkhost.Call{
 		RequestID: newRequestID(), Principal: app.PluginPrincipal(p), Site: s.app.Site, SiteURL: c.Server.BaseURL, Language: requestLanguage(r, p),
 		ActionID: a.GetId(), Path: r.PathValue("path"), PathParamsJSON: string(params),
-		MaxBody: maxBody, MaxResponse: limits.Bytes(c, limits.SDKCallAnswer), Identity: p,
+		MaxBody: maxBody, MaxResponse: limits.Bytes(c, limits.SDKCallAnswer), Identity: p, FormPage: formPageOf(r.Context()),
 	}
 	// every change is audited: one the action declares, and every call by
 	// a method other than GET or HEAD, declared or not
