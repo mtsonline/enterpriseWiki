@@ -378,6 +378,16 @@ Timed tasks are listed in the manifest under `jobs`; the host starts each with `
 - **`manual`:** instance administrators may start the job by hand in *Administration → Plugins*, also as a trial run (`dry_run`), with `POST /api/v1/admin/plugins/sdk/{id}/jobs/{job}/run` or `ewiki plugin sdk run-job PLUGIN JOB [--dry-run]`. A run by hand does not move the schedule. A job without `manual` runs only by its schedule.
 - **History:** the answer's `summary` (at most 2,000 characters) and any error are kept for the newest 50 runs of each job and site; the administration shows them, as do `GET /api/v1/admin/plugins/sdk/{id}/jobs` and `ewiki plugin sdk jobs PLUGIN`. Nothing runs while the wiki is in maintenance mode, unless jobs are allowed there.
 
+## Mandates: acting later for a person
+
+A job has no person; it runs with the plugin's own account. When a person asks for something to happen later in their name (a newsletter sent at a set time), the plugin takes a **mandate** (service `Mandates`, grant `mandates.use`, capability `mandates@1`; in Go `Host.Mandates`):
+
+- **`CreateMandate(purpose, not_after, uses, label)`** only in a call of that person (an action with the person's call token). `purpose` is the plugin's own text, 1 to 200 characters on one line (for example `issue:42:send`); `not_after` lies in the future and at most `core.plugins.sdk_mandate_days` days ahead; `uses` is 1 to 100; `label` (English and German) is what the person sees in the profile. The answer is the mandate's id.
+- **`UseMandate(id, purpose, site)`** later, in a job or any call of the plugin: the host checks that the mandate is the plugin's, of that site, for exactly that purpose, not ended, not revoked, with uses left and that the person is active. The answer is a call context with a short-lived call token of the person; with it the plugin calls the host as in an action. Every permission is checked live as that person, so a mandate never gives more than the person has then. The audit log shows the person with `via: mandate:<plugin>`. An unknown, ended, used up or revoked mandate, one of another site or purpose, or a disabled person all give `NotFound`, so a plugin cannot find out why.
+- **`RevokeMandate(id, site)`** when the thing is called off (for example a planned send cancelled).
+
+The person sees and revokes their mandates in the profile; administrators see those of a plugin. The example plugin `hello` has the actions `mandates` (create), `mandates/{mandate}/use` and `mandates/{mandate}` (`DELETE`).
+
 ## Resources
 
 A plugin may ask for tighter limits than the wiki's in its manifest (`resources`):

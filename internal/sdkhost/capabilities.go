@@ -16,6 +16,7 @@ var capabilities = []string{
 	"events@1",      // Events.Subscribe; consequences go through the outbox of the own database
 	"files@1",       // Files: the plugin's own file area, every file checked as an upload
 	"host@1",        // Host: handshake, settings, permission checks
+	"mandates@1",    // Mandates: acting later for a person, for what the person started in the plugin
 	"media@1",       // Media: reading files of the media library as the person of the call may download them
 	"people@1",      // People: people and groups as the person of the call may see them
 }

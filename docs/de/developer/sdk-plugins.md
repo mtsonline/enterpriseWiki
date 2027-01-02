@@ -378,6 +378,16 @@ Zeitgesteuerte Aufgaben stehen im Manifest unter `jobs`; der Wirt startet jede m
 - **`manual`:** Administratoren der Instanz können die Aufgabe unter *Administration → Plugins* von Hand starten, auch als Probelauf (`dry_run`), mit `POST /api/v1/admin/plugins/sdk/{id}/jobs/{job}/run` oder `ewiki plugin sdk run-job PLUGIN JOB [--dry-run]`. Ein Lauf von Hand verschiebt den Zeitplan nicht. Eine Aufgabe ohne `manual` läuft nur nach Zeitplan.
 - **Verlauf:** Die `summary` der Antwort (höchstens 2.000 Zeichen) und ein Fehler bleiben für die letzten 50 Läufe jeder Aufgabe und Site erhalten; die Administration zeigt sie, ebenso `GET /api/v1/admin/plugins/sdk/{id}/jobs` und `ewiki plugin sdk jobs PLUGIN`. Im Wartungsmodus läuft nichts, außer Aufgaben sind dort erlaubt.
 
+## Vollmachten: später für eine Person handeln
+
+Eine zeitgesteuerte Aufgabe hat keine Person; sie läuft mit dem eigenen Konto des Plugins. Will eine Person, dass später etwas in ihrem Namen geschieht (ein Newsletter zu einer festen Zeit), holt sich das Plugin eine **Vollmacht** (Dienst `Mandates`, Recht `mandates.use`, Fähigkeit `mandates@1`; in Go `Host.Mandates`):
+
+- **`CreateMandate(purpose, not_after, uses, label)`** nur in einem Aufruf dieser Person (eine Aktion mit dem Aufruf-Token der Person). `purpose` ist ein eigener Text des Plugins, 1 bis 200 Zeichen in einer Zeile (zum Beispiel `issue:42:send`); `not_after` liegt in der Zukunft und höchstens `core.plugins.sdk_mandate_days` Tage voraus; `uses` ist 1 bis 100; `label` (Englisch und Deutsch) sieht die Person im Profil. Die Antwort ist die Nummer der Vollmacht.
+- **`UseMandate(id, purpose, site)`** später, in einer Aufgabe oder einem beliebigen Aufruf des Plugins: Der Wirt prüft, dass die Vollmacht dem Plugin gehört, zu dieser Site, genau für diesen Zweck, nicht abgelaufen, nicht widerrufen, mit verbleibenden Nutzungen und dass die Person aktiv ist. Die Antwort ist ein Aufruf-Kontext mit einem kurzlebigen Aufruf-Token der Person; damit ruft das Plugin den Wirt wie in einer Aktion. Jedes Recht wird live als diese Person geprüft; eine Vollmacht gibt also nie mehr, als die Person dann hat. Das Audit-Protokoll zeigt die Person mit `via: mandate:<plugin>`. Eine unbekannte, abgelaufene, aufgebrauchte oder widerrufene Vollmacht, eine einer anderen Site oder eines anderen Zwecks und eine deaktivierte Person ergeben alle `NotFound`, damit ein Plugin nicht erfährt, warum.
+- **`RevokeMandate(id, site)`**, wenn die Sache abgesagt wird (zum Beispiel ein geplanter Versand).
+
+Die Person sieht und widerruft ihre Vollmachten im Profil; Administratoren sehen die eines Plugins. Das Beispiel-Plugin `hello` hat die Aktionen `mandates` (anlegen), `mandates/{mandate}/use` und `mandates/{mandate}` (`DELETE`).
+
 ## Ressourcen
 
 Ein Plugin kann in seinem Manifest engere Grenzen verlangen als die des Wikis (`resources`):

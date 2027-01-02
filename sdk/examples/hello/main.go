@@ -227,6 +227,73 @@ func (h *hello) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, 
 
 func (h *hello) mux() http.Handler {
 	mux := http.NewServeMux()
+	// a mandate: created in the call of the person; used without the
+	// person (the plugin's own account, as in a job), which gives a call
+	// of the person whose rights the wiki checks as always
+	mux.HandleFunc("POST /mandates", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Uses    int32 `json:"uses"`
+			Minutes int   `json:"minutes"`
+			// Own asks with the plugin's own account instead of the
+			// person's call, which the wiki refuses (for the tests)
+			Own bool `json:"own"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "invalid body", http.StatusBadRequest)
+			return
+		}
+		if in.Minutes == 0 {
+			in.Minutes = 60
+		}
+		ctx := plugin.ForCall(r.Context())
+		if in.Own {
+			ctx = r.Context()
+		}
+		m, err := h.host.Mandates.CreateMandate(ctx, &pluginv1.CreateMandateRequest{Purpose: "hello:greet",
+			NotAfter: timestamppb.New(time.Now().Add(time.Duration(in.Minutes) * time.Minute)), Uses: in.Uses,
+			Label: &pluginv1.LocalizedText{Text: map[string]string{"en": "Greet later in your name", "de": "Später in Ihrem Namen grüßen"}}})
+		if err != nil {
+			mandateError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": m.GetId(), "uses_left": m.GetUsesLeft()})
+	})
+	mux.HandleFunc("POST /mandates/{mandate}/use", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Purpose string `json:"purpose"`
+			Site    string `json:"site"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if in.Purpose == "" {
+			in.Purpose = "hello:greet"
+		}
+		if in.Site == "" {
+			in.Site = plugin.Call(r.Context()).GetSite()
+		}
+		// without ForCall: the plugin's own account, as a job has it
+		res, err := h.host.Mandates.UseMandate(r.Context(), &pluginv1.UseMandateRequest{Id: r.PathValue("mandate"), Purpose: in.Purpose, Site: in.Site})
+		if err != nil {
+			mandateError(w, err)
+			return
+		}
+		// the call of the person: whom the wiki knows it as
+		ctx := plugin.ForCall(plugin.WithCall(r.Context(), res.GetContext()))
+		who := res.GetContext().GetPrincipal().GetPerson().GetUsername()
+		if p, err := h.host.People.GetPerson(ctx, &pluginv1.GetPersonRequest{Ref: &pluginv1.PersonRef{Id: res.GetContext().GetPrincipal().GetPerson().GetId()}}); err == nil {
+			who = p.GetRef().GetUsername()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"person": who, "uses_left": res.GetUsesLeft()})
+	})
+	mux.HandleFunc("DELETE /mandates/{mandate}", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := h.host.Mandates.RevokeMandate(r.Context(), &pluginv1.RevokeMandateRequest{Id: r.PathValue("mandate"), Site: plugin.Call(r.Context()).GetSite()}); err != nil {
+			mandateError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("GET /greeting", func(w http.ResponseWriter, r *http.Request) {
 		name := "guest"
 		if c := plugin.Call(r.Context()); c.GetPrincipal().GetPerson().GetUsername() != "" {
@@ -1321,6 +1388,22 @@ func (h *hello) readMedium(ctx context.Context, id string) (string, []byte, erro
 			return "", nil, err
 		}
 		data = append(data, c.GetData()...)
+	}
+}
+
+// mandateError answers a refusal of the Mandates service.
+func mandateError(w http.ResponseWriter, err error) {
+	switch status.Code(err) {
+	case codes.NotFound:
+		http.Error(w, "no such mandate", http.StatusNotFound)
+	case codes.InvalidArgument, codes.FailedPrecondition:
+		http.Error(w, status.Convert(err).Message(), http.StatusBadRequest)
+	case codes.PermissionDenied:
+		http.Error(w, status.Convert(err).Message(), http.StatusForbidden)
+	case codes.ResourceExhausted:
+		http.Error(w, status.Convert(err).Message(), http.StatusTooManyRequests)
+	default:
+		http.Error(w, "the wiki did not answer", http.StatusBadGateway)
 	}
 }
 

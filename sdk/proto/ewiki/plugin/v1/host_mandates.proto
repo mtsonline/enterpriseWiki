@@ -1,0 +1,74 @@
+// Mandates ("mandates@1", grant mandates.use): a plugin may later act for
+// a person without that person being there, for exactly one thing the
+// person started in the plugin (for example an issue of a newsletter sent
+// at a set time). A mandate comes only from a call of the person; using it
+// gives a call token of that person, whose rights the wiki checks as
+// always at that moment: a mandate never gives more than the person may do
+// then. The person sees and revokes their mandates in the wiki, the
+// administration per plugin; every creation, use and revocation is in the
+// audit log, and what the plugin does with it is marked as done on the
+// person's behalf through the plugin.
+syntax = "proto3";
+
+package ewiki.plugin.v1;
+
+import "ewiki/plugin/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1;pluginv1";
+
+service Mandates {
+  // Only with the call token of a person (in an action of the person).
+  rpc CreateMandate(CreateMandateRequest) returns (Mandate);
+  // In a job or any call of the plugin: a call context of the person.
+  rpc UseMandate(UseMandateRequest) returns (UseMandateResponse);
+  // The plugin takes a mandate back (for example a plan that was undone).
+  rpc RevokeMandate(RevokeMandateRequest) returns (RevokeMandateResponse);
+}
+
+message CreateMandateRequest {
+  // What the plugin will do, in its own words (1 to 200 characters, one
+  // line), for example "issue:42:send"; using it names the same purpose.
+  string purpose = 1;
+  // The last moment it may be used; at most the expert setting
+  // core.plugins.sdk_mandate_days ahead.
+  google.protobuf.Timestamp not_after = 2;
+  // How often it may be used (1 to 100; 0 means 1).
+  int32 uses = 3;
+  // A text the person sees with the mandate (1 to 200 characters), for
+  // example "Send the issue 'Spring' on 3 March at 9:00".
+  LocalizedText label = 4;
+}
+
+message Mandate {
+  // The number of the mandate (a UUID).
+  string id = 1;
+  string purpose = 2;
+  google.protobuf.Timestamp not_after = 3;
+  int32 uses_left = 4;
+  PersonRef person = 5;
+}
+
+message UseMandateRequest {
+  string id = 1;
+  // Must be the purpose it was created for.
+  string purpose = 2;
+  // The site the mandate was created on (a job names the site it runs
+  // for); empty for the site of the call.
+  string site = 3;
+}
+
+message UseMandateResponse {
+  // A call context of the person (call token with the usual short life);
+  // pass it with plugin.WithCall to call the host as that person.
+  CallContext context = 1;
+  int32 uses_left = 2;
+}
+
+message RevokeMandateRequest {
+  string id = 1;
+  // As in UseMandateRequest.
+  string site = 2;
+}
+
+message RevokeMandateResponse {}

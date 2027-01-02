@@ -79,6 +79,8 @@ const (
 	SDKDBTempMB                = "core.plugins.sdk_db_temp_mb"
 	SDKOutboxKB                = "core.plugins.sdk_outbox_kb"
 	SDKMailImagesKB            = "core.plugins.sdk_mail_images_kb"
+	SDKMandateDays             = "core.plugins.sdk_mandate_days"
+	SDKMandatesPerPerson       = "core.plugins.sdk_mandates_per_person"
 	SDKOutboxOpen              = "core.plugins.sdk_outbox_open"
 	SDKOutboxPerMinute         = "core.plugins.sdk_outbox_per_minute"
 	SDKInboundPerMinute        = "core.plugins.sdk_inbound_per_minute"
@@ -285,6 +287,10 @@ func init() {
 			Label: "Size of an outbox entry of an SDK plugin", Help: "How large one entry in the outbox of an SDK plugin may be (an audit event, later notifications and e-mail). A larger one fails the plugin's transaction. Applies from the next start of the plugin."},
 		Def{Key: SDKMailImagesKB, Group: "plugins", Unit: "kb", Default: 5120, Min: 64, Max: 20480,
 			Label: "Pictures of an e-mail of an SDK plugin", Help: "How large the pictures of one e-mail of an SDK plugin may be together. They are parts of the message, nothing is loaded from elsewhere. Applies from the next start of the plugin."},
+		Def{Key: SDKMandateDays, Group: "plugins", Unit: "days", Default: 90, Min: 1, Max: 366,
+			Label: "Mandates of SDK plugins", Help: "How far ahead an SDK plugin may act for a person, for what the person started in it (for example a newsletter sent at a set time)."},
+		Def{Key: SDKMandatesPerPerson, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 10000,
+			Label: "Open mandates per person and plugin", Help: "How many mandates an SDK plugin may hold for one person at the same time."},
 		Def{Key: SDKOutboxOpen, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,
 			Label: "Waiting outbox entries of an SDK plugin", Help: "How many entries in the outbox of an SDK plugin may wait at the same time. Beyond that, the plugin's next entry fails; a plugin that floods its outbox slows only itself down. Applies from the next start of the plugin."},
 		Def{Key: SDKOutboxPerMinute, Group: "plugins", Unit: "count", Default: 6000, Min: 1, Max: 1000000,
