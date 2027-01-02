@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/xuri/excelize/v2"
+
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 )
 
@@ -31,7 +33,7 @@ const consentImport = "import-1"
 
 // importInput is the body of an import.
 type importInput struct {
-	Format string `json:"format"` // "csv" or "vcard"
+	Format string `json:"format"` // "csv", "vcard" or "xlsx" (only as a file)
 	// the text of the file, or the file itself (the file field of the
 	// block, checked and scanned by the wiki before): exactly one of them
 	Data string `json:"data"`
@@ -50,8 +52,8 @@ type importInput struct {
 
 // importRow is one contact read from the data, with its line.
 type importRow struct {
-	line          int
-	address, name string
+	line                int
+	address, name, lang string
 }
 
 // importReport is the answer of an import.
@@ -63,7 +65,8 @@ type importReport struct {
 	Invalids int   `json:"invalid_count"`
 }
 
-// importContacts adds the contacts of a CSV file or of vCards.
+// importContacts adds the contacts of a CSV file, of vCards or of an
+// Excel file (only as a file).
 func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	nl, ok := pathID(w, r, "newsletter")
 	if !ok {
@@ -74,7 +77,11 @@ func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *
 		http.Error(w, "invalid body: consent and either data or file", http.StatusBadRequest)
 		return
 	}
-	if in.File != nil {
+	if in.Format == "xlsx" && in.File == nil {
+		http.Error(w, "an Excel file comes as a file", http.StatusBadRequest)
+		return
+	}
+	if in.File != nil && in.Format != "xlsx" {
 		if !utf8.Valid(in.File.Data) {
 			http.Error(w, "the file is not a text in UTF-8", http.StatusBadRequest)
 			return
@@ -92,8 +99,10 @@ func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *
 		rows, err = readCSV(in.Data, in.AddressColumn, in.NameColumn, int(max))
 	case "vcard":
 		rows, err = readVCards(in.Data, int(max))
+	case "xlsx":
+		rows, err = readXLSX(in.File.Data, in.AddressColumn, in.NameColumn, int(max))
 	default:
-		err = errors.New("format is csv or vcard")
+		err = errors.New("format is csv, vcard or xlsx")
 	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -106,7 +115,8 @@ func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *
 	for _, row := range rows {
 		addr, err := normalAddress(row.address)
 		name := cleanName(row.name)
-		if err != nil || utf8.RuneCountInString(name) > 200 {
+		lang, langOK := normalLang(row.lang)
+		if err != nil || utf8.RuneCountInString(name) > 200 || !langOK {
 			rep.Invalids++
 			if len(rep.Invalid) < 100 {
 				rep.Invalid = append(rep.Invalid, row.line)
@@ -118,7 +128,7 @@ func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *
 			continue
 		}
 		seen[addr] = true
-		list = append(list, newContact{address: addr, name: name})
+		list = append(list, newContact{address: addr, name: name, lang: lang})
 	}
 	call := plugin.Call(r.Context())
 	st := site(call)
@@ -161,25 +171,10 @@ func readCSV(data, addressCol, nameCol string, max int) ([]importRow, error) {
 	if err != nil {
 		return nil, errors.New("the data has no first row with the names of the columns")
 	}
-	col := func(want string, fallback ...string) int {
-		names := append([]string{want}, fallback...)
-		for _, name := range names {
-			if name == "" {
-				continue
-			}
-			for i, h := range head {
-				if strings.EqualFold(strings.TrimSpace(h), name) {
-					return i
-				}
-			}
-		}
-		return -1
+	cols, err := columnsOf(head, addressCol, nameCol)
+	if err != nil {
+		return nil, err
 	}
-	ai := col(addressCol, "email", "e-mail", "e-mail-adresse", "email address", "address", "adresse", "mail")
-	if ai < 0 {
-		return nil, errors.New("no column of e-mail addresses (name it, or call it email)")
-	}
-	ni := col(nameCol, "name")
 	var out []importRow
 	for {
 		rec, err := rd.Read()
@@ -194,26 +189,123 @@ func readCSV(data, addressCol, nameCol string, max int) ([]importRow, error) {
 			return nil, errors.New("the data is not valid CSV")
 		}
 		line, _ := rd.FieldPos(0) // the line in the data (the reader skips empty lines)
-		if len(out) >= max {
-			return nil, errors.New("more rows than one import may have (limit " + importLimit + ")")
+		if out, err = addRow(out, rec, line, cols, max); err != nil {
+			return nil, err
 		}
-		row := importRow{line: line}
-		if ai < len(rec) {
-			row.address = rec[ai]
-		}
-		if ni >= 0 && ni < len(rec) {
-			row.name = rec[ni]
-		}
-		if strings.TrimSpace(row.address) == "" && strings.TrimSpace(row.name) == "" {
-			continue // an empty row
-		}
-		out = append(out, row)
 	}
 	return out, nil
 }
 
-// readVCards reads the first e-mail address and the name (FN) of each
-// vCard.
+// columns are the indexes of the columns of a table: the addresses, and
+// the names and the languages (-1 when there is none).
+type columns struct {
+	address, name, lang int
+}
+
+// columnsOf finds the column of the addresses, of the names and of the
+// languages in the first row: by the names given (case does not matter),
+// else by the usual names.
+func columnsOf(head []string, addressCol, nameCol string) (columns, error) {
+	col := func(want string, fallback ...string) int {
+		for _, name := range append([]string{want}, fallback...) {
+			if name == "" {
+				continue
+			}
+			for i, h := range head {
+				if strings.EqualFold(strings.TrimSpace(h), name) {
+					return i
+				}
+			}
+		}
+		return -1
+	}
+	ai := col(addressCol, "email", "e-mail", "e-mail-adresse", "email address", "address", "adresse", "mail")
+	if ai < 0 {
+		return columns{}, errors.New("no column of e-mail addresses (name it, or call it email)")
+	}
+	return columns{address: ai, name: col(nameCol, "name"), lang: col("", "language", "sprache", "lang")}, nil
+}
+
+// addRow adds the contact of one row of a table (an empty row is left
+// out), at most max of them.
+func addRow(out []importRow, rec []string, line int, cols columns, max int) ([]importRow, error) {
+	row := importRow{line: line}
+	if cols.address < len(rec) {
+		row.address = rec[cols.address]
+	}
+	if cols.name >= 0 && cols.name < len(rec) {
+		row.name = rec[cols.name]
+	}
+	if cols.lang >= 0 && cols.lang < len(rec) {
+		row.lang = rec[cols.lang]
+	}
+	if strings.TrimSpace(row.address) == "" && strings.TrimSpace(row.name) == "" {
+		return out, nil // an empty row
+	}
+	if len(out) >= max {
+		return nil, errors.New("more rows than one import may have (limit " + importLimit + ")")
+	}
+	return append(out, row), nil
+}
+
+// Limits of an Excel file: its parts are compressed, so the wiki bounds
+// what it unpacks (a small file must not unpack into gigabytes).
+var (
+	xlsxUnzipMax    int64 = 64 << 20 // bytes of all parts unpacked
+	xlsxUnzipXMLMax int64 = 16 << 20 // bytes of the XML of one sheet kept in memory
+)
+
+// readXLSX reads the first sheet of an Excel file (.xlsx) as a table: the
+// first row names the columns, as in a CSV file. Formulas count with their
+// stored value; only the rows up to the limit are read.
+func readXLSX(data []byte, addressCol, nameCol string, max int) ([]importRow, error) {
+	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: xlsxUnzipMax, UnzipXMLSizeLimit: xlsxUnzipXMLMax})
+	if err != nil {
+		return nil, errors.New("the file is not an Excel file (.xlsx)")
+	}
+	defer func() { _ = f.Close() }()
+	sheets := f.GetSheetList()
+	if len(sheets) == 0 {
+		return nil, errors.New("the Excel file has no sheet")
+	}
+	rows, err := f.Rows(sheets[0])
+	if err != nil {
+		return nil, errors.New("the first sheet of the Excel file cannot be read")
+	}
+	defer func() { _ = rows.Close() }()
+	var out []importRow
+	line := 0
+	cols := columns{address: -1}
+	for rows.Next() {
+		line++
+		rec, err := rows.Columns()
+		if err != nil {
+			return nil, errors.New("the Excel file cannot be read in row " + strconv.Itoa(line))
+		}
+		if cols.address < 0 {
+			if len(rec) == 0 {
+				continue // empty rows before the names of the columns
+			}
+			if cols, err = columnsOf(rec, addressCol, nameCol); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if out, err = addRow(out, rec, line, cols, max); err != nil {
+			return nil, err
+		}
+	}
+	if err := rows.Error(); err != nil {
+		return nil, errors.New("the Excel file cannot be read")
+	}
+	if cols.address < 0 {
+		return nil, errors.New("the data has no first row with the names of the columns")
+	}
+	return out, nil
+}
+
+// readVCards reads the first e-mail address, the name (FN) and the first
+// language (LANG) of each vCard.
 func readVCards(data string, max int) ([]importRow, error) {
 	// unfold the lines (RFC 6350: a line that starts with a space or tab
 	// continues the one before)
@@ -258,6 +350,10 @@ func readVCards(data string, max int) ([]importRow, error) {
 			if cur != nil {
 				cur.name = vcardText(value)
 			}
+		case "LANG":
+			if cur != nil && cur.lang == "" {
+				cur.lang = strings.TrimSpace(value)
+			}
 		case "END":
 			if cur != nil && strings.EqualFold(value, "VCARD") {
 				if len(out) >= max {
@@ -291,7 +387,7 @@ func exportContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	rows, err := db.QueryContext(r.Context(), `SELECT address, name, source, consent_version,
 		to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
 		COALESCE(to_char(confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''),
-		page_title, page_path
+		page_title, page_path, lang
 		FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'active' ORDER BY id`, st, nl)
 	if err != nil {
 		dbError(w)
@@ -300,11 +396,12 @@ func exportContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	defer func() { _ = rows.Close() }()
 	var buf bytes.Buffer
 	cw := csv.NewWriter(&buf)
-	_ = cw.Write([]string{"email", "name", "source", "consent", "added_at", "confirmed_at", "page_title", "page_path"})
+	// the language last: an import of the file reads it again (language)
+	_ = cw.Write([]string{"email", "name", "source", "consent", "added_at", "confirmed_at", "page_title", "page_path", "language"})
 	count := 0
 	for rows.Next() {
-		rec := make([]string, 8)
-		if err := rows.Scan(&rec[0], &rec[1], &rec[2], &rec[3], &rec[4], &rec[5], &rec[6], &rec[7]); err != nil {
+		rec := make([]string, 9)
+		if err := rows.Scan(&rec[0], &rec[1], &rec[2], &rec[3], &rec[4], &rec[5], &rec[6], &rec[7], &rec[8]); err != nil {
 			dbError(w)
 			return
 		}

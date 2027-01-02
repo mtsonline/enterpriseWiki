@@ -138,6 +138,15 @@ element_types:
   # an issue written as a page with the editor of the wiki (a page of the
   # category of its newsletter); the plugin keeps a sent issue as it went
   # out: ValidateElement refuses every change after sending
+  # a template of issues, written like a page; a new issue can start with
+  # its content (templates.go)
+  - type: pro.newsletter.template
+    label: {text: {en: Newsletter template, de: Newsletter-Vorlage}}
+    description: {text: {en: "A template for issues of a newsletter, written and designed like a page.", de: "Eine Vorlage für Ausgaben eines Newsletters, geschrieben und gestaltet wie eine Seite."}}
+    extends: core.html
+    validate: true
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["newsletter"], "properties": {"newsletter": {"type": "integer", "minimum": 1, "maximum": 999999999999999999, "title": "Number of the newsletter", "x-ewiki-i18n": {"de": {"title": "Nummer des Newsletters"}}}}}'
   - type: pro.newsletter.issue
     label: {text: {en: Newsletter issue, de: Newsletter-Ausgabe}}
     description: {text: {en: "An issue of a newsletter, written and designed like a page; it goes out as e-mail.", de: "Eine Ausgabe eines Newsletters, geschrieben und gestaltet wie eine Seite; sie geht als E-Mail hinaus."}}
@@ -195,7 +204,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["address", "consent"], "properties": {"address": {"type": "string", "format": "email", "maxLength": 254}, "name": {"type": "string", "maxLength": 200}, "consent": {"const": true}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["address", "consent"], "properties": {"address": {"type": "string", "format": "email", "maxLength": 254}, "name": {"type": "string", "maxLength": 200}, "language": {"type": "string", "maxLength": 35, "description": "the language the contact gets issues in (de, en, pt-BR); empty for the default language of the wiki"}, "consent": {"const": true}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "added": {"type": "boolean"}}}'
     success_status: 201
@@ -208,14 +217,14 @@ actions:
     category: CATEGORY_ACTION
     method: POST
     path: newsletters/{newsletter}/contacts/import
-    summary: {text: {en: Import contacts from CSV or vCards, de: Kontakte aus CSV oder vCards importieren}}
+    summary: {text: {en: "Import contacts from CSV, vCards or an Excel file", de: "Kontakte aus CSV, vCards oder einer Excel-Datei importieren"}}
     description: {text: {en: "The person who imports confirms that every contact agreed to receive the newsletter. An address that left the newsletter is not added again; one that is a contact already stays as it is. All or nothing.", de: "Wer importiert, bestätigt, dass jeder Kontakt dem Empfang des Newsletters zugestimmt hat. Eine Adresse, die sich abgemeldet hat, wird nicht wieder hinzugefügt; eine, die schon Kontakt ist, bleibt, wie sie ist. Alles oder nichts."}}
     permission: {key: pro.newsletter.contacts, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
     safety: {changes: true, body_limit: pro.newsletter.import_kb}
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["format", "consent"], "properties": {"format": {"enum": ["csv", "vcard"]}, "data": {"type": "string", "minLength": 1, "maxLength": 67108864}, "file": {"x-ewiki-file": {"accept": [".csv", ".txt", ".vcf", ".vcard", "text/csv", "text/plain", "text/vcard", "text/x-vcard"]}}, "address_column": {"type": "string", "maxLength": 100}, "name_column": {"type": "string", "maxLength": 100}, "consent": {"const": true}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["format", "consent"], "properties": {"format": {"enum": ["csv", "vcard", "xlsx"]}, "data": {"type": "string", "minLength": 1, "maxLength": 67108864}, "file": {"x-ewiki-file": {"accept": [".csv", ".txt", ".vcf", ".vcard", ".xlsx", "text/csv", "text/plain", "text/vcard", "text/x-vcard", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]}}, "address_column": {"type": "string", "maxLength": 100}, "name_column": {"type": "string", "maxLength": 100}, "consent": {"const": true}}}'
     response:
       json: '{"type": "object", "properties": {"added": {"type": "integer"}, "existing": {"type": "integer"}, "left": {"type": "integer"}, "invalid": {"type": "array"}, "invalid_count": {"type": "integer"}}}'
     success_status: 200
@@ -321,7 +330,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     response:
-      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "footer": {"type": "string"}, "name_fallback": {"type": "string"}, "welcome_subject": {"type": "string"}, "welcome_body": {"type": "string"}}}'
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "footer": {"type": "string"}, "name_fallback": {"type": "string"}, "welcome_subject": {"type": "string"}, "welcome_body": {"type": "string"}, "web_link": {"type": "boolean"}}}'
     success_status: 200
     examples:
       - name: default
@@ -338,7 +347,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "properties": {"footer": {"type": "string", "maxLength": 2000}, "name_fallback": {"type": "string", "maxLength": 100}, "welcome_subject": {"type": "string", "maxLength": 190}, "welcome_body": {"type": "string", "maxLength": 10000}}}'
+      json: '{"type": "object", "additionalProperties": false, "properties": {"footer": {"type": "string", "maxLength": 2000}, "name_fallback": {"type": "string", "maxLength": 100}, "welcome_subject": {"type": "string", "maxLength": 190}, "welcome_body": {"type": "string", "maxLength": 10000}, "web_link": {"type": "boolean", "description": "an issue written as a page starts with a link to its page"}}}'
     success_status: 204
     examples:
       - name: default
@@ -390,7 +399,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 190}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 190}, "template": {"type": "integer", "minimum": 1}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "element": {"type": "integer"}, "path": {"type": "string"}}}'
     success_status: 201
@@ -399,6 +408,90 @@ actions:
         given: ['pro.newsletter.create#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
         body_json: '{"title": "Issue ${unique}"}'
+      - name: from_template
+        given: ['pro.newsletter.templates.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"title": "Issue ${unique}", "template": ${given.pro.newsletter.templates.add#default.element}}'
+      - name: unknown_template
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"title": "Issue ${unique}", "template": 999999999}'
+        status: 404
+  - id: pro.newsletter.templates.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: newsletters/{newsletter}/templates
+    summary: {text: {en: List the templates of a newsletter, de: Die Vorlagen eines Newsletters auflisten}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"templates": {"type": "array"}}}'
+    success_status: 200
+    examples:
+      - name: default
+        given: ['pro.newsletter.templates.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+  - id: pro.newsletter.templates.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/templates
+    summary: {text: {en: Create a template of a newsletter as a page, de: Eine Vorlage eines Newsletters als Seite anlegen}}
+    description: {text: {en: "Creates a page of the type Newsletter template in the category of the newsletter; new issues can start with its content.", de: "Legt eine Seite vom Typ Newsletter-Vorlage in der Kategorie des Newsletters an; neue Ausgaben können mit ihrem Inhalt beginnen."}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 190}}}'
+    response:
+      json: '{"type": "object", "properties": {"element": {"type": "integer"}, "path": {"type": "string"}}}'
+    success_status: 201
+    examples:
+      - name: default
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"title": "Template ${unique}"}'
+  - id: pro.newsletter.templates.import
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/template-imports
+    summary: {text: {en: "Make a template from an e-mail (.eml or .msg)", de: "Eine Vorlage aus einer E-Mail machen (.eml oder .msg)"}}
+    description: {text: {en: "The subject becomes the title, the HTML or text the content; attachments and embedded pictures are left out and counted.", de: "Der Betreff wird der Titel, das HTML oder der Text der Inhalt; Anhänge und eingebettete Bilder werden ausgelassen und gezählt."}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true, body_limit: pro.newsletter.import_kb}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["file"], "properties": {"file": {"x-ewiki-file": {"accept": [".eml", ".msg", "message/rfc822", "application/vnd.ms-outlook"]}}}}'
+    response:
+      json: '{"type": "object", "properties": {"element": {"type": "integer"}, "path": {"type": "string"}, "title": {"type": "string"}, "skipped": {"type": "integer"}}}'
+    success_status: 201
+    examples:
+      - name: default
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"file": {"name": "news.eml", "type": "message/rfc822", "data": "U3ViamVjdDogTW9udGhseSBuZXdzDQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW47IGNoYXJzZXQ9dXRmLTgNCg0KSGVsbG8sDQoNCndoYXQgaGFwcGVuZWQu"}}'
+      - name: not_mail
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"file": {"name": "news.eml", "type": "message/rfc822", "data": "aGVsbG8="}}'
+        status: 400
+  - id: pro.newsletter.templates.remove
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: newsletters/{newsletter}/templates/{template}
+    summary: {text: {en: "Take a template off a newsletter (its page stays)", de: "Eine Vorlage von einem Newsletter nehmen (ihre Seite bleibt)"}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "template"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "template": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
+    examples:
+      - name: not_there
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "template": "999999999"}'
+        status: 404
   - id: pro.newsletter.issues.update
     category: CATEGORY_ACTION
     method: PUT

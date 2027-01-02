@@ -114,8 +114,9 @@ func offsetNext(next int) *pluginv1.PageResponse {
 	return &pluginv1.PageResponse{NextCursor: strconv.Itoa(next)}
 }
 
-// GetElement returns an element the caller may view; its body only with
-// with_body and the right to edit.
+// GetElement returns an element the caller may view, in the language asked
+// for when it has a translation in it; its body only with with_body and the
+// right to edit.
 func (s *contentService) GetElement(ctx context.Context, req *pluginv1.GetElementRequest) (*pluginv1.Element, error) {
 	q, b, err := s.query(ctx, "content.read")
 	if err != nil {
@@ -128,11 +129,29 @@ func (s *contentService) GetElement(ctx context.Context, req *pluginv1.GetElemen
 	if req.GetRevision() != 0 {
 		return nil, status.Error(codes.Unimplemented, "the wiki does not offer past revisions to plugins yet")
 	}
-	res, err := b.GetElement(ctx, q, id, req.GetWithBody())
+	lang := req.GetLanguage()
+	if !languageTag(lang) {
+		return nil, status.Error(codes.InvalidArgument, "language: not a language tag")
+	}
+	res, err := b.GetElement(ctx, q, id, lang, req.GetWithBody())
 	if err != nil {
 		return nil, backendError(err)
 	}
 	return res, nil
+}
+
+// languageTag reports whether l is empty or shaped like a language tag
+// ("de", "pt-BR"); whether the wiki offers it, the backend decides.
+func languageTag(l string) bool {
+	if len(l) > 35 {
+		return false
+	}
+	for i, c := range l {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' && i > 0) {
+			return false
+		}
+	}
+	return true
 }
 
 // ListElements lists the elements of a category the caller may view.

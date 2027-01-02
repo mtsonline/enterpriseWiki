@@ -686,10 +686,18 @@ func TestNewsletterImportExport(t *testing.T) {
 	if rep.Added != 1 {
 		t.Fatalf("the import of a file: %+v", rep)
 	}
+	// an Excel file (its first sheet, as a table)
+	xl := file("list.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsxOf(t, [][]any{{"Name", "E-Mail"}, {"Ivo", addr("ivo")}}))
+	xl["format"] = "xlsx"
+	admin.must("POST", nlPath+"/contacts/import", xl, &rep, 200)
+	if rep.Added != 1 {
+		t.Fatalf("the import of an Excel file: %+v", rep)
+	}
 	for name, f := range map[string]map[string]any{
-		"an image as CSV": file("list.csv", "text/csv", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")),
-		"a program":       file("run.exe", "application/x-msdownload", []byte("MZ\x90\x00")),
-		"text and file":   {"format": "csv", "consent": true, "data": "email\n" + addr("ivy"), "file": file("a.csv", "text/csv", []byte("email\n"))["file"]},
+		"an Excel file as text": {"format": "xlsx", "consent": true, "data": "email\n" + addr("x")},
+		"an image as CSV":       file("list.csv", "text/csv", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")),
+		"a program":             file("run.exe", "application/x-msdownload", []byte("MZ\x90\x00")),
+		"text and file":         {"format": "csv", "consent": true, "data": "email\n" + addr("ivy"), "file": file("a.csv", "text/csv", []byte("email\n"))["file"]},
 	} {
 		if st, b := admin.do("POST", nlPath+"/contacts/import", f); st != 400 {
 			t.Fatalf("%s: %d %s", name, st, b)
@@ -745,7 +753,7 @@ func TestNewsletterImportExport(t *testing.T) {
 	for _, c := range list.Contacts {
 		names[c.Address] = c.Name
 	}
-	if list.Active != 6 || names[addr("hana")] != "Hana" || names[addr("ana")] != "Ana" || names[addr("dora")] != "Dora" || names[addr("finn")] != "Finn, the second" || names[addr("eve")] != "=SUM(A1)" {
+	if list.Active != 7 || names[addr("ivo")] != "Ivo" || names[addr("hana")] != "Hana" || names[addr("ana")] != "Ana" || names[addr("dora")] != "Dora" || names[addr("finn")] != "Finn, the second" || names[addr("eve")] != "=SUM(A1)" {
 		t.Fatalf("the contacts after the imports: %+v", list)
 	}
 	if _, ok := names[addr("cleo")]; ok {
@@ -757,7 +765,7 @@ func TestNewsletterImportExport(t *testing.T) {
 		t.Fatalf("export: %d %s", st, body)
 	}
 	recs, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
-	if err != nil || len(recs) != 7 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at,page_title,page_path" {
+	if err != nil || len(recs) != 8 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at,page_title,page_path,language" {
 		t.Fatalf("the export: %v %q", err, body)
 	}
 	for _, r := range recs[1:] {
@@ -905,8 +913,18 @@ func TestNewsletterIssuePage(t *testing.T) {
 	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Designed news", "text": "For you."}, &nl, 201)
 	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
 	addr := func(n string) string { return n + stamp + "@example.com" }
-	admin.must("PUT", nlPath+"/settings", map[string]string{"footer": "Example Ltd", "name_fallback": "dear reader"}, nil, 204)
-	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "consent": true, "data": "email,name\n" + addr("dora") + ",Dora\n"}, nil, 200)
+	admin.must("PUT", nlPath+"/settings", map[string]any{"footer": "Example Ltd", "name_fallback": "dear reader", "web_link": true}, nil, 204)
+	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "consent": true,
+		"data": "email,name,language\n" + addr("dora") + ",Dora,\n" + addr("hans") + ",Hans,DE\n" + addr("finn") + ",Finn,fr\n"}, nil, 200)
+	var bad struct {
+		Added   int   `json:"added"`
+		Invalid []int `json:"invalid"`
+	}
+	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "consent": true,
+		"data": "email,language\n" + addr("olga") + ",Deutsch\n"}, &bad, 200)
+	if bad.Added != 0 || len(bad.Invalid) != 1 || bad.Invalid[0] != 2 {
+		t.Fatalf("an import with a language that is no language tag: %+v", bad)
+	}
 
 	if st, _ := admin.do("POST", nlPath+"/issue-pages", map[string]string{"title": "Two\nlines"}); st != 400 {
 		t.Fatalf("a title with a line break: %d", st)
@@ -954,18 +972,45 @@ func TestNewsletterIssuePage(t *testing.T) {
 	if k := kinds(); !k["page-image"] || len(k) != 1 {
 		t.Fatalf("the check with HTML: %+v", check)
 	}
+	// a German version; while it is older than the original, the check
+	// names it (its contacts would get the original)
+	saveDE := func() {
+		admin.must("PUT", elementPath, map[string]any{"lang": "de", "title": "Gestaltet " + stamp,
+			"body": map[string]any{"format": "markdown", "source": "# Hallo\n\nLiebe Leserin, lieber Leser {{person.display_name}}.\n", "fields": map[string]any{"newsletter": nl.ID}}}, nil, 200)
+	}
+	saveDE()
+	if st, b := save("Designed again "+stamp, nl.ID); st != 200 {
+		t.Fatalf("changing the original: %d %s", st, b)
+	}
+	if k := kinds(); !k["outdated"] || len(k) != 2 {
+		t.Fatalf("the check with an outdated translation: %+v", check)
+	}
+	saveDE()
+	if k := kinds(); k["outdated"] {
+		t.Fatalf("the check with the translation up to date: %+v", check)
+	}
 
 	// a test: the title is the subject, the page the HTML, with a text part
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "cleo" + stamp, "password": "Cleo-Pw-1234567890", "display_name": "Cleo", "email": addr("cleo")}, &cleo, 201)
 	admin.must("POST", issuePath+"/test-people", map[string]string{"people": "cleo" + stamp}, nil, 204)
-	mailFind(t, addr("cleo"), regexp.MustCompile(`\[Test\] Designed `+stamp))
+	mailFind(t, addr("cleo"), regexp.MustCompile(`\[Test\] Designed again `+stamp))
 	mailFind(t, addr("cleo"), regexp.MustCompile(`<h1>Hello</h1>`))
 	mailFind(t, addr("cleo"), regexp.MustCompile(`Dear dear reader, read the site \(https://example\.com/news\)`))
 
 	// sent: each contact with their name, the HTML with the link to leave
+	// each in their language: the default and French (no version in it:
+	// the original) in English, German in German
 	admin.must("POST", issuePath+"/send", nil, nil, 200)
 	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read <a href="https://example\.com/news"`))
 	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read the site \(https://example\.com/news\)`))
+	mailFind(t, addr("dora"), regexp.MustCompile(`Designed again `+stamp))
+	mailFind(t, addr("finn"), regexp.MustCompile(`Dear Finn, read <a href="https://example\.com/news"`))
+	mailFind(t, addr("hans"), regexp.MustCompile(`Gestaltet `+stamp))
+	mailFind(t, addr("hans"), regexp.MustCompile(`lieber Leser Hans\.`))
+	mailFind(t, addr("hans"), regexp.MustCompile(`Um diesen Newsletter nicht mehr zu erhalten`))
+	// with the link to the page, in the language of each
+	mailFind(t, addr("dora"), regexp.MustCompile(`View in the browser: https?://[^\s]+/`))
+	mailFind(t, addr("hans"), regexp.MustCompile(`Im Browser ansehen: https?://[^\s]+/`))
 
 	// the page stays as it went out
 	if st, b := save("Changed "+stamp, nl.ID); st != 400 || !bytes.Contains(b, []byte("sent")) {
@@ -985,8 +1030,109 @@ func TestNewsletterIssuePage(t *testing.T) {
 	}
 	admin.must("GET", nlPath+"/issues", nil, &issues, 200)
 	for _, i := range issues.Issues {
-		if i.ID == page.ID && (i.State != "sent" || i.Subject != "Designed "+stamp || i.Element != page.Element || i.Revision != 2) {
+		if i.ID == page.ID && (i.State != "sent" || i.Subject != "Designed again "+stamp || i.Element != page.Element || i.Revision != 3) {
 			t.Fatalf("the sent issue: %+v", i)
 		}
 	}
+}
+
+// TestNewsletterTemplates: a template is a page of the newsletter; a new
+// issue starts with its content and the template stays as it is; the list
+// shows the current title; a template stays with its newsletter.
+func TestNewsletterTemplates(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Templates " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Monthly", "text": "Each month."}, &nl, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+
+	var tpl struct {
+		Element int64 `json:"element"`
+	}
+	admin.must("POST", nlPath+"/templates", map[string]string{"title": "Monthly layout"}, &tpl, 201)
+	source := "# This month\n\nDear {{person.display_name}},\n\n:::panel{title=\"News\"}\nWhat happened.\n:::\n"
+	save := func(title string, newsletter int64) (int, []byte) {
+		return admin.do("PUT", fmt.Sprintf("/api/v1/elements/%d", tpl.Element), map[string]any{"lang": "en", "title": title,
+			"body": map[string]any{"format": "markdown", "source": source, "fields": map[string]any{"newsletter": newsletter}}})
+	}
+	if st, b := save("Monthly layout "+stamp, nl.ID); st != 200 {
+		t.Fatalf("saving the template: %d %s", st, b)
+	}
+	if st, _ := save("Monthly layout", nl.ID+1000000); st != 400 {
+		t.Fatalf("moving a template to another newsletter: %d", st)
+	}
+	var list struct {
+		Templates []struct {
+			Element int64  `json:"element"`
+			Title   string `json:"title"`
+		} `json:"templates"`
+	}
+	admin.must("GET", nlPath+"/templates", nil, &list, 200)
+	if len(list.Templates) != 1 || list.Templates[0].Element != tpl.Element || list.Templates[0].Title != "Monthly layout "+stamp {
+		t.Fatalf("the templates: %+v", list)
+	}
+
+	// a new issue starts with the content of the template
+	var issue struct {
+		ID      int64 `json:"id"`
+		Element int64 `json:"element"`
+	}
+	admin.must("POST", nlPath+"/issue-pages", map[string]any{"title": "January " + stamp, "template": tpl.Element}, &issue, 201)
+	var page struct {
+		Body struct {
+			Source string `json:"source"`
+			Fields struct {
+				Newsletter int64 `json:"newsletter"`
+			} `json:"fields"`
+		} `json:"body"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?edit=1", issue.Element), nil, &page, 200)
+	if got := page.Body.Source; got != source || page.Body.Fields.Newsletter != nl.ID {
+		t.Fatalf("the issue from the template: %+v", page)
+	}
+	// only a template of this newsletter
+	var other struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Other", "text": "Else."}, &other, 201)
+	if st, _ := admin.do("POST", fmt.Sprintf("%s/newsletters/%d/issue-pages", x, other.ID), map[string]any{"title": "Borrowed", "template": tpl.Element}); st != 404 {
+		t.Fatalf("a template of another newsletter: %d", st)
+	}
+	// a template from an e-mail: the subject is the title, a picture in it
+	// is left out and counted
+	eml := "Subject: Spring letter " + stamp + "\r\nContent-Type: multipart/related; boundary=b\r\n\r\n" +
+		"--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<h2>Spring</h2><p>Dear all</p>\r\n" +
+		"--b\r\nContent-Type: image/png\r\nContent-ID: <p1>\r\n\r\nx\r\n--b--\r\n"
+	var imported struct {
+		Element int64  `json:"element"`
+		Title   string `json:"title"`
+		Skipped int    `json:"skipped"`
+	}
+	admin.must("POST", nlPath+"/template-imports", map[string]any{"file": map[string]string{"name": "spring.eml", "type": "message/rfc822",
+		"data": base64.StdEncoding.EncodeToString([]byte(eml))}}, &imported, 201)
+	if imported.Title != "Spring letter "+stamp || imported.Skipped != 1 {
+		t.Fatalf("the imported template: %+v", imported)
+	}
+	var shown struct {
+		HTML string `json:"html"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", imported.Element), nil, &shown, 200)
+	if !strings.Contains(shown.HTML, "Dear all") {
+		t.Fatalf("the content of the imported template: %s", shown.HTML)
+	}
+	if st, _ := admin.do("POST", nlPath+"/template-imports", map[string]any{"file": map[string]string{"name": "x.eml", "type": "message/rfc822",
+		"data": base64.StdEncoding.EncodeToString([]byte("no mail"))}}); st != 400 {
+		t.Fatalf("a file that is no e-mail: %d", st)
+	}
+	// taken off, the page stays
+	admin.must("DELETE", fmt.Sprintf("%s/templates/%d", nlPath, imported.Element), nil, nil, 204)
+	admin.must("DELETE", fmt.Sprintf("%s/templates/%d", nlPath, tpl.Element), nil, nil, 204)
+	admin.must("GET", nlPath+"/templates", nil, &list, 200)
+	if len(list.Templates) != 0 {
+		t.Fatalf("the templates after taking it off: %+v", list)
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", tpl.Element), nil, nil, 200)
 }

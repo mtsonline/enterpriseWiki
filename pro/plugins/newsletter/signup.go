@@ -105,6 +105,12 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 		return
 	}
 	version, consentText := consentOf(in.Settings.ConsentText)
+	// the language the person signed up in: the issues come in it, where
+	// an issue page has a version in it
+	lang, ok := normalLang(plugin.Call(r.Context()).GetLanguage())
+	if !ok {
+		lang = ""
+	}
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
 		if consentText != "" {
 			if _, err := tx.ExecContext(r.Context(), `INSERT INTO consent_texts (version, text) VALUES ($1, $2) ON CONFLICT (version) DO NOTHING`, version, consentText); err != nil {
@@ -122,9 +128,9 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 		// a sign-up that waits gets a new link (the old one ends); a new
 		// one counts against the limit of waiting sign-ups
 		res, err := tx.ExecContext(r.Context(), `UPDATE contacts SET confirm_hash = $4, name = $5, consent_version = $6, added_at = now(),
-			page_id = $7, page_title = $8, page_path = $9
+			page_id = $7, page_title = $8, page_path = $9, lang = $10
 			WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = $3`, st, nl, addr, hash[:], cleanName(in.Fields.Name), version,
-			page.id, page.title, page.path)
+			page.id, page.title, page.path, lang)
 		if err != nil {
 			return err
 		}
@@ -137,9 +143,9 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 				return errPendingFull
 			}
 			ah := addressHash(addr)
-			if _, err := tx.ExecContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, confirm_hash, address_hash, page_id, page_title, page_path)
-				VALUES ($1, $2, $3, $4, 'pending', 'signup', $5, $6, $7, $8, $9, $10)`, st, nl, addr, cleanName(in.Fields.Name), version, hash[:], ah[:],
-				page.id, page.title, page.path); err != nil {
+			if _, err := tx.ExecContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, confirm_hash, address_hash, page_id, page_title, page_path, lang)
+				VALUES ($1, $2, $3, $4, 'pending', 'signup', $5, $6, $7, $8, $9, $10, $11)`, st, nl, addr, cleanName(in.Fields.Name), version, hash[:], ah[:],
+				page.id, page.title, page.path, lang); err != nil {
 				return err
 			}
 		}

@@ -22,6 +22,9 @@ CREATE TABLE newsletters (
     welcome_subject text NOT NULL DEFAULT '' CHECK (length(welcome_subject) <= 190 AND welcome_subject !~ '[[:cntrl:]]'),
     welcome_body    text NOT NULL DEFAULT '' CHECK (length(welcome_body) <= 10000),
     CHECK ((welcome_subject = '') = (welcome_body = '')),
+    -- an issue written as a page starts with a link to its page (useful
+    -- where the recipients may view it, for example a public category)
+    web_link    boolean NOT NULL DEFAULT false,
     created_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (site, id)
 );
@@ -52,6 +55,9 @@ CREATE TABLE contacts (
     address         text CHECK (address IS NULL OR length(address) BETWEEN 3 AND 254),
     -- one line: the name goes into the subject of issues ({{name}})
     name            text NOT NULL DEFAULT '' CHECK (length(name) <= 200 AND name !~ '[[:cntrl:]]'),
+    -- the language the contact gets issues in ("" for the wiki's default
+    -- language): the version of an issue page in it, if there is one
+    lang            text NOT NULL DEFAULT '' CHECK (lang = '' OR lang ~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$'),
     state           text NOT NULL CHECK (state IN ('pending', 'active', 'left')),
     -- how the contact came: added by a manager of the newsletter (their
     -- id), or signed up itself with the block of a page
@@ -94,6 +100,20 @@ CREATE TABLE audience (
     added_at    timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (site, newsletter, kind, ref)
 );
+
+-- Templates of a newsletter: pages of the type pro.newsletter.template in
+-- its category (templates.go); the title is the one the page was made
+-- with, shown when the page cannot be read.
+CREATE TABLE templates (
+    site        text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
+    newsletter  bigint NOT NULL CHECK (newsletter > 0),
+    element     bigint NOT NULL CHECK (element > 0),
+    title       text NOT NULL CHECK (length(title) BETWEEN 1 AND 190),
+    created_by  bigint,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (site, element)
+);
+CREATE INDEX templates_newsletter ON templates (site, newsletter);
 
 -- Issues of a newsletter: drafts until they are sent, then kept as sent
 -- (text, time and the number of recipients) and never changed again.

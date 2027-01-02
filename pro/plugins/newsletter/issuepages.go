@@ -7,6 +7,7 @@ import (
 	"errors"
 	"html"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -41,38 +42,32 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 	}
 	var in struct {
 		Title string `json:"title"`
+		// Template: a template of this newsletter whose content the new
+		// issue starts with (templates.go); 0: an empty page
+		Template int64 `json:"template"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Template < 0 {
 		http.Error(w, "invalid body", http.StatusBadRequest)
 		return
 	}
-	in.Title = strings.TrimSpace(in.Title)
-	if in.Title == "" || utf8.RuneCountInString(in.Title) > 190 || !oneLine(in.Title) {
-		http.Error(w, "the title is one line of 1 to 190 characters", http.StatusBadRequest)
+	title, ok := pageTitle(w, in.Title)
+	if !ok {
 		return
 	}
 	call := plugin.Call(r.Context())
-	ctx := plugin.ForCall(r.Context())
-	page, err := n.host.Content.GetElement(ctx, &pluginv1.GetElementRequest{Ref: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(nl, 10)}})
-	if err != nil {
-		contentError(w, err)
-		return
+	format, source := "markdown", ""
+	if in.Template > 0 {
+		var err error
+		if format, source, err = n.templateContent(r, db, nl, in.Template); err != nil {
+			if errors.Is(err, errNotFound) {
+				http.Error(w, "no such template of this newsletter", http.StatusNotFound)
+				return
+			}
+			contentError(w, err)
+			return
+		}
 	}
-	if page.GetType() != newsletterType {
-		http.Error(w, "not a newsletter", http.StatusNotFound)
-		return
-	}
-	lang := call.GetLanguage()
-	if lang == "" {
-		lang = "en"
-	}
-	body, _ := json.Marshal(map[string]any{"format": "markdown", "source": "", "fields": map[string]any{"newsletter": nl}})
-	e, err := n.host.Content.CreateElement(ctx, &pluginv1.CreateElementRequest{
-		Type:     issueType,
-		Category: page.GetCategory(),
-		Title:    &pluginv1.LocalizedText{Text: map[string]string{lang: in.Title}},
-		BodyJson: string(body),
-	})
+	e, err := n.createPage(r, nl, issueType, title, format, source)
 	if err != nil {
 		contentError(w, err)
 		return
@@ -81,10 +76,14 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 	var id int64
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(r.Context(), `INSERT INTO issues (site, newsletter, subject, element, created_by) VALUES ($1, $2, $3, $4, NULLIF($5, 0)) RETURNING id`,
-			site(call), nl, in.Title, element, personID(call)).Scan(&id); err != nil {
+			site(call), nl, title, element, personID(call)).Scan(&id); err != nil {
 			return err
 		}
-		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.add", nl, map[string]any{"issue": id, "element": element})
+		detail := map[string]any{"issue": id, "element": element}
+		if in.Template > 0 {
+			detail["template"] = in.Template
+		}
+		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.add", nl, detail)
 	})
 	if err != nil {
 		// the page stays: it is a page of the wiki like any other, and the
@@ -95,15 +94,66 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "element": element, "path": e.GetPath()})
 }
 
+// pageTitle checks the title of a new page of the newsletter: one line of
+// 1 to 190 characters (it is the subject of an issue).
+func pageTitle(w http.ResponseWriter, title string) (string, bool) {
+	title = strings.TrimSpace(title)
+	if title == "" || utf8.RuneCountInString(title) > 190 || !oneLine(title) {
+		http.Error(w, "the title is one line of 1 to 190 characters", http.StatusBadRequest)
+		return "", false
+	}
+	return title, true
+}
+
+// errNotNewsletter: the page of the path is no newsletter.
+var errNotNewsletter = status.Error(codes.NotFound, "not a newsletter")
+
+// createPage makes a page of the type typ (an issue or a template) in the
+// category of the newsletter nl, with the newsletter as its field, in the
+// language of the call; the host creates it with the rights of the person.
+func (n *newsletter) createPage(r *http.Request, nl int64, typ, title, format, source string) (*pluginv1.Element, error) {
+	ctx := plugin.ForCall(r.Context())
+	page, err := n.host.Content.GetElement(ctx, &pluginv1.GetElementRequest{Ref: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(nl, 10)}})
+	if err != nil {
+		return nil, err
+	}
+	if page.GetType() != newsletterType {
+		return nil, errNotNewsletter
+	}
+	lang := plugin.Call(r.Context()).GetLanguage()
+	if lang == "" {
+		lang = "en"
+	}
+	body, _ := json.Marshal(map[string]any{"format": format, "source": source, "fields": map[string]any{"newsletter": nl}})
+	return n.host.Content.CreateElement(ctx, &pluginv1.CreateElementRequest{
+		Type:     typ,
+		Category: page.GetCategory(),
+		Title:    &pluginv1.LocalizedText{Text: map[string]string{lang: title}},
+		BodyJson: string(body),
+	})
+}
+
 // issueContent is what an issue sends: its subject, its text and, for an
 // issue written as a page, the HTML for mail programs and the version of
 // the page. The page is read with the rights of the person of the call.
+// Subject, Text, HTML and Revision are the page in the wiki's default
+// language (or its original language, without a translation in it).
 type issueContent struct {
 	Subject  string
 	Text     string
 	HTML     string
+	URL      string // the address of the page in the wiki
 	Element  int64
 	Revision int64
+	// Versions: for a page, each language it goes out in (its original
+	// language and the translations up to date with it); Default is the
+	// one of contacts with the wiki's default language, Original the
+	// original language of the page. Outdated: the translations that are
+	// older than the original (they do not go out; a warning of the check).
+	Versions map[string]issueVersion
+	Default  string
+	Original string
+	Outdated []string
 	// Interactive: the page has blocks that work only on the page (tabs,
 	// accordions, sliders, forms): a warning of the check
 	Interactive bool
@@ -127,18 +177,90 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 		return c, err
 	}
 	c.Element = element.Int64
-	e, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{Ref: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(c.Element, 10)}})
+	ref := &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(c.Element, 10)}
+	e, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{Ref: ref})
 	if err != nil {
 		return c, err
 	}
 	base := plugin.Call(r.Context()).GetSiteUrl()
-	c.Subject = pickTitle(e.GetTitle().GetText(), plugin.Call(r.Context()).GetLanguage(), c.Subject)
-	c.Revision = e.GetRevision()
-	c.HTML = emailHTML(e.GetHtml(), base)
-	c.Text = htmlText(e.GetHtml(), base)
+	first := versionOf(e, base, c.Subject)
+	c.Subject, c.Text, c.HTML, c.URL, c.Revision = first.Subject, first.Text, first.HTML, first.URL, first.Revision
+	c.Default = e.GetLanguage()
+	c.Versions = map[string]issueVersion{c.Default: first}
 	c.Interactive = interactive(e.GetHtml())
 	c.Images = strings.Contains(e.GetHtml(), "<img")
+	// the other versions, one call for each language (the wiki has few)
+	for _, t := range e.GetTranslations() {
+		lang := t.GetLanguage()
+		switch t.GetStatus() {
+		case "original":
+			c.Original = lang
+		case "outdated":
+			c.Outdated = append(c.Outdated, lang)
+			continue
+		}
+		if _, ok := c.Versions[lang]; ok || len(c.Versions) >= maxVersions {
+			continue
+		}
+		v, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{Ref: ref, Language: lang})
+		if err != nil {
+			return c, err
+		}
+		if v.GetLanguage() != lang {
+			continue // gone since: the contacts get another version
+		}
+		c.Versions[lang] = versionOf(v, base, c.Subject)
+		c.Interactive = c.Interactive || interactive(v.GetHtml())
+		c.Images = c.Images || strings.Contains(v.GetHtml(), "<img")
+	}
+	if _, ok := c.Versions[c.Original]; !ok {
+		c.Original = c.Default
+	}
+	slices.Sort(c.Outdated)
 	return c, nil
+}
+
+// maxVersions bounds the languages an issue page goes out in.
+const maxVersions = 50
+
+// issueVersion is an issue page in one language: the subject (its
+// title), the text, the HTML for mail programs and its revision.
+type issueVersion struct {
+	Subject, Text, HTML, URL string
+	Revision                 int64
+}
+
+// versionOf is the version of an issue page as the host showed it.
+func versionOf(e *pluginv1.Element, base, fallback string) issueVersion {
+	return issueVersion{Subject: pickTitle(e.GetTitle().GetText(), e.GetLanguage(), fallback),
+		Text: htmlText(e.GetHtml(), base), HTML: emailHTML(e.GetHtml(), base), URL: pageURL(base, e.GetPath()), Revision: e.GetRevision()}
+}
+
+// pageURL is the address of a page of the wiki, or "" if the wiki named
+// none (an address of the wiki always starts with one slash).
+func pageURL(base, path string) string {
+	if base == "" || !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return ""
+	}
+	return strings.TrimRight(base, "/") + path
+}
+
+// versionFor is the language of the version a contact with the language
+// lang gets: the wiki's default ("") gets Default; else its own language,
+// or its base language (de for de-AT), or else the original language.
+func (c issueContent) versionFor(lang string) string {
+	if lang == "" {
+		return c.Default
+	}
+	if _, ok := c.Versions[lang]; ok {
+		return lang
+	}
+	if base, _, found := strings.Cut(lang, "-"); found {
+		if _, ok := c.Versions[base]; ok {
+			return base
+		}
+	}
+	return c.Original
 }
 
 // pickTitle is the title of a page in the language of the call, else in
@@ -199,6 +321,9 @@ func htmlFooter(footer, lang string, leave bool) string {
 // pro.newsletter.issue whose issue was sent cannot change any more, and
 // the newsletter of an issue's page stays the one it belongs to.
 func (n *newsletter) ValidateElement(ctx context.Context, req *pluginv1.ValidateElementRequest) (*pluginv1.ValidateElementResponse, error) {
+	if req.GetType() == templateType {
+		return n.validateTemplate(ctx, req)
+	}
 	if req.GetType() != issueType || req.GetElement().GetId() == "" {
 		return &pluginv1.ValidateElementResponse{}, nil
 	}

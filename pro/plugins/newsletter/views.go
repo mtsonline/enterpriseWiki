@@ -99,6 +99,13 @@ func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeVie
 		}
 		children = append(children, part)
 	}
+	if may["pro.newsletter.write"] {
+		part, err := n.templatesPart(ctx, db, st, params.Element)
+		if err != nil {
+			return nil, err
+		}
+		children = append(children, part)
+	}
 	if len(children) == 0 {
 		children = append(children, node{"kind": "text", "tone": "muted",
 			"text": tr("Who manages this newsletter sees its contacts and issues here.", "Wer diesen Newsletter verwaltet, sieht hier seine Kontakte und Ausgaben.")})
@@ -117,7 +124,7 @@ func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM contacts WHERE site = $2 AND newsletter = $1 AND state = 'active'`, nl, st).Scan(&total); err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, address, name, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')
+	rows, err := db.QueryContext(ctx, `SELECT id, address, name, lang, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')
 		FROM contacts WHERE site = $3 AND newsletter = $1 AND state = 'active' ORDER BY id DESC LIMIT $2`, nl, viewContacts, st)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
@@ -127,11 +134,11 @@ func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 	var remove []node
 	for rows.Next() {
 		var id int64
-		var addr, name, added string
-		if err := rows.Scan(&id, &addr, &name, &added); err != nil {
+		var addr, name, lang, added string
+		if err := rows.Scan(&id, &addr, &name, &lang, &added); err != nil {
 			return nil, status.Error(codes.Unavailable, "database")
 		}
-		table = append(table, map[string]string{"address": addr, "name": name, "added": added})
+		table = append(table, map[string]string{"address": addr, "name": name, "lang": lang, "added": added})
 		remove = append(remove, node{"kind": "button", "variant": "danger", "action": "pro.newsletter.contacts.remove",
 			"label":  tr("Remove "+addr, addr+" entfernen"),
 			"params": node{"newsletter": strconv.FormatInt(nl, 10), "contact": strconv.FormatInt(id, 10)}})
@@ -151,6 +158,7 @@ func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 		children = append(children, node{"kind": "table", "label": tr("Contacts", "Kontakte"), "rows": table, "columns": []node{
 			{"key": "address", "label": tr("E-mail address", "E-Mail-Adresse")},
 			{"key": "name", "label": tr("Name", "Name")},
+			{"key": "lang", "label": tr("Language", "Sprache")},
 			{"key": "added", "label": tr("Added", "Hinzugefügt")}}})
 		children = append(children, node{"kind": "section", "title": tr("Remove a contact", "Einen Kontakt entfernen"), "children": remove})
 	}
@@ -165,6 +173,9 @@ func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 		"submit": tr("Add", "Hinzufügen"), "fields": []node{
 			{"name": "address", "label": tr("E-mail address", "E-Mail-Adresse"), "type": "text", "required": true},
 			{"name": "name", "label": tr("Name", "Name"), "type": "text"},
+			{"name": "language", "label": tr("Language", "Sprache"), "type": "text",
+				"help": tr("For example de or en. Issues come in this language where the page has a version in it. Empty: the default language of the wiki.",
+					"Zum Beispiel de oder en. Ausgaben kommen in dieser Sprache, wo die Seite eine Fassung darin hat. Leer: die Standardsprache des Wikis.")},
 			{"name": "consent", "label": tr("The contact agreed to receive this newsletter", "Der Kontakt hat dem Empfang dieses Newsletters zugestimmt"), "type": "bool", "required": true}}})
 	return node{"kind": "section", "title": tr(fmt.Sprintf("Contacts (%d)", total), fmt.Sprintf("Kontakte (%d)", total)), "children": children}, nil
 }
@@ -179,9 +190,10 @@ func importPart(nl int64, total int64) node {
 			"submit": tr("Import", "Importieren"), "fields": []node{
 				{"name": "format", "label": tr("Format", "Format"), "type": "select", "value": "csv", "required": true, "options": []node{
 					{"value": "csv", "label": tr("CSV (first row: names of the columns)", "CSV (erste Zeile: Namen der Spalten)")},
-					{"value": "vcard", "label": tr("vCards", "vCards")}}},
-				{"name": "file", "label": tr("File (CSV or vCards)", "Datei (CSV oder vCards)"), "type": "file", "required": true,
-					"accept": []string{".csv", ".txt", ".vcf", "text/csv", "text/vcard"},
+					{"value": "vcard", "label": tr("vCards", "vCards")},
+					{"value": "xlsx", "label": tr("Excel file (.xlsx, first sheet; first row: names of the columns)", "Excel-Datei (.xlsx, erstes Blatt; erste Zeile: Namen der Spalten)")}}},
+				{"name": "file", "label": tr("File (CSV, vCards or Excel)", "Datei (CSV, vCards oder Excel)"), "type": "file", "required": true,
+					"accept": []string{".csv", ".txt", ".vcf", ".xlsx", "text/csv", "text/vcard"},
 					"help": tr("CSV: a column email (or name it below), optionally name; separated by comma, semicolon or tab; in UTF-8. Addresses that left the newsletter are not added again.",
 						"CSV: eine Spalte email (oder unten benennen), dazu wahlweise name; getrennt durch Komma, Semikolon oder Tabulator; in UTF-8. Adressen, die sich abgemeldet haben, werden nicht wieder hinzugefügt.")},
 				{"name": "address_column", "label": tr("Column of the e-mail addresses (optional)", "Spalte der E-Mail-Adressen (optional)"), "type": "text"},
@@ -304,6 +316,7 @@ func problemsPart(found []problem) node {
 		"image":       {"Image: an e-mail as text shows only its address: ", "Bild: Eine E-Mail als Text zeigt nur seine Adresse: "},
 		"no-html":     {"HTML in e-mails is not allowed for this plugin (its settings in the administration). The e-mail goes out as text only.", "HTML in E-Mails ist für dieses Plugin nicht erlaubt (seine Einstellungen in der Administration). Die E-Mail geht nur als Text hinaus."},
 		"page-image":  {"The page has images. The e-mail does not show them.", "Die Seite hat Bilder. Die E-Mail zeigt sie nicht."},
+		"outdated":    {"This translation is older than the original: its contacts get the original language. ", "Diese Übersetzung ist älter als das Original: Ihre Kontakte bekommen die Originalsprache. "},
 		"interactive": {"The page has blocks that work only on the page (for example tabs, sliders or forms). The e-mail shows them without their function.", "Die Seite hat Blöcke, die nur auf der Seite funktionieren (zum Beispiel Reiter, Schieberegler oder Formulare). Die E-Mail zeigt sie ohne ihre Funktion."},
 	}
 	items := make([]any, 0, len(found))
@@ -337,7 +350,10 @@ func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 				{"name": "welcome_subject", "label": tr("Subject of the welcome e-mail", "Betreff der Willkommens-E-Mail"), "type": "text", "value": cur.WelcomeSubject},
 				{"name": "welcome_body", "label": tr("Text of the welcome e-mail", "Text der Willkommens-E-Mail"), "type": "textarea", "value": cur.WelcomeBody,
 					"help": tr("Goes to each contact who confirms the sign-up. Leave subject and text empty for none.",
-						"Geht an jeden Kontakt, der die Anmeldung bestätigt. Betreff und Text leer lassen für keine.")}}},
+						"Geht an jeden Kontakt, der die Anmeldung bestätigt. Betreff und Text leer lassen für keine.")},
+				{"name": "web_link", "label": tr("Start each issue page with a link to the page", "Jede Ausgabe-Seite mit einem Link zur Seite beginnen"), "type": "bool", "value": strconv.FormatBool(cur.WebLink),
+					"help": tr("Only useful if the recipients may view the page, for example in a public category. The link leads to the version in the language of the e-mail.",
+						"Nur sinnvoll, wenn die Empfänger die Seite sehen dürfen, zum Beispiel in einer öffentlichen Kategorie. Der Link führt zur Fassung in der Sprache der E-Mail.")}}},
 	}}, nil
 }
 
@@ -381,4 +397,39 @@ func testButtons(p node, subject string) []node {
 				{"name": "people", "label": tr("E-mail addresses or user names (up to 10, separated by commas)", "E-Mail-Adressen oder Benutzernamen (bis zu 10, durch Kommas getrennt)"),
 					"type": "text", "required": true}}},
 		{"kind": "button", "label": tr("Delete the draft "+subject, "Den Entwurf "+subject+" löschen"), "action": "pro.newsletter.issues.remove", "params": p, "variant": "danger"}}
+}
+
+// templatesPart: the templates of the newsletter, each with a link to edit
+// its page, a form for a new issue that starts with it and a button to
+// take it off; the form for a new template.
+func (n *newsletter) templatesPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, error) {
+	id := strconv.FormatInt(nl, 10)
+	list, err := templatesOf(ctx, db, st, nl)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	n.withTitles(ctx, nl, list)
+	children := []node{}
+	for _, t := range list {
+		el := strconv.FormatInt(t.Element, 10)
+		children = append(children, node{"kind": "section", "title": tr("Template: "+t.Title, "Vorlage: "+t.Title), "children": []node{
+			{"kind": "link", "text": tr("Edit the template "+t.Title, "Die Vorlage "+t.Title+" bearbeiten"), "href": "/e/" + el + "/edit"},
+			{"kind": "form", "label": tr("New issue from the template "+t.Title, "Neue Ausgabe aus der Vorlage "+t.Title),
+				"action": "pro.newsletter.issues.page", "params": node{"newsletter": id, "template": t.Element}, "submit": tr("Create the issue", "Ausgabe anlegen"),
+				"fields": []node{{"name": "title", "label": tr("Subject (the title of the page)", "Betreff (der Titel der Seite)"), "type": "text", "required": true}}},
+			{"kind": "button", "variant": "danger", "action": "pro.newsletter.templates.remove", "params": node{"newsletter": id, "template": el},
+				"label": tr("Take the template "+t.Title+" off (its page stays)", "Die Vorlage "+t.Title+" entfernen (ihre Seite bleibt)")}}})
+	}
+	children = append(children, node{"kind": "form", "label": tr("New template", "Neue Vorlage"),
+		"action": "pro.newsletter.templates.add", "params": node{"newsletter": id}, "submit": tr("Create the template", "Vorlage anlegen"),
+		"fields": []node{{"name": "title", "label": tr("Title", "Titel"), "type": "text", "required": true,
+			"help": tr("The template is a page in the category of the newsletter. New issues can start with its content.",
+				"Die Vorlage ist eine Seite in der Kategorie des Newsletters. Neue Ausgaben können mit ihrem Inhalt beginnen.")}}})
+	children = append(children, node{"kind": "form", "label": tr("New template from an e-mail", "Neue Vorlage aus einer E-Mail"),
+		"action": "pro.newsletter.templates.import", "params": node{"newsletter": id}, "submit": tr("Import", "Importieren"),
+		"fields": []node{{"name": "file", "label": tr("E-mail (.eml or .msg)", "E-Mail (.eml oder .msg)"), "type": "file", "required": true,
+			"accept": []string{".eml", ".msg"},
+			"help": tr("The subject becomes the title, the text the content. Attachments and pictures in the e-mail are left out.",
+				"Der Betreff wird der Titel, der Text der Inhalt. Anhänge und Bilder der E-Mail werden ausgelassen.")}}})
+	return node{"kind": "section", "title": tr(fmt.Sprintf("Templates (%d)", len(list)), fmt.Sprintf("Vorlagen (%d)", len(list))), "children": children}, nil
 }

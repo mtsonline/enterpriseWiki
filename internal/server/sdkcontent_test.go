@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -57,19 +58,38 @@ func TestSDKContent(t *testing.T) {
 	user.must("GET", fmt.Sprintf("/api/v1/elements/%d", secret.ID), nil, nil, 404)
 
 	var one struct {
-		ID       int64  `json:"id"`
-		Title    string `json:"title"`
-		Type     string `json:"type"`
-		Category int64  `json:"category"`
-		Path     string `json:"path"`
-		HTML     string `json:"html"`
+		ID       int64             `json:"id"`
+		Title    string            `json:"title"`
+		Type     string            `json:"type"`
+		Category int64             `json:"category"`
+		Path     string            `json:"path"`
+		HTML     string            `json:"html"`
+		Language string            `json:"language"`
+		Versions map[string]string `json:"versions"`
 	}
 	user.must("GET", fmt.Sprintf("/api/v1/x/example.notes/pages/%d", page.ID), nil, &one, 200)
 	if one.ID != page.ID || one.Title != "Plan" || one.Type != "core.html" || one.Category != open.ID || one.Path == "" {
 		t.Fatalf("the page: %+v", one)
 	}
-	if !strings.Contains(one.HTML, "The plan") {
-		t.Fatalf("the page's content: %q", one.HTML)
+	if !strings.Contains(one.HTML, "The plan") || one.Language != "en" || fmt.Sprint(one.Versions) != "map[en:original]" {
+		t.Fatalf("the page's content: %+v", one)
+	}
+	// in a language: the translation, or the original language when there
+	// is none; a language the wiki does not have is refused
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "de", "title": "Der Plan", "body": htmlBody("<p>Der Plan im Einzelnen</p>")}, nil, 200)
+	one.Versions = nil
+	user.must("GET", fmt.Sprintf("/api/v1/x/example.notes/pages/%d?lang=de", page.ID), nil, &one, 200)
+	if one.Title != "Der Plan" || one.Language != "de" || !strings.Contains(one.HTML, "im Einzelnen") || fmt.Sprint(one.Versions) != "map[de:current en:original]" {
+		t.Fatalf("the page in German: %+v", one)
+	}
+	user.must("GET", fmt.Sprintf("/api/v1/x/example.notes/pages/%d?lang=fr", page.ID), nil, &one, 200)
+	if one.Title != "Plan" || one.Language != "en" {
+		t.Fatalf("the page without a French version: %+v", one)
+	}
+	for _, lang := range []string{"it", "de;x", strings.Repeat("a", 36)} {
+		if st := user.do("GET", fmt.Sprintf("/api/v1/x/example.notes/pages/%d?lang=%s", page.ID, url.QueryEscape(lang)), nil, nil); st != 400 {
+			t.Fatalf("the page in %q: %d", lang, st)
+		}
 	}
 	// a page she may not view, and one that does not exist, answer alike
 	user.must("GET", fmt.Sprintf("/api/v1/x/example.notes/pages/%d", secret.ID), nil, nil, 404)

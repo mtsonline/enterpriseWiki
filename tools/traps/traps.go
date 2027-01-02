@@ -5175,6 +5175,27 @@ var traps = []trap{
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestBodyLimit$",
 	},
 	{
+		ID: "sdk.element-language-ignored", About: "a plugin asks for an element in a language and gets the default language",
+		File: "internal/app/sdkcontent.go",
+		Old:  "v, err := a.Content.GetElement(ctx, id, lang, withBody)",
+		New:  "v, err := a.Content.GetElement(ctx, id, \"\", withBody)",
+		Pkg:  "./internal/server/", Tests: "^TestSDKContent$",
+	},
+	{
+		ID: "sdk.element-language-unchecked", About: "a language that is no language tag reaches the wiki",
+		File: "internal/sdkhost/content.go",
+		Old:  "\tif !languageTag(lang) {",
+		New:  "\tif false && !languageTag(lang) {",
+		Pkg:  "./internal/sdkhost/", Tests: "^TestContentChecks$",
+	},
+	{
+		ID: "sdk.person-language-missing", About: "a plugin gets no language of a person and writes to everybody in the default language",
+		File: "internal/app/sdkpeople.go",
+		Old:  "DisplayName: x.DisplayName}, Language: x.Language}",
+		New:  "DisplayName: x.DisplayName}}",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPeople$",
+	},
+	{
 		ID: "sdkelem.problems-ignored", About: "an element is saved although its plugin found problems in it",
 		File: "internal/app/sdkelements.go",
 		Old:  "\tif problems := res.GetProblems(); len(problems) > 0 {",
