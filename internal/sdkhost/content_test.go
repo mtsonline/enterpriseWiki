@@ -22,7 +22,7 @@ type fakeContent struct {
 	cats  int
 }
 
-func (f *fakeContent) GetElement(context.Context, ContentQuery, int64, bool) (*pluginv1.Element, error) {
+func (f *fakeContent) GetElement(context.Context, ContentQuery, int64, string, bool) (*pluginv1.Element, error) {
 	f.calls++
 	return &pluginv1.Element{}, nil
 }
@@ -165,6 +165,9 @@ func TestContentChecks(t *testing.T) {
 		"kind":       {Ref: &pluginv1.ObjectRef{Kind: "category", Id: "1"}},
 		"other wiki": {Ref: &pluginv1.ObjectRef{Kind: "element", Id: "1", Scope: &pluginv1.Scope{Instance: "wiki.example.com"}}},
 		"revision":   {Ref: &pluginv1.ObjectRef{Kind: "element", Id: "1"}, Revision: 2},
+		"language":   {Ref: &pluginv1.ObjectRef{Kind: "element", Id: "1"}, Language: "de;x"},
+		"dash first": {Ref: &pluginv1.ObjectRef{Kind: "element", Id: "1"}, Language: "-de"},
+		"long":       {Ref: &pluginv1.ObjectRef{Kind: "element", Id: "1"}, Language: strings.Repeat("a", 36)},
 	} {
 		if _, err := s.GetElement(pctx, req); err == nil {
 			t.Errorf("%s: accepted", name)

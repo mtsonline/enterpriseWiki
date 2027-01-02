@@ -116,10 +116,23 @@ message Element {
   PersonRef updated_by = 13;
   // Address inside the wiki ("/p/17-title" or the short address).
   string path = 14;
-  // Language of this version (translations are elements of their own
-  // linked by translation_of).
+  // Language of this version: the one asked for (GetElementRequest), or
+  // the original language when the element has no translation in it.
   string language = 15;
-  ObjectRef translation_of = 16;
+  // Not used: a translation is a version of the same element in another
+  // language, not an element of its own (see translations).
+  ObjectRef translation_of = 16 [deprecated = true];
+  // The versions of the element: its original language and each language
+  // of the wiki with a translation, with its state. Only from GetElement.
+  repeated Translation translations = 17;
+}
+
+// Translation is one language version of an element.
+message Translation {
+  string language = 1;
+  // "original", "current" (translated from the current original) or
+  // "outdated" (the original changed since).
+  string status = 2;
 }
 
 message GetElementRequest {
@@ -127,6 +140,10 @@ message GetElementRequest {
   bool with_body = 2;
   // A past revision; 0 for the current one.
   int64 revision = 3;
+  // The language to show, one of the wiki's languages; empty for its
+  // default language. Without a translation in it, the element is shown
+  // in its original language (Element.language says which).
+  string language = 4;
 }
 
 message ListElementsRequest {
