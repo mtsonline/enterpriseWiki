@@ -161,7 +161,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["who"], "properties": {"who": {"type": "string", "minLength": 1, "maxLength": 320}}}'
     response:
-      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "handle": {"type": "string"}, "name": {"type": "string"}, "email": {"type": "string"}, "card": {"type": "object"}}}'
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "handle": {"type": "string"}, "name": {"type": "string"}, "email": {"type": "string"}, "language": {"type": "string"}, "card": {"type": "object"}}}'
     success_status: 200
     examples:
       - name: default

@@ -40,7 +40,10 @@ message Person {
   // All confirmed addresses (only with the right to see addresses);
   // ref.email is the primary one.
   repeated string emails = 2;
+  // The language the person chose for the wiki; empty for its default
+  // language. Only from GetPerson and Resolve.
   string language = 3;
+  // Not set yet: the wiki keeps no time zone of a person.
   string time_zone = 4;
   bool disabled = 5;
   repeated GroupRef groups = 6;

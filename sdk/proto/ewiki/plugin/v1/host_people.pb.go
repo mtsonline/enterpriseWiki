@@ -35,8 +35,11 @@ type Person struct {
 	Ref   *PersonRef             `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
 	// All confirmed addresses (only with the right to see addresses);
 	// ref.email is the primary one.
-	Emails   []string    `protobuf:"bytes,2,rep,name=emails,proto3" json:"emails,omitempty"`
-	Language string      `protobuf:"bytes,3,opt,name=language,proto3" json:"language,omitempty"`
+	Emails []string `protobuf:"bytes,2,rep,name=emails,proto3" json:"emails,omitempty"`
+	// The language the person chose for the wiki; empty for its default
+	// language. Only from GetPerson and Resolve.
+	Language string `protobuf:"bytes,3,opt,name=language,proto3" json:"language,omitempty"`
+	// Not set yet: the wiki keeps no time zone of a person.
 	TimeZone string      `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
 	Disabled bool        `protobuf:"varint,5,opt,name=disabled,proto3" json:"disabled,omitempty"`
 	Groups   []*GroupRef `protobuf:"bytes,6,rep,name=groups,proto3" json:"groups,omitempty"`

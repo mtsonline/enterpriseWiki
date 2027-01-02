@@ -35,6 +35,9 @@ type Person struct {
 	Card        map[string]string `json:"card"`            // the user fields the caller may see (userfields.go) and photo
 	Email       string            `json:"email,omitempty"` // only when the caller may see it
 	Self        bool              `json:"self"`
+	// Language: the language the person chose for the wiki ("" for the
+	// default language); only for plugins (the language of their e-mails)
+	Language string `json:"-"`
 }
 
 // mayOpenPeople reports whether p may open people at all (signed in, with
@@ -160,8 +163,8 @@ func (s *Service) Person(ctx context.Context, id int64) (*Person, error) {
 	var profile map[string]string
 	var email *string
 	err = s.pool.QueryRow(ctx, `SELECT u.id, u.display_name, u.username || '@' || u.provider, u.profile,
-		(SELECT e.email FROM user_emails e WHERE e.user_id = u.id AND e.is_primary AND e.verified)
-		FROM users u WHERE u.id = $1`, id).Scan(&x.ID, &x.DisplayName, &x.Handle, &profile, &email)
+		(SELECT e.email FROM user_emails e WHERE e.user_id = u.id AND e.is_primary AND e.verified), u.language
+		FROM users u WHERE u.id = $1`, id).Scan(&x.ID, &x.DisplayName, &x.Handle, &profile, &email, &x.Language)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.NotFound("person")
 	}

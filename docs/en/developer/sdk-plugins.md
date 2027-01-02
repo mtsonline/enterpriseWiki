@@ -206,7 +206,7 @@ p, err := b.host.People.Resolve(plugin.ForCall(r.Context()), &pluginv1.ResolveRe
 ```
 
 - **`Resolve`:** by e-mail address (only with `emails.read` and only an address the person may see), handle (`name@provider`), a user name that only one account has, or reference (`ewiki:user:42`). Who the person may not open answers `NotFound`, like nobody.
-- **`GetPerson`, `Resolve`:** the card as on the person page (`profile_json`, without the photo), the e-mail address only with `emails.read`. Each card counts against `core.people.views_per_hour` of the person (`ResourceExhausted` when used up).
+- **`GetPerson`, `Resolve`:** the card as on the person page (`profile_json`, without the photo) and the language the person chose (`language`, empty for the default language), the e-mail address only with `emails.read`. Each card counts against `core.people.views_per_hour` of the person (`ResourceExhausted` when used up).
 - **`ListPeople`:** only the references (id, handle, name) of active people the person may find, with a search of at least two characters (`InvalidArgument` otherwise; people with `core.users.manage` need none). Pages of at most 100, continued with `next_cursor`. `include_disabled` is refused.
 - **`ListGroups`, `GetGroup`:** the groups the person may list; the member count only with `core.groups.manage`. **`ListMembers`** (also `ListPeople` with `group`) needs both grants and `core.groups.manage`.
 - **`GetPersonData`, `PutPersonData`:** the plugin's own data about the person of the call (manifest `person_data`; see *Personal data* below). Another person, a guest or a call without a person (a job, an event) is refused.

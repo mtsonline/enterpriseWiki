@@ -5140,6 +5140,13 @@ var traps = []trap{
 		Pkg:  "./internal/sdkplugins/", Tests: "^TestBodyLimit$",
 	},
 	{
+		ID: "sdk.person-language-missing", About: "a plugin gets no language of a person and writes to everybody in the default language",
+		File: "internal/app/sdkpeople.go",
+		Old:  "DisplayName: x.DisplayName}, Language: x.Language}",
+		New:  "DisplayName: x.DisplayName}}",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPeople$",
+	},
+	{
 		ID: "sdkelem.problems-ignored", About: "an element is saved although its plugin found problems in it",
 		File: "internal/app/sdkelements.go",
 		Old:  "\tif problems := res.GetProblems(); len(problems) > 0 {",

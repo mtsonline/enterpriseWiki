@@ -65,7 +65,8 @@ func TestSDKPeople(t *testing.T) {
 		return c
 	}
 	alice := user("alice", true)
-	user("bob", true)
+	bob := user("bob", true)
+	bob.must("PUT", "/api/v1/me", map[string]any{"language": "de"}, nil, 204)
 	user("carol", false)
 
 	type found struct {
@@ -103,13 +104,14 @@ func TestSDKPeople(t *testing.T) {
 	// cards: by handle, reference and address, with the address the
 	// person may see
 	var card struct {
-		ID    int64          `json:"id"`
-		Email string         `json:"email"`
-		Card  map[string]any `json:"card"`
+		ID       int64          `json:"id"`
+		Email    string         `json:"email"`
+		Language string         `json:"language"`
+		Card     map[string]any `json:"card"`
 	}
 	for _, who := range []string{"bob@local", "bob", "bob@example.com", fmt.Sprintf("ewiki:user:%d", ids["bob"])} {
 		alice.must("GET", "/api/v1/x/example.notes/people/"+who, nil, &card, 200)
-		if card.ID != ids["bob"] || card.Email != "bob@example.com" {
+		if card.ID != ids["bob"] || card.Email != "bob@example.com" || card.Language != "de" {
 			t.Fatalf("%s: %+v", who, card)
 		}
 	}
