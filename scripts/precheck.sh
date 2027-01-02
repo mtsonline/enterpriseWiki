@@ -87,7 +87,7 @@ if want fast; then
 	GOTOOLCHAIN="$(go env GOVERSION)" go run honnef.co/go/tools/cmd/staticcheck@latest ./... || fail "staticcheck"
 	(cd sdk && go vet ./... && go test -count=1 ./... && go run ./tools/protocheck && go run ./tools/protogen -check) || fail "plugin contract (sdk tests, sdk/tools/protocheck, protogen)"
 	# the Pro plugins: kept apart from the core, built and tested against the SDK
-	go run ./tools/procheck || fail "Pro plugins and core mixed (tools/procheck)"
+	go run ./tools/procheck || fail "Pro plugins and core mixed, or a license not allowed (tools/procheck)"
 	newdb "ewiki_precheck_prosdk_$$"
 	EWIKI_PRO_TEST_DB="$PG/ewiki_precheck_prosdk_$$?sslmode=disable" tests/pro/test.sh pro || fail "Pro plugins (tests/pro/test.sh pro)"
 	pgq "DROP DATABASE IF EXISTS ewiki_precheck_prosdk_$$"

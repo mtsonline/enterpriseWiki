@@ -23,6 +23,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/mtsonline/enterprisewiki/tools/licenses"
 )
 
 //go:embed static/*.txt
@@ -77,12 +79,12 @@ func run(out string, check bool) error {
 	}
 	var bad []string
 	for _, m := range mods {
-		texts := licenseFiles(m.dir)
+		texts := licenses.Files(m.dir)
 		if len(texts) == 0 {
 			return fmt.Errorf("no license file found for %s %s (%s)", m.path, m.version, m.dir)
 		}
-		kind := classify(texts[0])
-		if !allowed[kind] {
+		kind := licenses.Classify(texts[0])
+		if !licenses.Allowed[kind] {
 			bad = append(bad, fmt.Sprintf("%s %s: %s", m.path, m.version, kind))
 		} else if check {
 			fmt.Printf("%-12s %s %s\n", kind, m.path, m.version)
@@ -101,15 +103,15 @@ func run(out string, check bool) error {
 			if lic == "" {
 				// no license in package.json: the license file decides (one
 				// file whose text is recognised, else it is reported)
-				if t := licenseFiles(filepath.Join("web", dir)); len(t) == 1 {
-					lic = classify(t[0])
+				if t := licenses.Files(filepath.Join("web", dir)); len(t) == 1 {
+					lic = licenses.Classify(t[0])
 				}
 			}
 			if !licenseAllowed(lic) {
 				npmBad = append(npmBad, fmt.Sprintf("npm %s %s: %q", name, version, lic))
 				continue
 			}
-			texts := licenseFiles(filepath.Join("web", dir))
+			texts := licenses.Files(filepath.Join("web", dir))
 			if len(texts) == 0 && lic == "MIT" {
 				if holder := mitWithoutFile(name); holder != "" {
 					texts = []string{mitText(holder)}
@@ -160,25 +162,6 @@ func run(out string, check bool) error {
 		return err
 	}
 	return os.WriteFile(out, w.Bytes(), 0o644) // #nosec G306 -- repository file (third-party notices), must be readable
-}
-
-// licenseFiles returns LICENSE, COPYING and NOTICE files of a module directory.
-func licenseFiles(dir string) []string {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, e := range entries {
-		n := strings.ToUpper(e.Name())
-		if e.IsDir() || !(strings.HasPrefix(n, "LICENSE") || strings.HasPrefix(n, "LICENCE") || strings.HasPrefix(n, "COPYING") || strings.HasPrefix(n, "NOTICE")) {
-			continue
-		}
-		if b, err := os.ReadFile(filepath.Join(dir, e.Name())); err == nil { // #nosec G304 -- license files of Go modules (build tool)
-			out = append(out, string(b))
-		}
-	}
-	return out
 }
 
 // testOnly are npm packages that are never bundled (used when no build list
@@ -287,13 +270,13 @@ func checkNPM(lock string, verbose bool) ([]string, error) {
 // licenseAllowed accepts allowed licenses, OFL for fonts and simple SPDX
 // expressions like "MIT OR Apache-2.0".
 func licenseAllowed(lic string) bool {
-	if allowed[lic] || lic == "OFL-1.1" {
+	if licenses.Allowed[lic] || lic == "OFL-1.1" {
 		return true
 	}
 	// all parts must be allowed ("(MIT AND Zlib)": code under both)
 	if strings.Contains(lic, " AND ") && !strings.Contains(lic, " OR ") {
 		for _, x := range strings.Split(strings.Trim(lic, "()"), " AND ") {
-			if !allowed[strings.TrimSpace(x)] {
+			if !licenses.Allowed[strings.TrimSpace(x)] {
 				return false
 			}
 		}
@@ -301,7 +284,7 @@ func licenseAllowed(lic string) bool {
 	}
 	if strings.Contains(lic, " OR ") {
 		for _, x := range strings.Split(strings.Trim(lic, "()"), " OR ") {
-			if allowed[strings.TrimSpace(x)] {
+			if licenses.Allowed[strings.TrimSpace(x)] {
 				return true
 			}
 		}
@@ -336,53 +319,4 @@ func npmMeta(dir string) (name, version, license string) {
 	_ = json.Unmarshal(b, &p)
 	license, _ = p.License.(string)
 	return p.Name, p.Version, license
-}
-
-var allowed = map[string]bool{"MIT": true, "BSD-2-Clause": true, "BSD-3-Clause": true, "Apache-2.0": true, "ISC": true, "Zlib": true, "Unlicense": true, "CC0-1.0": true, "Unicode-3.0": true,
-	// approved by the project owner on 11.12.2026 (CLAUDE.md, section 2)
-	"0BSD": true, "MIT-0": true, "BlueOak-1.0.0": true, "Python-2.0": true, "BSL-1.0": true}
-
-// classify recognises the common license texts (conservatively: anything
-// unknown is reported and must be reviewed).
-func classify(t string) string {
-	t = strings.Join(strings.Fields(t), " ")
-	has := func(s ...string) bool {
-		for _, x := range s {
-			if !strings.Contains(t, x) {
-				return false
-			}
-		}
-		return true
-	}
-	switch {
-	case has("GNU AFFERO GENERAL PUBLIC LICENSE"):
-		return "AGPL"
-	case has("GNU LESSER GENERAL PUBLIC LICENSE"), has("GNU LIBRARY GENERAL PUBLIC LICENSE"):
-		return "LGPL"
-	case has("GNU GENERAL PUBLIC LICENSE"):
-		return "GPL"
-	case has("Server Side Public License"):
-		return "SSPL"
-	case has("Business Source License"):
-		return "BUSL"
-	case has("Mozilla Public License"):
-		return "MPL-2.0"
-	case has("Apache License", "Version 2.0"):
-		return "Apache-2.0"
-	case has("Permission is hereby granted, free of charge"):
-		return "MIT"
-	case has("Redistribution and use in source and binary forms", "Neither the name"), has("Redistribution and use in source and binary forms", "names of its contributors"):
-		return "BSD-3-Clause"
-	case has("Redistribution and use in source and binary forms"):
-		return "BSD-2-Clause"
-	case has("Permission to use, copy, modify, and/or distribute this software for any purpose"), has("Permission to use, copy, modify, and distribute this software for any purpose"):
-		return "ISC"
-	case has("This software is provided 'as-is'", "altered source versions must be plainly marked"):
-		return "Zlib"
-	case has("This is free and unencumbered software released into the public domain"):
-		return "Unlicense"
-	case has("CC0 1.0 Universal"):
-		return "CC0-1.0"
-	}
-	return "unknown"
 }
