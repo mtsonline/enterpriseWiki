@@ -86,6 +86,11 @@ func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeVie
 			return nil, err
 		}
 		children = append(children, part)
+		d, err := readDigest(ctx, db, st, params.Element)
+		if err != nil {
+			return nil, status.Error(codes.Unavailable, "database")
+		}
+		children = append(children, digestPart(params.Element, d))
 	}
 	if may["pro.newsletter.contacts"] {
 		part, err := contactsPart(ctx, db, st, params.Element)
@@ -492,6 +497,43 @@ func problemsPart(found []problem) node {
 // settingsPart: the number of the newsletter (for its sign-up block) and
 // the form of its settings (footer, name fallback, welcome e-mail), for
 // who manages it.
+// digestPart shows the issues from the content of the wiki (digest.go):
+// what is set up, in whose name until when, why it stopped, and the form
+// to set it up or renew it and the button to stop it.
+func digestPart(nl int64, d digestState) node {
+	id := strconv.FormatInt(nl, 10)
+	children := []node{{"kind": "text", "text": tr(
+		"Every few days a draft issue lists the new pages of a category of the wiki, as the person who sets it up may see them. It never goes out by itself.",
+		"Alle paar Tage listet eine Entwurfs-Ausgabe die neuen Seiten einer Kategorie des Wikis, so wie die Person, die das einrichtet, sie sehen darf. Sie geht nie von selbst hinaus.")}}
+	if d.Error != "" {
+		children = append(children, node{"kind": "notice", "tone": "error", "text": tr("The issues from the wiki stopped: "+d.Error, "Die Ausgaben aus dem Wiki sind angehalten: "+d.Error)})
+	} else if d.Category != 0 {
+		until := strings.Replace(strings.TrimSuffix(d.Until, "Z"), "T", " ", 1) + " UTC"
+		children = append(children, node{"kind": "notice", "tone": "info", "text": tr(
+			"Set up for category "+strconv.FormatInt(d.Category, 10)+", every "+strconv.Itoa(d.Days)+" days, in the name of the person who set it up, until "+until+". Setting it up again renews it.",
+			"Eingerichtet für Kategorie "+strconv.FormatInt(d.Category, 10)+", alle "+strconv.Itoa(d.Days)+" Tage, im Namen der Person, die es eingerichtet hat, bis "+until+". Erneutes Einrichten verlängert es.")})
+	}
+	category := ""
+	if d.Category != 0 {
+		category = strconv.FormatInt(d.Category, 10)
+	}
+	children = append(children, node{"kind": "form", "label": tr("Set up issues from the wiki", "Ausgaben aus dem Wiki einrichten"),
+		"action": "pro.newsletter.digest.set", "params": node{"newsletter": id}, "submit": tr("Set up", "Einrichten"), "fields": []node{
+			{"name": "category", "label": tr("Number of the category", "Nummer der Kategorie"), "type": "number", "value": category, "required": true,
+				"help": tr("It is in the address of the category. You give a mandate for it, which you see in your profile.", "Sie steht in der Adresse der Kategorie. Sie geben dafür eine Vollmacht, die Sie im Profil sehen.")},
+			{"name": "days", "label": tr("Every … days", "Alle … Tage"), "type": "number", "value": strconv.Itoa(d.Days), "required": true},
+			{"name": "recursive", "label": tr("With the subcategories", "Mit den Unterkategorien"), "type": "bool", "value": strconv.FormatBool(d.Recursive)}}})
+	if d.Category != 0 && d.Error == "" {
+		children = append(children, node{"kind": "button", "label": tr("Make the issue now", "Ausgabe jetzt anlegen"),
+			"action": "pro.newsletter.digest.run", "params": node{"newsletter": id}, "variant": "secondary"})
+	}
+	if d.Category != 0 {
+		children = append(children, node{"kind": "button", "label": tr("Stop the issues from the wiki", "Ausgaben aus dem Wiki beenden"),
+			"action": "pro.newsletter.digest.stop", "params": node{"newsletter": id}, "variant": "secondary"})
+	}
+	return node{"kind": "section", "title": tr("Issues from the wiki", "Ausgaben aus dem Wiki"), "children": children}
+}
+
 func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, error) {
 	cur, err := readSettings(ctx, db, st, nl)
 	if err != nil {

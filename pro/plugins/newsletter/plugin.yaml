@@ -114,6 +114,13 @@ jobs:
   - name: pending-cleanup
     interval_seconds: 3600
     timeout_seconds: 60
+  # makes draft issues from new pages of the wiki, each with the mandate
+  # of the person who set it up (digest.go)
+  - name: digest
+    interval_seconds: 3600
+    timeout_seconds: 300
+    per_site: true
+    manual: true
   # sends the planned issues whose moment has come, each with the mandate
   # of the person who planned it (schedule.go)
   - name: scheduled-send
@@ -641,6 +648,64 @@ actions:
         given: ['pro.newsletter.issues.add#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
         body_json: '{"include_outdated": true}'
+        status: 403
+  - id: pro.newsletter.digest.set
+    category: CATEGORY_ACTION
+    method: PUT
+    path: newsletters/{newsletter}/digest
+    summary: {text: {en: Set up issues from new pages of the wiki, de: Ausgaben aus neuen Seiten des Wikis einrichten}}
+    description: {text: {en: "Every few days a draft issue lists the new pages of a category, as the person who sets it up may see them. The person gives a mandate for it; setting it up again renews it. An issue made this way never goes out by itself.", de: "Alle paar Tage listet eine Entwurfs-Ausgabe die neuen Seiten einer Kategorie, so wie die einrichtende Person sie sehen darf. Die Person gibt dafür eine Vollmacht; erneutes Einrichten verlängert sie. Eine so angelegte Ausgabe geht nie von selbst hinaus."}}
+    permission: {key: pro.newsletter.manage, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["category", "days"], "properties": {"category": {"type": "integer", "minimum": 1, "maximum": 999999999999999999}, "days": {"type": "integer", "minimum": 1, "maximum": 31}, "recursive": {"type": "boolean"}}}'
+    response:
+      json: '{"type": "object", "properties": {"until": {"type": "string"}}}'
+    success_status: 200
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.create#default']
+        as: other
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"category": 1, "days": 7}'
+        status: 403
+  - id: pro.newsletter.digest.run
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/digest/run
+    summary: {text: {en: Make the issue from the wiki now, de: Die Ausgabe aus dem Wiki jetzt anlegen}}
+    description: {text: {en: "As the job would, in the name of the person who set it up, without waiting for its days. Without new pages no issue is made (made false).", de: "Wie der Job, im Namen der einrichtenden Person, ohne auf die Tage zu warten. Ohne neue Seiten entsteht keine Ausgabe (made false)."}}
+    permission: {key: pro.newsletter.manage, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"made": {"type": "boolean"}}}'
+    success_status: 200
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.create#default']
+        as: other
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        status: 403
+  - id: pro.newsletter.digest.stop
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: newsletters/{newsletter}/digest
+    summary: {text: {en: Stop the issues from the wiki, de: Die Ausgaben aus dem Wiki beenden}}
+    description: {text: {en: "The mandate for them is revoked; the issues made stay.", de: "Die Vollmacht dafür wird widerrufen; die angelegten Ausgaben bleiben."}}
+    permission: {key: pro.newsletter.manage, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.create#default']
+        as: other
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
         status: 403
   - id: pro.newsletter.issues.review
     category: CATEGORY_ACTION

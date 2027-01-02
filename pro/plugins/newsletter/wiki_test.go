@@ -1527,3 +1527,196 @@ func TestNewsletterApproval(t *testing.T) {
 		t.Fatalf("withdrawing twice: %d", st)
 	}
 }
+
+// TestNewsletterDigest: a newsletter makes a draft issue from the new
+// pages of a category, in the name of the person who set it up (with a
+// mandate); changed and older pages, its own issues and pages made after
+// a run are not listed; without new pages no issue is made; a revoked
+// mandate stops it and says why; stopped, the mandate is revoked.
+func TestNewsletterDigest(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, src, nl, old struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Digest " + stamp}}, &cat, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Digest source " + stamp}}, &src, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Digest news", "text": "What is new."}, &nl, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	page := func(title string) int64 {
+		var p struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/elements", map[string]any{"category_id": src.ID, "type": "core.html", "title": title,
+			"body": map[string]string{"format": "markdown", "source": "Text of " + title}}, &p, 201)
+		return p.ID
+	}
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": src.ID, "type": "core.html", "title": "Before " + stamp,
+		"body": map[string]string{"format": "markdown", "source": "x"}}, &old, 201)
+	type digest struct {
+		Category int64  `json:"category"`
+		Days     int    `json:"days"`
+		Until    string `json:"until"`
+		Error    string `json:"error"`
+	}
+	settings := func() digest {
+		var s struct {
+			Digest digest `json:"digest"`
+		}
+		admin.must("GET", nlPath+"/settings", nil, &s, 200)
+		return s.Digest
+	}
+	purpose := fmt.Sprintf("digest:%d", nl.ID)
+	mandates := func() []string {
+		var all []struct {
+			ID      string `json:"id"`
+			Plugin  string `json:"plugin"`
+			Purpose string `json:"purpose"`
+		}
+		admin.must("GET", "/api/v1/me/mandates", nil, &all, 200)
+		var out []string
+		for _, m := range all {
+			if m.Plugin == "pro.newsletter" && m.Purpose == purpose {
+				out = append(out, m.ID)
+			}
+		}
+		return out
+	}
+	type issue struct {
+		ID      int64  `json:"id"`
+		Subject string `json:"subject"`
+		State   string `json:"state"`
+		Element int64  `json:"element"`
+	}
+	issues := func() []issue {
+		var list struct {
+			Issues []issue `json:"issues"`
+		}
+		admin.must("GET", nlPath+"/issues", nil, &list, 200)
+		return list.Issues
+	}
+	run := func() bool {
+		var res struct {
+			Made bool `json:"made"`
+		}
+		admin.must("POST", nlPath+"/digest/run", nil, &res, 200)
+		return res.Made
+	}
+
+	// checked: a category the person may see, every 1 to 31 days
+	if st, _ := admin.do("POST", nlPath+"/digest/run", nil); st != 409 {
+		t.Fatalf("running a digest that is not set up: %d", st)
+	}
+	for _, bad := range []map[string]any{{"category": src.ID, "days": 0}, {"category": src.ID, "days": 32}, {"category": 999999999999, "days": 7}} {
+		if st, _ := admin.do("PUT", nlPath+"/digest", bad); st != 400 {
+			t.Fatalf("a digest %v: %d", bad, st)
+		}
+	}
+	var set struct {
+		Until string `json:"until"`
+	}
+	admin.must("PUT", nlPath+"/digest", map[string]any{"category": src.ID, "days": 7}, &set, 200)
+	if until, err := time.Parse(time.RFC3339, set.Until); err != nil || until.Before(time.Now().AddDate(0, 0, 80)) {
+		t.Fatalf("the mandate of the digest lasts until %q", set.Until)
+	}
+	if d := settings(); d.Category != src.ID || d.Days != 7 || d.Until != set.Until || d.Error != "" {
+		t.Fatalf("the digest in the settings: %+v", d)
+	}
+	if ms := mandates(); len(ms) != 1 {
+		t.Fatalf("the mandate of the digest: %v", ms)
+	}
+	// set up again: the mandate is renewed, not added
+	admin.must("PUT", nlPath+"/digest", map[string]any{"category": src.ID, "days": 7}, &set, 200)
+	if ms := mandates(); len(ms) != 1 {
+		t.Fatalf("the mandate after setting it up again: %v", ms)
+	}
+	// nothing new yet (the page from before does not count, nor a change)
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", old.ID), map[string]any{"lang": "en", "title": "Before changed " + stamp,
+		"body": map[string]string{"format": "markdown", "source": "y"}}, nil, 200)
+	if run() {
+		t.Fatal("an issue without new pages")
+	}
+	// the job is not due yet: its days have not passed
+	var job struct {
+		Summary string `json:"summary"`
+		Error   string `json:"error"`
+	}
+	for {
+		st, b := admin.do("POST", "/api/v1/admin/plugins/sdk/pro.newsletter/jobs/digest/run", map[string]bool{"dry_run": true, "wait": true})
+		if st == 409 {
+			time.Sleep(500 * time.Millisecond)
+			continue
+		}
+		if st != 200 || json.Unmarshal(b, &job) != nil || job.Error != "" || !strings.Contains(job.Summary, "digests due") {
+			t.Fatalf("the job: %d %s", st, b)
+		}
+		break
+	}
+
+	// new pages: one issue lists them as links, a title stays text
+	first := page("Spring " + stamp)
+	second := page("[Trick](https://example.com) " + stamp)
+	if !run() {
+		t.Fatal("no issue from new pages")
+	}
+	var made []issue
+	for _, i := range issues() {
+		if i.Element != 0 && strings.HasPrefix(i.Subject, "New since ") {
+			made = append(made, i)
+		}
+	}
+	if len(made) != 1 || made[0].State != "draft" {
+		t.Fatalf("the issues from the wiki: %+v", made)
+	}
+	var body struct {
+		Body struct {
+			Source string `json:"source"`
+		} `json:"body"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?edit=1", made[0].Element), nil, &body, 200)
+	want := fmt.Sprintf("- [Spring %s](/e/%d)\n- [\\[Trick\\]\\(https\\://example\\.com\\) %s](/e/%d)\n", stamp, first, stamp, second)
+	if body.Body.Source != want {
+		t.Fatalf("the issue from the wiki:\n%s\nwants\n%s", body.Body.Source, want)
+	}
+	// listed once: the next run finds nothing new
+	if run() {
+		t.Fatal("the same pages again")
+	}
+
+	// the person revokes the mandate: it stops and says why
+	ms := mandates()
+	if len(ms) != 1 {
+		t.Fatalf("the mandate: %v", ms)
+	}
+	admin.must("DELETE", "/api/v1/me/mandates/"+ms[0], nil, nil, 204)
+	page("Later " + stamp)
+	if st, _ := admin.do("POST", nlPath+"/digest/run", nil); st != 409 {
+		t.Fatalf("a digest without its mandate: %d", st)
+	}
+	if d := settings(); !strings.Contains(d.Error, "mandate") {
+		t.Fatalf("why it stopped: %+v", d)
+	}
+	// set up again, it goes on from where it stopped
+	admin.must("PUT", nlPath+"/digest", map[string]any{"category": src.ID, "days": 7}, nil, 200)
+	if d := settings(); d.Error != "" {
+		t.Fatalf("set up again: %+v", d)
+	}
+	if !run() {
+		t.Fatal("the page from while it stopped")
+	}
+
+	// stopped: the mandate is revoked, the issues stay
+	admin.must("DELETE", nlPath+"/digest", nil, nil, 204)
+	if st, _ := admin.do("DELETE", nlPath+"/digest", nil); st != 409 {
+		t.Fatalf("stopping twice: %d", st)
+	}
+	if ms := mandates(); len(ms) != 0 {
+		t.Fatalf("the mandate after stopping: %v", ms)
+	}
+	if d := settings(); d.Category != 0 {
+		t.Fatalf("stopped: %+v", d)
+	}
+	if n := len(issues()); n < 2 {
+		t.Fatalf("the issues after stopping: %d", n)
+	}
+}
