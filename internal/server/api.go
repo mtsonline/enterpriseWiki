@@ -253,6 +253,7 @@ func (s *Server) routes() {
 	s.routesAlias()
 	s.routesSignatures()
 	s.routesSessions()
+	s.routesMandates()
 	s.routesProviderAdmin()
 	s.routesSCIM()
 	s.routesMFA()

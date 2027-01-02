@@ -1147,6 +1147,25 @@ CREATE TABLE mail_outbox (
 CREATE INDEX mail_outbox_due ON mail_outbox(next_attempt_at) WHERE status = 'queued';
 CREATE INDEX mail_outbox_created ON mail_outbox(created_at DESC);
 
+-- Mandates of SDK plugins (sdkhost/mandates.go): a plugin may later act
+-- for the person, for exactly what the person started in it (purpose),
+-- until not_after and as often as uses_left allows. The person and the
+-- administration see and revoke them; every step is audited.
+CREATE TABLE sdk_mandates (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    plugin_id   text NOT NULL CHECK (length(plugin_id) BETWEEN 1 AND 100),
+    user_id     bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose     text NOT NULL CHECK (length(purpose) BETWEEN 1 AND 200),
+    label       jsonb NOT NULL CHECK (jsonb_typeof(label) = 'object'),
+    not_after   timestamptz NOT NULL,
+    uses_left   int NOT NULL CHECK (uses_left BETWEEN 0 AND 100),
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz,
+    revoked_at  timestamptz,
+    revoked_by  text NOT NULL DEFAULT '' CHECK (revoked_by IN ('', 'plugin', 'person', 'admin'))
+);
+CREATE INDEX sdk_mandates_person ON sdk_mandates(user_id, plugin_id) WHERE revoked_at IS NULL;
+
 -- One row per recipient: delivered, still pending (temporary errors are
 -- retried without limit) or failed permanently (5xx or bounce).
 -- Key of the marks of bounces (VERP address and X-Ewiki-Message carry an
