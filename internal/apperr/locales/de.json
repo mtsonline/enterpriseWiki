@@ -1559,6 +1559,7 @@
  "field %q: %q is no field of the same type above it": "Feld %q: %q ist kein Feld derselben Art darüber",
  "start button: at most %d characters": "Startschaltfläche: höchstens %d Zeichen",
  "language: at most 35 characters": "Sprache: höchstens 35 Zeichen",
+ "time_zone: the name of a time zone (IANA, e.g. Europe/Vienna) or empty": "time_zone: der Name einer Zeitzone (IANA, z. B. Europe/Vienna) oder leer",
  "translation into %q: an image needs an alternative text": "Übersetzung in %q: Ein Bild braucht einen Alternativtext",
  "translation into %q: not another language of this wiki": "Übersetzung in %q: keine weitere Sprache dieses Wikis",
  "translation into %q: title at most 200, text at most 600 characters": "Übersetzung in %q: Titel höchstens 200, Text höchstens 600 Zeichen",
