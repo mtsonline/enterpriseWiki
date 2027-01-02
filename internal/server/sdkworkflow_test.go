@@ -212,10 +212,10 @@ func TestSDKWorkflowTriggers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	type started struct{ title, text, tag, site, by string }
+	type started struct{ title, text, tag, site, workflow, by string }
 	cases := func() []started {
 		t.Helper()
-		rows, err := e.app.DB.Query(ctx, `SELECT i.title, coalesce(i.data->>'text',''), coalesce(i.trigger->>'trigger.data.tag',''), coalesce(i.trigger->>'trigger.data.site',''), u.username
+		rows, err := e.app.DB.Query(ctx, `SELECT i.title, coalesce(i.data->>'text',''), coalesce(i.trigger->>'trigger.data.tag',''), coalesce(i.trigger->>'trigger.data.site',''), coalesce(i.trigger->>'trigger.data.workflow',''), u.username
 			FROM plugin_workflow_instances i JOIN users u ON u.id=i.started_by WHERE i.element_id=$1 ORDER BY i.id`, wf)
 		if err != nil {
 			t.Fatal(err)
@@ -224,7 +224,7 @@ func TestSDKWorkflowTriggers(t *testing.T) {
 		var out []started
 		for rows.Next() {
 			var s started
-			if err := rows.Scan(&s.title, &s.text, &s.tag, &s.site, &s.by); err != nil {
+			if err := rows.Scan(&s.title, &s.text, &s.tag, &s.site, &s.workflow, &s.by); err != nil {
 				t.Fatal(err)
 			}
 			out = append(out, s)
@@ -268,7 +268,7 @@ func TestSDKWorkflowTriggers(t *testing.T) {
 	greetings(2)
 	poll()
 	c := cases()
-	if len(c) != 2 || c[0].title != "Greeting 1" || c[1].title != "Greeting 2" || c[1].text != "Welcome" || c[0].tag != "first" || c[0].site != e.app.Site || c[0].site == "" || c[0].by != "admin" || cursor() != "2" {
+	if len(c) != 2 || c[0].title != "Greeting 1" || c[1].title != "Greeting 2" || c[1].text != "Welcome" || c[0].tag != "first" || c[0].site != e.app.Site || c[0].site == "" || c[0].workflow != fmt.Sprint(wf) || c[0].by != "admin" || cursor() != "2" {
 		t.Fatalf("two greetings: %+v, cursor %q", c, cursor())
 	}
 	// not due yet: not asked
