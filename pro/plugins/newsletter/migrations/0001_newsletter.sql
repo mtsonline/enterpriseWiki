@@ -140,10 +140,25 @@ CREATE TABLE issues (
     sent_by     bigint,
     sent_at     timestamptz,
     recipients  int,
+    -- a planned send (schedule.go): the moment, who planned it, the
+    -- mandate of that person for this send, whether older translations
+    -- were confirmed, the version of the page then; the error of the last
+    -- planned send that could not go out, and tries without an answer
+    scheduled_at       timestamptz,
+    scheduled_by       bigint,
+    scheduled_mandate  text CHECK (length(scheduled_mandate) BETWEEN 1 AND 100),
+    scheduled_outdated boolean NOT NULL DEFAULT false,
+    scheduled_revision bigint CHECK (scheduled_revision > 0),
+    schedule_error     text CHECK (length(schedule_error) BETWEEN 1 AND 500),
+    schedule_tries     int NOT NULL DEFAULT 0 CHECK (schedule_tries >= 0),
+    CHECK ((scheduled_at IS NULL) = (scheduled_mandate IS NULL)),
+    CHECK (scheduled_at IS NULL OR state = 'draft'),
     CHECK ((state = 'sent') = (sent_at IS NOT NULL)),
     CHECK (element IS NOT NULL OR length(body) >= 1),
     CHECK (revision IS NULL OR element IS NOT NULL)
 );
 -- a page is the issue of one newsletter
 CREATE UNIQUE INDEX issues_element ON issues (site, element) WHERE element IS NOT NULL;
+-- the planned sends that are due, for the job scheduled-send
+CREATE INDEX issues_scheduled ON issues (site, scheduled_at) WHERE scheduled_at IS NOT NULL;
 CREATE INDEX issues_newsletter ON issues (site, newsletter, id DESC);

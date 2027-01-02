@@ -29,6 +29,9 @@ grants:
   - key: mail.send
     reason:
       text: {en: "Sends a test of an issue to the person who asks, the issues to the contacts as list mail (once the administration allows list mail) and the link to confirm a sign-up to its address (once the administration allows e-mail to other addresses).", de: "Schickt der fragenden Person einen Test einer Ausgabe, den Kontakten die Ausgaben als Listenmail (sobald die Administration Listenmail erlaubt) und den Link zum Bestätigen einer Anmeldung an ihre Adresse (sobald die Administration E-Mail an andere Adressen erlaubt)."}
+  - key: mandates.use
+    reason:
+      text: {en: "Sends an issue at the moment a person planned, in that person's name and with that person's permissions then; the person sees and revokes the mandate in the profile.", de: "Verschickt eine Ausgabe zu dem Zeitpunkt, den eine Person geplant hat, in ihrem Namen und mit ihren Rechten zu diesem Zeitpunkt; die Person sieht und widerruft die Vollmacht im Profil."}
   - key: users.read
     reason:
       text: {en: "Sends issues to people of the wiki that a manager chose, as the sender may see them.", de: "Schickt Ausgaben an Personen des Wikis, die eine verwaltende Person gewählt hat, so wie die sendende Person sie sehen darf."}
@@ -93,6 +96,13 @@ jobs:
   - name: pending-cleanup
     interval_seconds: 3600
     timeout_seconds: 60
+  # sends the planned issues whose moment has come, each with the mandate
+  # of the person who planned it (schedule.go)
+  - name: scheduled-send
+    interval_seconds: 60
+    timeout_seconds: 600
+    per_site: true
+    manual: true
 permissions:
   - key: pro.newsletter.manage
     scope: SCOPE_CATEGORY
@@ -613,6 +623,43 @@ actions:
         given: ['pro.newsletter.issues.add#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
         body_json: '{"include_outdated": true}'
+        status: 403
+  - id: pro.newsletter.issues.schedule
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/issues/{issue}/schedule
+    summary: {text: {en: Send an issue later, de: Eine Ausgabe später verschicken}}
+    description: {text: {en: "Plans the send of the draft for a moment. The person gives the plugin a mandate for exactly this send; at the moment the plugin sends with the person's permissions at that time and runs the checks again. Scheduling again replaces the moment.", de: "Plant das Verschicken des Entwurfs für einen Zeitpunkt. Die Person gibt dem Plugin eine Vollmacht für genau dieses Verschicken; zum Zeitpunkt verschickt das Plugin mit den Rechten, die die Person dann hat, und prüft alles noch einmal. Erneutes Planen ersetzt den Zeitpunkt."}}
+    permission: {key: pro.newsletter.send, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["at"], "properties": {"at": {"type": "string", "maxLength": 40, "description": "the moment in RFC 3339, in the future"}, "include_outdated": {"type": "boolean", "description": "the person confirms that translations older than the original go out"}}}'
+    response:
+      json: '{"type": "object", "properties": {"at": {"type": "string"}}}'
+    success_status: 200
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+        body_json: '{"at": "2099-01-01T08:00:00Z"}'
+        status: 403
+  - id: pro.newsletter.issues.unschedule
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: newsletters/{newsletter}/issues/{issue}/schedule
+    summary: {text: {en: Cancel the planned send of an issue, de: Das geplante Verschicken einer Ausgabe aufheben}}
+    description: {text: {en: "The issue stays a draft; the mandate for the send is revoked.", de: "Die Ausgabe bleibt ein Entwurf; die Vollmacht für das Verschicken wird widerrufen."}}
+    permission: {key: pro.newsletter.send, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
         status: 403
   # the public form "Newsletter sign-up" (public_forms: signup): guests too.
   # The wiki fills {newsletter} from the settings of the block and sends

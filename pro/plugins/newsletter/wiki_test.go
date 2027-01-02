@@ -1198,3 +1198,179 @@ func TestNewsletterTemplates(t *testing.T) {
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", tpl.Element), nil, nil, 200)
 }
+
+// TestNewsletterScheduled: a planned send goes out at its moment with the
+// mandate of the person who planned it (the job scheduled-send); the
+// person sees the mandate in the profile; cancelling revokes it; a
+// mandate the person revoked stops the send, and the issue keeps why.
+func TestNewsletterScheduled(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Planned " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Planned news", "text": "Later."}, &nl, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	reader := "later" + stamp + "@example.com"
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": reader, "consent": true}, nil, 201)
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_bulk": true}, nil, 200)
+	draft := func(subject string) string {
+		var is struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", nlPath+"/issues", map[string]string{"subject": subject, "body": "Hello later"}, &is, 201)
+		return fmt.Sprintf("%s/issues/%d", nlPath, is.ID)
+	}
+	type mandate struct {
+		ID      string            `json:"id"`
+		Plugin  string            `json:"plugin"`
+		Purpose string            `json:"purpose"`
+		Label   map[string]string `json:"label"`
+	}
+	mandatesFor := func(subject string) []mandate {
+		var all, out []mandate
+		admin.must("GET", "/api/v1/me/mandates", nil, &all, 200)
+		for _, m := range all {
+			if m.Plugin == "pro.newsletter" && strings.Contains(m.Label["en"], subject) {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	type issueState struct {
+		ID            int64  `json:"id"`
+		State         string `json:"state"`
+		ScheduledAt   string `json:"scheduled_at"`
+		ScheduleError string `json:"schedule_error"`
+	}
+	stateOf := func(path string) issueState {
+		var list struct {
+			Issues []issueState `json:"issues"`
+		}
+		admin.must("GET", nlPath+"/issues", nil, &list, 200)
+		for _, i := range list.Issues {
+			if strings.HasSuffix(path, "/"+strconv.FormatInt(i.ID, 10)) {
+				return i
+			}
+		}
+		t.Fatalf("no issue %s", path)
+		return issueState{}
+	}
+	// runJob runs the job by hand and gives its summary (the schedule may
+	// run it at the same time: then it is asked again)
+	runJob := func(dryRun bool) string {
+		for range 60 {
+			var run struct {
+				Summary string `json:"summary"`
+				Error   string `json:"error"`
+			}
+			st, b := admin.do("POST", "/api/v1/admin/plugins/sdk/pro.newsletter/jobs/scheduled-send/run", map[string]bool{"dry_run": dryRun, "wait": true})
+			if st == 409 {
+				time.Sleep(500 * time.Millisecond)
+				continue
+			}
+			if st != 200 || json.Unmarshal(b, &run) != nil || run.Error != "" {
+				t.Fatalf("the job: %d %s", st, b)
+			}
+			return run.Summary
+		}
+		t.Fatal("the job stays busy")
+		return ""
+	}
+	// due waits until the moment of a planned send has passed
+	due := func(at time.Time) {
+		for time.Now().Before(at) {
+			time.Sleep(time.Until(at) + 50*time.Millisecond)
+		}
+	}
+
+	// the moment: RFC 3339 and in the future
+	first := draft("First later " + stamp)
+	if st, _ := admin.do("POST", first+"/schedule", map[string]string{"at": "tomorrow"}); st != 400 {
+		t.Fatalf("a moment that is no moment: %d", st)
+	}
+	if st, _ := admin.do("POST", first+"/schedule", map[string]string{"at": time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)}); st != 400 {
+		t.Fatalf("a moment in the past: %d", st)
+	}
+	if st, _ := admin.do("POST", first+"/schedule", map[string]string{"at": time.Now().AddDate(0, 0, 100).UTC().Format(time.RFC3339)}); st != 400 {
+		t.Fatalf("a moment later than a mandate may last: %d", st)
+	}
+	// planned again, the new moment replaces the old one and its mandate
+	admin.must("POST", first+"/schedule", map[string]string{"at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, nil, 200)
+	at := time.Now().Add(2 * time.Second).Truncate(time.Second).Add(time.Second)
+	admin.must("POST", first+"/schedule", map[string]string{"at": at.UTC().Format(time.RFC3339)}, nil, 200)
+	if ms := mandatesFor("First later " + stamp); len(ms) != 1 || ms[0].Label["de"] == "" {
+		t.Fatalf("the mandate of the planned send: %+v", ms)
+	}
+	if s := stateOf(first); s.State != "draft" || s.ScheduledAt != at.UTC().Format(time.RFC3339) {
+		t.Fatalf("the planned issue: %+v", s)
+	}
+	due(at)
+	// a trial run sends nothing (the schedule may have sent it meanwhile)
+	trial := runJob(true)
+	switch s := stateOf(first); {
+	case strings.HasPrefix(trial, "1 scheduled issues due") && s.State == "draft":
+	case strings.HasPrefix(trial, "0 scheduled issues due") && s.State == "sent":
+	default:
+		t.Fatalf("a trial run: %q, the issue %+v", trial, s)
+	}
+	for stateOf(first).State != "sent" {
+		runJob(false)
+	}
+	mailFind(t, reader, regexp.MustCompile(`First later `+stamp))
+	if s := stateOf(first); s.ScheduledAt != "" || s.ScheduleError != "" {
+		t.Fatalf("the sent issue is no longer planned: %+v", s)
+	}
+	if ms := mandatesFor("First later " + stamp); len(ms) != 0 {
+		t.Fatalf("the mandate after the send: %+v", ms)
+	}
+
+	// sent by hand before its moment: the mandate is revoked
+	early := draft("Early later " + stamp)
+	admin.must("POST", early+"/schedule", map[string]string{"at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, nil, 200)
+	admin.must("POST", early+"/send", nil, nil, 200)
+	if s := stateOf(early); s.State != "sent" || s.ScheduledAt != "" {
+		t.Fatalf("sent by hand: %+v", s)
+	}
+	if ms := mandatesFor("Early later " + stamp); len(ms) != 0 {
+		t.Fatalf("the mandate after sending by hand: %+v", ms)
+	}
+
+	// cancelled: stays a draft, the mandate is revoked
+	second := draft("Second later " + stamp)
+	admin.must("POST", second+"/schedule", map[string]string{"at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, nil, 200)
+	admin.must("DELETE", second+"/schedule", nil, nil, 204)
+	if st, _ := admin.do("DELETE", second+"/schedule", nil); st != 409 {
+		t.Fatalf("cancelling twice: %d", st)
+	}
+	if s := stateOf(second); s.State != "draft" || s.ScheduledAt != "" {
+		t.Fatalf("the cancelled issue: %+v", s)
+	}
+	if ms := mandatesFor("Second later " + stamp); len(ms) != 0 {
+		t.Fatalf("the mandate after cancelling: %+v", ms)
+	}
+	// a draft that is deleted takes its mandate with it
+	admin.must("POST", second+"/schedule", map[string]string{"at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, nil, 200)
+	admin.must("DELETE", second, nil, nil, 204)
+	if ms := mandatesFor("Second later " + stamp); len(ms) != 0 {
+		t.Fatalf("the mandate after deleting the draft: %+v", ms)
+	}
+
+	// the person revokes the mandate: nothing goes out, the issue says why
+	third := draft("Third later " + stamp)
+	at = time.Now().Add(2 * time.Second).Truncate(time.Second).Add(time.Second)
+	admin.must("POST", third+"/schedule", map[string]string{"at": at.UTC().Format(time.RFC3339)}, nil, 200)
+	ms := mandatesFor("Third later " + stamp)
+	if len(ms) != 1 {
+		t.Fatalf("the mandate: %+v", ms)
+	}
+	admin.must("DELETE", "/api/v1/me/mandates/"+ms[0].ID, nil, nil, 204)
+	due(at)
+	for stateOf(third).ScheduledAt != "" {
+		runJob(false)
+	}
+	if s := stateOf(third); s.State != "draft" || !strings.Contains(s.ScheduleError, "mandate") {
+		t.Fatalf("a planned send without its mandate: %+v", s)
+	}
+}

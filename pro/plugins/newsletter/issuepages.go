@@ -197,12 +197,13 @@ type issueContent struct {
 }
 
 // readIssue reads an issue of the newsletter: from its row, and for an
-// issue written as a page the page itself (asked outside any transaction:
-// the host is not part of it).
-func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issueContent, error) {
+// issue written as a page the page itself, with the rights of the person
+// of the call in ctx (asked outside any transaction: the host is not part
+// of it).
+func (n *newsletter) readIssue(ctx context.Context, db *sql.DB, nl, id int64) (issueContent, error) {
 	var c issueContent
 	var element sql.NullInt64
-	err := db.QueryRowContext(r.Context(), `SELECT subject, body, element FROM issues WHERE id = $1 AND site = $3 AND newsletter = $2`, id, nl, siteOf(r)).
+	err := db.QueryRowContext(ctx, `SELECT subject, body, element FROM issues WHERE id = $1 AND site = $3 AND newsletter = $2`, id, nl, site(plugin.Call(ctx))).
 		Scan(&c.Subject, &c.Text, &element)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, errNotFound
@@ -212,11 +213,11 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 	}
 	c.Element = element.Int64
 	ref := &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(c.Element, 10)}
-	e, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{Ref: ref})
+	e, err := n.host.Content.GetElement(plugin.ForCall(ctx), &pluginv1.GetElementRequest{Ref: ref})
 	if err != nil {
 		return c, err
 	}
-	base := plugin.Call(r.Context()).GetSiteUrl()
+	base := plugin.Call(ctx).GetSiteUrl()
 	first := versionOf(e, base, c.Subject)
 	c.Subject, c.Text, c.HTML, c.URL, c.Revision = first.Subject, first.Text, first.HTML, first.URL, first.Revision
 	c.Default = e.GetLanguage()
@@ -233,7 +234,7 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 		if _, ok := c.Versions[lang]; ok || len(c.Versions)+len(c.OutdatedVersions) >= maxVersions {
 			continue
 		}
-		v, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{Ref: ref, Language: lang})
+		v, err := n.host.Content.GetElement(plugin.ForCall(ctx), &pluginv1.GetElementRequest{Ref: ref, Language: lang})
 		if err != nil {
 			return c, err
 		}
@@ -257,7 +258,7 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 	}
 	slices.Sort(c.Outdated)
 	if c.Images {
-		if err := n.embedIssuePictures(plugin.ForCall(r.Context()), db, &c); err != nil {
+		if err := n.embedIssuePictures(plugin.ForCall(ctx), db, &c); err != nil {
 			return c, err
 		}
 	}
@@ -285,16 +286,22 @@ func (n *newsletter) embedIssuePictures(ctx context.Context, db *sql.DB, c *issu
 	return nil
 }
 
-// outdatedOf lists the translations of an issue page that are older than
-// its original, as the person of ctx may see the page (none for a text
-// issue, or when the page cannot be read).
-func (n *newsletter) outdatedOf(ctx context.Context, element int64) []string {
+// pageState is what the overview shows of an issue page: the
+// translations older than its original and the current version, as the
+// person of ctx may see the page (nothing for a text issue, or when the
+// page cannot be read).
+type pageState struct {
+	Outdated []string
+	Revision int64
+}
+
+func (n *newsletter) pageStateOf(ctx context.Context, element int64) pageState {
 	if element == 0 {
-		return nil
+		return pageState{}
 	}
 	e, err := n.host.Content.GetElement(ctx, &pluginv1.GetElementRequest{Ref: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(element, 10)}})
 	if err != nil {
-		return nil
+		return pageState{}
 	}
 	var out []string
 	for _, t := range e.GetTranslations() {
@@ -303,7 +310,7 @@ func (n *newsletter) outdatedOf(ctx context.Context, element int64) []string {
 		}
 	}
 	slices.Sort(out)
-	return out
+	return pageState{Outdated: out, Revision: e.GetRevision()}
 }
 
 // withOutdated lets the outdated translations go out as well (the sender

@@ -18,6 +18,8 @@ import (
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // sendPortion is how many contacts one outbox entry of list mail names;
@@ -41,6 +43,10 @@ type issue struct {
 	// version that went out
 	Element  int64 `json:"element,omitempty"`
 	Revision int64 `json:"revision,omitempty"`
+	// ScheduledAt: the moment of a planned send; ScheduleError: why the
+	// last planned send did not go out
+	ScheduledAt   string `json:"scheduled_at,omitempty"`
+	ScheduleError string `json:"schedule_error,omitempty"`
 }
 
 // issueInput is the body of a new or changed draft.
@@ -76,7 +82,8 @@ func listIssues(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	rows, err := db.QueryContext(r.Context(), `SELECT id, subject, body, state,
 		to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
 		COALESCE(to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''), COALESCE(recipients, 0),
-		COALESCE(element, 0), COALESCE(revision, 0)
+		COALESCE(element, 0), COALESCE(revision, 0),
+		COALESCE(to_char(scheduled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''), COALESCE(schedule_error, '')
 		FROM issues WHERE site = $2 AND newsletter = $1 ORDER BY id DESC LIMIT 100`, nl, siteOf(r))
 	if err != nil {
 		dbError(w)
@@ -86,7 +93,7 @@ func listIssues(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	out := []issue{}
 	for rows.Next() {
 		var x issue
-		if err := rows.Scan(&x.ID, &x.Subject, &x.Body, &x.State, &x.UpdatedAt, &x.SentAt, &x.Recipients, &x.Element, &x.Revision); err != nil {
+		if err := rows.Scan(&x.ID, &x.Subject, &x.Body, &x.State, &x.UpdatedAt, &x.SentAt, &x.Recipients, &x.Element, &x.Revision, &x.ScheduledAt, &x.ScheduleError); err != nil {
 			dbError(w)
 			return
 		}
@@ -155,19 +162,23 @@ func updateIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	answerChange(w, err)
 }
 
-// removeIssue deletes a draft; a sent issue is kept (409).
-func removeIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+// removeIssue deletes a draft; a sent issue is kept (409). The mandate of
+// a planned send is revoked with it.
+func (n *newsletter) removeIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	nl, id, ok := issuePath(w, r)
 	if !ok {
 		return
 	}
+	var mandate string
 	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
 		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(r.Context(), `DELETE FROM issues WHERE id = $1`, id)
-		return err
+		return tx.QueryRowContext(r.Context(), `DELETE FROM issues WHERE id = $1 RETURNING COALESCE(scheduled_mandate, '')`, id).Scan(&mandate)
 	})
+	if err == nil {
+		n.revokeMandate(r.Context(), siteOf(r), mandate)
+	}
 	answerChange(w, err)
 }
 
@@ -226,7 +237,7 @@ func (n *newsletter) testIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 	}
 	// the issue, for an issue written as a page the page as the person may
 	// see it (asked before the transaction: the host is not part of it)
-	c, err := n.readIssue(r, db, nl, id)
+	c, err := n.readIssue(r.Context(), db, nl, id)
 	if err != nil && !errors.Is(err, errNotFound) {
 		contentError(w, err)
 		return
@@ -303,59 +314,103 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 	if !ok {
 		return
 	}
-	call := plugin.Call(r.Context())
-	limit, err := n.limit(r.Context(), recipientsLimit)
+	// translations older than the original go out only when the sender
+	// confirms it (send-outdated): a translation may have come first
+	mandate := scheduledMandate(r.Context(), db, siteOf(r), id)
+	sent, err := n.send(r.Context(), db, nl, id, strings.HasSuffix(r.URL.Path, "/send-outdated"))
 	if err != nil {
-		http.Error(w, "the host did not answer", http.StatusBadGateway)
+		sendError(w, err)
 		return
+	}
+	// sent by hand before its time: the schedule's mandate is not needed
+	n.revokeMandate(r.Context(), siteOf(r), mandate)
+	writeJSON(w, http.StatusOK, map[string]any{"sent": sent})
+}
+
+// outdatedError: translations older than the original, not confirmed.
+type outdatedError struct{ langs []string }
+
+func (e outdatedError) Error() string {
+	return "the translations " + strings.Join(e.langs, ", ") + " are older than the original: send with send-outdated to include them"
+}
+
+// sendError answers a send that did not happen.
+func sendError(w http.ResponseWriter, err error) {
+	var pgErr *pgconn.PgError
+	var outdated outdatedError
+	switch {
+	case errors.As(err, &outdated):
+		http.Error(w, outdated.Error(), http.StatusConflict)
+	case errors.Is(err, errAudienceTooLarge):
+		http.Error(w, "the newsletter has more recipients than an issue may reach (limit "+recipientsLimit+")", http.StatusConflict)
+	case errors.Is(err, errTooMany):
+		http.Error(w, "the newsletter has more contacts than an issue may reach (limit "+recipientsLimit+")", http.StatusConflict)
+	case errors.As(err, &pgErr) && pgErr.Code == "42501":
+		// the administration did not allow list mail for the plugin
+		http.Error(w, pgErr.Message, http.StatusForbidden)
+	case errors.Is(err, errNotFound), errors.Is(err, errNotDraft), errors.Is(err, errIsPage):
+		answerChange(w, err)
+	case errors.Is(err, errHost):
+		http.Error(w, "the host did not answer", http.StatusBadGateway)
+	case status.Code(err) != codes.Unknown:
+		// a refusal of the host (people or content), as the sender may see them
+		contentError(w, err)
+	default:
+		answerChange(w, err)
+	}
+}
+
+// errHost: the host did not answer a question of the plugin.
+var errHost = errors.New("the host did not answer")
+
+// send sends an issue as list mail to every active contact, with the
+// rights of the person of the call in ctx (by hand, or through the
+// mandate of a scheduled send): the people and groups of the wiki as the
+// sender may see them, the page as the sender may see it now. Everything
+// that follows is stored in one transaction: the mail in the outbox, the
+// issue as sent (no longer scheduled) and the audit entry; the issue is
+// locked, so it never goes out twice. withOutdated includes translations
+// older than the original, otherwise they stop the send.
+func (n *newsletter) send(ctx context.Context, db *sql.DB, nl, id int64, withOutdated bool) (int, error) {
+	call := plugin.Call(ctx)
+	limit, err := n.limit(ctx, recipientsLimit)
+	if err != nil {
+		return 0, errHost
 	}
 	// the people and groups of the wiki, as the sender may see them (asked
 	// before the transaction: the host is not part of it)
-	wiki, err := n.audienceAddresses(plugin.ForCall(r.Context()), db, site(call), nl, limit)
-	switch {
-	case errors.Is(err, errAudienceTooLarge):
-		http.Error(w, "the newsletter has more recipients than an issue may reach (limit "+recipientsLimit+")", http.StatusConflict)
-		return
-	case err != nil:
-		peopleError(w, err)
-		return
+	wiki, err := n.audienceAddresses(plugin.ForCall(ctx), db, site(call), nl, limit)
+	if err != nil {
+		return 0, err
 	}
 	// the issue, for an issue written as a page the page as the sender may
 	// see it now (the version that goes out is recorded with it)
-	c, err := n.readIssue(r, db, nl, id)
-	if errors.Is(err, errNotFound) {
-		answerChange(w, err)
-		return
-	}
+	c, err := n.readIssue(ctx, db, nl, id)
 	if err != nil {
-		contentError(w, err)
-		return
+		return 0, err
 	}
-	// translations older than the original go out only when the sender
-	// confirms it (send-outdated): a translation may have come first
 	if len(c.Outdated) > 0 {
-		if !strings.HasSuffix(r.URL.Path, "/send-outdated") {
-			http.Error(w, "the translations "+strings.Join(c.Outdated, ", ")+" are older than the original: send with send-outdated to include them", http.StatusConflict)
-			return
+		if !withOutdated {
+			return 0, outdatedError{c.Outdated}
 		}
 		c.withOutdated()
 	}
 	sent := 0
-	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
-		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
+	err = inTx(ctx, db, func(tx *sql.Tx) error {
+		if err := lockDraft(ctx, tx, site(call), nl, id); err != nil {
 			return err
 		}
-		if err := addWikiContacts(r.Context(), tx, site(call), nl, wiki, personID(call)); err != nil {
+		if err := addWikiContacts(ctx, tx, site(call), nl, wiki, personID(call)); err != nil {
 			return err
 		}
 		var count int64
-		if err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM contacts WHERE site = $2 AND newsletter = $1 AND state = 'active'`, nl, site(call)).Scan(&count); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM contacts WHERE site = $2 AND newsletter = $1 AND state = 'active'`, nl, site(call)).Scan(&count); err != nil {
 			return err
 		}
 		if count > limit {
 			return errTooMany
 		}
-		l, err := lettersOf(r.Context(), tx, site(call), nl)
+		l, err := lettersOf(ctx, tx, site(call), nl)
 		if err != nil {
 			return err
 		}
@@ -363,7 +418,7 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 		subj, text, htmlParts := mailParts(c, l)
 		after := int64(0)
 		for {
-			portion, last, err := contactPortion(r.Context(), tx, site(call), nl, after, fallback, c)
+			portion, last, err := contactPortion(ctx, tx, site(call), nl, after, fallback, c)
 			if err != nil {
 				return err
 			}
@@ -371,15 +426,15 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 				break
 			}
 			b, _ := json.Marshal(portion)
-			if err := withHTML(r.Context(), tx, htmlParts, func(h any) error {
+			if err := withHTML(ctx, tx, htmlParts, func(h any) error {
 				var pictures any // only with the HTML part; kept once for all portions
 				if h != nil {
 					var err error
-					if pictures, err = putPictures(r.Context(), tx, "issue-"+strconv.FormatInt(id, 10), c.Pictures); err != nil {
+					if pictures, err = putPictures(ctx, tx, "issue-"+strconv.FormatInt(id, 10), c.Pictures); err != nil {
 						return err
 					}
 				}
-				_, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.bulk_mail($1, $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb, images_key => $6::text)`,
+				_, err := tx.ExecContext(ctx, `SELECT ewiki_outbox.bulk_mail($1, $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb, images_key => $6::text)`,
 					site(call), string(b), string(subj), string(text), h, pictures)
 				return err
 			}); err != nil {
@@ -388,12 +443,21 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 			sent += len(portion)
 			after = last
 		}
-		// the subject and, for a page, the version that went out
-		if _, err := tx.ExecContext(r.Context(), `UPDATE issues SET state = 'sent', sent_at = now(), sent_by = $2, recipients = $3, subject = $4, revision = NULLIF($5, 0) WHERE id = $1`,
-			id, personID(call), sent, c.Subject, c.Revision); err != nil {
+		// the subject and, for a page, the version that went out; a
+		// schedule ends with the send (its mandate is revoked after it)
+		var scheduled sql.NullTime // the row is locked (lockDraft)
+		if err := tx.QueryRowContext(ctx, `SELECT scheduled_at FROM issues WHERE id = $1`, id).Scan(&scheduled); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE issues SET state = 'sent', sent_at = now(), sent_by = $2, recipients = $3, subject = $4, revision = NULLIF($5, 0),
+				scheduled_at = NULL, scheduled_by = NULL, scheduled_mandate = NULL, scheduled_outdated = false, scheduled_revision = NULL, schedule_error = NULL, schedule_tries = 0
+			WHERE id = $1`, id, personID(call), sent, c.Subject, c.Revision); err != nil {
 			return err
 		}
 		detail := map[string]any{"issue": id, "recipients": sent}
+		if scheduled.Valid {
+			detail["scheduled"] = scheduled.Time.UTC().Format(time.RFC3339)
+		}
 		if c.Element != 0 {
 			detail["element"], detail["revision"] = c.Element, c.Revision
 			revisions := map[string]int64{}
@@ -405,20 +469,9 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 				detail["outdated"] = c.Outdated // confirmed by the sender
 			}
 		}
-		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.send", nl, detail)
+		return audit(ctx, tx, call.GetSite(), "pro.newsletter.issue.send", nl, detail)
 	})
-	var pgErr *pgconn.PgError
-	switch {
-	case errors.As(err, &pgErr) && pgErr.Code == "42501":
-		// the administration did not allow list mail for the plugin
-		http.Error(w, pgErr.Message, http.StatusForbidden)
-	case errors.Is(err, errTooMany):
-		http.Error(w, "the newsletter has more contacts than an issue may reach (limit "+recipientsLimit+")", http.StatusConflict)
-	case err != nil:
-		answerChange(w, err)
-	default:
-		writeJSON(w, http.StatusOK, map[string]any{"sent": sent})
-	}
+	return sent, err
 }
 
 // errTooMany: more contacts than the limit of recipients allows.

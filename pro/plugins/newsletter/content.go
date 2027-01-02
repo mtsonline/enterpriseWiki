@@ -113,7 +113,7 @@ func (n *newsletter) checkIssue(w http.ResponseWriter, r *http.Request, db *sql.
 		return
 	}
 	st := siteOf(r)
-	c, err := n.readIssue(r, db, nl, id)
+	c, err := n.readIssue(r.Context(), db, nl, id)
 	if errors.Is(err, errNotFound) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return

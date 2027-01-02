@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -104,8 +105,8 @@ func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeVie
 		n.withTitles(ctx, params.Element, templates)
 	}
 	if may["pro.newsletter.write"] || may["pro.newsletter.send"] {
-		part, err := issuesPart(ctx, db, st, params.Element, may["pro.newsletter.write"], may["pro.newsletter.send"], func(element int64) []string {
-			return n.outdatedOf(ctx, element)
+		part, err := issuesPart(ctx, db, st, params.Element, may["pro.newsletter.write"], may["pro.newsletter.send"], func(element int64) pageState {
+			return n.pageStateOf(ctx, element)
 		}, templates)
 		if err != nil {
 			return nil, err
@@ -223,7 +224,7 @@ func importPart(nl int64, total int64) node {
 // issuesPart: the drafts, each with its form (write) and the buttons for
 // a test, sending (send) and deleting; the form for a new draft; the sent
 // issues.
-func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, send bool, outdatedOf func(element int64) []string, templates []templateEntry) (node, error) {
+func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, send bool, stateOf func(element int64) pageState, templates []templateEntry) (node, error) {
 	id := strconv.FormatInt(nl, 10)
 	cur, err := readSettings(ctx, db, st, nl)
 	if err != nil {
@@ -231,15 +232,18 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 	}
 	textOnly := cur.TextOnly
 	children := []node{}
-	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body, COALESCE(element, 0) FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts, st)
+	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body, COALESCE(element, 0), scheduled_at, scheduled_outdated, COALESCE(scheduled_revision, 0), COALESCE(schedule_error, '')
+		FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts, st)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
 	}
 	defer func() { _ = drafts.Close() }()
 	for drafts.Next() {
-		var issue, element int64
-		var subject, body string
-		if err := drafts.Scan(&issue, &subject, &body, &element); err != nil {
+		var issue, element, scheduledRevision int64
+		var subject, body, scheduleError string
+		var scheduled sql.NullTime
+		var scheduledOutdated bool
+		if err := drafts.Scan(&issue, &subject, &body, &element, &scheduled, &scheduledOutdated, &scheduledRevision, &scheduleError); err != nil {
 			return nil, status.Error(codes.Unavailable, "database")
 		}
 		p := node{"newsletter": id, "issue": strconv.FormatInt(issue, 10)}
@@ -268,7 +272,11 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		} else {
 			part = append(part, node{"kind": "text", "text": tr("Draft: "+subject, "Entwurf: "+subject)})
 		}
-		if outdated := outdatedOf(element); send && len(outdated) > 0 {
+		page := stateOf(element)
+		if send {
+			part = append(part, schedulePart(p, subject, page, scheduled, scheduledOutdated, scheduledRevision, scheduleError)...)
+		}
+		if outdated := page.Outdated; send && len(outdated) > 0 {
 			// older translations: sending asks to confirm that they go out
 			langs := strings.Join(outdated, ", ")
 			part = append(part, node{"kind": "form", "label": tr("Send "+subject+" to all contacts", subject+" an alle Kontakte verschicken"),
@@ -317,6 +325,51 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		children = append(children, node{"kind": "notice", "tone": "info", "text": tr("No issues yet.", "Noch keine Ausgaben.")})
 	}
 	return node{"kind": "section", "title": tr("Issues", "Ausgaben"), "children": children}, nil
+}
+
+// schedulePart shows the planned send of a draft and lets a person who
+// may send plan it, change the moment or cancel it. The moment is chosen
+// in the person's time zone (a datetime field) and shown in UTC as well.
+func schedulePart(p node, subject string, page pageState, scheduled sql.NullTime, confirmedOutdated bool, revision int64, scheduleError string) []node {
+	var part []node
+	if scheduleError != "" {
+		part = append(part, node{"kind": "notice", "tone": "error",
+			"text": tr("The planned send of "+subject+" did not go out: "+scheduleError, "Das geplante Verschicken von "+subject+" ist nicht erfolgt: "+scheduleError)})
+	}
+	value := ""
+	if scheduled.Valid {
+		value = scheduled.Time.UTC().Format(time.RFC3339)
+		when := scheduled.Time.UTC().Format("2006-01-02 15:04") + " UTC"
+		part = append(part, node{"kind": "notice", "tone": "info",
+			"text": tr(subject+" will be sent on "+when+", with the permissions of the person who planned it.",
+				subject+" wird am "+when+" verschickt, mit den Rechten der Person, die es geplant hat.")})
+		if revision != 0 && page.Revision != 0 && page.Revision != revision {
+			part = append(part, node{"kind": "notice", "tone": "warning",
+				"text": tr("The page changed after the send was planned. The version at the moment of the send goes out.",
+					"Die Seite wurde nach dem Planen geändert. Es geht die Fassung zum Zeitpunkt des Verschickens hinaus.")})
+		}
+		part = append(part, node{"kind": "button", "label": tr("Cancel the planned send of "+subject, "Geplantes Verschicken von "+subject+" aufheben"),
+			"action": "pro.newsletter.issues.unschedule", "params": p, "variant": "secondary"})
+	}
+	fields := []node{{"name": "at", "label": tr("Send on", "Verschicken am"), "type": "datetime", "value": value, "required": true,
+		"help": tr("At this moment the issue goes to all contacts.", "Zu diesem Zeitpunkt geht die Ausgabe an alle Kontakte.")}}
+	if len(page.Outdated) > 0 {
+		langs := strings.Join(page.Outdated, ", ")
+		on := "false"
+		if confirmedOutdated {
+			on = "true"
+		}
+		fields = append(fields, node{"name": "include_outdated", "type": "bool", "value": on,
+			"label": tr("The translations "+langs+" are older than the original. Send them as they are.",
+				"Die Übersetzungen "+langs+" sind älter als das Original. Sie so verschicken, wie sie sind."),
+			"help": tr("Without this, update the translations first.", "Sonst aktualisieren Sie zuerst die Übersetzungen.")})
+	}
+	label := tr("Send "+subject+" later", subject+" später verschicken")
+	if scheduled.Valid {
+		label = tr("Change the moment to send "+subject, "Zeitpunkt für "+subject+" ändern")
+	}
+	return append(part, node{"kind": "form", "label": label, "action": "pro.newsletter.issues.schedule", "params": p,
+		"submit": tr("Plan the send", "Verschicken planen"), "fields": fields})
 }
 
 // newIssueForm is the form "New issue": a page of the newsletter,
