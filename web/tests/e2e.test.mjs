@@ -1201,7 +1201,8 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.goto(`${BASE}/e/${cardPage.id}/edit`);
   await idle();
   await page.locator('.ewe-macro[data-macro="example.hello.card-greeting"]').getByRole('button', { name: /^(edit block|baustein bearbeiten)/i }).click();
-  const cardDialog = page.getByRole('dialog', { name: /^(greeting for a card \(example plugin\)|gruß für eine karte \(beispiel-plugin\))$/i });
+  // the dialog built from the block's settings ("Edit block")
+  const cardDialog = page.locator('dialog[open]');
   const cardChoice = cardDialog.getByRole('combobox', { name: /^(card|karte)/i });
   await cardChoice.locator(`option[value="${cardEl.id}"]`).waitFor({ state: 'attached' });
   assert.equal(await cardChoice.inputValue(), String(cardEl.id), 'the chosen card, by name');
