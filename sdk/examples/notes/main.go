@@ -476,9 +476,10 @@ func (n *notes) mux() http.Handler {
 			Mail bool    `json:"mail"` // also by e-mail
 			// for the e-mail: other addresses, an HTML part and the note as a
 			// file, each only if the administrator allowed it for the plugin
-			MailTo     []string `json:"mail_to"`
-			MailHTML   bool     `json:"mail_html"`
-			MailAttach bool     `json:"mail_attach"`
+			MailTo      []string `json:"mail_to"`
+			MailHTML    bool     `json:"mail_html"`
+			MailAttach  bool     `json:"mail_attach"`
+			MailPicture bool     `json:"mail_picture"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "invalid body", http.StatusBadRequest)
@@ -504,7 +505,7 @@ func (n *notes) mux() http.Handler {
 				}
 			}
 			if in.Mail && len(in.For)+len(in.MailTo) > 0 {
-				return mailTo(r.Context(), tx, call.GetSite(), in.For, in.MailTo, in.Text, in.MailHTML, in.MailAttach)
+				return mailTo(r.Context(), tx, call.GetSite(), in.For, in.MailTo, in.Text, mailParts{html: in.MailHTML, attach: in.MailAttach, picture: in.MailPicture})
 			}
 			return nil
 		})
@@ -628,12 +629,21 @@ func notifyFor(ctx context.Context, tx *sql.Tx, site string, people []int64, tex
 	return err
 }
 
+// mailParts are the parts of a note's e-mail besides its text: an HTML
+// part, the note as a file, a picture in the HTML part.
+type mailParts struct {
+	html, attach, picture bool
+}
+
+// dotPNG is a picture of one pixel (the picture of the example).
+const dotPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
 // mailTo sends the note by e-mail to people of the wiki and, if the
 // administrator allowed it for the plugin, to other addresses, with an HTML
-// part and the note as a file; through the outbox in the plugin's
-// transaction tx (grant mail.send). The wiki sends one message per
-// recipient, with its own sender, in each person's language.
-func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, addresses []string, text string, withHTML, attach bool) error {
+// part (and a picture in it) and the note as a file; through the outbox in
+// the plugin's transaction tx (grant mail.send). The wiki sends one message
+// per recipient, with its own sender, in each person's language.
+func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, addresses []string, text string, parts mailParts) error {
 	if site == "" {
 		site = "main"
 	}
@@ -649,15 +659,26 @@ func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, addres
 	if err != nil {
 		return err
 	}
-	var htmlPart, files any // NULL unless asked for
-	if withHTML {
-		b, err := json.Marshal(map[string]string{"en": "<p><b>A note:</b> " + html.EscapeString(text) + "</p>"})
+	var htmlPart, files, pictures any // NULL unless asked for
+	if parts.html {
+		page := "<p><b>A note:</b> " + html.EscapeString(text) + "</p>"
+		if parts.picture {
+			// the picture is a part of the message (kept once as a set,
+			// named by its key; the same key again is a repetition)
+			if _, err := tx.ExecContext(ctx, `SELECT ewiki_outbox.put_images('notes-dot', $1::jsonb)`,
+				`[{"cid": "dot@notes.example.com", "content_type": "image/png", "data": "`+dotPNG+`"}]`); err != nil {
+				return err
+			}
+			page += `<p><img src="cid:dot@notes.example.com" alt="A dot" width="1" height="1"></p>`
+			pictures = "notes-dot"
+		}
+		b, err := json.Marshal(map[string]string{"en": page})
 		if err != nil {
 			return err
 		}
 		htmlPart = string(b)
 	}
-	if attach {
+	if parts.attach {
 		b, err := json.Marshal([]map[string]any{{"name": "note.txt", "content_type": "text/plain", "data": []byte(text)}})
 		if err != nil {
 			return err
@@ -668,8 +689,8 @@ func mailTo(ctx context.Context, tx *sql.Tx, site string, people []int64, addres
 		addresses = []string{}
 	}
 	_, err = tx.ExecContext(ctx, `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb,
-		addresses => NULLIF($5::text[], '{}'), html => $6::jsonb, attachments => $7::jsonb)`,
-		site, string(ids), string(subject), string(body), addresses, htmlPart, files)
+		addresses => NULLIF($5::text[], '{}'), html => $6::jsonb, attachments => $7::jsonb, images_key => $8::text)`,
+		site, string(ids), string(subject), string(body), addresses, htmlPart, files, pictures)
 	return err
 }
 

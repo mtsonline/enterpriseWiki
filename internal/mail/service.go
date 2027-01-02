@@ -2,7 +2,9 @@ package mail
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -297,11 +299,11 @@ func (s *Service) Enqueue(ctx context.Context, q db.Querier, m Message) (int64, 
 		ownerID = &owner
 	}
 	var id int64
-	attachments := m.Attachments
-	if attachments == nil {
-		attachments = []Attachment{}
+	attachments, err := storeBlobs(ctx, q, m.Attachments)
+	if err != nil {
+		return 0, err
 	}
-	err := q.QueryRow(ctx, `INSERT INTO mail_outbox(status, from_addr, from_name, reply_to, to_addrs, cc_addrs, subject, body_text, body_html, source, ref, owner_id, report, priority, body_calendar, attachments, list_unsubscribe, in_reply_to, auto_reply)
+	err = q.QueryRow(ctx, `INSERT INTO mail_outbox(status, from_addr, from_name, reply_to, to_addrs, cc_addrs, subject, body_text, body_html, source, ref, owner_id, report, priority, body_calendar, attachments, list_unsubscribe, in_reply_to, auto_reply)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`, status, m.From, m.FromName, m.ReplyTo, m.To, m.Cc, m.Subject, m.Text, m.HTML,
 		m.Source, m.Ref, ownerID, !m.NoReport, m.Priority, m.Calendar, attachments, m.Unsubscribe, m.InReplyTo, m.AutoReply).Scan(&id)
 	if err != nil {
@@ -600,7 +602,13 @@ func (s *Service) deliver(ctx context.Context, sess Session, m claimed) (sent in
 			headers["Auto-Submitted"] = "auto-replied"
 		}
 	}
-	data, err := s.render(ctx, BuildInput{From: m.from, FromName: m.fromName, ReplyTo: m.replyTo, To: m.to, Cc: m.cc, Subject: m.subject, Text: m.text, HTML: m.html, Calendar: m.calendar, Attachments: m.attachments,
+	files, err := s.loadBlobs(ctx, m.attachments)
+	if err != nil {
+		// never without its files: kept for the administrators
+		s.holdMessage(context.WithoutCancel(ctx), m.id, err.Error())
+		return 0, false, nil
+	}
+	data, err := s.render(ctx, BuildInput{From: m.from, FromName: m.fromName, ReplyTo: m.replyTo, To: m.to, Cc: m.cc, Subject: m.subject, Text: m.text, HTML: m.html, Calendar: m.calendar, Attachments: files,
 		Headers: headers, Now: time.Now()}, m.id)
 	if err != nil {
 		// cannot be signed now (e.g. expired certificate with "hold"): stays queued
@@ -863,14 +871,88 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
-// Cleanup removes completely delivered messages older than days (0 = keep).
-// Messages with failed recipients are kept for the administrators.
+// Cleanup removes completely delivered messages older than days (0 = keep)
+// and the files no message names any more. Messages with failed recipients
+// are kept for the administrators.
 func (s *Service) Cleanup(ctx context.Context, days int) (int64, error) {
-	if days <= 0 {
-		return 0, nil
+	var n int64
+	if days > 0 {
+		tag, err := s.pool.Exec(ctx, `DELETE FROM mail_outbox WHERE status='sent' AND sent_at < now() - make_interval(days => $1)`, days)
+		if err != nil {
+			return 0, err
+		}
+		n = tag.RowsAffected()
 	}
-	tag, err := s.pool.Exec(ctx, `DELETE FROM mail_outbox WHERE status='sent' AND sent_at < now() - make_interval(days => $1)`, days)
-	return tag.RowsAffected(), err
+	// a file touched within the day may belong to a message whose
+	// transaction is still open; older ones no message names are gone
+	_, err := s.pool.Exec(ctx, `DELETE FROM mail_blobs b WHERE b.used_at < now() - interval '1 day'
+		AND NOT EXISTS (SELECT 1 FROM mail_outbox o WHERE o.attachments @> jsonb_build_array(jsonb_build_object('hash', b.hash)))`)
+	return n, err
+}
+
+// storeBlobs keeps the data of the files of a message once in mail_blobs
+// (within the message's transaction) and returns the files as the message
+// keeps them: name, type, Content-ID and hash, without the data.
+func storeBlobs(ctx context.Context, q db.Querier, files []Attachment) ([]Attachment, error) {
+	out := make([]Attachment, 0, len(files))
+	for _, a := range files {
+		if a.Data == nil && a.Hash != "" { // already kept (a message sent again)
+			out = append(out, a)
+			continue
+		}
+		sum := sha256.Sum256(a.Data)
+		h := hex.EncodeToString(sum[:])
+		if _, err := q.Exec(ctx, `INSERT INTO mail_blobs(hash, content_type, data) VALUES ($1, $2, $3)
+			ON CONFLICT (hash) DO UPDATE SET used_at = now()`, h, a.ContentType, a.Data); err != nil {
+			return nil, err
+		}
+		out = append(out, Attachment{Name: a.Name, ContentType: a.ContentType, ContentID: a.ContentID, Hash: h})
+	}
+	return out, nil
+}
+
+// loadBlobs gives the files of a claimed message their data again; a file
+// that is gone fails the message rather than sending it without it.
+func (s *Service) loadBlobs(ctx context.Context, files []Attachment) ([]Attachment, error) {
+	var hashes []string
+	for _, a := range files {
+		if a.Data == nil && a.Hash != "" {
+			hashes = append(hashes, a.Hash)
+		}
+	}
+	if len(hashes) == 0 {
+		return files, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT hash, data FROM mail_blobs WHERE hash = ANY($1)`, hashes)
+	if err != nil {
+		return nil, err
+	}
+	data := map[string][]byte{}
+	for rows.Next() {
+		var h string
+		var d []byte
+		if err := rows.Scan(&h, &d); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		data[h] = d
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]Attachment, len(files))
+	for i, a := range files {
+		if a.Data == nil && a.Hash != "" {
+			d, ok := data[a.Hash]
+			if !ok {
+				return nil, fmt.Errorf("the file %q of the message is gone", a.Name)
+			}
+			a.Data = d
+		}
+		out[i] = a
+	}
+	return out, nil
 }
 
 // ---------------------------------------------------------------- recipients

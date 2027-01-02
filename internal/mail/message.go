@@ -222,44 +222,90 @@ func buildParts(in BuildInput) (string, []byte) {
 		b.WriteString(enc + "\r\n")
 	}
 	b.WriteString("--" + boundary + "--\r\n")
-	if len(in.Attachments) == 0 {
-		return head, []byte(b.String())
+	var inline, files []Attachment
+	for _, a := range in.Attachments {
+		if a.ContentID != "" && contentIDRe.MatchString(a.ContentID) {
+			inline = append(inline, a)
+		} else {
+			files = append(files, a)
+		}
 	}
-	// with attachments: the text and HTML (alternative) first, then each
-	// file, in one multipart/mixed entity (signed as a whole with S/MIME)
-	alt := b.String()
+	entity := b.String()
+	// pictures of the HTML part (cid:): the alternative and the pictures in
+	// one multipart/related entity (RFC 2387)
+	if len(inline) > 0 {
+		related := "ewiki-r-" + hex.EncodeToString(rnd)
+		b.Reset()
+		h("Content-Type", `multipart/related; type="multipart/alternative"; boundary="`+related+`"`)
+		b.WriteString("\r\n--" + related + "\r\n" + entity)
+		for _, a := range inline {
+			b.WriteString("--" + related + "\r\n")
+			writePart(&b, h, a, "inline")
+		}
+		b.WriteString("--" + related + "--\r\n")
+		entity = b.String()
+	}
+	if len(files) == 0 {
+		return head, []byte(entity)
+	}
+	// with attachments: the text and HTML (alternative, or related with its
+	// pictures) first, then each file, in one multipart/mixed entity
+	// (signed as a whole with S/MIME)
 	mixed := "ewiki-m-" + hex.EncodeToString(rnd)
 	b.Reset()
 	h("Content-Type", `multipart/mixed; boundary="`+mixed+`"`)
-	b.WriteString("\r\n--" + mixed + "\r\n" + alt)
-	for _, a := range in.Attachments {
-		name := attachmentName(a.Name)
-		// only the media type of the caller, no parameters of its own
-		ct, _, err := mime.ParseMediaType(a.ContentType)
-		if err != nil || strings.HasPrefix(ct, "multipart/") || strings.HasPrefix(ct, "message/") {
-			ct = "application/octet-stream"
-		}
+	b.WriteString("\r\n--" + mixed + "\r\n" + entity)
+	for _, a := range files {
 		b.WriteString("--" + mixed + "\r\n")
-		h("Content-Type", mime.FormatMediaType(ct, map[string]string{"name": name}))
-		h("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
-		h("Content-Transfer-Encoding", "base64")
-		b.WriteString("\r\n")
-		enc := base64.StdEncoding.EncodeToString(a.Data)
-		for len(enc) > 76 {
-			b.WriteString(enc[:76] + "\r\n")
-			enc = enc[76:]
-		}
-		b.WriteString(enc + "\r\n")
+		writePart(&b, h, a, "attachment")
 	}
 	b.WriteString("--" + mixed + "--\r\n")
 	return head, []byte(b.String())
 }
 
+// writePart writes one file of a message as a base64 part: an attachment,
+// or inline with its Content-ID (a picture of the HTML part).
+func writePart(b *strings.Builder, h func(k, v string), a Attachment, disposition string) {
+	name := attachmentName(a.Name)
+	// only the media type of the caller, no parameters of its own
+	ct, _, err := mime.ParseMediaType(a.ContentType)
+	if err != nil || strings.HasPrefix(ct, "multipart/") || strings.HasPrefix(ct, "message/") {
+		ct = "application/octet-stream"
+	}
+	h("Content-Type", mime.FormatMediaType(ct, map[string]string{"name": name}))
+	h("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
+	if disposition == "inline" {
+		h("Content-ID", "<"+a.ContentID+">")
+	}
+	h("Content-Transfer-Encoding", "base64")
+	b.WriteString("\r\n")
+	enc := base64.StdEncoding.EncodeToString(a.Data)
+	for len(enc) > 76 {
+		b.WriteString(enc[:76] + "\r\n")
+		enc = enc[76:]
+	}
+	b.WriteString(enc + "\r\n")
+}
+
+// contentIDRe is a Content-ID of a picture as the wiki writes and accepts
+// it (cid:<id> in the HTML): a local part and a domain, nothing that could
+// end the header.
+var contentIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}@[A-Za-z0-9.-]{1,100}$`)
+
+// ContentIDValid reports whether id may be the Content-ID of a picture.
+func ContentIDValid(id string) bool { return contentIDRe.MatchString(id) }
+
 // Attachment is a file sent with a message.
 type Attachment struct {
 	Name        string `json:"name"`
 	ContentType string `json:"content_type"`
-	Data        []byte `json:"data"`
+	Data        []byte `json:"data,omitempty"`
+	// ContentID makes the file a picture of the HTML part (inline, shown
+	// where the HTML names cid:<ContentID>) instead of an attachment.
+	ContentID string `json:"content_id,omitempty"`
+	// Hash names the data kept once in mail_blobs (SHA-256, hex): a queued
+	// message keeps only the hash, the worker loads the data to send it.
+	Hash string `json:"hash,omitempty"`
 }
 
 // attachmentName is a file name safe for a header: the last path element,
