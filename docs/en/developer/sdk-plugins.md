@@ -212,7 +212,7 @@ p, err := b.host.People.Resolve(plugin.ForCall(r.Context()), &pluginv1.ResolveRe
 - **`ListGroups`, `GetGroup`:** the groups the person may list; the member count only with `core.groups.manage`. **`ListMembers`** (also `ListPeople` with `group`) needs both grants and `core.groups.manage`.
 - **`ListRoles`, `GetRole`** (grant `roles.read`): the roles the person may list (`core.roles.list_all`, otherwise their own); the count of people with the role directly only with `core.roles.manage`. **`ListRoleMembers`** (grants `users.read` and `roles.read`) lists the active people with the role, directly or through a group, only with `core.roles.manage`, as in the administration. The Pro plugin *Newsletter* sends to roles this way.
 - **`GetPersonData`, `PutPersonData`:** the plugin's own data about the person of the call (manifest `person_data`; see *Personal data* below). Another person, a guest or a call without a person (a job, an event) is refused.
-- **Not yet:** `Person.groups`, `language`, `time_zone` and `last_seen_at` stay empty; `federated` finds only this wiki's people, because there are no partner wikis yet.
+- **Not yet:** `Person.groups` and `last_seen_at` stay empty (`language` and `time_zone` come only from `GetPerson` and `Resolve`); `federated` finds only this wiki's people, because there are no partner wikis yet.
 
 ## Content
 
