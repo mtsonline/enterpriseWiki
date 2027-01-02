@@ -124,6 +124,16 @@ func (b sdkBody) page() json.RawMessage {
 	return raw
 }
 
+// OwnFields implements content.FieldOwner: the fields of a body ({} for a
+// body without any or one that cannot be read).
+func (x *sdkElementType) OwnFields(raw json.RawMessage) (string, json.RawMessage) {
+	b, err := decodeSDKBody(raw)
+	if err != nil || len(b.Fields) == 0 || string(b.Fields) == "null" {
+		return x.et.Plugin, json.RawMessage("{}")
+	}
+	return x.et.Plugin, b.Fields
+}
+
 // TypeID implements content.ElementType.
 func (x *sdkElementType) TypeID() string { return x.et.Def.GetType() }
 

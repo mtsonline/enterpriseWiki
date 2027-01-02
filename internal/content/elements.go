@@ -96,6 +96,18 @@ type ElementView struct {
 	TypeActive       bool              `json:"type_active"`
 	// Link: where a link element leads, for the viewer (see Linker)
 	Link string `json:"link,omitempty"`
+	// TypeFields: the fields of the element's type in the version shown
+	// and the plugin the type belongs to (see FieldOwner); never in the
+	// API's answer, only for that plugin
+	TypeFields       json.RawMessage `json:"-"`
+	TypeFieldsPlugin string          `json:"-"`
+}
+
+// FieldOwner is an element type whose body holds fields of a plugin (the
+// element types of SDK plugins): OwnFields returns the plugin the type
+// belongs to and the fields of a body of it.
+type FieldOwner interface {
+	OwnFields(body json.RawMessage) (plugin string, fields json.RawMessage)
 }
 
 const elemCols = `e.id, e.category_id, e.type, e.position, e.original_lang, e.titles, e.tags, e.created_at, e.updated_at,
@@ -277,6 +289,9 @@ func (s *Service) GetElement(ctx context.Context, id int64, lang string, withBod
 	}
 	t := s.Type(e.Type)
 	v.TypeActive = t != nil
+	if fo, ok := t.(FieldOwner); ok {
+		v.TypeFieldsPlugin, v.TypeFields = fo.OwnFields(body)
+	}
 	if l, ok := t.(Linker); ok {
 		v.Link = l.Target(ctx, RenderContext{ElementID: id, CategoryID: e.CategoryID, Lang: v.ShownLang, Principal: identity.From(ctx), Service: s}, body)
 	}
