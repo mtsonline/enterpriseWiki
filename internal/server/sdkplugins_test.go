@@ -559,6 +559,10 @@ func TestSDKPluginDatabase(t *testing.T) {
 	if !c.find("guest@example.org", "Content-ID: <dot@notes.example.com>") || !c.find("guest@example.org", `src="cid:dot@notes.example.com"`) {
 		t.Fatalf("the picture of the e-mail: %d messages", c.count())
 	}
+	// the preview text: hidden at the start of the HTML part
+	if !c.find("guest@example.org", `aria-hidden="true">A note for you</div>`) {
+		t.Fatalf("the preview text of the e-mail: %d messages", c.count())
+	}
 	var byHash, blobs int
 	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE a ? 'hash' AND NOT a ? 'data'), (SELECT count(*) FROM mail_blobs)
 		FROM mail_outbox o, jsonb_array_elements(o.attachments) a WHERE o.source = 'example.notes'`).Scan(&byHash, &blobs); err != nil || byHash == 0 || blobs < 2 {

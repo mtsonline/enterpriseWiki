@@ -95,17 +95,27 @@ func TestCheckMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(m *outboxMail){
-		"no recipients":       func(m *outboxMail) { m.People = nil },
-		"too many people":     func(m *outboxMail) { m.People = make([]int64, 1001) },
-		"subject with a line": func(m *outboxMail) { m.Subject = map[string]string{"en": "a\r\nBcc: x@example.com"} },
-		"empty subject":       func(m *outboxMail) { m.Subject = map[string]string{"en": ""} },
-		"no body":             func(m *outboxMail) { m.Body = map[string]string{} },
-		"long body":           func(m *outboxMail) { m.Body = map[string]string{"en": strings.Repeat("x", 20001)} },
-		"site":                func(m *outboxMail) { m.Site = "../main" },
+		"no recipients":             func(m *outboxMail) { m.People = nil },
+		"too many people":           func(m *outboxMail) { m.People = make([]int64, 1001) },
+		"subject with a line":       func(m *outboxMail) { m.Subject = map[string]string{"en": "a\r\nBcc: x@example.com"} },
+		"empty subject":             func(m *outboxMail) { m.Subject = map[string]string{"en": ""} },
+		"no body":                   func(m *outboxMail) { m.Body = map[string]string{} },
+		"long body":                 func(m *outboxMail) { m.Body = map[string]string{"en": strings.Repeat("x", 20001)} },
+		"site":                      func(m *outboxMail) { m.Site = "../main" },
+		"preview text without HTML": func(m *outboxMail) { m.Preheader = map[string]string{"en": "P"} },
+		"preview text of two lines": func(m *outboxMail) {
+			m.HTML, m.Preheader = map[string]string{"en": "<p>x</p>"}, map[string]string{"en": "a\nb"}
+		},
+		"long preview text": func(m *outboxMail) {
+			m.HTML, m.Preheader = map[string]string{"en": "<p>x</p>"}, map[string]string{"en": strings.Repeat("x", 201)}
+		},
+		"preview text of no language": func(m *outboxMail) {
+			m.HTML, m.Preheader = map[string]string{"en": "<p>x</p>"}, map[string]string{"x!": "P"}
+		},
 	} {
 		m := ok
 		change(&m)
-		if err := checkMail(m, config.SDKPluginOptions{}); !errors.Is(err, plugindb.ErrInvalid) {
+		if err := checkMail(m, config.SDKPluginOptions{MailHTML: true}); !errors.Is(err, plugindb.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

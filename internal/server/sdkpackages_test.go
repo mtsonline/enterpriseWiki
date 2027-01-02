@@ -693,17 +693,13 @@ func TestSDKCluster(t *testing.T) {
 		if _, err := e.app.Instance.Shared.Exec(ctx, `INSERT INTO config_nodes(node, scope, file_sum) VALUES ($1, 'instance', $2)`, other, strings.Repeat("0", 64)); err != nil {
 			t.Fatal(err)
 		}
+		keepNodeRunning(t, e, other)
 		code, v := admin.upload2(t, "/api/v1/admin/plugins/sdk/packages", "package", data)
 		if code != 201 {
 			t.Fatalf("submit: %d %v", code, v)
 		}
 		id := int64(v["id"].(float64))
 		report(e, id)
-		// node-b is running: seen just now (checking the package can take
-		// longer than the two minutes after which a node counts as gone)
-		if _, err := e.app.Instance.Shared.Exec(ctx, `UPDATE config_nodes SET seen_at = now() WHERE node = $1`, other); err != nil {
-			t.Fatal(err)
-		}
 		var rec map[string]any
 		admin.must("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/install", id), map[string]any{}, &rec, 200)
 		return e, rec
@@ -760,6 +756,7 @@ func TestSDKClusterUpdate(t *testing.T) {
 		if _, err := e.app.Instance.Shared.Exec(ctx, `INSERT INTO config_nodes(node, scope, file_sum) VALUES ($1, 'instance', $2)`, other, strings.Repeat("0", 64)); err != nil {
 			t.Fatal(err)
 		}
+		keepNodeRunning(t, e, other)
 		// node-b checks each package (and, if otherStops, stops the
 		// version before when asked)
 		submit := func(data []byte) int64 {
@@ -769,12 +766,6 @@ func TestSDKClusterUpdate(t *testing.T) {
 			}
 			id := int64(v["id"].(float64))
 			if _, err := e.app.Instance.Shared.Exec(ctx, `INSERT INTO sdk_package_nodes(package_id, node, ok, stopped) VALUES ($1,$2,true,$3)`, id, other, otherStops); err != nil {
-				t.Fatal(err)
-			}
-			// node-b stays running: a node counts only while it reported
-			// within two minutes, and the check of a package can take that
-			// long on a busy machine
-			if _, err := e.app.Instance.Shared.Exec(ctx, `UPDATE config_nodes SET seen_at = now() WHERE node = $1`, other); err != nil {
 				t.Fatal(err)
 			}
 			return id
@@ -1519,4 +1510,28 @@ func TestSDKInstallWhileSyncing(t *testing.T) {
 			t.Fatalf("after %s the plugin is loaded: %v", step.path, loaded)
 		}
 	}
+}
+
+// keepNodeRunning has the simulated node report every few seconds until
+// the test ends, as a running node does: a node counts only while it
+// reported within two minutes, and checking a package can take longer
+// than that on a busy machine.
+func keepNodeRunning(t *testing.T, e *env, node string) {
+	t.Helper()
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(5 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				_, _ = e.app.Instance.Shared.Exec(ctx, `UPDATE config_nodes SET seen_at = now() WHERE node = $1`, node)
+			}
+		}
+	}()
+	t.Cleanup(func() { stop(); <-done })
 }

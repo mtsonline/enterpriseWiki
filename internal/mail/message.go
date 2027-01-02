@@ -34,6 +34,10 @@ type Message struct {
 	Source   string // who created it (plugin id, "test", ...)
 	Ref      string // reference, e.g. "case:42"
 	HTML     string // optional HTML part (sanitized by the caller); generated from Text if empty
+	// Preheader is the preview text mail programs show next to the
+	// subject (one line, plain text): the wiki puts it hidden at the start
+	// of the HTML part (PreheaderHTML); only with HTML.
+	Preheader string
 	// Calendar is an iCalendar object with METHOD (REQUEST, CANCEL …): sent as
 	// text/calendar part, so mail clients show it as an invitation
 	// (Outlook: accept/decline, entry in the calendar).
