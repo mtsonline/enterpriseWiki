@@ -993,7 +993,7 @@ func TestNewsletterIssuePage(t *testing.T) {
 	// a test: the title is the subject, the page the HTML, with a text part
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "cleo" + stamp, "password": "Cleo-Pw-1234567890", "display_name": "Cleo", "email": addr("cleo")}, &cleo, 201)
 	admin.must("POST", issuePath+"/test-people", map[string]string{"people": "cleo" + stamp}, nil, 204)
-	mailFind(t, addr("cleo"), regexp.MustCompile(`\[Test\] Designed `+stamp))
+	mailFind(t, addr("cleo"), regexp.MustCompile(`\[Test\] Designed again `+stamp))
 	mailFind(t, addr("cleo"), regexp.MustCompile(`<h1>Hello</h1>`))
 	mailFind(t, addr("cleo"), regexp.MustCompile(`Dear dear reader, read the site \(https://example\.com/news\)`))
 
