@@ -1590,6 +1590,20 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKMandates$",
 	},
 	{
+		ID: "workflow.poll-site", About: "a trigger of an SDK plugin is asked without the site whose workflow asks",
+		File: "internal/app/sdkworkflow.go",
+		Old:  "Cursor: c.Cursor, Site: s.a.Site, Workflow: elementRef(c.WorkflowID)})",
+		New:  "Cursor: c.Cursor, Workflow: elementRef(c.WorkflowID)})",
+		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowTriggers$",
+	},
+	{
+		ID: "workflow.poll-workflow", About: "a trigger of an SDK plugin is asked without the workflow that asks",
+		File: "internal/app/sdkworkflow.go",
+		Old:  "Cursor: c.Cursor, Site: s.a.Site, Workflow: elementRef(c.WorkflowID)})",
+		New:  "Cursor: c.Cursor, Site: s.a.Site})",
+		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowTriggers$",
+	},
+	{
 		ID: "people.card-own", About: "the list_own permission shows people outside the own groups",
 		File: "plugins/content_team/macros.go",
 		Old:  "\tcase auth.ListOwn:\n\t\tif !ok {",

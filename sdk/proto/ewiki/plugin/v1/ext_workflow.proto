@@ -96,6 +96,13 @@ message PollRequest {
   string config_json = 2;
   // Position the plugin returned last time (opaque).
   string cursor = 3;
+  // Site whose workflow asks (as CallContext.site): the matches belong to
+  // this site only; the wiki asks for each site on its own.
+  string site = 4;
+  // The workflow whose trigger asks (an element): a plugin can answer
+  // only to the workflow a person chose for it, for example the workflow
+  // that approves the issues of one newsletter.
+  ObjectRef workflow = 5;
 }
 
 message PollResponse {

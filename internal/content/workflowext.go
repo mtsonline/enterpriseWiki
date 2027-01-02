@@ -46,8 +46,10 @@ type WorkflowExtResult struct {
 
 // WorkflowPollCall asks a trigger of an extension for new matches.
 type WorkflowPollCall struct {
-	Type   string
-	Config map[string]string
+	Type string
+	// WorkflowID is the workflow whose trigger asks
+	WorkflowID int64
+	Config     map[string]string
 	// Cursor is what the extension answered last time ("" at first).
 	Cursor string
 }

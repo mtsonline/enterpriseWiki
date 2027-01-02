@@ -134,7 +134,7 @@ func (s sdkWorkflow) PollWorkflowTrigger(ctx context.Context, c content.Workflow
 	}
 	tctx, cancel := context.WithTimeout(ctx, workflowExtTimeout)
 	defer cancel()
-	res, err := s.a.Instance.SDK.Poll(tctx, w.Plugin, &pluginv1.PollRequest{Trigger: w.Def.GetTrigger().GetName(), ConfigJson: cfg, Cursor: c.Cursor})
+	res, err := s.a.Instance.SDK.Poll(tctx, w.Plugin, &pluginv1.PollRequest{Trigger: w.Def.GetTrigger().GetName(), ConfigJson: cfg, Cursor: c.Cursor, Site: s.a.Site, Workflow: elementRef(c.WorkflowID)})
 	if err != nil {
 		return content.WorkflowPollResult{}, fmt.Errorf("the extension did not answer: %w", err)
 	}
