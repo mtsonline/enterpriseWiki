@@ -76,6 +76,9 @@ var (
 		// a channel of an extension gets the texts of one's notifications:
 		// switching it on is never done through a key
 		"PUT /api/v1/me/notify-channels/{plugin}/{channel}": true,
+		// a mandate lets a plugin act in one's name: revoking it is done by
+		// the person, never through a key (the key could be the plugin's)
+		"DELETE /api/v1/me/mandates/{id}": true,
 	}
 	meEveryday = map[string]bool{
 		"PUT /api/v1/me/notifications":          true,

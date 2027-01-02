@@ -247,9 +247,13 @@ actions:
     response:
       json: '{"type": "object", "properties": {"id": {"type": "string"}, "uses_left": {"type": "integer"}}}'
     success_status: 201
+    # the check of a package runs without the grant mandates.use (it is
+    # confirmed at the installation): the example is one that does not
+    # depend on it; TestSDKMandates tests the mandates themselves
     examples:
-      - name: default
-        body_json: '{"uses": 1, "minutes": 60}'
+      - name: too_many_uses
+        body_json: '{"uses": 1001, "minutes": 60}'
+        status: 400
   - id: example.hello.mandate.use
     category: CATEGORY_ACTION
     method: POST
@@ -264,11 +268,12 @@ actions:
     response:
       json: '{"type": "object", "properties": {"person": {"type": "string"}, "uses_left": {"type": "integer"}}}'
     success_status: 200
+    # without the grant mandates.use (see example.hello.mandate.add)
     examples:
-      - name: unknown
-        path_params_json: '{"mandate": "00000000-0000-0000-0000-000000000000"}'
+      - name: too_long
+        path_params_json: '{"mandate": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}'
         body_json: '{}'
-        status: 404
+        status: 400
   - id: example.hello.mandate.revoke
     category: CATEGORY_ACTION
     method: DELETE
@@ -279,10 +284,11 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["mandate"], "properties": {"mandate": {"type": "string", "maxLength": 64}}}'
     success_status: 204
+    # without the grant mandates.use (see example.hello.mandate.add)
     examples:
-      - name: unknown
-        path_params_json: '{"mandate": "00000000-0000-0000-0000-000000000000"}'
-        status: 404
+      - name: too_long
+        path_params_json: '{"mandate": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}'
+        status: 400
   - id: example.hello.greeting
     category: CATEGORY_ACTION
     method: GET
