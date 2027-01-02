@@ -20,6 +20,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	_ "image/jpeg" // pictures the wiki scaled down (JPEG)
 	"image/png"
 	"io"
 	"net/http"
@@ -415,6 +416,40 @@ func (h *hello) mux() http.Handler {
 		lines := textLines(data)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"name": name, "lines": len(lines), "first": lines[0]})
+	})
+	// a picture scaled down by the wiki (max_width): its size, with the
+	// rules of reading files for the person
+	mux.HandleFunc("GET /media/{medium}/picture", func(w http.ResponseWriter, r *http.Request) {
+		width, _ := strconv.Atoi(r.URL.Query().Get("width"))
+		stream, err := h.host.Media.ReadMedium(plugin.ForCall(r.Context()), &pluginv1.ReadMediumRequest{
+			Ref: &pluginv1.ObjectRef{Kind: "medium", Id: r.PathValue("medium")}, MaxWidth: int32(min(width, 100000))}) // #nosec G115 -- bounded
+		if err != nil {
+			http.Error(w, "not available", http.StatusNotFound)
+			return
+		}
+		var data []byte
+		for {
+			c, err := stream.Recv()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if status.Code(err) == codes.InvalidArgument {
+				http.Error(w, status.Convert(err).Message(), http.StatusBadRequest)
+				return
+			}
+			if err != nil {
+				http.Error(w, "not available", http.StatusNotFound)
+				return
+			}
+			data = append(data, c.GetData()...)
+		}
+		cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			http.Error(w, "not a picture", http.StatusUnprocessableEntity)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"width": cfg.Width, "height": cfg.Height, "type": format})
 	})
 	// the note: PUT sets it, PATCH adds to it, DELETE clears it. It lives
 	// in the memory of this process only (an example of the methods, not

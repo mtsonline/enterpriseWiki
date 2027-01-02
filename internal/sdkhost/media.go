@@ -59,8 +59,8 @@ func (s *mediaService) GetMedium(ctx context.Context, req *pluginv1.GetMediumReq
 	return b.GetMedium(ctx, q, id)
 }
 
-// ReadMedium streams the current version in chunks; asking for another
-// version is not offered yet.
+// ReadMedium streams the current version in chunks, a picture scaled
+// down with max_width; asking for another version is not offered yet.
 func (s *mediaService) ReadMedium(req *pluginv1.ReadMediumRequest, stream grpc.ServerStreamingServer[pluginv1.Chunk]) error {
 	ctx := stream.Context()
 	q, b, err := s.query(ctx)
@@ -74,7 +74,11 @@ func (s *mediaService) ReadMedium(req *pluginv1.ReadMediumRequest, stream grpc.S
 	if req.GetVersion() != 0 {
 		return status.Error(codes.Unimplemented, "reading an older version is not offered yet")
 	}
-	data, err := b.ReadMedium(ctx, q, id)
+	w := int(req.GetMaxWidth())
+	if w != 0 && (w < 16 || w > 4096) {
+		return status.Error(codes.InvalidArgument, "max_width is 16 to 4096")
+	}
+	data, err := b.ReadMedium(ctx, q, id, w)
 	if err != nil {
 		return err
 	}

@@ -2197,9 +2197,13 @@ func (x *GetMediumRequest) GetRef() *ObjectRef {
 }
 
 type ReadMediumRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ref           *ObjectRef             `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Version       int64                  `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Ref     *ObjectRef             `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Version int64                  `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	// For a picture: scaled down to at most this width in pixels (16 to
+	// 4096), as the wiki shows it in pages (for example for an e-mail); 0
+	// for the file itself. Other files come as they are.
+	MaxWidth      int32 `protobuf:"varint,3,opt,name=max_width,json=maxWidth,proto3" json:"max_width,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2244,6 +2248,13 @@ func (x *ReadMediumRequest) GetRef() *ObjectRef {
 func (x *ReadMediumRequest) GetVersion() int64 {
 	if x != nil {
 		return x.Version
+	}
+	return 0
+}
+
+func (x *ReadMediumRequest) GetMaxWidth() int32 {
+	if x != nil {
+		return x.MaxWidth
 	}
 	return 0
 }
@@ -3115,10 +3126,11 @@ const file_ewiki_plugin_v1_host_content_proto_rawDesc = "" +
 	" \x01(\bR\bdownload\x12\x12\n" +
 	"\x04path\x18\v \x01(\tR\x04path\"@\n" +
 	"\x10GetMediumRequest\x12,\n" +
-	"\x03ref\x18\x01 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\x03ref\"[\n" +
+	"\x03ref\x18\x01 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\x03ref\"x\n" +
 	"\x11ReadMediumRequest\x12,\n" +
 	"\x03ref\x18\x01 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\x03ref\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\x03R\aversion\"w\n" +
+	"\aversion\x18\x02 \x01(\x03R\aversion\x12\x1b\n" +
+	"\tmax_width\x18\x03 \x01(\x05R\bmaxWidth\"w\n" +
 	"\n" +
 	"UploadPart\x121\n" +
 	"\x04head\x18\x01 \x01(\v2\x1b.ewiki.plugin.v1.UploadHeadH\x00R\x04head\x12.\n" +

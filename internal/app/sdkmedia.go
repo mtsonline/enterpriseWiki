@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -45,9 +46,24 @@ func (b sdkMedia) GetMedium(ctx context.Context, q sdkhost.ContentQuery, id int6
 		Name: m.Name, ContentType: m.Mime, Size: m.Size, Version: int64(m.Version), UpdatedAt: timestamppb.New(m.UpdatedAt), Download: !m.ViewOnly}, nil
 }
 
-func (b sdkMedia) ReadMedium(ctx context.Context, q sdkhost.ContentQuery, id int64) ([]byte, error) {
-	m, data, a, ctx, err := b.medium(ctx, q, id, true)
+// ReadMedium reads a medium for the plugin with the rules of ForPlugin (a
+// protected file only where the administration allowed it); a picture
+// with maxWidth comes scaled down, as pages show it.
+func (b sdkMedia) ReadMedium(ctx context.Context, q sdkhost.ContentQuery, id int64, maxWidth int) ([]byte, error) {
+	// the rules first (without the content), then the file or the picture
+	// scaled down
+	m, _, a, ctx, err := b.medium(ctx, q, id, false)
 	if err != nil {
+		return nil, err
+	}
+	var data []byte
+	if maxWidth > 0 && strings.HasPrefix(m.Mime, "image/") && m.Mime != "image/svg+xml" {
+		d, err := a.Media.Deliver(ctx, id, media.DeliverInput{Width: maxWidth})
+		if err != nil {
+			return nil, contentError(err)
+		}
+		data = d.Data
+	} else if m, data, a, ctx, err = b.medium(ctx, q, id, true); err != nil {
 		return nil, err
 	}
 	if err := audit.Log(ctx, a.DB, "plugin.media.read", "media", m.ID, nil, map[string]any{"plugin": q.PluginID, "version": m.Version}); err != nil {
