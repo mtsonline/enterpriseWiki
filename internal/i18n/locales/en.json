@@ -5730,5 +5730,6 @@
  "mandate.revoked": "Mandate revoked.",
  "mandate.none": "No open mandates.",
  "plugins.sdk.mandates.title": "Mandates given to {name}",
- "plugins.sdk.mandates.help": "People allowed this plugin to act later in their name. It then has only their current rights, for the stated purpose only. You can revoke a mandate."
+ "plugins.sdk.mandates.help": "People allowed this plugin to act later in their name. It then has only their current rights, for the stated purpose only. You can revoke a mandate.",
+ "pluginview.datetime_zone": "Your time zone: {zone}."
 }

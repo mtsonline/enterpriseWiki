@@ -36,7 +36,9 @@ func TestParse(t *testing.T) {
 		{"kind": "form", "label": "Edit", "action": "example.test.save", "submit": "Save", "fields": [
 			{"name": "title", "label": "Title", "type": "text", "required": true},
 			{"name": "about", "label": "About", "type": "markdown", "value": "Some **bold** text"},
-			{"name": "kind", "label": "Kind", "type": "select", "options": [{"value": "a", "label": "A"}]}]},
+			{"name": "kind", "label": "Kind", "type": "select", "options": [{"value": "a", "label": "A"}]},
+			{"name": "at", "label": "At", "type": "datetime", "value": "2027-01-02T09:30:00+01:00"},
+			{"name": "until", "label": "Until", "type": "datetime"}]},
 		{"kind": "button", "label": "Open", "action": "example.test.item.open", "params": {"item": "a-1"}},
 		{"kind": "form", "label": "Rename", "action": "example.test.item.rename", "params": {"item": 7, "note": "x"}, "submit": "Save", "fields": [
 			{"name": "title", "label": "Title", "type": "text"}]},
@@ -76,6 +78,8 @@ func TestParse(t *testing.T) {
 		"markdown html":    {`{"kind": "markdown", "source": "x", "html": "<script>alert(1)</script>"}`, "does not belong"},
 		"row key":          {`{"kind": "table", "label": "t", "columns": [{"key": "a", "label": "A"}], "rows": [{"b": "x"}]}`, "is not a column"},
 		"field type":       {`{"kind": "form", "label": "f", "action": "example.test.s", "submit": "s", "fields": [{"name": "a", "label": "A", "type": "color"}]}`, "not offered"},
+		"datetime local":   {`{"kind": "form", "label": "f", "action": "example.test.s", "submit": "s", "fields": [{"name": "a", "label": "A", "type": "datetime", "value": "2027-01-02T09:30"}]}`, "RFC 3339"},
+		"datetime text":    {`{"kind": "form", "label": "f", "action": "example.test.s", "submit": "s", "fields": [{"name": "a", "label": "A", "type": "datetime", "value": "tomorrow"}]}`, "RFC 3339"},
 		"file elsewhere":   {`{"kind": "form", "label": "f", "action": "example.test.s", "submit": "s", "fields": [{"name": "a", "label": "A", "type": "file"}]}`, "takes a file"},
 		"text in file":     {`{"kind": "form", "label": "f", "action": "example.test.import", "submit": "s", "fields": [{"name": "upload", "label": "A", "type": "text"}]}`, "takes a file"},
 		"file value":       {`{"kind": "form", "label": "f", "action": "example.test.import", "submit": "s", "fields": [{"name": "upload", "label": "A", "type": "file", "value": "x"}]}`, "has no value"},

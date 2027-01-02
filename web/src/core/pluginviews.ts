@@ -9,6 +9,7 @@
 // script builds the trees itself (remoteview.ts); they are drawn the same
 // way after the server checked them.
 import { api } from './api';
+import { localInput } from './localtime';
 import { FIELD_TOOLS, markdownArea } from '../components/markdownarea';
 import { h, mount, trustedHTML } from './dom';
 import { state } from './state';
@@ -226,6 +227,14 @@ function form(n: UINode, ctx: DrawCtx): HTMLElement {
         if (f.required) needed.push({ ta: a, label });
         read.push(() => [f.name, a.value]);
         return field(label, a, { help, required: f.required });
+      }
+      case 'datetime': {
+        // a moment: shown and chosen in the reader's time zone, sent to the
+        // plugin as a moment in UTC (RFC 3339), so no zone is guessed
+        const i = textInput({ value: f.value ? localInput(f.value) : '', name: f.name, type: 'datetime-local', required: f.required });
+        read.push(() => [f.name, i.value ? new Date(i.value).toISOString() : '']);
+        const zone = t('pluginview.datetime_zone', { zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+        return field(label, i, { help: [help, zone].filter(Boolean).join(' '), required: f.required });
       }
       case 'file': {
         // one file, sent as {name, type, data}; the server checks its type,

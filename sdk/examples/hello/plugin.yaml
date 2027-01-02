@@ -314,6 +314,23 @@ actions:
         as: self
         body_json: '{"name": "Ada", "base_version": 0}'
         expect_json: '{"name": "Ada"}'
+  - id: example.hello.greeting.later
+    category: CATEGORY_ACTION
+    method: PUT
+    path: greeting/later
+    summary: {text: {en: "Set when you want to be greeted again", de: "Festlegen, wann Sie wieder gegrüßt werden wollen"}}
+    signed_in: true
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["at"], "properties": {"at": {"type": "string", "maxLength": 40}}}'
+    response:
+      json: '{"type": "object", "properties": {"at": {"type": "string"}}}'
+    success_status: 200
+    examples:
+      - name: default
+        as: self
+        body_json: '{"at": "2030-05-06T07:08:00+02:00"}'
+        expect_json: '{"at": "2030-05-06T05:08:00Z"}'
   - id: example.hello.account
     category: CATEGORY_ACTION
     method: GET

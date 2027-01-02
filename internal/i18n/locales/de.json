@@ -5730,5 +5730,6 @@
  "mandate.revoked": "Vollmacht widerrufen.",
  "mandate.none": "Keine offenen Vollmachten.",
  "plugins.sdk.mandates.title": "Vollmachten für {name}",
- "plugins.sdk.mandates.help": "Personen haben diesem Plugin erlaubt, später in ihrem Namen zu handeln. Es hat dann nur ihre aktuellen Rechte und nur für den genannten Zweck. Sie können eine Vollmacht widerrufen."
+ "plugins.sdk.mandates.help": "Personen haben diesem Plugin erlaubt, später in ihrem Namen zu handeln. Es hat dann nur ihre aktuellen Rechte und nur für den genannten Zweck. Sie können eine Vollmacht widerrufen.",
+ "pluginview.datetime_zone": "Ihre Zeitzone: {zone}."
 }

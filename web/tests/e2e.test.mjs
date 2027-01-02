@@ -1299,6 +1299,21 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await pvForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
   assert.equal((await pvSaved).status(), 200, 'the form of the view calls the action of the plugin');
   await page.locator('[role="status"], .ew-toast').getByText(/^(done|erledigt)\.$/i).first().waitFor();
+  // a datetime field: chosen in the reader's time zone (the form names it),
+  // the plugin gets the moment in UTC and shows it again in the field
+  const laterForm = pv.getByRole('form', { name: /^(next greeting|nächster gruß)$/i });
+  const laterInput = laterForm.getByLabel(/^(greet me again at|mich wieder grüßen am)/i);
+  assert.equal(await laterInput.getAttribute('type'), 'datetime-local');
+  const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  await laterForm.getByText(new RegExp(`(your time zone|ihre zeitzone): ${zone.replace(/[/+]/g, '\\$&')}\\.`, 'i')).waitFor();
+  await laterInput.fill('2030-05-06T07:08');
+  const laterSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting/later') && r.request().method() === 'PUT');
+  await laterForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  const moment = await page.evaluate(() => new Date('2030-05-06T07:08').toISOString().replace('.000Z', 'Z'));
+  assert.deepEqual(await (await laterSaved).json(), { at: moment }, 'the plugin gets the moment in UTC');
+  await pv.getByText(new RegExp(`^(next greeting \\(utc\\)|nächster gruß \\(utc\\)): ${moment}$`, 'i')).waitFor();
+  assert.equal(await laterInput.inputValue(), '2030-05-06T07:08', 'shown again in the reader\'s time zone');
+  await a11y('a datetime field of a view', page);
   await page.goto(`${BASE}/app/admin/plugins`);
   await page.getByRole('heading', { name: /^(pages of extensions for the administration|seiten von erweiterungen für die verwaltung)$/i }).waitFor();
   await page.getByRole('link', { name: /^(example plugin|beispiel-plugin)$/i }).click();
