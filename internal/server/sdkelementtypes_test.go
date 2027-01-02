@@ -31,8 +31,20 @@ func TestSDKElementTypes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// another plugin, to read a card that is not of its type
+	notes := filepath.Join(t.TempDir(), "notes")
+	build = exec.Command("go", "build", "-o", notes, "./examples/notes")
+	build.Dir = "../../sdk"
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	notesManifest, err := filepath.Abs("../../sdk/examples/notes/plugin.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
 	e := setupWith(t, func(c *config.Config) {
-		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest}}
+		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest, Grants: []string{"content.read"}},
+			{Program: notes, Manifest: notesManifest, Grants: []string{"audit.write", "notify.send", "mail.send", "content.read", "users.read"}}}
 	})
 	t.Cleanup(e.app.Instance.SDK.Stop)
 	admin := e.client()
@@ -121,6 +133,23 @@ func TestSDKElementTypes(t *testing.T) {
 	}
 	if n, state, num, label := cardData(); n != 1 || state == nil || *state != "calm" || num == nil || *num != 3 || label == nil || *label != "<b>Ann</b>" {
 		t.Fatalf("the values of the card: %d %v %v %v", n, state, num, label)
+	}
+	// the fields of the card: for its plugin with the right to view it,
+	// never for another plugin
+	var summary struct {
+		Fields map[string]any `json:"fields"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/x/example.hello/elements/%d/summary", card.ID), nil, &summary, 200)
+	if summary.Fields["to"] != "<b>Ann</b>" || summary.Fields["stars"] != float64(3) {
+		t.Fatalf("the fields for the plugin of the type: %+v", summary)
+	}
+	var foreign struct {
+		Title      string `json:"title"`
+		TypeFields string `json:"type_fields"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/x/example.notes/pages/%d", card.ID), nil, &foreign, 200)
+	if foreign.Title != "Card" || foreign.TypeFields != "" {
+		t.Fatalf("the fields for another plugin: %+v", foreign)
 	}
 	var rep struct {
 		Items []struct {

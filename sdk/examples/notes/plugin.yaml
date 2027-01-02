@@ -195,7 +195,7 @@ actions:
     query:
       json: '{"type": "object", "additionalProperties": false, "properties": {"lang": {"type": "string", "maxLength": 64, "description": "a language of the wiki; the wiki checks it"}}}'
     response:
-      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "title": {"type": "string"}, "type": {"type": "string"}, "category": {"type": "integer"}, "path": {"type": "string"}, "html": {"type": "string"}, "language": {"type": "string"}, "versions": {"type": "object"}}}'
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "title": {"type": "string"}, "type": {"type": "string"}, "category": {"type": "integer"}, "path": {"type": "string"}, "html": {"type": "string"}, "language": {"type": "string"}, "versions": {"type": "object"}, "type_fields": {"type": "string"}}}'
     success_status: 200
     examples:
       - name: default

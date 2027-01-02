@@ -104,7 +104,11 @@ func (b sdkContent) GetElement(ctx context.Context, q sdkhost.ContentQuery, id i
 	if a.Config.Get().Audit.LogViews {
 		_ = audit.Log(ctx, a.DB, "element.view", "element", id, nil, map[string]string{"lang": v.ShownLang})
 	}
-	return element(v), nil
+	out := element(v)
+	if v.TypeFieldsPlugin != "" && v.TypeFieldsPlugin == q.PluginID { // only the plugin of the type
+		out.TypeFieldsJson = string(v.TypeFields)
+	}
+	return out, nil
 }
 
 // element converts an element as the API shows it to the caller.

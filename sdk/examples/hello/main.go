@@ -325,8 +325,15 @@ func (h *hello) mux() http.Handler {
 			http.Error(w, "the host did not answer", http.StatusBadGateway)
 			return
 		}
+		out := map[string]any{"element": el, "may_edit": res.GetAllowed()}
+		// the fields of a card (the plugin's own type), with the right to
+		// view it; with the grant content.read
+		if e, err := h.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{
+			Ref: &pluginv1.ObjectRef{Kind: "element", Id: el}}); err == nil && e.GetTypeFieldsJson() != "" {
+			out["fields"] = json.RawMessage(e.GetTypeFieldsJson())
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"element": el, "may_edit": res.GetAllowed()})
+		_ = json.NewEncoder(w).Encode(out)
 	})
 	// POST echo: the host has checked the permission example.hello.use and
 	// the body against the schema in plugin.yaml before the request arrives

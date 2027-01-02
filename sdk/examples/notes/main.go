@@ -255,7 +255,8 @@ func (n *notes) mux() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "title": e.GetTitle().GetText()[e.GetLanguage()], "type": e.GetType(),
-			"category": cat, "path": e.GetPath(), "html": e.GetHtml(), "language": e.GetLanguage(), "versions": versions})
+			"category": cat, "path": e.GetPath(), "html": e.GetHtml(), "language": e.GetLanguage(), "versions": versions,
+			"type_fields": e.GetTypeFieldsJson()}) // always empty: the notes plugin has no types of its own
 	})
 	// a page from a note (Content service): created, changed and trashed
 	// with the rights of the person who asks; a repeated key returns the

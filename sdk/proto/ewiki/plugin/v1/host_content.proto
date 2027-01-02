@@ -125,6 +125,11 @@ message Element {
   // The versions of the element: its original language and each language
   // of the wiki with a translation, with its state. Only from GetElement.
   repeated Translation translations = 17;
+  // The fields of the element's type (the body's "fields") in the version
+  // shown, as a JSON object: only for the plugin the type belongs to, and
+  // already with the right to view (body_json needs the right to edit).
+  // Only from GetElement.
+  string type_fields_json = 18;
 }
 
 // Translation is one language version of an element.
