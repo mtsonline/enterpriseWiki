@@ -260,9 +260,14 @@ type Element struct {
 	TranslationOf *ObjectRef `protobuf:"bytes,16,opt,name=translation_of,json=translationOf,proto3" json:"translation_of,omitempty"`
 	// The versions of the element: its original language and each language
 	// of the wiki with a translation, with its state. Only from GetElement.
-	Translations  []*Translation `protobuf:"bytes,17,rep,name=translations,proto3" json:"translations,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Translations []*Translation `protobuf:"bytes,17,rep,name=translations,proto3" json:"translations,omitempty"`
+	// The fields of the element's type (the body's "fields") in the version
+	// shown, as a JSON object: only for the plugin the type belongs to, and
+	// already with the right to view (body_json needs the right to edit).
+	// Only from GetElement.
+	TypeFieldsJson string `protobuf:"bytes,18,opt,name=type_fields_json,json=typeFieldsJson,proto3" json:"type_fields_json,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Element) Reset() {
@@ -413,6 +418,13 @@ func (x *Element) GetTranslations() []*Translation {
 		return x.Translations
 	}
 	return nil
+}
+
+func (x *Element) GetTypeFieldsJson() string {
+	if x != nil {
+		return x.TypeFieldsJson
+	}
+	return ""
 }
 
 // Translation is one language version of an element.
@@ -3039,7 +3051,7 @@ const file_ewiki_plugin_v1_host_content_proto_rawDesc = "" +
 	"\x12RESULT_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fRESULT_ALLOW\x10\x01\x12\x0f\n" +
 	"\vRESULT_WARN\x10\x02\x12\x11\n" +
-	"\rRESULT_REFUSE\x10\x03\"\xe8\x05\n" +
+	"\rRESULT_REFUSE\x10\x03\"\x92\x06\n" +
 	"\aElement\x12,\n" +
 	"\x03ref\x18\x01 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\x03ref\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x126\n" +
@@ -3062,7 +3074,8 @@ const file_ewiki_plugin_v1_host_content_proto_rawDesc = "" +
 	"\x04path\x18\x0e \x01(\tR\x04path\x12\x1a\n" +
 	"\blanguage\x18\x0f \x01(\tR\blanguage\x12E\n" +
 	"\x0etranslation_of\x18\x10 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefB\x02\x18\x01R\rtranslationOf\x12@\n" +
-	"\ftranslations\x18\x11 \x03(\v2\x1c.ewiki.plugin.v1.TranslationR\ftranslations\"A\n" +
+	"\ftranslations\x18\x11 \x03(\v2\x1c.ewiki.plugin.v1.TranslationR\ftranslations\x12(\n" +
+	"\x10type_fields_json\x18\x12 \x01(\tR\x0etypeFieldsJson\"A\n" +
 	"\vTranslation\x12\x1a\n" +
 	"\blanguage\x18\x01 \x01(\tR\blanguage\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\"\x96\x01\n" +

@@ -105,6 +105,9 @@ func (b sdkContent) GetElement(ctx context.Context, q sdkhost.ContentQuery, id i
 		_ = audit.Log(ctx, a.DB, "element.view", "element", id, nil, map[string]string{"lang": v.ShownLang})
 	}
 	out := element(v)
+	if v.TypeFieldsPlugin != "" && v.TypeFieldsPlugin == q.PluginID { // only the plugin of the type
+		out.TypeFieldsJson = string(v.TypeFields)
+	}
 	// the properties the person may see (core.properties), as the page
 	// shows them; only for one element (a list would ask once per element)
 	props, err := a.Content.ReadFieldValues(ctx, v.ID, v.CategoryID, v.Type, v.ShownLang)

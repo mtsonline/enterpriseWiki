@@ -5280,6 +5280,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKContent$",
 	},
 	{
+		ID: "sdk.type-fields-foreign", About: "a plugin reads the fields of an element type of another plugin",
+		File: "internal/app/sdkcontent.go",
+		Old:  "if v.TypeFieldsPlugin != \"\" && v.TypeFieldsPlugin == q.PluginID {",
+		New:  "if v.TypeFieldsPlugin != \"\" {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKElementTypes$",
+	},
+	{
 		ID: "sdk.element-language-unchecked", About: "a language that is no language tag reaches the wiki",
 		File: "internal/sdkhost/content.go",
 		Old:  "\tif !languageTag(lang) {",
