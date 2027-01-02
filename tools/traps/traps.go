@@ -5206,7 +5206,7 @@ var traps = []trap{
 		ID: "outbox.picture-type-unchecked", About: "a picture of an e-mail is not what its type says (an SVG with a script as PNG)",
 		File: "internal/app/sdkoutbox.go",
 		Old:  "|| sniffed != im.ContentType:",
-		New:  ":",
+		New:  "|| len(sniffed) < 0:",
 		Pkg:  "./internal/app/", Tests: "^TestMailPictures$",
 	},
 	{
