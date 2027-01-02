@@ -13,7 +13,10 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net/http"
 	"net/http/cookiejar"
@@ -22,6 +25,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -80,6 +84,35 @@ func (w *wiki) must(method, path string, in, out any, want int) {
 			w.t.Fatalf("%s %s: %v: %s", method, path, err, b)
 		}
 	}
+}
+
+// upload puts a file into the media library of a category and returns its
+// number.
+func (w *wiki) upload(category int64, name string, data []byte) int64 {
+	w.t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	meta, _ := json.Marshal(map[string]any{"category_id": category, "title": name})
+	_ = mw.WriteField("meta", string(meta))
+	fw, _ := mw.CreateFormFile("file", name)
+	_, _ = fw.Write(data)
+	_ = mw.Close()
+	req, _ := http.NewRequest("POST", w.base+"/api/v1/media", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-Requested-With", "ewiki")
+	res, err := w.hc.Do(req)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	var m struct {
+		ID int64 `json:"id"`
+	}
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 201 || json.Unmarshal(b, &m) != nil || m.ID <= 0 {
+		w.t.Fatalf("upload %s: %d %s", name, res.StatusCode, b)
+	}
+	return m.ID
 }
 
 const x = "/api/v1/x/pro.newsletter"
@@ -939,7 +972,14 @@ func TestNewsletterIssuePage(t *testing.T) {
 	}
 	issuePath := fmt.Sprintf("%s/issues/%d", nlPath, page.ID)
 	elementPath := fmt.Sprintf("/api/v1/elements/%d", page.Element)
-	source := "# Hello\n\nDear {{person.display_name}}, read [the site](https://example.com/news).\n\n![A photo](/api/v1/media/1/file)\n"
+	// a picture of the media library goes with the e-mail (one from
+	// elsewhere the wiki shows as a note already)
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 40, 20))); err != nil {
+		t.Fatal(err)
+	}
+	photo := admin.upload(cat.ID, "photo-"+stamp+".png", pic.Bytes())
+	source := fmt.Sprintf("# Hello\n\nDear {{person.display_name}}, read [the site](https://example.com/news).\n\n![A photo](/api/v1/media/%d/view)\n", photo)
 	save := func(title string, newsletter int64) (int, []byte) {
 		return admin.do("PUT", elementPath, map[string]any{"lang": "en", "title": title,
 			"body": map[string]any{"format": "markdown", "source": source, "fields": map[string]any{"newsletter": newsletter}}})
@@ -969,8 +1009,8 @@ func TestNewsletterIssuePage(t *testing.T) {
 		t.Fatalf("the check without HTML: %+v", check)
 	}
 	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_bulk": true, "mail_html": true}, nil, 200)
-	if k := kinds(); !k["page-image"] || len(k) != 1 {
-		t.Fatalf("the check with HTML: %+v", check)
+	if k := kinds(); len(k) != 0 {
+		t.Fatalf("the check with HTML, the picture goes with the e-mail: %+v", check)
 	}
 	// a German version; while it is older than the original, the check
 	// names it (its contacts would get the original)
@@ -982,7 +1022,7 @@ func TestNewsletterIssuePage(t *testing.T) {
 	if st, b := save("Designed again "+stamp, nl.ID); st != 200 {
 		t.Fatalf("changing the original: %d %s", st, b)
 	}
-	if k := kinds(); !k["outdated"] || len(k) != 2 {
+	if k := kinds(); !k["outdated"] || len(k) != 1 {
 		t.Fatalf("the check with an outdated translation: %+v", check)
 	}
 	saveDE()
@@ -994,7 +1034,7 @@ func TestNewsletterIssuePage(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "cleo" + stamp, "password": "Cleo-Pw-1234567890", "display_name": "Cleo", "email": addr("cleo")}, &cleo, 201)
 	admin.must("POST", issuePath+"/test-people", map[string]string{"people": "cleo" + stamp}, nil, 204)
 	mailFind(t, addr("cleo"), regexp.MustCompile(`\[Test\] Designed again `+stamp))
-	mailFind(t, addr("cleo"), regexp.MustCompile(`<h1>Hello</h1>`))
+	mailFind(t, addr("cleo"), regexp.MustCompile(`<h1 style="font-size: 26px[^>]*>Hello</h1>`))
 	mailFind(t, addr("cleo"), regexp.MustCompile(`Dear dear reader, read the site \(https://example\.com/news\)`))
 
 	// sent: each contact with their name, the HTML with the link to leave
@@ -1003,6 +1043,9 @@ func TestNewsletterIssuePage(t *testing.T) {
 	admin.must("POST", issuePath+"/send", nil, nil, 200)
 	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read <a href="https://example\.com/news"`))
 	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read the site \(https://example\.com/news\)`))
+	// the picture is a part of the message, nothing is loaded from the wiki
+	mailFind(t, addr("dora"), regexp.MustCompile(`Content-ID: <m`+strconv.FormatInt(photo, 10)+`@pro\.newsletter>`))
+	mailFind(t, addr("dora"), regexp.MustCompile(`src=(3D)?"cid:m`+strconv.FormatInt(photo, 10)+`@pro\.newsletter"`))
 	mailFind(t, addr("dora"), regexp.MustCompile(`Designed again `+stamp))
 	mailFind(t, addr("finn"), regexp.MustCompile(`Dear Finn, read <a href="https://example\.com/news"`))
 	mailFind(t, addr("hans"), regexp.MustCompile(`Gestaltet `+stamp))

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"html"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -157,9 +158,12 @@ type issueContent struct {
 	// Interactive: the page has blocks that work only on the page (tabs,
 	// accordions, sliders, forms): a warning of the check
 	Interactive bool
-	// Images: the page has images; the wiki sends no images in e-mails of
-	// plugins (a warning of the check)
+	// Images: the page has images, which cannot go out because HTML in
+	// e-mails is not allowed for the plugin (a warning of the check)
 	Images bool
+	// Pictures: the pictures of the page as parts of the message, and
+	// those left out (a warning of the check each)
+	Pictures *pictureSet
 }
 
 // readIssue reads an issue of the newsletter: from its row, and for an
@@ -217,7 +221,31 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 		c.Original = c.Default
 	}
 	slices.Sort(c.Outdated)
+	if c.Images {
+		if err := n.embedIssuePictures(plugin.ForCall(r.Context()), db, &c); err != nil {
+			return c, err
+		}
+	}
 	return c, nil
+}
+
+// embedIssuePictures makes the pictures of every version of an issue page
+// parts of its e-mail (read once per medium, with the rights of the person
+// who asks), where the administration allows HTML in e-mails.
+func (n *newsletter) embedIssuePictures(ctx context.Context, db *sql.DB, c *issueContent) error {
+	limit, err := pictureLimit(ctx, db)
+	if err != nil || limit == 0 {
+		return err // without HTML the pictures stay out (Images warns)
+	}
+	c.Images = false
+	c.Pictures = &pictureSet{}
+	for _, lang := range slices.Sorted(maps.Keys(c.Versions)) {
+		v := c.Versions[lang]
+		v.HTML = embedPictures(ctx, v.HTML, c.Pictures, limit, n.readPicture)
+		c.Versions[lang] = v
+	}
+	c.HTML = c.Versions[c.Default].HTML
+	return nil
 }
 
 // maxVersions bounds the languages an issue page goes out in.
