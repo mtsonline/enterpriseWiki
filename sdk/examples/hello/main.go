@@ -20,6 +20,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	_ "image/jpeg" // pictures the wiki scaled down (JPEG)
 	"image/png"
 	"io"
 	"net/http"
@@ -89,6 +90,9 @@ type hello struct {
 	mu      sync.Mutex
 	note    string
 	noteBy  int64 // the person who wrote the note last: personal data (manifest: personal_data)
+	// greetAt: when each person wants the next greeting (a datetime field
+	// of the view), by the person's number, as a moment in UTC
+	greetAt map[int64]string
 	changes atomic.Int64
 	// notes added in the example plugin example.notes (its event
 	// example.notes.note.added, manifest: events), and the last one's id
@@ -226,6 +230,73 @@ func (h *hello) HandleHTTP(s grpc.BidiStreamingServer[pluginv1.HttpRequestPart, 
 
 func (h *hello) mux() http.Handler {
 	mux := http.NewServeMux()
+	// a mandate: created in the call of the person; used without the
+	// person (the plugin's own account, as in a job), which gives a call
+	// of the person whose rights the wiki checks as always
+	mux.HandleFunc("POST /mandates", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Uses    int32 `json:"uses"`
+			Minutes int   `json:"minutes"`
+			// Own asks with the plugin's own account instead of the
+			// person's call, which the wiki refuses (for the tests)
+			Own bool `json:"own"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "invalid body", http.StatusBadRequest)
+			return
+		}
+		if in.Minutes == 0 {
+			in.Minutes = 60
+		}
+		ctx := plugin.ForCall(r.Context())
+		if in.Own {
+			ctx = r.Context()
+		}
+		m, err := h.host.Mandates.CreateMandate(ctx, &pluginv1.CreateMandateRequest{Purpose: "hello:greet",
+			NotAfter: timestamppb.New(time.Now().Add(time.Duration(in.Minutes) * time.Minute)), Uses: in.Uses,
+			Label: &pluginv1.LocalizedText{Text: map[string]string{"en": "Greet later in your name", "de": "Später in Ihrem Namen grüßen"}}})
+		if err != nil {
+			mandateError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": m.GetId(), "uses_left": m.GetUsesLeft()})
+	})
+	mux.HandleFunc("POST /mandates/{mandate}/use", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Purpose string `json:"purpose"`
+			Site    string `json:"site"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		if in.Purpose == "" {
+			in.Purpose = "hello:greet"
+		}
+		if in.Site == "" {
+			in.Site = plugin.Call(r.Context()).GetSite()
+		}
+		// without ForCall: the plugin's own account, as a job has it
+		res, err := h.host.Mandates.UseMandate(r.Context(), &pluginv1.UseMandateRequest{Id: r.PathValue("mandate"), Purpose: in.Purpose, Site: in.Site})
+		if err != nil {
+			mandateError(w, err)
+			return
+		}
+		// the call of the person: whom the wiki knows it as
+		ctx := plugin.ForCall(plugin.WithCall(r.Context(), res.GetContext()))
+		who := res.GetContext().GetPrincipal().GetPerson().GetUsername()
+		if p, err := h.host.People.GetPerson(ctx, &pluginv1.GetPersonRequest{Ref: &pluginv1.PersonRef{Id: res.GetContext().GetPrincipal().GetPerson().GetId()}}); err == nil {
+			who = p.GetRef().GetUsername()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"person": who, "uses_left": res.GetUsesLeft()})
+	})
+	mux.HandleFunc("DELETE /mandates/{mandate}", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := h.host.Mandates.RevokeMandate(r.Context(), &pluginv1.RevokeMandateRequest{Id: r.PathValue("mandate"), Site: plugin.Call(r.Context()).GetSite()}); err != nil {
+			mandateError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("GET /greeting", func(w http.ResponseWriter, r *http.Request) {
 		name := "guest"
 		if c := plugin.Call(r.Context()); c.GetPrincipal().GetPerson().GetUsername() != "" {
@@ -416,6 +487,40 @@ func (h *hello) mux() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"name": name, "lines": len(lines), "first": lines[0]})
 	})
+	// a picture scaled down by the wiki (max_width): its size, with the
+	// rules of reading files for the person
+	mux.HandleFunc("GET /media/{medium}/picture", func(w http.ResponseWriter, r *http.Request) {
+		width, _ := strconv.Atoi(r.URL.Query().Get("width"))
+		stream, err := h.host.Media.ReadMedium(plugin.ForCall(r.Context()), &pluginv1.ReadMediumRequest{
+			Ref: &pluginv1.ObjectRef{Kind: "medium", Id: r.PathValue("medium")}, MaxWidth: int32(min(width, 100000))}) // #nosec G115 -- bounded
+		if err != nil {
+			http.Error(w, "not available", http.StatusNotFound)
+			return
+		}
+		var data []byte
+		for {
+			c, err := stream.Recv()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if status.Code(err) == codes.InvalidArgument {
+				http.Error(w, status.Convert(err).Message(), http.StatusBadRequest)
+				return
+			}
+			if err != nil {
+				http.Error(w, "not available", http.StatusNotFound)
+				return
+			}
+			data = append(data, c.GetData()...)
+		}
+		cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			http.Error(w, "not a picture", http.StatusUnprocessableEntity)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"width": cfg.Width, "height": cfg.Height, "type": format})
+	})
 	// the note: PUT sets it, PATCH adds to it, DELETE clears it. It lives
 	// in the memory of this process only (an example of the methods, not
 	// of keeping data).
@@ -513,6 +618,39 @@ func (h *hello) mux() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"name": in.Name, "version": d.GetVersion()})
+	})
+	// PUT greeting/later: when the person wants the next greeting; the
+	// datetime field of the view sends a moment in UTC, "" clears it
+	mux.HandleFunc("PUT /greeting/later", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			At string `json:"at"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		at := ""
+		if in.At != "" {
+			t, err := time.Parse(time.RFC3339, in.At)
+			if err != nil {
+				http.Error(w, "not a moment", http.StatusBadRequest)
+				return
+			}
+			at = t.UTC().Format(time.RFC3339)
+		}
+		who := plugin.Call(r.Context()).GetPrincipal().GetPerson().GetId()
+		h.mu.Lock()
+		if h.greetAt == nil {
+			h.greetAt = map[int64]string{}
+		}
+		if at == "" {
+			delete(h.greetAt, who)
+		} else {
+			h.greetAt[who] = at
+		}
+		h.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"at": at})
 	})
 	// GET account: the person's account at the sign-in service, read with
 	// the person's connection; the wiki adds the access in its proxy, the
@@ -994,7 +1132,12 @@ func (h *hello) RunStep(_ context.Context, req *pluginv1.RunStepRequest) (*plugi
 	if cfg.Fail {
 		return &pluginv1.RunStepResponse{Result: pluginv1.RunStepResponse_RESULT_FAILED, Message: "asked to fail"}, nil
 	}
-	out, _ := json.Marshal(map[string]string{"stamp": cfg.Text, "by": req.GetWorkflow().GetContext().GetPrincipal().GetPerson().GetUsername(), "key": req.GetIdempotencyKey()})
+	// the trigger that started the case, as the wiki kept it (a case
+	// started by hand has none)
+	var trigger map[string]string
+	_ = json.Unmarshal([]byte(req.GetWorkflow().GetTriggerJson()), &trigger)
+	out, _ := json.Marshal(map[string]string{"stamp": cfg.Text, "by": req.GetWorkflow().GetContext().GetPrincipal().GetPerson().GetUsername(), "key": req.GetIdempotencyKey(),
+		"trigger_tag": trigger["trigger.data.tag"]})
 	return &pluginv1.RunStepResponse{Result: pluginv1.RunStepResponse_RESULT_DONE, OutputJson: string(out)}, nil
 }
 
@@ -1038,7 +1181,10 @@ func (h *hello) Poll(_ context.Context, req *pluginv1.PollRequest) (*pluginv1.Po
 	last, _ := h.lastGreeting.Load().(string)
 	res := &pluginv1.PollResponse{Cursor: strconv.FormatInt(from, 10)}
 	for i := from + 1; i <= n && len(res.Matches) < 100; i++ {
-		d := map[string]any{"number": i, "tag": cfg.Tag}
+		// the site and the workflow that ask (a plugin with data per site
+		// gives only that site's matches, and may answer only to a workflow
+		// chosen for it)
+		d := map[string]any{"number": i, "tag": cfg.Tag, "site": req.GetSite(), "workflow": req.GetWorkflow().GetId()}
 		if i == n {
 			d["text"] = last
 		}
@@ -1289,6 +1435,22 @@ func (h *hello) readMedium(ctx context.Context, id string) (string, []byte, erro
 	}
 }
 
+// mandateError answers a refusal of the Mandates service.
+func mandateError(w http.ResponseWriter, err error) {
+	switch status.Code(err) {
+	case codes.NotFound:
+		http.Error(w, "no such mandate", http.StatusNotFound)
+	case codes.InvalidArgument, codes.FailedPrecondition:
+		http.Error(w, status.Convert(err).Message(), http.StatusBadRequest)
+	case codes.PermissionDenied:
+		http.Error(w, status.Convert(err).Message(), http.StatusForbidden)
+	case codes.ResourceExhausted:
+		http.Error(w, status.Convert(err).Message(), http.StatusTooManyRequests)
+	default:
+		http.Error(w, "the wiki did not answer", http.StatusBadGateway)
+	}
+}
+
 // textLines are the lines of a text file (at least one).
 func textLines(data []byte) []string {
 	return strings.Split(strings.TrimRight(string(data), "\n"), "\n")
@@ -1334,6 +1496,9 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 		}
 		h.mu.Unlock()
 		reader := req.GetContext().GetPrincipal().GetPerson().GetUsername()
+		h.mu.Lock()
+		later := h.greetAt[req.GetContext().GetPrincipal().GetPerson().GetId()]
+		h.mu.Unlock()
 		list := node{"kind": "notice", "tone": "info", "text": t("No greetings yet.", "Noch keine Grüße.")}
 		if len(rows) > 0 {
 			list = node{"kind": "table", "label": t("Greetings", "Grüße"), "rows": rows, "columns": []node{
@@ -1351,7 +1516,14 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 			{"kind": "form", "label": t("Your name for greetings", "Ihr Name für Grüße"), "action": "example.hello.greeting.name",
 				"submit": t("Save", "Speichern"), "fields": []node{
 					{"name": "name", "label": t("Name", "Name"), "type": "text", "required": true}}},
+			// a moment, chosen in the reader's time zone
+			{"kind": "form", "label": t("Next greeting", "Nächster Gruß"), "action": "example.hello.greeting.later",
+				"submit": t("Save", "Speichern"), "fields": []node{
+					{"name": "at", "label": t("Greet me again at", "Mich wieder grüßen am"), "type": "datetime", "value": later}}},
 		}}
+		if later != "" {
+			tree["children"] = append(tree["children"].([]node), node{"kind": "text", "text": t("Next greeting (UTC): "+later, "Nächster Gruß (UTC): "+later)})
+		}
 		if newest != nil {
 			// a form and a button for one greeting: their params fill the
 			// {name} of the action's path (files/{name}), the wiki checks

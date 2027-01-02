@@ -10,6 +10,7 @@ import { button, checkbox, confirmDialog, errorText, field, formDialog, openDial
 import { fieldLabel, type UserField } from '../components/profilecard';
 import { setContext } from '../components/widgets';
 import { feedKeysBlock } from '../components/feeds';
+import { mandatesBlock } from '../components/mandates';
 
 export interface Email { id: number; email: string; verified: boolean; primary: boolean; created_at: string; verified_at: string | null }
 export interface Identity { provider: string; subject: string; username: string; primary: boolean; created_at: string; last_login_at: string | null }
@@ -159,6 +160,9 @@ export async function profileIdentitySections(): Promise<HTMLElement[]> {
       h('p', { class: 'ew-help' }, t('identity.help')), await identitiesBlock(myPaths)),
     h('section', { class: 'ew-section', 'aria-labelledby': 'ew-ses-h' }, h('h2', { id: 'ew-ses-h' }, t('session.title')),
       h('p', { class: 'ew-help' }, t('session.help')), await sessionsBlock(myPaths, false)),
+    h('section', { class: 'ew-section', 'aria-labelledby': 'ew-man-h' }, h('h2', { id: 'ew-man-h' }, t('mandate.title')),
+      h('p', { class: 'ew-help' }, t('mandate.help')),
+      await mandatesBlock('me/mandates', (id) => `me/mandates/${encodeURIComponent(id)}`, false, t('mandate.title'))),
   ];
 }
 

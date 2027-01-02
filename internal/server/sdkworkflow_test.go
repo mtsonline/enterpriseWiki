@@ -212,10 +212,10 @@ func TestSDKWorkflowTriggers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	type started struct{ title, text, tag, by string }
+	type started struct{ title, text, tag, site, workflow, by string }
 	cases := func() []started {
 		t.Helper()
-		rows, err := e.app.DB.Query(ctx, `SELECT i.title, coalesce(i.data->>'text',''), coalesce(i.trigger->>'trigger.data.tag',''), u.username
+		rows, err := e.app.DB.Query(ctx, `SELECT i.title, coalesce(i.data->>'text',''), coalesce(i.trigger->>'trigger.data.tag',''), coalesce(i.trigger->>'trigger.data.site',''), coalesce(i.trigger->>'trigger.data.workflow',''), u.username
 			FROM plugin_workflow_instances i JOIN users u ON u.id=i.started_by WHERE i.element_id=$1 ORDER BY i.id`, wf)
 		if err != nil {
 			t.Fatal(err)
@@ -224,7 +224,7 @@ func TestSDKWorkflowTriggers(t *testing.T) {
 		var out []started
 		for rows.Next() {
 			var s started
-			if err := rows.Scan(&s.title, &s.text, &s.tag, &s.by); err != nil {
+			if err := rows.Scan(&s.title, &s.text, &s.tag, &s.site, &s.workflow, &s.by); err != nil {
 				t.Fatal(err)
 			}
 			out = append(out, s)
@@ -268,7 +268,7 @@ func TestSDKWorkflowTriggers(t *testing.T) {
 	greetings(2)
 	poll()
 	c := cases()
-	if len(c) != 2 || c[0].title != "Greeting 1" || c[1].title != "Greeting 2" || c[1].text != "Welcome" || c[0].tag != "first" || c[0].by != "admin" || cursor() != "2" {
+	if len(c) != 2 || c[0].title != "Greeting 1" || c[1].title != "Greeting 2" || c[1].text != "Welcome" || c[0].tag != "first" || c[0].site != e.app.Site || c[0].site == "" || c[0].workflow != fmt.Sprint(wf) || c[0].by != "admin" || cursor() != "2" {
 		t.Fatalf("two greetings: %+v, cursor %q", c, cursor())
 	}
 	// not due yet: not asked
@@ -317,6 +317,36 @@ func TestSDKWorkflowTriggers(t *testing.T) {
 	poll()
 	if c := cases(); len(c) != 5 || c[4].title != "Greeting 5" || c[4].tag != "second" || cursor() != "5" {
 		t.Fatalf("after the hour: %+v, cursor %q", c, cursor())
+	}
+	// a step of an extension gets the trigger that started the case, as
+	// the wiki kept it (trigger_json; the people of the case cannot change
+	// it, unlike the case data)
+	stampDef := def(trig("example.hello.greetings", map[string]string{"tag": "third"}),
+		map[string]any{"id": "s", "name": "S", "type": "extension", "next": "done", "extension": map[string]any{"type": "example.hello.stamp", "config": map[string]string{"text": "ok"}}})
+	wf2 := newWF(stampDef, 201)
+	if _, err := e.app.DB.Exec(ctx, `UPDATE plugin_workflow_polls SET next_at=now() WHERE element_id=$1`, wf2); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.Workers.RunOnce(ctx, "workflow.process.triggers"); err != nil {
+		t.Fatal(err)
+	}
+	tagOf := func() string {
+		var tag string
+		if err := e.app.DB.QueryRow(ctx, `SELECT coalesce(min(data->>'s.trigger_tag'), '') FROM plugin_workflow_instances WHERE element_id=$1`, wf2).Scan(&tag); err != nil {
+			t.Fatal(err)
+		}
+		return tag
+	}
+	for i := 0; i < 5 && tagOf() == ""; i++ {
+		if _, err := e.app.DB.Exec(ctx, `UPDATE plugin_workflow_instances SET wake_at=now() WHERE element_id=$1 AND wake_at IS NOT NULL`, wf2); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.app.Workers.RunOnce(ctx, "workflow.process.timers"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if tag := tagOf(); tag != "third" {
+		t.Fatalf("the step got the trigger %q, want third", tag)
 	}
 	// the plugin stopped: the error is shown, the cursor stays
 	e.app.Instance.SDK.Stop()

@@ -11,12 +11,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // sendPortion is how many contacts one outbox entry of list mail names;
@@ -40,6 +43,14 @@ type issue struct {
 	// version that went out
 	Element  int64 `json:"element,omitempty"`
 	Revision int64 `json:"revision,omitempty"`
+	// ScheduledAt: the moment of a planned send; ScheduleError: why the
+	// last planned send did not go out
+	ScheduledAt   string `json:"scheduled_at,omitempty"`
+	ScheduleError string `json:"schedule_error,omitempty"`
+	// ReviewState: pending, approved or rejected (approval.go), with the
+	// note of the decision
+	ReviewState string `json:"review_state,omitempty"`
+	ReviewNote  string `json:"review_note,omitempty"`
 }
 
 // issueInput is the body of a new or changed draft.
@@ -75,7 +86,9 @@ func listIssues(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	rows, err := db.QueryContext(r.Context(), `SELECT id, subject, body, state,
 		to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
 		COALESCE(to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''), COALESCE(recipients, 0),
-		COALESCE(element, 0), COALESCE(revision, 0)
+		COALESCE(element, 0), COALESCE(revision, 0),
+		COALESCE(to_char(scheduled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''), COALESCE(schedule_error, ''),
+		COALESCE(review_state, ''), COALESCE(review_note, '')
 		FROM issues WHERE site = $2 AND newsletter = $1 ORDER BY id DESC LIMIT 100`, nl, siteOf(r))
 	if err != nil {
 		dbError(w)
@@ -85,7 +98,7 @@ func listIssues(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	out := []issue{}
 	for rows.Next() {
 		var x issue
-		if err := rows.Scan(&x.ID, &x.Subject, &x.Body, &x.State, &x.UpdatedAt, &x.SentAt, &x.Recipients, &x.Element, &x.Revision); err != nil {
+		if err := rows.Scan(&x.ID, &x.Subject, &x.Body, &x.State, &x.UpdatedAt, &x.SentAt, &x.Recipients, &x.Element, &x.Revision, &x.ScheduledAt, &x.ScheduleError, &x.ReviewState, &x.ReviewNote); err != nil {
 			dbError(w)
 			return
 		}
@@ -154,19 +167,23 @@ func updateIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	answerChange(w, err)
 }
 
-// removeIssue deletes a draft; a sent issue is kept (409).
-func removeIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+// removeIssue deletes a draft; a sent issue is kept (409). The mandate of
+// a planned send is revoked with it.
+func (n *newsletter) removeIssue(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	nl, id, ok := issuePath(w, r)
 	if !ok {
 		return
 	}
+	var mandate string
 	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
 		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(r.Context(), `DELETE FROM issues WHERE id = $1`, id)
-		return err
+		return tx.QueryRowContext(r.Context(), `DELETE FROM issues WHERE id = $1 RETURNING COALESCE(scheduled_mandate, '')`, id).Scan(&mandate)
 	})
+	if err == nil {
+		n.revokeMandate(r.Context(), siteOf(r), mandate)
+	}
 	answerChange(w, err)
 }
 
@@ -225,7 +242,7 @@ func (n *newsletter) testIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 	}
 	// the issue, for an issue written as a page the page as the person may
 	// see it (asked before the transaction: the host is not part of it)
-	c, err := n.readIssue(r, db, nl, id)
+	c, err := n.readIssue(r.Context(), db, nl, id)
 	if err != nil && !errors.Is(err, errNotFound) {
 		contentError(w, err)
 		return
@@ -251,8 +268,15 @@ func (n *newsletter) testIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 			}
 			people, _ := json.Marshal(ids)
 			err = withHTML(r.Context(), tx, htmlParts, func(h any) error {
-				_, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb, NULL, NULL, NULL, $5::jsonb)`,
-					site(call), string(people), string(subj), string(text), h)
+				var pictures any // only with the HTML part
+				if h != nil {
+					var err error
+					if pictures, err = putPictures(r.Context(), tx, "test-"+strconv.FormatInt(id, 10)+"-"+strconv.FormatInt(time.Now().UnixNano(), 36), c.Pictures); err != nil {
+						return err
+					}
+				}
+				_, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb, NULL, NULL, NULL, $5::jsonb,
+					images_key => $6::text)`, site(call), string(people), string(subj), string(text), h, pictures)
 				return err
 			})
 			if err != nil {
@@ -295,50 +319,110 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 	if !ok {
 		return
 	}
-	call := plugin.Call(r.Context())
-	limit, err := n.limit(r.Context(), recipientsLimit)
+	// translations older than the original go out only when the sender
+	// confirms it (send-outdated): a translation may have come first
+	mandate := scheduledMandate(r.Context(), db, siteOf(r), id)
+	sent, err := n.send(r.Context(), db, nl, id, strings.HasSuffix(r.URL.Path, "/send-outdated"))
 	if err != nil {
-		http.Error(w, "the host did not answer", http.StatusBadGateway)
+		sendError(w, err)
 		return
+	}
+	// sent by hand before its time: the schedule's mandate is not needed
+	n.revokeMandate(r.Context(), siteOf(r), mandate)
+	writeJSON(w, http.StatusOK, map[string]any{"sent": sent})
+}
+
+// outdatedError: translations older than the original, not confirmed.
+type outdatedError struct{ langs []string }
+
+func (e outdatedError) Error() string {
+	return "the translations " + strings.Join(e.langs, ", ") + " are older than the original: send with send-outdated to include them"
+}
+
+// sendError answers a send that did not happen.
+func sendError(w http.ResponseWriter, err error) {
+	var pgErr *pgconn.PgError
+	var outdated outdatedError
+	var needs errNeedsApproval
+	switch {
+	case errors.As(err, &outdated):
+		http.Error(w, outdated.Error(), http.StatusConflict)
+	case errors.As(err, &needs):
+		http.Error(w, needs.Error(), http.StatusConflict)
+	case errors.Is(err, errAudienceTooLarge):
+		http.Error(w, "the newsletter has more recipients than an issue may reach (limit "+recipientsLimit+")", http.StatusConflict)
+	case errors.Is(err, errTooMany):
+		http.Error(w, "the newsletter has more contacts than an issue may reach (limit "+recipientsLimit+")", http.StatusConflict)
+	case errors.As(err, &pgErr) && pgErr.Code == "42501":
+		// the administration did not allow list mail for the plugin
+		http.Error(w, pgErr.Message, http.StatusForbidden)
+	case errors.Is(err, errNotFound), errors.Is(err, errNotDraft), errors.Is(err, errIsPage):
+		answerChange(w, err)
+	case errors.Is(err, errHost):
+		http.Error(w, "the host did not answer", http.StatusBadGateway)
+	case status.Code(err) != codes.Unknown:
+		// a refusal of the host (people or content), as the sender may see them
+		contentError(w, err)
+	default:
+		answerChange(w, err)
+	}
+}
+
+// errHost: the host did not answer a question of the plugin.
+var errHost = errors.New("the host did not answer")
+
+// send sends an issue as list mail to every active contact, with the
+// rights of the person of the call in ctx (by hand, or through the
+// mandate of a scheduled send): the people and groups of the wiki as the
+// sender may see them, the page as the sender may see it now. Everything
+// that follows is stored in one transaction: the mail in the outbox, the
+// issue as sent (no longer scheduled) and the audit entry; the issue is
+// locked, so it never goes out twice. withOutdated includes translations
+// older than the original, otherwise they stop the send.
+func (n *newsletter) send(ctx context.Context, db *sql.DB, nl, id int64, withOutdated bool) (int, error) {
+	call := plugin.Call(ctx)
+	limit, err := n.limit(ctx, recipientsLimit)
+	if err != nil {
+		return 0, errHost
 	}
 	// the people and groups of the wiki, as the sender may see them (asked
 	// before the transaction: the host is not part of it)
-	wiki, err := n.audienceAddresses(plugin.ForCall(r.Context()), db, site(call), nl, limit)
-	switch {
-	case errors.Is(err, errAudienceTooLarge):
-		http.Error(w, "the newsletter has more recipients than an issue may reach (limit "+recipientsLimit+")", http.StatusConflict)
-		return
-	case err != nil:
-		peopleError(w, err)
-		return
+	wiki, err := n.audienceAddresses(plugin.ForCall(ctx), db, site(call), nl, limit)
+	if err != nil {
+		return 0, err
 	}
 	// the issue, for an issue written as a page the page as the sender may
 	// see it now (the version that goes out is recorded with it)
-	c, err := n.readIssue(r, db, nl, id)
-	if errors.Is(err, errNotFound) {
-		answerChange(w, err)
-		return
-	}
+	c, err := n.readIssue(ctx, db, nl, id)
 	if err != nil {
-		contentError(w, err)
-		return
+		return 0, err
+	}
+	if len(c.Outdated) > 0 {
+		if !withOutdated {
+			return 0, outdatedError{c.Outdated}
+		}
+		c.withOutdated()
 	}
 	sent := 0
-	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
-		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
+	err = inTx(ctx, db, func(tx *sql.Tx) error {
+		if err := lockDraft(ctx, tx, site(call), nl, id); err != nil {
 			return err
 		}
-		if err := addWikiContacts(r.Context(), tx, site(call), nl, wiki, personID(call)); err != nil {
+		// an approval holds for exactly the content that goes out
+		if err := checkApproval(ctx, tx, site(call), nl, id, c); err != nil {
+			return err
+		}
+		if err := addWikiContacts(ctx, tx, site(call), nl, wiki, personID(call)); err != nil {
 			return err
 		}
 		var count int64
-		if err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM contacts WHERE site = $2 AND newsletter = $1 AND state = 'active'`, nl, site(call)).Scan(&count); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM contacts WHERE site = $2 AND newsletter = $1 AND state = 'active'`, nl, site(call)).Scan(&count); err != nil {
 			return err
 		}
 		if count > limit {
 			return errTooMany
 		}
-		l, err := lettersOf(r.Context(), tx, site(call), nl)
+		l, err := lettersOf(ctx, tx, site(call), nl)
 		if err != nil {
 			return err
 		}
@@ -346,7 +430,7 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 		subj, text, htmlParts := mailParts(c, l)
 		after := int64(0)
 		for {
-			portion, last, err := contactPortion(r.Context(), tx, site(call), nl, after, fallback, c)
+			portion, last, err := contactPortion(ctx, tx, site(call), nl, after, fallback, c)
 			if err != nil {
 				return err
 			}
@@ -354,9 +438,16 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 				break
 			}
 			b, _ := json.Marshal(portion)
-			if err := withHTML(r.Context(), tx, htmlParts, func(h any) error {
-				_, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.bulk_mail($1, $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb)`,
-					site(call), string(b), string(subj), string(text), h)
+			if err := withHTML(ctx, tx, htmlParts, func(h any) error {
+				var pictures any // only with the HTML part; kept once for all portions
+				if h != nil {
+					var err error
+					if pictures, err = putPictures(ctx, tx, "issue-"+strconv.FormatInt(id, 10), c.Pictures); err != nil {
+						return err
+					}
+				}
+				_, err := tx.ExecContext(ctx, `SELECT ewiki_outbox.bulk_mail($1, $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb, images_key => $6::text)`,
+					site(call), string(b), string(subj), string(text), h, pictures)
 				return err
 			}); err != nil {
 				return err
@@ -364,12 +455,21 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 			sent += len(portion)
 			after = last
 		}
-		// the subject and, for a page, the version that went out
-		if _, err := tx.ExecContext(r.Context(), `UPDATE issues SET state = 'sent', sent_at = now(), sent_by = $2, recipients = $3, subject = $4, revision = NULLIF($5, 0) WHERE id = $1`,
-			id, personID(call), sent, c.Subject, c.Revision); err != nil {
+		// the subject and, for a page, the version that went out; a
+		// schedule ends with the send (its mandate is revoked after it)
+		var scheduled sql.NullTime // the row is locked (lockDraft)
+		if err := tx.QueryRowContext(ctx, `SELECT scheduled_at FROM issues WHERE id = $1`, id).Scan(&scheduled); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE issues SET state = 'sent', sent_at = now(), sent_by = $2, recipients = $3, subject = $4, revision = NULLIF($5, 0),
+				scheduled_at = NULL, scheduled_by = NULL, scheduled_mandate = NULL, scheduled_outdated = false, scheduled_revision = NULL, schedule_error = NULL, schedule_tries = 0
+			WHERE id = $1`, id, personID(call), sent, c.Subject, c.Revision); err != nil {
 			return err
 		}
 		detail := map[string]any{"issue": id, "recipients": sent}
+		if scheduled.Valid {
+			detail["scheduled"] = scheduled.Time.UTC().Format(time.RFC3339)
+		}
 		if c.Element != 0 {
 			detail["element"], detail["revision"] = c.Element, c.Revision
 			revisions := map[string]int64{}
@@ -377,21 +477,13 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 				revisions[lang] = v.Revision
 			}
 			detail["revisions"] = revisions // the version that went out in each language
+			if len(c.Outdated) > 0 {
+				detail["outdated"] = c.Outdated // confirmed by the sender
+			}
 		}
-		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.send", nl, detail)
+		return audit(ctx, tx, call.GetSite(), "pro.newsletter.issue.send", nl, detail)
 	})
-	var pgErr *pgconn.PgError
-	switch {
-	case errors.As(err, &pgErr) && pgErr.Code == "42501":
-		// the administration did not allow list mail for the plugin
-		http.Error(w, pgErr.Message, http.StatusForbidden)
-	case errors.Is(err, errTooMany):
-		http.Error(w, "the newsletter has more contacts than an issue may reach (limit "+recipientsLimit+")", http.StatusConflict)
-	case err != nil:
-		answerChange(w, err)
-	default:
-		writeJSON(w, http.StatusOK, map[string]any{"sent": sent})
-	}
+	return sent, err
 }
 
 // errTooMany: more contacts than the limit of recipients allows.
@@ -570,6 +662,9 @@ type settings struct {
 	WelcomeSubject string `json:"welcome_subject"`
 	WelcomeBody    string `json:"welcome_body"`
 	WebLink        bool   `json:"web_link"`
+	TextOnly       bool   `json:"text_only"`
+	// ApprovalWorkflow is the workflow that approves issues (0: none)
+	ApprovalWorkflow int64 `json:"approval_workflow"`
 }
 
 // settingsInput is the body of a change of the settings: a field that is
@@ -580,6 +675,9 @@ type settingsInput struct {
 	WelcomeSubject *string `json:"welcome_subject"`
 	WelcomeBody    *string `json:"welcome_body"`
 	WebLink        *bool   `json:"web_link"`
+	TextOnly       *bool   `json:"text_only"`
+	// ApprovalWorkflow: the number of a workflow the person may see, 0 for none
+	ApprovalWorkflow *int64 `json:"approval_workflow"`
 }
 
 // readSettings reads the settings of a newsletter (the defaults if the
@@ -588,8 +686,8 @@ func readSettings(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, st string, nl int64) (settings, error) {
 	var out settings
-	err := q.QueryRowContext(ctx, `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link FROM newsletters WHERE site = $1 AND id = $2`, st, nl).
-		Scan(&out.Footer, &out.NameFallback, &out.WelcomeSubject, &out.WelcomeBody, &out.WebLink)
+	err := q.QueryRowContext(ctx, `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only, approval_workflow FROM newsletters WHERE site = $1 AND id = $2`, st, nl).
+		Scan(&out.Footer, &out.NameFallback, &out.WelcomeSubject, &out.WelcomeBody, &out.WebLink, &out.TextOnly, &out.ApprovalWorkflow)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings{}, nil
 	}
@@ -625,12 +723,12 @@ func getSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": nl, "footer": s.Footer, "name_fallback": s.NameFallback,
-		"welcome_subject": s.WelcomeSubject, "welcome_body": s.WelcomeBody, "web_link": s.WebLink})
+		"welcome_subject": s.WelcomeSubject, "welcome_body": s.WelcomeBody, "web_link": s.WebLink, "text_only": s.TextOnly, "approval_workflow": s.ApprovalWorkflow})
 }
 
 // putSettings changes the settings of a newsletter (who manages it); the
 // fields that the body leaves out stay as they are.
-func putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+func (n *newsletter) putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	nl, ok := pathID(w, r, "newsletter")
 	if !ok {
 		return
@@ -641,11 +739,19 @@ func putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	call := plugin.Call(r.Context())
+	// a workflow that approves: one the person may see (asked before the
+	// transaction: the host is not part of it)
+	if in.ApprovalWorkflow != nil && *in.ApprovalWorkflow != 0 {
+		if msg := n.checkApprovalWorkflow(r.Context(), *in.ApprovalWorkflow); msg != "" {
+			http.Error(w, msg, http.StatusBadRequest)
+			return
+		}
+	}
 	invalid := ""
 	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
 		var cur settings
-		err := tx.QueryRowContext(r.Context(), `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link FROM newsletters WHERE site = $1 AND id = $2 FOR UPDATE`,
-			site(call), nl).Scan(&cur.Footer, &cur.NameFallback, &cur.WelcomeSubject, &cur.WelcomeBody, &cur.WebLink)
+		err := tx.QueryRowContext(r.Context(), `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only, approval_workflow FROM newsletters WHERE site = $1 AND id = $2 FOR UPDATE`,
+			site(call), nl).Scan(&cur.Footer, &cur.NameFallback, &cur.WelcomeSubject, &cur.WelcomeBody, &cur.WebLink, &cur.TextOnly, &cur.ApprovalWorkflow)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errNotFound // the action's wrapper registers every newsletter it is called for
 		}
@@ -661,15 +767,25 @@ func putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		if in.WebLink != nil {
 			cur.WebLink = *in.WebLink
 		}
+		if in.TextOnly != nil {
+			cur.TextOnly = *in.TextOnly
+		}
+		if in.ApprovalWorkflow != nil {
+			if *in.ApprovalWorkflow < 0 {
+				invalid = "approval_workflow: the number of a workflow, or 0"
+				return nil
+			}
+			cur.ApprovalWorkflow = *in.ApprovalWorkflow
+		}
 		if invalid = cur.valid(); invalid != "" {
 			return nil
 		}
-		if _, err := tx.ExecContext(r.Context(), `UPDATE newsletters SET footer = $3, name_fallback = $4, welcome_subject = $5, welcome_body = $6, web_link = $7 WHERE site = $1 AND id = $2`,
-			site(call), nl, cur.Footer, cur.NameFallback, cur.WelcomeSubject, cur.WelcomeBody, cur.WebLink); err != nil {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE newsletters SET footer = $3, name_fallback = $4, welcome_subject = $5, welcome_body = $6, web_link = $7, text_only = $8, approval_workflow = $9 WHERE site = $1 AND id = $2`,
+			site(call), nl, cur.Footer, cur.NameFallback, cur.WelcomeSubject, cur.WelcomeBody, cur.WebLink, cur.TextOnly, cur.ApprovalWorkflow); err != nil {
 			return err
 		}
 		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.settings", nl, map[string]any{
-			"footer": cur.Footer != "", "name_fallback": cur.NameFallback != "", "welcome": cur.WelcomeBody != "", "web_link": cur.WebLink})
+			"footer": cur.Footer != "", "name_fallback": cur.NameFallback != "", "welcome": cur.WelcomeBody != "", "web_link": cur.WebLink, "text_only": cur.TextOnly, "approval_workflow": cur.ApprovalWorkflow})
 	})
 	switch {
 	case errors.Is(err, errNotFound):

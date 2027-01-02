@@ -175,7 +175,7 @@ type MediaBackend interface {
 	// ReadMedium returns the content of the current version (at most the
 	// expert setting core.plugins.sdk_media_read_mb) and records the read
 	// in the audit log.
-	ReadMedium(ctx context.Context, q ContentQuery, id int64) ([]byte, error)
+	ReadMedium(ctx context.Context, q ContentQuery, id int64, maxWidth int) ([]byte, error)
 }
 
 // ContentQuery is whom a Content call acts for.
@@ -328,6 +328,9 @@ type Spec struct {
 	Content ContentBackend
 	// Media reads the wiki's media for the person of a call (media@1).
 	Media MediaBackend
+	// Mandates keeps the plugin's mandates to act later for a person
+	// (mandates@1).
+	Mandates MandatesBackend
 	// Files keeps the plugin's own file area (files@1; nil: not offered).
 	Files FilesBackend
 	// Events serves Events.Subscribe (nil: the plugin gets no events).

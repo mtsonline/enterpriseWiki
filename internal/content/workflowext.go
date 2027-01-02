@@ -28,6 +28,10 @@ type WorkflowExtCall struct {
 	WorkflowID int64
 	// Data of the case (form answers, results of earlier steps).
 	Data map[string]any
+	// Trigger holds the variables of the trigger that started the case
+	// (trigger.data.*, trigger.object.*; none for a case started by hand),
+	// as the wiki kept them: no person of the case changes them.
+	Trigger map[string]string
 	// Key is the same for every try of the step in this case; Attempt
 	// counts from 1.
 	Key     string
@@ -46,8 +50,10 @@ type WorkflowExtResult struct {
 
 // WorkflowPollCall asks a trigger of an extension for new matches.
 type WorkflowPollCall struct {
-	Type   string
-	Config map[string]string
+	Type string
+	// WorkflowID is the workflow whose trigger asks
+	WorkflowID int64
+	Config     map[string]string
 	// Cursor is what the extension answered last time ("" at first).
 	Cursor string
 }

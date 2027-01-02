@@ -240,7 +240,7 @@ func (in *Instance) sdkOptions(c *config.Config, log *slog.Logger, check bool) s
 		log.Error("SDK plugins cannot start: the wiki's own program is unknown", "err", err)
 	}
 	return sdkplugins.Options{Dir: filepath.Join(c.Storage.Path, "sdk-plugins"), Launcher: launcher,
-		HostVersion: version.Version, Backend: sdkBackend{in: in}, People: sdkPeople{in: in}, PersonData: sdkPersonData{in: in}, Connections: sdkConnections{in: in}, Content: sdkContent{in: in}, Media: sdkMedia{sdkContent{in: in}}, Files: sdkFiles{in: in}, Events: in.events, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c), BodyCeiling: limits.Bytes(c, limits.SDKCallBodyMax),
+		HostVersion: version.Version, Backend: sdkBackend{in: in}, People: sdkPeople{in: in}, PersonData: sdkPersonData{in: in}, Connections: sdkConnections{in: in}, Content: sdkContent{in: in}, Media: sdkMedia{sdkContent{in: in}}, Mandates: sdkMandates{in: in}, Files: sdkFiles{in: in}, Events: in.events, SandboxOff: c.Plugins.Sandbox == "off", Limits: sdkplugins.LimitsFrom(c), BodyCeiling: limits.Bytes(c, limits.SDKCallBodyMax),
 		Runner: runnerOf(c, check), Database: in.pluginDatabase}
 }
 
@@ -271,7 +271,8 @@ func (in *Instance) pluginDatabase(pluginID, migrations string, grants, notifyKi
 			IdleTx: time.Duration(limits.Value(c, limits.SDKDBIdleTxSeconds)) * time.Second,
 			Outbox: plugindb.OutboxLimits{MaxBytes: int(limits.Bytes(c, limits.SDKOutboxKB)), // #nosec G115 -- bounded limits
 				MaxOpen: int(limits.Value(c, limits.SDKOutboxOpen)), PerMinute: int(limits.Value(c, limits.SDKOutboxPerMinute)), // #nosec G115 -- bounded limits
-				MaxAttempts: int(limits.Value(c, limits.SDKOutboxAttempts))}, // #nosec G115 -- bounded limits
+				MaxAttempts:   int(limits.Value(c, limits.SDKOutboxAttempts)), // #nosec G115 -- bounded limits
+				MaxImageBytes: int(limits.Bytes(c, limits.SDKMailImagesKB))},  // #nosec G115 -- bounded limits
 			TempMB: int(limits.Value(c, limits.SDKDBTempMB))}, // #nosec G115 -- at most 1048576
 		Log: in.Log}
 }

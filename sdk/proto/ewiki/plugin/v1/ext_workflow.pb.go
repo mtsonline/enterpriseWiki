@@ -102,8 +102,15 @@ type WorkflowContext struct {
 	// Data of the case (form answers, results of earlier steps) as JSON.
 	DataJson string `protobuf:"bytes,3,opt,name=data_json,json=dataJson,proto3" json:"data_json,omitempty"`
 	// Who started it, and for steps: who the step acts for.
-	Starter       *PersonRef   `protobuf:"bytes,4,opt,name=starter,proto3" json:"starter,omitempty"`
-	Context       *CallContext `protobuf:"bytes,5,opt,name=context,proto3" json:"context,omitempty"`
+	Starter *PersonRef   `protobuf:"bytes,4,opt,name=starter,proto3" json:"starter,omitempty"`
+	Context *CallContext `protobuf:"bytes,5,opt,name=context,proto3" json:"context,omitempty"`
+	// The variables of the trigger that started the case, as a JSON object
+	// of strings ("trigger.data.<key>" for the data of a match of a
+	// trigger of an extension, "trigger.object.*" and others for triggers of
+	// the wiki); empty for a case started by hand. The wiki keeps them as
+	// the trigger gave them: no person of the case changes them, unlike
+	// data_json.
+	TriggerJson   string `protobuf:"bytes,6,opt,name=trigger_json,json=triggerJson,proto3" json:"trigger_json,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -171,6 +178,13 @@ func (x *WorkflowContext) GetContext() *CallContext {
 		return x.Context
 	}
 	return nil
+}
+
+func (x *WorkflowContext) GetTriggerJson() string {
+	if x != nil {
+		return x.TriggerJson
+	}
+	return ""
 }
 
 type RunStepRequest struct {
@@ -431,7 +445,14 @@ type PollRequest struct {
 	Trigger    string                 `protobuf:"bytes,1,opt,name=trigger,proto3" json:"trigger,omitempty"`
 	ConfigJson string                 `protobuf:"bytes,2,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
 	// Position the plugin returned last time (opaque).
-	Cursor        string `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	Cursor string `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	// Site whose workflow asks (as CallContext.site): the matches belong to
+	// this site only; the wiki asks for each site on its own.
+	Site string `protobuf:"bytes,4,opt,name=site,proto3" json:"site,omitempty"`
+	// The workflow whose trigger asks (an element): a plugin can answer
+	// only to the workflow a person chose for it, for example the workflow
+	// that approves the issues of one newsletter.
+	Workflow      *ObjectRef `protobuf:"bytes,5,opt,name=workflow,proto3" json:"workflow,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -485,6 +506,20 @@ func (x *PollRequest) GetCursor() string {
 		return x.Cursor
 	}
 	return ""
+}
+
+func (x *PollRequest) GetSite() string {
+	if x != nil {
+		return x.Site
+	}
+	return ""
+}
+
+func (x *PollRequest) GetWorkflow() *ObjectRef {
+	if x != nil {
+		return x.Workflow
+	}
+	return nil
 }
 
 type PollResponse struct {
@@ -836,13 +871,14 @@ var File_ewiki_plugin_v1_ext_workflow_proto protoreflect.FileDescriptor
 
 const file_ewiki_plugin_v1_ext_workflow_proto_rawDesc = "" +
 	"\n" +
-	"\"ewiki/plugin/v1/ext_workflow.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/common.proto\"\x84\x02\n" +
+	"\"ewiki/plugin/v1/ext_workflow.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/common.proto\"\xa7\x02\n" +
 	"\x0fWorkflowContext\x12.\n" +
 	"\x04case\x18\x01 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\x04case\x126\n" +
 	"\bworkflow\x18\x02 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\bworkflow\x12\x1b\n" +
 	"\tdata_json\x18\x03 \x01(\tR\bdataJson\x124\n" +
 	"\astarter\x18\x04 \x01(\v2\x1a.ewiki.plugin.v1.PersonRefR\astarter\x126\n" +
-	"\acontext\x18\x05 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\"\xc6\x01\n" +
+	"\acontext\x18\x05 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\x12!\n" +
+	"\ftrigger_json\x18\x06 \x01(\tR\vtriggerJson\"\xc6\x01\n" +
 	"\x0eRunStepRequest\x12<\n" +
 	"\bworkflow\x18\x01 \x01(\v2 .ewiki.plugin.v1.WorkflowContextR\bworkflow\x12\x12\n" +
 	"\x04step\x18\x02 \x01(\tR\x04step\x12\x1f\n" +
@@ -869,12 +905,14 @@ const file_ewiki_plugin_v1_ext_workflow_proto_rawDesc = "" +
 	"\vconfig_json\x18\x03 \x01(\tR\n" +
 	"configJson\"*\n" +
 	"\x10EvaluateResponse\x12\x16\n" +
-	"\x06result\x18\x01 \x01(\bR\x06result\"`\n" +
+	"\x06result\x18\x01 \x01(\bR\x06result\"\xac\x01\n" +
 	"\vPollRequest\x12\x18\n" +
 	"\atrigger\x18\x01 \x01(\tR\atrigger\x12\x1f\n" +
 	"\vconfig_json\x18\x02 \x01(\tR\n" +
 	"configJson\x12\x16\n" +
-	"\x06cursor\x18\x03 \x01(\tR\x06cursor\"\x9b\x01\n" +
+	"\x06cursor\x18\x03 \x01(\tR\x06cursor\x12\x12\n" +
+	"\x04site\x18\x04 \x01(\tR\x04site\x126\n" +
+	"\bworkflow\x18\x05 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\bworkflow\"\x9b\x01\n" +
 	"\fPollResponse\x12=\n" +
 	"\amatches\x18\x01 \x03(\v2#.ewiki.plugin.v1.PollResponse.MatchR\amatches\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x1a4\n" +
@@ -952,24 +990,25 @@ var file_ewiki_plugin_v1_ext_workflow_proto_depIdxs = []int32{
 	1,  // 4: ewiki.plugin.v1.RunStepRequest.workflow:type_name -> ewiki.plugin.v1.WorkflowContext
 	0,  // 5: ewiki.plugin.v1.RunStepResponse.result:type_name -> ewiki.plugin.v1.RunStepResponse.Result
 	1,  // 6: ewiki.plugin.v1.EvaluateRequest.workflow:type_name -> ewiki.plugin.v1.WorkflowContext
-	12, // 7: ewiki.plugin.v1.PollResponse.matches:type_name -> ewiki.plugin.v1.PollResponse.Match
-	15, // 8: ewiki.plugin.v1.ValidateFieldRequest.context:type_name -> ewiki.plugin.v1.CallContext
-	16, // 9: ewiki.plugin.v1.ValidateFieldResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
-	2,  // 10: ewiki.plugin.v1.WorkflowSteps.RunStep:input_type -> ewiki.plugin.v1.RunStepRequest
-	4,  // 11: ewiki.plugin.v1.WorkflowConditions.Evaluate:input_type -> ewiki.plugin.v1.EvaluateRequest
-	6,  // 12: ewiki.plugin.v1.WorkflowTriggers.Poll:input_type -> ewiki.plugin.v1.PollRequest
-	8,  // 13: ewiki.plugin.v1.FormFields.ValidateField:input_type -> ewiki.plugin.v1.ValidateFieldRequest
-	10, // 14: ewiki.plugin.v1.FormFields.FormatField:input_type -> ewiki.plugin.v1.FormatFieldRequest
-	3,  // 15: ewiki.plugin.v1.WorkflowSteps.RunStep:output_type -> ewiki.plugin.v1.RunStepResponse
-	5,  // 16: ewiki.plugin.v1.WorkflowConditions.Evaluate:output_type -> ewiki.plugin.v1.EvaluateResponse
-	7,  // 17: ewiki.plugin.v1.WorkflowTriggers.Poll:output_type -> ewiki.plugin.v1.PollResponse
-	9,  // 18: ewiki.plugin.v1.FormFields.ValidateField:output_type -> ewiki.plugin.v1.ValidateFieldResponse
-	11, // 19: ewiki.plugin.v1.FormFields.FormatField:output_type -> ewiki.plugin.v1.FormatFieldResponse
-	15, // [15:20] is the sub-list for method output_type
-	10, // [10:15] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	13, // 7: ewiki.plugin.v1.PollRequest.workflow:type_name -> ewiki.plugin.v1.ObjectRef
+	12, // 8: ewiki.plugin.v1.PollResponse.matches:type_name -> ewiki.plugin.v1.PollResponse.Match
+	15, // 9: ewiki.plugin.v1.ValidateFieldRequest.context:type_name -> ewiki.plugin.v1.CallContext
+	16, // 10: ewiki.plugin.v1.ValidateFieldResponse.problems:type_name -> ewiki.plugin.v1.ErrorInfo
+	2,  // 11: ewiki.plugin.v1.WorkflowSteps.RunStep:input_type -> ewiki.plugin.v1.RunStepRequest
+	4,  // 12: ewiki.plugin.v1.WorkflowConditions.Evaluate:input_type -> ewiki.plugin.v1.EvaluateRequest
+	6,  // 13: ewiki.plugin.v1.WorkflowTriggers.Poll:input_type -> ewiki.plugin.v1.PollRequest
+	8,  // 14: ewiki.plugin.v1.FormFields.ValidateField:input_type -> ewiki.plugin.v1.ValidateFieldRequest
+	10, // 15: ewiki.plugin.v1.FormFields.FormatField:input_type -> ewiki.plugin.v1.FormatFieldRequest
+	3,  // 16: ewiki.plugin.v1.WorkflowSteps.RunStep:output_type -> ewiki.plugin.v1.RunStepResponse
+	5,  // 17: ewiki.plugin.v1.WorkflowConditions.Evaluate:output_type -> ewiki.plugin.v1.EvaluateResponse
+	7,  // 18: ewiki.plugin.v1.WorkflowTriggers.Poll:output_type -> ewiki.plugin.v1.PollResponse
+	9,  // 19: ewiki.plugin.v1.FormFields.ValidateField:output_type -> ewiki.plugin.v1.ValidateFieldResponse
+	11, // 20: ewiki.plugin.v1.FormFields.FormatField:output_type -> ewiki.plugin.v1.FormatFieldResponse
+	16, // [16:21] is the sub-list for method output_type
+	11, // [11:16] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_ext_workflow_proto_init() }

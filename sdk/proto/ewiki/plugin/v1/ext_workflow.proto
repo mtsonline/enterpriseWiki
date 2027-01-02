@@ -48,6 +48,13 @@ message WorkflowContext {
   // Who started it, and for steps: who the step acts for.
   PersonRef starter = 4;
   CallContext context = 5;
+  // The variables of the trigger that started the case, as a JSON object
+  // of strings ("trigger.data.<key>" for the data of a match of a
+  // trigger of an extension, "trigger.object.*" and others for triggers of
+  // the wiki); empty for a case started by hand. The wiki keeps them as
+  // the trigger gave them: no person of the case changes them, unlike
+  // data_json.
+  string trigger_json = 6;
 }
 
 message RunStepRequest {
@@ -96,6 +103,13 @@ message PollRequest {
   string config_json = 2;
   // Position the plugin returned last time (opaque).
   string cursor = 3;
+  // Site whose workflow asks (as CallContext.site): the matches belong to
+  // this site only; the wiki asks for each site on its own.
+  string site = 4;
+  // The workflow whose trigger asks (an element): a plugin can answer
+  // only to the workflow a person chose for it, for example the workflow
+  // that approves the issues of one newsletter.
+  ObjectRef workflow = 5;
 }
 
 message PollResponse {

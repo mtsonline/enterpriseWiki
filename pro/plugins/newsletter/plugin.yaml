@@ -18,7 +18,7 @@ license: LicenseRef-Enterprise-Wiki-Pro
 sdk: ">=1.0"
 requires: [actions@1, content@1, events@1, host@1, people@1]
 database: true
-serves: [Privacy, Macros, Views, ElementTypes]
+serves: [Privacy, Macros, Views, ElementTypes, WorkflowTriggers, WorkflowSteps]
 grants:
   - key: content.read
     reason:
@@ -29,6 +29,12 @@ grants:
   - key: mail.send
     reason:
       text: {en: "Sends a test of an issue to the person who asks, the issues to the contacts as list mail (once the administration allows list mail) and the link to confirm a sign-up to its address (once the administration allows e-mail to other addresses).", de: "Schickt der fragenden Person einen Test einer Ausgabe, den Kontakten die Ausgaben als Listenmail (sobald die Administration Listenmail erlaubt) und den Link zum Bestätigen einer Anmeldung an ihre Adresse (sobald die Administration E-Mail an andere Adressen erlaubt)."}
+  - key: workflow.run
+    reason:
+      text: {en: "Starts a case of the workflow that approves the issues of a newsletter, for each issue asked for approval.", de: "Startet einen Vorgang des Workflows, der die Ausgaben eines Newsletters freigibt, für jede Ausgabe, deren Freigabe angefragt wurde."}
+  - key: mandates.use
+    reason:
+      text: {en: "Sends an issue at the moment a person planned, in that person's name and with that person's permissions then; the person sees and revokes the mandate in the profile.", de: "Verschickt eine Ausgabe zu dem Zeitpunkt, den eine Person geplant hat, in ihrem Namen und mit ihren Rechten zu diesem Zeitpunkt; die Person sieht und widerruft die Vollmacht im Profil."}
   - key: users.read
     reason:
       text: {en: "Sends issues to people of the wiki that a manager chose, as the sender may see them.", de: "Schickt Ausgaben an Personen des Wikis, die eine verwaltende Person gewählt hat, so wie die sendende Person sie sehen darf."}
@@ -41,6 +47,9 @@ grants:
   - key: emails.read
     reason:
       text: {en: "Reads the e-mail address of the people of the wiki an issue goes to.", de: "Liest die E-Mail-Adresse der Personen des Wikis, an die eine Ausgabe geht."}
+  - key: media.read
+    reason:
+      text: {en: "Reads the pictures of an issue page from the media library, as the sender may see them, so they go with the e-mail and nothing is loaded from the wiki when it is read.", de: "Liest die Bilder einer Ausgabe-Seite aus der Medienbibliothek, so wie die sendende Person sie sehen darf, damit sie mit der E-Mail gehen und beim Lesen nichts vom Wiki geladen wird."}
   - key: "ui.slot:macro.island"
     reason:
       text: {en: "Shows the contacts and issues of a newsletter in its page, with forms and buttons, to who manages it.", de: "Zeigt die Kontakte und Ausgaben eines Newsletters in seiner Seite, mit Formularen und Knöpfen, für wer ihn verwaltet."}
@@ -85,11 +94,33 @@ limits:
     default: 10240
     min: 64
     max: 65536
+# the approval of issues through a workflow (approval.go): a request for
+# approval starts a case of the workflow the newsletter names; its step
+# decides
+workflow_triggers:
+  - trigger:
+      name: approval
+      label: {text: {en: A newsletter issue is to be approved, de: Eine Newsletter-Ausgabe soll freigegeben werden}}
+      config:
+        json: '{"type": "object", "additionalProperties": false, "properties": {}}'
+    poll_seconds: 60
+workflow_steps:
+  - name: decide
+    label: {text: {en: Approve or reject the newsletter issue, de: Die Newsletter-Ausgabe freigeben oder ablehnen}}
+    config:
+      json: '{"type": "object", "additionalProperties": false, "required": ["decision"], "properties": {"decision": {"type": "string", "enum": ["approve", "reject"], "title": "Decision", "x-ewiki-i18n": {"de": {"title": "Entscheidung"}}}, "note": {"type": "string", "maxLength": 1000, "title": "Note for the people who write the issue", "x-ewiki-i18n": {"de": {"title": "Hinweis für die Personen, die die Ausgabe schreiben"}}}}}'
 jobs:
   # deletes the sign-ups not confirmed in time (signup.go)
   - name: pending-cleanup
     interval_seconds: 3600
     timeout_seconds: 60
+  # sends the planned issues whose moment has come, each with the mandate
+  # of the person who planned it (schedule.go)
+  - name: scheduled-send
+    interval_seconds: 60
+    timeout_seconds: 600
+    per_site: true
+    manual: true
 permissions:
   - key: pro.newsletter.manage
     scope: SCOPE_CATEGORY
@@ -330,7 +361,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     response:
-      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "footer": {"type": "string"}, "name_fallback": {"type": "string"}, "welcome_subject": {"type": "string"}, "welcome_body": {"type": "string"}, "web_link": {"type": "boolean"}}}'
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "footer": {"type": "string"}, "name_fallback": {"type": "string"}, "welcome_subject": {"type": "string"}, "welcome_body": {"type": "string"}, "web_link": {"type": "boolean"}, "text_only": {"type": "boolean"}, "approval_workflow": {"type": "integer"}}}'
     success_status: 200
     examples:
       - name: default
@@ -347,7 +378,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "properties": {"footer": {"type": "string", "maxLength": 2000}, "name_fallback": {"type": "string", "maxLength": 100}, "welcome_subject": {"type": "string", "maxLength": 190}, "welcome_body": {"type": "string", "maxLength": 10000}, "web_link": {"type": "boolean", "description": "an issue written as a page starts with a link to its page"}}}'
+      json: '{"type": "object", "additionalProperties": false, "properties": {"footer": {"type": "string", "maxLength": 2000}, "name_fallback": {"type": "string", "maxLength": 100}, "welcome_subject": {"type": "string", "maxLength": 190}, "welcome_body": {"type": "string", "maxLength": 10000}, "web_link": {"type": "boolean", "description": "an issue written as a page starts with a link to its page"}, "text_only": {"type": "boolean", "description": "issues are plain text, not pages"}, "approval_workflow": {"type": "integer", "minimum": 0, "maximum": 999999999999999999, "description": "the number of the workflow that approves issues before they are sent; 0 for none"}}}'
     success_status: 204
     examples:
       - name: default
@@ -399,7 +430,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 190}, "template": {"type": "integer", "minimum": 1}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 190}, "template": {"anyOf": [{"type": "integer", "minimum": 1}, {"type": "string", "pattern": "^([1-9][0-9]{0,17})?$"}], "description": "a template of the newsletter (its number; empty for an empty page)"}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "element": {"type": "integer"}, "path": {"type": "string"}}}'
     success_status: 201
@@ -585,6 +616,101 @@ actions:
     response:
       json: '{"type": "object", "properties": {"sent": {"type": "integer"}}}'
     success_status: 200
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+        status: 403
+  - id: pro.newsletter.issues.send_outdated
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/issues/{issue}/send-outdated
+    summary: {text: {en: Send an issue with its older translations, de: Eine Ausgabe mit ihren älteren Übersetzungen schicken}}
+    description: {text: {en: "Sends the draft like sending it, and lets translations that are older than the original go out as they are (a translation may have been written first). The person confirms it.", de: "Schickt den Entwurf wie beim Verschicken und lässt Übersetzungen, die älter als das Original sind, so hinausgehen, wie sie sind (eine Übersetzung kann zuerst geschrieben worden sein). Die Person bestätigt es."}}
+    permission: {key: pro.newsletter.send, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["include_outdated"], "properties": {"include_outdated": {"const": true, "description": "the person confirms that the older translations go out"}}}'
+    response:
+      json: '{"type": "object", "properties": {"sent": {"type": "integer"}}}'
+    success_status: 200
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+        body_json: '{"include_outdated": true}'
+        status: 403
+  - id: pro.newsletter.issues.review
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/issues/{issue}/review
+    summary: {text: {en: Ask for the approval of an issue, de: Die Freigabe einer Ausgabe anfragen}}
+    description: {text: {en: "Starts a case of the workflow that approves the issues of the newsletter. With send, the issue goes out right after the approval, in the name of the person who asks (who needs the permission to send and gives a mandate for it). Asking again replaces the earlier request and ends a planned send.", de: "Startet einen Vorgang des Workflows, der die Ausgaben des Newsletters freigibt. Mit send geht die Ausgabe gleich nach der Freigabe hinaus, im Namen der anfragenden Person (die dafür das Recht zum Verschicken braucht und eine Vollmacht gibt). Erneutes Anfragen ersetzt die frühere Anfrage und beendet ein geplantes Verschicken."}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"send": {"type": "boolean", "description": "send right after the approval"}, "include_outdated": {"type": "boolean", "description": "the person confirms that translations older than the original go out"}}}'
+    response:
+      json: '{"type": "object", "properties": {"state": {"type": "string"}, "send": {"type": "boolean"}}}'
+    success_status: 200
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+        body_json: '{}'
+        status: 403
+  - id: pro.newsletter.issues.review_withdraw
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: newsletters/{newsletter}/issues/{issue}/review
+    summary: {text: {en: Withdraw the request for approval of an issue, de: Die Anfrage zur Freigabe einer Ausgabe zurückziehen}}
+    description: {text: {en: "Only while the request waits; the mandate for a send right after the approval is revoked.", de: "Nur solange die Anfrage wartet; die Vollmacht für das Verschicken gleich nach der Freigabe wird widerrufen."}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+        status: 403
+  - id: pro.newsletter.issues.schedule
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/issues/{issue}/schedule
+    summary: {text: {en: Send an issue later, de: Eine Ausgabe später verschicken}}
+    description: {text: {en: "Plans the send of the draft for a moment. The person gives the plugin a mandate for exactly this send; at the moment the plugin sends with the person's permissions at that time and runs the checks again. Scheduling again replaces the moment.", de: "Plant das Verschicken des Entwurfs für einen Zeitpunkt. Die Person gibt dem Plugin eine Vollmacht für genau dieses Verschicken; zum Zeitpunkt verschickt das Plugin mit den Rechten, die die Person dann hat, und prüft alles noch einmal. Erneutes Planen ersetzt den Zeitpunkt."}}
+    permission: {key: pro.newsletter.send, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["at"], "properties": {"at": {"type": "string", "maxLength": 40, "description": "the moment in RFC 3339, in the future"}, "include_outdated": {"type": "boolean", "description": "the person confirms that translations older than the original go out"}}}'
+    response:
+      json: '{"type": "object", "properties": {"at": {"type": "string"}}}'
+    success_status: 200
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+        body_json: '{"at": "2099-01-01T08:00:00Z"}'
+        status: 403
+  - id: pro.newsletter.issues.unschedule
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: newsletters/{newsletter}/issues/{issue}/schedule
+    summary: {text: {en: Cancel the planned send of an issue, de: Das geplante Verschicken einer Ausgabe aufheben}}
+    description: {text: {en: "The issue stays a draft; the mandate for the send is revoked.", de: "Die Ausgabe bleibt ein Entwurf; die Vollmacht für das Verschicken wird widerrufen."}}
+    permission: {key: pro.newsletter.send, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
     examples:
       - name: not_allowed
         given: ['pro.newsletter.issues.add#default']

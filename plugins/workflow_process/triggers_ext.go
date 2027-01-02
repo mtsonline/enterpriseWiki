@@ -109,7 +109,7 @@ func (pl *Plugin) pollExt(ctx context.Context, src content.WorkflowExtSource, ev
 	if err != nil {
 		return err
 	}
-	res, err := src.PollWorkflowTrigger(pctx, content.WorkflowPollCall{Type: t.Ext.Type, Config: t.Ext.Config, Cursor: cursor})
+	res, err := src.PollWorkflowTrigger(pctx, content.WorkflowPollCall{Type: t.Ext.Type, WorkflowID: element, Config: t.Ext.Config, Cursor: cursor})
 	if err != nil {
 		return err
 	}

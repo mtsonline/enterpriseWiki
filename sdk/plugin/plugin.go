@@ -100,6 +100,11 @@ type Host struct {
 	// Media reads files of the media library for the person of a call
 	// (capability media@1, grant media.read).
 	Media pluginv1.MediaClient
+	// Mandates lets the plugin act later for a person, for exactly what
+	// the person started in the plugin (capability mandates@1, grant
+	// mandates.use): CreateMandate in a call of the person, UseMandate in
+	// a job.
+	Mandates pluginv1.MandatesClient
 	// Files is the plugin's own file area (capability files@1, grants
 	// files.read and files.write): one for the whole wiki, also without
 	// a person. Every file is checked as an upload before it is stored.
@@ -214,7 +219,7 @@ func serve(ctx context.Context, stdin io.Reader, info Info, newImpl func(*Host) 
 	impl := newImpl(&Host{HostClient: client, Granted: hello.GetGranted(), Capabilities: hello.GetCapabilities(),
 		netProxy: hello.GetNetProxy(), netToken: hello.GetNetProxyToken(), databaseURL: hello.GetDatabaseUrl(),
 		events: pluginv1.NewEventsClient(conn), People: pluginv1.NewPeopleClient(conn),
-		Content: pluginv1.NewContentClient(conn), Media: pluginv1.NewMediaClient(conn), Files: pluginv1.NewFilesClient(conn), Connections: pluginv1.NewConnectionsClient(conn)})
+		Content: pluginv1.NewContentClient(conn), Media: pluginv1.NewMediaClient(conn), Mandates: pluginv1.NewMandatesClient(conn), Files: pluginv1.NewFilesClient(conn), Connections: pluginv1.NewConnectionsClient(conn)})
 	pluginv1.RegisterPluginServer(srv, impl)
 	// extension services the plugin implements (manifest: serves)
 	if m, ok := impl.(pluginv1.MacrosServer); ok {

@@ -13,7 +13,10 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net/http"
 	"net/http/cookiejar"
@@ -22,6 +25,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -80,6 +84,35 @@ func (w *wiki) must(method, path string, in, out any, want int) {
 			w.t.Fatalf("%s %s: %v: %s", method, path, err, b)
 		}
 	}
+}
+
+// upload puts a file into the media library of a category and returns its
+// number.
+func (w *wiki) upload(category int64, name string, data []byte) int64 {
+	w.t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	meta, _ := json.Marshal(map[string]any{"category_id": category, "title": name})
+	_ = mw.WriteField("meta", string(meta))
+	fw, _ := mw.CreateFormFile("file", name)
+	_, _ = fw.Write(data)
+	_ = mw.Close()
+	req, _ := http.NewRequest("POST", w.base+"/api/v1/media", &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-Requested-With", "ewiki")
+	res, err := w.hc.Do(req)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	var m struct {
+		ID int64 `json:"id"`
+	}
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 201 || json.Unmarshal(b, &m) != nil || m.ID <= 0 {
+		w.t.Fatalf("upload %s: %d %s", name, res.StatusCode, b)
+	}
+	return m.ID
 }
 
 const x = "/api/v1/x/pro.newsletter"
@@ -333,8 +366,11 @@ func TestNewsletterManageView(t *testing.T) {
 	named := map[string]map[string]any{}
 	walk(v.Tree, named)
 	id := fmt.Sprint(nl.ID)
-	for _, a := range []string{"pro.newsletter.contacts.add", "pro.newsletter.contacts.remove", "pro.newsletter.issues.add",
-		"pro.newsletter.issues.update", "pro.newsletter.issues.test", "pro.newsletter.issues.remove", "pro.newsletter.issues.send"} {
+	// "New issue" makes a page (pro.newsletter.issues.page); only a
+	// newsletter of plain text offers a subject and a text (issues.add)
+	for _, a := range []string{"pro.newsletter.contacts.add", "pro.newsletter.contacts.remove", "pro.newsletter.issues.page",
+		"pro.newsletter.issues.update", "pro.newsletter.issues.test", "pro.newsletter.issues.remove", "pro.newsletter.issues.send",
+		"pro.newsletter.issues.schedule"} {
 		if named[a] == nil || named[a]["newsletter"] != id {
 			t.Errorf("the view has no %s for the newsletter: %v", a, named[a])
 		}
@@ -345,6 +381,18 @@ func TestNewsletterManageView(t *testing.T) {
 	if named["pro.newsletter.issues.update"]["issue"] != fmt.Sprint(draft.ID) {
 		t.Errorf("the form of the draft names another issue: %v", named["pro.newsletter.issues.update"])
 	}
+	if named["pro.newsletter.issues.add"] != nil {
+		t.Errorf("a newsletter of pages offers a text issue: %v", named["pro.newsletter.issues.add"])
+	}
+	admin.must("PUT", nlPath+"/settings", map[string]any{"text_only": true}, nil, 204)
+	var tv view
+	admin.must("GET", viewPath, nil, &tv, 200)
+	textOnly := map[string]map[string]any{}
+	walk(tv.Tree, textOnly)
+	if textOnly["pro.newsletter.issues.add"]["newsletter"] != id || textOnly["pro.newsletter.issues.page"] != nil || tv.Actions["pro.newsletter.issues.add"].Path == "" {
+		t.Errorf("a newsletter of plain text: %v", textOnly)
+	}
+	admin.must("PUT", nlPath+"/settings", map[string]any{"text_only": false}, nil, 204)
 	// the form adds a contact through the path the wiki fills (as the
 	// browser does, internal/uitree and web/src/core/actionpath.ts)
 	admin.must("POST", "/api/v1/x/pro.newsletter/"+strings.Replace(v.Actions["pro.newsletter.contacts.add"].Path, "{newsletter}", id, 1),
@@ -939,7 +987,14 @@ func TestNewsletterIssuePage(t *testing.T) {
 	}
 	issuePath := fmt.Sprintf("%s/issues/%d", nlPath, page.ID)
 	elementPath := fmt.Sprintf("/api/v1/elements/%d", page.Element)
-	source := "# Hello\n\nDear {{person.display_name}}, read [the site](https://example.com/news).\n\n![A photo](/api/v1/media/1/file)\n"
+	// a picture of the media library goes with the e-mail (one from
+	// elsewhere the wiki shows as a note already)
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 40, 20))); err != nil {
+		t.Fatal(err)
+	}
+	photo := admin.upload(cat.ID, "photo-"+stamp+".png", pic.Bytes())
+	source := fmt.Sprintf("# Hello\n\nDear {{person.display_name}}, read [the site](https://example.com/news).\n\n![A photo](/api/v1/media/%d/view)\n", photo)
 	save := func(title string, newsletter int64) (int, []byte) {
 		return admin.do("PUT", elementPath, map[string]any{"lang": "en", "title": title,
 			"body": map[string]any{"format": "markdown", "source": source, "fields": map[string]any{"newsletter": newsletter}}})
@@ -969,8 +1024,8 @@ func TestNewsletterIssuePage(t *testing.T) {
 		t.Fatalf("the check without HTML: %+v", check)
 	}
 	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_bulk": true, "mail_html": true}, nil, 200)
-	if k := kinds(); !k["page-image"] || len(k) != 1 {
-		t.Fatalf("the check with HTML: %+v", check)
+	if k := kinds(); len(k) != 0 {
+		t.Fatalf("the check with HTML, the picture goes with the e-mail: %+v", check)
 	}
 	// a German version; while it is older than the original, the check
 	// names it (its contacts would get the original)
@@ -982,27 +1037,31 @@ func TestNewsletterIssuePage(t *testing.T) {
 	if st, b := save("Designed again "+stamp, nl.ID); st != 200 {
 		t.Fatalf("changing the original: %d %s", st, b)
 	}
-	if k := kinds(); !k["outdated"] || len(k) != 2 {
+	if k := kinds(); !k["outdated"] || len(k) != 1 {
 		t.Fatalf("the check with an outdated translation: %+v", check)
-	}
-	saveDE()
-	if k := kinds(); k["outdated"] {
-		t.Fatalf("the check with the translation up to date: %+v", check)
 	}
 
 	// a test: the title is the subject, the page the HTML, with a text part
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "cleo" + stamp, "password": "Cleo-Pw-1234567890", "display_name": "Cleo", "email": addr("cleo")}, &cleo, 201)
 	admin.must("POST", issuePath+"/test-people", map[string]string{"people": "cleo" + stamp}, nil, 204)
 	mailFind(t, addr("cleo"), regexp.MustCompile(`\[Test\] Designed again `+stamp))
-	mailFind(t, addr("cleo"), regexp.MustCompile(`<h1>Hello</h1>`))
+	mailFind(t, addr("cleo"), regexp.MustCompile(`<h1 style="font-size: 26px[^>]*>Hello</h1>`))
 	mailFind(t, addr("cleo"), regexp.MustCompile(`Dear dear reader, read the site \(https://example\.com/news\)`))
 
 	// sent: each contact with their name, the HTML with the link to leave
 	// each in their language: the default and French (no version in it:
 	// the original) in English, German in German
-	admin.must("POST", issuePath+"/send", nil, nil, 200)
+	// the German translation is older than the original: it goes out only
+	// when the sender confirms it
+	if st, b := admin.do("POST", issuePath+"/send", nil); st != 409 || !bytes.Contains(b, []byte("de")) {
+		t.Fatalf("sending with an outdated translation: %d %s", st, b)
+	}
+	admin.must("POST", issuePath+"/send-outdated", map[string]bool{"include_outdated": true}, nil, 200)
 	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read <a href="https://example\.com/news"`))
 	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read the site \(https://example\.com/news\)`))
+	// the picture is a part of the message, nothing is loaded from the wiki
+	mailFind(t, addr("dora"), regexp.MustCompile(`Content-ID: <m`+strconv.FormatInt(photo, 10)+`@pro\.newsletter>`))
+	mailFind(t, addr("dora"), regexp.MustCompile(`src=(3D)?"cid:m`+strconv.FormatInt(photo, 10)+`@pro\.newsletter"`))
 	mailFind(t, addr("dora"), regexp.MustCompile(`Designed again `+stamp))
 	mailFind(t, addr("finn"), regexp.MustCompile(`Dear Finn, read <a href="https://example\.com/news"`))
 	mailFind(t, addr("hans"), regexp.MustCompile(`Gestaltet `+stamp))
@@ -1101,6 +1160,24 @@ func TestNewsletterTemplates(t *testing.T) {
 	if st, _ := admin.do("POST", fmt.Sprintf("%s/newsletters/%d/issue-pages", x, other.ID), map[string]any{"title": "Borrowed", "template": tpl.Element}); st != 404 {
 		t.Fatalf("a template of another newsletter: %d", st)
 	}
+	// the choice of the form "New issue" sends the template as text, or
+	// nothing for an empty page
+	admin.must("POST", nlPath+"/issue-pages", map[string]any{"title": "February " + stamp, "template": strconv.FormatInt(tpl.Element, 10)}, &issue, 201)
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?edit=1", issue.Element), nil, &page, 200)
+	if page.Body.Source != source {
+		t.Fatalf("the issue from the template chosen in the form: %+v", page)
+	}
+	admin.must("POST", nlPath+"/issue-pages", map[string]any{"title": "March " + stamp, "template": ""}, nil, 201)
+	if st, _ := admin.do("POST", nlPath+"/issue-pages", map[string]any{"title": "April " + stamp, "template": "x1"}); st != 400 {
+		t.Fatalf("a template that is no number: %d", st)
+	}
+	// a newsletter of plain text has no issues as pages
+	admin.must("PUT", nlPath+"/settings", map[string]any{"text_only": true}, nil, 204)
+	if st, _ := admin.do("POST", nlPath+"/issue-pages", map[string]any{"title": "May " + stamp}); st != 409 {
+		t.Fatalf("an issue as a page of a newsletter of plain text: %d", st)
+	}
+	admin.must("POST", nlPath+"/issues", map[string]string{"subject": "Plain " + stamp, "body": "Only text."}, nil, 201)
+	admin.must("PUT", nlPath+"/settings", map[string]any{"text_only": false}, nil, 204)
 	// a template from an e-mail: the subject is the title, a picture in it
 	// is left out and counted
 	eml := "Subject: Spring letter " + stamp + "\r\nContent-Type: multipart/related; boundary=b\r\n\r\n" +
@@ -1135,4 +1212,311 @@ func TestNewsletterTemplates(t *testing.T) {
 		t.Fatalf("the templates after taking it off: %+v", list)
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", tpl.Element), nil, nil, 200)
+}
+
+// TestNewsletterScheduled: a planned send goes out at its moment with the
+// mandate of the person who planned it (the job scheduled-send); the
+// person sees the mandate in the profile; cancelling revokes it; a
+// mandate the person revoked stops the send, and the issue keeps why.
+func TestNewsletterScheduled(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Planned " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Planned news", "text": "Later."}, &nl, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	reader := "later" + stamp + "@example.com"
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": reader, "consent": true}, nil, 201)
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_bulk": true}, nil, 200)
+	draft := func(subject string) string {
+		var is struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", nlPath+"/issues", map[string]string{"subject": subject, "body": "Hello later"}, &is, 201)
+		return fmt.Sprintf("%s/issues/%d", nlPath, is.ID)
+	}
+	type mandate struct {
+		ID      string            `json:"id"`
+		Plugin  string            `json:"plugin"`
+		Purpose string            `json:"purpose"`
+		Label   map[string]string `json:"label"`
+	}
+	mandatesFor := func(subject string) []mandate {
+		var all, out []mandate
+		admin.must("GET", "/api/v1/me/mandates", nil, &all, 200)
+		for _, m := range all {
+			if m.Plugin == "pro.newsletter" && strings.Contains(m.Label["en"], subject) {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	type issueState struct {
+		ID            int64  `json:"id"`
+		State         string `json:"state"`
+		ScheduledAt   string `json:"scheduled_at"`
+		ScheduleError string `json:"schedule_error"`
+	}
+	stateOf := func(path string) issueState {
+		var list struct {
+			Issues []issueState `json:"issues"`
+		}
+		admin.must("GET", nlPath+"/issues", nil, &list, 200)
+		for _, i := range list.Issues {
+			if strings.HasSuffix(path, "/"+strconv.FormatInt(i.ID, 10)) {
+				return i
+			}
+		}
+		t.Fatalf("no issue %s", path)
+		return issueState{}
+	}
+	// runJob runs the job by hand and gives its summary (the schedule may
+	// run it at the same time: then it is asked again)
+	runJob := func(dryRun bool) string {
+		for range 60 {
+			var run struct {
+				Summary string `json:"summary"`
+				Error   string `json:"error"`
+			}
+			st, b := admin.do("POST", "/api/v1/admin/plugins/sdk/pro.newsletter/jobs/scheduled-send/run", map[string]bool{"dry_run": dryRun, "wait": true})
+			if st == 409 {
+				time.Sleep(500 * time.Millisecond)
+				continue
+			}
+			if st != 200 || json.Unmarshal(b, &run) != nil || run.Error != "" {
+				t.Fatalf("the job: %d %s", st, b)
+			}
+			return run.Summary
+		}
+		t.Fatal("the job stays busy")
+		return ""
+	}
+	// due waits until the moment of a planned send has passed
+	due := func(at time.Time) {
+		for time.Now().Before(at) {
+			time.Sleep(time.Until(at) + 50*time.Millisecond)
+		}
+	}
+
+	// the moment: RFC 3339 and in the future
+	first := draft("First later " + stamp)
+	if st, _ := admin.do("POST", first+"/schedule", map[string]string{"at": "tomorrow"}); st != 400 {
+		t.Fatalf("a moment that is no moment: %d", st)
+	}
+	if st, _ := admin.do("POST", first+"/schedule", map[string]string{"at": time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)}); st != 400 {
+		t.Fatalf("a moment in the past: %d", st)
+	}
+	if st, _ := admin.do("POST", first+"/schedule", map[string]string{"at": time.Now().AddDate(0, 0, 100).UTC().Format(time.RFC3339)}); st != 400 {
+		t.Fatalf("a moment later than a mandate may last: %d", st)
+	}
+	// planned again, the new moment replaces the old one and its mandate
+	admin.must("POST", first+"/schedule", map[string]string{"at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, nil, 200)
+	at := time.Now().Add(2 * time.Second).Truncate(time.Second).Add(time.Second)
+	admin.must("POST", first+"/schedule", map[string]string{"at": at.UTC().Format(time.RFC3339)}, nil, 200)
+	if ms := mandatesFor("First later " + stamp); len(ms) != 1 || ms[0].Label["de"] == "" {
+		t.Fatalf("the mandate of the planned send: %+v", ms)
+	}
+	if s := stateOf(first); s.State != "draft" || s.ScheduledAt != at.UTC().Format(time.RFC3339) {
+		t.Fatalf("the planned issue: %+v", s)
+	}
+	due(at)
+	// a trial run sends nothing (the schedule may have sent it meanwhile)
+	trial := runJob(true)
+	switch s := stateOf(first); {
+	case strings.HasPrefix(trial, "1 scheduled issues due") && s.State == "draft":
+	case strings.HasPrefix(trial, "0 scheduled issues due") && s.State == "sent":
+	default:
+		t.Fatalf("a trial run: %q, the issue %+v", trial, s)
+	}
+	for stateOf(first).State != "sent" {
+		runJob(false)
+	}
+	mailFind(t, reader, regexp.MustCompile(`First later `+stamp))
+	if s := stateOf(first); s.ScheduledAt != "" || s.ScheduleError != "" {
+		t.Fatalf("the sent issue is no longer planned: %+v", s)
+	}
+	if ms := mandatesFor("First later " + stamp); len(ms) != 0 {
+		t.Fatalf("the mandate after the send: %+v", ms)
+	}
+
+	// sent by hand before its moment: the mandate is revoked
+	early := draft("Early later " + stamp)
+	admin.must("POST", early+"/schedule", map[string]string{"at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, nil, 200)
+	admin.must("POST", early+"/send", nil, nil, 200)
+	if s := stateOf(early); s.State != "sent" || s.ScheduledAt != "" {
+		t.Fatalf("sent by hand: %+v", s)
+	}
+	if ms := mandatesFor("Early later " + stamp); len(ms) != 0 {
+		t.Fatalf("the mandate after sending by hand: %+v", ms)
+	}
+
+	// cancelled: stays a draft, the mandate is revoked
+	second := draft("Second later " + stamp)
+	admin.must("POST", second+"/schedule", map[string]string{"at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, nil, 200)
+	admin.must("DELETE", second+"/schedule", nil, nil, 204)
+	if st, _ := admin.do("DELETE", second+"/schedule", nil); st != 409 {
+		t.Fatalf("cancelling twice: %d", st)
+	}
+	if s := stateOf(second); s.State != "draft" || s.ScheduledAt != "" {
+		t.Fatalf("the cancelled issue: %+v", s)
+	}
+	if ms := mandatesFor("Second later " + stamp); len(ms) != 0 {
+		t.Fatalf("the mandate after cancelling: %+v", ms)
+	}
+	// a draft that is deleted takes its mandate with it
+	admin.must("POST", second+"/schedule", map[string]string{"at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, nil, 200)
+	admin.must("DELETE", second, nil, nil, 204)
+	if ms := mandatesFor("Second later " + stamp); len(ms) != 0 {
+		t.Fatalf("the mandate after deleting the draft: %+v", ms)
+	}
+
+	// the person revokes the mandate: nothing goes out, the issue says why
+	third := draft("Third later " + stamp)
+	at = time.Now().Add(2 * time.Second).Truncate(time.Second).Add(time.Second)
+	admin.must("POST", third+"/schedule", map[string]string{"at": at.UTC().Format(time.RFC3339)}, nil, 200)
+	ms := mandatesFor("Third later " + stamp)
+	if len(ms) != 1 {
+		t.Fatalf("the mandate: %+v", ms)
+	}
+	admin.must("DELETE", "/api/v1/me/mandates/"+ms[0].ID, nil, nil, 204)
+	due(at)
+	for stateOf(third).ScheduledAt != "" {
+		runJob(false)
+	}
+	if s := stateOf(third); s.State != "draft" || !strings.Contains(s.ScheduleError, "mandate") {
+		t.Fatalf("a planned send without its mandate: %+v", s)
+	}
+}
+
+// TestNewsletterApproval: a newsletter names the workflow that approves
+// its issues; without an approval an issue is neither sent nor planned; a
+// request starts a case of exactly that workflow, whose step decides;
+// with "send right after the approval" the issue goes out in the name of
+// the person who asked; a rejection keeps its note; a change after the
+// approval needs a new one.
+func TestNewsletterApproval(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl, page struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Approved " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Approved news", "text": "Checked."}, &nl, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	reader := "approved" + stamp + "@example.com"
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": reader, "consent": true}, nil, 201)
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_bulk": true}, nil, 200)
+	workflow := func(title, decision, note string, off bool) int64 {
+		var wf struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "workflow.process", "title": title, "body": map[string]any{
+			"description": "", "no_manual": true, "fields": []map[string]any{},
+			"triggers": []map[string]any{{"id": "ask", "type": "extension", "title": "Approve {{trigger.data.subject}}", "off": off,
+				"extension": map[string]any{"type": "pro.newsletter.approval", "config": map[string]string{}}}},
+			"steps": []map[string]any{
+				{"id": "decide", "name": "Decide", "type": "extension", "next": "done",
+					"extension": map[string]any{"type": "pro.newsletter.decide", "config": map[string]string{"decision": decision, "note": note}}},
+				{"id": "done", "name": "Done", "type": "end", "outcome": "success"}}}}, &wf, 201)
+		return wf.ID
+	}
+	draft := func(subject string) string {
+		var is struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", nlPath+"/issues", map[string]string{"subject": subject, "body": "Hello, checked"}, &is, 201)
+		return fmt.Sprintf("%s/issues/%d", nlPath, is.ID)
+	}
+	type issueState struct {
+		ID          int64  `json:"id"`
+		State       string `json:"state"`
+		ReviewState string `json:"review_state"`
+		ReviewNote  string `json:"review_note"`
+	}
+	stateOf := func(path string) issueState {
+		var list struct {
+			Issues []issueState `json:"issues"`
+		}
+		admin.must("GET", nlPath+"/issues", nil, &list, 200)
+		for _, i := range list.Issues {
+			if strings.HasSuffix(path, "/"+strconv.FormatInt(i.ID, 10)) {
+				return i
+			}
+		}
+		t.Fatalf("no issue %s", path)
+		return issueState{}
+	}
+	// waitFor waits for the worker of the workflows (it asks the trigger
+	// every minute) and runs the job of planned sends meanwhile
+	waitFor := func(what string, done func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(4 * time.Minute); time.Now().Before(deadline); time.Sleep(2 * time.Second) {
+			if done() {
+				return
+			}
+			_, _ = admin.do("POST", "/api/v1/admin/plugins/sdk/pro.newsletter/jobs/scheduled-send/run", map[string]bool{"wait": true})
+		}
+		t.Fatalf("waited in vain for %s", what)
+	}
+
+	// the workflow that approves: a workflow the person may see
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "No workflow",
+		"body": map[string]string{"format": "markdown", "source": "x"}}, &page, 201)
+	if st, _ := admin.do("PUT", nlPath+"/settings", map[string]any{"approval_workflow": page.ID}); st != 400 {
+		t.Fatalf("a page that is no workflow: %d", st)
+	}
+	approve := workflow("Approve "+stamp, "approve", "", false)
+	admin.must("PUT", nlPath+"/settings", map[string]any{"approval_workflow": approve}, nil, 204)
+
+	// without an approval: neither sent nor planned
+	first := draft("First checked " + stamp)
+	if st, b := admin.do("POST", first+"/send", nil); st != 409 || !bytes.Contains(b, []byte("approv")) {
+		t.Fatalf("sending without an approval: %d %s", st, b)
+	}
+	if st, _ := admin.do("POST", first+"/schedule", map[string]string{"at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}); st != 409 {
+		t.Fatalf("planning without an approval: %d", st)
+	}
+	// asked with "send right after": the workflow approves, the issue goes out
+	admin.must("POST", first+"/review", map[string]bool{"send": true}, nil, 200)
+	if s := stateOf(first); s.ReviewState != "pending" {
+		t.Fatalf("the request: %+v", s)
+	}
+	waitFor("the approved issue to go out", func() bool { return stateOf(first).State == "sent" })
+	mailFind(t, reader, regexp.MustCompile(`First checked `+stamp))
+	if s := stateOf(first); s.ReviewState != "approved" {
+		t.Fatalf("the sent issue: %+v", s)
+	}
+
+	// approved without sending; a change afterwards needs a new approval
+	second := draft("Second checked " + stamp)
+	admin.must("POST", second+"/review", map[string]bool{}, nil, 200)
+	waitFor("the approval", func() bool { return stateOf(second).ReviewState == "approved" })
+	admin.must("PUT", second, map[string]string{"subject": "Second checked " + stamp, "body": "Changed after the approval"}, nil, 204)
+	if st, b := admin.do("POST", second+"/send", nil); st != 409 || !bytes.Contains(b, []byte("changed after it was approved")) {
+		t.Fatalf("sending a changed issue: %d %s", st, b)
+	}
+	// a page that does not exist is no workflow either
+	admin.must("PUT", nlPath+"/settings", map[string]any{"approval_workflow": page.ID + 1000000}, nil, 400)
+
+	// another workflow rejects: only the workflow the newsletter names
+	// decides, and its note stays with the issue
+	reject := workflow("Reject "+stamp, "reject", "Please add the imprint.", false)
+	admin.must("PUT", nlPath+"/settings", map[string]any{"approval_workflow": reject}, nil, 204)
+	third := draft("Third checked " + stamp)
+	admin.must("POST", third+"/review", map[string]bool{}, nil, 200)
+	waitFor("the rejection", func() bool { return stateOf(third).ReviewState == "rejected" })
+	if s := stateOf(third); s.ReviewNote != "Please add the imprint." || s.State != "draft" {
+		t.Fatalf("the rejected issue: %+v", s)
+	}
+	// a request that waits can be withdrawn, once (a workflow whose
+	// trigger is off never decides meanwhile)
+	idle := workflow("Idle "+stamp, "approve", "", true)
+	admin.must("PUT", nlPath+"/settings", map[string]any{"approval_workflow": idle}, nil, 204)
+	admin.must("POST", second+"/review", map[string]bool{}, nil, 200)
+	admin.must("DELETE", second+"/review", nil, nil, 204)
+	if st, _ := admin.do("DELETE", second+"/review", nil); st != 409 {
+		t.Fatalf("withdrawing twice: %d", st)
+	}
 }

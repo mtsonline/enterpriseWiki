@@ -13,6 +13,7 @@ import { verifyControl, type VerifyResult } from '../components/sdkverify';
 import { pluginSettingsForm, type SettingField } from '../components/settings';
 import { KIND_ORDER } from './pluginKinds';
 import { adminConnectionsSection } from './connections';
+import { mandatesBlock } from '../components/mandates';
 
 interface SdkStatus { state: string; reason?: string; message?: string; crashes: number; sandbox: string; sdk?: string; uid?: number; own_user?: boolean }
 interface SdkAction { id: string; method: string; path: string; summary?: Record<string, string>; permission?: string; has_body: boolean; inbound?: string }
@@ -320,6 +321,20 @@ async function jobsSection(p: SdkPlugin, lang: string): Promise<HTMLElement | nu
   };
   await render();
   return section;
+}
+
+/**
+ * mandatesSection lists the open mandates of a plugin (grant mandates.use):
+ * who allowed what, until when and how often. An administrator can revoke
+ * one; the person keeps seeing their own in the profile.
+ */
+async function mandatesSection(p: SdkPlugin): Promise<HTMLElement | null> {
+  if (!p.grants?.includes('mandates.use') || p.error) return null;
+  const title = t('plugins.sdk.mandates.title', { name: p.id });
+  return h('section', { 'aria-labelledby': `ew-mandates-${p.id}` },
+    h('h3', { id: `ew-mandates-${p.id}` }, title),
+    h('p', { class: 'ew-help' }, t('plugins.sdk.mandates.help')),
+    await mandatesBlock(`admin/plugins/sdk/${encodeURIComponent(p.id)}/mandates`, (id) => `admin/mandates/${encodeURIComponent(id)}`, true, title));
 }
 
 interface SdkFileArea {
@@ -749,6 +764,7 @@ export async function sdkPlugins(): Promise<HTMLElement | null> {
     ...(await Promise.all(data.plugins.map((p) => eventsSection(p)))),
     ...(await Promise.all(data.plugins.map((p) => jobsSection(p, lang)))),
     ...(await Promise.all(data.plugins.map((p) => filesSection(p, lang)))),
+    ...(await Promise.all(data.plugins.map((p) => mandatesSection(p)))),
     ...data.plugins.map((p) => verifySection(p)),
     ...(await Promise.all(data.plugins.filter((p) => !p.error).map((p) => adminConnectionsSection(p.id)))),
     ...data.plugins.map((p) => actionConsole(p, lang)));

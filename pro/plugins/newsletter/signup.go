@@ -322,6 +322,13 @@ func (n *newsletter) cleanPending(ctx context.Context) (int64, error) {
 
 // RunJob runs the jobs of the plugin (manifest jobs).
 func (n *newsletter) RunJob(ctx context.Context, req *pluginv1.RunJobRequest) (*pluginv1.RunJobResponse, error) {
+	if req.GetName() == "scheduled-send" {
+		summary, err := n.sendScheduled(ctx, site(&pluginv1.CallContext{Site: req.GetSite()}), req.GetDryRun())
+		if err != nil {
+			return nil, status.Error(codes.Unavailable, err.Error())
+		}
+		return &pluginv1.RunJobResponse{Summary: summary}, nil
+	}
 	if req.GetName() != "pending-cleanup" {
 		return nil, status.Error(codes.NotFound, "job")
 	}

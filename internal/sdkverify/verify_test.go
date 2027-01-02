@@ -208,7 +208,7 @@ func TestVerifyExamplePlugins(t *testing.T) {
 		t.Skip("the kernel offers no Landlock")
 	}
 	for id, grants := range map[string][]string{
-		"hello": {"content.inspect", "workflow.run", "files.inspect", "audit.export", "analytics.read", "content.read", "media.read", "mail.inbound", "mail.sign"},
+		"hello": {"content.inspect", "workflow.run", "files.inspect", "audit.export", "analytics.read", "content.read", "media.read", "mail.inbound", "mail.sign", "mandates.use"},
 		"notes": {"audit.write", "notify.send", "mail.send", "content.read", "content.write", "users.read", "emails.read", "roles.read"},
 	} {
 		t.Run(id, func(t *testing.T) {

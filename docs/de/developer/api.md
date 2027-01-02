@@ -300,6 +300,8 @@ actions:
 | `GET` | `/api/v1/me/sessions` |
 | `DELETE` | `/api/v1/me/sessions` |
 | `DELETE` | `/api/v1/me/sessions/{id}` |
+| `GET` | `/api/v1/me/mandates` |
+| `DELETE` | `/api/v1/me/mandates/{id}` |
 
 `PUT /api/v1/scheme` mit `{"scheme": "system"|"light"|"dark"|""}` wählt das Farbschema (`""`: Vorgabe des Templates), auch für Gäste. Es setzt das Cookie `ewiki_scheme` und speichert angemeldet zusätzlich die persönliche Einstellung `scheme` (in der CLI: `ewiki pref set scheme dark --as BENUTZER`).
 
@@ -661,6 +663,8 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/files` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/jobs` |
 | `POST` | `/api/v1/admin/plugins/sdk/{id}/jobs/{job}/run` |
+| `GET` | `/api/v1/admin/plugins/sdk/{id}/mandates` |
+| `DELETE` | `/api/v1/admin/mandates/{id}` |
 | `GET` | `/api/v1/admin/connections` |
 | `GET` | `/api/v1/admin/plugins/sdk/{id}/connections` |
 | `PUT` | `/api/v1/admin/plugins/sdk/{id}/connections/{name}/client` |

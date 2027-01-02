@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"html"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -43,22 +44,36 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 	var in struct {
 		Title string `json:"title"`
 		// Template: a template of this newsletter whose content the new
-		// issue starts with (templates.go); 0: an empty page
-		Template int64 `json:"template"`
+		// issue starts with (templates.go); 0 or "": an empty page. A
+		// number, or its text as the choice of a form sends it.
+		Template json.RawMessage `json:"template"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Template < 0 {
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	template, ok := templateNumber(in.Template)
+	if !ok {
+		http.Error(w, "invalid body: template", http.StatusBadRequest)
 		return
 	}
 	title, ok := pageTitle(w, in.Title)
 	if !ok {
 		return
 	}
+	// a newsletter of plain text has no issues as pages
+	if s, err := readSettings(r.Context(), db, siteOf(r), nl); err != nil {
+		dbError(w)
+		return
+	} else if s.TextOnly {
+		http.Error(w, "the issues of this newsletter are plain text (setting text_only)", http.StatusConflict)
+		return
+	}
 	call := plugin.Call(r.Context())
 	format, source := "markdown", ""
-	if in.Template > 0 {
+	if template > 0 {
 		var err error
-		if format, source, err = n.templateContent(r, db, nl, in.Template); err != nil {
+		if format, source, err = n.templateContent(r, db, nl, template); err != nil {
 			if errors.Is(err, errNotFound) {
 				http.Error(w, "no such template of this newsletter", http.StatusNotFound)
 				return
@@ -80,8 +95,8 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 			return err
 		}
 		detail := map[string]any{"issue": id, "element": element}
-		if in.Template > 0 {
-			detail["template"] = in.Template
+		if template > 0 {
+			detail["template"] = template
 		}
 		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.add", nl, detail)
 	})
@@ -92,6 +107,20 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "element": element, "path": e.GetPath()})
+}
+
+// templateNumber reads the template of a new issue: a number, its text,
+// or nothing (0).
+func templateNumber(raw json.RawMessage) (int64, bool) {
+	if len(raw) == 0 || string(raw) == "null" || string(raw) == `""` {
+		return 0, true
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		raw = json.RawMessage(s)
+	}
+	id, err := strconv.ParseInt(string(raw), 10, 64)
+	return id, err == nil && id > 0
 }
 
 // pageTitle checks the title of a new page of the newsletter: one line of
@@ -149,26 +178,32 @@ type issueContent struct {
 	// language and the translations up to date with it); Default is the
 	// one of contacts with the wiki's default language, Original the
 	// original language of the page. Outdated: the translations that are
-	// older than the original (they do not go out; a warning of the check).
-	Versions map[string]issueVersion
-	Default  string
-	Original string
-	Outdated []string
+	// older than the original (a warning of the check; they go out only
+	// when the sender confirms it), with OutdatedVersions their versions.
+	Versions         map[string]issueVersion
+	Default          string
+	Original         string
+	Outdated         []string
+	OutdatedVersions map[string]issueVersion
 	// Interactive: the page has blocks that work only on the page (tabs,
 	// accordions, sliders, forms): a warning of the check
 	Interactive bool
-	// Images: the page has images; the wiki sends no images in e-mails of
-	// plugins (a warning of the check)
+	// Images: the page has images, which cannot go out because HTML in
+	// e-mails is not allowed for the plugin (a warning of the check)
 	Images bool
+	// Pictures: the pictures of the page as parts of the message, and
+	// those left out (a warning of the check each)
+	Pictures *pictureSet
 }
 
 // readIssue reads an issue of the newsletter: from its row, and for an
-// issue written as a page the page itself (asked outside any transaction:
-// the host is not part of it).
-func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issueContent, error) {
+// issue written as a page the page itself, with the rights of the person
+// of the call in ctx (asked outside any transaction: the host is not part
+// of it).
+func (n *newsletter) readIssue(ctx context.Context, db *sql.DB, nl, id int64) (issueContent, error) {
 	var c issueContent
 	var element sql.NullInt64
-	err := db.QueryRowContext(r.Context(), `SELECT subject, body, element FROM issues WHERE id = $1 AND site = $3 AND newsletter = $2`, id, nl, siteOf(r)).
+	err := db.QueryRowContext(ctx, `SELECT subject, body, element FROM issues WHERE id = $1 AND site = $3 AND newsletter = $2`, id, nl, site(plugin.Call(ctx))).
 		Scan(&c.Subject, &c.Text, &element)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, errNotFound
@@ -178,11 +213,11 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 	}
 	c.Element = element.Int64
 	ref := &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(c.Element, 10)}
-	e, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{Ref: ref})
+	e, err := n.host.Content.GetElement(plugin.ForCall(ctx), &pluginv1.GetElementRequest{Ref: ref})
 	if err != nil {
 		return c, err
 	}
-	base := plugin.Call(r.Context()).GetSiteUrl()
+	base := plugin.Call(ctx).GetSiteUrl()
 	first := versionOf(e, base, c.Subject)
 	c.Subject, c.Text, c.HTML, c.URL, c.Revision = first.Subject, first.Text, first.HTML, first.URL, first.Revision
 	c.Default = e.GetLanguage()
@@ -192,24 +227,29 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 	// the other versions, one call for each language (the wiki has few)
 	for _, t := range e.GetTranslations() {
 		lang := t.GetLanguage()
-		switch t.GetStatus() {
-		case "original":
+		outdated := t.GetStatus() == "outdated"
+		if t.GetStatus() == "original" {
 			c.Original = lang
-		case "outdated":
-			c.Outdated = append(c.Outdated, lang)
+		}
+		if _, ok := c.Versions[lang]; ok || len(c.Versions)+len(c.OutdatedVersions) >= maxVersions {
 			continue
 		}
-		if _, ok := c.Versions[lang]; ok || len(c.Versions) >= maxVersions {
-			continue
-		}
-		v, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{Ref: ref, Language: lang})
+		v, err := n.host.Content.GetElement(plugin.ForCall(ctx), &pluginv1.GetElementRequest{Ref: ref, Language: lang})
 		if err != nil {
 			return c, err
 		}
 		if v.GetLanguage() != lang {
 			continue // gone since: the contacts get another version
 		}
-		c.Versions[lang] = versionOf(v, base, c.Subject)
+		if outdated {
+			if c.OutdatedVersions == nil {
+				c.OutdatedVersions = map[string]issueVersion{}
+			}
+			c.Outdated = append(c.Outdated, lang)
+			c.OutdatedVersions[lang] = versionOf(v, base, c.Subject)
+		} else {
+			c.Versions[lang] = versionOf(v, base, c.Subject)
+		}
 		c.Interactive = c.Interactive || interactive(v.GetHtml())
 		c.Images = c.Images || strings.Contains(v.GetHtml(), "<img")
 	}
@@ -217,7 +257,66 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 		c.Original = c.Default
 	}
 	slices.Sort(c.Outdated)
+	if c.Images {
+		if err := n.embedIssuePictures(plugin.ForCall(ctx), db, &c); err != nil {
+			return c, err
+		}
+	}
 	return c, nil
+}
+
+// embedIssuePictures makes the pictures of every version of an issue page
+// parts of its e-mail (read once per medium, with the rights of the person
+// who asks), where the administration allows HTML in e-mails.
+func (n *newsletter) embedIssuePictures(ctx context.Context, db *sql.DB, c *issueContent) error {
+	limit, err := pictureLimit(ctx, db)
+	if err != nil || limit == 0 {
+		return err // without HTML the pictures stay out (Images warns)
+	}
+	c.Images = false
+	c.Pictures = &pictureSet{}
+	for _, versions := range []map[string]issueVersion{c.Versions, c.OutdatedVersions} {
+		for _, lang := range slices.Sorted(maps.Keys(versions)) {
+			v := versions[lang]
+			v.HTML = embedPictures(ctx, v.HTML, c.Pictures, limit, n.readPicture)
+			versions[lang] = v
+		}
+	}
+	c.HTML = c.Versions[c.Default].HTML
+	return nil
+}
+
+// pageState is what the overview shows of an issue page: the
+// translations older than its original and the current version, as the
+// person of ctx may see the page (nothing for a text issue, or when the
+// page cannot be read).
+type pageState struct {
+	Outdated []string
+	Revision int64
+}
+
+func (n *newsletter) pageStateOf(ctx context.Context, element int64) pageState {
+	if element == 0 {
+		return pageState{}
+	}
+	e, err := n.host.Content.GetElement(ctx, &pluginv1.GetElementRequest{Ref: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(element, 10)}})
+	if err != nil {
+		return pageState{}
+	}
+	var out []string
+	for _, t := range e.GetTranslations() {
+		if t.GetStatus() == "outdated" {
+			out = append(out, t.GetLanguage())
+		}
+	}
+	slices.Sort(out)
+	return pageState{Outdated: out, Revision: e.GetRevision()}
+}
+
+// withOutdated lets the outdated translations go out as well (the sender
+// confirmed it): their contacts get them instead of the original.
+func (c *issueContent) withOutdated() {
+	maps.Copy(c.Versions, c.OutdatedVersions)
 }
 
 // maxVersions bounds the languages an issue page goes out in.

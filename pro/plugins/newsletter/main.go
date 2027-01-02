@@ -43,6 +43,8 @@ type newsletter struct {
 	pluginv1.UnimplementedMacrosServer
 	pluginv1.UnimplementedViewsServer
 	pluginv1.UnimplementedElementTypesServer
+	pluginv1.UnimplementedWorkflowTriggersServer
+	pluginv1.UnimplementedWorkflowStepsServer
 	host *plugin.Host
 	mu   sync.Mutex
 	db   *sql.DB
@@ -144,16 +146,21 @@ func (n *newsletter) mux() http.Handler {
 	mux.HandleFunc("DELETE /newsletters/{newsletter}/templates/{template}", n.managed(removeTemplate))
 	mux.HandleFunc("POST /newsletters/{newsletter}/template-imports", n.managed(n.importTemplate))
 	mux.HandleFunc("PUT /newsletters/{newsletter}/issues/{issue}", n.managed(updateIssue))
-	mux.HandleFunc("DELETE /newsletters/{newsletter}/issues/{issue}", n.managed(removeIssue))
+	mux.HandleFunc("DELETE /newsletters/{newsletter}/issues/{issue}", n.managed(n.removeIssue))
 	mux.HandleFunc("GET /newsletters/{newsletter}/issues/{issue}/check", n.managed(n.checkIssue))
 	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/test", n.managed(n.testIssue))
 	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/test-people", n.managed(n.testIssue))
 	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/send", n.managed(n.sendIssue))
+	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/send-outdated", n.managed(n.sendIssue))
+	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/review", n.managed(n.askApproval))
+	mux.HandleFunc("DELETE /newsletters/{newsletter}/issues/{issue}/review", n.managed(n.withdrawApproval))
+	mux.HandleFunc("POST /newsletters/{newsletter}/issues/{issue}/schedule", n.managed(n.scheduleIssue))
+	mux.HandleFunc("DELETE /newsletters/{newsletter}/issues/{issue}/schedule", n.managed(n.unscheduleIssue))
 	mux.HandleFunc("GET /newsletters/{newsletter}/audience", n.managed(listAudience))
 	mux.HandleFunc("POST /newsletters/{newsletter}/audience", n.managed(n.addAudience))
 	mux.HandleFunc("DELETE /newsletters/{newsletter}/audience/{kind}/{ref}", n.managed(removeAudience))
 	mux.HandleFunc("GET /newsletters/{newsletter}/settings", n.managed(getSettings))
-	mux.HandleFunc("PUT /newsletters/{newsletter}/settings", n.managed(putSettings))
+	mux.HandleFunc("PUT /newsletters/{newsletter}/settings", n.managed(n.putSettings))
 	mux.HandleFunc("POST /signups/{newsletter}", n.withDB(n.signUp))
 	mux.HandleFunc("POST /signup-confirmations", n.withDB(n.confirmSignUp))
 	return mux

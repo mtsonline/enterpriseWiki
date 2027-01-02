@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -92,19 +94,31 @@ func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeVie
 		}
 		children = append(children, part)
 	}
+	// the templates with their current titles, once for the form of a new
+	// issue and their own part
+	var templates []templateEntry
+	if may["pro.newsletter.write"] {
+		var err error
+		if templates, err = templatesOf(ctx, db, st, params.Element); err != nil {
+			return nil, status.Error(codes.Unavailable, "database")
+		}
+		n.withTitles(ctx, params.Element, templates)
+	}
 	if may["pro.newsletter.write"] || may["pro.newsletter.send"] {
-		part, err := issuesPart(ctx, db, st, params.Element, may["pro.newsletter.write"], may["pro.newsletter.send"])
+		part, err := issuesPart(ctx, db, st, params.Element, may["pro.newsletter.write"], may["pro.newsletter.send"], func(element int64) pageState {
+			return n.pageStateOf(ctx, element)
+		}, templates)
 		if err != nil {
 			return nil, err
 		}
 		children = append(children, part)
 	}
 	if may["pro.newsletter.write"] {
-		part, err := n.templatesPart(ctx, db, st, params.Element)
+		cur, err := readSettings(ctx, db, st, params.Element)
 		if err != nil {
-			return nil, err
+			return nil, status.Error(codes.Unavailable, "database")
 		}
-		children = append(children, part)
+		children = append(children, templatesPart(params.Element, templates, cur.TextOnly))
 	}
 	if len(children) == 0 {
 		children = append(children, node{"kind": "text", "tone": "muted",
@@ -210,18 +224,28 @@ func importPart(nl int64, total int64) node {
 // issuesPart: the drafts, each with its form (write) and the buttons for
 // a test, sending (send) and deleting; the form for a new draft; the sent
 // issues.
-func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, send bool) (node, error) {
+func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, send bool, stateOf func(element int64) pageState, templates []templateEntry) (node, error) {
 	id := strconv.FormatInt(nl, 10)
+	cur, err := readSettings(ctx, db, st, nl)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	textOnly := cur.TextOnly
 	children := []node{}
-	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body, COALESCE(element, 0) FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts, st)
+	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body, COALESCE(element, 0), scheduled_at, scheduled_outdated, COALESCE(scheduled_revision, 0), COALESCE(schedule_error, ''),
+		COALESCE(review_state, ''), COALESCE(review_note, ''), review_send
+		FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts, st)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
 	}
 	defer func() { _ = drafts.Close() }()
 	for drafts.Next() {
-		var issue, element int64
-		var subject, body string
-		if err := drafts.Scan(&issue, &subject, &body, &element); err != nil {
+		var issue, element, scheduledRevision int64
+		var subject, body, scheduleError string
+		var scheduled sql.NullTime
+		var scheduledOutdated, reviewSend bool
+		var reviewState, reviewNote string
+		if err := drafts.Scan(&issue, &subject, &body, &element, &scheduled, &scheduledOutdated, &scheduledRevision, &scheduleError, &reviewState, &reviewNote, &reviewSend); err != nil {
 			return nil, status.Error(codes.Unavailable, "database")
 		}
 		p := node{"newsletter": id, "issue": strconv.FormatInt(issue, 10)}
@@ -250,7 +274,27 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		} else {
 			part = append(part, node{"kind": "text", "text": tr("Draft: "+subject, "Entwurf: "+subject)})
 		}
-		if send {
+		page := stateOf(element)
+		// with an approval, sending and planning only once approved (the
+		// server checks it again, also that nothing changed since)
+		mayGo := send
+		if cur.ApprovalWorkflow != 0 {
+			part = append(part, reviewPart(p, subject, page, reviewState, reviewNote, reviewSend, write, send)...)
+			mayGo = send && reviewState == "approved"
+		}
+		if mayGo || scheduled.Valid {
+			part = append(part, schedulePart(p, subject, page, scheduled, scheduledOutdated, scheduledRevision, scheduleError)...)
+		}
+		if outdated := page.Outdated; mayGo && len(outdated) > 0 {
+			// older translations: sending asks to confirm that they go out
+			langs := strings.Join(outdated, ", ")
+			part = append(part, node{"kind": "form", "label": tr("Send "+subject+" to all contacts", subject+" an alle Kontakte verschicken"),
+				"action": "pro.newsletter.issues.send_outdated", "params": p, "submit": tr("Send", "Verschicken"),
+				"fields": []node{{"name": "include_outdated", "type": "bool", "required": true,
+					"label": tr("The translations "+langs+" are older than the original. Send them as they are.",
+						"Die Übersetzungen "+langs+" sind älter als das Original. Sie so verschicken, wie sie sind."),
+					"help": tr("Without this, update the translations first.", "Sonst aktualisieren Sie zuerst die Übersetzungen.")}}})
+		} else if mayGo {
 			part = append(part, node{"kind": "button", "label": tr("Send "+subject+" to all contacts", subject+" an alle Kontakte verschicken"),
 				"action": "pro.newsletter.issues.send", "params": p, "variant": "primary"})
 		}
@@ -260,17 +304,7 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		return nil, status.Error(codes.Unavailable, "database")
 	}
 	if write {
-		children = append(children, node{"kind": "form", "label": tr("New issue as a page", "Neue Ausgabe als Seite"),
-			"action": "pro.newsletter.issues.page", "params": node{"newsletter": id}, "submit": tr("Create the page", "Seite anlegen"),
-			"fields": []node{
-				{"name": "title", "label": tr("Subject (the title of the page)", "Betreff (der Titel der Seite)"), "type": "text", "required": true,
-					"help": tr("The page is made in the category of the newsletter. You write and design it there with the editor.",
-						"Die Seite entsteht in der Kategorie des Newsletters. Dort schreiben und gestalten Sie sie mit dem Editor.")}}})
-		children = append(children, node{"kind": "form", "label": tr("New issue", "Neue Ausgabe"),
-			"action": "pro.newsletter.issues.add", "params": node{"newsletter": id}, "submit": tr("Save as draft", "Als Entwurf speichern"),
-			"fields": []node{
-				{"name": "subject", "label": tr("Subject", "Betreff"), "type": "text", "required": true},
-				{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "required": true, "help": placeholderHelp}}})
+		children = append(children, newIssueForm(id, textOnly, templates))
 	}
 	sent, err := db.QueryContext(ctx, `SELECT subject, to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI "UTC"'), COALESCE(recipients, 0)
 		FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'sent' ORDER BY sent_at DESC, id DESC LIMIT $2`, nl, viewSent, st)
@@ -302,6 +336,131 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 	return node{"kind": "section", "title": tr("Issues", "Ausgaben"), "children": children}, nil
 }
 
+// reviewPart shows the approval of a draft where the newsletter asks for
+// one: its state, the note of a rejection, and for who writes issues the
+// request (optionally to send right after the approval, for who may send)
+// or its withdrawal.
+func reviewPart(p node, subject string, page pageState, state, note string, sendAfter, write, send bool) []node {
+	var part []node
+	switch state {
+	case "pending":
+		text := tr(subject+" waits for approval.", subject+" wartet auf die Freigabe.")
+		if sendAfter {
+			text = tr(subject+" waits for approval and goes out right after it.", subject+" wartet auf die Freigabe und geht gleich danach hinaus.")
+		}
+		part = append(part, node{"kind": "notice", "tone": "info", "text": text})
+		if write {
+			part = append(part, node{"kind": "button", "label": tr("Withdraw the request for approval of "+subject, "Anfrage zur Freigabe von "+subject+" zurückziehen"),
+				"action": "pro.newsletter.issues.review_withdraw", "params": p, "variant": "secondary"})
+		}
+		return part
+	case "approved":
+		part = append(part, node{"kind": "notice", "tone": "success",
+			"text": tr(subject+" is approved. A change of the issue needs a new approval.", subject+" ist freigegeben. Eine Änderung der Ausgabe braucht eine neue Freigabe.")})
+	case "rejected":
+		text := tr(subject+" was not approved.", subject+" wurde nicht freigegeben.")
+		if note != "" {
+			text = tr(subject+" was not approved: "+note, subject+" wurde nicht freigegeben: "+note)
+		}
+		part = append(part, node{"kind": "notice", "tone": "warning", "text": text})
+	default:
+		part = append(part, node{"kind": "notice", "tone": "info",
+			"text": tr("This newsletter asks for an approval of each issue before it is sent.", "Dieser Newsletter verlangt vor dem Verschicken eine Freigabe jeder Ausgabe.")})
+	}
+	if !write {
+		return part
+	}
+	var fields []node
+	if send {
+		fields = append(fields, node{"name": "send", "type": "bool", "value": "false",
+			"label": tr("Send it to all contacts right after the approval", "Gleich nach der Freigabe an alle Kontakte verschicken"),
+			"help": tr("In your name and with your permissions at that time; you give a mandate for it, which you see in your profile.",
+				"In Ihrem Namen und mit Ihren Rechten zu diesem Zeitpunkt; Sie geben dafür eine Vollmacht, die Sie im Profil sehen.")})
+		if len(page.Outdated) > 0 {
+			langs := strings.Join(page.Outdated, ", ")
+			fields = append(fields, node{"name": "include_outdated", "type": "bool", "value": "false",
+				"label": tr("The translations "+langs+" are older than the original. Send them as they are.",
+					"Die Übersetzungen "+langs+" sind älter als das Original. Sie so verschicken, wie sie sind.")})
+		}
+	}
+	if len(fields) == 0 {
+		return append(part, node{"kind": "button", "label": tr("Ask for the approval of "+subject, "Freigabe von "+subject+" anfragen"),
+			"action": "pro.newsletter.issues.review", "params": p, "variant": "primary"})
+	}
+	return append(part, node{"kind": "form", "label": tr("Ask for the approval of "+subject, "Freigabe von "+subject+" anfragen"),
+		"action": "pro.newsletter.issues.review", "params": p, "submit": tr("Ask for approval", "Freigabe anfragen"), "fields": fields})
+}
+
+// schedulePart shows the planned send of a draft and lets a person who
+// may send plan it, change the moment or cancel it. The moment is chosen
+// in the person's time zone (a datetime field) and shown in UTC as well.
+func schedulePart(p node, subject string, page pageState, scheduled sql.NullTime, confirmedOutdated bool, revision int64, scheduleError string) []node {
+	var part []node
+	if scheduleError != "" {
+		part = append(part, node{"kind": "notice", "tone": "error",
+			"text": tr("The planned send of "+subject+" did not go out: "+scheduleError, "Das geplante Verschicken von "+subject+" ist nicht erfolgt: "+scheduleError)})
+	}
+	value := ""
+	if scheduled.Valid {
+		value = scheduled.Time.UTC().Format(time.RFC3339)
+		when := scheduled.Time.UTC().Format("2006-01-02 15:04") + " UTC"
+		part = append(part, node{"kind": "notice", "tone": "info",
+			"text": tr(subject+" will be sent on "+when+", with the permissions of the person who planned it.",
+				subject+" wird am "+when+" verschickt, mit den Rechten der Person, die es geplant hat.")})
+		if revision != 0 && page.Revision != 0 && page.Revision != revision {
+			part = append(part, node{"kind": "notice", "tone": "warning",
+				"text": tr("The page changed after the send was planned. The version at the moment of the send goes out.",
+					"Die Seite wurde nach dem Planen geändert. Es geht die Fassung zum Zeitpunkt des Verschickens hinaus.")})
+		}
+		part = append(part, node{"kind": "button", "label": tr("Cancel the planned send of "+subject, "Geplantes Verschicken von "+subject+" aufheben"),
+			"action": "pro.newsletter.issues.unschedule", "params": p, "variant": "secondary"})
+	}
+	fields := []node{{"name": "at", "label": tr("Send on", "Verschicken am"), "type": "datetime", "value": value, "required": true,
+		"help": tr("At this moment the issue goes to all contacts.", "Zu diesem Zeitpunkt geht die Ausgabe an alle Kontakte.")}}
+	if len(page.Outdated) > 0 {
+		langs := strings.Join(page.Outdated, ", ")
+		on := "false"
+		if confirmedOutdated {
+			on = "true"
+		}
+		fields = append(fields, node{"name": "include_outdated", "type": "bool", "value": on,
+			"label": tr("The translations "+langs+" are older than the original. Send them as they are.",
+				"Die Übersetzungen "+langs+" sind älter als das Original. Sie so verschicken, wie sie sind."),
+			"help": tr("Without this, update the translations first.", "Sonst aktualisieren Sie zuerst die Übersetzungen.")})
+	}
+	label := tr("Send "+subject+" later", subject+" später verschicken")
+	if scheduled.Valid {
+		label = tr("Change the moment to send "+subject, "Zeitpunkt für "+subject+" ändern")
+	}
+	return append(part, node{"kind": "form", "label": label, "action": "pro.newsletter.issues.schedule", "params": p,
+		"submit": tr("Plan the send", "Verschicken planen"), "fields": fields})
+}
+
+// newIssueForm is the form "New issue": a page of the newsletter,
+// optionally starting with a template, or for a newsletter of plain text
+// a subject and a text.
+func newIssueForm(id string, textOnly bool, templates []templateEntry) node {
+	if textOnly {
+		return node{"kind": "form", "label": tr("New issue", "Neue Ausgabe"),
+			"action": "pro.newsletter.issues.add", "params": node{"newsletter": id}, "submit": tr("Save as draft", "Als Entwurf speichern"),
+			"fields": []node{
+				{"name": "subject", "label": tr("Subject", "Betreff"), "type": "text", "required": true},
+				{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "required": true, "help": placeholderHelp}}}
+	}
+	fields := []node{{"name": "title", "label": tr("Subject (the title of the page)", "Betreff (der Titel der Seite)"), "type": "text", "required": true,
+		"help": tr("The issue is a page in the category of the newsletter. You write and design it there with the editor.",
+			"Die Ausgabe ist eine Seite in der Kategorie des Newsletters. Dort schreiben und gestalten Sie sie mit dem Editor.")}}
+	if len(templates) > 0 {
+		options := []node{{"value": "", "label": tr("An empty page", "Eine leere Seite")}}
+		for _, t := range templates {
+			options = append(options, node{"value": strconv.FormatInt(t.Element, 10), "label": t.Title})
+		}
+		fields = append(fields, node{"name": "template", "label": tr("Start with the template", "Mit der Vorlage beginnen"), "type": "select", "options": options})
+	}
+	return node{"kind": "form", "label": tr("New issue", "Neue Ausgabe"),
+		"action": "pro.newsletter.issues.page", "params": node{"newsletter": id}, "submit": tr("Create the issue", "Ausgabe anlegen"), "fields": fields}
+}
+
 // placeholderHelp explains the placeholders of an issue.
 var placeholderHelp = tr("{{person.display_name}} is the name of each contact, {{person.email}} their address.",
 	"{{person.display_name}} ist der Name jedes Kontakts, {{person.email}} seine Adresse.")
@@ -309,15 +468,16 @@ var placeholderHelp = tr("{{person.display_name}} is the name of each contact, {
 // problemsPart shows the findings of the checks before sending.
 func problemsPart(found []problem) node {
 	what := map[string][2]string{
-		"placeholder": {"Unknown placeholder, it arrives as typed: ", "Unbekannter Platzhalter, er kommt so an, wie er geschrieben ist: "},
-		"link-text":   {"Link without a text: ", "Link ohne Text: "},
-		"link-scheme": {"Link that is not a web link: ", "Link, der kein Weblink ist: "},
-		"link-http":   {"Link without https (not encrypted): ", "Link ohne https (nicht verschlüsselt): "},
-		"image":       {"Image: an e-mail as text shows only its address: ", "Bild: Eine E-Mail als Text zeigt nur seine Adresse: "},
-		"no-html":     {"HTML in e-mails is not allowed for this plugin (its settings in the administration). The e-mail goes out as text only.", "HTML in E-Mails ist für dieses Plugin nicht erlaubt (seine Einstellungen in der Administration). Die E-Mail geht nur als Text hinaus."},
-		"page-image":  {"The page has images. The e-mail does not show them.", "Die Seite hat Bilder. Die E-Mail zeigt sie nicht."},
-		"outdated":    {"This translation is older than the original: its contacts get the original language. ", "Diese Übersetzung ist älter als das Original: Ihre Kontakte bekommen die Originalsprache. "},
-		"interactive": {"The page has blocks that work only on the page (for example tabs, sliders or forms). The e-mail shows them without their function.", "Die Seite hat Blöcke, die nur auf der Seite funktionieren (zum Beispiel Reiter, Schieberegler oder Formulare). Die E-Mail zeigt sie ohne ihre Funktion."},
+		"placeholder":      {"Unknown placeholder, it arrives as typed: ", "Unbekannter Platzhalter, er kommt so an, wie er geschrieben ist: "},
+		"link-text":        {"Link without a text: ", "Link ohne Text: "},
+		"link-scheme":      {"Link that is not a web link: ", "Link, der kein Weblink ist: "},
+		"link-http":        {"Link without https (not encrypted): ", "Link ohne https (nicht verschlüsselt): "},
+		"image":            {"Image: an e-mail as text shows only its address: ", "Bild: Eine E-Mail als Text zeigt nur seine Adresse: "},
+		"no-html":          {"HTML in e-mails is not allowed for this plugin (its settings in the administration). The e-mail goes out as text only.", "HTML in E-Mails ist für dieses Plugin nicht erlaubt (seine Einstellungen in der Administration). Die E-Mail geht nur als Text hinaus."},
+		"page-image":       {"The page has images. Without HTML in e-mails the e-mail does not show them.", "Die Seite hat Bilder. Ohne HTML in E-Mails zeigt die E-Mail sie nicht."},
+		"picture-left-out": {"This picture cannot go with the e-mail (not from the media library of the wiki, not visible to you, not a picture mail programs show, or beyond the size): ", "Dieses Bild kann nicht mit der E-Mail gehen (nicht aus der Medienbibliothek des Wikis, für Sie nicht sichtbar, kein Bild, das Mail-Programme zeigen, oder zu groß): "},
+		"outdated":         {"This translation is older than the original. It goes out only when you confirm it when sending: ", "Diese Übersetzung ist älter als das Original. Sie geht nur hinaus, wenn Sie es beim Verschicken bestätigen: "},
+		"interactive":      {"The page has blocks that work only on the page (for example tabs, sliders or forms). The e-mail shows them without their function.", "Die Seite hat Blöcke, die nur auf der Seite funktionieren (zum Beispiel Reiter, Schieberegler oder Formulare). Die E-Mail zeigt sie ohne ihre Funktion."},
 	}
 	items := make([]any, 0, len(found))
 	for _, f := range found {
@@ -351,9 +511,16 @@ func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 				{"name": "welcome_body", "label": tr("Text of the welcome e-mail", "Text der Willkommens-E-Mail"), "type": "textarea", "value": cur.WelcomeBody,
 					"help": tr("Goes to each contact who confirms the sign-up. Leave subject and text empty for none.",
 						"Geht an jeden Kontakt, der die Anmeldung bestätigt. Betreff und Text leer lassen für keine.")},
+				{"name": "text_only", "label": tr("Only text: issues are a subject and a text, not pages", "Nur Text: Ausgaben sind Betreff und Text, keine Seiten"), "type": "bool", "value": strconv.FormatBool(cur.TextOnly),
+					"help": tr("\"New issue\" then makes a plain text issue; otherwise a page you design with the editor.",
+						"„Neue Ausgabe“ legt dann eine Ausgabe als reinen Text an, sonst eine Seite, die Sie mit dem Editor gestalten.")},
 				{"name": "web_link", "label": tr("Start each issue page with a link to the page", "Jede Ausgabe-Seite mit einem Link zur Seite beginnen"), "type": "bool", "value": strconv.FormatBool(cur.WebLink),
 					"help": tr("Only useful if the recipients may view the page, for example in a public category. The link leads to the version in the language of the e-mail.",
-						"Nur sinnvoll, wenn die Empfänger die Seite sehen dürfen, zum Beispiel in einer öffentlichen Kategorie. Der Link führt zur Fassung in der Sprache der E-Mail.")}}},
+						"Nur sinnvoll, wenn die Empfänger die Seite sehen dürfen, zum Beispiel in einer öffentlichen Kategorie. Der Link führt zur Fassung in der Sprache der E-Mail.")},
+				{"name": "approval_workflow", "label": tr("Workflow that approves issues before they are sent", "Workflow, der Ausgaben vor dem Verschicken freigibt"), "type": "number",
+					"value": strconv.FormatInt(cur.ApprovalWorkflow, 10), "required": true,
+					"help": tr("The number of the workflow page (it is in the address of the page); 0: issues need no approval. The workflow starts with the trigger \"A newsletter issue is to be approved\" and decides with the step \"Approve or reject the newsletter issue\".",
+						"Die Nummer der Workflow-Seite (sie steht in der Adresse der Seite); 0: Ausgaben brauchen keine Freigabe. Der Workflow beginnt mit dem Auslöser „Eine Newsletter-Ausgabe soll freigegeben werden“ und entscheidet mit dem Schritt „Die Newsletter-Ausgabe freigeben oder ablehnen“.")}}},
 	}}, nil
 }
 
@@ -402,23 +569,25 @@ func testButtons(p node, subject string) []node {
 // templatesPart: the templates of the newsletter, each with a link to edit
 // its page, a form for a new issue that starts with it and a button to
 // take it off; the form for a new template.
-func (n *newsletter) templatesPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, error) {
+func templatesPart(nl int64, list []templateEntry, textOnly bool) node {
 	id := strconv.FormatInt(nl, 10)
-	list, err := templatesOf(ctx, db, st, nl)
-	if err != nil {
-		return nil, status.Error(codes.Unavailable, "database")
-	}
-	n.withTitles(ctx, nl, list)
 	children := []node{}
+	if textOnly {
+		children = append(children, node{"kind": "text", "tone": "muted", "text": tr(
+			"The issues of this newsletter are plain text (setting \"Only text\"); templates are for issues as pages.",
+			"Die Ausgaben dieses Newsletters sind reiner Text (Einstellung „Nur Text“); Vorlagen gelten für Ausgaben als Seite.")})
+	}
 	for _, t := range list {
 		el := strconv.FormatInt(t.Element, 10)
-		children = append(children, node{"kind": "section", "title": tr("Template: "+t.Title, "Vorlage: "+t.Title), "children": []node{
-			{"kind": "link", "text": tr("Edit the template "+t.Title, "Die Vorlage "+t.Title+" bearbeiten"), "href": "/e/" + el + "/edit"},
-			{"kind": "form", "label": tr("New issue from the template "+t.Title, "Neue Ausgabe aus der Vorlage "+t.Title),
+		part := []node{{"kind": "link", "text": tr("Edit the template "+t.Title, "Die Vorlage "+t.Title+" bearbeiten"), "href": "/e/" + el + "/edit"}}
+		if !textOnly {
+			part = append(part, node{"kind": "form", "label": tr("New issue from the template "+t.Title, "Neue Ausgabe aus der Vorlage "+t.Title),
 				"action": "pro.newsletter.issues.page", "params": node{"newsletter": id, "template": t.Element}, "submit": tr("Create the issue", "Ausgabe anlegen"),
-				"fields": []node{{"name": "title", "label": tr("Subject (the title of the page)", "Betreff (der Titel der Seite)"), "type": "text", "required": true}}},
-			{"kind": "button", "variant": "danger", "action": "pro.newsletter.templates.remove", "params": node{"newsletter": id, "template": el},
-				"label": tr("Take the template "+t.Title+" off (its page stays)", "Die Vorlage "+t.Title+" entfernen (ihre Seite bleibt)")}}})
+				"fields": []node{{"name": "title", "label": tr("Subject (the title of the page)", "Betreff (der Titel der Seite)"), "type": "text", "required": true}}})
+		}
+		part = append(part, node{"kind": "button", "variant": "danger", "action": "pro.newsletter.templates.remove", "params": node{"newsletter": id, "template": el},
+			"label": tr("Take the template "+t.Title+" off (its page stays)", "Die Vorlage "+t.Title+" entfernen (ihre Seite bleibt)")})
+		children = append(children, node{"kind": "section", "title": tr("Template: "+t.Title, "Vorlage: "+t.Title), "children": part})
 	}
 	children = append(children, node{"kind": "form", "label": tr("New template", "Neue Vorlage"),
 		"action": "pro.newsletter.templates.add", "params": node{"newsletter": id}, "submit": tr("Create the template", "Vorlage anlegen"),
@@ -431,5 +600,5 @@ func (n *newsletter) templatesPart(ctx context.Context, db *sql.DB, st string, n
 			"accept": []string{".eml", ".msg"},
 			"help": tr("The subject becomes the title, the text the content. Attachments and pictures in the e-mail are left out.",
 				"Der Betreff wird der Titel, der Text der Inhalt. Anhänge und Bilder der E-Mail werden ausgelassen.")}}})
-	return node{"kind": "section", "title": tr(fmt.Sprintf("Templates (%d)", len(list)), fmt.Sprintf("Vorlagen (%d)", len(list))), "children": children}, nil
+	return node{"kind": "section", "title": tr(fmt.Sprintf("Templates (%d)", len(list)), fmt.Sprintf("Vorlagen (%d)", len(list))), "children": children}
 }

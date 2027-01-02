@@ -25,6 +25,12 @@ CREATE TABLE newsletters (
     -- an issue written as a page starts with a link to its page (useful
     -- where the recipients may view it, for example a public category)
     web_link    boolean NOT NULL DEFAULT false,
+    -- issues are plain text (a subject and a text), not pages: "New issue"
+    -- makes a text issue
+    text_only   boolean NOT NULL DEFAULT false,
+    -- the workflow that approves issues before they are sent (approval.go;
+    -- 0: no approval)
+    approval_workflow bigint NOT NULL DEFAULT 0 CHECK (approval_workflow >= 0),
     created_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (site, id)
 );
@@ -137,10 +143,44 @@ CREATE TABLE issues (
     sent_by     bigint,
     sent_at     timestamptz,
     recipients  int,
+    -- a planned send (schedule.go): the moment, who planned it, the
+    -- mandate of that person for this send, whether older translations
+    -- were confirmed, the version of the page then; the error of the last
+    -- planned send that could not go out, and tries without an answer
+    scheduled_at       timestamptz,
+    scheduled_by       bigint,
+    scheduled_mandate  text CHECK (length(scheduled_mandate) BETWEEN 1 AND 100),
+    scheduled_outdated boolean NOT NULL DEFAULT false,
+    scheduled_revision bigint CHECK (scheduled_revision > 0),
+    schedule_error     text CHECK (length(schedule_error) BETWEEN 1 AND 500),
+    schedule_tries     int NOT NULL DEFAULT 0 CHECK (schedule_tries >= 0),
+    -- the approval (approval.go): pending, approved or rejected; the
+    -- token the case of the workflow carries; what was approved (the
+    -- versions of the page, or the text); who asked and whether the issue
+    -- goes out right after the approval, with that person's mandate
+    review_state       text CHECK (review_state IN ('pending', 'approved', 'rejected')),
+    review_seq         bigint,
+    review_token       text CHECK (length(review_token) = 32),
+    review_fingerprint text CHECK (length(review_fingerprint) <= 200),
+    review_by          bigint,
+    review_at          timestamptz,
+    review_send        boolean NOT NULL DEFAULT false,
+    review_outdated    boolean NOT NULL DEFAULT false,
+    review_mandate     text CHECK (length(review_mandate) BETWEEN 1 AND 100),
+    review_note        text CHECK (length(review_note) <= 1000),
+    reviewed_at        timestamptz,
+    CHECK ((review_state IS NULL) = (review_token IS NULL)),
+    CHECK ((scheduled_at IS NULL) = (scheduled_mandate IS NULL)),
+    CHECK (scheduled_at IS NULL OR state = 'draft'),
     CHECK ((state = 'sent') = (sent_at IS NOT NULL)),
     CHECK (element IS NOT NULL OR length(body) >= 1),
     CHECK (revision IS NULL OR element IS NOT NULL)
 );
 -- a page is the issue of one newsletter
 CREATE UNIQUE INDEX issues_element ON issues (site, element) WHERE element IS NOT NULL;
+-- the approvals asked for, in order, for the trigger of the workflow
+CREATE SEQUENCE review_seq;
+CREATE INDEX issues_review ON issues (site, review_seq) WHERE review_state = 'pending';
+-- the planned sends that are due, for the job scheduled-send
+CREATE INDEX issues_scheduled ON issues (site, scheduled_at) WHERE scheduled_at IS NOT NULL;
 CREATE INDEX issues_newsletter ON issues (site, newsletter, id DESC);

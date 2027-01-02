@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -141,7 +142,7 @@ type Column struct {
 type Field struct {
 	Name     string   `json:"name"`
 	Label    Text     `json:"label"`
-	Type     string   `json:"type"` // text, textarea, markdown, number, date, bool, select, file
+	Type     string   `json:"type"` // text, textarea, markdown, number, date, datetime, bool, select, file
 	Value    string   `json:"value,omitempty"`
 	Help     Text     `json:"help,omitempty"`
 	Required bool     `json:"required,omitempty"`
@@ -172,7 +173,7 @@ var (
 	}
 	variants = map[string]bool{"": true, "primary": true, "secondary": true, "danger": true}
 	// markdown: written with the editor of the wiki; the plugin gets the Markdown
-	fieldTypes = map[string]bool{"text": true, "textarea": true, "markdown": true, "number": true, "date": true, "bool": true, "select": true, "file": true}
+	fieldTypes = map[string]bool{"text": true, "textarea": true, "markdown": true, "number": true, "date": true, "datetime": true, "bool": true, "select": true, "file": true}
 	acceptRe   = regexp.MustCompile(`^(\.[a-z0-9]{1,16}|[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/([a-z0-9][a-z0-9!#$&^_.+-]{0,99}|\*))$`)
 	nameRe     = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 	langRe     = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$`)
@@ -462,6 +463,10 @@ func (c *checker) formOK(n *Node, at string) error {
 			// a file goes only where the action checks a file, and no
 			// other value goes there
 			return fmt.Errorf("%s: a file field fills exactly a property of the action that takes a file", fat)
+		case f.Type == "datetime" && f.Value != "" && !isInstant(f.Value):
+			// a moment with its offset: the browser shows it in the reader's
+			// time zone and sends the chosen one back as such
+			return fmt.Errorf("%s: the value of a datetime field is a moment in RFC 3339 (2027-01-02T09:30:00Z)", fat)
 		case f.Type == "file" && f.Value != "":
 			return fmt.Errorf("%s: a file field has no value", fat)
 		case f.Type != "file" && len(f.Accept) > 0:
@@ -565,4 +570,10 @@ func link(href, at string) error {
 		return fmt.Errorf("%s: only https, http or a path of the wiki", at)
 	}
 	return nil
+}
+
+// isInstant tells whether v is a moment in RFC 3339 with its offset.
+func isInstant(v string) bool {
+	_, err := time.Parse(time.RFC3339, v)
+	return err == nil
 }

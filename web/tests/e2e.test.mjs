@@ -658,8 +658,34 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   } finally {
     await call('PUT', '/api/v1/admin/settings', { mail: prevInbound.config.mail });
   }
+  // mandates: the plugin may act later in the person's name; the person
+  // sees it in the profile and revokes it, the administration sees those of
+  // the plugin and revokes them too
+  const mandate = await call('POST', '/api/v1/x/example.hello/mandates', { uses: 3 });
+  await page.goto(`${BASE}/app/profile`);
+  await idle();
+  const mandates = page.locator('section', { has: page.getByRole('heading', { level: 2, name: /^(mandates of plugins|vollmachten von plugins)$/i }) });
+  const mandateRow = mandates.locator('tr', { hasText: /greet later in your name|später in ihrem namen grüßen/i });
+  await mandateRow.getByRole('cell', { name: 'example.hello' }).waitFor();
+  await a11y('mandates in the profile');
+  await mandateRow.getByRole('button', { name: /^(revoke|widerrufen): /i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(revoke|widerrufen)$/i }).click();
+  await page.locator('.ew-toasts', { hasText: /mandate revoked|vollmacht widerrufen/i }).waitFor();
+  await mandates.getByText(/no open mandates|keine offenen vollmachten/i).waitFor();
+  assert.equal((await call('GET', '/api/v1/me/mandates')).length, 0);
+  const loggedMandate = errors.length;
+  await assert.rejects(call('POST', `/api/v1/x/example.hello/mandates/${mandate.id}/use`, { purpose: 'hello:greet' }), /: 404 /, 'a revoked mandate gives no call');
+  // the refusal is expected (404): not counted as an error of the page
+  errors.splice(loggedMandate, errors.length - loggedMandate, ...errors.slice(loggedMandate).filter((e) => !/status of 404/.test(e)));
+  const mandate2 = await call('POST', '/api/v1/x/example.hello/mandates', { uses: 1 });
   await page.goto(`${BASE}/app/admin/plugins`);
   await idle();
+  const pluginMandates = page.locator('section', { has: page.getByRole('heading', { name: /^(mandates given to|vollmachten für) example\.hello$/i }) });
+  await pluginMandates.locator('tr', { hasText: /greet later in your name|später in ihrem namen grüßen/i }).getByRole('button', { name: /^(revoke|widerrufen): /i }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /^(revoke|widerrufen)$/i }).click();
+  await pluginMandates.getByText(/no open mandates|keine offenen vollmachten/i).waitFor();
+  assert.equal((await call('GET', `/api/v1/admin/plugins/sdk/example.hello/mandates`)).some((m) => m.id === mandate2.id), false);
+  await a11y('mandates of a plugin');
 
   // the jobs of the plugin: schedule, a run by hand and its summary in the history
   const jobsBox = page.locator('section', { has: page.getByRole('heading', { name: /^(jobs of|aufgaben von) example\.hello$/i }) });
@@ -1273,6 +1299,21 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await pvForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
   assert.equal((await pvSaved).status(), 200, 'the form of the view calls the action of the plugin');
   await page.locator('[role="status"], .ew-toast').getByText(/^(done|erledigt)\.$/i).first().waitFor();
+  // a datetime field: chosen in the reader's time zone (the form names it),
+  // the plugin gets the moment in UTC and shows it again in the field
+  const laterForm = pv.getByRole('form', { name: /^(next greeting|nächster gruß)$/i });
+  const laterInput = laterForm.getByLabel(/^(greet me again at|mich wieder grüßen am)/i);
+  assert.equal(await laterInput.getAttribute('type'), 'datetime-local');
+  const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  await laterForm.getByText(new RegExp(`(your time zone|ihre zeitzone): ${zone.replace(/[/+]/g, '\\$&')}\\.`, 'i')).waitFor();
+  await laterInput.fill('2030-05-06T07:08');
+  const laterSaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/greeting/later') && r.request().method() === 'PUT');
+  await laterForm.getByRole('button', { name: /^(save|speichern)$/i }).click();
+  const moment = await page.evaluate(() => new Date('2030-05-06T07:08').toISOString().replace('.000Z', 'Z'));
+  assert.deepEqual(await (await laterSaved).json(), { at: moment }, 'the plugin gets the moment in UTC');
+  await pv.getByText(new RegExp(`^(next greeting \\(utc\\)|nächster gruß \\(utc\\)): ${moment}$`, 'i')).waitFor();
+  assert.equal(await laterInput.inputValue(), '2030-05-06T07:08', 'shown again in the reader\'s time zone');
+  await a11y('a datetime field of a view', page);
   await page.goto(`${BASE}/app/admin/plugins`);
   await page.getByRole('heading', { name: /^(pages of extensions for the administration|seiten von erweiterungen für die verwaltung)$/i }).waitFor();
   await page.getByRole('link', { name: /^(example plugin|beispiel-plugin)$/i }).click();

@@ -656,6 +656,7 @@ Depending on the setup you sign in with user name and password (local account or
 - change password (local accounts), optionally enter a **user name** and under **Sign-in factors** see your own factor chain and set up factors: authenticator app, code by e-mail, **security key** or **passkey**, **allowed networks**,
 - **Storage for uploads**: how much of your upload quota on this site you use, and where the limit comes from (`ewiki me quota`). Files you upload first count; a file that is stored already costs nothing,
 - **Sessions**: where you are signed in; end single sessions or "Sign out everywhere else",
+- **Mandates of plugins**: what you allowed a plugin to do later in your name (for example a newsletter sent at a set time), with purpose, end and uses left; revoke one you no longer want. The plugin acts only with your current permissions (`ewiki me mandates list`),
 - **API keys** for scripts: choose permissions, category and expiry date. The key is only shown once,
 - **SSH keys** for passwordless sign-in to the API,
 - **Business card** (photo and the user fields: title before the name, first name, last name, title after the name, function, department, phone, mobile, office, "About me" and the fields the administration adds) for team pages and your person page. A field your sign-in provider sets is shown locked; you change it there. Some fields only the administration changes. Who sees your photo (only you, signed-in people or everyone) you choose within the limits set by the administration,

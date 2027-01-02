@@ -85,6 +85,9 @@ grants:
   - key: "ui.slot:macro.editor"
     optional: true
     reason: {text: {en: "Offers its own dialog for the settings of the greeting (example).", de: "Bietet einen eigenen Dialog für die Einstellungen des Grußes (Beispiel)."}}
+  - key: mandates.use
+    optional: true
+    reason: {text: {en: "Greets later in your name what you asked it to (example).", de: "Grüßt später in Ihrem Namen, worum Sie es gebeten haben (Beispiel)."}}
   - key: media.read
     optional: true
     reason: {text: {en: "Counts the lines of text files you may download (example).", de: "Zählt die Zeilen von Textdateien, die Sie herunterladen dürfen (Beispiel)."}}
@@ -230,6 +233,56 @@ actions:
         as: member
         path_params_json: '{"element": "${given.core.elements.create#default.id}"}'
         expect_json: '{"element": "${given.core.elements.create#default.id}", "may_edit": false}'
+  # a mandate to greet later in the person's name (mandates@1), and its use
+  # (as a job would use it, without the person)
+  - id: example.hello.mandate.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: mandates
+    summary: {text: {en: Allow a greeting later in your name, de: Einen späteren Gruß in Ihrem Namen erlauben}}
+    signed_in: true
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"uses": {"type": "integer", "minimum": 0, "maximum": 1000}, "minutes": {"type": "integer", "minimum": -10, "maximum": 1000000}, "own": {"type": "boolean"}}}'
+    response:
+      json: '{"type": "object", "properties": {"id": {"type": "string"}, "uses_left": {"type": "integer"}}}'
+    success_status: 201
+    examples:
+      - name: default
+        body_json: '{"uses": 1, "minutes": 60}'
+  - id: example.hello.mandate.use
+    category: CATEGORY_ACTION
+    method: POST
+    path: mandates/{mandate}/use
+    summary: {text: {en: Use a mandate as a job would, de: Eine Vollmacht so nutzen wie ein Job}}
+    signed_in: true
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["mandate"], "properties": {"mandate": {"type": "string", "maxLength": 64}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"purpose": {"type": "string", "maxLength": 300}, "site": {"type": "string", "maxLength": 40}}}'
+    response:
+      json: '{"type": "object", "properties": {"person": {"type": "string"}, "uses_left": {"type": "integer"}}}'
+    success_status: 200
+    examples:
+      - name: unknown
+        path_params_json: '{"mandate": "00000000-0000-0000-0000-000000000000"}'
+        body_json: '{}'
+        status: 404
+  - id: example.hello.mandate.revoke
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: mandates/{mandate}
+    summary: {text: {en: Take a mandate back, de: Eine Vollmacht zurücknehmen}}
+    signed_in: true
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["mandate"], "properties": {"mandate": {"type": "string", "maxLength": 64}}}'
+    success_status: 204
+    examples:
+      - name: unknown
+        path_params_json: '{"mandate": "00000000-0000-0000-0000-000000000000"}'
+        status: 404
   - id: example.hello.greeting
     category: CATEGORY_ACTION
     method: GET
@@ -261,6 +314,23 @@ actions:
         as: self
         body_json: '{"name": "Ada", "base_version": 0}'
         expect_json: '{"name": "Ada"}'
+  - id: example.hello.greeting.later
+    category: CATEGORY_ACTION
+    method: PUT
+    path: greeting/later
+    summary: {text: {en: "Set when you want to be greeted again", de: "Festlegen, wann Sie wieder gegrüßt werden wollen"}}
+    signed_in: true
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["at"], "properties": {"at": {"type": "string", "maxLength": 40}}}'
+    response:
+      json: '{"type": "object", "properties": {"at": {"type": "string"}}}'
+    success_status: 200
+    examples:
+      - name: default
+        as: self
+        body_json: '{"at": "2030-05-06T07:08:00+02:00"}'
+        expect_json: '{"at": "2030-05-06T05:08:00Z"}'
   - id: example.hello.account
     category: CATEGORY_ACTION
     method: GET
@@ -364,6 +434,25 @@ actions:
       json: '{"type": "object", "required": ["medium"], "properties": {"medium": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     response:
       json: '{"type": "object", "properties": {"name": {"type": "string"}, "lines": {"type": "integer"}, "first": {"type": "string"}}}'
+    success_status: 200
+    examples:
+      - name: no_file
+        path_params_json: '{"medium": "999999999"}'
+        status: 404
+  # a picture of the media library scaled down by the wiki (max_width),
+  # for example for an e-mail; its size in pixels
+  - id: example.hello.medium.picture
+    category: CATEGORY_ACTION
+    method: GET
+    path: media/{medium}/picture
+    summary: {text: {en: The size of a picture scaled down, de: Die Größe eines verkleinerten Bildes}}
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["medium"], "properties": {"medium": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"width": {"type": "string", "pattern": "^[0-9]{1,5}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"width": {"type": "integer"}, "height": {"type": "integer"}, "type": {"type": "string"}}}'
     success_status: 200
     examples:
       - name: no_file

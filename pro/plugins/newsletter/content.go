@@ -113,7 +113,7 @@ func (n *newsletter) checkIssue(w http.ResponseWriter, r *http.Request, db *sql.
 		return
 	}
 	st := siteOf(r)
-	c, err := n.readIssue(r, db, nl, id)
+	c, err := n.readIssue(r.Context(), db, nl, id)
 	if errors.Is(err, errNotFound) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
@@ -139,6 +139,15 @@ func (n *newsletter) checkIssue(w http.ResponseWriter, r *http.Request, db *sql.
 		}
 		if !allowed && len(found) < maxProblems {
 			found = append(found, problem{Kind: "no-html", Text: ""})
+		}
+		if c.Pictures != nil {
+			seen := map[string]bool{}
+			for _, label := range c.Pictures.Skipped {
+				if !seen[label] && len(found) < maxProblems {
+					seen[label] = true
+					found = append(found, problem{Kind: "picture-left-out", Text: label})
+				}
+			}
 		}
 		for _, lang := range c.Outdated {
 			if len(found) < maxProblems {
