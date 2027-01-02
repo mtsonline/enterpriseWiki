@@ -1145,6 +1145,24 @@ func TestNewsletterTemplates(t *testing.T) {
 	if st, _ := admin.do("POST", fmt.Sprintf("%s/newsletters/%d/issue-pages", x, other.ID), map[string]any{"title": "Borrowed", "template": tpl.Element}); st != 404 {
 		t.Fatalf("a template of another newsletter: %d", st)
 	}
+	// the choice of the form "New issue" sends the template as text, or
+	// nothing for an empty page
+	admin.must("POST", nlPath+"/issue-pages", map[string]any{"title": "February " + stamp, "template": strconv.FormatInt(tpl.Element, 10)}, &issue, 201)
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?edit=1", issue.Element), nil, &page, 200)
+	if page.Body.Source != source {
+		t.Fatalf("the issue from the template chosen in the form: %+v", page)
+	}
+	admin.must("POST", nlPath+"/issue-pages", map[string]any{"title": "March " + stamp, "template": ""}, nil, 201)
+	if st, _ := admin.do("POST", nlPath+"/issue-pages", map[string]any{"title": "April " + stamp, "template": "x1"}); st != 400 {
+		t.Fatalf("a template that is no number: %d", st)
+	}
+	// a newsletter of plain text has no issues as pages
+	admin.must("PUT", nlPath+"/settings", map[string]any{"text_only": true}, nil, 204)
+	if st, _ := admin.do("POST", nlPath+"/issue-pages", map[string]any{"title": "May " + stamp}); st != 409 {
+		t.Fatalf("an issue as a page of a newsletter of plain text: %d", st)
+	}
+	admin.must("POST", nlPath+"/issues", map[string]string{"subject": "Plain " + stamp, "body": "Only text."}, nil, 201)
+	admin.must("PUT", nlPath+"/settings", map[string]any{"text_only": false}, nil, 204)
 	// a template from an e-mail: the subject is the title, a picture in it
 	// is left out and counted
 	eml := "Subject: Spring letter " + stamp + "\r\nContent-Type: multipart/related; boundary=b\r\n\r\n" +

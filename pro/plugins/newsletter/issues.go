@@ -597,6 +597,7 @@ type settings struct {
 	WelcomeSubject string `json:"welcome_subject"`
 	WelcomeBody    string `json:"welcome_body"`
 	WebLink        bool   `json:"web_link"`
+	TextOnly       bool   `json:"text_only"`
 }
 
 // settingsInput is the body of a change of the settings: a field that is
@@ -607,6 +608,7 @@ type settingsInput struct {
 	WelcomeSubject *string `json:"welcome_subject"`
 	WelcomeBody    *string `json:"welcome_body"`
 	WebLink        *bool   `json:"web_link"`
+	TextOnly       *bool   `json:"text_only"`
 }
 
 // readSettings reads the settings of a newsletter (the defaults if the
@@ -615,8 +617,8 @@ func readSettings(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, st string, nl int64) (settings, error) {
 	var out settings
-	err := q.QueryRowContext(ctx, `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link FROM newsletters WHERE site = $1 AND id = $2`, st, nl).
-		Scan(&out.Footer, &out.NameFallback, &out.WelcomeSubject, &out.WelcomeBody, &out.WebLink)
+	err := q.QueryRowContext(ctx, `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only FROM newsletters WHERE site = $1 AND id = $2`, st, nl).
+		Scan(&out.Footer, &out.NameFallback, &out.WelcomeSubject, &out.WelcomeBody, &out.WebLink, &out.TextOnly)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings{}, nil
 	}
@@ -652,7 +654,7 @@ func getSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": nl, "footer": s.Footer, "name_fallback": s.NameFallback,
-		"welcome_subject": s.WelcomeSubject, "welcome_body": s.WelcomeBody, "web_link": s.WebLink})
+		"welcome_subject": s.WelcomeSubject, "welcome_body": s.WelcomeBody, "web_link": s.WebLink, "text_only": s.TextOnly})
 }
 
 // putSettings changes the settings of a newsletter (who manages it); the
@@ -671,8 +673,8 @@ func putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	invalid := ""
 	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
 		var cur settings
-		err := tx.QueryRowContext(r.Context(), `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link FROM newsletters WHERE site = $1 AND id = $2 FOR UPDATE`,
-			site(call), nl).Scan(&cur.Footer, &cur.NameFallback, &cur.WelcomeSubject, &cur.WelcomeBody, &cur.WebLink)
+		err := tx.QueryRowContext(r.Context(), `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only FROM newsletters WHERE site = $1 AND id = $2 FOR UPDATE`,
+			site(call), nl).Scan(&cur.Footer, &cur.NameFallback, &cur.WelcomeSubject, &cur.WelcomeBody, &cur.WebLink, &cur.TextOnly)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errNotFound // the action's wrapper registers every newsletter it is called for
 		}
@@ -688,15 +690,18 @@ func putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		if in.WebLink != nil {
 			cur.WebLink = *in.WebLink
 		}
+		if in.TextOnly != nil {
+			cur.TextOnly = *in.TextOnly
+		}
 		if invalid = cur.valid(); invalid != "" {
 			return nil
 		}
-		if _, err := tx.ExecContext(r.Context(), `UPDATE newsletters SET footer = $3, name_fallback = $4, welcome_subject = $5, welcome_body = $6, web_link = $7 WHERE site = $1 AND id = $2`,
-			site(call), nl, cur.Footer, cur.NameFallback, cur.WelcomeSubject, cur.WelcomeBody, cur.WebLink); err != nil {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE newsletters SET footer = $3, name_fallback = $4, welcome_subject = $5, welcome_body = $6, web_link = $7, text_only = $8 WHERE site = $1 AND id = $2`,
+			site(call), nl, cur.Footer, cur.NameFallback, cur.WelcomeSubject, cur.WelcomeBody, cur.WebLink, cur.TextOnly); err != nil {
 			return err
 		}
 		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.settings", nl, map[string]any{
-			"footer": cur.Footer != "", "name_fallback": cur.NameFallback != "", "welcome": cur.WelcomeBody != "", "web_link": cur.WebLink})
+			"footer": cur.Footer != "", "name_fallback": cur.NameFallback != "", "welcome": cur.WelcomeBody != "", "web_link": cur.WebLink, "text_only": cur.TextOnly})
 	})
 	switch {
 	case errors.Is(err, errNotFound):

@@ -25,6 +25,9 @@ CREATE TABLE newsletters (
     -- an issue written as a page starts with a link to its page (useful
     -- where the recipients may view it, for example a public category)
     web_link    boolean NOT NULL DEFAULT false,
+    -- issues are plain text (a subject and a text), not pages: "New issue"
+    -- makes a text issue
+    text_only   boolean NOT NULL DEFAULT false,
     created_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (site, id)
 );

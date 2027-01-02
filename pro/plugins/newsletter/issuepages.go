@@ -44,22 +44,36 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 	var in struct {
 		Title string `json:"title"`
 		// Template: a template of this newsletter whose content the new
-		// issue starts with (templates.go); 0: an empty page
-		Template int64 `json:"template"`
+		// issue starts with (templates.go); 0 or "": an empty page. A
+		// number, or its text as the choice of a form sends it.
+		Template json.RawMessage `json:"template"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Template < 0 {
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
+	template, ok := templateNumber(in.Template)
+	if !ok {
+		http.Error(w, "invalid body: template", http.StatusBadRequest)
 		return
 	}
 	title, ok := pageTitle(w, in.Title)
 	if !ok {
 		return
 	}
+	// a newsletter of plain text has no issues as pages
+	if s, err := readSettings(r.Context(), db, siteOf(r), nl); err != nil {
+		dbError(w)
+		return
+	} else if s.TextOnly {
+		http.Error(w, "the issues of this newsletter are plain text (setting text_only)", http.StatusConflict)
+		return
+	}
 	call := plugin.Call(r.Context())
 	format, source := "markdown", ""
-	if in.Template > 0 {
+	if template > 0 {
 		var err error
-		if format, source, err = n.templateContent(r, db, nl, in.Template); err != nil {
+		if format, source, err = n.templateContent(r, db, nl, template); err != nil {
 			if errors.Is(err, errNotFound) {
 				http.Error(w, "no such template of this newsletter", http.StatusNotFound)
 				return
@@ -81,8 +95,8 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 			return err
 		}
 		detail := map[string]any{"issue": id, "element": element}
-		if in.Template > 0 {
-			detail["template"] = in.Template
+		if template > 0 {
+			detail["template"] = template
 		}
 		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.add", nl, detail)
 	})
@@ -93,6 +107,20 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "element": element, "path": e.GetPath()})
+}
+
+// templateNumber reads the template of a new issue: a number, its text,
+// or nothing (0).
+func templateNumber(raw json.RawMessage) (int64, bool) {
+	if len(raw) == 0 || string(raw) == "null" || string(raw) == `""` {
+		return 0, true
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		raw = json.RawMessage(s)
+	}
+	id, err := strconv.ParseInt(string(raw), 10, 64)
+	return id, err == nil && id > 0
 }
 
 // pageTitle checks the title of a new page of the newsletter: one line of

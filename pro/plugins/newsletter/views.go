@@ -93,21 +93,31 @@ func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeVie
 		}
 		children = append(children, part)
 	}
+	// the templates with their current titles, once for the form of a new
+	// issue and their own part
+	var templates []templateEntry
+	if may["pro.newsletter.write"] {
+		var err error
+		if templates, err = templatesOf(ctx, db, st, params.Element); err != nil {
+			return nil, status.Error(codes.Unavailable, "database")
+		}
+		n.withTitles(ctx, params.Element, templates)
+	}
 	if may["pro.newsletter.write"] || may["pro.newsletter.send"] {
 		part, err := issuesPart(ctx, db, st, params.Element, may["pro.newsletter.write"], may["pro.newsletter.send"], func(element int64) []string {
 			return n.outdatedOf(ctx, element)
-		})
+		}, templates)
 		if err != nil {
 			return nil, err
 		}
 		children = append(children, part)
 	}
 	if may["pro.newsletter.write"] {
-		part, err := n.templatesPart(ctx, db, st, params.Element)
+		cur, err := readSettings(ctx, db, st, params.Element)
 		if err != nil {
-			return nil, err
+			return nil, status.Error(codes.Unavailable, "database")
 		}
-		children = append(children, part)
+		children = append(children, templatesPart(params.Element, templates, cur.TextOnly))
 	}
 	if len(children) == 0 {
 		children = append(children, node{"kind": "text", "tone": "muted",
@@ -213,8 +223,13 @@ func importPart(nl int64, total int64) node {
 // issuesPart: the drafts, each with its form (write) and the buttons for
 // a test, sending (send) and deleting; the form for a new draft; the sent
 // issues.
-func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, send bool, outdatedOf func(element int64) []string) (node, error) {
+func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, send bool, outdatedOf func(element int64) []string, templates []templateEntry) (node, error) {
 	id := strconv.FormatInt(nl, 10)
+	cur, err := readSettings(ctx, db, st, nl)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	textOnly := cur.TextOnly
 	children := []node{}
 	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body, COALESCE(element, 0) FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts, st)
 	if err != nil {
@@ -272,17 +287,7 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		return nil, status.Error(codes.Unavailable, "database")
 	}
 	if write {
-		children = append(children, node{"kind": "form", "label": tr("New issue as a page", "Neue Ausgabe als Seite"),
-			"action": "pro.newsletter.issues.page", "params": node{"newsletter": id}, "submit": tr("Create the page", "Seite anlegen"),
-			"fields": []node{
-				{"name": "title", "label": tr("Subject (the title of the page)", "Betreff (der Titel der Seite)"), "type": "text", "required": true,
-					"help": tr("The page is made in the category of the newsletter. You write and design it there with the editor.",
-						"Die Seite entsteht in der Kategorie des Newsletters. Dort schreiben und gestalten Sie sie mit dem Editor.")}}})
-		children = append(children, node{"kind": "form", "label": tr("New issue", "Neue Ausgabe"),
-			"action": "pro.newsletter.issues.add", "params": node{"newsletter": id}, "submit": tr("Save as draft", "Als Entwurf speichern"),
-			"fields": []node{
-				{"name": "subject", "label": tr("Subject", "Betreff"), "type": "text", "required": true},
-				{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "required": true, "help": placeholderHelp}}})
+		children = append(children, newIssueForm(id, textOnly, templates))
 	}
 	sent, err := db.QueryContext(ctx, `SELECT subject, to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI "UTC"'), COALESCE(recipients, 0)
 		FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'sent' ORDER BY sent_at DESC, id DESC LIMIT $2`, nl, viewSent, st)
@@ -312,6 +317,31 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		children = append(children, node{"kind": "notice", "tone": "info", "text": tr("No issues yet.", "Noch keine Ausgaben.")})
 	}
 	return node{"kind": "section", "title": tr("Issues", "Ausgaben"), "children": children}, nil
+}
+
+// newIssueForm is the form "New issue": a page of the newsletter,
+// optionally starting with a template, or for a newsletter of plain text
+// a subject and a text.
+func newIssueForm(id string, textOnly bool, templates []templateEntry) node {
+	if textOnly {
+		return node{"kind": "form", "label": tr("New issue", "Neue Ausgabe"),
+			"action": "pro.newsletter.issues.add", "params": node{"newsletter": id}, "submit": tr("Save as draft", "Als Entwurf speichern"),
+			"fields": []node{
+				{"name": "subject", "label": tr("Subject", "Betreff"), "type": "text", "required": true},
+				{"name": "body", "label": tr("Text (Markdown)", "Text (Markdown)"), "type": "textarea", "required": true, "help": placeholderHelp}}}
+	}
+	fields := []node{{"name": "title", "label": tr("Subject (the title of the page)", "Betreff (der Titel der Seite)"), "type": "text", "required": true,
+		"help": tr("The issue is a page in the category of the newsletter. You write and design it there with the editor.",
+			"Die Ausgabe ist eine Seite in der Kategorie des Newsletters. Dort schreiben und gestalten Sie sie mit dem Editor.")}}
+	if len(templates) > 0 {
+		options := []node{{"value": "", "label": tr("An empty page", "Eine leere Seite")}}
+		for _, t := range templates {
+			options = append(options, node{"value": strconv.FormatInt(t.Element, 10), "label": t.Title})
+		}
+		fields = append(fields, node{"name": "template", "label": tr("Start with the template", "Mit der Vorlage beginnen"), "type": "select", "options": options})
+	}
+	return node{"kind": "form", "label": tr("New issue", "Neue Ausgabe"),
+		"action": "pro.newsletter.issues.page", "params": node{"newsletter": id}, "submit": tr("Create the issue", "Ausgabe anlegen"), "fields": fields}
 }
 
 // placeholderHelp explains the placeholders of an issue.
@@ -364,6 +394,9 @@ func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 				{"name": "welcome_body", "label": tr("Text of the welcome e-mail", "Text der Willkommens-E-Mail"), "type": "textarea", "value": cur.WelcomeBody,
 					"help": tr("Goes to each contact who confirms the sign-up. Leave subject and text empty for none.",
 						"Geht an jeden Kontakt, der die Anmeldung bestätigt. Betreff und Text leer lassen für keine.")},
+				{"name": "text_only", "label": tr("Only text: issues are a subject and a text, not pages", "Nur Text: Ausgaben sind Betreff und Text, keine Seiten"), "type": "bool", "value": strconv.FormatBool(cur.TextOnly),
+					"help": tr("\"New issue\" then makes a plain text issue; otherwise a page you design with the editor.",
+						"„Neue Ausgabe“ legt dann eine Ausgabe als reinen Text an, sonst eine Seite, die Sie mit dem Editor gestalten.")},
 				{"name": "web_link", "label": tr("Start each issue page with a link to the page", "Jede Ausgabe-Seite mit einem Link zur Seite beginnen"), "type": "bool", "value": strconv.FormatBool(cur.WebLink),
 					"help": tr("Only useful if the recipients may view the page, for example in a public category. The link leads to the version in the language of the e-mail.",
 						"Nur sinnvoll, wenn die Empfänger die Seite sehen dürfen, zum Beispiel in einer öffentlichen Kategorie. Der Link führt zur Fassung in der Sprache der E-Mail.")}}},
@@ -415,23 +448,25 @@ func testButtons(p node, subject string) []node {
 // templatesPart: the templates of the newsletter, each with a link to edit
 // its page, a form for a new issue that starts with it and a button to
 // take it off; the form for a new template.
-func (n *newsletter) templatesPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, error) {
+func templatesPart(nl int64, list []templateEntry, textOnly bool) node {
 	id := strconv.FormatInt(nl, 10)
-	list, err := templatesOf(ctx, db, st, nl)
-	if err != nil {
-		return nil, status.Error(codes.Unavailable, "database")
-	}
-	n.withTitles(ctx, nl, list)
 	children := []node{}
+	if textOnly {
+		children = append(children, node{"kind": "text", "tone": "muted", "text": tr(
+			"The issues of this newsletter are plain text (setting \"Only text\"); templates are for issues as pages.",
+			"Die Ausgaben dieses Newsletters sind reiner Text (Einstellung „Nur Text“); Vorlagen gelten für Ausgaben als Seite.")})
+	}
 	for _, t := range list {
 		el := strconv.FormatInt(t.Element, 10)
-		children = append(children, node{"kind": "section", "title": tr("Template: "+t.Title, "Vorlage: "+t.Title), "children": []node{
-			{"kind": "link", "text": tr("Edit the template "+t.Title, "Die Vorlage "+t.Title+" bearbeiten"), "href": "/e/" + el + "/edit"},
-			{"kind": "form", "label": tr("New issue from the template "+t.Title, "Neue Ausgabe aus der Vorlage "+t.Title),
+		part := []node{{"kind": "link", "text": tr("Edit the template "+t.Title, "Die Vorlage "+t.Title+" bearbeiten"), "href": "/e/" + el + "/edit"}}
+		if !textOnly {
+			part = append(part, node{"kind": "form", "label": tr("New issue from the template "+t.Title, "Neue Ausgabe aus der Vorlage "+t.Title),
 				"action": "pro.newsletter.issues.page", "params": node{"newsletter": id, "template": t.Element}, "submit": tr("Create the issue", "Ausgabe anlegen"),
-				"fields": []node{{"name": "title", "label": tr("Subject (the title of the page)", "Betreff (der Titel der Seite)"), "type": "text", "required": true}}},
-			{"kind": "button", "variant": "danger", "action": "pro.newsletter.templates.remove", "params": node{"newsletter": id, "template": el},
-				"label": tr("Take the template "+t.Title+" off (its page stays)", "Die Vorlage "+t.Title+" entfernen (ihre Seite bleibt)")}}})
+				"fields": []node{{"name": "title", "label": tr("Subject (the title of the page)", "Betreff (der Titel der Seite)"), "type": "text", "required": true}}})
+		}
+		part = append(part, node{"kind": "button", "variant": "danger", "action": "pro.newsletter.templates.remove", "params": node{"newsletter": id, "template": el},
+			"label": tr("Take the template "+t.Title+" off (its page stays)", "Die Vorlage "+t.Title+" entfernen (ihre Seite bleibt)")})
+		children = append(children, node{"kind": "section", "title": tr("Template: "+t.Title, "Vorlage: "+t.Title), "children": part})
 	}
 	children = append(children, node{"kind": "form", "label": tr("New template", "Neue Vorlage"),
 		"action": "pro.newsletter.templates.add", "params": node{"newsletter": id}, "submit": tr("Create the template", "Vorlage anlegen"),
@@ -444,5 +479,5 @@ func (n *newsletter) templatesPart(ctx context.Context, db *sql.DB, st string, n
 			"accept": []string{".eml", ".msg"},
 			"help": tr("The subject becomes the title, the text the content. Attachments and pictures in the e-mail are left out.",
 				"Der Betreff wird der Titel, der Text der Inhalt. Anhänge und Bilder der E-Mail werden ausgelassen.")}}})
-	return node{"kind": "section", "title": tr(fmt.Sprintf("Templates (%d)", len(list)), fmt.Sprintf("Vorlagen (%d)", len(list))), "children": children}, nil
+	return node{"kind": "section", "title": tr(fmt.Sprintf("Templates (%d)", len(list)), fmt.Sprintf("Vorlagen (%d)", len(list))), "children": children}
 }
