@@ -49,7 +49,7 @@ func (n *newsletter) addTemplate(w http.ResponseWriter, r *http.Request, db *sql
 	if !ok {
 		return
 	}
-	e, err := n.createPage(r, nl, templateType, title, "markdown", "")
+	e, err := n.createPage(r.Context(), nl, templateType, title, "markdown", "")
 	if err != nil {
 		contentError(w, err)
 		return
@@ -104,7 +104,7 @@ func (n *newsletter) importTemplate(w http.ResponseWriter, r *http.Request, db *
 			title = "Importierte E-Mail"
 		}
 	}
-	e, err := n.createPage(r, nl, templateType, title, "html", m.HTML)
+	e, err := n.createPage(r.Context(), nl, templateType, title, "html", m.HTML)
 	if err != nil {
 		contentError(w, err)
 		return

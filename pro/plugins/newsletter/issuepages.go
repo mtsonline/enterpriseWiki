@@ -83,7 +83,7 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 			return
 		}
 	}
-	e, err := n.createPage(r, nl, issueType, title, format, source)
+	e, err := n.createPage(r.Context(), nl, issueType, title, format, source)
 	if err != nil {
 		contentError(w, err)
 		return
@@ -141,8 +141,8 @@ var errNotNewsletter = status.Error(codes.NotFound, "not a newsletter")
 // createPage makes a page of the type typ (an issue or a template) in the
 // category of the newsletter nl, with the newsletter as its field, in the
 // language of the call; the host creates it with the rights of the person.
-func (n *newsletter) createPage(r *http.Request, nl int64, typ, title, format, source string) (*pluginv1.Element, error) {
-	ctx := plugin.ForCall(r.Context())
+func (n *newsletter) createPage(callCtx context.Context, nl int64, typ, title, format, source string) (*pluginv1.Element, error) {
+	ctx := plugin.ForCall(callCtx)
 	page, err := n.host.Content.GetElement(ctx, &pluginv1.GetElementRequest{Ref: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(nl, 10)}})
 	if err != nil {
 		return nil, err
@@ -150,7 +150,7 @@ func (n *newsletter) createPage(r *http.Request, nl int64, typ, title, format, s
 	if page.GetType() != newsletterType {
 		return nil, errNotNewsletter
 	}
-	lang := plugin.Call(r.Context()).GetLanguage()
+	lang := plugin.Call(callCtx).GetLanguage()
 	if lang == "" {
 		lang = "en"
 	}
