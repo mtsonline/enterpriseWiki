@@ -232,7 +232,7 @@ e, err := b.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetEl
 - **Audit-Protokoll:** Änderungen behalten die Person als Handelnde und nennen das Plugin als Weg (`via` `plugin:<id>`).
 - **Nicht gefunden:** Was die Person nicht sehen darf, ergibt `NotFound`, wie etwas, das es nicht gibt.
 - **`GetElementData`, `PutElementData`, `DeleteElementData`:** der eigene Wert des Plugins an einem Element, gespeichert vom Wiki (Manifest `element_data`, siehe unten). Lesen braucht `content.read` und das Recht, das Element zu sehen. Schreiben und Entfernen brauchen `content.write` und das Recht, es zu bearbeiten.
-- **Noch nicht:** frühere Versionen (`revision`), `updated_since` und `properties_json` (bleibt leer). `QueryElements`, `ListRevisions`, `Search`, Kommentare und `ResolveSource` antworten mit *unimplemented*.
+- **Noch nicht:** frühere Versionen (`revision`) und `updated_since`. `QueryElements`, `ListRevisions`, `Search`, Kommentare und `ResolveSource` antworten mit *unimplemented*.
 
 **Werte an Elementen, die das Wiki speichert (`element_data`):** Ein Plugin speichert einen Wert je Element und Schlüssel, für das Element als Ganzes (nicht je Sprache). Jeder Schlüssel hat das JSON-Schema eines flachen Objekts mit `"additionalProperties": false`. Beim Laden des Plugins wird es in Felder übersetzt:
 
