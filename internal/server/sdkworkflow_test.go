@@ -318,6 +318,36 @@ func TestSDKWorkflowTriggers(t *testing.T) {
 	if c := cases(); len(c) != 5 || c[4].title != "Greeting 5" || c[4].tag != "second" || cursor() != "5" {
 		t.Fatalf("after the hour: %+v, cursor %q", c, cursor())
 	}
+	// a step of an extension gets the trigger that started the case, as
+	// the wiki kept it (trigger_json; the people of the case cannot change
+	// it, unlike the case data)
+	stampDef := def(trig("example.hello.greetings", map[string]string{"tag": "third"}),
+		map[string]any{"id": "s", "name": "S", "type": "extension", "next": "done", "extension": map[string]any{"type": "example.hello.stamp", "config": map[string]string{"text": "ok"}}})
+	wf2 := newWF(stampDef, 201)
+	if _, err := e.app.DB.Exec(ctx, `UPDATE plugin_workflow_polls SET next_at=now() WHERE element_id=$1`, wf2); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.app.Workers.RunOnce(ctx, "workflow.process.triggers"); err != nil {
+		t.Fatal(err)
+	}
+	tagOf := func() string {
+		var tag string
+		if err := e.app.DB.QueryRow(ctx, `SELECT coalesce(min(data->>'s.trigger_tag'), '') FROM plugin_workflow_instances WHERE element_id=$1`, wf2).Scan(&tag); err != nil {
+			t.Fatal(err)
+		}
+		return tag
+	}
+	for i := 0; i < 5 && tagOf() == ""; i++ {
+		if _, err := e.app.DB.Exec(ctx, `UPDATE plugin_workflow_instances SET wake_at=now() WHERE element_id=$1 AND wake_at IS NOT NULL`, wf2); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.app.Workers.RunOnce(ctx, "workflow.process.timers"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if tag := tagOf(); tag != "third" {
+		t.Fatalf("the step got the trigger %q, want third", tag)
+	}
 	// the plugin stopped: the error is shown, the cursor stays
 	e.app.Instance.SDK.Stop()
 	poll()

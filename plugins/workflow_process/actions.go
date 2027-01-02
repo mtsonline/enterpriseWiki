@@ -860,7 +860,7 @@ func (pl *Plugin) runExt(ctx context.Context, tx pgx.Tx, x *Instance, s *Step) (
 		return result{}, err
 	}
 	res, err := src.RunWorkflowExt(ctx, content.WorkflowExtCall{Type: s.Ext.Type, Config: s.Ext.Config, CaseID: x.ID, WorkflowID: x.ElementID,
-		Data: x.Data, Key: fmt.Sprintf("%d/%s/%d", x.ID, s.ID, entered), Attempt: attempts + 1})
+		Data: x.Data, Trigger: x.Trigger, Key: fmt.Sprintf("%d/%s/%d", x.ID, s.ID, entered), Attempt: attempts + 1})
 	if err != nil {
 		return result{}, err
 	}

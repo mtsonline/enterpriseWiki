@@ -1132,7 +1132,12 @@ func (h *hello) RunStep(_ context.Context, req *pluginv1.RunStepRequest) (*plugi
 	if cfg.Fail {
 		return &pluginv1.RunStepResponse{Result: pluginv1.RunStepResponse_RESULT_FAILED, Message: "asked to fail"}, nil
 	}
-	out, _ := json.Marshal(map[string]string{"stamp": cfg.Text, "by": req.GetWorkflow().GetContext().GetPrincipal().GetPerson().GetUsername(), "key": req.GetIdempotencyKey()})
+	// the trigger that started the case, as the wiki kept it (a case
+	// started by hand has none)
+	var trigger map[string]string
+	_ = json.Unmarshal([]byte(req.GetWorkflow().GetTriggerJson()), &trigger)
+	out, _ := json.Marshal(map[string]string{"stamp": cfg.Text, "by": req.GetWorkflow().GetContext().GetPrincipal().GetPerson().GetUsername(), "key": req.GetIdempotencyKey(),
+		"trigger_tag": trigger["trigger.data.tag"]})
 	return &pluginv1.RunStepResponse{Result: pluginv1.RunStepResponse_RESULT_DONE, OutputJson: string(out)}, nil
 }
 

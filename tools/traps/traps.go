@@ -1597,6 +1597,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowTriggers$",
 	},
 	{
+		ID: "workflow.step-trigger", About: "a step of an SDK plugin does not get the trigger that started the case",
+		File: "internal/app/sdkworkflow.go",
+		Old:  "		TriggerJson: trigger}",
+		New:  "		TriggerJson: trigger[:0]}",
+		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowTriggers$",
+	},
+	{
 		ID: "workflow.poll-workflow", About: "a trigger of an SDK plugin is asked without the workflow that asks",
 		File: "internal/app/sdkworkflow.go",
 		Old:  "Cursor: c.Cursor, Site: s.a.Site, Workflow: elementRef(c.WorkflowID)})",
