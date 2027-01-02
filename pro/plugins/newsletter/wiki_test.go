@@ -994,7 +994,7 @@ func TestNewsletterIssuePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	photo := admin.upload(cat.ID, "photo-"+stamp+".png", pic.Bytes())
-	source := fmt.Sprintf("# Hello\n\nDear {{person.display_name}}, read [the site](https://example.com/news).\n\n![A photo](/api/v1/media/%d/view)\n", photo)
+	source := fmt.Sprintf("# Hello\n\nDear {{person.display_name}}, read [the site](https://example.com/news).\n\n![A photo](/api/v1/media/%d/view)\n\n:::panel{type=warning}\nMind the date\n:::\n", photo)
 	save := func(title string, newsletter int64) (int, []byte) {
 		return admin.do("PUT", elementPath, map[string]any{"lang": "en", "title": title,
 			"body": map[string]any{"format": "markdown", "source": source, "fields": map[string]any{"newsletter": newsletter}}})
@@ -1046,6 +1046,8 @@ func TestNewsletterIssuePage(t *testing.T) {
 	admin.must("POST", issuePath+"/test-people", map[string]string{"people": "cleo" + stamp}, nil, 204)
 	mailFind(t, addr("cleo"), regexp.MustCompile(`\[Test\] Designed again `+stamp))
 	mailFind(t, addr("cleo"), regexp.MustCompile(`<h1 style="font-size: 26px[^>]*>Hello</h1>`))
+	// the design of the page as inline styles: the box with its colors
+	mailFind(t, addr("cleo"), regexp.MustCompile(`<div[^>]*background-color: ?#fff7d6[^>]*>`))
 	mailFind(t, addr("cleo"), regexp.MustCompile(`Dear dear reader, read the site \(https://example\.com/news\)`))
 
 	// sent: each contact with their name, the HTML with the link to leave

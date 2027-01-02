@@ -44,7 +44,7 @@ Whoever adds a contact confirms that it agreed to receive the newsletter. The sa
 
 ## Administration
 - **List mail:** sending needs *List mail to subscribers* for the plugin (*Administration → Plugins*); until then sending answers `403` and nothing is sent.
-- **HTML:** an issue written as a page goes out as HTML only with *HTML in e-mails* for the plugin; otherwise as text.
+- **HTML:** an issue written as a page goes out as HTML only with *HTML in e-mails* for the plugin; otherwise as text. The design of the page comes along as inline styles with the colors of the light design: colors of cells (of the palette and free ones), alignment, boxes with their title bars, status labels, text colors and highlights; columns become a table of one row. Blocks that work only on the page (tabs, sliders, forms) the check names.
 - **Sign-up:** sending the link needs *E-mail to other addresses* for the plugin; until then a sign-up fails and nothing is kept.
 - **Limits:** `pro.newsletter.recipients` (default 10 000) bounds the contacts one issue may reach; a larger newsletter is refused before anything is sent. `pro.newsletter.pending` (default 10 000) bounds the sign-ups of one newsletter that wait for their confirmation; `pro.newsletter.pending_days` (default 7) is how long one waits.
 - **Sites:** each newsletter belongs to its site; contacts and issues of one site are never seen on another.
