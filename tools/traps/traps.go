@@ -1541,6 +1541,27 @@ var traps = []trap{
 		Pkg:  "./plugins/core_macros/", Tests: "^TestFormula$",
 	},
 	{
+		ID: "sdk.person-time-zone-missing", About: "a plugin gets no time zone of a person",
+		File: "internal/app/sdkpeople.go",
+		Old:  "DisplayName: x.DisplayName}, Language: x.Language, TimeZone: x.TimeZone}",
+		New:  "DisplayName: x.DisplayName}, Language: x.Language}",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPeople$",
+	},
+	{
+		ID: "profile.time-zone-local", About: "a person chooses the server's own time zone (Local) as theirs",
+		File: "internal/auth/manage.go",
+		Old:  `if len(name) > 64 || name == "Local" || !timeZoneName.MatchString(name) {`,
+		New:  `if len(name) > 64 || !timeZoneName.MatchString(name) {`,
+		Pkg:  "./internal/auth/", Tests: "^TestValidTimeZone$",
+	},
+	{
+		ID: "profile.time-zone-unknown", About: "a person chooses a time zone the server does not know",
+		File: "internal/auth/manage.go",
+		Old:  "if timeZone != nil && !ValidTimeZone(*timeZone) {",
+		New:  "if timeZone != nil && *timeZone == \"-\" {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPeople$",
+	},
+	{
 		ID: "people.card-own", About: "the list_own permission shows people outside the own groups",
 		File: "plugins/content_team/macros.go",
 		Old:  "\tcase auth.ListOwn:\n\t\tif !ok {",
@@ -5191,8 +5212,8 @@ var traps = []trap{
 	{
 		ID: "sdk.person-language-missing", About: "a plugin gets no language of a person and writes to everybody in the default language",
 		File: "internal/app/sdkpeople.go",
-		Old:  "DisplayName: x.DisplayName}, Language: x.Language}",
-		New:  "DisplayName: x.DisplayName}}",
+		Old:  "DisplayName: x.DisplayName}, Language: x.Language, TimeZone: x.TimeZone}",
+		New:  "DisplayName: x.DisplayName}, TimeZone: x.TimeZone}",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPeople$",
 	},
 	{

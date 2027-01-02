@@ -6,11 +6,13 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata" // ValidTimeZone: the time zones also on hosts without a database of them
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -739,7 +741,7 @@ func (s *Service) ChangeOwnPassword(ctx context.Context, current, newPw, keep st
 // UpdateProfile changes the caller's display name and language. A new
 // e-mail address is added unconfirmed (confirmation link); it becomes the
 // primary address once confirmed (see emails.go).
-func (s *Service) UpdateProfile(ctx context.Context, displayName, email, language *string) error {
+func (s *Service) UpdateProfile(ctx context.Context, displayName, email, language, timeZone *string) error {
 	p := identity.From(ctx)
 	if p == nil || p.UserID == 0 {
 		return apperr.ErrUnauthorized
@@ -759,22 +761,27 @@ func (s *Service) UpdateProfile(ctx context.Context, displayName, email, languag
 			}
 		}
 	}
-	if displayName == nil && language == nil {
+	if timeZone != nil && !ValidTimeZone(*timeZone) {
+		return apperr.BadRequest("time_zone: the name of a time zone (IANA, e.g. Europe/Vienna) or empty")
+	}
+	if displayName == nil && language == nil && timeZone == nil {
 		return nil
 	}
 	// the change and its audit entry together (name and language before and after)
 	err := db.Tx(ctx, s.pool, func(tx pgx.Tx) error {
-		var oldName, oldLang string
-		if err := tx.QueryRow(ctx, `SELECT display_name, language FROM users WHERE id=$1`, p.UserID).Scan(&oldName, &oldLang); err != nil {
+		var oldName, oldLang, oldZone string
+		if err := tx.QueryRow(ctx, `SELECT display_name, language, time_zone FROM users WHERE id=$1`, p.UserID).Scan(&oldName, &oldLang, &oldZone); err != nil {
 			return err
 		}
-		var newName, newLang string
+		var newName, newLang, newZone string
 		if err := tx.QueryRow(ctx, `UPDATE users SET display_name=COALESCE($2,display_name),
-			language=COALESCE($3,language), updated_at=now() WHERE id=$1 RETURNING display_name, language`, p.UserID, displayName, language).Scan(&newName, &newLang); err != nil {
+			language=COALESCE($3,language), time_zone=COALESCE($4,time_zone), updated_at=now() WHERE id=$1 RETURNING display_name, language, time_zone`,
+			p.UserID, displayName, language, timeZone).Scan(&newName, &newLang, &newZone); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, "user.update_self", "user", p.UserID,
-			map[string]any{"display_name": oldName, "language": oldLang}, map[string]any{"display_name": newName, "language": newLang})
+			map[string]any{"display_name": oldName, "language": oldLang, "time_zone": oldZone},
+			map[string]any{"display_name": newName, "language": newLang, "time_zone": newZone})
 	})
 	s.bump(ctx)
 	return err
@@ -1811,4 +1818,22 @@ func (s *Service) ImportSiteGroup(ctx context.Context, name, marker string, memb
 		}
 	}
 	return id, skipped, nil
+}
+
+// timeZoneName is the form of an IANA time zone name (Europe/Vienna,
+// America/Argentina/Buenos_Aires, UTC, Etc/GMT+2).
+var timeZoneName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$`)
+
+// ValidTimeZone tells whether name is empty (the time zone of the wiki) or
+// a time zone the server knows (its database of time zones is built in).
+// "Local" is refused: it names the server's zone, not one of a person.
+func ValidTimeZone(name string) bool {
+	if name == "" {
+		return true
+	}
+	if len(name) > 64 || name == "Local" || !timeZoneName.MatchString(name) {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
 }

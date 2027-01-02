@@ -5709,5 +5709,8 @@
  "mail.limits.scope.sender_one": "Sender {key}",
  "mail.limits.scope.sender_each": "Each sender",
  "mail.limits.scope.source_one": "Source {key}",
- "mail.limits.scope.source_each": "Each source"
+ "mail.limits.scope.source_each": "Each source",
+ "profile.time_zone": "Time zone",
+ "profile.time_zone_wiki": "The time zone of the wiki",
+ "profile.time_zone_help": "Extensions can use it where they show you times outside this page, for example in e-mails. This browser uses {zone}."
 }

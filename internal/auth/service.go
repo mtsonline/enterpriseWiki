@@ -852,7 +852,7 @@ func (s *Service) instanceAdminSQL(u string) string {
 // permissions (see scanPrincipal).
 func (s *Service) principalCols() string {
 	instance := s.instanceAdminSQL("u")
-	return `u.id, u.username, COALESCE(u.alias, ''), u.alias_source, u.provider, u.display_name, u.email, u.language, u.disabled, u.prefs,
+	return `u.id, u.username, COALESCE(u.alias, ''), u.alias_source, u.provider, u.display_name, u.email, u.language, u.time_zone, u.disabled, u.prefs,
 		ARRAY(SELECT group_id FROM user_groups WHERE user_id=u.id),
 		ARRAY(SELECT r.id FROM roles r WHERE r.id IN ` + roleSet + `),
 		COALESCE((SELECT bool_or(r.is_admin) FROM roles r WHERE r.id IN ` + roleSet + `), false),
@@ -876,7 +876,7 @@ func (s *Service) scanAccount(row pgx.Row, withDisabled bool, more ...any) (*ide
 	p := &identity.Principal{}
 	var disabled, hasDefaults bool
 	var perms, defaults []string
-	dst := append([]any{&p.UserID, &p.Username, &p.Alias, &p.AliasSource, &p.Provider, &p.DisplayName, &p.Email, &p.Language, &disabled, &p.Prefs,
+	dst := append([]any{&p.UserID, &p.Username, &p.Alias, &p.AliasSource, &p.Provider, &p.DisplayName, &p.Email, &p.Language, &p.TimeZone, &disabled, &p.Prefs,
 		&p.Groups, &p.Roles, &p.IsAdmin, &perms, &p.InstanceAdmin, &hasDefaults, &defaults, &p.DemoVisitor}, more...)
 	if err := row.Scan(dst...); err != nil {
 		return nil, err

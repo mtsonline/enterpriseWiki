@@ -14,6 +14,8 @@ export interface Principal {
   display_name: string;
   email: string;
   language: string;
+  /** the time zone the person chose (IANA name); "" for the wiki's */
+  time_zone?: string;
   /** personal settings of the user interface (e.g. editor) */
   prefs?: Record<string, string> | null;
   groups: number[] | null;

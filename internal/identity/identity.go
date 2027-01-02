@@ -19,6 +19,9 @@ type Principal struct {
 	DisplayName string `json:"display_name"`
 	Email       string `json:"email"`
 	Language    string `json:"language"`
+	// TimeZone is the time zone the person chose (IANA name); empty for
+	// the time zone of the wiki
+	TimeZone string `json:"time_zone"`
 	// Prefs are personal settings of the user interface (e.g. editor).
 	Prefs   map[string]string `json:"prefs"`
 	Groups  []int64           `json:"groups"`

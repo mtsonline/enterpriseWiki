@@ -67,7 +67,11 @@ func TestSDKPeople(t *testing.T) {
 	}
 	alice := user("alice", true)
 	bob := user("bob", true)
-	bob.must("PUT", "/api/v1/me", map[string]any{"language": "de"}, nil, 204)
+	bob.must("PUT", "/api/v1/me", map[string]any{"language": "de", "time_zone": "Europe/Vienna"}, nil, 204)
+	// only a time zone the server knows, never "Local" (the server's own)
+	for _, zone := range []string{"Mars/Olympus", "Local", "../etc/passwd", "Europe/Vienna\n"} {
+		bob.must("PUT", "/api/v1/me", map[string]any{"time_zone": zone}, nil, 400)
+	}
 	user("carol", false)
 
 	type found struct {
@@ -108,11 +112,12 @@ func TestSDKPeople(t *testing.T) {
 		ID       int64          `json:"id"`
 		Email    string         `json:"email"`
 		Language string         `json:"language"`
+		TimeZone string         `json:"time_zone"`
 		Card     map[string]any `json:"card"`
 	}
 	for _, who := range []string{"bob@local", "bob", "bob@example.com", fmt.Sprintf("ewiki:user:%d", ids["bob"])} {
 		alice.must("GET", "/api/v1/x/example.notes/people/"+who, nil, &card, 200)
-		if card.ID != ids["bob"] || card.Email != "bob@example.com" || card.Language != "de" {
+		if card.ID != ids["bob"] || card.Email != "bob@example.com" || card.Language != "de" || card.TimeZone != "Europe/Vienna" {
 			t.Fatalf("%s: %+v", who, card)
 		}
 	}

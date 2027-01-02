@@ -50,7 +50,8 @@ message Person {
   // The language the person chose for the wiki; empty for its default
   // language. Only from GetPerson and Resolve.
   string language = 3;
-  // Not set yet: the wiki keeps no time zone of a person.
+  // The time zone the person chose (IANA name, e.g. Europe/Vienna); empty
+  // for the time zone of the wiki. Only from GetPerson and Resolve.
   string time_zone = 4;
   bool disabled = 5;
   repeated GroupRef groups = 6;

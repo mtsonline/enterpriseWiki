@@ -39,7 +39,8 @@ type Person struct {
 	// The language the person chose for the wiki; empty for its default
 	// language. Only from GetPerson and Resolve.
 	Language string `protobuf:"bytes,3,opt,name=language,proto3" json:"language,omitempty"`
-	// Not set yet: the wiki keeps no time zone of a person.
+	// The time zone the person chose (IANA name, e.g. Europe/Vienna); empty
+	// for the time zone of the wiki. Only from GetPerson and Resolve.
 	TimeZone string      `protobuf:"bytes,4,opt,name=time_zone,json=timeZone,proto3" json:"time_zone,omitempty"`
 	Disabled bool        `protobuf:"varint,5,opt,name=disabled,proto3" json:"disabled,omitempty"`
 	Groups   []*GroupRef `protobuf:"bytes,6,rep,name=groups,proto3" json:"groups,omitempty"`

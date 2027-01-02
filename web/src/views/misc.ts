@@ -524,6 +524,12 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
   // profile form
   const name = textInput({ value: u.display_name, autocomplete: 'name' });
   const lang = select([{ value: '', label: t('profile.lang_auto') }, ...state.site.languages.map((l) => ({ value: l, label: langName(l) }))], u.language);
+  // the time zone: every zone the browser knows (IANA names, checked again
+  // by the server), the one chosen even if this browser does not list it
+  const zones = new Set<string>(['UTC', ...(Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? []]);
+  if (u.time_zone) zones.add(u.time_zone);
+  const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zoneSel = select([{ value: '', label: t('profile.time_zone_wiki') }, ...[...zones].sort().map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))], u.time_zone ?? '');
   const editorSel = select([{ value: '', label: t('profile.editor_default', { name: t(`editor.kind.${state.site.editor ?? 'visual'}`) }) },
     ...(prefs.options.editor ?? []).map((v) => ({ value: v, label: t(`editor.kind.${v}`) }))], prefs.prefs.editor ?? '');
   const helpBox = checkbox(t('profile.help_texts'), helpShown(), { help: t('profile.help_texts_help') });
@@ -540,6 +546,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
   if (aliasManaged) alias.readOnly = true;
   const pForm = h('form', { class: 'ew-form', novalidate: true }, pAlert, field(t('profile.display_name'), name),
     field(t('alias.label'), alias, { help: aliasManaged ? t('alias.managed_self') : t('alias.help_self') }), field(t('profile.language'), lang),
+    field(t('profile.time_zone'), zoneSel, { help: t('profile.time_zone_help', { zone: browserZone }) }),
     field(t('profile.editor'), editorSel, { help: t('profile.editor_help') }),
     rhSel ? field(t('profile.readability'), rhSel, { help: t('profile.readability_help') }) : null,
     field(t('scheme.label'), schemeSel, { help: tplScheme ? t('scheme.help') : `${t('scheme.light_only')} ${t('scheme.help')}` }), helpBox.el,
@@ -551,7 +558,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
         await api.put('me/alias', { alias: alias.value.trim() });
         u.alias = alias.value.trim() || undefined;
       }
-      await api.put('me', { display_name: name.value, language: lang.value, prefs: { editor: editorSel.value, help: helpBox.input.checked ? 'show' : '', ...(rhSel ? { readability: rhSel.value } : {}) } });
+      await api.put('me', { display_name: name.value, language: lang.value, time_zone: zoneSel.value, prefs: { editor: editorSel.value, help: helpBox.input.checked ? 'show' : '', ...(rhSel ? { readability: rhSel.value } : {}) } });
       const prefs = { ...(u.prefs ?? {}) };
       if (rhSel) {
         if (rhSel.value) prefs.readability = rhSel.value;
@@ -561,7 +568,7 @@ export async function profileView({ main }: RouteCtx): Promise<void> {
       else delete prefs.editor;
       if (helpBox.input.checked) prefs.help = 'show';
       else delete prefs.help;
-      Object.assign(u, { display_name: name.value, language: lang.value, prefs });
+      Object.assign(u, { display_name: name.value, language: lang.value, time_zone: zoneSel.value, prefs });
       if (schemeSel.value !== schemeChoice()) await chooseScheme(schemeSel.value as Scheme | '');
       syncHelp();
       changed();

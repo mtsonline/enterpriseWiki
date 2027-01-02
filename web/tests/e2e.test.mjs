@@ -450,6 +450,19 @@ test('administration pages are accessible', async () => {
   await idle();
   await a11y('profile');
   await a11yVariants('profile', '/app/profile');
+  // the time zone of the person: chosen in the profile, kept by the wiki
+  // (for plugins: Person.time_zone), empty again for the wiki's
+  const zone = page.getByRole('combobox', { name: /^(time zone|zeitzone)$/i });
+  assert.equal(await zone.inputValue(), '', 'the time zone of the wiki at first');
+  await zone.selectOption('Europe/Vienna');
+  const zoneSaved = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/me' && r.request().method() === 'PUT');
+  await page.locator('form', { has: zone }).getByRole('button', { name: /^(save|speichern)$/i }).click();
+  assert.equal((await zoneSaved).status(), 204);
+  assert.equal((await call('GET', '/api/v1/auth/me')).user.time_zone, 'Europe/Vienna');
+  await page.reload();
+  await idle();
+  assert.equal(await zone.inputValue(), 'Europe/Vienna', 'kept after a reload');
+  await call('PUT', '/api/v1/me', { time_zone: '' });
   await page.goto(`${BASE}/app/trash`);
   await idle();
   await a11y('trash');
