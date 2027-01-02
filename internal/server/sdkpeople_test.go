@@ -162,11 +162,11 @@ func TestSDKPeople(t *testing.T) {
 		Members []string `json:"members"`
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/x/example.notes/roles/%d/members", role.ID), nil, &members, 200)
-	if strings.Join(members.Members, ",") != "alice,bob,carol" {
+	if strings.Join(members.Members, ",") != "alice@local,bob@local,carol@local" {
 		t.Fatalf("the people with the role: %+v", members)
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/x/example.notes/roles/%d/members", clubRole.ID), nil, &members, 200)
-	if strings.Join(members.Members, ",") != "carol" {
+	if strings.Join(members.Members, ",") != "carol@local" {
 		t.Fatalf("the people with a role through a group: %+v", members)
 	}
 	admin.must("GET", "/api/v1/x/example.notes/roles?q=clu", nil, &roles, 200)
