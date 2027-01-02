@@ -704,7 +704,7 @@ jobs:
         run: echo "version=$(sed -n 's/^toolchain go//p' go.mod | grep . || sed -n 's/^go //p' go.mod)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with: { go-version: "${{ steps.gover.outputs.version }}" }
-      - name: the Pro plugins and the core are kept apart
+      - name: the Pro plugins and the core are kept apart, the Pro plugins use only allowed licenses
         run: go run ./tools/procheck
       - name: check and test the Pro plugins against the SDK of this commit
         run: tests/pro/test.sh pro
