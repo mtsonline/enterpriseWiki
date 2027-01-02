@@ -38,7 +38,7 @@ func TestProcheck(t *testing.T) {
 		"web/node_modules/a/a.go":    "package a\n\nimport _ \"example.com/pro/news\"\n",
 		"pro/plugins/news/README.md": "news",
 	}
-	if p, err := check(tree(t, good)); err != nil || len(p) > 0 {
+	if p, _, err := check(tree(t, good)); err != nil || len(p) > 0 {
 		t.Fatalf("a clean tree: %v %v", p, err)
 	}
 	with := func(name, content string) map[string]string {
@@ -61,7 +61,7 @@ func TestProcheck(t *testing.T) {
 		"Pro imports the core":           {with("pro/plugins/news/y.go", "package main\n\nimport _ \"github.com/mtsonline/enterprisewiki/internal/acl\"\n"), "only the SDK"},
 		"Go file without its own module": {with("pro/tools/t.go", "package tools\n"), "module of its own"},
 	} {
-		p, err := check(tree(t, c.files))
+		p, _, err := check(tree(t, c.files))
 		if err != nil {
 			t.Fatalf("%s: %v", what, err)
 		}
@@ -79,5 +79,42 @@ func TestParseGoMod(t *testing.T) {
 	}
 	if _, err := parseGoMod([]byte("go 1.27\n")); err == nil {
 		t.Fatal("a go.mod without a module line")
+	}
+}
+
+// TestLicenseProblems: a module under an allowed license passes; one
+// under a license the product may not contain, or without a license file,
+// is reported with the plugin.
+func TestLicenseProblems(t *testing.T) {
+	root := tree(t, map[string]string{
+		"mit/LICENSE":  "MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy",
+		"gpl/COPYING":  "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007",
+		"none/main.go": "package none\n",
+	})
+	mods := []module{
+		{"example.com/mit", "v1.0.0", filepath.Join(root, "mit")},
+		{"example.com/gpl", "v1.0.0", filepath.Join(root, "gpl")},
+		{"example.com/none", "v1.0.0", filepath.Join(root, "none")},
+	}
+	p := licenseProblems("pro/plugins/news", mods)
+	if len(p) != 2 || !strings.Contains(p[0], "example.com/gpl v1.0.0 is under GPL") || !strings.Contains(p[1], "no license file found for example.com/none") ||
+		!strings.HasPrefix(p[0], "pro/plugins/news: ") {
+		t.Fatalf("problems: %q", p)
+	}
+}
+
+// TestProLicenses: the Pro plugins of the repository are built only with
+// modules under allowed licenses (as the CI checks with procheck).
+func TestProLicenses(t *testing.T) {
+	_, mods, err := check("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mods) == 0 {
+		t.Fatal("no Pro plugins found")
+	}
+	p, err := checkLicenses("../..", mods)
+	if err != nil || len(p) > 0 {
+		t.Fatalf("%v %q", err, p)
 	}
 }

@@ -7,7 +7,9 @@
 //   - a Pro module neither requires the core's module nor imports a package
 //     of it other than the SDK (sdk/, a module of its own);
 //   - no Go file outside pro/ imports a package of pro/ or of a Pro module,
-//     and the core's go.mod neither requires nor replaces one.
+//     and the core's go.mod neither requires nor replaces one;
+//   - every module a Pro plugin is built with is under a license the
+//     product may contain (licenses.go; CLAUDE.md, section 2).
 //
 // Usage: go run ./tools/procheck [repository root]
 package main
@@ -31,7 +33,12 @@ func main() {
 	if len(os.Args) > 1 {
 		root = os.Args[1]
 	}
-	problems, err := check(root)
+	problems, proModules, err := check(root)
+	if err == nil {
+		var more []string
+		more, err = checkLicenses(root, proModules)
+		problems = append(problems, more...)
+	}
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "procheck:", err)
 		os.Exit(1)
@@ -42,7 +49,7 @@ func main() {
 	if len(problems) > 0 {
 		os.Exit(1)
 	}
-	fmt.Println("procheck: the Pro plugins and the core are kept apart")
+	fmt.Println("procheck: the Pro plugins and the core are kept apart; the Pro plugins use only allowed licenses")
 }
 
 // goMod is what procheck reads of a go.mod: the module path and the
@@ -115,11 +122,12 @@ func indexOf(f []string, s string) int {
 	return -1
 }
 
-// check returns the problems found under root.
-func check(root string) ([]string, error) {
+// check returns the problems found under root and the Pro modules (module
+// path -> directory).
+func check(root string) ([]string, map[string]string, error) {
 	core, err := readGoMod(filepath.Join(root, "go.mod"))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sdk := core.module + "/sdk"
 	var problems []string
@@ -156,7 +164,7 @@ func check(root string) ([]string, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, n := range core.needs {
 		if _, ok := proModules[n]; ok {
@@ -176,7 +184,7 @@ func check(root string) ([]string, error) {
 		}
 		f, err := parser.ParseFile(fset, filepath.Join(root, rel), nil, parser.ImportsOnly)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, spec := range f.Imports {
 			path, _ := strconv.Unquote(spec.Path.Value)
@@ -188,7 +196,7 @@ func check(root string) ([]string, error) {
 			}
 		}
 	}
-	return problems, nil
+	return problems, proModules, nil
 }
 
 func readGoMod(path string) (goMod, error) {
