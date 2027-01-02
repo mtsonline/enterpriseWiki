@@ -20,11 +20,12 @@ func TestDigestPage(t *testing.T) {
 		page("8", "# Big *news*\n<b>x</b>", since.Add(2*time.Hour)),
 		page("7", "[a](javascript:x)", since.Add(time.Hour)),
 	}
+	pages[0].Summary = "Line one\n\n- not a list <script>"
 	title, source := digestPage(pages, since, "de")
 	if title != "Neu seit 02.01.2027" {
 		t.Fatalf("the title: %q", title)
 	}
-	want := "- [\\[a\\]\\(javascript\\:x\\)](/e/7)\n- [\\# Big \\*news\\* \\<b\\>x\\</b\\>](/e/8)\n"
+	want := "- [\\[a\\]\\(javascript\\:x\\)](/e/7)\n- [\\# Big \\*news\\* \\<b\\>x\\</b\\>](/e/8)\n\n  Line one \\- not a list \\<script\\>\n\n"
 	if source != want {
 		t.Fatalf("the source:\n%s\nwants\n%s", source, want)
 	}

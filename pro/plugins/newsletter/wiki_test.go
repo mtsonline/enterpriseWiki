@@ -1674,9 +1674,11 @@ func TestNewsletterDigest(t *testing.T) {
 		} `json:"body"`
 	}
 	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?edit=1", made[0].Element), nil, &body, 200)
-	want := fmt.Sprintf("- [Spring %s](/e/%d)\n- [\\[Trick\\]\\(https\\://example\\.com\\) %s](/e/%d)\n", stamp, first, stamp, second)
-	if body.Body.Source != want {
-		t.Fatalf("the issue from the wiki:\n%s\nwants\n%s", body.Body.Source, want)
+	// each page a link with the beginning of its text, the oldest first
+	one := fmt.Sprintf("- [Spring %s](/e/%d)\n\n  Text of Spring %s\n\n", stamp, first, stamp)
+	two := fmt.Sprintf("- [\\[Trick\\]\\(https\\://example\\.com\\) %s](/e/%d)\n", stamp, second)
+	if src := body.Body.Source; !strings.HasPrefix(src, one+two) || strings.Count(src, "\n- ") != 1 {
+		t.Fatalf("the issue from the wiki:\n%s\nwants to begin with\n%s", src, one+two)
 	}
 	// listed once: the next run finds nothing new
 	if run() {

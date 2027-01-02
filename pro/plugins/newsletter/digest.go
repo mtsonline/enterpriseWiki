@@ -395,7 +395,8 @@ func (n *newsletter) digestOne(ctx context.Context, db *sql.DB, st string, nl in
 }
 
 // digestPage is the title and the Markdown of an issue from new pages:
-// each page as a link to it, in the language of the person.
+// each page as a link to it, with the beginning of its text (as the lists
+// of the wiki show it), in the language of the person.
 func digestPage(pages []*pluginv1.Element, since time.Time, lang string) (title, source string) {
 	if strings.HasPrefix(lang, "de") {
 		title = "Neu seit " + since.Format("02.01.2006")
@@ -410,6 +411,9 @@ func digestPage(pages []*pluginv1.Element, since time.Time, lang string) (title,
 	for _, e := range pages {
 		t := pickTitle(e.GetTitle().GetText(), e.GetLanguage(), e.GetRef().GetId())
 		b.WriteString("- [" + markdownText(t) + "](/e/" + e.GetRef().GetId() + ")\n")
+		if sum := markdownText(e.GetSummary()); sum != "" {
+			b.WriteString("\n  " + sum + "\n\n")
+		}
 	}
 	return title, b.String()
 }
