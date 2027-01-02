@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -133,8 +134,9 @@ func TestSDKViews(t *testing.T) {
 		} `json:"actions"`
 	}
 	admin.must("GET", "/api/v1/plugins/views/example.hello/greetings", nil, &w, 200)
-	if n := len(w.Tree.Children); n != 6 || w.Tree.Children[4].Kind != "form" || w.Tree.Children[4].Params["name"] != "greeting-1" ||
-		w.Tree.Children[5].Kind != "button" || w.Tree.Children[5].Params["name"] != "greeting-1" {
+	if n := len(w.Tree.Children); n != 7 || w.Tree.Children[4].Kind != "form" || w.Tree.Children[4].Params["name"] != "greeting-1" ||
+		w.Tree.Children[5].Kind != "form" || w.Tree.Children[5].Action != "example.hello.files.upload" ||
+		w.Tree.Children[6].Kind != "button" || w.Tree.Children[6].Params["name"] != "greeting-1" {
 		t.Fatalf("the view with a greeting: %+v", w.Tree.Children)
 	}
 	if a := w.Actions["example.hello.files.put"]; a.Method != "PUT" || a.Path != "files/{name}" {
@@ -142,5 +144,28 @@ func TestSDKViews(t *testing.T) {
 	}
 	if a := w.Actions["example.hello.files.delete"]; a.Method != "DELETE" || a.Path != "files/{name}" {
 		t.Fatalf("the action of the button: %+v", w.Actions)
+	}
+
+	// the file field: the wiki checks the file before the plugin gets it
+	upload := func(name, typ string, data []byte) int {
+		return admin.do("POST", "/api/v1/x/example.hello/files/greeting-1/upload",
+			map[string]any{"file": map[string]string{"name": name, "type": typ, "data": base64.StdEncoding.EncodeToString(data)}}, nil)
+	}
+	for name, c := range map[string]struct {
+		name, typ string
+		data      []byte
+	}{
+		"an image as text": {"hello.txt", "text/plain", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")},
+		"not accepted":     {"hello.csv", "text/csv", []byte("a,b")},
+		"a directory":      {"../hello.txt", "text/plain", []byte("Hello")},
+	} {
+		if code := upload(c.name, c.typ, c.data); code != 400 {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	// accepted by the wiki: the plugin gets it, and without the optional
+	// grant of its file area (not given here) it answers 403
+	if code := upload("hello.txt", "text/plain", []byte("Hello from a file")); code != 403 {
+		t.Fatalf("a text file: %d", code)
 	}
 }

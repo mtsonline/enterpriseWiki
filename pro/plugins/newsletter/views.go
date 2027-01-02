@@ -180,9 +180,10 @@ func importPart(nl int64, total int64) node {
 				{"name": "format", "label": tr("Format", "Format"), "type": "select", "value": "csv", "required": true, "options": []node{
 					{"value": "csv", "label": tr("CSV (first row: names of the columns)", "CSV (erste Zeile: Namen der Spalten)")},
 					{"value": "vcard", "label": tr("vCards", "vCards")}}},
-				{"name": "data", "label": tr("Contents of the file", "Inhalt der Datei"), "type": "textarea", "required": true,
-					"help": tr("Paste the text of the file. CSV: a column email (or name it below), optionally name; separated by comma, semicolon or tab. Addresses that left the newsletter are not added again.",
-						"Fügen Sie den Text der Datei ein. CSV: eine Spalte email (oder unten benennen), dazu wahlweise name; getrennt durch Komma, Semikolon oder Tabulator. Adressen, die sich abgemeldet haben, werden nicht wieder hinzugefügt.")},
+				{"name": "file", "label": tr("File (CSV or vCards)", "Datei (CSV oder vCards)"), "type": "file", "required": true,
+					"accept": []string{".csv", ".txt", ".vcf", "text/csv", "text/vcard"},
+					"help": tr("CSV: a column email (or name it below), optionally name; separated by comma, semicolon or tab; in UTF-8. Addresses that left the newsletter are not added again.",
+						"CSV: eine Spalte email (oder unten benennen), dazu wahlweise name; getrennt durch Komma, Semikolon oder Tabulator; in UTF-8. Adressen, die sich abgemeldet haben, werden nicht wieder hinzugefügt.")},
 				{"name": "address_column", "label": tr("Column of the e-mail addresses (optional)", "Spalte der E-Mail-Adressen (optional)"), "type": "text"},
 				{"name": "name_column", "label": tr("Column of the names (optional)", "Spalte der Namen (optional)"), "type": "text"},
 				{"name": "consent", "label": tr("Every contact agreed to receive this newsletter", "Jeder Kontakt hat dem Empfang dieses Newsletters zugestimmt"), "type": "bool", "required": true}}},

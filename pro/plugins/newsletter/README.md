@@ -16,7 +16,7 @@ All under `/api/v1/x/pro.newsletter/`; the command line has the same actions.
 | Contacts | `GET newsletters/{id}/contacts?q=&after=` | Manage contacts |
 | Add a contact | `POST newsletters/{id}/contacts` with `address`, `name`, `consent: true` | Manage contacts |
 | Remove a contact | `DELETE newsletters/{id}/contacts/{contact}` | Manage contacts |
-| Import contacts | `POST newsletters/{id}/contacts/import` with `format` (`csv` or `vcard`), `data`, `address_column`, `name_column`, `consent: true` | Manage contacts |
+| Import contacts | `POST newsletters/{id}/contacts/import` with `format` (`csv` or `vcard`), `data` or `file` (`{"name", "type", "data"}`, in UTF-8), `address_column`, `name_column`, `consent: true` | Manage contacts |
 | Export contacts | `GET newsletters/{id}/contacts/export` (CSV) | Manage contacts |
 | Issues | `GET newsletters/{id}/issues` | Write issues |
 | New draft | `POST newsletters/{id}/issues` with `subject`, `body` | Write issues |
@@ -42,7 +42,7 @@ Whoever adds a contact confirms that it agreed to receive the newsletter. The sa
 - **Data protection:** no IP address is kept. For every contact the plugin keeps how the consent was given (added by a manager or confirmed sign-up) and the version of the consent text. A contact that leaves or is removed keeps only a hash of its address. The plugin declares its data (`personal_data`) and answers the wiki's export and erasure for a person.
 
 ## Import and export
-Contacts of an earlier newsletter come in as CSV or as vCards (also in the block *Manage the newsletter*, by pasting the text of the file). CSV: the first row names the columns; the addresses are in the column `email` (also `e-mail`, `address`, `mail` and others) or in the one named in `address_column`, the names in `name` or `name_column`; comma, semicolon or tab separate them. vCards: the first `EMAIL` and the `FN` of each card. Whoever imports confirms that every contact agreed to receive the newsletter (consent version `import-1`). An address that left the newsletter is not added again; one that is a contact already stays as it is; a sign-up that waits for its confirmation becomes a contact. The answer counts what was added, what was there already and what had left, and names the lines without a usable address. An import is one transaction (all or nothing) and may be repeated: a larger file is imported in parts. Limits: `pro.newsletter.import_rows` (default 20 000) and the size of a request (`core.request.body_kb`, default 1 MB).
+Contacts of an earlier newsletter come in as CSV or as vCards (in the block *Manage the newsletter* as a file, which the wiki checks and scans before the plugin reads it; through the API as `file` or as the text in `data`). CSV: the first row names the columns; the addresses are in the column `email` (also `e-mail`, `address`, `mail` and others) or in the one named in `address_column`, the names in `name` or `name_column`; comma, semicolon or tab separate them. vCards: the first `EMAIL` and the `FN` of each card. Whoever imports confirms that every contact agreed to receive the newsletter (consent version `import-1`). An address that left the newsletter is not added again; one that is a contact already stays as it is; a sign-up that waits for its confirmation becomes a contact. The answer counts what was added, what was there already and what had left, and names the lines without a usable address. An import is one transaction (all or nothing) and may be repeated: a larger file is imported in parts. Limits: `pro.newsletter.import_rows` (default 20 000) and the size of one import (`pro.newsletter.import_kb`, default 10 MB, at most what the administration allows for requests to plugins, `core.plugins.sdk_body_max_kb`).
 
 The export answers the active contacts as CSV with the proof of every consent (`source`, `consent`, `added_at`, `confirmed_at`); a name that starts like a formula gets a leading `'`, so a spreadsheet does not run it. Every import and export is in the audit log.
 
@@ -70,7 +70,7 @@ A sign-up is taken only for a newsletter the plugin knows: made with its action,
 | Confirm (the button of the confirmation page) | `POST signup-confirmations` with `token` | everyone with the link |
 
 ## Not yet
-Templates, scheduled issues and statistics come in later steps. Importing an Excel file (save it as CSV meanwhile) and uploading the file itself (the forms of plugin views have no file field yet) come later.
+Templates, scheduled issues and statistics come in later steps. Importing an Excel file (save it as CSV meanwhile) comes later.
 
 ## Tests
 `tests/pro/test.sh pro` (checks, unit tests, `ewiki-plugin test`) and `tests/pro/wiki.sh pro` (the plugin in a real wiki, `wiki_test.go`).

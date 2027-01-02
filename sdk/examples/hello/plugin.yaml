@@ -408,6 +408,28 @@ actions:
         path_params_json: '{"name": "Not_A_Name"}'
         body_json: '{"text": "Good morning"}'
         status: 400
+  - id: example.hello.files.upload
+    category: CATEGORY_ACTION
+    method: POST
+    path: files/{name}/upload
+    summary: {text: {en: Store a greeting from a text file, de: Einen Gruß aus einer Textdatei speichern}}
+    permission: {key: example.hello.use, scope: SCOPE_GLOBAL}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["file"], "properties": {"file": {"x-ewiki-file": {"accept": [".txt", "text/plain"]}}}}'
+    response:
+      json: '{"type": "object", "properties": {"path": {"type": "string"}, "size": {"type": "integer"}, "sha256": {"type": "string"}, "content_type": {"type": "string"}}}'
+    success_status: 200
+    # refused by the wiki before the plugin is asked, with and without the
+    # optional grants of the file area
+    examples:
+      - name: not_text
+        as: member
+        path_params_json: '{"name": "upload"}'
+        body_json: '{"file": {"name": "picture.txt", "type": "text/plain", "data": "iVBORw0KGgoAAAANSUhEUg=="}}'
+        status: 400
   - id: example.hello.files.get
     category: CATEGORY_ACTION
     method: GET

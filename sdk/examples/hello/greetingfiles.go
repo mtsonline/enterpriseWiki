@@ -94,6 +94,36 @@ func (h *hello) routeGreetingFiles(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(fileJSON(info))
 	})
+	// a greeting from a file the person uploads (the file field of the
+	// view): the wiki checked its type and content and ran the upload
+	// scanners before; the plugin still keeps only a short text
+	mux.HandleFunc("POST /files/{name}/upload", func(w http.ResponseWriter, r *http.Request) {
+		n, ok := name(w, r)
+		if !ok {
+			return
+		}
+		var in struct {
+			File struct {
+				Name string `json:"name"`
+				Data []byte `json:"data"` // Base64 in JSON
+			} `json:"file"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil || len(in.File.Data) == 0 || len(in.File.Data) > 4000 {
+			http.Error(w, "a text file of at most 4000 bytes", http.StatusBadRequest)
+			return
+		}
+		if err := h.putFile(r, greetingPath(n), in.File.Data); err != nil {
+			hostError(w, err)
+			return
+		}
+		info, err := h.host.Files.StatFile(r.Context(), &pluginv1.StatFileRequest{Path: greetingPath(n)})
+		if err != nil {
+			hostError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(fileJSON(info))
+	})
 	mux.HandleFunc("GET /files/{name}", func(w http.ResponseWriter, r *http.Request) {
 		n, ok := name(w, r)
 		if !ok {

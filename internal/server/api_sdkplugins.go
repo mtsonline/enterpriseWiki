@@ -15,12 +15,14 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/audit"
 	"github.com/mtsonline/enterprisewiki/internal/auth"
+	"github.com/mtsonline/enterprisewiki/internal/config"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
 	"github.com/mtsonline/enterprisewiki/internal/identity"
 	"github.com/mtsonline/enterprisewiki/internal/limits"
 	"github.com/mtsonline/enterprisewiki/internal/perm"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
 // routesSDKPlugins forwards requests to the actions of SDK plugins:
@@ -115,8 +117,9 @@ func (s *Server) forwardMatched(w http.ResponseWriter, r *http.Request, m *sdkpl
 		}
 	}
 	c := s.app.Config.Get()
-	// the expert setting, or less where the manifest asks for less
-	maxBody := m.MaxRequest(pluginID, limits.Bytes(c, limits.SDKCallBody))
+	// the expert setting, the action's own limit up to the ceiling, or less
+	// where the manifest asks for less
+	maxBody := sdkMaxBody(m, pluginID, a, c)
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
 	if err != nil {
 		return apperr.BadRequest("the request could not be read")
@@ -126,6 +129,17 @@ func (s *Server) forwardMatched(w http.ResponseWriter, r *http.Request, m *sdkpl
 	}
 	if err := mt.Check(r.URL.Query(), body); err != nil {
 		return apperr.BadRequest("invalid request: %v", err)
+	}
+	// files in the body: their type and content, then the upload scanners
+	// of the wiki, as for every file it stores
+	files, err := mt.Files(body)
+	if err != nil {
+		return apperr.BadRequest("invalid request: %v", err)
+	}
+	for _, f := range files {
+		if err := s.app.ScanData(r.Context(), f.Name, f.Type, f.Data); err != nil {
+			return err
+		}
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	params, _ := json.Marshal(mt.PathParams)
@@ -225,4 +239,10 @@ func newRequestID() string {
 	b := make([]byte, 12)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// sdkMaxBody is the largest request body of the action a of an SDK plugin
+// (limitBody before the router, the forwarding after it).
+func sdkMaxBody(m *sdkplugins.Manager, pluginID string, a *pluginv1.Action, c *config.Config) int64 {
+	return m.MaxBody(pluginID, a, c.Limits, limits.Bytes(c, limits.SDKCallBody), limits.Bytes(c, limits.SDKCallBodyMax))
 }

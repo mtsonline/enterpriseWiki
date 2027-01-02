@@ -9,6 +9,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -617,6 +618,62 @@ func TestNewsletterImportExport(t *testing.T) {
 		t.Fatalf("the report of the vCard import: %+v", rep)
 	}
 
+	// the file itself (the file field of the block): the wiki checks it
+	// before the plugin; a file that is no text never reaches it
+	file := func(name, typ string, data []byte) map[string]any {
+		return map[string]any{"format": "csv", "consent": true, "file": map[string]string{"name": name, "type": typ, "data": base64.StdEncoding.EncodeToString(data)}}
+	}
+	admin.must("POST", nlPath+"/contacts/import", file("list.csv", "text/csv", []byte("\uFEFFemail,name\n"+addr("hana")+",Hana\n")), &rep, 200)
+	if rep.Added != 1 {
+		t.Fatalf("the import of a file: %+v", rep)
+	}
+	for name, f := range map[string]map[string]any{
+		"an image as CSV": file("list.csv", "text/csv", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")),
+		"a program":       file("run.exe", "application/x-msdownload", []byte("MZ\x90\x00")),
+		"text and file":   {"format": "csv", "consent": true, "data": "email\n" + addr("ivy"), "file": file("a.csv", "text/csv", []byte("email\n"))["file"]},
+	} {
+		if st, b := admin.do("POST", nlPath+"/contacts/import", f); st != 400 {
+			t.Fatalf("%s: %d %s", name, st, b)
+		}
+	}
+
+	// an import larger than the wiki's limit for calls of plugins (1 MB):
+	// the action's own limit (pro.newsletter.import_kb), up to the ceiling
+	big := map[string]any{"format": "csv", "consent": true, "data": "email,note\n" + addr("gus") + "," + strings.Repeat("x", 2<<20) + "\n"}
+	admin.must("POST", nlPath+"/contacts/import", big, &rep, 200)
+	if rep.Added != 1 {
+		t.Fatalf("the large import: %+v", rep)
+	}
+	// the plugin's limits are expert settings of the wiki, with its texts
+	var lim struct {
+		Limits []struct {
+			Key    string            `json:"key"`
+			Group  string            `json:"group"`
+			Active bool              `json:"active"`
+			Labels map[string]string `json:"labels"`
+		} `json:"limits"`
+	}
+	admin.must("GET", "/api/v1/admin/limits", nil, &lim, 200)
+	listed := false
+	for _, l := range lim.Limits {
+		if l.Key == "pro.newsletter.import_kb" {
+			listed = l.Group == "pro.newsletter" && l.Active && l.Labels["de"] == "Größe eines Imports von Kontakten"
+		}
+	}
+	if !listed {
+		t.Fatalf("the limit of the import among the expert settings: %+v", lim)
+	}
+	for _, limit := range []map[string]any{{"pro.newsletter.import_kb": 1024}, {"core.plugins.sdk_body_max_kb": 1024}} {
+		admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": limit}, nil, 200)
+		if st, b := admin.do("POST", nlPath+"/contacts/import", big); st != 413 {
+			t.Fatalf("an import above %v: %d %s", limit, st, b)
+		}
+		for k := range limit {
+			limit[k] = nil
+		}
+		admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": limit}, nil, 200)
+	}
+
 	var list struct {
 		Contacts []struct {
 			Address string `json:"address"`
@@ -629,7 +686,7 @@ func TestNewsletterImportExport(t *testing.T) {
 	for _, c := range list.Contacts {
 		names[c.Address] = c.Name
 	}
-	if list.Active != 4 || names[addr("ana")] != "Ana" || names[addr("dora")] != "Dora" || names[addr("finn")] != "Finn, the second" || names[addr("eve")] != "=SUM(A1)" {
+	if list.Active != 6 || names[addr("hana")] != "Hana" || names[addr("ana")] != "Ana" || names[addr("dora")] != "Dora" || names[addr("finn")] != "Finn, the second" || names[addr("eve")] != "=SUM(A1)" {
 		t.Fatalf("the contacts after the imports: %+v", list)
 	}
 	if _, ok := names[addr("cleo")]; ok {
@@ -641,7 +698,7 @@ func TestNewsletterImportExport(t *testing.T) {
 		t.Fatalf("export: %d %s", st, body)
 	}
 	recs, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
-	if err != nil || len(recs) != 5 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at" {
+	if err != nil || len(recs) != 7 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at" {
 		t.Fatalf("the export: %v %q", err, body)
 	}
 	for _, r := range recs[1:] {

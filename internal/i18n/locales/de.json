@@ -73,6 +73,8 @@
  "limit.core.settings.check_seconds.help": "Wie oft jeder Serverprozess seine Einstellungen mit der Datenbank vergleicht. Jedes Speichern meldet sich sofort; der Vergleich findet eine Änderung, deren Meldung verloren ging.",
  "limit.core.plugins.sdk_body_kb": "Anfragen an SDK-Plugins",
  "limit.core.plugins.sdk_body_kb.help": "Wie groß der Inhalt einer Anfrage an ein SDK-Plugin sein darf. Das Wiki prüft das, bevor das Plugin die Anfrage sieht.",
+ "limit.core.plugins.sdk_body_max_kb": "Größte Anfragen an SDK-Plugins",
+ "limit.core.plugins.sdk_body_max_kb.help": "Die höchste Grenze, die eine Aktion eines SDK-Plugins für ihre Anfragen setzen darf, zum Beispiel für einen Import. Ein Plugin, dessen Grenze als Vorgabe größer ist, wird abgelehnt.",
  "limit.core.plugins.sdk_answer_kb": "Antworten von SDK-Plugins",
  "limit.core.plugins.sdk_answer_kb.help": "Wie groß die Antwort eines SDK-Plugins sein darf. Eine größere Antwort wird abgebrochen.",
  "limit.core.plugins.sdk_memory_mb": "Speicher eines SDK-Plugins",

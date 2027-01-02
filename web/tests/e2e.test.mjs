@@ -952,10 +952,38 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' and **more**');
   const kept = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+$/.test(r.url()) && r.request().method() === 'PUT');
+  // every action draws the view anew: the form of the file is marked, and
+  // a new one (without the mark) shows that the view was drawn again
+  const uploadName = /^(upload a greeting from a text file|einen gruß aus einer textdatei hochladen)$/i;
+  const markUpload = () => page.getByRole('form', { name: uploadName }).evaluate((f) => { f.dataset.drawnBefore = '1'; });
+  const redrawn = () => page.waitForFunction(() => [...document.querySelectorAll('form[aria-label]')]
+    .some((f) => /^(upload a greeting from a text file|einen gruß aus einer textdatei hochladen)$/i.test(f.getAttribute('aria-label') ?? '') && !f.dataset.drawnBefore));
+  await markUpload();
   await fileForm.getByRole('button', { name: /^(keep|behalten)$/i }).click();
   const keptRes = await kept;
   assert.equal(keptRes.status(), 200, 'the form keeps the greeting as a file');
   assert.match(keptRes.request().postData() ?? '', /and \*\*more\*\*/, 'the plugin gets the Markdown');
+  await redrawn();
+  // a file field: the browser sends the file, the wiki checks its type and
+  // content and scans it before the plugin gets it
+  const uploadForm = page.getByRole('form', { name: uploadName });
+  await uploadForm.getByLabel(/^(text file|textdatei)/i).setInputFiles({ name: 'greeting.txt', mimeType: 'text/plain', buffer: Buffer.from(`Hello from a file ${run}`) });
+  const uploaded = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+\/upload$/.test(r.url()));
+  await markUpload();
+  await uploadForm.getByRole('button', { name: /^(upload|hochladen)$/i }).click();
+  const uploadedRes = await uploaded;
+  assert.equal(uploadedRes.status(), 200, 'the file of the form reaches the plugin');
+  assert.equal(JSON.parse(uploadedRes.request().postData() ?? '{}').file?.name, 'greeting.txt', 'sent as {name, type, data}');
+  await redrawn();
+  await a11y('a view of a plugin with a file field', page);
+  await uploadForm.getByLabel(/^(text file|textdatei)/i)
+    .setInputFiles({ name: 'greeting.txt', mimeType: 'text/plain', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]) });
+  const refusedByType = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+\/upload$/.test(r.url()));
+  expectedStatus.add(400); // the answer of the wiki to the wrong file
+  await uploadForm.getByRole('button', { name: /^(upload|hochladen)$/i }).click();
+  assert.equal((await refusedByType).status(), 400, 'a picture sent as a text file is refused by the wiki');
+  await page.locator('.ew-toast--error').first().waitFor();
+  expectedStatus.clear();
   const removed = page.waitForResponse((r) => /\/api\/v1\/x\/example\.hello\/files\/greeting-\d+$/.test(r.url()) && r.request().method() === 'DELETE');
   await page.getByRole('button', { name: /^(delete the file|die datei) greeting-\d+( löschen)?$/i }).click();
   assert.equal((await removed).status(), 204, 'the button deletes the file');

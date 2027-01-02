@@ -16,7 +16,7 @@ Alle unter `/api/v1/x/pro.newsletter/`; die Kommandozeile hat dieselben Aktionen
 | Kontakte | `GET newsletters/{id}/contacts?q=&after=` | Kontakte verwalten |
 | Kontakt hinzufügen | `POST newsletters/{id}/contacts` mit `address`, `name`, `consent: true` | Kontakte verwalten |
 | Kontakt entfernen | `DELETE newsletters/{id}/contacts/{contact}` | Kontakte verwalten |
-| Kontakte importieren | `POST newsletters/{id}/contacts/import` mit `format` (`csv` oder `vcard`), `data`, `address_column`, `name_column`, `consent: true` | Kontakte verwalten |
+| Kontakte importieren | `POST newsletters/{id}/contacts/import` mit `format` (`csv` oder `vcard`), `data` oder `file` (`{"name", "type", "data"}`, in UTF-8), `address_column`, `name_column`, `consent: true` | Kontakte verwalten |
 | Kontakte exportieren | `GET newsletters/{id}/contacts/export` (CSV) | Kontakte verwalten |
 | Ausgaben | `GET newsletters/{id}/issues` | Ausgaben schreiben |
 | Neuer Entwurf | `POST newsletters/{id}/issues` mit `subject`, `body` | Ausgaben schreiben |
@@ -42,7 +42,7 @@ Wer einen Kontakt hinzufügt, bestätigt, dass er dem Empfang zugestimmt hat. Di
 - **Datenschutz:** Es wird keine IP-Adresse gespeichert. Für jeden Kontakt speichert das Plugin, wie die Einwilligung gegeben wurde (von einer verwaltenden Person hinzugefügt oder bestätigte Anmeldung), und die Fassung des Einwilligungstexts. Ein Kontakt, der sich abmeldet oder entfernt wird, behält nur einen Hash seiner Adresse. Das Plugin gibt seine Daten an (`personal_data`) und beantwortet Auskunft und Löschung des Wikis für eine Person.
 
 ## Import und Export
-Kontakte eines früheren Newsletters kommen als CSV oder als vCards herein (auch im Baustein *Den Newsletter verwalten*, indem Sie den Text der Datei einfügen). CSV: Die erste Zeile nennt die Spalten; die Adressen stehen in der Spalte `email` (auch `e-mail`, `address`, `mail` und weitere) oder in der in `address_column` genannten, die Namen in `name` oder `name_column`; Komma, Semikolon oder Tabulator trennen sie. vCards: die erste `EMAIL` und der `FN` jeder Karte. Wer importiert, bestätigt, dass jeder Kontakt dem Empfang zugestimmt hat (Fassung der Einwilligung `import-1`). Eine Adresse, die sich abgemeldet hat, wird nicht wieder hinzugefügt; eine, die schon Kontakt ist, bleibt, wie sie ist; eine Anmeldung, die auf ihre Bestätigung wartet, wird zum Kontakt. Die Antwort zählt, was hinzugefügt wurde, was schon da war und was sich abgemeldet hatte, und nennt die Zeilen ohne brauchbare Adresse. Ein Import ist eine Transaktion (alles oder nichts) und lässt sich wiederholen: Eine größere Datei wird in Teilen importiert. Grenzwerte: `pro.newsletter.import_rows` (Vorgabe 20 000) und die Größe einer Anfrage (`core.request.body_kb`, Vorgabe 1 MB).
+Kontakte eines früheren Newsletters kommen als CSV oder als vCards herein (im Baustein *Den Newsletter verwalten* als Datei, die das Wiki prüft und scannt, bevor das Plugin sie liest; über die API als `file` oder als Text in `data`). CSV: Die erste Zeile nennt die Spalten; die Adressen stehen in der Spalte `email` (auch `e-mail`, `address`, `mail` und weitere) oder in der in `address_column` genannten, die Namen in `name` oder `name_column`; Komma, Semikolon oder Tabulator trennen sie. vCards: die erste `EMAIL` und der `FN` jeder Karte. Wer importiert, bestätigt, dass jeder Kontakt dem Empfang zugestimmt hat (Fassung der Einwilligung `import-1`). Eine Adresse, die sich abgemeldet hat, wird nicht wieder hinzugefügt; eine, die schon Kontakt ist, bleibt, wie sie ist; eine Anmeldung, die auf ihre Bestätigung wartet, wird zum Kontakt. Die Antwort zählt, was hinzugefügt wurde, was schon da war und was sich abgemeldet hatte, und nennt die Zeilen ohne brauchbare Adresse. Ein Import ist eine Transaktion (alles oder nichts) und lässt sich wiederholen: Eine größere Datei wird in Teilen importiert. Grenzwerte: `pro.newsletter.import_rows` (Vorgabe 20 000) und die Größe eines Imports (`pro.newsletter.import_kb`, Vorgabe 10 MB, höchstens, was die Administration für Anfragen an Plugins erlaubt, `core.plugins.sdk_body_max_kb`).
 
 Der Export liefert die aktiven Kontakte als CSV mit dem Nachweis jeder Einwilligung (`source`, `consent`, `added_at`, `confirmed_at`); ein Name, der wie eine Formel beginnt, bekommt ein vorangestelltes `'`, damit eine Tabellenkalkulation sie nicht ausführt. Jeder Import und Export steht im Audit-Protokoll.
 
@@ -70,7 +70,7 @@ Eine Anmeldung wird nur für einen Newsletter angenommen, den das Plugin kennt: 
 | Bestätigen (der Knopf der Bestätigungsseite) | `POST signup-confirmations` mit `token` | alle mit dem Link |
 
 ## Noch nicht
-Vorlagen, geplante Ausgaben und Statistik kommen in späteren Schritten. Der Import einer Excel-Datei (bis dahin als CSV speichern) und das Hochladen der Datei selbst (die Formulare von Plugin-Ansichten haben noch kein Dateifeld) kommen später.
+Vorlagen, geplante Ausgaben und Statistik kommen in späteren Schritten. Der Import einer Excel-Datei (bis dahin als CSV speichern) kommt später.
 
 ## Tests
 `tests/pro/test.sh pro` (Prüfungen, Einheitstests, `ewiki-plugin test`) und `tests/pro/wiki.sh pro` (das Plugin in einem echten Wiki, `wiki_test.go`).

@@ -2,11 +2,8 @@ package app
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -22,7 +19,6 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/mail"
 	"github.com/mtsonline/enterprisewiki/internal/sdkhost"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
-	"github.com/mtsonline/enterprisewiki/internal/storage"
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
@@ -237,28 +233,7 @@ func (a *App) scanInboundAttachments(ctx context.Context, cfg *config.Config, in
 }
 
 func (a *App) scanAttachment(ctx context.Context, cfg *config.Config, scanners []string, f mail.Attachment) error {
-	tmp, err := os.CreateTemp("", "ewiki-mail-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(f.Data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	sum := sha256.Sum256(f.Data)
-	file := &storage.File{Hash: hex.EncodeToString(sum[:]), Name: f.Name, Mime: f.ContentType, Size: int64(len(f.Data))}
-	head := &pluginv1.FileHead{Ref: &pluginv1.ObjectRef{Kind: "file", Id: file.Hash}, Name: file.Name, ContentType: file.Mime, Size: file.Size}
-	for _, p := range scanners {
-		res, err := a.scanWith(ctx, cfg, p, tmp.Name(), head)
-		if err := a.scanVerdict(ctx, cfg.Plugins.SDKScanners[p], p, file, res, err); err != nil {
-			return err
-		}
-	}
-	return nil
+	return a.scanData(ctx, cfg, scanners, f.Name, f.ContentType, f.Data, nil)
 }
 
 // DeliverInboundMail hands queued mails to their plugins (job

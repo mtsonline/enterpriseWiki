@@ -1346,6 +1346,11 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 					"action": "example.hello.files.put", "params": node{"name": file}, "submit": t("Keep", "Behalten"),
 					// Markdown, written with the editor of the wiki
 					"fields": []node{{"name": "text", "label": t("Text", "Text"), "type": "markdown", "value": newest.text, "required": true}}},
+				// a file field: the wiki checks the file and scans it
+				// before the plugin gets it (x-ewiki-file of the action)
+				node{"kind": "form", "label": t("Upload a greeting from a text file", "Einen Gruß aus einer Textdatei hochladen"),
+					"action": "example.hello.files.upload", "params": node{"name": file}, "submit": t("Upload", "Hochladen"),
+					"fields": []node{{"name": "file", "label": t("Text file", "Textdatei"), "type": "file", "accept": []string{".txt", "text/plain"}, "required": true}}},
 				node{"kind": "button", "label": t("Delete the file "+file, "Die Datei "+file+" löschen"),
 					"action": "example.hello.files.delete", "params": node{"name": file}, "variant": "danger"})
 		}

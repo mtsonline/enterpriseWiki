@@ -3,6 +3,7 @@ package server_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -88,6 +89,12 @@ func TestSDKScanner(t *testing.T) {
 	}
 	if n := stored(); n != before+1 || refusals("infected") != 1 || refusals("policy") != 1 || refusals("unknown") != 1 {
 		t.Fatalf("stored %d (before %d), refusals %d %d %d", n, before, refusals("infected"), refusals("policy"), refusals("unknown"))
+	}
+	// a file in a request to an action (the file field of a view) is
+	// scanned as well, before the plugin gets it
+	if code := admin.do("POST", "/api/v1/x/example.hello/files/scanned/upload", map[string]any{"file": map[string]string{
+		"name": "note.txt", "type": "text/plain", "data": base64.StdEncoding.EncodeToString([]byte("x EXAMPLE-SECRET-MARKER y"))}}, nil); code != 422 || refusals("policy") != 2 {
+		t.Fatalf("a file of a request against a rule: %d, refusals %d", code, refusals("policy"))
 	}
 	// the administration allows files that cannot be checked
 	var sc struct {
