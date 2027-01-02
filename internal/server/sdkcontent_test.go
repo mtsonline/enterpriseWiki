@@ -117,8 +117,9 @@ func TestSDKContent(t *testing.T) {
 
 	type list struct {
 		Pages []struct {
-			ID    string `json:"id"`
-			Title string `json:"title"`
+			ID      string `json:"id"`
+			Title   string `json:"title"`
+			Summary string `json:"summary"`
 		} `json:"pages"`
 		Next string `json:"next"`
 	}
@@ -133,6 +134,9 @@ func TestSDKContent(t *testing.T) {
 	user.must("GET", fmt.Sprintf("/api/v1/x/example.notes/categories/%d/pages", open.ID), nil, &l, 200)
 	if got := titles(l); len(got) != 1 || got[0] != "Plan" || l.Next != "" {
 		t.Fatalf("the pages of the category: %+v", l)
+	}
+	if l.Pages[0].Summary != "The plan" {
+		t.Fatalf("the beginning of the text of a page in a list: %+v", l)
 	}
 	user.must("GET", fmt.Sprintf("/api/v1/x/example.notes/categories/%d/pages?sub=true", open.ID), nil, &l, 200)
 	if got := titles(l); len(got) != 2 {

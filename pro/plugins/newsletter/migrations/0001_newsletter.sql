@@ -31,6 +31,18 @@ CREATE TABLE newsletters (
     -- the workflow that approves issues before they are sent (approval.go;
     -- 0: no approval)
     approval_workflow bigint NOT NULL DEFAULT 0 CHECK (approval_workflow >= 0),
+    -- issues from the content of the wiki (digest.go): a draft issue from
+    -- the new pages of a category every digest_days days, in the name of
+    -- the person who set it up (mandate until digest_until); digest_last
+    -- is the moment the last issue looked from; digest_error why it stopped
+    digest_category  bigint NOT NULL DEFAULT 0 CHECK (digest_category >= 0),
+    digest_days      int NOT NULL DEFAULT 7 CHECK (digest_days BETWEEN 1 AND 31),
+    digest_recursive boolean NOT NULL DEFAULT false,
+    digest_by        bigint,
+    digest_mandate   text CHECK (length(digest_mandate) BETWEEN 1 AND 100),
+    digest_until     timestamptz,
+    digest_last      timestamptz,
+    digest_error     text CHECK (length(digest_error) <= 500),
     created_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (site, id)
 );

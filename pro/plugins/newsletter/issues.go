@@ -747,7 +747,12 @@ func getSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		dbError(w)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": nl, "footer": s.Footer, "name_fallback": s.NameFallback,
+	d, err := readDigest(r.Context(), db, siteOf(r), nl)
+	if err != nil {
+		dbError(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": nl, "digest": d, "footer": s.Footer, "name_fallback": s.NameFallback,
 		"welcome_subject": s.WelcomeSubject, "welcome_body": s.WelcomeBody, "web_link": s.WebLink, "text_only": s.TextOnly, "approval_workflow": s.ApprovalWorkflow})
 }
 

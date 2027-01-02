@@ -1636,6 +1636,7 @@ var traps = []trap{
 		File: "internal/app/sdkcontent.go",
 		Old:  "	if len(props) > 0 {",
 		New:  "	if len(props) > 1000 {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKContent$",
 	},
 	{
 		ID: "sdk.list-updated-since", About: "a list of a plugin with updated_since carries elements not changed after it",
@@ -1664,6 +1665,13 @@ var traps = []trap{
 		Old:  "		m.HTML = PreheaderHTML(m.Preheader) + m.HTML",
 		New:  "		m.HTML = m.HTML + \"\"",
 		Pkg:  "./internal/server/", Tests: "^TestSDKPluginDatabase$",
+	},
+	{
+		ID: "sdk.list-summary", About: "a list of a plugin carries no beginning of the text of its elements",
+		File: "internal/app/sdkcontent.go",
+		Old:  `Language: e.Lang, Summary: e.Summary}`,
+		New:  `Language: e.Lang, Summary: e.Summary[:0]}`,
+		Pkg:  "./internal/server/", Tests: "^TestSDKContent$",
 	},
 	{
 		ID: "people.card-own", About: "the list_own permission shows people outside the own groups",

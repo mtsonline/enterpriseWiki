@@ -185,7 +185,7 @@ func (b sdkContent) ListElements(ctx context.Context, q sdkhost.ContentQuery, ca
 	for _, e := range list {
 		el := &pluginv1.Element{Ref: elementRef(e.ID), Type: e.Type, Category: categoryRef(e.CategoryID),
 			Title: &pluginv1.LocalizedText{Text: map[string]string{e.Lang: e.Title}}, Tags: e.Tags,
-			CreatedAt: timestamppb.New(e.CreatedAt), UpdatedAt: timestamppb.New(e.UpdatedAt), Language: e.Lang}
+			CreatedAt: timestamppb.New(e.CreatedAt), UpdatedAt: timestamppb.New(e.UpdatedAt), Language: e.Lang, Summary: e.Summary}
 		out = append(out, el)
 	}
 	next := -1
