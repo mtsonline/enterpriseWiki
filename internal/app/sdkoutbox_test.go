@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -144,5 +146,53 @@ func TestCheckMail(t *testing.T) {
 	}
 	if err := checkMail(m, all); !errors.Is(err, plugindb.ErrInvalid) {
 		t.Errorf("11 attachments: %v", err)
+	}
+}
+
+// TestMailPictures: the pictures of an e-mail are checked again in the
+// wiki: only with HTML allowed, a set that is gone fails the entry, each
+// picture is what its type says (no SVG), within count and size; a file a
+// plugin hands in as attachment never names a kept file or a Content-ID.
+func TestMailPictures(t *testing.T) {
+	png, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+	on := config.SDKPluginOptions{MailHTML: true}
+	good := []plugindb.Image{{CID: "logo@example.com", ContentType: "image/png", Data: png}}
+	got, err := mailPictures("k", true, good, on, 1<<20)
+	if err != nil || len(got) != 1 || got[0].ContentID != "logo@example.com" || got[0].Name != "logo.png" {
+		t.Fatalf("a picture: %+v %v", got, err)
+	}
+	if got, err := mailPictures("", true, nil, on, 1<<20); err != nil || got != nil {
+		t.Fatalf("no pictures: %v %v", got, err)
+	}
+	for name, c := range map[string]struct {
+		html   bool
+		opts   config.SDKPluginOptions
+		images []plugindb.Image
+		max    int
+	}{
+		"not allowed":  {true, config.SDKPluginOptions{}, good, 1 << 20},
+		"no html part": {false, on, good, 1 << 20},
+		"gone":         {true, on, nil, 1 << 20},
+		"too large":    {true, on, good, 10},
+		"not a png":    {true, on, []plugindb.Image{{CID: "a@example.com", ContentType: "image/png", Data: []byte("<svg onload=alert(1)>")}}, 1 << 20},
+		"svg":          {true, on, []plugindb.Image{{CID: "a@example.com", ContentType: "image/svg+xml", Data: []byte("<svg/>")}}, 1 << 20},
+		"bad cid":      {true, on, []plugindb.Image{{CID: "a>", ContentType: "image/png", Data: png}}, 1 << 20},
+		"too many":     {true, on, slices.Repeat(good, 31), 1 << 30},
+	} {
+		if _, err := mailPictures("k", c.html, c.images, c.opts, c.max); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	base := outboxMail{Site: "main", People: []int64{1}, Subject: map[string]string{"en": "S"}, Body: map[string]string{"en": "x"}}
+	all := config.SDKPluginOptions{MailAttachments: true}
+	for name, a := range map[string]mail.Attachment{
+		"a kept file": {Name: "a.png", ContentType: "image/png", Hash: strings.Repeat("a", 64)},
+		"a picture":   {Name: "a.png", ContentType: "image/png", Data: png, ContentID: "a@example.com"},
+	} {
+		m := base
+		m.Attachments = []mail.Attachment{a}
+		if err := checkMail(m, all); err == nil {
+			t.Errorf("%s as attachment: accepted", name)
+		}
 	}
 }
