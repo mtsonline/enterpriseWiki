@@ -150,11 +150,13 @@ type issueContent struct {
 	// language and the translations up to date with it); Default is the
 	// one of contacts with the wiki's default language, Original the
 	// original language of the page. Outdated: the translations that are
-	// older than the original (they do not go out; a warning of the check).
-	Versions map[string]issueVersion
-	Default  string
-	Original string
-	Outdated []string
+	// older than the original (a warning of the check; they go out only
+	// when the sender confirms it), with OutdatedVersions their versions.
+	Versions         map[string]issueVersion
+	Default          string
+	Original         string
+	Outdated         []string
+	OutdatedVersions map[string]issueVersion
 	// Interactive: the page has blocks that work only on the page (tabs,
 	// accordions, sliders, forms): a warning of the check
 	Interactive bool
@@ -196,14 +198,11 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 	// the other versions, one call for each language (the wiki has few)
 	for _, t := range e.GetTranslations() {
 		lang := t.GetLanguage()
-		switch t.GetStatus() {
-		case "original":
+		outdated := t.GetStatus() == "outdated"
+		if t.GetStatus() == "original" {
 			c.Original = lang
-		case "outdated":
-			c.Outdated = append(c.Outdated, lang)
-			continue
 		}
-		if _, ok := c.Versions[lang]; ok || len(c.Versions) >= maxVersions {
+		if _, ok := c.Versions[lang]; ok || len(c.Versions)+len(c.OutdatedVersions) >= maxVersions {
 			continue
 		}
 		v, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{Ref: ref, Language: lang})
@@ -213,7 +212,15 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 		if v.GetLanguage() != lang {
 			continue // gone since: the contacts get another version
 		}
-		c.Versions[lang] = versionOf(v, base, c.Subject)
+		if outdated {
+			if c.OutdatedVersions == nil {
+				c.OutdatedVersions = map[string]issueVersion{}
+			}
+			c.Outdated = append(c.Outdated, lang)
+			c.OutdatedVersions[lang] = versionOf(v, base, c.Subject)
+		} else {
+			c.Versions[lang] = versionOf(v, base, c.Subject)
+		}
 		c.Interactive = c.Interactive || interactive(v.GetHtml())
 		c.Images = c.Images || strings.Contains(v.GetHtml(), "<img")
 	}
@@ -239,13 +246,42 @@ func (n *newsletter) embedIssuePictures(ctx context.Context, db *sql.DB, c *issu
 	}
 	c.Images = false
 	c.Pictures = &pictureSet{}
-	for _, lang := range slices.Sorted(maps.Keys(c.Versions)) {
-		v := c.Versions[lang]
-		v.HTML = embedPictures(ctx, v.HTML, c.Pictures, limit, n.readPicture)
-		c.Versions[lang] = v
+	for _, versions := range []map[string]issueVersion{c.Versions, c.OutdatedVersions} {
+		for _, lang := range slices.Sorted(maps.Keys(versions)) {
+			v := versions[lang]
+			v.HTML = embedPictures(ctx, v.HTML, c.Pictures, limit, n.readPicture)
+			versions[lang] = v
+		}
 	}
 	c.HTML = c.Versions[c.Default].HTML
 	return nil
+}
+
+// outdatedOf lists the translations of an issue page that are older than
+// its original, as the person of ctx may see the page (none for a text
+// issue, or when the page cannot be read).
+func (n *newsletter) outdatedOf(ctx context.Context, element int64) []string {
+	if element == 0 {
+		return nil
+	}
+	e, err := n.host.Content.GetElement(ctx, &pluginv1.GetElementRequest{Ref: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(element, 10)}})
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, t := range e.GetTranslations() {
+		if t.GetStatus() == "outdated" {
+			out = append(out, t.GetLanguage())
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// withOutdated lets the outdated translations go out as well (the sender
+// confirmed it): their contacts get them instead of the original.
+func (c *issueContent) withOutdated() {
+	maps.Copy(c.Versions, c.OutdatedVersions)
 }
 
 // maxVersions bounds the languages an issue page goes out in.

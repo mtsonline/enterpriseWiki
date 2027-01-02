@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -93,7 +94,9 @@ func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeVie
 		children = append(children, part)
 	}
 	if may["pro.newsletter.write"] || may["pro.newsletter.send"] {
-		part, err := issuesPart(ctx, db, st, params.Element, may["pro.newsletter.write"], may["pro.newsletter.send"])
+		part, err := issuesPart(ctx, db, st, params.Element, may["pro.newsletter.write"], may["pro.newsletter.send"], func(element int64) []string {
+			return n.outdatedOf(ctx, element)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -210,7 +213,7 @@ func importPart(nl int64, total int64) node {
 // issuesPart: the drafts, each with its form (write) and the buttons for
 // a test, sending (send) and deleting; the form for a new draft; the sent
 // issues.
-func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, send bool) (node, error) {
+func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, send bool, outdatedOf func(element int64) []string) (node, error) {
 	id := strconv.FormatInt(nl, 10)
 	children := []node{}
 	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body, COALESCE(element, 0) FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts, st)
@@ -250,7 +253,16 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		} else {
 			part = append(part, node{"kind": "text", "text": tr("Draft: "+subject, "Entwurf: "+subject)})
 		}
-		if send {
+		if outdated := outdatedOf(element); send && len(outdated) > 0 {
+			// older translations: sending asks to confirm that they go out
+			langs := strings.Join(outdated, ", ")
+			part = append(part, node{"kind": "form", "label": tr("Send "+subject+" to all contacts", subject+" an alle Kontakte verschicken"),
+				"action": "pro.newsletter.issues.send_outdated", "params": p, "submit": tr("Send", "Verschicken"),
+				"fields": []node{{"name": "include_outdated", "type": "bool", "required": true,
+					"label": tr("The translations "+langs+" are older than the original. Send them as they are.",
+						"Die Übersetzungen "+langs+" sind älter als das Original. Sie so verschicken, wie sie sind."),
+					"help": tr("Without this, update the translations first.", "Sonst aktualisieren Sie zuerst die Übersetzungen.")}}})
+		} else if send {
 			part = append(part, node{"kind": "button", "label": tr("Send "+subject+" to all contacts", subject+" an alle Kontakte verschicken"),
 				"action": "pro.newsletter.issues.send", "params": p, "variant": "primary"})
 		}
@@ -317,7 +329,7 @@ func problemsPart(found []problem) node {
 		"no-html":          {"HTML in e-mails is not allowed for this plugin (its settings in the administration). The e-mail goes out as text only.", "HTML in E-Mails ist für dieses Plugin nicht erlaubt (seine Einstellungen in der Administration). Die E-Mail geht nur als Text hinaus."},
 		"page-image":       {"The page has images. Without HTML in e-mails the e-mail does not show them.", "Die Seite hat Bilder. Ohne HTML in E-Mails zeigt die E-Mail sie nicht."},
 		"picture-left-out": {"This picture cannot go with the e-mail (not from the media library of the wiki, not visible to you, not a picture mail programs show, or beyond the size): ", "Dieses Bild kann nicht mit der E-Mail gehen (nicht aus der Medienbibliothek des Wikis, für Sie nicht sichtbar, kein Bild, das Mail-Programme zeigen, oder zu groß): "},
-		"outdated":         {"This translation is older than the original: its contacts get the original language. ", "Diese Übersetzung ist älter als das Original: Ihre Kontakte bekommen die Originalsprache. "},
+		"outdated":         {"This translation is older than the original. It goes out only when you confirm it when sending: ", "Diese Übersetzung ist älter als das Original. Sie geht nur hinaus, wenn Sie es beim Verschicken bestätigen: "},
 		"interactive":      {"The page has blocks that work only on the page (for example tabs, sliders or forms). The e-mail shows them without their function.", "Die Seite hat Blöcke, die nur auf der Seite funktionieren (zum Beispiel Reiter, Schieberegler oder Formulare). Die E-Mail zeigt sie ohne ihre Funktion."},
 	}
 	items := make([]any, 0, len(found))

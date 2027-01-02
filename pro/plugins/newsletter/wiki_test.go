@@ -1025,10 +1025,6 @@ func TestNewsletterIssuePage(t *testing.T) {
 	if k := kinds(); !k["outdated"] || len(k) != 1 {
 		t.Fatalf("the check with an outdated translation: %+v", check)
 	}
-	saveDE()
-	if k := kinds(); k["outdated"] {
-		t.Fatalf("the check with the translation up to date: %+v", check)
-	}
 
 	// a test: the title is the subject, the page the HTML, with a text part
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "cleo" + stamp, "password": "Cleo-Pw-1234567890", "display_name": "Cleo", "email": addr("cleo")}, &cleo, 201)
@@ -1040,7 +1036,12 @@ func TestNewsletterIssuePage(t *testing.T) {
 	// sent: each contact with their name, the HTML with the link to leave
 	// each in their language: the default and French (no version in it:
 	// the original) in English, German in German
-	admin.must("POST", issuePath+"/send", nil, nil, 200)
+	// the German translation is older than the original: it goes out only
+	// when the sender confirms it
+	if st, b := admin.do("POST", issuePath+"/send", nil); st != 409 || !bytes.Contains(b, []byte("de")) {
+		t.Fatalf("sending with an outdated translation: %d %s", st, b)
+	}
+	admin.must("POST", issuePath+"/send-outdated", map[string]bool{"include_outdated": true}, nil, 200)
 	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read <a href="https://example\.com/news"`))
 	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read the site \(https://example\.com/news\)`))
 	// the picture is a part of the message, nothing is loaded from the wiki

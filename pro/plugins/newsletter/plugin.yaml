@@ -593,6 +593,27 @@ actions:
         given: ['pro.newsletter.issues.add#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
         status: 403
+  - id: pro.newsletter.issues.send_outdated
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/issues/{issue}/send-outdated
+    summary: {text: {en: Send an issue with its older translations, de: Eine Ausgabe mit ihren älteren Übersetzungen schicken}}
+    description: {text: {en: "Sends the draft like sending it, and lets translations that are older than the original go out as they are (a translation may have been written first). The person confirms it.", de: "Schickt den Entwurf wie beim Verschicken und lässt Übersetzungen, die älter als das Original sind, so hinausgehen, wie sie sind (eine Übersetzung kann zuerst geschrieben worden sein). Die Person bestätigt es."}}
+    permission: {key: pro.newsletter.send, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "issue"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "issue": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["include_outdated"], "properties": {"include_outdated": {"const": true, "description": "the person confirms that the older translations go out"}}}'
+    response:
+      json: '{"type": "object", "properties": {"sent": {"type": "integer"}}}'
+    success_status: 200
+    examples:
+      - name: not_allowed
+        given: ['pro.newsletter.issues.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "issue": "${given.pro.newsletter.issues.add#default.id}"}'
+        body_json: '{"include_outdated": true}'
+        status: 403
   # the public form "Newsletter sign-up" (public_forms: signup): guests too.
   # The wiki fills {newsletter} from the settings of the block and sends
   # {"settings", "fields"}; the answer is never shown, only the texts below

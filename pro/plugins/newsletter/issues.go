@@ -331,6 +331,15 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 		contentError(w, err)
 		return
 	}
+	// translations older than the original go out only when the sender
+	// confirms it (send-outdated): a translation may have come first
+	if len(c.Outdated) > 0 {
+		if !strings.HasSuffix(r.URL.Path, "/send-outdated") {
+			http.Error(w, "the translations "+strings.Join(c.Outdated, ", ")+" are older than the original: send with send-outdated to include them", http.StatusConflict)
+			return
+		}
+		c.withOutdated()
+	}
 	sent := 0
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
 		if err := lockDraft(r.Context(), tx, siteOf(r), nl, id); err != nil {
@@ -392,6 +401,9 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 				revisions[lang] = v.Revision
 			}
 			detail["revisions"] = revisions // the version that went out in each language
+			if len(c.Outdated) > 0 {
+				detail["outdated"] = c.Outdated // confirmed by the sender
+			}
 		}
 		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.send", nl, detail)
 	})
