@@ -4,9 +4,11 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
+	"github.com/mtsonline/enterprisewiki/internal/identity"
 )
 
 // routesLookup registers finding elements: the list with filters, resolving
@@ -30,6 +32,21 @@ func (s *Server) routesLookup() {
 		// more: there are more than total (counted only up to
 		// core.request.count_ahead beyond the offset)
 		return map[string]any{"items": list, "total": total, "more": more}, nil
+	})
+	// GET /api/v1/instances?type=&permission=&q=&lang=&limit= lists the pages
+	// of an element type on which the caller has an instance permission
+	// (the choice of an instance in the settings of a block).
+	// action: core.instances.list
+	s.handle("GET /api/v1/instances", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		if identity.From(r.Context()) == nil {
+			return nil, apperr.ErrUnauthorized // a choice for whoever edits a page
+		}
+		q := r.URL.Query()
+		list, err := s.app.Content.FindInstances(r.Context(), q.Get("type"), q.Get("permission"), q.Get("q"), q.Get("lang"), h.QueryInt(r, "limit", 50))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"items": list}, nil
 	})
 	// GET /api/v1/resolve?path=kalender → {"type": "element"|"category", "id": 12}
 	// action: core.resolve

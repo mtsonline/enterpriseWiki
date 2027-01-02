@@ -46,6 +46,13 @@ func (x *publicFormBlock) Params() []content.MacroParam {
 	return schemaParams(x.f.Def.GetSettings().GetJson())
 }
 
+// GuardInstances implements content.InstanceGuardedMacro: a setting that
+// chooses an instance (the newsletter of a sign-up) needs the permission
+// of whoever places the block.
+func (x *publicFormBlock) GuardInstances(params map[string]string) []content.InstanceUse {
+	return instanceUses(x.f.Def.GetSettings().GetJson(), params)
+}
+
 // Render draws the form. The HTML is the same for every reader.
 func (x *publicFormBlock) Render(_ context.Context, mc content.MacroContext) (string, error) {
 	settings, err := x.settings(mc.Params)

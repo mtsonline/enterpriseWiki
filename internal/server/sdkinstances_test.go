@@ -102,6 +102,56 @@ func TestSDKInstances(t *testing.T) {
 			t.Errorf("%s: %d, want %d", name, code, c.want)
 		}
 	}
+	// a block whose setting chooses a card: the list offers only the cards
+	// the person may sign, and saving the page checks it again
+	var pages cat
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Pages"}}, &pages, 201)
+	for _, u := range []string{"mara", "olaf"} {
+		admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", pages.ID), map[string]any{"subject_type": "user", "subject_name": u, "preset": "editor"}, nil, 201)
+	}
+	var offered struct {
+		Items []struct {
+			ID    int64  `json:"id"`
+			Title string `json:"title"`
+		} `json:"items"`
+	}
+	mara.must("GET", "/api/v1/instances?type=example.hello.card&permission=example.hello.card.sign", nil, &offered, 200)
+	if len(offered.Items) != 1 || offered.Items[0].ID != card || offered.Items[0].Title != "Card Ann" {
+		t.Fatalf("the cards offered to mara: %+v", offered)
+	}
+	olaf.must("GET", "/api/v1/instances?type=example.hello.card&permission=example.hello.card.sign", nil, &offered, 200)
+	if len(offered.Items) != 0 {
+		t.Fatalf("the cards offered to olaf: %+v", offered)
+	}
+	if code := mara.do("GET", "/api/v1/instances?type=example.hello.card&permission=example.hello.use", nil, nil); code != 400 {
+		t.Fatalf("a permission that is not one of instances: %d", code)
+	}
+	block := func(id int64) map[string]string {
+		return map[string]string{"format": "markdown", "source": fmt.Sprintf("Intro\n\n::example.hello.card-greeting{card=\"%d\"}\n", id)}
+	}
+	var greeted elem
+	mara.must("POST", "/api/v1/elements", map[string]any{"category_id": pages.ID, "type": "core.html", "title": "Greeted", "body": block(card)}, &greeted, 201)
+	for name, c := range map[string]struct {
+		who *client
+		id  int64
+	}{"a card she may not sign": {mara, other}, "without the permission": {olaf, card}, "a page of another type": {mara, page.ID}, "no page": {mara, 999999}} {
+		if code := c.who.do("POST", "/api/v1/elements", map[string]any{"category_id": pages.ID, "type": "core.html", "title": "Bad", "body": block(c.id)}, nil); code != 403 {
+			t.Errorf("a block for %s: %d", name, code)
+		}
+	}
+	// olaf edits the page around the block mara placed: it stays
+	var view struct {
+		Rev int `json:"rev"`
+	}
+	olaf.must("GET", fmt.Sprintf("/api/v1/elements/%d", greeted.ID), nil, &view, 200)
+	olaf.must("PUT", fmt.Sprintf("/api/v1/elements/%d", greeted.ID), map[string]any{"lang": "en", "title": "Greeted", "base_rev": view.Rev,
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("Intro, longer\n\n::example.hello.card-greeting{card=\"%d\"}\n", card)}}, nil, 200)
+	// a second copy of it is a new use
+	if code := olaf.do("PUT", fmt.Sprintf("/api/v1/elements/%d", greeted.ID), map[string]any{"lang": "en", "title": "Greeted",
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::example.hello.card-greeting{card=\"%d\"}\n\n::example.hello.card-greeting{card=\"%d\"}\n", card, card)}}, nil); code != 403 {
+		t.Fatalf("olaf copies the block: %d", code)
+	}
+
 	// mara may sign, not manage: she cannot give herself more
 	if code := mara.do("PUT", fmt.Sprintf("/api/v1/elements/%d/rights", card), map[string]any{"rules": []map[string]any{
 		{"subject_type": "user", "subject_name": "mara", "actions": []string{"example.hello.card.manage"}}}}, nil); code != 403 {
