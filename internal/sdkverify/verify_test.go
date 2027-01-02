@@ -209,7 +209,7 @@ func TestVerifyExamplePlugins(t *testing.T) {
 	}
 	for id, grants := range map[string][]string{
 		"hello": {"content.inspect", "workflow.run", "files.inspect", "audit.export", "analytics.read", "content.read", "media.read", "mail.inbound", "mail.sign"},
-		"notes": {"audit.write", "notify.send", "mail.send", "content.read", "content.write", "users.read", "emails.read"},
+		"notes": {"audit.write", "notify.send", "mail.send", "content.read", "content.write", "users.read", "emails.read", "roles.read"},
 	} {
 		t.Run(id, func(t *testing.T) {
 			program := filepath.Join(t.TempDir(), id)
@@ -254,7 +254,7 @@ func TestVerifyRollback(t *testing.T) {
 		t.Skip("the kernel offers no Landlock")
 	}
 	made := trackDatabases(t)
-	grants := []string{"audit.write", "notify.send", "mail.send", "content.read", "content.write", "users.read", "emails.read"}
+	grants := []string{"audit.write", "notify.send", "mail.send", "content.read", "content.write", "users.read", "emails.read", "roles.read"}
 	// the program; changeMain, when not nil, changes its code
 	build := func(changeMain func(string) string) string {
 		t.Helper()
