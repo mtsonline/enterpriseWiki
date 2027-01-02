@@ -350,7 +350,10 @@ func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 				{"name": "welcome_subject", "label": tr("Subject of the welcome e-mail", "Betreff der Willkommens-E-Mail"), "type": "text", "value": cur.WelcomeSubject},
 				{"name": "welcome_body", "label": tr("Text of the welcome e-mail", "Text der Willkommens-E-Mail"), "type": "textarea", "value": cur.WelcomeBody,
 					"help": tr("Goes to each contact who confirms the sign-up. Leave subject and text empty for none.",
-						"Geht an jeden Kontakt, der die Anmeldung bestätigt. Betreff und Text leer lassen für keine.")}}},
+						"Geht an jeden Kontakt, der die Anmeldung bestätigt. Betreff und Text leer lassen für keine.")},
+				{"name": "web_link", "label": tr("Start each issue page with a link to the page", "Jede Ausgabe-Seite mit einem Link zur Seite beginnen"), "type": "bool", "value": strconv.FormatBool(cur.WebLink),
+					"help": tr("Only useful if the recipients may view the page, for example in a public category. The link leads to the version in the language of the e-mail.",
+						"Nur sinnvoll, wenn die Empfänger die Seite sehen dürfen, zum Beispiel in einer öffentlichen Kategorie. Der Link führt zur Fassung in der Sprache der E-Mail.")}}},
 	}}, nil
 }
 

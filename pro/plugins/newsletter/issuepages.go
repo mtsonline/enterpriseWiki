@@ -142,6 +142,7 @@ type issueContent struct {
 	Subject  string
 	Text     string
 	HTML     string
+	URL      string // the address of the page in the wiki
 	Element  int64
 	Revision int64
 	// Versions: for a page, each language it goes out in (its original
@@ -183,7 +184,7 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 	}
 	base := plugin.Call(r.Context()).GetSiteUrl()
 	first := versionOf(e, base, c.Subject)
-	c.Subject, c.Text, c.HTML, c.Revision = first.Subject, first.Text, first.HTML, first.Revision
+	c.Subject, c.Text, c.HTML, c.URL, c.Revision = first.Subject, first.Text, first.HTML, first.URL, first.Revision
 	c.Default = e.GetLanguage()
 	c.Versions = map[string]issueVersion{c.Default: first}
 	c.Interactive = interactive(e.GetHtml())
@@ -225,14 +226,23 @@ const maxVersions = 50
 // issueVersion is an issue page in one language: the subject (its
 // title), the text, the HTML for mail programs and its revision.
 type issueVersion struct {
-	Subject, Text, HTML string
-	Revision            int64
+	Subject, Text, HTML, URL string
+	Revision                 int64
 }
 
 // versionOf is the version of an issue page as the host showed it.
 func versionOf(e *pluginv1.Element, base, fallback string) issueVersion {
 	return issueVersion{Subject: pickTitle(e.GetTitle().GetText(), e.GetLanguage(), fallback),
-		Text: htmlText(e.GetHtml(), base), HTML: emailHTML(e.GetHtml(), base), Revision: e.GetRevision()}
+		Text: htmlText(e.GetHtml(), base), HTML: emailHTML(e.GetHtml(), base), URL: pageURL(base, e.GetPath()), Revision: e.GetRevision()}
+}
+
+// pageURL is the address of a page of the wiki, or "" if the wiki named
+// none (an address of the wiki always starts with one slash).
+func pageURL(base, path string) string {
+	if base == "" || !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return ""
+	}
+	return strings.TrimRight(base, "/") + path
 }
 
 // versionFor is the language of the version a contact with the language

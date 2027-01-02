@@ -70,6 +70,7 @@ A sign-up is taken only for a newsletter the plugin knows: made with its action,
 - `footer`, for example the imprint. It ends every issue, every test and every e-mail of a sign-up; the e-mail with the link otherwise carries only the confirmation and its link.
 - `name_fallback`, the name for `{{person.display_name}}` of a contact without one.
 - `welcome_subject` and `welcome_body` (both or neither): the welcome e-mail to each contact who confirms the sign-up, with `{{person.display_name}}` and `{{person.email}}`. If e-mail to other addresses is no longer allowed, the confirmation still works and the welcome is left out.
+- `web_link`: an issue written as a page starts with the link *View in the browser* to its page, in the version of the e-mail's language (also in a test). Only useful where the recipients may view the page, for example in a public category; the wiki checks the rights when the link is opened.
 
 | Action | Route | Who |
 |---|---|---|

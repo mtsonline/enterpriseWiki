@@ -70,6 +70,7 @@ Eine Anmeldung wird nur für einen Newsletter angenommen, den das Plugin kennt: 
 - `footer`, zum Beispiel das Impressum. Sie beendet jede Ausgabe, jeden Test und jede E-Mail einer Anmeldung; die E-Mail mit dem Link enthält sonst nur die Bestätigung und ihren Link.
 - `name_fallback`, den Namen für `{{person.display_name}}` bei einem Kontakt ohne Namen.
 - `welcome_subject` und `welcome_body` (beide oder keines): die Willkommens-E-Mail an jeden Kontakt, der die Anmeldung bestätigt, mit `{{person.display_name}}` und `{{person.email}}`. Ist E-Mail an andere Adressen nicht mehr erlaubt, funktioniert die Bestätigung trotzdem, und die Willkommens-E-Mail entfällt.
+- `web_link`: Eine als Seite geschriebene Ausgabe beginnt mit dem Link *Im Browser ansehen* zu ihrer Seite, in der Fassung der Sprache der E-Mail (auch in einem Test). Nur sinnvoll, wo die Empfänger die Seite sehen dürfen, zum Beispiel in einer öffentlichen Kategorie; das Wiki prüft die Rechte, wenn der Link geöffnet wird.
 
 | Aktion | Route | Wer |
 |---|---|---|

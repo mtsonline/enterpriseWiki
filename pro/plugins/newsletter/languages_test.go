@@ -26,7 +26,7 @@ func TestMailParts(t *testing.T) {
 		"en": {Subject: "News", Text: "Hello {{person.display_name}}", HTML: "<p>Hello</p>"},
 		"de": {Subject: "Neues", Text: "Hallo", HTML: "<p>Hallo</p>"},
 		"fr": {Subject: "Nouvelles", Text: "Bonjour", HTML: "<p>Bonjour</p>"}}}
-	subject, text, html := mailParts(page, "\n\nExample Ltd")
+	subject, text, html := mailParts(page, letters{footer: "\n\nExample Ltd"})
 	var s, tx, h map[string]string
 	for raw, into := range map[string]*map[string]string{string(subject): &s, string(text): &tx, string(html): &h} {
 		if err := json.Unmarshal([]byte(raw), into); err != nil {
@@ -43,9 +43,29 @@ func TestMailParts(t *testing.T) {
 	if !strings.Contains(h["de"], "<p>Hallo</p>") || !strings.Contains(h["de"], "Um diesen Newsletter") || !strings.Contains(h["fr"], "To receive this newsletter") {
 		t.Fatalf("the HTML: %q", h)
 	}
+	// with the link to the page: at the start, in the language of each
+	page.Versions["de"] = issueVersion{Subject: "Neues", Text: "Hallo", HTML: "<p>Hallo</p>", URL: "https://wiki.example.com/news/neues"}
+	_, text, html = mailParts(page, letters{webLink: true})
+	if !strings.Contains(string(text), `"de":"Im Browser ansehen: https://wiki.example.com/news/neues\n\nHallo`) ||
+		!strings.Contains(string(html), `\u003cp\u003e\u003ca href=\"https://wiki.example.com/news/neues\"\u003eIm Browser ansehen\u003c/a\u003e`) ||
+		strings.Contains(string(text), "View in the browser") {
+		t.Fatalf("the link to the page: %s %s", text, html)
+	}
 	text1 := issueContent{Subject: "Plain", Text: "Words"}
-	subject, text, html = mailParts(text1, "")
+	subject, text, html = mailParts(text1, letters{webLink: true})
 	if string(html) != "" || !strings.Contains(string(subject), `"de":"Plain"`) || !strings.Contains(string(text), `"en":"Words`) {
 		t.Fatalf("a text issue: %s %s %s", subject, text, html)
+	}
+}
+
+// TestPageURL: only an address of the wiki itself becomes a link.
+func TestPageURL(t *testing.T) {
+	for path, want := range map[string]string{"/news/one": "https://wiki.example.com/news/one", "": "", "//evil.example.com/x": "", "https://evil.example.com": ""} {
+		if got := pageURL("https://wiki.example.com/", path); got != want {
+			t.Errorf("%q: %q", path, got)
+		}
+	}
+	if pageURL("", "/news") != "" {
+		t.Error("without the address of the wiki")
 	}
 }
