@@ -177,8 +177,14 @@ func (s sdkWorkflow) RunWorkflowExt(ctx context.Context, c content.WorkflowExtCa
 		return content.WorkflowExtResult{Failed: true, Message: err.Error()}, nil
 	}
 	data, _ := json.Marshal(c.Data)
+	trigger := ""
+	if len(c.Trigger) > 0 {
+		b, _ := json.Marshal(c.Trigger)
+		trigger = string(b)
+	}
 	p := identity.From(ctx)
-	wf := &pluginv1.WorkflowContext{Case: &pluginv1.ObjectRef{Kind: "workflow.process.case", Id: strconv.FormatInt(c.CaseID, 10)}, Workflow: elementRef(c.WorkflowID), DataJson: string(data)}
+	wf := &pluginv1.WorkflowContext{Case: &pluginv1.ObjectRef{Kind: "workflow.process.case", Id: strconv.FormatInt(c.CaseID, 10)}, Workflow: elementRef(c.WorkflowID), DataJson: string(data),
+		TriggerJson: trigger}
 	call := sdkhost.Call{RequestID: newCallID(), Principal: PluginPrincipal(p), Site: s.a.Site, Language: policyLanguage(p, ""), Identity: p}
 	tctx, cancel := context.WithTimeout(ctx, workflowExtTimeout)
 	defer cancel()

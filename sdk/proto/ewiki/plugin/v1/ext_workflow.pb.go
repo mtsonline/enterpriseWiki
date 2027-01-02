@@ -102,8 +102,15 @@ type WorkflowContext struct {
 	// Data of the case (form answers, results of earlier steps) as JSON.
 	DataJson string `protobuf:"bytes,3,opt,name=data_json,json=dataJson,proto3" json:"data_json,omitempty"`
 	// Who started it, and for steps: who the step acts for.
-	Starter       *PersonRef   `protobuf:"bytes,4,opt,name=starter,proto3" json:"starter,omitempty"`
-	Context       *CallContext `protobuf:"bytes,5,opt,name=context,proto3" json:"context,omitempty"`
+	Starter *PersonRef   `protobuf:"bytes,4,opt,name=starter,proto3" json:"starter,omitempty"`
+	Context *CallContext `protobuf:"bytes,5,opt,name=context,proto3" json:"context,omitempty"`
+	// The variables of the trigger that started the case, as a JSON object
+	// of strings ("trigger.data.<key>" for the data of a match of a
+	// trigger of an extension, "trigger.object.*" and others for triggers of
+	// the wiki); empty for a case started by hand. The wiki keeps them as
+	// the trigger gave them: no person of the case changes them, unlike
+	// data_json.
+	TriggerJson   string `protobuf:"bytes,6,opt,name=trigger_json,json=triggerJson,proto3" json:"trigger_json,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -171,6 +178,13 @@ func (x *WorkflowContext) GetContext() *CallContext {
 		return x.Context
 	}
 	return nil
+}
+
+func (x *WorkflowContext) GetTriggerJson() string {
+	if x != nil {
+		return x.TriggerJson
+	}
+	return ""
 }
 
 type RunStepRequest struct {
@@ -857,13 +871,14 @@ var File_ewiki_plugin_v1_ext_workflow_proto protoreflect.FileDescriptor
 
 const file_ewiki_plugin_v1_ext_workflow_proto_rawDesc = "" +
 	"\n" +
-	"\"ewiki/plugin/v1/ext_workflow.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/common.proto\"\x84\x02\n" +
+	"\"ewiki/plugin/v1/ext_workflow.proto\x12\x0fewiki.plugin.v1\x1a\x1cewiki/plugin/v1/common.proto\"\xa7\x02\n" +
 	"\x0fWorkflowContext\x12.\n" +
 	"\x04case\x18\x01 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\x04case\x126\n" +
 	"\bworkflow\x18\x02 \x01(\v2\x1a.ewiki.plugin.v1.ObjectRefR\bworkflow\x12\x1b\n" +
 	"\tdata_json\x18\x03 \x01(\tR\bdataJson\x124\n" +
 	"\astarter\x18\x04 \x01(\v2\x1a.ewiki.plugin.v1.PersonRefR\astarter\x126\n" +
-	"\acontext\x18\x05 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\"\xc6\x01\n" +
+	"\acontext\x18\x05 \x01(\v2\x1c.ewiki.plugin.v1.CallContextR\acontext\x12!\n" +
+	"\ftrigger_json\x18\x06 \x01(\tR\vtriggerJson\"\xc6\x01\n" +
 	"\x0eRunStepRequest\x12<\n" +
 	"\bworkflow\x18\x01 \x01(\v2 .ewiki.plugin.v1.WorkflowContextR\bworkflow\x12\x12\n" +
 	"\x04step\x18\x02 \x01(\tR\x04step\x12\x1f\n" +
