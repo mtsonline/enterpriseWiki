@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -146,7 +147,7 @@ func element(v *content.ElementView) *pluginv1.Element {
 
 // ListElements lists the elements of a visible category that the caller
 // may view, in the order of the category (position).
-func (b sdkContent) ListElements(ctx context.Context, q sdkhost.ContentQuery, category int64, recursive bool, types []string, offset, size int) ([]*pluginv1.Element, int, error) {
+func (b sdkContent) ListElements(ctx context.Context, q sdkhost.ContentQuery, category int64, recursive bool, types []string, since time.Time, offset, size int) ([]*pluginv1.Element, int, error) {
 	a, ctx, ok := b.as(ctx, q)
 	if !ok {
 		return nil, -1, errNothing
@@ -172,7 +173,11 @@ func (b sdkContent) ListElements(ctx context.Context, q sdkhost.ContentQuery, ca
 	if set.Empty() {
 		return []*pluginv1.Element{}, -1, nil
 	}
-	list, total, err := a.Content.ListIn(ctx, content.ListOptions{Sources: set, Order: "position", Limit: size, Offset: offset})
+	o := content.ListOptions{Sources: set, Order: "position", Limit: size, Offset: offset}
+	if !since.IsZero() {
+		o.Order, o.UpdatedAfter = "updated", since // what changed after it, the newest change first
+	}
+	list, total, err := a.Content.ListIn(ctx, o)
 	if err != nil {
 		return nil, -1, contentError(err)
 	}

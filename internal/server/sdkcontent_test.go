@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
 	"github.com/mtsonline/enterprisewiki/internal/db"
@@ -144,6 +145,26 @@ func TestSDKContent(t *testing.T) {
 	user.must("GET", fmt.Sprintf("/api/v1/x/example.notes/categories/%d/pages?sub=true&type=core.html", open.ID), nil, &l, 200)
 	if len(l.Pages) != 2 {
 		t.Fatalf("pages of the type: %+v", l)
+	}
+	// only what changed after a moment, the newest change first
+	var plan struct {
+		UpdatedAt time.Time `json:"updated_at"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", page.ID), nil, &plan, 200)
+	admin.must("PUT", fmt.Sprintf("/api/v1/elements/%d", deep.ID), map[string]any{"lang": "en", "title": "Detail", "body": htmlBody("<p>changed</p>")}, nil, 200)
+	since := func(at time.Time) []string {
+		t.Helper()
+		user.must("GET", fmt.Sprintf("/api/v1/x/example.notes/categories/%d/pages?sub=true&since=%s", open.ID, url.QueryEscape(at.UTC().Format(time.RFC3339Nano))), nil, &l, 200)
+		return titles(l)
+	}
+	if got := since(time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)); fmt.Sprint(got) != "[Detail Plan]" {
+		t.Fatalf("changed since long ago: %v", got)
+	}
+	if got := since(plan.UpdatedAt); fmt.Sprint(got) != "[Detail]" {
+		t.Fatalf("changed after the plan: %v", got)
+	}
+	if got := since(time.Now().Add(time.Hour)); len(got) != 0 {
+		t.Fatalf("changed in the future: %v", got)
 	}
 	// a category she may not view is not there
 	user.must("GET", fmt.Sprintf("/api/v1/x/example.notes/categories/%d/pages", closed.ID), nil, nil, 404)

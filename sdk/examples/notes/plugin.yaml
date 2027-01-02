@@ -207,7 +207,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["category"], "properties": {"category": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     query:
-      json: '{"type": "object", "additionalProperties": false, "properties": {"sub": {"type": "string", "enum": ["true", "false"]}, "type": {"type": "string", "maxLength": 128}, "cursor": {"type": "string", "pattern": "^[0-9]{0,9}$"}}}'
+      json: '{"type": "object", "additionalProperties": false, "properties": {"sub": {"type": "string", "enum": ["true", "false"]}, "type": {"type": "string", "maxLength": 128}, "cursor": {"type": "string", "pattern": "^[0-9]{0,9}$"}, "since": {"type": "string", "maxLength": 40}}}'
     response:
       json: '{"type": "object", "properties": {"pages": {"type": "array"}, "next": {"type": "string"}}}'
     success_status: 200

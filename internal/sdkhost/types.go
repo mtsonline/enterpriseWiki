@@ -122,7 +122,9 @@ type ContentBackend interface {
 	// subcategories if recursive; only of the given types, if any), at
 	// most size from offset; next is the next offset or -1 when there is
 	// nothing more.
-	ListElements(ctx context.Context, q ContentQuery, category int64, recursive bool, types []string, offset, size int) (list []*pluginv1.Element, next int, err error)
+	// ListElements lists in the order of the category; with since (not
+	// zero) only the elements changed after it, the newest change first.
+	ListElements(ctx context.Context, q ContentQuery, category int64, recursive bool, types []string, since time.Time, offset, size int) (list []*pluginv1.Element, next int, err error)
 	GetCategory(ctx context.Context, q ContentQuery, id int64) (*pluginv1.Category, error)
 	// ListCategories lists the categories below parent (0: the top).
 	ListCategories(ctx context.Context, q ContentQuery, parent int64) ([]*pluginv1.Category, error)

@@ -157,6 +157,8 @@ message ListElementsRequest {
   // Include subcategories.
   bool recursive = 2;
   repeated string types = 3;
+  // Only the elements changed after this moment, the newest change first
+  // (without it: all, in the order of the category).
   google.protobuf.Timestamp updated_since = 4;
   PageRequest page = 5;
 }
