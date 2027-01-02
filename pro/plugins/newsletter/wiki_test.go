@@ -366,7 +366,9 @@ func TestNewsletterManageView(t *testing.T) {
 	named := map[string]map[string]any{}
 	walk(v.Tree, named)
 	id := fmt.Sprint(nl.ID)
-	for _, a := range []string{"pro.newsletter.contacts.add", "pro.newsletter.contacts.remove", "pro.newsletter.issues.add",
+	// "New issue" makes a page (pro.newsletter.issues.page); only a
+	// newsletter of plain text offers a subject and a text (issues.add)
+	for _, a := range []string{"pro.newsletter.contacts.add", "pro.newsletter.contacts.remove", "pro.newsletter.issues.page",
 		"pro.newsletter.issues.update", "pro.newsletter.issues.test", "pro.newsletter.issues.remove", "pro.newsletter.issues.send"} {
 		if named[a] == nil || named[a]["newsletter"] != id {
 			t.Errorf("the view has no %s for the newsletter: %v", a, named[a])
@@ -378,6 +380,18 @@ func TestNewsletterManageView(t *testing.T) {
 	if named["pro.newsletter.issues.update"]["issue"] != fmt.Sprint(draft.ID) {
 		t.Errorf("the form of the draft names another issue: %v", named["pro.newsletter.issues.update"])
 	}
+	if named["pro.newsletter.issues.add"] != nil {
+		t.Errorf("a newsletter of pages offers a text issue: %v", named["pro.newsletter.issues.add"])
+	}
+	admin.must("PUT", nlPath+"/settings", map[string]any{"text_only": true}, nil, 204)
+	var tv view
+	admin.must("GET", viewPath, nil, &tv, 200)
+	textOnly := map[string]map[string]any{}
+	walk(tv.Tree, textOnly)
+	if textOnly["pro.newsletter.issues.add"]["newsletter"] != id || textOnly["pro.newsletter.issues.page"] != nil || tv.Actions["pro.newsletter.issues.add"].Path == "" {
+		t.Errorf("a newsletter of plain text: %v", textOnly)
+	}
+	admin.must("PUT", nlPath+"/settings", map[string]any{"text_only": false}, nil, 204)
 	// the form adds a contact through the path the wiki fills (as the
 	// browser does, internal/uitree and web/src/core/actionpath.ts)
 	admin.must("POST", "/api/v1/x/pro.newsletter/"+strings.Replace(v.Actions["pro.newsletter.contacts.add"].Path, "{newsletter}", id, 1),
