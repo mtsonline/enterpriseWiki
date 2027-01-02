@@ -913,7 +913,7 @@ func TestNewsletterIssuePage(t *testing.T) {
 	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Designed news", "text": "For you."}, &nl, 201)
 	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
 	addr := func(n string) string { return n + stamp + "@example.com" }
-	admin.must("PUT", nlPath+"/settings", map[string]string{"footer": "Example Ltd", "name_fallback": "dear reader"}, nil, 204)
+	admin.must("PUT", nlPath+"/settings", map[string]any{"footer": "Example Ltd", "name_fallback": "dear reader", "web_link": true}, nil, 204)
 	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "consent": true,
 		"data": "email,name,language\n" + addr("dora") + ",Dora,\n" + addr("hans") + ",Hans,DE\n" + addr("finn") + ",Finn,fr\n"}, nil, 200)
 	var bad struct {
@@ -1008,6 +1008,9 @@ func TestNewsletterIssuePage(t *testing.T) {
 	mailFind(t, addr("hans"), regexp.MustCompile(`Gestaltet `+stamp))
 	mailFind(t, addr("hans"), regexp.MustCompile(`lieber Leser Hans\.`))
 	mailFind(t, addr("hans"), regexp.MustCompile(`Um diesen Newsletter nicht mehr zu erhalten`))
+	// with the link to the page, in the language of each
+	mailFind(t, addr("dora"), regexp.MustCompile(`View in the browser: https?://[^\s]+/`))
+	mailFind(t, addr("hans"), regexp.MustCompile(`Im Browser ansehen: https?://[^\s]+/`))
 
 	// the page stays as it went out
 	if st, b := save("Changed "+stamp, nl.ID); st != 400 || !bytes.Contains(b, []byte("sent")) {

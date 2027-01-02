@@ -22,6 +22,9 @@ CREATE TABLE newsletters (
     welcome_subject text NOT NULL DEFAULT '' CHECK (length(welcome_subject) <= 190 AND welcome_subject !~ '[[:cntrl:]]'),
     welcome_body    text NOT NULL DEFAULT '' CHECK (length(welcome_body) <= 10000),
     CHECK ((welcome_subject = '') = (welcome_body = '')),
+    -- an issue written as a page starts with a link to its page (useful
+    -- where the recipients may view it, for example a public category)
+    web_link    boolean NOT NULL DEFAULT false,
     created_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (site, id)
 );

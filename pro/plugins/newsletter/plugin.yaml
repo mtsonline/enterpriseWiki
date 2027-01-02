@@ -330,7 +330,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     response:
-      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "footer": {"type": "string"}, "name_fallback": {"type": "string"}, "welcome_subject": {"type": "string"}, "welcome_body": {"type": "string"}}}'
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "footer": {"type": "string"}, "name_fallback": {"type": "string"}, "welcome_subject": {"type": "string"}, "welcome_body": {"type": "string"}, "web_link": {"type": "boolean"}}}'
     success_status: 200
     examples:
       - name: default
@@ -347,7 +347,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "properties": {"footer": {"type": "string", "maxLength": 2000}, "name_fallback": {"type": "string", "maxLength": 100}, "welcome_subject": {"type": "string", "maxLength": 190}, "welcome_body": {"type": "string", "maxLength": 10000}}}'
+      json: '{"type": "object", "additionalProperties": false, "properties": {"footer": {"type": "string", "maxLength": 2000}, "name_fallback": {"type": "string", "maxLength": 100}, "welcome_subject": {"type": "string", "maxLength": 190}, "welcome_body": {"type": "string", "maxLength": 10000}, "web_link": {"type": "boolean", "description": "an issue written as a page starts with a link to its page"}}}'
     success_status: 204
     examples:
       - name: default

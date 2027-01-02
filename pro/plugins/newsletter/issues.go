@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"html"
 	"io"
 	"net/http"
 	"slices"
@@ -231,15 +232,22 @@ func (n *newsletter) testIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 	}
 	if err == nil {
 		err = inTx(r.Context(), db, func(tx *sql.Tx) error {
-			footer, fallback, err := lettersOf(r.Context(), tx, site(call), nl)
+			l, err := lettersOf(r.Context(), tx, site(call), nl)
 			if err != nil {
 				return err
 			}
+			footer, fallback := l.footer, l.fallback
+			startText, startHTML := map[string]string{}, map[string]string{}
+			if l.webLink && c.URL != "" {
+				for _, lang := range []string{"en", "de"} {
+					startText[lang], startHTML[lang] = webLinkText(c.URL, lang), webLinkHTML(c.URL, lang)
+				}
+			}
 			subj, _ := json.Marshal(map[string]string{"en": "[Test] " + testMarks(c.Subject, "en", fallback), "de": "[Test] " + testMarks(c.Subject, "de", fallback)})
-			text, _ := json.Marshal(map[string]string{"en": testMarks(c.Text, "en", fallback) + footer, "de": testMarks(c.Text, "de", fallback) + footer})
+			text, _ := json.Marshal(map[string]string{"en": startText["en"] + testMarks(c.Text, "en", fallback) + footer, "de": startText["de"] + testMarks(c.Text, "de", fallback) + footer})
 			var htmlParts []byte
 			if c.HTML != "" {
-				htmlParts, _ = json.Marshal(map[string]string{"en": testMarks(c.HTML, "en", fallback) + htmlFooter(footer, "en", false), "de": testMarks(c.HTML, "de", fallback) + htmlFooter(footer, "de", false)})
+				htmlParts, _ = json.Marshal(map[string]string{"en": startHTML["en"] + testMarks(c.HTML, "en", fallback) + htmlFooter(footer, "en", false), "de": startHTML["de"] + testMarks(c.HTML, "de", fallback) + htmlFooter(footer, "de", false)})
 			}
 			people, _ := json.Marshal(ids)
 			err = withHTML(r.Context(), tx, htmlParts, func(h any) error {
@@ -330,11 +338,12 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 		if count > limit {
 			return errTooMany
 		}
-		footer, fallback, err := lettersOf(r.Context(), tx, site(call), nl)
+		l, err := lettersOf(r.Context(), tx, site(call), nl)
 		if err != nil {
 			return err
 		}
-		subj, text, htmlParts := mailParts(c, footer)
+		fallback := l.fallback
+		subj, text, htmlParts := mailParts(c, l)
 		after := int64(0)
 		for {
 			portion, last, err := contactPortion(r.Context(), tx, site(call), nl, after, fallback, c)
@@ -391,21 +400,25 @@ var errTooMany = errors.New("too many recipients")
 // mailParts are the subject, the text and the HTML (JSON null for none)
 // of list mail for an issue, by language: for a page one of each version,
 // for a text issue the text with the line to leave in English and German.
-func mailParts(c issueContent, footer string) (subject, text, htmlParts []byte) {
+func mailParts(c issueContent, l letters) (subject, text, htmlParts []byte) {
 	subjects, texts, htmls := map[string]string{}, map[string]string{}, map[string]string{}
-	add := func(lang, subj, body, page string) {
+	add := func(lang, subj, body, page, url string) {
+		startText, startHTML := "", ""
+		if l.webLink && url != "" {
+			startText, startHTML = webLinkText(url, lang), webLinkHTML(url, lang)
+		}
 		subjects[lang] = personalize(subj)
-		texts[lang] = personalize(body) + footer + "\n\n--\n" + leaveLine(lang) + ": {{unsubscribe_url}}"
+		texts[lang] = startText + personalize(body) + l.footer + "\n\n--\n" + leaveLine(lang) + ": {{unsubscribe_url}}"
 		if page != "" {
-			htmls[lang] = personalize(page) + htmlFooter(footer, mailLang(lang), true)
+			htmls[lang] = startHTML + personalize(page) + htmlFooter(l.footer, mailLang(lang), true)
 		}
 	}
 	if len(c.Versions) == 0 {
-		add("en", c.Subject, c.Text, c.HTML)
-		add("de", c.Subject, c.Text, c.HTML)
+		add("en", c.Subject, c.Text, c.HTML, "")
+		add("de", c.Subject, c.Text, c.HTML, "")
 	}
 	for lang, v := range c.Versions {
-		add(lang, v.Subject, v.Text, v.HTML)
+		add(lang, v.Subject, v.Text, v.HTML, v.URL)
 	}
 	subject, _ = json.Marshal(subjects)
 	text, _ = json.Marshal(texts)
@@ -508,21 +521,46 @@ func (n *newsletter) limit(ctx context.Context, key string) (int64, error) {
 	return 0, errors.New("unknown limit " + strconv.Quote(key))
 }
 
-// lettersOf is what the newsletter adds to its e-mails: the footer (for
-// example the imprint) as it ends an e-mail, or "" when none is set, and
-// the name for {{person.display_name}} of a contact without one.
-func lettersOf(ctx context.Context, tx *sql.Tx, st string, nl int64) (footer, fallback string, err error) {
-	err = tx.QueryRowContext(ctx, `SELECT footer, name_fallback FROM newsletters WHERE site = $1 AND id = $2`, st, nl).Scan(&footer, &fallback)
+// letters is what the newsletter adds to its e-mails: the footer (for
+// example the imprint) as it ends an e-mail, or "" when none is set, the
+// name for {{person.display_name}} of a contact without one, and whether
+// an issue page starts with the link to its page.
+type letters struct {
+	footer, fallback string
+	webLink          bool
+}
+
+// lettersOf reads what the newsletter adds to its e-mails.
+func lettersOf(ctx context.Context, tx *sql.Tx, st string, nl int64) (letters, error) {
+	var l letters
+	err := tx.QueryRowContext(ctx, `SELECT footer, name_fallback, web_link FROM newsletters WHERE site = $1 AND id = $2`, st, nl).Scan(&l.footer, &l.fallback, &l.webLink)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", nil
+		return letters{}, nil
 	}
 	if err != nil {
-		return "", "", err
+		return letters{}, err
 	}
-	if footer != "" {
-		footer = "\n\n--\n" + footer
+	if l.footer != "" {
+		l.footer = "\n\n--\n" + l.footer
 	}
-	return footer, fallback, nil
+	return l, nil
+}
+
+// webLinkText and webLinkHTML start an issue page with the link to its
+// page (the address in the wiki, in the language of the e-mail).
+func webLinkText(url, lang string) string {
+	if mailLang(lang) == "de" {
+		return "Im Browser ansehen: " + url + "\n\n"
+	}
+	return "View in the browser: " + url + "\n\n"
+}
+
+func webLinkHTML(url, lang string) string {
+	label := "View in the browser"
+	if mailLang(lang) == "de" {
+		label = "Im Browser ansehen"
+	}
+	return `<p><a href="` + html.EscapeString(url) + `">` + label + `</a></p>`
 }
 
 // settings are the settings of a newsletter.
@@ -531,6 +569,7 @@ type settings struct {
 	NameFallback   string `json:"name_fallback"`
 	WelcomeSubject string `json:"welcome_subject"`
 	WelcomeBody    string `json:"welcome_body"`
+	WebLink        bool   `json:"web_link"`
 }
 
 // settingsInput is the body of a change of the settings: a field that is
@@ -540,6 +579,7 @@ type settingsInput struct {
 	NameFallback   *string `json:"name_fallback"`
 	WelcomeSubject *string `json:"welcome_subject"`
 	WelcomeBody    *string `json:"welcome_body"`
+	WebLink        *bool   `json:"web_link"`
 }
 
 // readSettings reads the settings of a newsletter (the defaults if the
@@ -548,8 +588,8 @@ func readSettings(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, st string, nl int64) (settings, error) {
 	var out settings
-	err := q.QueryRowContext(ctx, `SELECT footer, name_fallback, welcome_subject, welcome_body FROM newsletters WHERE site = $1 AND id = $2`, st, nl).
-		Scan(&out.Footer, &out.NameFallback, &out.WelcomeSubject, &out.WelcomeBody)
+	err := q.QueryRowContext(ctx, `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link FROM newsletters WHERE site = $1 AND id = $2`, st, nl).
+		Scan(&out.Footer, &out.NameFallback, &out.WelcomeSubject, &out.WelcomeBody, &out.WebLink)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings{}, nil
 	}
@@ -585,7 +625,7 @@ func getSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": nl, "footer": s.Footer, "name_fallback": s.NameFallback,
-		"welcome_subject": s.WelcomeSubject, "welcome_body": s.WelcomeBody})
+		"welcome_subject": s.WelcomeSubject, "welcome_body": s.WelcomeBody, "web_link": s.WebLink})
 }
 
 // putSettings changes the settings of a newsletter (who manages it); the
@@ -604,8 +644,8 @@ func putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	invalid := ""
 	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
 		var cur settings
-		err := tx.QueryRowContext(r.Context(), `SELECT footer, name_fallback, welcome_subject, welcome_body FROM newsletters WHERE site = $1 AND id = $2 FOR UPDATE`,
-			site(call), nl).Scan(&cur.Footer, &cur.NameFallback, &cur.WelcomeSubject, &cur.WelcomeBody)
+		err := tx.QueryRowContext(r.Context(), `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link FROM newsletters WHERE site = $1 AND id = $2 FOR UPDATE`,
+			site(call), nl).Scan(&cur.Footer, &cur.NameFallback, &cur.WelcomeSubject, &cur.WelcomeBody, &cur.WebLink)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errNotFound // the action's wrapper registers every newsletter it is called for
 		}
@@ -618,15 +658,18 @@ func putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 				*f.dst = strings.TrimSpace(*f.v)
 			}
 		}
+		if in.WebLink != nil {
+			cur.WebLink = *in.WebLink
+		}
 		if invalid = cur.valid(); invalid != "" {
 			return nil
 		}
-		if _, err := tx.ExecContext(r.Context(), `UPDATE newsletters SET footer = $3, name_fallback = $4, welcome_subject = $5, welcome_body = $6 WHERE site = $1 AND id = $2`,
-			site(call), nl, cur.Footer, cur.NameFallback, cur.WelcomeSubject, cur.WelcomeBody); err != nil {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE newsletters SET footer = $3, name_fallback = $4, welcome_subject = $5, welcome_body = $6, web_link = $7 WHERE site = $1 AND id = $2`,
+			site(call), nl, cur.Footer, cur.NameFallback, cur.WelcomeSubject, cur.WelcomeBody, cur.WebLink); err != nil {
 			return err
 		}
 		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.settings", nl, map[string]any{
-			"footer": cur.Footer != "", "name_fallback": cur.NameFallback != "", "welcome": cur.WelcomeBody != ""})
+			"footer": cur.Footer != "", "name_fallback": cur.NameFallback != "", "welcome": cur.WelcomeBody != "", "web_link": cur.WebLink})
 	})
 	switch {
 	case errors.Is(err, errNotFound):
