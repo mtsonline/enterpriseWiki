@@ -431,7 +431,10 @@ type PollRequest struct {
 	Trigger    string                 `protobuf:"bytes,1,opt,name=trigger,proto3" json:"trigger,omitempty"`
 	ConfigJson string                 `protobuf:"bytes,2,opt,name=config_json,json=configJson,proto3" json:"config_json,omitempty"`
 	// Position the plugin returned last time (opaque).
-	Cursor        string `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	Cursor string `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	// Site whose workflow asks (as CallContext.site): the matches belong to
+	// this site only; the wiki asks for each site on its own.
+	Site          string `protobuf:"bytes,4,opt,name=site,proto3" json:"site,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -483,6 +486,13 @@ func (x *PollRequest) GetConfigJson() string {
 func (x *PollRequest) GetCursor() string {
 	if x != nil {
 		return x.Cursor
+	}
+	return ""
+}
+
+func (x *PollRequest) GetSite() string {
+	if x != nil {
+		return x.Site
 	}
 	return ""
 }
@@ -869,12 +879,13 @@ const file_ewiki_plugin_v1_ext_workflow_proto_rawDesc = "" +
 	"\vconfig_json\x18\x03 \x01(\tR\n" +
 	"configJson\"*\n" +
 	"\x10EvaluateResponse\x12\x16\n" +
-	"\x06result\x18\x01 \x01(\bR\x06result\"`\n" +
+	"\x06result\x18\x01 \x01(\bR\x06result\"t\n" +
 	"\vPollRequest\x12\x18\n" +
 	"\atrigger\x18\x01 \x01(\tR\atrigger\x12\x1f\n" +
 	"\vconfig_json\x18\x02 \x01(\tR\n" +
 	"configJson\x12\x16\n" +
-	"\x06cursor\x18\x03 \x01(\tR\x06cursor\"\x9b\x01\n" +
+	"\x06cursor\x18\x03 \x01(\tR\x06cursor\x12\x12\n" +
+	"\x04site\x18\x04 \x01(\tR\x04site\"\x9b\x01\n" +
 	"\fPollResponse\x12=\n" +
 	"\amatches\x18\x01 \x03(\v2#.ewiki.plugin.v1.PollResponse.MatchR\amatches\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x1a4\n" +

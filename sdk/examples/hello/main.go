@@ -1038,7 +1038,9 @@ func (h *hello) Poll(_ context.Context, req *pluginv1.PollRequest) (*pluginv1.Po
 	last, _ := h.lastGreeting.Load().(string)
 	res := &pluginv1.PollResponse{Cursor: strconv.FormatInt(from, 10)}
 	for i := from + 1; i <= n && len(res.Matches) < 100; i++ {
-		d := map[string]any{"number": i, "tag": cfg.Tag}
+		// the site whose workflow asks (a plugin with data per site gives
+		// only that site's matches)
+		d := map[string]any{"number": i, "tag": cfg.Tag, "site": req.GetSite()}
 		if i == n {
 			d["text"] = last
 		}

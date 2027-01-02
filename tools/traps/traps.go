@@ -1541,6 +1541,13 @@ var traps = []trap{
 		Pkg:  "./plugins/core_macros/", Tests: "^TestFormula$",
 	},
 	{
+		ID: "workflow.poll-site", About: "a trigger of an SDK plugin is asked without the site whose workflow asks",
+		File: "internal/app/sdkworkflow.go",
+		Old:  "Cursor: c.Cursor, Site: s.a.Site})",
+		New:  "Cursor: c.Cursor})",
+		Pkg:  "./internal/server/", Tests: "^TestSDKWorkflowTriggers$",
+	},
+	{
 		ID: "people.card-own", About: "the list_own permission shows people outside the own groups",
 		File: "plugins/content_team/macros.go",
 		Old:  "\tcase auth.ListOwn:\n\t\tif !ok {",
