@@ -84,6 +84,11 @@ func (n *newsletter) scheduleIssue(w http.ResponseWriter, r *http.Request, db *s
 		sendError(w, outdatedError{c.Outdated})
 		return
 	}
+	// with an approval: planned only as approved (checked again at the send)
+	if err := inTx(ctx, db, func(tx *sql.Tx) error { return checkApproval(ctx, tx, st, nl, id, c) }); err != nil {
+		sendError(w, err)
+		return
+	}
 	// the mandate first (the host is not part of the transaction); if the
 	// issue cannot take it, it is revoked again
 	m, err := n.host.Mandates.CreateMandate(plugin.ForCall(ctx), &pluginv1.CreateMandateRequest{
@@ -317,7 +322,7 @@ func transient(err error) bool {
 	var pgErr *pgconn.PgError
 	var outdated outdatedError
 	switch {
-	case errors.As(err, &outdated), errors.Is(err, errAudienceTooLarge), errors.Is(err, errTooMany),
+	case errors.As(err, &outdated), errors.As(err, new(errNeedsApproval)), errors.Is(err, errAudienceTooLarge), errors.Is(err, errTooMany),
 		errors.Is(err, errNotFound), errors.Is(err, errNotDraft), errors.Is(err, errIsPage):
 		return false
 	case errors.As(err, &pgErr):
@@ -340,6 +345,8 @@ func sendFailure(err error) string {
 	switch {
 	case errors.As(err, &outdated):
 		return "the translations " + strings.Join(outdated.langs, ", ") + " became older than the original after the send was scheduled"
+	case errors.As(err, new(errNeedsApproval)):
+		return err.Error()
 	case errors.Is(err, errAudienceTooLarge), errors.Is(err, errTooMany):
 		return "the newsletter has more recipients than an issue may reach (limit " + recipientsLimit + ")"
 	case errors.As(err, &pgErr) && pgErr.Code == "42501":

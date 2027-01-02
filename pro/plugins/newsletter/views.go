@@ -232,7 +232,8 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 	}
 	textOnly := cur.TextOnly
 	children := []node{}
-	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body, COALESCE(element, 0), scheduled_at, scheduled_outdated, COALESCE(scheduled_revision, 0), COALESCE(schedule_error, '')
+	drafts, err := db.QueryContext(ctx, `SELECT id, subject, body, COALESCE(element, 0), scheduled_at, scheduled_outdated, COALESCE(scheduled_revision, 0), COALESCE(schedule_error, ''),
+		COALESCE(review_state, ''), COALESCE(review_note, ''), review_send
 		FROM issues WHERE site = $3 AND newsletter = $1 AND state = 'draft' ORDER BY id DESC LIMIT $2`, nl, viewDrafts, st)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
@@ -242,8 +243,9 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		var issue, element, scheduledRevision int64
 		var subject, body, scheduleError string
 		var scheduled sql.NullTime
-		var scheduledOutdated bool
-		if err := drafts.Scan(&issue, &subject, &body, &element, &scheduled, &scheduledOutdated, &scheduledRevision, &scheduleError); err != nil {
+		var scheduledOutdated, reviewSend bool
+		var reviewState, reviewNote string
+		if err := drafts.Scan(&issue, &subject, &body, &element, &scheduled, &scheduledOutdated, &scheduledRevision, &scheduleError, &reviewState, &reviewNote, &reviewSend); err != nil {
 			return nil, status.Error(codes.Unavailable, "database")
 		}
 		p := node{"newsletter": id, "issue": strconv.FormatInt(issue, 10)}
@@ -273,10 +275,17 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 			part = append(part, node{"kind": "text", "text": tr("Draft: "+subject, "Entwurf: "+subject)})
 		}
 		page := stateOf(element)
-		if send {
+		// with an approval, sending and planning only once approved (the
+		// server checks it again, also that nothing changed since)
+		mayGo := send
+		if cur.ApprovalWorkflow != 0 {
+			part = append(part, reviewPart(p, subject, page, reviewState, reviewNote, reviewSend, write, send)...)
+			mayGo = send && reviewState == "approved"
+		}
+		if mayGo || scheduled.Valid {
 			part = append(part, schedulePart(p, subject, page, scheduled, scheduledOutdated, scheduledRevision, scheduleError)...)
 		}
-		if outdated := page.Outdated; send && len(outdated) > 0 {
+		if outdated := page.Outdated; mayGo && len(outdated) > 0 {
 			// older translations: sending asks to confirm that they go out
 			langs := strings.Join(outdated, ", ")
 			part = append(part, node{"kind": "form", "label": tr("Send "+subject+" to all contacts", subject+" an alle Kontakte verschicken"),
@@ -285,7 +294,7 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 					"label": tr("The translations "+langs+" are older than the original. Send them as they are.",
 						"Die Übersetzungen "+langs+" sind älter als das Original. Sie so verschicken, wie sie sind."),
 					"help": tr("Without this, update the translations first.", "Sonst aktualisieren Sie zuerst die Übersetzungen.")}}})
-		} else if send {
+		} else if mayGo {
 			part = append(part, node{"kind": "button", "label": tr("Send "+subject+" to all contacts", subject+" an alle Kontakte verschicken"),
 				"action": "pro.newsletter.issues.send", "params": p, "variant": "primary"})
 		}
@@ -325,6 +334,61 @@ func issuesPart(ctx context.Context, db *sql.DB, st string, nl int64, write, sen
 		children = append(children, node{"kind": "notice", "tone": "info", "text": tr("No issues yet.", "Noch keine Ausgaben.")})
 	}
 	return node{"kind": "section", "title": tr("Issues", "Ausgaben"), "children": children}, nil
+}
+
+// reviewPart shows the approval of a draft where the newsletter asks for
+// one: its state, the note of a rejection, and for who writes issues the
+// request (optionally to send right after the approval, for who may send)
+// or its withdrawal.
+func reviewPart(p node, subject string, page pageState, state, note string, sendAfter, write, send bool) []node {
+	var part []node
+	switch state {
+	case "pending":
+		text := tr(subject+" waits for approval.", subject+" wartet auf die Freigabe.")
+		if sendAfter {
+			text = tr(subject+" waits for approval and goes out right after it.", subject+" wartet auf die Freigabe und geht gleich danach hinaus.")
+		}
+		part = append(part, node{"kind": "notice", "tone": "info", "text": text})
+		if write {
+			part = append(part, node{"kind": "button", "label": tr("Withdraw the request for approval of "+subject, "Anfrage zur Freigabe von "+subject+" zurückziehen"),
+				"action": "pro.newsletter.issues.review_withdraw", "params": p, "variant": "secondary"})
+		}
+		return part
+	case "approved":
+		part = append(part, node{"kind": "notice", "tone": "success",
+			"text": tr(subject+" is approved. A change of the issue needs a new approval.", subject+" ist freigegeben. Eine Änderung der Ausgabe braucht eine neue Freigabe.")})
+	case "rejected":
+		text := tr(subject+" was not approved.", subject+" wurde nicht freigegeben.")
+		if note != "" {
+			text = tr(subject+" was not approved: "+note, subject+" wurde nicht freigegeben: "+note)
+		}
+		part = append(part, node{"kind": "notice", "tone": "warning", "text": text})
+	default:
+		part = append(part, node{"kind": "notice", "tone": "info",
+			"text": tr("This newsletter asks for an approval of each issue before it is sent.", "Dieser Newsletter verlangt vor dem Verschicken eine Freigabe jeder Ausgabe.")})
+	}
+	if !write {
+		return part
+	}
+	var fields []node
+	if send {
+		fields = append(fields, node{"name": "send", "type": "bool", "value": "false",
+			"label": tr("Send it to all contacts right after the approval", "Gleich nach der Freigabe an alle Kontakte verschicken"),
+			"help": tr("In your name and with your permissions at that time; you give a mandate for it, which you see in your profile.",
+				"In Ihrem Namen und mit Ihren Rechten zu diesem Zeitpunkt; Sie geben dafür eine Vollmacht, die Sie im Profil sehen.")})
+		if len(page.Outdated) > 0 {
+			langs := strings.Join(page.Outdated, ", ")
+			fields = append(fields, node{"name": "include_outdated", "type": "bool", "value": "false",
+				"label": tr("The translations "+langs+" are older than the original. Send them as they are.",
+					"Die Übersetzungen "+langs+" sind älter als das Original. Sie so verschicken, wie sie sind.")})
+		}
+	}
+	if len(fields) == 0 {
+		return append(part, node{"kind": "button", "label": tr("Ask for the approval of "+subject, "Freigabe von "+subject+" anfragen"),
+			"action": "pro.newsletter.issues.review", "params": p, "variant": "primary"})
+	}
+	return append(part, node{"kind": "form", "label": tr("Ask for the approval of "+subject, "Freigabe von "+subject+" anfragen"),
+		"action": "pro.newsletter.issues.review", "params": p, "submit": tr("Ask for approval", "Freigabe anfragen"), "fields": fields})
 }
 
 // schedulePart shows the planned send of a draft and lets a person who
@@ -452,7 +516,11 @@ func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 						"„Neue Ausgabe“ legt dann eine Ausgabe als reinen Text an, sonst eine Seite, die Sie mit dem Editor gestalten.")},
 				{"name": "web_link", "label": tr("Start each issue page with a link to the page", "Jede Ausgabe-Seite mit einem Link zur Seite beginnen"), "type": "bool", "value": strconv.FormatBool(cur.WebLink),
 					"help": tr("Only useful if the recipients may view the page, for example in a public category. The link leads to the version in the language of the e-mail.",
-						"Nur sinnvoll, wenn die Empfänger die Seite sehen dürfen, zum Beispiel in einer öffentlichen Kategorie. Der Link führt zur Fassung in der Sprache der E-Mail.")}}},
+						"Nur sinnvoll, wenn die Empfänger die Seite sehen dürfen, zum Beispiel in einer öffentlichen Kategorie. Der Link führt zur Fassung in der Sprache der E-Mail.")},
+				{"name": "approval_workflow", "label": tr("Workflow that approves issues before they are sent", "Workflow, der Ausgaben vor dem Verschicken freigibt"), "type": "number",
+					"value": strconv.FormatInt(cur.ApprovalWorkflow, 10), "required": true,
+					"help": tr("The number of the workflow page (it is in the address of the page); 0: issues need no approval. The workflow starts with the trigger \"A newsletter issue is to be approved\" and decides with the step \"Approve or reject the newsletter issue\".",
+						"Die Nummer der Workflow-Seite (sie steht in der Adresse der Seite); 0: Ausgaben brauchen keine Freigabe. Der Workflow beginnt mit dem Auslöser „Eine Newsletter-Ausgabe soll freigegeben werden“ und entscheidet mit dem Schritt „Die Newsletter-Ausgabe freigeben oder ablehnen“.")}}},
 	}}, nil
 }
 

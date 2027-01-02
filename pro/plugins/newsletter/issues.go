@@ -338,9 +338,12 @@ func (e outdatedError) Error() string {
 func sendError(w http.ResponseWriter, err error) {
 	var pgErr *pgconn.PgError
 	var outdated outdatedError
+	var needs errNeedsApproval
 	switch {
 	case errors.As(err, &outdated):
 		http.Error(w, outdated.Error(), http.StatusConflict)
+	case errors.As(err, &needs):
+		http.Error(w, needs.Error(), http.StatusConflict)
 	case errors.Is(err, errAudienceTooLarge):
 		http.Error(w, "the newsletter has more recipients than an issue may reach (limit "+recipientsLimit+")", http.StatusConflict)
 	case errors.Is(err, errTooMany):
@@ -398,6 +401,10 @@ func (n *newsletter) send(ctx context.Context, db *sql.DB, nl, id int64, withOut
 	sent := 0
 	err = inTx(ctx, db, func(tx *sql.Tx) error {
 		if err := lockDraft(ctx, tx, site(call), nl, id); err != nil {
+			return err
+		}
+		// an approval holds for exactly the content that goes out
+		if err := checkApproval(ctx, tx, site(call), nl, id, c); err != nil {
 			return err
 		}
 		if err := addWikiContacts(ctx, tx, site(call), nl, wiki, personID(call)); err != nil {
@@ -651,6 +658,8 @@ type settings struct {
 	WelcomeBody    string `json:"welcome_body"`
 	WebLink        bool   `json:"web_link"`
 	TextOnly       bool   `json:"text_only"`
+	// ApprovalWorkflow is the workflow that approves issues (0: none)
+	ApprovalWorkflow int64 `json:"approval_workflow"`
 }
 
 // settingsInput is the body of a change of the settings: a field that is
@@ -662,6 +671,8 @@ type settingsInput struct {
 	WelcomeBody    *string `json:"welcome_body"`
 	WebLink        *bool   `json:"web_link"`
 	TextOnly       *bool   `json:"text_only"`
+	// ApprovalWorkflow: the number of a workflow the person may see, 0 for none
+	ApprovalWorkflow *int64 `json:"approval_workflow"`
 }
 
 // readSettings reads the settings of a newsletter (the defaults if the
@@ -670,8 +681,8 @@ func readSettings(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, st string, nl int64) (settings, error) {
 	var out settings
-	err := q.QueryRowContext(ctx, `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only FROM newsletters WHERE site = $1 AND id = $2`, st, nl).
-		Scan(&out.Footer, &out.NameFallback, &out.WelcomeSubject, &out.WelcomeBody, &out.WebLink, &out.TextOnly)
+	err := q.QueryRowContext(ctx, `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only, approval_workflow FROM newsletters WHERE site = $1 AND id = $2`, st, nl).
+		Scan(&out.Footer, &out.NameFallback, &out.WelcomeSubject, &out.WelcomeBody, &out.WebLink, &out.TextOnly, &out.ApprovalWorkflow)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings{}, nil
 	}
@@ -707,12 +718,12 @@ func getSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": nl, "footer": s.Footer, "name_fallback": s.NameFallback,
-		"welcome_subject": s.WelcomeSubject, "welcome_body": s.WelcomeBody, "web_link": s.WebLink, "text_only": s.TextOnly})
+		"welcome_subject": s.WelcomeSubject, "welcome_body": s.WelcomeBody, "web_link": s.WebLink, "text_only": s.TextOnly, "approval_workflow": s.ApprovalWorkflow})
 }
 
 // putSettings changes the settings of a newsletter (who manages it); the
 // fields that the body leaves out stay as they are.
-func putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+func (n *newsletter) putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	nl, ok := pathID(w, r, "newsletter")
 	if !ok {
 		return
@@ -723,11 +734,19 @@ func putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	call := plugin.Call(r.Context())
+	// a workflow that approves: one the person may see (asked before the
+	// transaction: the host is not part of it)
+	if in.ApprovalWorkflow != nil && *in.ApprovalWorkflow != 0 {
+		if msg := n.checkApprovalWorkflow(r.Context(), *in.ApprovalWorkflow); msg != "" {
+			http.Error(w, msg, http.StatusBadRequest)
+			return
+		}
+	}
 	invalid := ""
 	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
 		var cur settings
-		err := tx.QueryRowContext(r.Context(), `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only FROM newsletters WHERE site = $1 AND id = $2 FOR UPDATE`,
-			site(call), nl).Scan(&cur.Footer, &cur.NameFallback, &cur.WelcomeSubject, &cur.WelcomeBody, &cur.WebLink, &cur.TextOnly)
+		err := tx.QueryRowContext(r.Context(), `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only, approval_workflow FROM newsletters WHERE site = $1 AND id = $2 FOR UPDATE`,
+			site(call), nl).Scan(&cur.Footer, &cur.NameFallback, &cur.WelcomeSubject, &cur.WelcomeBody, &cur.WebLink, &cur.TextOnly, &cur.ApprovalWorkflow)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errNotFound // the action's wrapper registers every newsletter it is called for
 		}
@@ -746,15 +765,22 @@ func putSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		if in.TextOnly != nil {
 			cur.TextOnly = *in.TextOnly
 		}
+		if in.ApprovalWorkflow != nil {
+			if *in.ApprovalWorkflow < 0 {
+				invalid = "approval_workflow: the number of a workflow, or 0"
+				return nil
+			}
+			cur.ApprovalWorkflow = *in.ApprovalWorkflow
+		}
 		if invalid = cur.valid(); invalid != "" {
 			return nil
 		}
-		if _, err := tx.ExecContext(r.Context(), `UPDATE newsletters SET footer = $3, name_fallback = $4, welcome_subject = $5, welcome_body = $6, web_link = $7, text_only = $8 WHERE site = $1 AND id = $2`,
-			site(call), nl, cur.Footer, cur.NameFallback, cur.WelcomeSubject, cur.WelcomeBody, cur.WebLink, cur.TextOnly); err != nil {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE newsletters SET footer = $3, name_fallback = $4, welcome_subject = $5, welcome_body = $6, web_link = $7, text_only = $8, approval_workflow = $9 WHERE site = $1 AND id = $2`,
+			site(call), nl, cur.Footer, cur.NameFallback, cur.WelcomeSubject, cur.WelcomeBody, cur.WebLink, cur.TextOnly, cur.ApprovalWorkflow); err != nil {
 			return err
 		}
 		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.settings", nl, map[string]any{
-			"footer": cur.Footer != "", "name_fallback": cur.NameFallback != "", "welcome": cur.WelcomeBody != "", "web_link": cur.WebLink, "text_only": cur.TextOnly})
+			"footer": cur.Footer != "", "name_fallback": cur.NameFallback != "", "welcome": cur.WelcomeBody != "", "web_link": cur.WebLink, "text_only": cur.TextOnly, "approval_workflow": cur.ApprovalWorkflow})
 	})
 	switch {
 	case errors.Is(err, errNotFound):
