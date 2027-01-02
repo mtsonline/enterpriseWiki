@@ -1288,6 +1288,41 @@ actions:
         as: self
         path_params_json: '{"plugin": "example.none", "name": "crm"}'
         status: 404
+  - id: core.me.mandates.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/me/mandates
+    success_status: 200
+    summary:
+      text:
+        en: List the mandates of plugins to act for you later
+        de: Vollmachten von Plugins auflisten, später für Sie zu handeln
+    signed_in: true
+    cli: {command: [me, mandates, list]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+  - id: core.me.mandates.revoke
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/me/mandates/{id}
+    success_status: 204
+    summary:
+      text:
+        en: Revoke a mandate of a plugin
+        de: Eine Vollmacht eines Plugins widerrufen
+    signed_in: true
+    safety: {changes: true, audit_event: plugin.mandate.revoke}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    cli: {command: [me, mandates, revoke], args: [id]}
+    ui: {entry: /app/profile}
+    examples:
+      - name: default
+        as: self
+        path_params_json: '{"id": "00000000-0000-0000-0000-000000000000"}'
+        status: 404
   - id: core.me.sessions.list
     category: CATEGORY_ACTION
     method: GET

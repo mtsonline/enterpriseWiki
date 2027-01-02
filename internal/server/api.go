@@ -170,6 +170,7 @@ var adminPerms = []struct{ prefix, perm string }{
 	{"PUT /api/v1/admin/plugins/sdk/{id}/connections/{name}/key", "core.plugins.connections.shared.manage"},
 	{"POST /api/v1/admin/plugins/sdk/{id}/connections/{name}/start", "core.plugins.connections.shared.manage"},
 	{"DELETE /api/v1/admin/plugins/sdk/{id}/connections/{name}", "core.plugins.connections.shared.manage"},
+	{"/api/v1/admin/mandates", "core.plugins.manage"},
 	{"/api/v1/admin/restart", "core.plugins.manage"},
 	{"/api/v1/admin/updates", "core.plugins.manage"},
 	{"/api/v1/admin/jobs", "core.plugins.manage"},

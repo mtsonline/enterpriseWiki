@@ -51,7 +51,7 @@ func (b sdkMandates) CreateMandate(ctx context.Context, q sdkhost.ContentQuery, 
 		var open int64
 		// the person's mandates of this plugin are counted under a lock
 		// of the person, so two calls at once cannot pass the limit
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('sdk_mandates'), hashtext($1 || ':' || $2::text))`, q.PluginID, p.UserID); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('sdk_mandates'), hashtext($1::text || ':' || $2::bigint::text))`, q.PluginID, p.UserID); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM sdk_mandates WHERE user_id = $1 AND plugin_id = $2 AND revoked_at IS NULL AND uses_left > 0 AND not_after > now()`,
@@ -100,8 +100,8 @@ func (b sdkMandates) UseMandate(ctx context.Context, pluginID, site, id, purpose
 		// a disabled person (or an account that is no person) has no
 		// mandates: LoadPrincipalQ refuses it
 		if p, err = a.Auth.LoadPrincipalQ(ctx, tx, uid); err != nil {
-			if code, _, _ := apperr.Status(err); code == http.StatusNotFound {
-				return errNoMandate
+			if code, _, _ := apperr.Status(err); code == http.StatusNotFound || code == http.StatusUnauthorized {
+				return errNoMandate // gone or disabled
 			}
 			return err
 		}

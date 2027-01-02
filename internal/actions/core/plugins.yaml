@@ -1423,6 +1423,49 @@ actions:
         as: outsider
         path_params_json: '{"id": "example.none"}'
         status: 403
+  - id: core.plugins.sdk.mandates.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/admin/plugins/sdk/{id}/mandates
+    summary:
+      text:
+        en: List the open mandates of an SDK plugin on the site
+        de: Die offenen Vollmachten eines SDK-Plugins auf der Site auflisten
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 200
+    cli: {command: [plugin, sdk, mandates], args: [id]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "example.none"}'
+        status: 404
+      - name: refused
+        as: outsider
+        path_params_json: '{"id": "example.none"}'
+        status: 403
+  - id: core.plugins.sdk.mandates.revoke
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: /api/v1/admin/mandates/{id}
+    summary:
+      text:
+        en: Revoke a mandate of an SDK plugin
+        de: Eine Vollmacht eines SDK-Plugins widerrufen
+    permission: {key: core.plugins.manage, scope: SCOPE_GLOBAL}
+    safety: {changes: true, audit_event: plugin.mandate.revoke}
+    path_params:
+      json: '{"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}'
+    success_status: 204
+    cli: {command: [plugin, sdk, mandate-revoke], args: [id]}
+    ui: {entry: /app/admin/plugins}
+    examples:
+      - name: default
+        as: admin
+        path_params_json: '{"id": "00000000-0000-0000-0000-000000000000"}'
+        status: 404
   - id: core.plugins.sdk.options.get
     category: CATEGORY_ACTION
     method: GET
