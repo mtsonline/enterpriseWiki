@@ -277,18 +277,24 @@ func (n *notes) mux() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"pages": out, "next": res.GetPage().GetNextCursor()})
 	})
+	// a page in a language (?lang=de): without a translation in it, the
+	// host shows the original language and says so
 	mux.HandleFunc("GET /pages/{page}", func(w http.ResponseWriter, r *http.Request) {
 		e, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{
-			Ref: &pluginv1.ObjectRef{Kind: "element", Id: r.PathValue("page")}})
+			Ref: &pluginv1.ObjectRef{Kind: "element", Id: r.PathValue("page")}, Language: r.URL.Query().Get("lang")})
 		if err != nil {
 			contentError(w, err)
 			return
 		}
 		id, _ := strconv.ParseInt(e.GetRef().GetId(), 10, 64)
 		cat, _ := strconv.ParseInt(e.GetCategory().GetId(), 10, 64)
+		versions := map[string]string{}
+		for _, t := range e.GetTranslations() {
+			versions[t.GetLanguage()] = t.GetStatus()
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "title": e.GetTitle().GetText()[e.GetLanguage()], "type": e.GetType(),
-			"category": cat, "path": e.GetPath(), "html": e.GetHtml()})
+			"category": cat, "path": e.GetPath(), "html": e.GetHtml(), "language": e.GetLanguage(), "versions": versions})
 	})
 	// a page from a note (Content service): created, changed and trashed
 	// with the rights of the person who asks; a repeated key returns the
