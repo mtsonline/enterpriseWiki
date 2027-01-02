@@ -95,6 +95,20 @@ CREATE TABLE audience (
     PRIMARY KEY (site, newsletter, kind, ref)
 );
 
+-- Templates of a newsletter: pages of the type pro.newsletter.template in
+-- its category (templates.go); the title is the one the page was made
+-- with, shown when the page cannot be read.
+CREATE TABLE templates (
+    site        text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
+    newsletter  bigint NOT NULL CHECK (newsletter > 0),
+    element     bigint NOT NULL CHECK (element > 0),
+    title       text NOT NULL CHECK (length(title) BETWEEN 1 AND 190),
+    created_by  bigint,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (site, element)
+);
+CREATE INDEX templates_newsletter ON templates (site, newsletter);
+
 -- Issues of a newsletter: drafts until they are sent, then kept as sent
 -- (text, time and the number of recipients) and never changed again.
 CREATE TABLE issues (

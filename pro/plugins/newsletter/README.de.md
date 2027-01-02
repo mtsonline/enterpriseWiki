@@ -20,7 +20,8 @@ Alle unter `/api/v1/x/pro.newsletter/`; die Kommandozeile hat dieselben Aktionen
 | Kontakte exportieren | `GET newsletters/{id}/contacts/export` (CSV) | Kontakte verwalten |
 | Ausgaben | `GET newsletters/{id}/issues` | Ausgaben schreiben |
 | Neuer Entwurf | `POST newsletters/{id}/issues` mit `subject`, `body` | Ausgaben schreiben |
-| Neue Ausgabe als Seite | `POST newsletters/{id}/issue-pages` mit `title` | Ausgaben schreiben |
+| Neue Ausgabe als Seite | `POST newsletters/{id}/issue-pages` mit `title`, wahlweise `template` | Ausgaben schreiben |
+| Vorlagen | `GET`, `POST newsletters/{id}/templates` (mit `title`), `DELETE newsletters/{id}/templates/{template}` | Ausgaben schreiben |
 | Entwurf ändern oder löschen | `PUT`, `DELETE newsletters/{id}/issues/{issue}` | Ausgaben schreiben |
 | Vor dem Verschicken prüfen | `GET newsletters/{id}/issues/{issue}/check` | Ausgaben schreiben |
 | Test an sich selbst | `POST newsletters/{id}/issues/{issue}/test` | Ausgaben schreiben |
@@ -30,6 +31,8 @@ Alle unter `/api/v1/x/pro.newsletter/`; die Kommandozeile hat dieselben Aktionen
 Ein Betreff ist eine Zeile mit bis zu 190 Zeichen, ein Text hat bis zu 17 000 Zeichen (Platz für die Fußzeile innerhalb der Grenze des Wikis für E-Mails). `{{person.display_name}}` in Betreff oder Text ist der Name jedes Kontakts (oder der Ersatzname des Newsletters), `{{person.email}}` seine Adresse; ein Test zeigt stattdessen Markierungen (`[Name]`, `[E-Mail-Adresse]`). Die Prüfung vor dem Verschicken nennt unbekannte Platzhalter, Links ohne `https` oder ohne Text, Links, die keine Weblinks sind, und Bilder (eine E-Mail als Text zeigt nur ihre Adresse) und zählt die Kontakte ohne Namen, wenn `{{person.display_name}}` keinen Ersatznamen hat; der Baustein *Den Newsletter verwalten* zeigt dasselbe bei jedem Entwurf. Ein Test geht nur an Personen des Wikis, so wie die sendende Person sie sehen darf, nie an andere Adressen. Namen bleiben einzeilig: Zeilenumbrüche und Steuerzeichen werden zu Leerzeichen.
 
 **Eine Ausgabe als Seite:** *Neue Ausgabe als Seite* legt eine Seite vom Typ *Newsletter-Ausgabe* in der Kategorie des Newsletters an. Sie schreiben und gestalten sie mit dem Editor des Wikis, visuell oder in Markdown. Ihr Titel ist der Betreff. Ein Test, die Prüfung und das Verschicken lesen die Seite so, wie sie in diesem Moment ist. Sie geht als HTML-E-Mail mit einer Text-Fassung hinaus: Überschriften, Absätze, Listen, Tabellen und Links bleiben; Links des Wikis werden zu vollständigen Adressen. Das Wiki verschickt in E-Mails von Plugins keine Stile und keine Bilder, deshalb ist die E-Mail schlichter als die Seite. Die Prüfung nennt Bilder, Blöcke, die nur auf der Seite funktionieren (zum Beispiel Reiter, Schieberegler oder Formulare), und ob HTML für das Plugin erlaubt ist; ohne HTML geht die Ausgabe nur als Text hinaus. Das Verschicken vermerkt die Version der Seite, die hinausging. Danach lässt sich die Seite nicht mehr speichern und nicht auf eine alte Version zurücksetzen; für Änderungen beginnen Sie eine neue Ausgabe. Ein solcher Entwurf wird nicht über `PUT newsletters/{id}/issues/{issue}` geändert (`409`). Wer den Entwurf löscht, behält die Seite.
+
+**Vorlagen:** Eine Vorlage ist eine Seite vom Typ *Newsletter-Vorlage* in der Kategorie des Newsletters, geschrieben wie eine Ausgabe (Bausteine, Bilder, Platzhalter). *Neue Ausgabe aus der Vorlage* legt eine Ausgabe-Seite an, die mit ihrem Inhalt beginnt; die Vorlage bleibt, wie sie ist. Wer eine Vorlage vom Newsletter nimmt, behält ihre Seite. Eine Vorlage bleibt bei ihrem Newsletter.
 
 Wer einen Kontakt hinzufügt, bestätigt, dass er dem Empfang zugestimmt hat. Dieselbe Adresse ist ein Kontakt. Eine verschickte Ausgabe ändert sich nie und lässt sich nicht löschen. Das Verschicken legt jeden Kontakt in einer Transaktion in den Postausgang des Wikis: alle oder keiner.
 
@@ -70,7 +73,7 @@ Eine Anmeldung wird nur für einen Newsletter angenommen, den das Plugin kennt: 
 | Bestätigen (der Knopf der Bestätigungsseite) | `POST signup-confirmations` mit `token` | alle mit dem Link |
 
 ## Noch nicht
-Vorlagen, geplante Ausgaben und Statistik kommen in späteren Schritten.
+Geplante Ausgaben und Statistik kommen in späteren Schritten.
 
 ## Tests
 `tests/pro/test.sh pro` (Prüfungen, Einheitstests, `ewiki-plugin test`) und `tests/pro/wiki.sh pro` (das Plugin in einem echten Wiki, `wiki_test.go`).

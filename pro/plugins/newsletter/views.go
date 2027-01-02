@@ -99,6 +99,13 @@ func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeVie
 		}
 		children = append(children, part)
 	}
+	if may["pro.newsletter.write"] {
+		part, err := n.templatesPart(ctx, db, st, params.Element)
+		if err != nil {
+			return nil, err
+		}
+		children = append(children, part)
+	}
 	if len(children) == 0 {
 		children = append(children, node{"kind": "text", "tone": "muted",
 			"text": tr("Who manages this newsletter sees its contacts and issues here.", "Wer diesen Newsletter verwaltet, sieht hier seine Kontakte und Ausgaben.")})
@@ -382,4 +389,33 @@ func testButtons(p node, subject string) []node {
 				{"name": "people", "label": tr("E-mail addresses or user names (up to 10, separated by commas)", "E-Mail-Adressen oder Benutzernamen (bis zu 10, durch Kommas getrennt)"),
 					"type": "text", "required": true}}},
 		{"kind": "button", "label": tr("Delete the draft "+subject, "Den Entwurf "+subject+" löschen"), "action": "pro.newsletter.issues.remove", "params": p, "variant": "danger"}}
+}
+
+// templatesPart: the templates of the newsletter, each with a link to edit
+// its page, a form for a new issue that starts with it and a button to
+// take it off; the form for a new template.
+func (n *newsletter) templatesPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, error) {
+	id := strconv.FormatInt(nl, 10)
+	list, err := templatesOf(ctx, db, st, nl)
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "database")
+	}
+	n.withTitles(ctx, nl, list)
+	children := []node{}
+	for _, t := range list {
+		el := strconv.FormatInt(t.Element, 10)
+		children = append(children, node{"kind": "section", "title": tr("Template: "+t.Title, "Vorlage: "+t.Title), "children": []node{
+			{"kind": "link", "text": tr("Edit the template "+t.Title, "Die Vorlage "+t.Title+" bearbeiten"), "href": "/e/" + el + "/edit"},
+			{"kind": "form", "label": tr("New issue from the template "+t.Title, "Neue Ausgabe aus der Vorlage "+t.Title),
+				"action": "pro.newsletter.issues.page", "params": node{"newsletter": id, "template": t.Element}, "submit": tr("Create the issue", "Ausgabe anlegen"),
+				"fields": []node{{"name": "title", "label": tr("Subject (the title of the page)", "Betreff (der Titel der Seite)"), "type": "text", "required": true}}},
+			{"kind": "button", "variant": "danger", "action": "pro.newsletter.templates.remove", "params": node{"newsletter": id, "template": el},
+				"label": tr("Take the template "+t.Title+" off (its page stays)", "Die Vorlage "+t.Title+" entfernen (ihre Seite bleibt)")}}})
+	}
+	children = append(children, node{"kind": "form", "label": tr("New template", "Neue Vorlage"),
+		"action": "pro.newsletter.templates.add", "params": node{"newsletter": id}, "submit": tr("Create the template", "Vorlage anlegen"),
+		"fields": []node{{"name": "title", "label": tr("Title", "Titel"), "type": "text", "required": true,
+			"help": tr("The template is a page in the category of the newsletter. New issues can start with its content.",
+				"Die Vorlage ist eine Seite in der Kategorie des Newsletters. Neue Ausgaben können mit ihrem Inhalt beginnen.")}}})
+	return node{"kind": "section", "title": tr(fmt.Sprintf("Templates (%d)", len(list)), fmt.Sprintf("Vorlagen (%d)", len(list))), "children": children}, nil
 }
