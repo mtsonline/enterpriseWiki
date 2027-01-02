@@ -998,3 +998,77 @@ func TestNewsletterIssuePage(t *testing.T) {
 		}
 	}
 }
+
+// TestNewsletterTemplates: a template is a page of the newsletter; a new
+// issue starts with its content and the template stays as it is; the list
+// shows the current title; a template stays with its newsletter.
+func TestNewsletterTemplates(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Templates " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Monthly", "text": "Each month."}, &nl, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+
+	var tpl struct {
+		Element int64 `json:"element"`
+	}
+	admin.must("POST", nlPath+"/templates", map[string]string{"title": "Monthly layout"}, &tpl, 201)
+	source := "# This month\n\nDear {{person.display_name}},\n\n:::panel{title=\"News\"}\nWhat happened.\n:::\n"
+	save := func(title string, newsletter int64) (int, []byte) {
+		return admin.do("PUT", fmt.Sprintf("/api/v1/elements/%d", tpl.Element), map[string]any{"lang": "en", "title": title,
+			"body": map[string]any{"format": "markdown", "source": source, "fields": map[string]any{"newsletter": newsletter}}})
+	}
+	if st, b := save("Monthly layout "+stamp, nl.ID); st != 200 {
+		t.Fatalf("saving the template: %d %s", st, b)
+	}
+	if st, _ := save("Monthly layout", nl.ID+1000000); st != 400 {
+		t.Fatalf("moving a template to another newsletter: %d", st)
+	}
+	var list struct {
+		Templates []struct {
+			Element int64  `json:"element"`
+			Title   string `json:"title"`
+		} `json:"templates"`
+	}
+	admin.must("GET", nlPath+"/templates", nil, &list, 200)
+	if len(list.Templates) != 1 || list.Templates[0].Element != tpl.Element || list.Templates[0].Title != "Monthly layout "+stamp {
+		t.Fatalf("the templates: %+v", list)
+	}
+
+	// a new issue starts with the content of the template
+	var issue struct {
+		ID      int64 `json:"id"`
+		Element int64 `json:"element"`
+	}
+	admin.must("POST", nlPath+"/issue-pages", map[string]any{"title": "January " + stamp, "template": tpl.Element}, &issue, 201)
+	var page struct {
+		Body struct {
+			Source string `json:"source"`
+			Fields struct {
+				Newsletter int64 `json:"newsletter"`
+			} `json:"fields"`
+		} `json:"body"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d?edit=1", issue.Element), nil, &page, 200)
+	if got := page.Body.Source; got != source || page.Body.Fields.Newsletter != nl.ID {
+		t.Fatalf("the issue from the template: %+v", page)
+	}
+	// only a template of this newsletter
+	var other struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Other", "text": "Else."}, &other, 201)
+	if st, _ := admin.do("POST", fmt.Sprintf("%s/newsletters/%d/issue-pages", x, other.ID), map[string]any{"title": "Borrowed", "template": tpl.Element}); st != 404 {
+		t.Fatalf("a template of another newsletter: %d", st)
+	}
+	// taken off, the page stays
+	admin.must("DELETE", fmt.Sprintf("%s/templates/%d", nlPath, tpl.Element), nil, nil, 204)
+	admin.must("GET", nlPath+"/templates", nil, &list, 200)
+	if len(list.Templates) != 0 {
+		t.Fatalf("the templates after taking it off: %+v", list)
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", tpl.Element), nil, nil, 200)
+}

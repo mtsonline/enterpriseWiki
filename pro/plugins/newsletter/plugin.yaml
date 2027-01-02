@@ -138,6 +138,15 @@ element_types:
   # an issue written as a page with the editor of the wiki (a page of the
   # category of its newsletter); the plugin keeps a sent issue as it went
   # out: ValidateElement refuses every change after sending
+  # a template of issues, written like a page; a new issue can start with
+  # its content (templates.go)
+  - type: pro.newsletter.template
+    label: {text: {en: Newsletter template, de: Newsletter-Vorlage}}
+    description: {text: {en: "A template for issues of a newsletter, written and designed like a page.", de: "Eine Vorlage für Ausgaben eines Newsletters, geschrieben und gestaltet wie eine Seite."}}
+    extends: core.html
+    validate: true
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["newsletter"], "properties": {"newsletter": {"type": "integer", "minimum": 1, "maximum": 999999999999999999, "title": "Number of the newsletter", "x-ewiki-i18n": {"de": {"title": "Nummer des Newsletters"}}}}}'
   - type: pro.newsletter.issue
     label: {text: {en: Newsletter issue, de: Newsletter-Ausgabe}}
     description: {text: {en: "An issue of a newsletter, written and designed like a page; it goes out as e-mail.", de: "Eine Ausgabe eines Newsletters, geschrieben und gestaltet wie eine Seite; sie geht als E-Mail hinaus."}}
@@ -390,7 +399,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 190}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 190}, "template": {"type": "integer", "minimum": 1}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "element": {"type": "integer"}, "path": {"type": "string"}}}'
     success_status: 201
@@ -399,6 +408,65 @@ actions:
         given: ['pro.newsletter.create#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
         body_json: '{"title": "Issue ${unique}"}'
+      - name: from_template
+        given: ['pro.newsletter.templates.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"title": "Issue ${unique}", "template": ${given.pro.newsletter.templates.add#default.element}}'
+      - name: unknown_template
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"title": "Issue ${unique}", "template": 999999999}'
+        status: 404
+  - id: pro.newsletter.templates.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: newsletters/{newsletter}/templates
+    summary: {text: {en: List the templates of a newsletter, de: Die Vorlagen eines Newsletters auflisten}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"templates": {"type": "array"}}}'
+    success_status: 200
+    examples:
+      - name: default
+        given: ['pro.newsletter.templates.add#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+  - id: pro.newsletter.templates.add
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/templates
+    summary: {text: {en: Create a template of a newsletter as a page, de: Eine Vorlage eines Newsletters als Seite anlegen}}
+    description: {text: {en: "Creates a page of the type Newsletter template in the category of the newsletter; new issues can start with its content.", de: "Legt eine Seite vom Typ Newsletter-Vorlage in der Kategorie des Newsletters an; neue Ausgaben können mit ihrem Inhalt beginnen."}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "minLength": 1, "maxLength": 190}}}'
+    response:
+      json: '{"type": "object", "properties": {"element": {"type": "integer"}, "path": {"type": "string"}}}'
+    success_status: 201
+    examples:
+      - name: default
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"title": "Template ${unique}"}'
+  - id: pro.newsletter.templates.remove
+    category: CATEGORY_ACTION
+    method: DELETE
+    path: newsletters/{newsletter}/templates/{template}
+    summary: {text: {en: "Take a template off a newsletter (its page stays)", de: "Eine Vorlage von einem Newsletter nehmen (ihre Seite bleibt)"}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter", "template"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "template": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    success_status: 204
+    examples:
+      - name: not_there
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}", "template": "999999999"}'
+        status: 404
   - id: pro.newsletter.issues.update
     category: CATEGORY_ACTION
     method: PUT

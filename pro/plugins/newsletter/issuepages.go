@@ -41,38 +41,32 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 	}
 	var in struct {
 		Title string `json:"title"`
+		// Template: a template of this newsletter whose content the new
+		// issue starts with (templates.go); 0: an empty page
+		Template int64 `json:"template"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Template < 0 {
 		http.Error(w, "invalid body", http.StatusBadRequest)
 		return
 	}
-	in.Title = strings.TrimSpace(in.Title)
-	if in.Title == "" || utf8.RuneCountInString(in.Title) > 190 || !oneLine(in.Title) {
-		http.Error(w, "the title is one line of 1 to 190 characters", http.StatusBadRequest)
+	title, ok := pageTitle(w, in.Title)
+	if !ok {
 		return
 	}
 	call := plugin.Call(r.Context())
-	ctx := plugin.ForCall(r.Context())
-	page, err := n.host.Content.GetElement(ctx, &pluginv1.GetElementRequest{Ref: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(nl, 10)}})
-	if err != nil {
-		contentError(w, err)
-		return
+	format, source := "markdown", ""
+	if in.Template > 0 {
+		var err error
+		if format, source, err = n.templateContent(r, db, nl, in.Template); err != nil {
+			if errors.Is(err, errNotFound) {
+				http.Error(w, "no such template of this newsletter", http.StatusNotFound)
+				return
+			}
+			contentError(w, err)
+			return
+		}
 	}
-	if page.GetType() != newsletterType {
-		http.Error(w, "not a newsletter", http.StatusNotFound)
-		return
-	}
-	lang := call.GetLanguage()
-	if lang == "" {
-		lang = "en"
-	}
-	body, _ := json.Marshal(map[string]any{"format": "markdown", "source": "", "fields": map[string]any{"newsletter": nl}})
-	e, err := n.host.Content.CreateElement(ctx, &pluginv1.CreateElementRequest{
-		Type:     issueType,
-		Category: page.GetCategory(),
-		Title:    &pluginv1.LocalizedText{Text: map[string]string{lang: in.Title}},
-		BodyJson: string(body),
-	})
+	e, err := n.createPage(r, nl, issueType, title, format, source)
 	if err != nil {
 		contentError(w, err)
 		return
@@ -81,10 +75,14 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 	var id int64
 	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(r.Context(), `INSERT INTO issues (site, newsletter, subject, element, created_by) VALUES ($1, $2, $3, $4, NULLIF($5, 0)) RETURNING id`,
-			site(call), nl, in.Title, element, personID(call)).Scan(&id); err != nil {
+			site(call), nl, title, element, personID(call)).Scan(&id); err != nil {
 			return err
 		}
-		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.add", nl, map[string]any{"issue": id, "element": element})
+		detail := map[string]any{"issue": id, "element": element}
+		if in.Template > 0 {
+			detail["template"] = in.Template
+		}
+		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.add", nl, detail)
 	})
 	if err != nil {
 		// the page stays: it is a page of the wiki like any other, and the
@@ -93,6 +91,45 @@ func (n *newsletter) addIssuePage(w http.ResponseWriter, r *http.Request, db *sq
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "element": element, "path": e.GetPath()})
+}
+
+// pageTitle checks the title of a new page of the newsletter: one line of
+// 1 to 190 characters (it is the subject of an issue).
+func pageTitle(w http.ResponseWriter, title string) (string, bool) {
+	title = strings.TrimSpace(title)
+	if title == "" || utf8.RuneCountInString(title) > 190 || !oneLine(title) {
+		http.Error(w, "the title is one line of 1 to 190 characters", http.StatusBadRequest)
+		return "", false
+	}
+	return title, true
+}
+
+// errNotNewsletter: the page of the path is no newsletter.
+var errNotNewsletter = status.Error(codes.NotFound, "not a newsletter")
+
+// createPage makes a page of the type typ (an issue or a template) in the
+// category of the newsletter nl, with the newsletter as its field, in the
+// language of the call; the host creates it with the rights of the person.
+func (n *newsletter) createPage(r *http.Request, nl int64, typ, title, format, source string) (*pluginv1.Element, error) {
+	ctx := plugin.ForCall(r.Context())
+	page, err := n.host.Content.GetElement(ctx, &pluginv1.GetElementRequest{Ref: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(nl, 10)}})
+	if err != nil {
+		return nil, err
+	}
+	if page.GetType() != newsletterType {
+		return nil, errNotNewsletter
+	}
+	lang := plugin.Call(r.Context()).GetLanguage()
+	if lang == "" {
+		lang = "en"
+	}
+	body, _ := json.Marshal(map[string]any{"format": format, "source": source, "fields": map[string]any{"newsletter": nl}})
+	return n.host.Content.CreateElement(ctx, &pluginv1.CreateElementRequest{
+		Type:     typ,
+		Category: page.GetCategory(),
+		Title:    &pluginv1.LocalizedText{Text: map[string]string{lang: title}},
+		BodyJson: string(body),
+	})
 }
 
 // issueContent is what an issue sends: its subject, its text and, for an
@@ -199,6 +236,9 @@ func htmlFooter(footer, lang string, leave bool) string {
 // pro.newsletter.issue whose issue was sent cannot change any more, and
 // the newsletter of an issue's page stays the one it belongs to.
 func (n *newsletter) ValidateElement(ctx context.Context, req *pluginv1.ValidateElementRequest) (*pluginv1.ValidateElementResponse, error) {
+	if req.GetType() == templateType {
+		return n.validateTemplate(ctx, req)
+	}
 	if req.GetType() != issueType || req.GetElement().GetId() == "" {
 		return &pluginv1.ValidateElementResponse{}, nil
 	}
