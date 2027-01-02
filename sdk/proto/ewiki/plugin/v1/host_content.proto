@@ -105,8 +105,9 @@ message Element {
   string body_json = 5;
   // Cleaned HTML for display (read only).
   string html = 6;
-  // Properties as a JSON object (key -> value); only those the person may
-  // see.
+  // Properties as a JSON object (key -> value): those with a value the
+  // person may see, as the page shows them (values only editors see stay
+  // out). Only from GetElement.
   string properties_json = 7;
   repeated string tags = 8;
   int64 revision = 9;

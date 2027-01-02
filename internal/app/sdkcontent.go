@@ -104,7 +104,21 @@ func (b sdkContent) GetElement(ctx context.Context, q sdkhost.ContentQuery, id i
 	if a.Config.Get().Audit.LogViews {
 		_ = audit.Log(ctx, a.DB, "element.view", "element", id, nil, map[string]string{"lang": v.ShownLang})
 	}
-	return element(v), nil
+	out := element(v)
+	// the properties the person may see (core.properties), as the page
+	// shows them; only for one element (a list would ask once per element)
+	props, err := a.Content.ReadFieldValues(ctx, v.ID, v.CategoryID, v.Type, v.ShownLang)
+	if err != nil {
+		return nil, contentError(err)
+	}
+	if len(props) > 0 {
+		raw, err := json.Marshal(props)
+		if err != nil {
+			return nil, err
+		}
+		out.PropertiesJson = string(raw)
+	}
+	return out, nil
 }
 
 // element converts an element as the API shows it to the caller.

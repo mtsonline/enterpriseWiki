@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -44,6 +45,37 @@ func (s *Service) RegisterElementField(pluginID string, f ElementField) {
 		s.fields = map[string]elementField{}
 	}
 	s.fields[f.ID()] = elementField{pluginID, f}
+}
+
+// ElementFieldReader is an ElementField whose values can be read for a
+// reader (ctx): only those the reader may see, as the page shows them.
+// For SDK plugins, whose Element carries them (properties_json).
+type ElementFieldReader interface {
+	ReadValues(ctx context.Context, elementID, categoryID int64, typ, lang string) (map[string]json.RawMessage, error)
+}
+
+// ReadFieldValues gives the values of the fields of an element that the
+// reader (ctx) may see, by key, from the fields of enabled plugins that
+// can be read. The caller has checked that the reader may view the
+// element.
+func (s *Service) ReadFieldValues(ctx context.Context, elementID, categoryID int64, typ, lang string) (map[string]json.RawMessage, error) {
+	s.mu.Lock()
+	reg := s.fields
+	s.mu.Unlock()
+	out := map[string]json.RawMessage{}
+	for _, id := range slices.Sorted(maps.Keys(reg)) {
+		f := reg[id]
+		r, ok := f.f.(ElementFieldReader)
+		if !ok || (s.enabled != nil && !s.enabled(f.plugin)) {
+			continue
+		}
+		vals, err := r.ReadValues(ctx, elementID, categoryID, typ, lang)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, vals)
+	}
+	return out, nil
 }
 
 // MaxFieldSize is the largest value of one field.

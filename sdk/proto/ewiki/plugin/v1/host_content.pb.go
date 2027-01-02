@@ -238,8 +238,9 @@ type Element struct {
 	BodyJson string `protobuf:"bytes,5,opt,name=body_json,json=bodyJson,proto3" json:"body_json,omitempty"`
 	// Cleaned HTML for display (read only).
 	Html string `protobuf:"bytes,6,opt,name=html,proto3" json:"html,omitempty"`
-	// Properties as a JSON object (key -> value); only those the person may
-	// see.
+	// Properties as a JSON object (key -> value): those with a value the
+	// person may see, as the page shows them (values only editors see stay
+	// out). Only from GetElement.
 	PropertiesJson string                 `protobuf:"bytes,7,opt,name=properties_json,json=propertiesJson,proto3" json:"properties_json,omitempty"`
 	Tags           []string               `protobuf:"bytes,8,rep,name=tags,proto3" json:"tags,omitempty"`
 	Revision       int64                  `protobuf:"varint,9,opt,name=revision,proto3" json:"revision,omitempty"`
