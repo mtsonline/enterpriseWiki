@@ -53,6 +53,8 @@ var coreKinds = []Kind{
 	{Key: "core.consents", TextKey: "privacy.core.consents", Columns: []string{"consents.user_id:own", "privacy_exports.user_id:own",
 		"privacy_erase_requests.user_id:own", "privacy_erase_requests.decided_by"}},
 	{Key: "core.plugin_data", TextKey: "privacy.core.plugin_data", Columns: []string{"plugin_person_data.user_id:own"}},
+	// mandates a person gave an SDK plugin to act in their name later
+	{Key: "core.plugin_mandates", TextKey: "privacy.core.plugin_mandates", Columns: []string{"sdk_mandates.user_id:own"}},
 	// page views passed to the analytics of SDK plugins (only of readers
 	// who consented), waiting to be delivered
 	// exports of pages in formats of SDK plugins, for the person who asked
