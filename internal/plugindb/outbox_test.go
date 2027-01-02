@@ -589,3 +589,70 @@ func TestOutboxMailOptions(t *testing.T) {
 		}
 	}
 }
+
+// TestOutboxMailImages: pictures of e-mails come as a set (put_images)
+// only where HTML is allowed, well formed and within the size; an e-mail
+// names an existing set; the wiki reads the set with the entry, and the
+// set goes once no waiting or failed entry names it.
+func TestOutboxMailImages(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	png := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+	one := `'[{"cid": "a@example.com", "content_type": "image/png", "data": "` + png + `"}]'`
+	_, off := e.outboxPlugin(t, []string{"mail.send"})
+	if _, err := off.Exec(ctx, `SELECT ewiki_outbox.put_images('k', `+one+`)`); code(err) != "42501" {
+		t.Fatalf("pictures without HTML: %v", err)
+	}
+	acct, on := e.outboxPluginWith(t, Outbound{Grants: []string{"mail.send"}, MailHTML: true})
+	for q, want := range map[string]string{
+		`SELECT ewiki_outbox.put_images('', ` + one + `)`: "22023",
+		`SELECT ewiki_outbox.put_images('k', '[]')`:       "22023",
+		`SELECT ewiki_outbox.put_images('k', '[{"cid": "a@example.com", "content_type": "image/svg+xml", "data": "PHN2Zy8+"}]')`:                                                                                                    "22023",
+		`SELECT ewiki_outbox.put_images('k', '[{"cid": "a b", "content_type": "image/png", "data": "` + png + `"}]')`:                                                                                                               "22023",
+		`SELECT ewiki_outbox.put_images('k', '[{"cid": "a@example.com", "content_type": "image/png", "data": "` + png + `", "x": 1}]')`:                                                                                             "22023",
+		`SELECT ewiki_outbox.put_images('k', '[{"cid": "a@example.com", "content_type": "image/png", "data": "%%"}]')`:                                                                                                              "22023",
+		`SELECT ewiki_outbox.put_images('k', '[{"cid": "a@example.com", "content_type": "image/png", "data": "` + png + `"}, {"cid": "a@example.com", "content_type": "image/png", "data": "` + png + `"}]')`:                       "22023",
+		`SELECT ewiki_outbox.put_images('k', jsonb_build_array(jsonb_build_object('cid', 'a@example.com', 'content_type', 'image/png', 'data', translate(encode(convert_to(repeat('x', 6000000), 'UTF8'), 'base64'), E'\n', ''))))`: "54000",
+		// an e-mail names an existing set, and has HTML
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', html => '{"en": "<p>x</p>"}', images_key => 'none')`: "22023",
+	} {
+		if _, err := on.Exec(ctx, q); code(err) != want {
+			t.Errorf("%.120s: %v, want %s", q, err, want)
+		}
+	}
+	var created bool
+	if err := on.QueryRow(ctx, `SELECT ewiki_outbox.put_images('k', `+one+`)`).Scan(&created); err != nil || !created {
+		t.Fatalf("a set: %v %v", created, err)
+	}
+	if err := on.QueryRow(ctx, `SELECT ewiki_outbox.put_images('k', `+one+`)`).Scan(&created); err != nil || created {
+		t.Fatalf("the same set again: %v %v", created, err)
+	}
+	if _, err := on.Exec(ctx, `SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', images_key => 'k')`); code(err) != "22023" {
+		t.Fatalf("pictures without HTML part: %v", err)
+	}
+	if _, err := on.Exec(ctx, `SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', html => '{"en": "<img src=\"cid:a@example.com\">"}', images_key => 'k')`); err != nil {
+		t.Fatal(err)
+	}
+	// the wiki reads the entry with its pictures
+	var got []Entry
+	o := &Outbox{PluginID: acct.PluginID, Limits: DefaultOutboxLimits(), Log: slog.New(slog.DiscardHandler),
+		Apply: func(_ context.Context, _ string, en Entry) error { got = append(got, en); return nil }}
+	wc := e.inDB(t, acct.Role)
+	if n, err := o.Drain(ctx, wc); err != nil || n != 1 {
+		t.Fatalf("drain: %d %v", n, err)
+	}
+	if len(got) != 1 || len(got[0].Images) != 1 || got[0].Images[0].CID != "a@example.com" || got[0].Images[0].ContentType != "image/png" || len(got[0].Images[0].Data) == 0 {
+		t.Fatalf("the entry with its pictures: %+v", got)
+	}
+	// done and older than a day: the set goes
+	if _, err := wc.Exec(ctx, `UPDATE ewiki_outbox.images SET created_at = now() - interval '2 days'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.cleanup(ctx, wc); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := wc.QueryRow(ctx, `SELECT count(*) FROM ewiki_outbox.images`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("the set after its e-mail: %d %v", left, err)
+	}
+}

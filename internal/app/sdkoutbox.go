@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	netmail "net/mail"
 	"regexp"
 	"slices"
@@ -473,6 +474,7 @@ type outboxMail struct {
 	Body        map[string]string `json:"body"`
 	HTML        map[string]string `json:"html"`
 	Attachments []mail.Attachment `json:"attachments"`
+	ImagesKey   string            `json:"images_key"`
 }
 
 // maxMailAttachments is the most files one e-mail of a plugin carries.
@@ -517,8 +519,54 @@ func checkMail(m outboxMail, opts config.SDKPluginOptions) error {
 		if l := utf8.RuneCountInString(a.Name); l == 0 || l > 200 || a.ContentType == "" {
 			return fmt.Errorf("%w: an attachment needs a name and a type", plugindb.ErrInvalid)
 		}
+		// a plugin hands in the data itself: never a reference to a file the
+		// wiki keeps for other messages, never a picture of the HTML part
+		// this way (those come through images)
+		if a.Hash != "" || a.ContentID != "" || a.Data == nil {
+			return fmt.Errorf("%w: an attachment carries its data", plugindb.ErrInvalid)
+		}
 	}
 	return nil
+}
+
+// maxMailPictures is the most pictures one e-mail of a plugin carries.
+const maxMailPictures = 30
+
+// mailPictures checks the pictures of an e-mail of a plugin again in the
+// wiki (the set its entry names, loaded from the plugin's database) and
+// gives them as pictures of the HTML part: only with HTML allowed for the
+// plugin now, at most maxMailPictures of at most maxBytes together, each a
+// PNG, JPEG, GIF or WebP whose content is what its type says (no SVG: it
+// can carry scripts). A set the entry names that is gone fails the entry.
+func mailPictures(key string, withHTML bool, images []plugindb.Image, opts config.SDKPluginOptions, maxBytes int) ([]mail.Attachment, error) {
+	if key == "" {
+		return nil, nil
+	}
+	switch {
+	case !withHTML || !opts.MailHTML:
+		return nil, fmt.Errorf("pictures in e-mails: %w", plugindb.ErrNotGranted)
+	case len(images) == 0:
+		return nil, fmt.Errorf("%w: the pictures %q are gone", plugindb.ErrInvalid, key)
+	case len(images) > maxMailPictures:
+		return nil, fmt.Errorf("%w: at most %d pictures", plugindb.ErrInvalid, maxMailPictures)
+	}
+	total := 0
+	out := make([]mail.Attachment, 0, len(images))
+	for _, im := range images {
+		total += len(im.Data)
+		sniffed := http.DetectContentType(im.Data)
+		switch {
+		case total > maxBytes:
+			return nil, fmt.Errorf("%w: the pictures are larger than %d bytes together (%s)", plugindb.ErrInvalid, maxBytes, limits.SDKMailImagesKB)
+		case !mail.ContentIDValid(im.CID):
+			return nil, fmt.Errorf("%w: the picture %q", plugindb.ErrInvalid, im.CID)
+		case !slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp"}, im.ContentType) || sniffed != im.ContentType:
+			return nil, fmt.Errorf("%w: the picture %q is not a %s", plugindb.ErrInvalid, im.CID, im.ContentType)
+		}
+		name := strings.SplitN(im.CID, "@", 2)[0] + map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp"}[im.ContentType]
+		out = append(out, mail.Attachment{Name: name, ContentType: im.ContentType, Data: im.Data, ContentID: im.CID})
+	}
+	return out, nil
 }
 
 // applyMail sends the e-mail of a plugin's outbox through the wiki's mail
@@ -543,15 +591,20 @@ func (in *Instance) applyMail(ctx context.Context, pluginID string, e plugindb.E
 	if a == nil {
 		return fmt.Errorf("the site %q is not open", m.Site)
 	}
+	pictures, err := mailPictures(m.ImagesKey, m.HTML != nil, e.Images, c.Plugins.SDKOptions[pluginID], int(limits.Bytes(c, limits.SDKMailImagesKB))) // #nosec G115 -- bounded limit
+	if err != nil {
+		return err
+	}
 	max := int(limits.Value(c, limits.SDKMailRecipients)) // #nosec G115 -- bounded limit
 	if len(m.Addresses) > max {
 		return fmt.Errorf("%w: %d addresses, more than %d (%s)", plugindb.ErrInvalid, len(m.Addresses), max, limits.SDKMailRecipients)
 	}
 	message := func(to, lang string) mail.Message {
-		msg := mail.Message{To: []string{to}, Subject: pickLang(m.Subject, lang), Text: pickLang(m.Body, lang), Attachments: m.Attachments,
+		msg := mail.Message{To: []string{to}, Subject: pickLang(m.Subject, lang), Text: pickLang(m.Body, lang), Attachments: slices.Clone(m.Attachments),
 			Source: pluginID, Ref: "outbox:" + e.UID, Owner: -1}
 		if m.HTML != nil {
 			msg.HTML = mail.SanitizeHTML(pickLang(m.HTML, lang))
+			msg.Attachments = append(msg.Attachments, pictures...)
 		}
 		return msg
 	}

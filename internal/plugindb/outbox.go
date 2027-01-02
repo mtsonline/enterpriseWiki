@@ -80,6 +80,16 @@ type Entry struct {
 	Created  time.Time       `json:"created_at"`
 	State    string          `json:"state"`
 	Error    string          `json:"error,omitempty"`
+	// Images are the pictures of an e-mail (the set its body names as
+	// images_key), loaded from the plugin's database for Apply.
+	Images []Image `json:"-"`
+}
+
+// Image is a picture of an e-mail of a plugin (ewiki_outbox.put_images).
+type Image struct {
+	CID         string
+	ContentType string
+	Data        []byte
 }
 
 // Applier makes the consequence of an entry in the wiki. It must, in one
@@ -142,6 +152,19 @@ CREATE TABLE IF NOT EXISTS ewiki_outbox.config (
 );
 ALTER TABLE ewiki_outbox.config ADD COLUMN IF NOT EXISTS mail_bulk boolean NOT NULL DEFAULT false;
 ALTER TABLE ewiki_outbox.config ADD COLUMN IF NOT EXISTS emits text[] NOT NULL DEFAULT '{}';
+ALTER TABLE ewiki_outbox.config ADD COLUMN IF NOT EXISTS max_image_bytes integer NOT NULL DEFAULT 5242880;
+
+-- The pictures of e-mails (cid:), kept once per set for all entries that
+-- name the set (list mail goes out in many portions). A set stays while
+-- an open or failed entry names it.
+CREATE TABLE IF NOT EXISTS ewiki_outbox.images (
+    set_key      text NOT NULL CHECK (length(set_key) BETWEEN 1 AND 200),
+    cid          text NOT NULL CHECK (cid ~ '^[A-Za-z0-9._-]{1,64}@[A-Za-z0-9.-]{1,100}$'),
+    content_type text NOT NULL CHECK (content_type IN ('image/png', 'image/jpeg', 'image/gif', 'image/webp')),
+    data         bytea NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (set_key, cid)
+);
 
 CREATE OR REPLACE FUNCTION ewiki_outbox.put(p_kind text, p_body jsonb, p_key text, p_order text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
@@ -288,9 +311,58 @@ BEGIN
 END
 $f$;
 
+-- The pictures of e-mails: a set of at most 30 pictures (PNG, JPEG, GIF,
+-- WebP; no SVG, which can carry scripts) of at most max_image_bytes
+-- together, named by the plugin's key; e-mails name the set (images_key)
+-- and show a picture with <img src="cid:…">. Only where HTML in e-mails is
+-- allowed. A set that exists already stays as it is (the same key again
+-- is a repetition).
+CREATE OR REPLACE FUNCTION ewiki_outbox.put_images(p_key text, images jsonb)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+DECLARE
+    c ewiki_outbox.config;
+    total bigint;
+BEGIN
+    SELECT * INTO c FROM ewiki_outbox.config;
+    IF NOT FOUND OR NOT ('mail' = ANY (c.kinds) OR 'bulk_mail' = ANY (c.kinds)) THEN
+        RAISE EXCEPTION 'ewiki_outbox.put_images: e-mail is not confirmed for this plugin' USING ERRCODE = '42501';
+    END IF;
+    IF NOT c.mail_html THEN
+        RAISE EXCEPTION 'ewiki_outbox.put_images: HTML is not allowed for this plugin (its settings in the administration)' USING ERRCODE = '42501';
+    END IF;
+    IF p_key IS NULL OR length(p_key) NOT BETWEEN 1 AND 200 THEN
+        RAISE EXCEPTION 'ewiki_outbox.put_images: a key of 1 to 200 characters' USING ERRCODE = '22023';
+    END IF;
+    IF images IS NULL OR jsonb_typeof(images) <> 'array' OR jsonb_array_length(images) NOT BETWEEN 1 AND 30
+       OR EXISTS (SELECT 1 FROM jsonb_array_elements(images) a
+           WHERE jsonb_typeof(a) <> 'object' OR (SELECT count(*) FROM jsonb_object_keys(a)) <> 3
+              OR jsonb_typeof(a->'cid') IS DISTINCT FROM 'string' OR a->>'cid' !~ '^[A-Za-z0-9._-]{1,64}@[A-Za-z0-9.-]{1,100}$'
+              OR jsonb_typeof(a->'content_type') IS DISTINCT FROM 'string' OR a->>'content_type' NOT IN ('image/png', 'image/jpeg', 'image/gif', 'image/webp')
+              OR jsonb_typeof(a->'data') IS DISTINCT FROM 'string' OR a->>'data' !~ '^[A-Za-z0-9+/]+={0,2}$')
+       OR (SELECT count(DISTINCT a->>'cid') FROM jsonb_array_elements(images) a) <> jsonb_array_length(images) THEN
+        RAISE EXCEPTION 'ewiki_outbox.put_images: 1 to 30 pictures, each with its own cid, a content_type (PNG, JPEG, GIF, WebP) and data (base64)' USING ERRCODE = '22023';
+    END IF;
+    SELECT sum(octet_length(decode(a->>'data', 'base64'))) INTO total FROM jsonb_array_elements(images) a;
+    IF total > c.max_image_bytes THEN
+        RAISE EXCEPTION 'ewiki_outbox.put_images: the pictures are larger than % bytes together', c.max_image_bytes USING ERRCODE = '54000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM ewiki_outbox.images WHERE set_key = p_key) THEN
+        RETURN false;
+    END IF;
+    INSERT INTO ewiki_outbox.images (set_key, cid, content_type, data)
+    SELECT p_key, a->>'cid', a->>'content_type', decode(a->>'data', 'base64') FROM jsonb_array_elements(images) a;
+    RETURN true;
+END
+$f$;
+
+-- the e-mail functions name a set of pictures since images_key was added:
+-- the versions without it go, so no call is ambiguous
+DROP FUNCTION IF EXISTS ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text, text[], jsonb, jsonb);
+DROP FUNCTION IF EXISTS ewiki_outbox.bulk_mail(text, jsonb, jsonb, jsonb, jsonb, text, text);
+
 CREATE OR REPLACE FUNCTION ewiki_outbox.mail(site text, people bigint[], groups bigint[], subject jsonb, body jsonb,
     idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL,
-    addresses text[] DEFAULT NULL, html jsonb DEFAULT NULL, attachments jsonb DEFAULT NULL)
+    addresses text[] DEFAULT NULL, html jsonb DEFAULT NULL, attachments jsonb DEFAULT NULL, images_key text DEFAULT NULL)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE
     c ewiki_outbox.config;
@@ -349,9 +421,12 @@ BEGIN
               OR jsonb_typeof(a->'data') IS DISTINCT FROM 'string' OR a->>'data' !~ '^[A-Za-z0-9+/]*={0,2}$')) THEN
         RAISE EXCEPTION 'ewiki_outbox.mail: attachments are 1 to 10 objects of name, content_type and data (base64)' USING ERRCODE = '22023';
     END IF;
+    IF images_key IS NOT NULL AND (html IS NULL OR NOT EXISTS (SELECT 1 FROM ewiki_outbox.images i WHERE i.set_key = images_key)) THEN
+        RAISE EXCEPTION 'ewiki_outbox.mail: images_key names a set of pictures (ewiki_outbox.put_images) of an e-mail with HTML' USING ERRCODE = '22023';
+    END IF;
     RETURN ewiki_outbox.put('mail', jsonb_build_object('site', site, 'people', coalesce(to_jsonb(people), '[]'),
         'groups', coalesce(to_jsonb(groups), '[]'), 'addresses', coalesce(to_jsonb(addresses), '[]'), 'subject', subject, 'body', body,
-        'html', html, 'attachments', coalesce(attachments, '[]')), idempotency_key, ordering_key);
+        'html', html, 'attachments', coalesce(attachments, '[]'), 'images_key', images_key), idempotency_key, ordering_key);
 END
 $f$;
 
@@ -360,7 +435,7 @@ $f$;
 -- must be in every text). The wiki checks everything again when it takes
 -- the entry over and skips subscriptions that left.
 CREATE OR REPLACE FUNCTION ewiki_outbox.bulk_mail(site text, recipients jsonb, subject jsonb, body jsonb,
-    html jsonb DEFAULT NULL, idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL)
+    html jsonb DEFAULT NULL, idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL, images_key text DEFAULT NULL)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE
     c ewiki_outbox.config;
@@ -406,8 +481,11 @@ BEGIN
        OR EXISTS (SELECT 1 FROM jsonb_each_text(coalesce(html, '{}')) e WHERE strpos(e.value, '{{unsubscribe_url}}') = 0) THEN
         RAISE EXCEPTION 'ewiki_outbox.bulk_mail: a subject of 1 to 200 characters on one line, a text of 1 to 20000 with {{unsubscribe_url}}' USING ERRCODE = '22023';
     END IF;
+    IF images_key IS NOT NULL AND (html IS NULL OR NOT EXISTS (SELECT 1 FROM ewiki_outbox.images i WHERE i.set_key = images_key)) THEN
+        RAISE EXCEPTION 'ewiki_outbox.bulk_mail: images_key names a set of pictures (ewiki_outbox.put_images) of an e-mail with HTML' USING ERRCODE = '22023';
+    END IF;
     RETURN ewiki_outbox.put('bulk_mail', jsonb_build_object('site', site, 'recipients', recipients, 'subject', subject, 'body', body,
-        'html', html), idempotency_key, ordering_key);
+        'html', html, 'images_key', images_key), idempotency_key, ordering_key);
 END
 $f$;
 
@@ -423,11 +501,12 @@ REVOKE ALL ON ALL TABLES IN SCHEMA ewiki_outbox FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA ewiki_outbox FROM PUBLIC;
 GRANT USAGE ON SCHEMA ewiki_outbox TO {{role}};
 -- the plugin may read what the administration allowed it (no limits, no entries)
-GRANT SELECT (mail_external, mail_html, mail_attachments, mail_bulk) ON ewiki_outbox.config TO {{role}};
+GRANT SELECT (mail_external, mail_html, mail_attachments, mail_bulk, max_image_bytes) ON ewiki_outbox.config TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.audit(text, text, text, bigint, jsonb, text, text) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.notify(text, text, bigint[], bigint[], jsonb, jsonb, text, text, bigint, text, text) TO {{role}};
-GRANT EXECUTE ON FUNCTION ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text, text[], jsonb, jsonb) TO {{role}};
-GRANT EXECUTE ON FUNCTION ewiki_outbox.bulk_mail(text, jsonb, jsonb, jsonb, jsonb, text, text) TO {{role}};
+GRANT EXECUTE ON FUNCTION ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text, text[], jsonb, jsonb, text) TO {{role}};
+GRANT EXECUTE ON FUNCTION ewiki_outbox.bulk_mail(text, jsonb, jsonb, jsonb, jsonb, text, text, text) TO {{role}};
+GRANT EXECUTE ON FUNCTION ewiki_outbox.put_images(text, jsonb) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.event(text, text, text, bigint, jsonb, text, text) TO {{role}};
 `
 
@@ -437,11 +516,13 @@ type OutboxLimits struct {
 	MaxOpen     int // entries waiting at the same time
 	PerMinute   int // entries written per minute
 	MaxAttempts int // attempts before an entry is failed
+	// MaxImageBytes is the size of the pictures of one e-mail together.
+	MaxImageBytes int
 }
 
 // DefaultOutboxLimits are the defaults of the expert settings.
 func DefaultOutboxLimits() OutboxLimits {
-	return OutboxLimits{MaxBytes: 64 << 10, MaxOpen: 10000, PerMinute: 6000, MaxAttempts: 10}
+	return OutboxLimits{MaxBytes: 64 << 10, MaxOpen: 10000, PerMinute: 6000, MaxAttempts: 10, MaxImageBytes: 5 << 20}
 }
 
 // ensureOutbox makes or updates the outbox in the plugin's database
@@ -488,7 +569,7 @@ func ensureOutbox(ctx context.Context, c *pgx.Conn, acct Account, out Outbound, 
 			return err
 		}
 		w := pgx.Identifier{wiki}.Sanitize()
-		if _, err := tx.Exec(ctx, `GRANT SELECT, UPDATE, DELETE ON ewiki_outbox.entries TO `+w+`; GRANT USAGE ON SCHEMA ewiki_outbox TO `+w); err != nil {
+		if _, err := tx.Exec(ctx, `GRANT SELECT, UPDATE, DELETE ON ewiki_outbox.entries TO `+w+`; GRANT SELECT, DELETE ON ewiki_outbox.images TO `+w+`; GRANT USAGE ON SCHEMA ewiki_outbox TO `+w); err != nil {
 			return err
 		}
 		notifyKinds := slices.Sorted(slices.Values(out.NotifyKinds))
@@ -496,12 +577,13 @@ func ensureOutbox(ctx context.Context, c *pgx.Conn, acct Account, out Outbound, 
 			notifyKinds = []string{}
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO ewiki_outbox.config (plugin_id, kinds, max_bytes, max_open, per_minute, notify_kinds,
-				mail_external, mail_html, mail_attachments, mail_bulk, emits) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+				mail_external, mail_html, mail_attachments, mail_bulk, emits, max_image_bytes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 			ON CONFLICT (one) DO UPDATE SET plugin_id = EXCLUDED.plugin_id, kinds = EXCLUDED.kinds, max_bytes = EXCLUDED.max_bytes,
 			max_open = EXCLUDED.max_open, per_minute = EXCLUDED.per_minute, notify_kinds = EXCLUDED.notify_kinds,
 			mail_external = EXCLUDED.mail_external, mail_html = EXCLUDED.mail_html, mail_attachments = EXCLUDED.mail_attachments,
-			mail_bulk = EXCLUDED.mail_bulk, emits = EXCLUDED.emits`,
-			acct.PluginID, kinds, lim.MaxBytes, lim.MaxOpen, lim.PerMinute, notifyKinds, out.MailExternal, out.MailHTML, out.MailAttachments, out.MailBulk, emits)
+			mail_bulk = EXCLUDED.mail_bulk, emits = EXCLUDED.emits, max_image_bytes = EXCLUDED.max_image_bytes`,
+			acct.PluginID, kinds, lim.MaxBytes, lim.MaxOpen, lim.PerMinute, notifyKinds, out.MailExternal, out.MailHTML, out.MailAttachments, out.MailBulk, emits,
+			max(lim.MaxImageBytes, 1))
 		return err
 	})
 }
@@ -590,6 +672,12 @@ func (o *Outbox) cleanup(ctx context.Context, c *pgx.Conn) error {
 		fmt.Sprintf("%d seconds", int(doneKeep.Seconds()))); err != nil {
 		return err
 	}
+	// pictures no waiting or failed e-mail names any more (a day of grace
+	// for a plugin that writes them before its e-mails)
+	if _, err := c.Exec(ctx, `DELETE FROM ewiki_outbox.images i WHERE i.created_at < now() - interval '1 day'
+		AND NOT EXISTS (SELECT 1 FROM ewiki_outbox.entries e WHERE e.state IN ('open', 'failed') AND e.body->>'images_key' = i.set_key)`); err != nil {
+		return err
+	}
 	if o.Forget != nil {
 		return o.Forget(ctx, o.PluginID)
 	}
@@ -627,6 +715,11 @@ func (o *Outbox) Drain(ctx context.Context, c *pgx.Conn) (int, error) {
 		if err := rows.Err(); err != nil {
 			return err
 		}
+		for i := range items {
+			if err := loadImages(ctx, tx, &items[i].e); err != nil {
+				return err
+			}
+		}
 		for _, it := range items {
 			err := o.Apply(ctx, o.PluginID, it.e)
 			switch {
@@ -648,6 +741,28 @@ func (o *Outbox) Drain(ctx context.Context, c *pgx.Conn) (int, error) {
 		return nil
 	})
 	return n, err
+}
+
+// loadImages loads the pictures of the set an e-mail names (images_key).
+func loadImages(ctx context.Context, tx pgx.Tx, e *Entry) error {
+	if e.Kind != "mail" && e.Kind != "bulk_mail" {
+		return nil
+	}
+	var b struct {
+		ImagesKey string `json:"images_key"`
+	}
+	if json.Unmarshal(e.Body, &b) != nil || b.ImagesKey == "" {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT cid, content_type, data FROM ewiki_outbox.images WHERE set_key = $1 ORDER BY cid`, b.ImagesKey)
+	if err != nil {
+		return err
+	}
+	e.Images, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Image, error) {
+		var im Image
+		return im, r.Scan(&im.CID, &im.ContentType, &im.Data)
+	})
+	return err
 }
 
 // backoff is the wait before attempt n+2: doubling from 2 s up to an

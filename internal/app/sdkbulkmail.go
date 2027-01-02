@@ -40,6 +40,7 @@ type outboxBulkMail struct {
 	Subject    map[string]string `json:"subject"`
 	Body       map[string]string `json:"body"`
 	HTML       map[string]string `json:"html"`
+	ImagesKey  string            `json:"images_key"`
 }
 
 var (
@@ -134,6 +135,10 @@ func (in *Instance) applyBulkMail(ctx context.Context, pluginID string, e plugin
 	if a == nil {
 		return fmt.Errorf("the site %q is not open", m.Site)
 	}
+	pictures, err := mailPictures(m.ImagesKey, m.HTML != nil, e.Images, c.Plugins.SDKOptions[pluginID], int(limits.Bytes(c, limits.SDKMailImagesKB))) // #nosec G115 -- bounded limit
+	if err != nil {
+		return err
+	}
 	base := strings.TrimRight(c.Server.BaseURL, "/")
 	https := strings.HasPrefix(base, "https://")
 	return pgx.BeginFunc(ctx, a.DB, func(tx pgx.Tx) error {
@@ -171,6 +176,7 @@ func (in *Instance) applyBulkMail(ctx context.Context, pluginID string, e plugin
 				Text: fillBulk(pickLang(m.Body, lang), r, leave, false), Source: pluginID, Ref: "outbox:" + e.UID, Owner: -1}
 			if m.HTML != nil {
 				msg.HTML = mail.SanitizeHTML(fillBulk(pickLang(m.HTML, lang), r, leave, true))
+				msg.Attachments = pictures // kept once for all (mail_blobs)
 			}
 			if https {
 				// List-Unsubscribe only for an https address (RFC 8058)
