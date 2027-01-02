@@ -5492,9 +5492,16 @@ var traps = []trap{
 	{
 		ID: "notifych.key-switches", About: "a key switches a channel of an extension on, sending one's notifications to it",
 		File: "internal/server/api.go",
-		Old:  "\t\t\"PUT /api/v1/me/notify-channels/{plugin}/{channel}\": true,\n\t}\n\tmeEveryday = map[string]bool{",
-		New:  "\t}\n\tmeEveryday = map[string]bool{\n\t\t\"PUT /api/v1/me/notify-channels/{plugin}/{channel}\": true,",
+		Old:  "\t\t\"PUT /api/v1/me/notify-channels/{plugin}/{channel}\": true,\n",
+		New:  "\t\t\"PUT /api/v1/me/notify-channels/{plugin}/{channel}\": false,\n",
 		Pkg:  "./internal/server/", Tests: "^TestSDKNotifyChannels$",
+	},
+	{
+		ID: "mandates.key-revokes", About: "a key revokes a mandate of its person",
+		File: "internal/server/api.go",
+		Old:  "\t\t\"DELETE /api/v1/me/mandates/{id}\": true,\n",
+		New:  "\t\t\"DELETE /api/v1/me/mandates/{id}\": false,\n",
+		Pkg:  "./internal/server/", Tests: "^TestSDKMandates$",
 	},
 	{
 		ID: "pubopt.value-unchecked", About: "the value of a publish option of an SDK plugin reaches the plugin without being checked against its form",

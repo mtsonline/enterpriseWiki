@@ -95,6 +95,16 @@ func TestSDKMandates(t *testing.T) {
 		t.Fatalf("bob sees mandates of others: %+v", mine)
 	}
 	b.must("DELETE", "/api/v1/me/mandates/"+m.ID, nil, nil, 404)
+	// a key never revokes a mandate (it could be the plugin's)
+	var key struct {
+		Token string `json:"token"`
+	}
+	a.must("POST", "/api/v1/me/api-keys", map[string]any{"name": "k", "permissions": 3}, &key, 201)
+	kc := e.client()
+	kc.token, kc.csrf = key.Token, false
+	if code := kc.do("DELETE", "/api/v1/me/mandates/"+m.ID, nil, nil); code != 403 {
+		t.Fatalf("a key revoked a mandate: %d", code)
+	}
 	a.must("DELETE", "/api/v1/me/mandates/"+m.ID, nil, nil, 204)
 	use(b, m.ID, "hello:greet", 404)
 
