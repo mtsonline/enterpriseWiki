@@ -52,7 +52,7 @@ grants:
       text: {en: "Reads the pictures of an issue page from the media library, as the sender may see them, so they go with the e-mail and nothing is loaded from the wiki when it is read.", de: "Liest die Bilder einer Ausgabe-Seite aus der Medienbibliothek, so wie die sendende Person sie sehen darf, damit sie mit der E-Mail gehen und beim Lesen nichts vom Wiki geladen wird."}
   - key: "ui.slot:macro.island"
     reason:
-      text: {en: "Shows the contacts and issues of a newsletter in its page, with forms and buttons, to who manages it.", de: "Zeigt die Kontakte und Ausgaben eines Newsletters in seiner Seite, mit Formularen und Knöpfen, für wer ihn verwaltet."}
+      text: {en: "Shows the contacts and issues of a newsletter in its page, with forms and buttons, to who manages it; and the page of one's subscriptions to everyone who opens it with the link of an e-mail.", de: "Zeigt die Kontakte und Ausgaben eines Newsletters in seiner Seite, mit Formularen und Knöpfen, für wer ihn verwaltet; und die Seite der eigenen Abos allen, die sie mit dem Link einer E-Mail öffnen."}
   - key: audit.write
     reason:
       text: {en: "Records added and removed contacts and sent issues in the audit log of the wiki.", de: "Vermerkt hinzugefügte und entfernte Kontakte und verschickte Ausgaben im Audit-Protokoll des Wikis."}
@@ -159,6 +159,12 @@ ui:
     slot: macro.island
     title: {text: {en: Manage the newsletter, de: Den Newsletter verwalten}}
     way: WAY_BLOCKS
+  # the page of one's subscriptions, for everyone (preferences.go)
+  - id: preferences
+    slot: macro.island
+    title: {text: {en: My subscriptions, de: Meine Abos}}
+    way: WAY_BLOCKS
+    public: true
 macros:
   - name: manage
     label: {text: {en: Manage the newsletter, de: Den Newsletter verwalten}}
@@ -168,6 +174,14 @@ macros:
       json: '{"type": "object", "additionalProperties": false, "properties": {}}'
     rendering: RENDERING_LIVE
     island: manage
+  - name: preferences
+    label: {text: {en: My newsletter subscriptions, de: Meine Newsletter-Abos}}
+    description: {text: {en: "For everyone who opens the page with the link of a newsletter e-mail: their newsletters on this site, to leave or receive again.", de: "Für alle, die die Seite mit dem Link einer Newsletter-E-Mail öffnen: ihre Newsletter auf dieser Website, zum Abbestellen oder wieder Erhalten."}}
+    group: data
+    params:
+      json: '{"type": "object", "additionalProperties": false, "properties": {}}'
+    rendering: RENDERING_LIVE
+    island: preferences
 element_types:
   - type: pro.newsletter.newsletter
     label: {text: {en: Newsletter, de: Newsletter}}
@@ -368,7 +382,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     response:
-      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "footer": {"type": "string"}, "name_fallback": {"type": "string"}, "welcome_subject": {"type": "string"}, "welcome_body": {"type": "string"}, "web_link": {"type": "boolean"}, "text_only": {"type": "boolean"}, "approval_workflow": {"type": "integer"}}}'
+      json: '{"type": "object", "properties": {"id": {"type": "integer"}, "footer": {"type": "string"}, "name_fallback": {"type": "string"}, "welcome_subject": {"type": "string"}, "welcome_body": {"type": "string"}, "web_link": {"type": "boolean"}, "text_only": {"type": "boolean"}, "approval_workflow": {"type": "integer"}, "preferences_page": {"type": "integer"}, "digest": {"type": "object"}}}'
     success_status: 200
     examples:
       - name: default
@@ -385,7 +399,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "properties": {"footer": {"type": "string", "maxLength": 2000}, "name_fallback": {"type": "string", "maxLength": 100}, "welcome_subject": {"type": "string", "maxLength": 190}, "welcome_body": {"type": "string", "maxLength": 10000}, "web_link": {"type": "boolean", "description": "an issue written as a page starts with a link to its page"}, "text_only": {"type": "boolean", "description": "issues are plain text, not pages"}, "approval_workflow": {"type": "integer", "minimum": 0, "maximum": 999999999999999999, "description": "the number of the workflow that approves issues before they are sent; 0 for none"}}}'
+      json: '{"type": "object", "additionalProperties": false, "properties": {"footer": {"type": "string", "maxLength": 2000}, "name_fallback": {"type": "string", "maxLength": 100}, "welcome_subject": {"type": "string", "maxLength": 190}, "welcome_body": {"type": "string", "maxLength": 10000}, "web_link": {"type": "boolean", "description": "an issue written as a page starts with a link to its page"}, "text_only": {"type": "boolean", "description": "issues are plain text, not pages"}, "approval_workflow": {"type": "integer", "minimum": 0, "maximum": 999999999999999999, "description": "the number of the workflow that approves issues before they are sent; 0 for none"}, "preferences_page": {"type": "integer", "minimum": 0, "maximum": 999999999999999999, "description": "the number of the page with the block My subscriptions each issue links to; 0 for none"}}}'
     success_status: 204
     examples:
       - name: default
@@ -819,6 +833,40 @@ actions:
       - name: unknown_token
         as: guest
         body_json: '{"token": "0000000000000000000000000000000000000000000000000000000000000000"}'
+        status: 404
+  # the buttons of the page of one's subscriptions (preferences.go): the
+  # view puts the token of the page's address into their params
+  - id: pro.newsletter.preferences.leave
+    category: CATEGORY_ACTION
+    method: POST
+    path: preferences/leave
+    summary: {text: {en: Leave a newsletter on the page of one's subscriptions, de: Einen Newsletter auf der Seite der eigenen Abos abbestellen}}
+    description: {text: {en: "With the token of the link in an issue; at once.", de: "Mit dem Token des Links in einer Ausgabe; sofort."}}
+    public: true
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["newsletter", "token"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "token": {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"}}}'
+    success_status: 204
+    examples:
+      - name: unknown_token
+        as: guest
+        body_json: '{"newsletter": "1", "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}'
+        status: 404
+  - id: pro.newsletter.preferences.join
+    category: CATEGORY_ACTION
+    method: POST
+    path: preferences/join
+    summary: {text: {en: Receive a newsletter again on the page of one's subscriptions, de: Einen Newsletter auf der Seite der eigenen Abos wieder erhalten}}
+    description: {text: {en: "With the token of the link in an issue, for a newsletter the address left: an e-mail with a link to confirm (double opt-in).", de: "Mit dem Token des Links in einer Ausgabe, für einen Newsletter, den die Adresse abbestellt hat: eine E-Mail mit einem Link zum Bestätigen (Double-Opt-in)."}}
+    public: true
+    safety: {changes: true}
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["newsletter", "token"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}, "token": {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"}}}'
+    success_status: 202
+    examples:
+      - name: unknown_token
+        as: guest
+        body_json: '{"newsletter": "1", "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}'
         status: 404
 public_forms:
   - name: signup

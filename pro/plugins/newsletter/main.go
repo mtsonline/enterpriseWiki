@@ -166,6 +166,9 @@ func (n *newsletter) mux() http.Handler {
 	mux.HandleFunc("POST /newsletters/{newsletter}/digest/run", n.managed(n.runDigest))
 	mux.HandleFunc("POST /signups/{newsletter}", n.withDB(n.signUp))
 	mux.HandleFunc("POST /signup-confirmations", n.withDB(n.confirmSignUp))
+	// the buttons of the page of one's subscriptions (preferences.go): guests, with the token
+	mux.HandleFunc("POST /preferences/leave", n.withDB(n.leavePreference))
+	mux.HandleFunc("POST /preferences/join", n.withDB(n.joinPreference))
 	return mux
 }
 

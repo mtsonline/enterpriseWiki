@@ -91,6 +91,11 @@ func (n *newsletter) ErasePersonalData(ctx context.Context, req *pluginv1.EraseP
 			}
 			k, _ := res.RowsAffected()
 			erased += k
+			// the links to the page of one's subscriptions name nothing any more
+			ah := addressHash(addr)
+			if _, err := tx.ExecContext(ctx, `DELETE FROM preference_links WHERE ($2 = '' OR site = $2) AND address_hash = $1`, ah[:], scope); err != nil {
+				return err
+			}
 		}
 		if who <= 0 {
 			return nil

@@ -1722,3 +1722,146 @@ func TestNewsletterDigest(t *testing.T) {
 		t.Fatalf("the issues after stopping: %d", n)
 	}
 }
+
+// TestNewsletterPreferences: the page of one's subscriptions. Each issue
+// of a newsletter that names the page links to it with a token of the
+// contact's address; a guest with that link sees the newsletters of the
+// address, leaves one at once and asks to receive it again with a new
+// consent (the e-mail with the link to confirm). A token the plugin did
+// not make names nothing.
+func TestNewsletterPreferences(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	type ref struct {
+		ID int64 `json:"id"`
+	}
+	var cat, open, prefs, plain, one, two ref
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Subscriptions " + stamp}}, &cat, 201)
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Open subscriptions " + stamp}}, &open, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "guest", "permissions": 1}, nil, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.html", "title": "My subscriptions " + stamp,
+		"body": map[string]string{"format": "markdown", "source": "::pro.newsletter.preferences\n"}}, &prefs, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.html", "title": "No block " + stamp,
+		"body": map[string]string{"format": "markdown", "source": "Nothing here."}}, &plain, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Garden news " + stamp, "text": "Plants."}, &one, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Kitchen news " + stamp, "text": "Food."}, &two, 201)
+	onePath, twoPath := fmt.Sprintf("%s/newsletters/%d", x, one.ID), fmt.Sprintf("%s/newsletters/%d", x, two.ID)
+	reader := "prefs" + stamp + "@example.com"
+	for _, p := range []string{onePath, twoPath} {
+		admin.must("POST", p+"/contacts", map[string]any{"address": reader, "consent": true}, nil, 201)
+	}
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_bulk": true, "mail_external": true}, nil, 200)
+	// the page: one the person may see, with the block
+	for _, bad := range []int64{plain.ID, 999999999} {
+		if st, _ := admin.do("PUT", onePath+"/settings", map[string]any{"preferences_page": bad}); st != 400 {
+			t.Fatalf("a page of subscriptions %d: %d", bad, st)
+		}
+	}
+	admin.must("PUT", onePath+"/settings", map[string]any{"preferences_page": prefs.ID}, nil, 204)
+	var set struct {
+		PreferencesPage int64 `json:"preferences_page"`
+	}
+	admin.must("GET", onePath+"/settings", nil, &set, 200)
+	if set.PreferencesPage != prefs.ID {
+		t.Fatalf("the setting: %+v", set)
+	}
+	// an issue links to the page, with the token of the address
+	var is ref
+	admin.must("POST", onePath+"/issues", map[string]string{"subject": "Seeds " + stamp, "body": "Sow now."}, &is, 201)
+	admin.must("POST", fmt.Sprintf("%s/issues/%d/send", onePath, is.ID), nil, nil, 200)
+	link := mailFind(t, reader, regexp.MustCompile(fmt.Sprintf(`/e/%d\?t=[A-Za-z0-9_-]{43}`, prefs.ID)))
+	token := link[strings.Index(link, "?t=")+3:]
+
+	g := guest(t)
+	type node struct {
+		Kind     string            `json:"kind"`
+		Text     map[string]string `json:"text"`
+		Action   string            `json:"action"`
+		Params   map[string]string `json:"params"`
+		Children []node            `json:"children"`
+	}
+	view := func(tok string) (texts []string, buttons map[string][]string) {
+		t.Helper()
+		params := fmt.Sprintf(`{"element": %d, "index": 1, "token": %q}`, prefs.ID, tok)
+		if tok == "" {
+			params = fmt.Sprintf(`{"element": %d, "index": 1}`, prefs.ID)
+		}
+		var v struct {
+			Tree node `json:"tree"`
+		}
+		g.must("GET", "/api/v1/plugins/views/pro.newsletter/preferences?lang=en&params="+url.QueryEscape(params), nil, &v, 200)
+		buttons = map[string][]string{}
+		for _, c := range v.Tree.Children {
+			if c.Action != "" {
+				if c.Params["token"] != tok {
+					t.Fatalf("a button without the token: %+v", c)
+				}
+				buttons[c.Action] = append(buttons[c.Action], c.Params["newsletter"])
+			}
+			if c.Text["en"] != "" {
+				texts = append(texts, c.Text["en"])
+			}
+		}
+		return texts, buttons
+	}
+	has := func(texts []string, want string) bool {
+		for _, s := range texts {
+			if strings.Contains(s, want) {
+				return true
+			}
+		}
+		return false
+	}
+	// without a token or with one the plugin did not make: how to get here
+	if texts, buttons := view(""); len(buttons) != 0 || !has(texts, "Open this page with the link") {
+		t.Fatalf("the page without a token: %v %v", texts, buttons)
+	}
+	if texts, buttons := view(strings.Repeat("A", 43)); len(buttons) != 0 || !has(texts, "Open this page with the link") {
+		t.Fatalf("the page with a wrong token: %v %v", texts, buttons)
+	}
+	oneID, twoID := fmt.Sprint(one.ID), fmt.Sprint(two.ID)
+	texts, buttons := view(token)
+	if !has(texts, "Garden news "+stamp+": you receive it.") || !has(texts, "Kitchen news "+stamp+": you receive it.") ||
+		len(buttons["pro.newsletter.preferences.leave"]) != 2 || len(buttons["pro.newsletter.preferences.join"]) != 0 {
+		t.Fatalf("the page with the token: %v %v", texts, buttons)
+	}
+	active := func(p string) int {
+		var list struct {
+			Active int `json:"active"`
+		}
+		admin.must("GET", p+"/contacts", nil, &list, 200)
+		return list.Active
+	}
+	// leaving works at once
+	if st, _ := g.do("POST", x+"/preferences/leave", map[string]string{"newsletter": oneID, "token": strings.Repeat("A", 43)}); st != 404 {
+		t.Fatalf("leaving with a wrong token: %d", st)
+	}
+	g.must("POST", x+"/preferences/leave", map[string]string{"newsletter": oneID, "token": token}, nil, 204)
+	if st, _ := g.do("POST", x+"/preferences/leave", map[string]string{"newsletter": oneID, "token": token}); st != 404 {
+		t.Fatalf("leaving twice: %d", st)
+	}
+	if active(onePath) != 0 || active(twoPath) != 1 {
+		t.Fatalf("after leaving: %d %d", active(onePath), active(twoPath))
+	}
+	texts, buttons = view(token)
+	if !has(texts, "Garden news "+stamp+": you left it.") || fmt.Sprint(buttons["pro.newsletter.preferences.join"]) != "["+oneID+"]" ||
+		fmt.Sprint(buttons["pro.newsletter.preferences.leave"]) != "["+twoID+"]" {
+		t.Fatalf("the page after leaving: %v %v", texts, buttons)
+	}
+	// joining again: a new consent with the link of an e-mail
+	if st, _ := g.do("POST", x+"/preferences/join", map[string]string{"newsletter": twoID, "token": token}); st != 404 {
+		t.Fatalf("joining a newsletter one did not leave: %d", st)
+	}
+	g.must("POST", x+"/preferences/join", map[string]string{"newsletter": oneID, "token": token}, nil, 202)
+	mailFind(t, reader, regexp.MustCompile(`Please confirm: Garden news `+stamp))
+	if texts, _ := view(token); !has(texts, "Garden news "+stamp+": waiting for your confirmation") || active(onePath) != 0 {
+		t.Fatalf("the page after asking to join: %v", texts)
+	}
+	// after leaving everything the wiki keeps no address: no joining here
+	g.must("POST", x+"/preferences/leave", map[string]string{"newsletter": oneID, "token": token}, nil, 204)
+	g.must("POST", x+"/preferences/leave", map[string]string{"newsletter": twoID, "token": token}, nil, 204)
+	texts, buttons = view(token)
+	if len(buttons) != 0 || !has(texts, "sign up on its page") {
+		t.Fatalf("the page after leaving everything: %v %v", texts, buttons)
+	}
+}

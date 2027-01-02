@@ -414,8 +414,9 @@ func interactive(h string) bool {
 
 // htmlFooter is the footer of an issue as HTML (its text escaped) and,
 // with leave, the line to leave the list ({{unsubscribe_url}} is filled by
-// the host for each contact of list mail; a test has no such line).
-func htmlFooter(footer, lang string, leave bool) string {
+// the host for each contact of list mail; a test has no such line) and,
+// with preferences, the link to one's subscriptions.
+func htmlFooter(footer, lang string, leave, preferences bool) string {
 	line := "To receive this newsletter no more"
 	if lang == "de" {
 		line = "Um diesen Newsletter nicht mehr zu erhalten"
@@ -424,6 +425,9 @@ func htmlFooter(footer, lang string, leave bool) string {
 	b.WriteString(`<div style="max-width:640px;margin:24px auto 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#44546f;border-top:1px solid #c1c7d0;padding-top:12px">`)
 	if f := strings.TrimSpace(footer); f != "" {
 		b.WriteString(`<p style="margin:0 0 8px;white-space:pre-line">` + html.EscapeString(f) + `</p>`)
+	}
+	if preferences {
+		b.WriteString(preferencesHTML(lang))
 	}
 	if leave {
 		b.WriteString(`<p style="margin:0"><a style="color:#0c66e4" href="{{unsubscribe_url}}">` + line + `</a></p>`)

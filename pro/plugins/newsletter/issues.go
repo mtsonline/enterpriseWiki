@@ -264,7 +264,7 @@ func (n *newsletter) testIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 			text, _ := json.Marshal(map[string]string{"en": startText["en"] + testMarks(c.Text, "en", fallback) + footer, "de": startText["de"] + testMarks(c.Text, "de", fallback) + footer})
 			var htmlParts []byte
 			if c.HTML != "" {
-				htmlParts, _ = json.Marshal(map[string]string{"en": startHTML["en"] + testMarks(c.HTML, "en", fallback) + htmlFooter(footer, "en", false), "de": startHTML["de"] + testMarks(c.HTML, "de", fallback) + htmlFooter(footer, "de", false)})
+				htmlParts, _ = json.Marshal(map[string]string{"en": startHTML["en"] + testMarks(c.HTML, "en", fallback) + htmlFooter(footer, "en", false, false), "de": startHTML["de"] + testMarks(c.HTML, "de", fallback) + htmlFooter(footer, "de", false, false)})
 			}
 			people, _ := json.Marshal(ids)
 			err = withHTML(r.Context(), tx, htmlParts, func(h any) error {
@@ -432,15 +432,28 @@ func (n *newsletter) send(ctx context.Context, db *sql.DB, nl, id int64, withOut
 			return err
 		}
 		fallback := l.fallback
+		// the link to one's subscriptions, with a token for each contact
+		prefs, err := preferencesOf(ctx, tx, call, nl)
+		if err != nil {
+			return err
+		}
+		l.preferences = prefs.url != ""
 		subj, text, htmlParts := mailParts(c, l)
 		after := int64(0)
 		for {
-			portion, last, err := contactPortion(ctx, tx, site(call), nl, after, fallback, c)
+			portion, last, err := contactPortion(ctx, tx, site(call), nl, after, fallback, c, prefs)
 			if err != nil {
 				return err
 			}
 			if len(portion) == 0 {
 				break
+			}
+			addrs := make([]string, 0, len(portion))
+			for _, r := range portion {
+				addrs = append(addrs, r["address"].(string))
+			}
+			if err := prefs.keepLinks(ctx, tx, site(call), addrs); err != nil {
+				return err
 			}
 			b, _ := json.Marshal(portion)
 			if err := withHTML(ctx, tx, htmlParts, func(h any) error {
@@ -526,8 +539,11 @@ func mailParts(c issueContent, l letters) (subject, text, htmlParts []byte) {
 		}
 		subjects[lang] = personalize(subj)
 		texts[lang] = startText + personalize(body) + l.footer + "\n\n--\n" + leaveLine(lang) + ": {{unsubscribe_url}}"
+		if l.preferences {
+			texts[lang] += "\n" + preferencesLine(lang)
+		}
 		if page != "" {
-			htmls[lang] = startHTML + personalize(page) + htmlFooter(l.footer, mailLang(lang), true)
+			htmls[lang] = startHTML + personalize(page) + htmlFooter(l.footer, mailLang(lang), true, l.preferences)
 		}
 	}
 	if len(c.Versions) == 0 {
@@ -565,10 +581,11 @@ func leaveLine(lang string) string {
 
 // contactPortion returns the next sendPortion active contacts after the id
 // after, as recipients of list mail with their name for {{person.display_name}} (the
-// fallback for a contact without one) and their language, and the last id.
+// fallback for a contact without one), the link to their subscriptions
+// (with prefs) and their language, and the last id.
 // For a page the language is that of the version the contact gets (see
 // issueContent.versionFor); for a text issue the contact's own.
-func contactPortion(ctx context.Context, tx *sql.Tx, st string, nl, after int64, fallback string, c issueContent) ([]map[string]any, int64, error) {
+func contactPortion(ctx context.Context, tx *sql.Tx, st string, nl, after int64, fallback string, c issueContent, prefs preferenceLinks) ([]map[string]any, int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, address, name, lang FROM contacts WHERE site = $4 AND newsletter = $1 AND state = 'active' AND id > $2 ORDER BY id LIMIT $3`,
 		nl, after, sendPortion, st)
 	if err != nil {
@@ -591,7 +608,11 @@ func contactPortion(ctx context.Context, tx *sql.Tx, st string, nl, after int64,
 		} else if lang != "" {
 			lang = mailLang(lang) // the text issue has the words of the plugin in English and German
 		}
-		recipient := map[string]any{"address": addr, "subscription": id, "vars": map[string]string{"display_name": name}}
+		vars := map[string]string{"display_name": name}
+		if prefs.url != "" {
+			vars[preferencesVar] = prefs.link(addr)
+		}
+		recipient := map[string]any{"address": addr, "subscription": id, "vars": vars}
 		if lang != "" {
 			recipient["lang"] = lang
 		}
@@ -645,6 +666,9 @@ func (n *newsletter) limit(ctx context.Context, key string) (int64, error) {
 type letters struct {
 	footer, fallback string
 	webLink          bool
+	// preferences: each e-mail links to the page of one's subscriptions
+	// ({{var.preferences_url}}, preferences.go)
+	preferences bool
 }
 
 // lettersOf reads what the newsletter adds to its e-mails.
@@ -690,6 +714,9 @@ type settings struct {
 	TextOnly       bool   `json:"text_only"`
 	// ApprovalWorkflow is the workflow that approves issues (0: none)
 	ApprovalWorkflow int64 `json:"approval_workflow"`
+	// PreferencesPage is the page with the block "My subscriptions" that
+	// each issue links to (0: none; preferences.go)
+	PreferencesPage int64 `json:"preferences_page"`
 }
 
 // settingsInput is the body of a change of the settings: a field that is
@@ -703,6 +730,9 @@ type settingsInput struct {
 	TextOnly       *bool   `json:"text_only"`
 	// ApprovalWorkflow: the number of a workflow the person may see, 0 for none
 	ApprovalWorkflow *int64 `json:"approval_workflow"`
+	// PreferencesPage: the number of a page with the block "My
+	// subscriptions" the person may see, 0 for none
+	PreferencesPage *int64 `json:"preferences_page"`
 }
 
 // readSettings reads the settings of a newsletter (the defaults if the
@@ -711,8 +741,8 @@ func readSettings(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, st string, nl int64) (settings, error) {
 	var out settings
-	err := q.QueryRowContext(ctx, `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only, approval_workflow FROM newsletters WHERE site = $1 AND id = $2`, st, nl).
-		Scan(&out.Footer, &out.NameFallback, &out.WelcomeSubject, &out.WelcomeBody, &out.WebLink, &out.TextOnly, &out.ApprovalWorkflow)
+	err := q.QueryRowContext(ctx, `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only, approval_workflow, preferences_page FROM newsletters WHERE site = $1 AND id = $2`, st, nl).
+		Scan(&out.Footer, &out.NameFallback, &out.WelcomeSubject, &out.WelcomeBody, &out.WebLink, &out.TextOnly, &out.ApprovalWorkflow, &out.PreferencesPage)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings{}, nil
 	}
@@ -753,7 +783,8 @@ func getSettings(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": nl, "digest": d, "footer": s.Footer, "name_fallback": s.NameFallback,
-		"welcome_subject": s.WelcomeSubject, "welcome_body": s.WelcomeBody, "web_link": s.WebLink, "text_only": s.TextOnly, "approval_workflow": s.ApprovalWorkflow})
+		"welcome_subject": s.WelcomeSubject, "welcome_body": s.WelcomeBody, "web_link": s.WebLink, "text_only": s.TextOnly, "approval_workflow": s.ApprovalWorkflow,
+		"preferences_page": s.PreferencesPage})
 }
 
 // putSettings changes the settings of a newsletter (who manages it); the
@@ -777,11 +808,18 @@ func (n *newsletter) putSettings(w http.ResponseWriter, r *http.Request, db *sql
 			return
 		}
 	}
+	// the page of one's subscriptions: one the person may see, with the block
+	if in.PreferencesPage != nil && *in.PreferencesPage != 0 {
+		if msg := n.checkPreferencesPage(r.Context(), *in.PreferencesPage); msg != "" {
+			http.Error(w, msg, http.StatusBadRequest)
+			return
+		}
+	}
 	invalid := ""
 	err := inTx(r.Context(), db, func(tx *sql.Tx) error {
 		var cur settings
-		err := tx.QueryRowContext(r.Context(), `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only, approval_workflow FROM newsletters WHERE site = $1 AND id = $2 FOR UPDATE`,
-			site(call), nl).Scan(&cur.Footer, &cur.NameFallback, &cur.WelcomeSubject, &cur.WelcomeBody, &cur.WebLink, &cur.TextOnly, &cur.ApprovalWorkflow)
+		err := tx.QueryRowContext(r.Context(), `SELECT footer, name_fallback, welcome_subject, welcome_body, web_link, text_only, approval_workflow, preferences_page FROM newsletters WHERE site = $1 AND id = $2 FOR UPDATE`,
+			site(call), nl).Scan(&cur.Footer, &cur.NameFallback, &cur.WelcomeSubject, &cur.WelcomeBody, &cur.WebLink, &cur.TextOnly, &cur.ApprovalWorkflow, &cur.PreferencesPage)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errNotFound // the action's wrapper registers every newsletter it is called for
 		}
@@ -807,15 +845,22 @@ func (n *newsletter) putSettings(w http.ResponseWriter, r *http.Request, db *sql
 			}
 			cur.ApprovalWorkflow = *in.ApprovalWorkflow
 		}
+		if in.PreferencesPage != nil {
+			if *in.PreferencesPage < 0 {
+				invalid = "preferences_page: the number of a page, or 0"
+				return nil
+			}
+			cur.PreferencesPage = *in.PreferencesPage
+		}
 		if invalid = cur.valid(); invalid != "" {
 			return nil
 		}
-		if _, err := tx.ExecContext(r.Context(), `UPDATE newsletters SET footer = $3, name_fallback = $4, welcome_subject = $5, welcome_body = $6, web_link = $7, text_only = $8, approval_workflow = $9 WHERE site = $1 AND id = $2`,
-			site(call), nl, cur.Footer, cur.NameFallback, cur.WelcomeSubject, cur.WelcomeBody, cur.WebLink, cur.TextOnly, cur.ApprovalWorkflow); err != nil {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE newsletters SET footer = $3, name_fallback = $4, welcome_subject = $5, welcome_body = $6, web_link = $7, text_only = $8, approval_workflow = $9, preferences_page = $10 WHERE site = $1 AND id = $2`,
+			site(call), nl, cur.Footer, cur.NameFallback, cur.WelcomeSubject, cur.WelcomeBody, cur.WebLink, cur.TextOnly, cur.ApprovalWorkflow, cur.PreferencesPage); err != nil {
 			return err
 		}
 		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.settings", nl, map[string]any{
-			"footer": cur.Footer != "", "name_fallback": cur.NameFallback != "", "welcome": cur.WelcomeBody != "", "web_link": cur.WebLink, "text_only": cur.TextOnly, "approval_workflow": cur.ApprovalWorkflow})
+			"footer": cur.Footer != "", "name_fallback": cur.NameFallback != "", "welcome": cur.WelcomeBody != "", "web_link": cur.WebLink, "text_only": cur.TextOnly, "approval_workflow": cur.ApprovalWorkflow, "preferences_page": cur.PreferencesPage})
 	})
 	switch {
 	case errors.Is(err, errNotFound):

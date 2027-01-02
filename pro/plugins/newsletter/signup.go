@@ -99,11 +99,6 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 		http.Error(w, "the host did not answer", http.StatusBadGateway)
 		return
 	}
-	token, hash, err := newToken()
-	if err != nil {
-		http.Error(w, "no randomness", http.StatusInternalServerError)
-		return
-	}
 	version, consentText := consentOf(in.Settings.ConsentText)
 	// the language the person signed up in: the issues come in it, where
 	// an issue page has a version in it
@@ -117,39 +112,7 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 				return err
 			}
 		}
-		var active bool
-		if err := tx.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'active' AND lower(address) = $3)`,
-			st, nl, addr).Scan(&active); err != nil {
-			return err
-		}
-		if active {
-			return nil // a contact already: nothing to confirm, and the answer is the same
-		}
-		// a sign-up that waits gets a new link (the old one ends); a new
-		// one counts against the limit of waiting sign-ups
-		res, err := tx.ExecContext(r.Context(), `UPDATE contacts SET confirm_hash = $4, name = $5, consent_version = $6, added_at = now(),
-			page_id = $7, page_title = $8, page_path = $9, lang = $10
-			WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = $3`, st, nl, addr, hash[:], cleanName(in.Fields.Name), version,
-			page.id, page.title, page.path, lang)
-		if err != nil {
-			return err
-		}
-		if k, _ := res.RowsAffected(); k == 0 {
-			var waiting int64
-			if err := tx.QueryRowContext(r.Context(), `SELECT count(*) FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'pending'`, st, nl).Scan(&waiting); err != nil {
-				return err
-			}
-			if waiting >= maxPending {
-				return errPendingFull
-			}
-			ah := addressHash(addr)
-			if _, err := tx.ExecContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, confirm_hash, address_hash, page_id, page_title, page_path, lang)
-				VALUES ($1, $2, $3, $4, 'pending', 'signup', $5, $6, $7, $8, $9, $10, $11)`, st, nl, addr, cleanName(in.Fields.Name), version, hash[:], ah[:],
-				page.id, page.title, page.path, lang); err != nil {
-				return err
-			}
-		}
-		return confirmMail(r.Context(), tx, call, title, footer, addr, token)
+		return askConsent(r.Context(), tx, call, nl, addr, cleanName(in.Fields.Name), version, page, lang, maxPending, title, footer)
 	})
 	var pgErr *pgconn.PgError
 	switch {
@@ -166,6 +129,52 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 	default:
 		w.WriteHeader(http.StatusAccepted)
 	}
+}
+
+// askConsent makes a sign-up of addr to the newsletter wait for the link of
+// its e-mail (double opt-in) in tx: a contact already gets nothing (and
+// the answer is the same), a sign-up that waits gets a new link (the old
+// one ends), a new one counts against the limit of waiting sign-ups
+// (errPendingFull). The e-mail goes into the outbox of tx.
+func askConsent(ctx context.Context, tx *sql.Tx, call *pluginv1.CallContext, nl int64, addr, name, version string, page signupPage, lang string, maxPending int64, title map[string]string, footer string) error {
+	st := site(call)
+	token, hash, err := newToken()
+	if err != nil {
+		return err
+	}
+	var active bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'active' AND lower(address) = $3)`,
+		st, nl, addr).Scan(&active); err != nil {
+		return err
+	}
+	if active {
+		return nil // a contact already: nothing to confirm, and the answer is the same
+	}
+	// a sign-up that waits gets a new link (the old one ends); a new
+	// one counts against the limit of waiting sign-ups
+	res, err := tx.ExecContext(ctx, `UPDATE contacts SET confirm_hash = $4, name = $5, consent_version = $6, added_at = now(),
+			page_id = $7, page_title = $8, page_path = $9, lang = $10
+			WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = $3`, st, nl, addr, hash[:], name, version,
+		page.id, page.title, page.path, lang)
+	if err != nil {
+		return err
+	}
+	if k, _ := res.RowsAffected(); k == 0 {
+		var waiting int64
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM contacts WHERE site = $1 AND newsletter = $2 AND state = 'pending'`, st, nl).Scan(&waiting); err != nil {
+			return err
+		}
+		if waiting >= maxPending {
+			return errPendingFull
+		}
+		ah := addressHash(addr)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, confirm_hash, address_hash, page_id, page_title, page_path, lang)
+				VALUES ($1, $2, $3, $4, 'pending', 'signup', $5, $6, $7, $8, $9, $10, $11)`, st, nl, addr, name, version, hash[:], ah[:],
+			page.id, page.title, page.path, lang); err != nil {
+			return err
+		}
+	}
+	return confirmMail(ctx, tx, call, title, footer, addr, token)
 }
 
 // confirmMail puts the e-mail with the link to confirm into the outbox of

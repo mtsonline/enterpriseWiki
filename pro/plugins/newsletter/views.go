@@ -41,6 +41,15 @@ func tr(en, de string) map[string]string { return map[string]string{"en": en, "d
 // readers without the live view): a short hint, never data of the
 // newsletter.
 func (n *newsletter) RenderMacro(_ context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error) {
+	if req.GetName() == preferencesView {
+		// the page of one's subscriptions: the same for everyone, the view
+		// shows the reader's own with the link of an e-mail
+		text := "Your subscriptions to the newsletters of this site. Open this page with the link at the end of a newsletter e-mail."
+		if req.GetContext().GetLanguage() == "de" {
+			text = "Ihre Abos der Newsletter dieser Website. Öffnen Sie diese Seite mit dem Link am Ende einer Newsletter-E-Mail."
+		}
+		return &pluginv1.RenderMacroResponse{Html: `<p class="ew-help">` + text + `</p>`}, nil
+	}
 	if req.GetName() != "manage" {
 		return nil, status.Error(codes.NotFound, "block")
 	}
@@ -54,6 +63,21 @@ func (n *newsletter) RenderMacro(_ context.Context, req *pluginv1.RenderMacroReq
 // DescribeView describes the live view of the block for the person who
 // reads the page (the wiki checked that they may see it).
 func (n *newsletter) DescribeView(ctx context.Context, req *pluginv1.DescribeViewRequest) (*pluginv1.DescribeViewResponse, error) {
+	if req.GetView() == preferencesView {
+		// public: guests too; the token of the page's address, if any
+		var params struct {
+			Token string `json:"token"`
+		}
+		if err := json.Unmarshal([]byte(req.GetParamsJson()), &params); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "parameters")
+		}
+		tree, err := n.preferencesTree(ctx, site(req.GetContext()), params.Token, req.GetContext().GetLanguage())
+		if err != nil {
+			return nil, err
+		}
+		b, _ := json.Marshal(tree)
+		return &pluginv1.DescribeViewResponse{TreeJson: string(b)}, nil
+	}
 	if req.GetView() != "manage" {
 		return nil, status.Error(codes.NotFound, "view")
 	}
@@ -562,7 +586,11 @@ func settingsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 				{"name": "approval_workflow", "label": tr("Workflow that approves issues before they are sent", "Workflow, der Ausgaben vor dem Verschicken freigibt"), "type": "number",
 					"value": strconv.FormatInt(cur.ApprovalWorkflow, 10), "required": true,
 					"help": tr("The number of the workflow page (it is in the address of the page); 0: issues need no approval. The workflow starts with the trigger \"A newsletter issue is to be approved\" and decides with the step \"Approve or reject the newsletter issue\".",
-						"Die Nummer der Workflow-Seite (sie steht in der Adresse der Seite); 0: Ausgaben brauchen keine Freigabe. Der Workflow beginnt mit dem Auslöser „Eine Newsletter-Ausgabe soll freigegeben werden“ und entscheidet mit dem Schritt „Die Newsletter-Ausgabe freigeben oder ablehnen“.")}}},
+						"Die Nummer der Workflow-Seite (sie steht in der Adresse der Seite); 0: Ausgaben brauchen keine Freigabe. Der Workflow beginnt mit dem Auslöser „Eine Newsletter-Ausgabe soll freigegeben werden“ und entscheidet mit dem Schritt „Die Newsletter-Ausgabe freigeben oder ablehnen“.")},
+				{"name": "preferences_page", "label": tr("Page of one's subscriptions", "Seite der eigenen Abos"), "type": "number",
+					"value": strconv.FormatInt(cur.PreferencesPage, 10), "required": true,
+					"help": tr("The number of a page with the block \"My newsletter subscriptions\" that guests may see; each issue then ends with a link to it. 0: no link.",
+						"Die Nummer einer Seite mit dem Baustein „Meine Newsletter-Abos“, die Gäste sehen dürfen; jede Ausgabe endet dann mit einem Link darauf. 0: kein Link.")}}},
 	}}, nil
 }
 

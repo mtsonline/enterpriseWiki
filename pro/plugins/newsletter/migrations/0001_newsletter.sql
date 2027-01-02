@@ -31,6 +31,9 @@ CREATE TABLE newsletters (
     -- the workflow that approves issues before they are sent (approval.go;
     -- 0: no approval)
     approval_workflow bigint NOT NULL DEFAULT 0 CHECK (approval_workflow >= 0),
+    -- the page with the block "My subscriptions" (preferences.go) each
+    -- issue links to, with a token of the contact's address (0: none)
+    preferences_page bigint NOT NULL DEFAULT 0 CHECK (preferences_page >= 0),
     -- issues from the content of the wiki (digest.go): a draft issue from
     -- the new pages of a category every digest_days days, in the name of
     -- the person who set it up (mandate until digest_until); digest_last
@@ -196,3 +199,23 @@ CREATE INDEX issues_review ON issues (site, review_seq) WHERE review_state = 'pe
 -- the planned sends that are due, for the job scheduled-send
 CREATE INDEX issues_scheduled ON issues (site, scheduled_at) WHERE scheduled_at IS NOT NULL;
 CREATE INDEX issues_newsletter ON issues (site, newsletter, id DESC);
+
+-- The page of one's subscriptions (preferences.go). Each issue links to it
+-- with a token of the contact's address: HMAC-SHA256 of the lower-case
+-- address with the key of the site, in base64url. The key is made once per
+-- site; a new key ends every link made before. The plugin keeps only the
+-- SHA-256 of a token and of its address: the page shows the newsletters
+-- whose contacts have that address (as a hash, like a contact that left).
+CREATE TABLE preference_keys (
+    site        text PRIMARY KEY CHECK (length(site) BETWEEN 1 AND 100),
+    key         bytea NOT NULL CHECK (length(key) = 32),
+    created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE preference_links (
+    site         text NOT NULL CHECK (length(site) BETWEEN 1 AND 100),
+    token_hash   bytea NOT NULL CHECK (length(token_hash) = 32),
+    address_hash bytea NOT NULL CHECK (length(address_hash) = 32),
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (site, token_hash)
+);
+CREATE INDEX preference_links_address ON preference_links (site, address_hash);
