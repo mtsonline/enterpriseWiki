@@ -403,8 +403,8 @@ actions:
     success_status: 204
     summary:
       text:
-        en: "Change your own name, e-mail address, language and personal settings"
-        de: "Eigenen Namen, E-Mail-Adresse, Sprache und persönliche Einstellungen ändern"
+        en: "Change your own name, e-mail address, language, time zone and personal settings"
+        de: "Eigenen Namen, E-Mail-Adresse, Sprache, Zeitzone und persönliche Einstellungen ändern"
     signed_in: true
     safety: {changes: true, audit_event: user.update_self}
     cli: {command: [me, update]}
@@ -413,6 +413,13 @@ actions:
       - name: default
         as: self
         body_json: '{"display_name": "My New Name"}'
+      - name: time_zone
+        as: self
+        body_json: '{"time_zone": "Europe/Vienna"}'
+      - name: unknown_time_zone
+        as: self
+        body_json: '{"time_zone": "Mars/Olympus"}'
+        status: 400
   - id: core.me.prefs
     category: CATEGORY_ACTION
     method: GET

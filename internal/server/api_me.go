@@ -19,13 +19,15 @@ func (s *Server) routesMe() {
 			DisplayName *string `json:"display_name"`
 			Email       *string `json:"email"`
 			Language    *string `json:"language"`
+			// TimeZone is an IANA name, "" for the time zone of the wiki
+			TimeZone *string `json:"time_zone"`
 			// Prefs changes personal settings ("" removes one).
 			Prefs map[string]string `json:"prefs"`
 		}
 		if err := h.Decode(r, &in); err != nil {
 			return nil, err
 		}
-		if err := s.app.Auth.UpdateProfile(r.Context(), in.DisplayName, in.Email, in.Language); err != nil {
+		if err := s.app.Auth.UpdateProfile(r.Context(), in.DisplayName, in.Email, in.Language, in.TimeZone); err != nil {
 			return nil, err
 		}
 		if in.Prefs != nil {

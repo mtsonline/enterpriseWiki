@@ -90,7 +90,7 @@ func (b sdkPeople) GetPerson(ctx context.Context, q sdkhost.PeopleQuery, id int6
 	if err != nil {
 		return nil, grpcError(err)
 	}
-	out := &pluginv1.Person{Ref: &pluginv1.PersonRef{Id: x.ID, Username: x.Handle, DisplayName: x.DisplayName}, Language: x.Language}
+	out := &pluginv1.Person{Ref: &pluginv1.PersonRef{Id: x.ID, Username: x.Handle, DisplayName: x.DisplayName}, Language: x.Language, TimeZone: x.TimeZone}
 	if q.Emails && x.Email != "" {
 		out.Ref.Email = strings.ToLower(x.Email)
 		out.Emails = []string{out.Ref.Email}

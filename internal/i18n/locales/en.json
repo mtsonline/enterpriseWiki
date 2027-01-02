@@ -5731,5 +5731,8 @@
  "mandate.none": "No open mandates.",
  "plugins.sdk.mandates.title": "Mandates given to {name}",
  "plugins.sdk.mandates.help": "People allowed this plugin to act later in their name. It then has only their current rights, for the stated purpose only. You can revoke a mandate.",
- "pluginview.datetime_zone": "Your time zone: {zone}."
+ "pluginview.datetime_zone": "Your time zone: {zone}.",
+ "profile.time_zone": "Time zone",
+ "profile.time_zone_wiki": "The time zone of the wiki",
+ "profile.time_zone_help": "Extensions can use it where they show you times outside this page, for example in e-mails. This browser uses {zone}."
 }

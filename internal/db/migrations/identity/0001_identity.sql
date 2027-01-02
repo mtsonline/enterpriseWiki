@@ -27,6 +27,9 @@ CREATE TABLE users (
     email          text NOT NULL DEFAULT '',
     password_hash  text,                          -- only for provider 'local'
     language       text NOT NULL DEFAULT '',
+    -- the time zone the person chose (IANA name, checked by the server);
+    -- empty: the time zone of the wiki
+    time_zone      text NOT NULL DEFAULT '' CHECK (length(time_zone) <= 64),
     disabled       boolean NOT NULL DEFAULT false,
     -- who disabled the account: '' (an administrator) or 'directory' (the
     -- directory sync; it enables the account again when it reappears)
