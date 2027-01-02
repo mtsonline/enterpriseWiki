@@ -1544,7 +1544,7 @@ var traps = []trap{
 		ID: "mail.preheader-unescaped", About: "the preview text of an e-mail is put into the HTML unescaped",
 		File: "internal/mail/html.go",
 		Old:  "+ html.EscapeString(text) + `</div>`",
-		New:  "+ text + `</div>`",
+		New:  "+ text + html.EscapeString(\"\") + `</div>`",
 		Pkg:  "./internal/mail/", Tests: "^TestPreheaderHTML$",
 	},
 	{
