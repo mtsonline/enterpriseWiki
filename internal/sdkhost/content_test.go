@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
@@ -182,6 +183,7 @@ func TestContentChecks(t *testing.T) {
 		"many types":     {Category: cat, Types: strings.Split(strings.Repeat("t,", 21)[:41], ",")},
 		"empty type":     {Category: cat, Types: []string{""}},
 		"control":        {Category: cat, Types: []string{"a\x00b"}},
+		"bad moment":     {Category: cat, UpdatedSince: &timestamppb.Timestamp{Seconds: 1 << 62}},
 	} {
 		if _, err := s.ListElements(pctx, req); err == nil {
 			t.Errorf("%s: accepted", name)

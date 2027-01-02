@@ -32,6 +32,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
@@ -259,6 +260,15 @@ func (n *notes) mux() http.Handler {
 			Recursive: q.Get("sub") == "true", Page: &pluginv1.PageRequest{Size: 20, Cursor: q.Get("cursor")}}
 		if t := q.Get("type"); t != "" {
 			req.Types = []string{t}
+		}
+		// only what changed after a moment (?since=RFC 3339), newest first
+		if v := q.Get("since"); v != "" {
+			since, err := time.Parse(time.RFC3339, v)
+			if err != nil {
+				http.Error(w, "since: a moment in RFC 3339", http.StatusBadRequest)
+				return
+			}
+			req.UpdatedSince = timestamppb.New(since)
 		}
 		res, err := n.host.Content.ListElements(plugin.ForCall(r.Context()), req)
 		if err != nil {
