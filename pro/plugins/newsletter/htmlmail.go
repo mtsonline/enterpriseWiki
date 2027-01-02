@@ -48,11 +48,23 @@ func emailHTML(fragment, base string) string {
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
+			columnsToTable(n)
+			mailElement(n)
+			var class, style, layout string
+			isLayout := false
 			kept := n.Attr[:0]
 			for _, a := range n.Attr {
 				switch {
-				case a.Key == "style" || a.Key == "class" || a.Key == "id" || strings.HasPrefix(a.Key, "data-"):
-					// the wiki's classes mean nothing in a mail program
+				case a.Key == "class":
+					class = a.Val
+					continue
+				case a.Key == "style":
+					style = a.Val
+					continue
+				case a.Key == layoutMark:
+					layout, isLayout = a.Val, true
+					continue
+				case a.Key == "id" || strings.HasPrefix(a.Key, "data-"):
 					continue
 				case (a.Key == "href" || a.Key == "src") && strings.HasPrefix(a.Val, "/") && !strings.HasPrefix(a.Val, "//"):
 					a.Val = base + a.Val
@@ -60,8 +72,20 @@ func emailHTML(fragment, base string) string {
 				kept = append(kept, a)
 			}
 			n.Attr = kept
-			if s, ok := mailStyles[n.DataAtom]; ok {
-				n.Attr = append(n.Attr, html.Attribute{Key: "style", Val: s})
+			// the style of the element in a mail program, then the design
+			// of the page (its classes and safe inline styles) over it; a
+			// table of the layout keeps its own
+			var styles []string
+			if isLayout {
+				styles = append(styles, layout)
+			} else if s, ok := mailStyles[n.DataAtom]; ok {
+				styles = append(styles, s)
+			}
+			if s := designStyles(class, style); s != "" {
+				styles = append(styles, s)
+			}
+			if len(styles) > 0 {
+				n.Attr = append(n.Attr, html.Attribute{Key: "style", Val: strings.Join(styles, ";")})
 			}
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
