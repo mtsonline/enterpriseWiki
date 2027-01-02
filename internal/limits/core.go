@@ -285,7 +285,7 @@ func init() {
 		Def{Key: SDKOutboxKB, Group: "plugins", Unit: "kb", Default: 64, Min: 1, Max: 1024,
 			Label: "Size of an outbox entry of an SDK plugin", Help: "How large one entry in the outbox of an SDK plugin may be (an audit event, later notifications and e-mail). A larger one fails the plugin's transaction. Applies from the next start of the plugin."},
 		Def{Key: SDKMandateDays, Group: "plugins", Unit: "days", Default: 90, Min: 1, Max: 366,
-			Label: "Mandates of SDK plugins", Help: "How far ahead an SDK plugin may act for a person, for what the person started in it (for example a newsletter sent at a set time)."},
+			Label: "Mandates of SDK plugins", Help: "How far ahead, in days, an SDK plugin may act for a person. Example: a newsletter sent at a set time."},
 		Def{Key: SDKMandatesPerPerson, Group: "plugins", Unit: "count", Default: 100, Min: 1, Max: 10000,
 			Label: "Open mandates per person and plugin", Help: "How many mandates an SDK plugin may hold for one person at the same time."},
 		Def{Key: SDKOutboxOpen, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,
