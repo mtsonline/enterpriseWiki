@@ -570,6 +570,22 @@ func (h *hello) mux() http.Handler {
 // asks without a person, so the result is the same for every reader; it
 // checked the settings against the schema and cleans the HTML anyway.
 func (h *hello) RenderMacro(_ context.Context, req *pluginv1.RenderMacroRequest) (*pluginv1.RenderMacroResponse, error) {
+	if req.GetName() == "card-greeting" {
+		// the card was chosen from those the person may sign; the wiki
+		// checked that when the page was saved
+		var p struct {
+			Card int64 `json:"card"`
+		}
+		if err := json.Unmarshal([]byte(req.GetParamsJson()), &p); err != nil || p.Card <= 0 {
+			return nil, status.Error(codes.InvalidArgument, "settings")
+		}
+		word := "A greeting for the card"
+		if req.GetContext().GetLanguage() == "de" {
+			word = "Ein Gruß für die Karte"
+		}
+		html := fmt.Sprintf(`<p class="example-hello">%s <a href="/e/%d">%d</a></p>`, word, p.Card, p.Card)
+		return &pluginv1.RenderMacroResponse{Html: html, Text: fmt.Sprintf("%s %d", word, p.Card), MaxAgeSeconds: 3600}, nil
+	}
 	if req.GetName() != "greeting" && req.GetName() != "live-greeting" {
 		return nil, status.Errorf(codes.NotFound, "no block %q", req.GetName())
 	}

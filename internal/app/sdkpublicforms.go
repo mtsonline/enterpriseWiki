@@ -16,6 +16,7 @@ import (
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/content"
 	"github.com/mtsonline/enterprisewiki/internal/sdkplugins"
+	pluginv1 "github.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1"
 )
 
 // Public forms of SDK plugins as blocks of the pages (plan
@@ -44,6 +45,13 @@ func (x *publicFormBlock) Group() string { return "forms" }
 // Params are the settings of the block (its schema), for the dialog.
 func (x *publicFormBlock) Params() []content.MacroParam {
 	return schemaParams(x.f.Def.GetSettings().GetJson())
+}
+
+// GuardInstances implements content.InstanceGuardedMacro: a setting that
+// chooses an instance (the newsletter of a sign-up) needs the permission
+// of whoever places the block.
+func (x *publicFormBlock) GuardInstances(params map[string]string) []content.InstanceUse {
+	return instanceUses(x.f.Def.GetSettings().GetJson(), params)
 }
 
 // Render draws the form. The HTML is the same for every reader.
@@ -201,6 +209,9 @@ type PublicFormCall struct {
 	Body   []byte
 	// Done is the text the person sees after sending, in their language.
 	Done string
+	// Page is the page of the block, as the person saw it (for the plugin's
+	// proof of where someone signed up).
+	Page *pluginv1.FormPage
 }
 
 // PublicFormCall prepares sending a public form: the block number index of
@@ -250,7 +261,8 @@ func (a *App) PublicFormCall(ctx context.Context, plugin, form string, id int64,
 	if done == "" {
 		done = f.Def.GetDone().GetText()["en"]
 	}
-	return &PublicFormCall{Plugin: plugin, Form: *f, Path: path, Body: body, Done: done}, nil
+	page := &pluginv1.FormPage{Id: strconv.FormatInt(id, 10), Title: found.Title, Path: found.URL}
+	return &PublicFormCall{Plugin: plugin, Form: *f, Path: path, Body: body, Done: done, Page: page}, nil
 }
 
 // checkFormFields checks what a person typed: the schema of the fields

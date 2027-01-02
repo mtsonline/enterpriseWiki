@@ -34,7 +34,7 @@ import (
 type MacroParam struct {
 	Name   string            `json:"name"`
 	Labels map[string]string `json:"labels"`
-	// text | textarea | markdown (written with the editor) | number | date (YYYY-MM-DD) | time (HH:MM) | select | bool | url | password (not shown on screen), or custom:<name> for
+	// text | textarea | markdown (written with the editor) | number | date (YYYY-MM-DD) | time (HH:MM) | select | bool | url | password (not shown on screen) | instance, or custom:<name> for
 	// a control a plugin registers in the browser (registerMacroParamControl)
 	Type    string   `json:"type"`
 	Options []string `json:"options,omitempty"`
@@ -42,6 +42,17 @@ type MacroParam struct {
 	OptionLabels map[string]map[string]string `json:"option_labels,omitempty"`
 	Default      string                       `json:"default,omitempty"`
 	Required     bool                         `json:"required,omitempty"`
+	// Instance is set for the type instance: the value is the number of a
+	// page of this element type on which the person has the permission
+	// (the dialog lists them with GET /api/v1/instances)
+	Instance *ParamInstance `json:"instance,omitempty"`
+}
+
+// ParamInstance is the element type and permission of a setting that
+// chooses an instance.
+type ParamInstance struct {
+	Type       string `json:"type"`
+	Permission string `json:"permission"`
 }
 
 // Heading is a heading of the page (used by the table of contents).
@@ -163,6 +174,13 @@ type MacroSource interface {
 	SourceMacros() []SourcedMacro
 }
 
+// OffMacroSource is a MacroSource that knows blocks of its plugins that
+// are off now: their settings cannot be checked, so saving a page adds no
+// new use of them (guardMacros).
+type OffMacroSource interface {
+	OffMacro(name string) bool
+}
+
 // SourcedMacro is a macro of a MacroSource with the plugin it belongs to.
 type SourcedMacro struct {
 	Plugin string
@@ -231,6 +249,16 @@ func (s *Service) macro(name string) Macro {
 		}
 	}
 	return nil
+}
+
+// offMacro reports whether the macro belongs to a plugin of the source
+// that is configured but off now (OffMacroSource).
+func (s *Service) offMacro(name string) bool {
+	s.macros.mu.RLock()
+	src := s.macros.source
+	s.macros.mu.RUnlock()
+	o, ok := src.(OffMacroSource)
+	return ok && o.OffMacro(name)
 }
 
 // HasMacro reports whether the macro is active (its plugin is on).

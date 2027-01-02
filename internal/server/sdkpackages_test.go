@@ -699,6 +699,11 @@ func TestSDKCluster(t *testing.T) {
 		}
 		id := int64(v["id"].(float64))
 		report(e, id)
+		// node-b is running: seen just now (checking the package can take
+		// longer than the two minutes after which a node counts as gone)
+		if _, err := e.app.Instance.Shared.Exec(ctx, `UPDATE config_nodes SET seen_at = now() WHERE node = $1`, other); err != nil {
+			t.Fatal(err)
+		}
 		var rec map[string]any
 		admin.must("POST", fmt.Sprintf("/api/v1/admin/plugins/sdk/packages/%d/install", id), map[string]any{}, &rec, 200)
 		return e, rec

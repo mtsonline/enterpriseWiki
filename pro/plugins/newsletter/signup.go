@@ -78,6 +78,7 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 	}
 	call := plugin.Call(r.Context())
 	st := site(call)
+	page := pageOf(call.GetFormPage())
 	// only a newsletter the plugin knows (made with its action or used by
 	// someone with a permission on it): the block names it by a number
 	var titleJSON []byte
@@ -120,8 +121,10 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 		}
 		// a sign-up that waits gets a new link (the old one ends); a new
 		// one counts against the limit of waiting sign-ups
-		res, err := tx.ExecContext(r.Context(), `UPDATE contacts SET confirm_hash = $4, name = $5, consent_version = $6, added_at = now()
-			WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = $3`, st, nl, addr, hash[:], cleanName(in.Fields.Name), version)
+		res, err := tx.ExecContext(r.Context(), `UPDATE contacts SET confirm_hash = $4, name = $5, consent_version = $6, added_at = now(),
+			page_id = $7, page_title = $8, page_path = $9
+			WHERE site = $1 AND newsletter = $2 AND state = 'pending' AND lower(address) = $3`, st, nl, addr, hash[:], cleanName(in.Fields.Name), version,
+			page.id, page.title, page.path)
 		if err != nil {
 			return err
 		}
@@ -134,8 +137,9 @@ func (n *newsletter) signUp(w http.ResponseWriter, r *http.Request, db *sql.DB) 
 				return errPendingFull
 			}
 			ah := addressHash(addr)
-			if _, err := tx.ExecContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, confirm_hash, address_hash)
-				VALUES ($1, $2, $3, $4, 'pending', 'signup', $5, $6, $7)`, st, nl, addr, cleanName(in.Fields.Name), version, hash[:], ah[:]); err != nil {
+			if _, err := tx.ExecContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, confirm_hash, address_hash, page_id, page_title, page_path)
+				VALUES ($1, $2, $3, $4, 'pending', 'signup', $5, $6, $7, $8, $9, $10)`, st, nl, addr, cleanName(in.Fields.Name), version, hash[:], ah[:],
+				page.id, page.title, page.path); err != nil {
 				return err
 			}
 		}
@@ -343,4 +347,31 @@ func newToken() (string, [32]byte, error) {
 	}
 	t := hex.EncodeToString(b)
 	return t, sha256.Sum256([]byte(t)), nil
+}
+
+// signupPage is the page of the block a sign-up came from, as the wiki
+// named it (kept with the contact as the proof of the consent).
+type signupPage struct {
+	id          sql.NullInt64
+	title, path string
+}
+
+// pageOf reads the page of a public form; the texts are cut to the
+// columns (the wiki sends what the person saw, never more than that).
+func pageOf(p *pluginv1.FormPage) signupPage {
+	var out signupPage
+	if id, err := strconv.ParseInt(p.GetId(), 10, 64); err == nil && id > 0 {
+		out.id = sql.NullInt64{Int64: id, Valid: true}
+	}
+	out.title = cutRunes(strings.ReplaceAll(p.GetTitle(), "\x00", ""), 500)
+	out.path = cutRunes(p.GetPath(), 2000)
+	return out
+}
+
+// cutRunes keeps at most n characters of s.
+func cutRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }

@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -483,14 +484,54 @@ func TestNewsletterSignUp(t *testing.T) {
 	if list.Active != 1 {
 		t.Fatalf("a second sign-up of a contact: %+v", list)
 	}
-	// a block for a page that is no newsletter signs up nobody
-	var other struct {
+	// the proof of the consent names the page of the block, as the person
+	// saw it (the wiki tells the plugin)
+	if st, b := admin.do("GET", nlPath+"/contacts/export", nil); st != 200 || !strings.Contains(string(b), ",Join us "+stamp+",") {
+		t.Fatalf("the page of the sign-up in the export: %d %s", st, b)
+	}
+	// the newsletter of the block is chosen from a list: only the
+	// newsletters the person manages; saving a page checks it again
+	var inst struct {
+		Items []struct {
+			ID int64 `json:"id"`
+		} `json:"items"`
+	}
+	offered := func(w *wiki) bool {
+		w.must("GET", "/api/v1/instances?type=pro.newsletter.newsletter&permission=pro.newsletter.manage&limit=200", nil, &inst, 200)
+		return slices.ContainsFunc(inst.Items, func(i struct {
+			ID int64 `json:"id"`
+		}) bool {
+			return i.ID == nl.ID
+		})
+	}
+	if !offered(admin) {
+		t.Fatalf("the newsletter is not offered to choose: %+v", inst)
+	}
+	// a page that is no newsletter is refused as the newsletter of a block
+	if st, b := admin.do("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Fake " + stamp,
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", page.ID)}}); st != 403 {
+		t.Fatalf("a block for a page that is no newsletter: %d %s", st, b)
+	}
+	// an editor of the category who does not manage the newsletter: the
+	// list is empty, a new block is refused, the page stays editable
+	var editor struct {
 		ID int64 `json:"id"`
 	}
-	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Fake " + stamp,
-		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", page.ID)}}, &other, 201)
-	if st, _ := g.do("POST", form, map[string]any{"element": other.ID, "index": 1, "fields": map[string]any{"address": "x-" + addr, "consent": true}}); st < 400 {
-		t.Fatalf("a sign-up for a page that is no newsletter: %d", st)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "editor" + stamp, "password": "Editor-Pw-123456789", "display_name": "Editor"}, &editor, 201)
+	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", cat.ID), map[string]any{"subject_type": "user", "subject_id": editor.ID, "preset": "editor"}, nil, 201)
+	ed := signIn(t, "editor"+stamp, "Editor-Pw-123456789")
+	if offered(ed) {
+		t.Fatalf("the newsletter is offered to an editor who does not manage it: %+v", inst)
+	}
+	if st, b := ed.do("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "Other " + stamp,
+		"body": map[string]string{"format": "markdown", "source": fmt.Sprintf("::pro.newsletter.signup{newsletter=\"%d\"}\n", nl.ID)}}); st != 403 {
+		t.Fatalf("a block for a newsletter the editor does not manage: %d %s", st, b)
+	}
+	source := fmt.Sprintf(`::pro.newsletter.signup{newsletter="%d" about="Monthly news of the club." consent_text="Yes, send me the club news." privacy="We keep only your address." privacy_url="/app/help"}`+"\n", nl.ID)
+	ed.must("PUT", fmt.Sprintf("/api/v1/elements/%d", page.ID), map[string]any{"lang": "en", "title": "Join us now " + stamp,
+		"body": map[string]string{"format": "markdown", "source": "A new line.\n\n" + source}}, nil, 200)
+	if st, b := admin.do("GET", "/api/v1/instances?type=pro.newsletter.issue&permission=pro.newsletter.manage", nil); st != 400 {
+		t.Fatalf("a permission of another type: %d %s", st, b)
 	}
 }
 
@@ -500,7 +541,7 @@ func TestNewsletterSignUp(t *testing.T) {
 func TestNewsletterAudience(t *testing.T) {
 	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
 	stamp := fmt.Sprint(time.Now().UnixNano())
-	var cat, nl, grp, ana, ben struct {
+	var cat, nl, grp, ana, ben, role, roleGrp struct {
 		ID int64 `json:"id"`
 	}
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Audience " + stamp}}, &cat, 201)
@@ -510,7 +551,20 @@ func TestNewsletterAudience(t *testing.T) {
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ana" + stamp, "password": "Ana-Pw-1234567890", "display_name": "Ana", "email": "ana" + stamp + "@example.com"}, &ana, 201)
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "ben" + stamp, "password": "Ben-Pw-1234567890", "display_name": "Ben", "email": "ben" + stamp + "@example.com"}, &ben, 201)
 	admin.must("PUT", fmt.Sprintf("/api/v1/admin/groups/%d/members/%d", grp.ID, ana.ID), nil, nil, 204)
+	// a role: Cai has it directly, Dora through a group
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Readers " + stamp, "permissions": []string{}}, &role, 201)
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Reading club " + stamp, "roles": []int64{role.ID}}, &roleGrp, 201)
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "cai" + stamp, "password": "Cai-Pw-1234567890", "display_name": "Cai", "email": "cai" + stamp + "@example.com", "roles": []int64{role.ID}}, nil, 201)
+	var dora struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "dora" + stamp, "password": "Dora-Pw-1234567890", "display_name": "Dora", "email": "dora" + stamp + "@example.com"}, &dora, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/groups/%d/members/%d", roleGrp.ID, dora.ID), nil, nil, 204)
 
+	admin.must("POST", nlPath+"/audience", map[string]string{"kind": "role", "name": "Readers " + stamp}, nil, 201)
+	if st, _ := admin.do("POST", nlPath+"/audience", map[string]string{"kind": "role", "name": "Nobody " + stamp}); st != 404 {
+		t.Fatalf("an unknown role: %d", st)
+	}
 	admin.must("POST", nlPath+"/audience", map[string]string{"kind": "group", "name": "Staff " + stamp}, nil, 201)
 	admin.must("POST", nlPath+"/audience", map[string]string{"kind": "person", "name": "ben" + stamp + "@example.com"}, nil, 201)
 	if st, _ := admin.do("POST", nlPath+"/audience", map[string]string{"kind": "group", "name": "Nobody " + stamp}); st != 404 {
@@ -524,7 +578,7 @@ func TestNewsletterAudience(t *testing.T) {
 		} `json:"audience"`
 	}
 	admin.must("GET", nlPath+"/audience", nil, &aud, 200)
-	if len(aud.Audience) != 2 {
+	if len(aud.Audience) != 3 {
 		t.Fatalf("the audience: %+v", aud)
 	}
 	// Ben left this newsletter once: he stays out
@@ -549,15 +603,20 @@ func TestNewsletterAudience(t *testing.T) {
 		Sent int `json:"sent"`
 	}
 	admin.must("POST", fmt.Sprintf("%s/issues/%d/send", nlPath, is.ID), nil, &sent, 200)
-	if sent.Sent != 1 {
-		t.Fatalf("sent to %d, want 1 (Ana)", sent.Sent)
+	if sent.Sent != 3 {
+		t.Fatalf("sent to %d, want 3 (Ana, Cai, Dora)", sent.Sent)
 	}
 	admin.must("GET", nlPath+"/contacts", nil, &list, 200)
-	if list.Active != 1 || list.Contacts[0].Address != "ana"+stamp+"@example.com" || list.Contacts[0].Source != "wiki" {
+	got := map[string]string{}
+	for _, c := range list.Contacts {
+		got[c.Address] = c.Source
+	}
+	if list.Active != 3 || got["ana"+stamp+"@example.com"] != "wiki" || got["cai"+stamp+"@example.com"] != "wiki" || got["dora"+stamp+"@example.com"] != "wiki" {
 		t.Fatalf("the contacts after sending: %+v", list)
 	}
 	admin.must("DELETE", fmt.Sprintf("%s/audience/group/%d", nlPath, grp.ID), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("%s/audience/group/%d", nlPath, grp.ID), nil, nil, 404)
+	admin.must("DELETE", fmt.Sprintf("%s/audience/role/%d", nlPath, role.ID), nil, nil, 204)
 }
 
 // TestNewsletterImportExport: contacts of an old newsletter come in as CSV
@@ -698,7 +757,7 @@ func TestNewsletterImportExport(t *testing.T) {
 		t.Fatalf("export: %d %s", st, body)
 	}
 	recs, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
-	if err != nil || len(recs) != 7 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at" {
+	if err != nil || len(recs) != 7 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at,page_title,page_path" {
 		t.Fatalf("the export: %v %q", err, body)
 	}
 	for _, r := range recs[1:] {

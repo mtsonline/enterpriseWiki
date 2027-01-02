@@ -108,6 +108,9 @@ type PeopleBackend interface {
 	GetGroup(ctx context.Context, q PeopleQuery, id int64) (*pluginv1.Group, error)
 	ListGroups(ctx context.Context, q PeopleQuery, search string, after int64, size int) ([]*pluginv1.Group, error)
 	ListMembers(ctx context.Context, q PeopleQuery, group, after int64, size int) ([]*pluginv1.Person, error)
+	GetRole(ctx context.Context, q PeopleQuery, id int64) (*pluginv1.Role, error)
+	ListRoles(ctx context.Context, q PeopleQuery, search string, after int64, size int) ([]*pluginv1.Role, error)
+	ListRoleMembers(ctx context.Context, q PeopleQuery, role, after int64, size int) ([]*pluginv1.Person, error)
 }
 
 // ContentBackend reads and writes content with exactly the rights of the
@@ -436,6 +439,8 @@ type Call struct {
 	// PassHeaders are further request headers for the plugin (an inbound
 	// endpoint's pass_headers, checked by the manifest check).
 	PassHeaders []string
+	// FormPage is the page of the block of a public form (nil elsewhere).
+	FormPage *pluginv1.FormPage
 }
 
 // errTooLarge: the request body is larger than the action allows.

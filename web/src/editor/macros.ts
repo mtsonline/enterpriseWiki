@@ -115,6 +115,25 @@ export function paramControl(p: MacroParam, value: string, ctx: Omit<MacroParamC
       ta.classList.add('ewe-mono');
       return { el: field(name, ta, { required: p.required }), get: () => ta.value };
     }
+    case 'instance': {
+      // a page of a type the person may use (the server checks it again
+      // when the page is saved); a chosen page stays even if the list no
+      // longer offers it, so nothing is lost
+      const s = select([{ value: '', label: t('editor.instance_loading') }], value);
+      s.required = !!p.required;
+      s.setAttribute('aria-busy', 'true');
+      const q = new URLSearchParams({ type: p.instance?.type ?? '', permission: p.instance?.permission ?? '', lang: uiLang(), limit: '200' });
+      void api.get<{ items: { id: number; title: string; category_path: string[] }[] }>(`instances?${q}`).then((res) => {
+        const opts = [{ value: '', label: res.items.length ? t('editor.instance_choose') : t('editor.instance_none') },
+          ...res.items.map((e) => ({ value: String(e.id), label: [...e.category_path, e.title].join(' › ') }))];
+        if (value && !res.items.some((e) => String(e.id) === value)) opts.push({ value, label: t('editor.instance_kept', { n: value }) });
+        s.replaceChildren(...opts.map((o) => h('option', { value: o.value }, o.label)));
+        s.value = value;
+      }).catch(() => {
+        s.replaceChildren(h('option', { value }, value ? t('editor.instance_kept', { n: value }) : t('editor.instance_none')));
+      }).finally(() => s.removeAttribute('aria-busy'));
+      return { el: field(name, s, { required: p.required }), get: () => s.value };
+    }
     case 'markdown': {
       // written with the editor of the wiki (it keeps the Markdown in the textarea)
       const ta = markdownArea({ value, rows: 4, tools: FIELD_TOOLS });

@@ -598,6 +598,28 @@ actions:
         as: admin
         path_params_json: '{"id": "${given.core.elements.create#blog.id}"}'
         expect_json: '{"can_edit": true}'
+  - id: core.instances.list
+    category: CATEGORY_ACTION
+    method: GET
+    path: /api/v1/instances
+    success_status: 200
+    summary:
+      text:
+        en: List the pages of an element type on which you have a permission of instances (to choose one in the settings of a block)
+        de: Die Seiten eines Elementtyps auflisten, auf denen Sie ein Instanz-Recht haben (zur Auswahl in den Einstellungen eines Bausteins)
+    signed_in: true
+    query:
+      json: '{"type": "object", "required": ["type", "permission"], "properties": {"type": {"type": "string", "maxLength": 100}, "permission": {"type": "string", "maxLength": 200}, "q": {"type": "string", "maxLength": 200}, "lang": {"type": "string", "maxLength": 20}, "limit": {"type": "integer", "minimum": 1, "maximum": 200}}}'
+    cli: {command: [instance, list]}
+    ui: {entry: /e/:id/edit}
+    examples:
+      - name: default
+        as: admin
+        query_json: '{"type": "content.events", "permission": "content.events.write"}'
+      - name: not_of_the_type
+        as: admin
+        query_json: '{"type": "content.events", "permission": "core.admin"}'
+        status: 400
   - id: core.instances.labels.set
     category: CATEGORY_ACTION
     method: PUT

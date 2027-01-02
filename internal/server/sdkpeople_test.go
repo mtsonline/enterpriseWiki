@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mtsonline/enterprisewiki/internal/config"
@@ -31,7 +32,7 @@ func TestSDKPeople(t *testing.T) {
 	}
 	e := setupWith(t, func(c *config.Config) {
 		c.Plugins.SDKDev = []config.SDKDevPlugin{{Program: program, Manifest: manifest,
-			Grants: []string{"audit.write", "notify.send", "mail.send", "content.read", "users.read", "emails.read"}}}
+			Grants: []string{"audit.write", "notify.send", "mail.send", "content.read", "users.read", "emails.read", "roles.read"}}}
 	})
 	t.Cleanup(func() {
 		e.app.Instance.SDK.Stop()
@@ -138,5 +139,38 @@ func TestSDKPeople(t *testing.T) {
 	}
 	if !limited {
 		t.Fatal("no limit of cards per hour")
+	}
+
+	// roles: alice sees her own; the people with a role only for who
+	// manages roles (here the administrator), also through a group
+	var roles struct {
+		Roles []struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+		} `json:"roles"`
+	}
+	alice.must("GET", "/api/v1/x/example.notes/roles", nil, &roles, 200)
+	if len(roles.Roles) != 1 || roles.Roles[0].ID != role.ID || roles.Roles[0].Name != "Note takers" {
+		t.Fatalf("the roles alice sees: %+v", roles)
+	}
+	alice.must("GET", fmt.Sprintf("/api/v1/x/example.notes/roles/%d/members", role.ID), nil, nil, 404)
+	var clubRole, club idResp
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Club", "permissions": []string{}}, &clubRole, 201)
+	admin.must("POST", "/api/v1/admin/groups", map[string]any{"name": "Club members", "roles": []int64{clubRole.ID}}, &club, 201)
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/groups/%d/members/%d", club.ID, ids["carol"]), nil, nil, 204)
+	var members struct {
+		Members []string `json:"members"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/x/example.notes/roles/%d/members", role.ID), nil, &members, 200)
+	if strings.Join(members.Members, ",") != "alice@local,bob@local,carol@local" {
+		t.Fatalf("the people with the role: %+v", members)
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/x/example.notes/roles/%d/members", clubRole.ID), nil, &members, 200)
+	if strings.Join(members.Members, ",") != "carol@local" {
+		t.Fatalf("the people with a role through a group: %+v", members)
+	}
+	admin.must("GET", "/api/v1/x/example.notes/roles?q=clu", nil, &roles, 200)
+	if len(roles.Roles) != 1 || roles.Roles[0].ID != clubRole.ID {
+		t.Fatalf("a search in the roles: %+v", roles)
 	}
 }

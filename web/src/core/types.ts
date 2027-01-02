@@ -412,8 +412,10 @@ export const ELEMENT_PERMS = [
 export interface MacroParam {
   name: string;
   labels: Record<string, string>;
-  type: 'text' | 'textarea' | 'markdown' | 'number' | 'select' | 'bool' | 'url' | 'date' | 'time' | 'password' | `custom:${string}`;
+  type: 'text' | 'textarea' | 'markdown' | 'number' | 'select' | 'bool' | 'url' | 'date' | 'time' | 'password' | 'instance' | `custom:${string}`;
   options?: string[];
+  /** for the type instance: a page of this element type with this permission of the person */
+  instance?: { type: string; permission: string };
   option_labels?: Record<string, Record<string, string>>;
   default?: string;
   required?: boolean;

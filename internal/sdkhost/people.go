@@ -267,6 +267,71 @@ func (s *peopleService) ListMembers(ctx context.Context, req *pluginv1.ListMembe
 	return &pluginv1.ListPeopleResponse{People: list, Page: next(len(list), size, lastPerson(list))}, nil
 }
 
+// GetRole returns a role the caller may see (grant roles.read).
+func (s *peopleService) GetRole(ctx context.Context, req *pluginv1.GetRoleRequest) (*pluginv1.Role, error) {
+	q, b, err := s.query(ctx, "roles.read")
+	if err != nil {
+		return nil, err
+	}
+	if req.GetRef().GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "a role is named by its id")
+	}
+	res, err := b.GetRole(ctx, q, req.GetRef().GetId())
+	if err != nil {
+		return nil, backendError(err)
+	}
+	return res, nil
+}
+
+// ListRoles lists the roles the caller may see, with a search in their
+// names.
+func (s *peopleService) ListRoles(ctx context.Context, req *pluginv1.ListRolesRequest) (*pluginv1.ListRolesResponse, error) {
+	q, b, err := s.query(ctx, "roles.read")
+	if err != nil {
+		return nil, err
+	}
+	search, err := cleanText(req.GetQuery(), 4*maxSearch, maxSearch)
+	if err != nil {
+		return nil, err
+	}
+	after, size, err := page(req.GetPage())
+	if err != nil {
+		return nil, err
+	}
+	list, err := b.ListRoles(ctx, q, search, after, size)
+	if err != nil {
+		return nil, backendError(err)
+	}
+	var last int64
+	if len(list) > 0 {
+		last = list[len(list)-1].GetRef().GetId()
+	}
+	return &pluginv1.ListRolesResponse{Roles: list, Page: next(len(list), size, last)}, nil
+}
+
+// ListRoleMembers lists the people with a role (directly or through a
+// group), as far as the caller may see them (grants users.read and
+// roles.read).
+func (s *peopleService) ListRoleMembers(ctx context.Context, req *pluginv1.ListRoleMembersRequest) (*pluginv1.ListPeopleResponse, error) {
+	q, b, err := s.query(ctx, "users.read", "roles.read")
+	if err != nil {
+		return nil, err
+	}
+	if req.GetRole().GetId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "a role is named by its id")
+	}
+	after, size, err := page(req.GetPage())
+	if err != nil {
+		return nil, err
+	}
+	list, err := b.ListRoleMembers(ctx, q, req.GetRole().GetId(), after, size)
+	if err != nil {
+		return nil, backendError(err)
+	}
+	withoutEmails(q, list...)
+	return &pluginv1.ListPeopleResponse{People: list, Page: next(len(list), size, lastPerson(list))}, nil
+}
+
 // personDataQuery finds whom a call about the plugin's data of a person
 // acts for; the data are the plugin's own, so no grant is needed.
 func (s *peopleService) personDataQuery(ctx context.Context) (PeopleQuery, PersonDataBackend, error) {
