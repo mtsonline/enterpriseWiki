@@ -41,6 +41,9 @@ grants:
   - key: emails.read
     reason:
       text: {en: "Reads the e-mail address of the people of the wiki an issue goes to.", de: "Liest die E-Mail-Adresse der Personen des Wikis, an die eine Ausgabe geht."}
+  - key: media.read
+    reason:
+      text: {en: "Reads the pictures of an issue page from the media library, as the sender may see them, so they go with the e-mail and nothing is loaded from the wiki when it is read.", de: "Liest die Bilder einer Ausgabe-Seite aus der Medienbibliothek, so wie die sendende Person sie sehen darf, damit sie mit der E-Mail gehen und beim Lesen nichts vom Wiki geladen wird."}
   - key: "ui.slot:macro.island"
     reason:
       text: {en: "Shows the contacts and issues of a newsletter in its page, with forms and buttons, to who manages it.", de: "Zeigt die Kontakte und Ausgaben eines Newsletters in seiner Seite, mit Formularen und Knöpfen, für wer ihn verwaltet."}
