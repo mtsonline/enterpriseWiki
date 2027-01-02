@@ -108,7 +108,7 @@ func (a *App) FileView(ctx context.Context, id int64, plugin, handler, lang stri
 		}
 		return nil, apperr.Busy("the view of the plugin cannot be shown: it names no view at %s", sdkplugins.SlotFileView)
 	}
-	tree, used, err := a.checkTree(plugin, "file:"+handler, []byte(res.GetTreeJson()), a.viewActions(plugin, sdkplugins.SlotFileView))
+	tree, used, err := a.checkTree(plugin, "file:"+handler, []byte(res.GetTreeJson()), a.viewActions(plugin, sdkplugins.SlotFileView, false))
 	if err != nil {
 		return nil, err
 	}

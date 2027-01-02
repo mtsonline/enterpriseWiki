@@ -87,6 +87,7 @@ const (
 	SDKInboundReplayHours      = "core.plugins.sdk_inbound_replay_hours"
 	SDKPublicFormHour          = "core.plugins.sdk_public_form_hour"
 	SDKPublicFormsHour         = "core.plugins.sdk_public_forms_hour"
+	SDKPublicViewHour          = "core.plugins.sdk_public_view_hour"
 	SDKOutboxAttempts          = "core.plugins.sdk_outbox_attempts"
 	SDKPackageMB               = "core.plugins.sdk_package_mb"
 	SDKPackageFileMB           = "core.plugins.sdk_package_file_mb"
@@ -308,6 +309,8 @@ func init() {
 			Label: "Public forms sent per address and hour", Help: "How often one address may send a public form of an SDK plugin or confirm a link per hour. This holds on each server. More get the answer 429."},
 		Def{Key: SDKPublicFormsHour, Group: "plugins", Unit: "count", Default: 1000, Min: 1, Max: 1000000,
 			Label: "Public forms sent per form and hour", Help: "How often one public form of an SDK plugin may be sent per hour, by all addresses together. This holds on each server. More get the answer 429."},
+		Def{Key: SDKPublicViewHour, Group: "plugins", Unit: "count", Default: 120, Min: 1, Max: 100000,
+			Label: "Public views of plugins per guest address and hour", Help: "How often one address without sign-in may open a public view of an SDK plugin per hour. It opens again after each button. This holds on each server. More get the answer 429."},
 		Def{Key: SDKOutboxAttempts, Group: "plugins", Unit: "count", Default: 10, Min: 1, Max: 100,
 			Label: "Attempts for an outbox entry of an SDK plugin", Help: "How often the wiki tries to take over an entry of an SDK plugin's outbox, with a growing wait in between. After that the entry is failed: never lost, an administrator retries or discards it. Applies from the next start of the plugin."},
 		Def{Key: SDKNotifyRecipients, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,

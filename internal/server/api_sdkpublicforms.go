@@ -8,10 +8,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"time"
 
+	"github.com/mtsonline/enterprisewiki/internal/app"
 	"github.com/mtsonline/enterprisewiki/internal/apperr"
 	"github.com/mtsonline/enterprisewiki/internal/auth"
 	h "github.com/mtsonline/enterprisewiki/internal/httpx"
@@ -35,7 +35,7 @@ import (
 //     known.
 
 // confirmTokenRe is what a token of a confirmation link may be.
-var confirmTokenRe = regexp.MustCompile(`^[A-Za-z0-9._~-]{16,512}$`)
+var confirmTokenRe = app.PublicTokenRe
 
 func (s *Server) routesSDKPublicForms() {
 	// action: core.plugins.sdk.forms.submit (send a public form of an SDK plugin: guests too)
@@ -139,6 +139,17 @@ func (s *Server) publicFormLimit(w http.ResponseWriter, r *http.Request, form st
 		ok, wait = s.publicForms.take("f:"+form, perForm/3600, int(perForm), now)
 	}
 	if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
+		return &apperr.Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Msg: "too many requests; please try again later"}
+	}
+	return nil
+}
+
+// publicViewLimit counts a guest's request for a public view of a plugin
+// per address (IPv6 by its /64 network).
+func (s *Server) publicViewLimit(w http.ResponseWriter, r *http.Request) error {
+	per := float64(limits.Value(s.app.Config.Get(), limits.SDKPublicViewHour))
+	if ok, wait := s.publicForms.take("v:"+auth.LimitAddr(s.clientIP(r)), per/3600, int(per), time.Now()); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
 		return &apperr.Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Msg: "too many requests; please try again later"}
 	}

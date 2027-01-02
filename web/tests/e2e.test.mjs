@@ -1467,6 +1467,23 @@ test('SDK plugins of the development mode: the example plugin runs confined and 
   assert.equal((await confirmed).status(), 200, 'the confirmation is sent');
   await wishGuest.getByText(/^(the wish is confirmed\.|der wunsch ist bestätigt\.)$/i).waitFor();
   assert.ok((await call('GET', '/api/v1/x/example.hello/wishes')).wishes.find((w) => w.wish === `More light ${run}`).confirmed, 'the wish is confirmed');
+  // a live block for everyone (ui: public): a guest opens a page with the
+  // token of a link in its address, sees the own wish and confirms it with
+  // the button of the view, which calls a public action
+  await call('POST', '/api/v1/plugins/forms/example.hello/wish', { element: wishPage.id, index: 1, lang: 'en', fields: { wish: `More chairs ${run}` } });
+  const chairs = (await call('GET', '/api/v1/x/example.hello/wishes')).wishes.find((w) => w.wish === `More chairs ${run}`);
+  const chairsToken = new URL(chairs.link).searchParams.get('token');
+  const statePage = await call('POST', '/api/v1/elements', { category_id: wishCat.id, type: 'core.html', title: `Wish state ${run}`,
+    body: { format: 'markdown', source: 'The state:\n\n::example.hello.wish-state\n' } });
+  await wishGuest.goto(`${BASE}/e/${statePage.id}?t=${encodeURIComponent(chairsToken)}`);
+  const stateView = wishGuest.locator('main .ew-island .ew-plugin-view');
+  await stateView.getByText(`Your wish: More chairs ${run}`).or(stateView.getByText(`Ihr Wunsch: More chairs ${run}`)).waitFor();
+  await a11y('a public live block of an SDK plugin, as a guest', wishGuest);
+  const stateConfirmed = wishGuest.waitForResponse((r) => r.url().endsWith('/api/v1/x/example.hello/wish-confirmations') && r.request().method() === 'POST');
+  await stateView.getByRole('button', { name: /^(confirm my wish|meinen wunsch bestätigen)$/i }).click();
+  assert.equal((await stateConfirmed).status(), 204, 'the button of the public view calls the public action');
+  await stateView.getByText(/^(your wish is confirmed\.|ihr wunsch ist bestätigt\.)$/i).waitFor();
+  await a11y('a public live block of an SDK plugin after its button', wishGuest);
   await wishCtx.close();
   // an export of the page in a format of the plugin (grant content.read):
   // asked for in the menu of the page, made in the background, then in

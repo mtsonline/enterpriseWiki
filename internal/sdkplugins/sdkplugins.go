@@ -132,6 +132,8 @@ type ActionInfo struct {
 	// Files are the properties of the body that take a file
 	// ("x-ewiki-file"), for the file fields of forms of views
 	Files []string `json:"files,omitempty"`
+	// Public: everyone may call it, guests too (manifest: public)
+	Public bool `json:"public,omitempty"`
 }
 
 // entry is one configured plugin.
@@ -358,7 +360,7 @@ func (e *entry) load(seen map[string]bool, lim sdkhost.Limits, bodyCeiling int64
 	for _, a := range mf.GetActions() {
 		files, _ := compileFiles(a.GetBody().GetJson()) // an error refuses the plugin in compileActions
 		info := ActionInfo{ID: a.GetId(), Method: a.GetMethod(), Path: a.GetPath(),
-			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != "", Inbound: inboundName(a)}
+			Summary: a.GetSummary().GetText(), Permission: a.GetPermission().GetKey(), HasBody: a.GetBody().GetJson() != "", Inbound: inboundName(a), Public: a.GetPublic()}
 		for _, f := range files {
 			info.Files = append(info.Files, f.name)
 		}

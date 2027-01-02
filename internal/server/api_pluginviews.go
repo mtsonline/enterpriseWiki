@@ -28,10 +28,17 @@ func (s *Server) routesPluginViews() {
 		}
 		return map[string]any{"views": s.app.PluginViews(r.Context())}, nil
 	})
-	// action: core.plugins.sdk.views.get (one view of an SDK plugin, checked, with the actions it names)
+	// action: core.plugins.sdk.views.get (one view of an SDK plugin, checked, with the actions it names; a public view for guests too)
 	s.handle("GET /api/v1/plugins/views/{id}/{view}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if _, err := requireUser(r); err != nil {
-			return nil, err
+			// a guest: only a public view (the view of a live block for
+			// everyone), counted per address
+			if !s.app.PublicView(r.PathValue("id"), r.PathValue("view")) {
+				return nil, err
+			}
+			if err := s.publicViewLimit(w, r); err != nil {
+				return nil, err
+			}
 		}
 		q := r.URL.Query()
 		return s.app.PluginView(r.Context(), r.PathValue("id"), r.PathValue("view"), q.Get("lang"), q.Get("params"))

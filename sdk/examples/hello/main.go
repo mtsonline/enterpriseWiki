@@ -731,6 +731,15 @@ func (h *hello) RenderMacro(_ context.Context, req *pluginv1.RenderMacroRequest)
 		html := fmt.Sprintf(`<p class="example-hello">%s <a href="/e/%d">%d</a></p>`, word, p.Card, p.Card)
 		return &pluginv1.RenderMacroResponse{Html: html, Text: fmt.Sprintf("%s %d", word, p.Card), MaxAgeSeconds: 3600}, nil
 	}
+	if req.GetName() == "wish-state" {
+		// the HTML for everyone (print, search, without JavaScript); the
+		// view (ui: wish-state) shows the state for the reader
+		text := "The state of the wishes of the wish box."
+		if req.GetContext().GetLanguage() == "de" {
+			text = "Der Stand der Wünsche der Wunschbox."
+		}
+		return &pluginv1.RenderMacroResponse{Html: `<p class="example-hello">` + text + `</p>`, Text: text, MaxAgeSeconds: 3600}, nil
+	}
 	if req.GetName() != "greeting" && req.GetName() != "live-greeting" {
 		return nil, status.Errorf(codes.NotFound, "no block %q", req.GetName())
 	}
@@ -1581,6 +1590,13 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 				{"name": "to", "label": t("To whom", "An wen"), "type": "text", "required": true, "value": params.Settings.To,
 					"help": t("For example: friends, colleagues, the team.", "Zum Beispiel: Freunde, Kollegen, das Team.")}}},
 		}}
+	case "wish-state":
+		// a public view: guests too; the token of the page's address, if any
+		v, err := h.wishes.stateView(req.GetParamsJson(), t)
+		if err != nil {
+			return nil, status.Error(codes.InvalidArgument, "parameters")
+		}
+		tree = v
 	case "greeting-island":
 		// the wiki read the block from the page the reader may see
 		var params struct {

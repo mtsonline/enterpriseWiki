@@ -3480,7 +3480,16 @@ type UiContribution struct {
 	// package files ui/images/<name>.png, .jpg or .webp. The script asks
 	// for them with ewiki.image("plugin:<name>"); the wiki delivers them,
 	// the worker has no network. No SVG (it can hold scripts and links).
-	Images        []string `protobuf:"bytes,11,rep,name=images,proto3" json:"images,omitempty"`
+	Images []string `protobuf:"bytes,11,rep,name=images,proto3" json:"images,omitempty"`
+	// A view for everyone, guests too: only the view of a live block
+	// (macro.island), only WAY_BLOCKS, without permission. Its tree may name
+	// only public actions (public = true), for every reader alike. Besides
+	// the page and the number of the block the wiki hands it the token of
+	// the page's address (?t=, 16 to 512 characters of A-Z a-z 0-9 . _ ~ -)
+	// as "token", for example from a link in an e-mail; the plugin puts it
+	// into the params of its buttons and forms. Guests are counted per
+	// address (core.plugins.sdk_public_view_hour).
+	Public        bool `protobuf:"varint,12,opt,name=public,proto3" json:"public,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3590,6 +3599,13 @@ func (x *UiContribution) GetImages() []string {
 		return x.Images
 	}
 	return nil
+}
+
+func (x *UiContribution) GetPublic() bool {
+	if x != nil {
+		return x.Public
+	}
+	return false
 }
 
 var File_ewiki_plugin_v1_manifest_proto protoreflect.FileDescriptor
@@ -3898,7 +3914,7 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\x04dark\x18\x04 \x01(\bR\x04dark\x12\x1c\n" +
 	"\tpositions\x18\x05 \x03(\tR\tpositions\x12\x16\n" +
 	"\x06layout\x18\x06 \x01(\tR\x06layout\x12\x1b\n" +
-	"\tfor_sites\x18\a \x03(\tR\bforSites\"\xa7\x03\n" +
+	"\tfor_sites\x18\a \x03(\tR\bforSites\"\xbf\x03\n" +
 	"\x0eUiContribution\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slot\x18\x02 \x01(\tR\x04slot\x124\n" +
@@ -3913,7 +3929,8 @@ const file_ewiki_plugin_v1_manifest_proto_rawDesc = "" +
 	"\bshortcut\x18\t \x01(\tR\bshortcut\x12#\n" +
 	"\rframe_origins\x18\n" +
 	" \x03(\tR\fframeOrigins\x12\x16\n" +
-	"\x06images\x18\v \x03(\tR\x06images\"I\n" +
+	"\x06images\x18\v \x03(\tR\x06images\x12\x16\n" +
+	"\x06public\x18\f \x01(\bR\x06public\"I\n" +
 	"\x03Way\x12\x13\n" +
 	"\x0fWAY_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +

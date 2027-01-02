@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"html"
 	"net/http"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -77,6 +78,9 @@ type ViewInfo struct {
 
 // mayView reports whether the person of ctx may see the view.
 func mayView(ctx context.Context, v sdkplugins.View) bool {
+	if v.Def.GetPublic() {
+		return true // the view of a live block for everyone (the manifest check allows nothing else)
+	}
 	p := identity.From(ctx)
 	if p == nil || p.UserID <= 0 {
 		return false
@@ -137,6 +141,10 @@ func (a *App) checkPlace(ctx context.Context, plugin, slot string, params map[st
 	return nil
 }
 
+// PublicTokenRe is what a token from a link may be: of a confirmation page
+// or of the address of a page with a public view.
+var PublicTokenRe = regexp.MustCompile(`^[A-Za-z0-9._~-]{16,512}$`)
+
 // islandParams are the parameters of the view of a live block (place
 // macro.island): the browser names only the page and the number of the
 // block in it ({"element": id, "index": n}); the wiki reads that block
@@ -144,12 +152,23 @@ func (a *App) checkPlace(ctx context.Context, plugin, slot string, params map[st
 // person may not see is not found), checks that it is the live block of
 // this view and its settings against the schema, and hands the plugin
 // {"element": id, "macro": {settings}}. So no reader can give a plugin
-// settings that are not in the page.
-func (a *App) islandParams(ctx context.Context, plugin, view, lang string, params map[string]any) (string, error) {
+// settings that are not in the page. A public view (public) may also take
+// the token of the page's address ("token", as a confirmation link), which
+// the plugin gets as it is.
+func (a *App) islandParams(ctx context.Context, plugin, view, lang string, public bool, params map[string]any) (string, error) {
 	id, okID := wholeNumber(params["element"])
 	index, okIndex := wholeNumber(params["index"])
-	if len(params) != 2 || !okID || !okIndex || index > 200 {
-		return "", apperr.BadRequest("a view at %s takes exactly the parameters %q and %q (numbers)", sdkplugins.SlotIsland, "element", "index")
+	token, hasToken := params["token"]
+	want := 2
+	if hasToken {
+		want = 3
+		tok, _ := token.(string)
+		if !public || !PublicTokenRe.MatchString(tok) {
+			return "", apperr.BadRequest("a token only for a public view: 16 to 512 characters of A-Z a-z 0-9 . _ ~ -")
+		}
+	}
+	if len(params) != want || !okID || !okIndex || index > 200 {
+		return "", apperr.BadRequest("a view at %s takes exactly the parameters %q and %q (numbers), a public view also %q", sdkplugins.SlotIsland, "element", "index", "token")
 	}
 	found, err := a.Content.MacroAt(ctx, id, int(index), lang)
 	if err != nil {
@@ -163,7 +182,11 @@ func (a *App) islandParams(ctx context.Context, plugin, view, lang string, param
 		if err != nil {
 			return "", err
 		}
-		out, err := json.Marshal(map[string]any{"element": id, "macro": json.RawMessage(raw)})
+		in := map[string]any{"element": id, "macro": json.RawMessage(raw)}
+		if hasToken {
+			in["token"] = token
+		}
+		out, err := json.Marshal(in)
 		return string(out), err
 	}
 	return "", apperr.NotFound("block")
@@ -321,7 +344,7 @@ func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON str
 	switch v.Def.GetSlot() {
 	case sdkplugins.SlotIsland:
 		// a live block: the wiki takes its parameters from the page itself
-		if paramsJSON, err = a.islandParams(ctx, plugin, view, lang, obj); err != nil {
+		if paramsJSON, err = a.islandParams(ctx, plugin, view, lang, v.Def.GetPublic(), obj); err != nil {
 			return nil, err
 		}
 	case sdkplugins.SlotEditor:
@@ -335,7 +358,7 @@ func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON str
 		}
 	}
 	out := &PluginView{Plugin: plugin, View: view, Slot: v.Def.GetSlot(), Title: v.Def.GetTitle().GetText(), Format: uitree.Format, Way: "blocks"}
-	actions := a.viewActions(plugin, v.Def.GetSlot())
+	actions := a.viewActions(plugin, v.Def.GetSlot(), v.Def.GetPublic())
 	if sdkplugins.HasScript(v.Def) {
 		frame, err := a.remoteFrameURL(ctx, plugin, view, lang)
 		if err != nil {
@@ -366,6 +389,20 @@ func (a *App) PluginView(ctx context.Context, plugin, view, lang, paramsJSON str
 	return out, nil
 }
 
+// PublicView reports whether a view of a usable plugin is for everyone,
+// guests too (UiContribution.public).
+func (a *App) PublicView(plugin, view string) bool {
+	if a.Instance == nil || a.Instance.SDK == nil {
+		return false
+	}
+	for _, x := range a.Instance.SDK.Views(plugin) {
+		if x.Def.GetId() == view {
+			return x.Def.GetPublic()
+		}
+	}
+	return false
+}
+
 // findView finds a view of a usable plugin that the person of ctx may see.
 func (a *App) findView(ctx context.Context, plugin, view string) (*sdkplugins.View, error) {
 	if a.Instance == nil || a.Instance.SDK == nil {
@@ -379,12 +416,13 @@ func (a *App) findView(ctx context.Context, plugin, view string) (*sdkplugins.Vi
 	return nil, apperr.NotFound("view")
 }
 
-// viewActions are the actions of the plugin a view at slot may name: those
-// without parameters in their path (the browser sends the values of a
-// button or form as the body). A view at macro.editor may also end with the
-// reserved ewiki.settings: the browser then hands the values to the wiki
+// viewActions are the actions of the plugin a view at slot may name (the
+// browser sends the values of a button or form as the body; parameters of
+// the path come from its params); a public view (onlyPublic) only the
+// public ones. A view at macro.editor may also end with the reserved
+// ewiki.settings: the browser then hands the values to the wiki
 // (CheckMacroSettings), the plugin is not called.
-func (a *App) viewActions(plugin, slot string) map[string]ViewAction {
+func (a *App) viewActions(plugin, slot string, onlyPublic bool) map[string]ViewAction {
 	actions := map[string]ViewAction{}
 	if slot == sdkplugins.SlotEditor {
 		actions[sdkplugins.ActionSettings] = ViewAction{Method: "SETTINGS"}
@@ -394,6 +432,9 @@ func (a *App) viewActions(plugin, slot string) map[string]ViewAction {
 			continue
 		}
 		for _, ac := range info.Actions {
+			if onlyPublic && !ac.Public {
+				continue // a public view calls only public actions, for every reader alike
+			}
 			// an action with parameters in its path is offered too: the
 			// button or form names their values in its params, checked
 			// when the tree is checked (uitree), and the browser fills them

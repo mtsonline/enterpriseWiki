@@ -125,6 +125,8 @@
  "limit.core.plugins.sdk_public_form_hour.help": "Wie oft eine Adresse je Stunde ein öffentliches Formular eines SDK-Plugins absenden oder einen Link bestätigen darf. Das gilt auf jedem Server. Weitere bekommen die Antwort 429.",
  "limit.core.plugins.sdk_public_forms_hour": "Öffentliche Formulare je Formular und Stunde",
  "limit.core.plugins.sdk_public_forms_hour.help": "Wie oft ein öffentliches Formular eines SDK-Plugins je Stunde von allen Adressen zusammen abgesendet werden darf. Das gilt auf jedem Server. Weitere bekommen die Antwort 429.",
+ "limit.core.plugins.sdk_public_view_hour": "Öffentliche Ansichten von Plugins je Gast-Adresse und Stunde",
+ "limit.core.plugins.sdk_public_view_hour.help": "Wie oft eine Adresse ohne Anmeldung je Stunde eine öffentliche Ansicht eines SDK-Plugins öffnen darf. Nach jedem Knopf öffnet sie sich neu. Das gilt auf jedem Server. Weitere bekommen die Antwort 429.",
  "limit.core.plugins.sdk_outbox_attempts": "Versuche für einen Ausgangs-Eintrag eines SDK-Plugins",
  "limit.core.plugins.sdk_outbox_attempts.help": "Wie oft das Wiki versucht, einen Eintrag aus dem Ausgang eines SDK-Plugins zu übernehmen. Die Wartezeit dazwischen wächst. Danach gilt der Eintrag als fehlgeschlagen: Er geht nie verloren, ein Admin versucht ihn erneut oder verwirft ihn. Gilt ab dem nächsten Start des Plugins.",
  "limit.core.plugins.sdk_package_mb": "Größe des Pakets eines SDK-Plugins",

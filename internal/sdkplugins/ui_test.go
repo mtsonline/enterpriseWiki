@@ -38,6 +38,8 @@ func TestCheckUI(t *testing.T) {
 	}
 	withPerm := view("p", "global.page", blocks, "")
 	withPerm.Permission = "core.admin"
+	publicPage := view("p", "global.page", blocks, "")
+	publicPage.Public = true
 	bad := map[string]struct {
 		m    *pluginv1.Manifest
 		want string
@@ -50,6 +52,7 @@ func TestCheckUI(t *testing.T) {
 		"way 2 without a script":       {mf(nil, view("r", "global.page", remote, "")), "need an asset"},
 		"a script for way 1":           {mf(nil, view("r", "global.page", blocks, "ui/r.js")), "an asset only for ways 2 and 3"},
 		"a permission of the core":     {mf(nil, withPerm), "not one the plugin declares"},
+		"a public page":                {mf(nil, publicPage), "only the view of a live block"},
 		"two with one id":              {mf(nil, view("a", "global.page", blocks, ""), view("a", "admin.page", blocks, "")), "not unique"},
 		"two settings pages":           {mf(nil, view("a", "settings", blocks, ""), view("b", "settings", blocks, "")), "at most one settings page"},
 		"without serves":               {&pluginv1.Manifest{Ui: []*pluginv1.UiContribution{view("a", "global.page", blocks, "")}}, "needs serves"},
@@ -80,6 +83,20 @@ func TestCheckLiveBlocks(t *testing.T) {
 	}
 	if err := checkUI(good); err != nil {
 		t.Fatal(err)
+	}
+	// a view for everyone: only of a live block, of way 1, without permission
+	open := &pluginv1.UiContribution{Id: "vote-view", Slot: SlotIsland, Title: title, Way: pluginv1.UiContribution_WAY_BLOCKS, Public: true}
+	if err := checkUI(mf(&pluginv1.MacroDef{Rendering: live, Island: "vote-view"}, open)); err != nil {
+		t.Fatalf("a public view of a live block: %v", err)
+	}
+	openScript := &pluginv1.UiContribution{Id: "vote-view", Slot: SlotIsland, Title: title, Way: pluginv1.UiContribution_WAY_REMOTE, Asset: "ui/v.js", Public: true}
+	openPerm := &pluginv1.UiContribution{Id: "vote-view", Slot: SlotIsland, Title: title, Way: pluginv1.UiContribution_WAY_BLOCKS, Public: true, Permission: "acme.vote.see"}
+	for name, u := range map[string]*pluginv1.UiContribution{"with a script": openScript, "with a permission": openPerm} {
+		m := mf(&pluginv1.MacroDef{Rendering: live, Island: "vote-view"}, u)
+		m.Permissions = []*pluginv1.PermissionDef{{Key: "acme.vote.see"}}
+		if err := checkUI(m); err == nil || !strings.Contains(err.Error(), "only the view of a live block") {
+			t.Errorf("a public view %s: %v", name, err)
+		}
 	}
 	for name, c := range map[string]struct {
 		m    *pluginv1.Manifest

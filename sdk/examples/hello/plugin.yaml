@@ -901,6 +901,13 @@ ui:
     slot: macro.island
     title: {text: {en: Live greeting, de: Lebendiger Gruß}}
     way: WAY_BLOCKS
+  # the view of the live block wish-state for everyone, guests too: it may
+  # name only public actions, and it gets the token of the page's address
+  - id: wish-state
+    slot: macro.island
+    title: {text: {en: State of the wishes, de: Stand der Wünsche}}
+    way: WAY_BLOCKS
+    public: true
   # the own dialog of the block greeting: it ends with ewiki.settings, and
   # the wiki writes the checked values into the block
   - id: greeting-editor
@@ -1041,6 +1048,14 @@ macros:
       json: '{"type": "object", "additionalProperties": false, "properties": {"to": {"type": "string", "minLength": 1, "maxLength": 40, "title": "To whom", "x-ewiki-i18n": {"de": {"title": "An wen"}}}}}'
     rendering: RENDERING_LIVE
     island: greeting-island
+  # a live block for everyone: how many wishes wait, and with a link from
+  # an e-mail (?t=…) the reader's own wish and a button to confirm it
+  - name: wish-state
+    label: {text: {en: State of the wishes (example plugin), de: Stand der Wünsche (Beispiel-Plugin)}}
+    description: {text: {en: How many wishes wait; with a link the reader's own wish., de: "Wie viele Wünsche warten; mit einem Link der eigene Wunsch."}}
+    group: text
+    rendering: RENDERING_LIVE
+    island: wish-state
   # a greeting for one card, chosen by name from the cards the person may
   # sign (x-ewiki-instance): the wiki lists only those and checks it again
   # when the page is saved

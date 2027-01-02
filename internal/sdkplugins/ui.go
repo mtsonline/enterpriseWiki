@@ -111,6 +111,8 @@ func checkUI(mf *pluginv1.Manifest) error {
 			return fmt.Errorf("ui %s: a title in English is required", id)
 		case len(d.GetFrameOrigins()) > 0 || d.GetAction() != "" || d.GetShortcut() != "" || d.GetIcon() != "":
 			return fmt.Errorf("ui %s: frame_origins, action, shortcut and icon are not offered yet", id)
+		case d.GetPublic() && (d.GetSlot() != SlotIsland || d.GetWay() != pluginv1.UiContribution_WAY_BLOCKS || d.GetPermission() != ""):
+			return fmt.Errorf("ui %s: only the view of a live block (%s) of way 1 without permission can be public", id, SlotIsland)
 		case d.GetPermission() != "" && !permOfPlugin(mf, d.GetPermission()):
 			return fmt.Errorf("ui %s: the permission %q is not one the plugin declares", id, d.GetPermission())
 		}

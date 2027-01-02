@@ -1674,6 +1674,41 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKContent$",
 	},
 	{
+		ID: "views.public-any-action", About: "a public view names actions that are not public",
+		File: "internal/app/sdkviews.go",
+		Old:  "\t\t\tif onlyPublic && !ac.Public {",
+		New:  "\t\t\tif onlyPublic && ac.Public && !ac.Public {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPublicIslands$",
+	},
+	{
+		ID: "views.guest-any-view", About: "a guest sees a view of a plugin that is not public",
+		File: "internal/server/api_pluginviews.go",
+		Old:  "\t\t\tif !s.app.PublicView(r.PathValue(\"id\"), r.PathValue(\"view\")) {",
+		New:  "\t\t\tif !s.app.PublicView(r.PathValue(\"id\"), r.PathValue(\"view\")) && false {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPublicIslands$",
+	},
+	{
+		ID: "views.public-unlimited", About: "guests ask for public views without a limit",
+		File: "internal/server/api_pluginviews.go",
+		Old:  "\t\t\tif err := s.publicViewLimit(w, r); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n\t\t}\n\t\tq := r.URL.Query()",
+		New:  "\t\t\t_ = s.publicViewLimit\n\t\t}\n\t\tq := r.URL.Query()",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPublicIslands$",
+	},
+	{
+		ID: "islands.token-any-view", About: "a view that is not public gets a token from the browser",
+		File: "internal/app/sdkviews.go",
+		Old:  "\t\tif !public || !PublicTokenRe.MatchString(tok) {",
+		New:  "\t\tif !PublicTokenRe.MatchString(tok) {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPublicIslands$",
+	},
+	{
+		ID: "islands.token-unchecked", About: "a token from the browser reaches a public view unchecked",
+		File: "internal/app/sdkviews.go",
+		Old:  "\t\tif !public || !PublicTokenRe.MatchString(tok) {",
+		New:  "\t\tif !public || tok == \"\" && !PublicTokenRe.MatchString(tok) {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPublicIslands$",
+	},
+	{
 		ID: "people.card-own", About: "the list_own permission shows people outside the own groups",
 		File: "plugins/content_team/macros.go",
 		Old:  "\tcase auth.ListOwn:\n\t\tif !ok {",
@@ -6038,8 +6073,8 @@ var traps = []trap{
 	{
 		ID: "islands.settings-from-browser", About: "the view of a live block takes settings from the browser instead of the page",
 		File: "internal/app/sdkviews.go",
-		Old:  "\tif len(params) != 2 || !okID || !okIndex || index > 200 {",
-		New:  "\tif len(params) < 2 || !okID || !okIndex || index > 200 {",
+		Old:  "\tif len(params) != want || !okID || !okIndex || index > 200 {",
+		New:  "\tif len(params) < want || !okID || !okIndex || index > 200 {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKIslands$",
 	},
 	{
@@ -6052,8 +6087,8 @@ var traps = []trap{
 	{
 		ID: "islands.without-grant", About: "a live block is drawn as a view without the grant ui.slot:macro.island",
 		File: "internal/app/sdkmacros.go",
-		Old:  "\tif x.m.Def.GetRendering() != pluginv1.MacroDef_RENDERING_LIVE {\n\t\treturn false\n\t}\n\tfor _, v := range x.a.Instance.SDK.Views(x.m.Plugin) {",
-		New:  "\tif x.m.Def.GetRendering() != pluginv1.MacroDef_RENDERING_LIVE {\n\t\treturn false\n\t}\n\treturn true\n\tfor _, v := range x.a.Instance.SDK.Views(x.m.Plugin) {",
+		Old:  "\tif x.m.Def.GetRendering() != pluginv1.MacroDef_RENDERING_LIVE {\n\t\treturn sdkplugins.View{}, false\n\t}\n\tfor _, v := range x.a.Instance.SDK.Views(x.m.Plugin) {",
+		New:  "\tif x.m.Def.GetRendering() != pluginv1.MacroDef_RENDERING_LIVE {\n\t\treturn sdkplugins.View{}, false\n\t}\n\treturn sdkplugins.View{Def: &pluginv1.UiContribution{}}, true\n\tfor _, v := range x.a.Instance.SDK.Views(x.m.Plugin) {",
 		Pkg:  "./internal/server/", Tests: "^TestSDKIslands$",
 	},
 	{

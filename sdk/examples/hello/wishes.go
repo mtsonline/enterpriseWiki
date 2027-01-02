@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
 
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
@@ -20,6 +21,10 @@ import (
 // memory of this process, at most maxWishes.
 
 const maxWishes = 100
+
+// privateToken makes the public block wish-state name an action that is not
+// public (for the tests: the wiki must refuse the view).
+const privateToken = "test-private-action"
 
 type wish struct {
 	Box       string `json:"box"`
@@ -78,7 +83,8 @@ func (b *wishBox) routes(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"wishes": out})
 	})
-	// POST wish-confirmations: a token is used once
+	// POST wish-confirmations: a token is used once (from the confirmation
+	// page, or from the button of the public block wish-state)
 	mux.HandleFunc("POST /wish-confirmations", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Token string `json:"token"`
@@ -98,4 +104,49 @@ func (b *wishBox) routes(mux *http.ServeMux) {
 		}
 		http.Error(w, "unknown token", http.StatusNotFound)
 	})
+}
+
+// stateView is the tree of the public block wish-state (ui: wish-state,
+// public): for everyone, guests too, how many wishes wait; with the token
+// of a link (the page opened with ?t=…) the state of that wish and a button
+// to confirm it, which calls the public action with the token as its body.
+func (b *wishBox) stateView(paramsJSON string, t func(en, de string) map[string]string) (map[string]any, error) {
+	type node = map[string]any
+	var params struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal([]byte(paramsJSON), &params); err != nil {
+		return nil, err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	waiting := 0
+	var mine *wish
+	for _, x := range b.wishes {
+		if !x.Confirmed {
+			waiting++
+		}
+		if params.Token != "" && subtle.ConstantTimeCompare([]byte(x.token), []byte(params.Token)) == 1 {
+			mine = x
+		}
+	}
+	n := strconv.Itoa(waiting)
+	children := []node{{"kind": "text", "text": t(n+" wishes wait for a confirmation.", n+" Wünsche warten auf eine Bestätigung.")}}
+	switch {
+	case params.Token == privateToken:
+		// for the tests: a public view that names an action for signed-in
+		// people only, which the wiki refuses to show
+		children = append(children, node{"kind": "button", "label": t("Greet", "Grüßen"), "action": "example.hello.greeting"})
+	case params.Token == "":
+	case mine == nil:
+		children = append(children, node{"kind": "notice", "tone": "warning", "text": t("This link does not name a wish.", "Dieser Link nennt keinen Wunsch.")})
+	case mine.Confirmed:
+		children = append(children, node{"kind": "notice", "tone": "success", "text": t("Your wish is confirmed.", "Ihr Wunsch ist bestätigt.")})
+	default:
+		children = append(children,
+			node{"kind": "text", "text": t("Your wish: "+mine.Wish, "Ihr Wunsch: "+mine.Wish)},
+			node{"kind": "button", "label": t("Confirm my wish", "Meinen Wunsch bestätigen"), "action": "example.hello.wish.confirm",
+				"params": node{"token": params.Token}})
+	}
+	return node{"kind": "stack", "children": children}, nil
 }

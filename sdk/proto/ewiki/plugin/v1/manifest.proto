@@ -722,4 +722,13 @@ message UiContribution {
   // for them with ewiki.image("plugin:<name>"); the wiki delivers them,
   // the worker has no network. No SVG (it can hold scripts and links).
   repeated string images = 11;
+  // A view for everyone, guests too: only the view of a live block
+  // (macro.island), only WAY_BLOCKS, without permission. Its tree may name
+  // only public actions (public = true), for every reader alike. Besides
+  // the page and the number of the block the wiki hands it the token of
+  // the page's address (?t=, 16 to 512 characters of A-Z a-z 0-9 . _ ~ -)
+  // as "token", for example from a link in an e-mail; the plugin puts it
+  // into the params of its buttons and forms. Guests are counted per
+  // address (core.plugins.sdk_public_view_hour).
+  bool public = 12;
 }
