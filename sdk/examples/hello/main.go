@@ -233,6 +233,9 @@ func (h *hello) mux() http.Handler {
 		var in struct {
 			Uses    int32 `json:"uses"`
 			Minutes int   `json:"minutes"`
+			// Own asks with the plugin's own account instead of the
+			// person's call, which the wiki refuses (for the tests)
+			Own bool `json:"own"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			http.Error(w, "invalid body", http.StatusBadRequest)
@@ -241,7 +244,11 @@ func (h *hello) mux() http.Handler {
 		if in.Minutes == 0 {
 			in.Minutes = 60
 		}
-		m, err := h.host.Mandates.CreateMandate(plugin.ForCall(r.Context()), &pluginv1.CreateMandateRequest{Purpose: "hello:greet",
+		ctx := plugin.ForCall(r.Context())
+		if in.Own {
+			ctx = r.Context()
+		}
+		m, err := h.host.Mandates.CreateMandate(ctx, &pluginv1.CreateMandateRequest{Purpose: "hello:greet",
 			NotAfter: timestamppb.New(time.Now().Add(time.Duration(in.Minutes) * time.Minute)), Uses: in.Uses,
 			Label: &pluginv1.LocalizedText{Text: map[string]string{"en": "Greet later in your name", "de": "Später in Ihrem Namen grüßen"}}})
 		if err != nil {

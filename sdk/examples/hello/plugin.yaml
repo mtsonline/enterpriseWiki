@@ -243,7 +243,7 @@ actions:
     signed_in: true
     safety: {changes: true}
     body:
-      json: '{"type": "object", "additionalProperties": false, "properties": {"uses": {"type": "integer", "minimum": 0, "maximum": 1000}, "minutes": {"type": "integer", "minimum": -10, "maximum": 1000000}}}'
+      json: '{"type": "object", "additionalProperties": false, "properties": {"uses": {"type": "integer", "minimum": 0, "maximum": 1000}, "minutes": {"type": "integer", "minimum": -10, "maximum": 1000000}, "own": {"type": "boolean"}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "string"}, "uses_left": {"type": "integer"}}}'
     success_status: 201

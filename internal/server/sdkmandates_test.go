@@ -50,7 +50,13 @@ func TestSDKMandates(t *testing.T) {
 	a.must("POST", "/api/v1/x/example.hello/mandates", map[string]any{"uses": 101}, nil, 400)
 	a.must("POST", "/api/v1/x/example.hello/mandates", map[string]any{"minutes": -5}, nil, 400)
 	a.must("POST", "/api/v1/x/example.hello/mandates", map[string]any{"minutes": 91 * 24 * 60}, nil, 400)
+	// only from a call of the person, never with the plugin's own account
+	a.must("POST", "/api/v1/x/example.hello/mandates", map[string]any{"own": true}, nil, 400)
+	// at most core.plugins.sdk_mandates_per_person open ones
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.sdk_mandates_per_person": 1}}, nil, 200)
 	a.must("POST", "/api/v1/x/example.hello/mandates", map[string]any{"uses": 2}, &m, 201)
+	a.must("POST", "/api/v1/x/example.hello/mandates", map[string]any{"uses": 2}, nil, 429)
+	admin.must("PUT", "/api/v1/admin/limits", map[string]any{"values": map[string]any{"core.plugins.sdk_mandates_per_person": 100}}, nil, 200)
 	if m.ID == "" || m.UsesLeft != 2 {
 		t.Fatalf("the mandate: %+v", m)
 	}
