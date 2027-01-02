@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/xuri/excelize/v2"
+
 	"github.com/mtsonline/enterprisewiki/sdk/plugin"
 )
 
@@ -31,7 +33,7 @@ const consentImport = "import-1"
 
 // importInput is the body of an import.
 type importInput struct {
-	Format string `json:"format"` // "csv" or "vcard"
+	Format string `json:"format"` // "csv", "vcard" or "xlsx" (only as a file)
 	// the text of the file, or the file itself (the file field of the
 	// block, checked and scanned by the wiki before): exactly one of them
 	Data string `json:"data"`
@@ -63,7 +65,8 @@ type importReport struct {
 	Invalids int   `json:"invalid_count"`
 }
 
-// importContacts adds the contacts of a CSV file or of vCards.
+// importContacts adds the contacts of a CSV file, of vCards or of an
+// Excel file (only as a file).
 func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	nl, ok := pathID(w, r, "newsletter")
 	if !ok {
@@ -74,7 +77,11 @@ func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *
 		http.Error(w, "invalid body: consent and either data or file", http.StatusBadRequest)
 		return
 	}
-	if in.File != nil {
+	if in.Format == "xlsx" && in.File == nil {
+		http.Error(w, "an Excel file comes as a file", http.StatusBadRequest)
+		return
+	}
+	if in.File != nil && in.Format != "xlsx" {
 		if !utf8.Valid(in.File.Data) {
 			http.Error(w, "the file is not a text in UTF-8", http.StatusBadRequest)
 			return
@@ -92,8 +99,10 @@ func (n *newsletter) importContacts(w http.ResponseWriter, r *http.Request, db *
 		rows, err = readCSV(in.Data, in.AddressColumn, in.NameColumn, int(max))
 	case "vcard":
 		rows, err = readVCards(in.Data, int(max))
+	case "xlsx":
+		rows, err = readXLSX(in.File.Data, in.AddressColumn, in.NameColumn, int(max))
 	default:
-		err = errors.New("format is csv or vcard")
+		err = errors.New("format is csv, vcard or xlsx")
 	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -161,25 +170,10 @@ func readCSV(data, addressCol, nameCol string, max int) ([]importRow, error) {
 	if err != nil {
 		return nil, errors.New("the data has no first row with the names of the columns")
 	}
-	col := func(want string, fallback ...string) int {
-		names := append([]string{want}, fallback...)
-		for _, name := range names {
-			if name == "" {
-				continue
-			}
-			for i, h := range head {
-				if strings.EqualFold(strings.TrimSpace(h), name) {
-					return i
-				}
-			}
-		}
-		return -1
+	ai, ni, err := columnsOf(head, addressCol, nameCol)
+	if err != nil {
+		return nil, err
 	}
-	ai := col(addressCol, "email", "e-mail", "e-mail-adresse", "email address", "address", "adresse", "mail")
-	if ai < 0 {
-		return nil, errors.New("no column of e-mail addresses (name it, or call it email)")
-	}
-	ni := col(nameCol, "name")
 	var out []importRow
 	for {
 		rec, err := rd.Read()
@@ -194,20 +188,107 @@ func readCSV(data, addressCol, nameCol string, max int) ([]importRow, error) {
 			return nil, errors.New("the data is not valid CSV")
 		}
 		line, _ := rd.FieldPos(0) // the line in the data (the reader skips empty lines)
-		if len(out) >= max {
-			return nil, errors.New("more rows than one import may have (limit " + importLimit + ")")
+		if out, err = addRow(out, rec, line, ai, ni, max); err != nil {
+			return nil, err
 		}
-		row := importRow{line: line}
-		if ai < len(rec) {
-			row.address = rec[ai]
+	}
+	return out, nil
+}
+
+// columnsOf finds the column of the addresses and of the names in the
+// first row: by the names given (case does not matter), else by the usual
+// names.
+func columnsOf(head []string, addressCol, nameCol string) (ai, ni int, err error) {
+	col := func(want string, fallback ...string) int {
+		for _, name := range append([]string{want}, fallback...) {
+			if name == "" {
+				continue
+			}
+			for i, h := range head {
+				if strings.EqualFold(strings.TrimSpace(h), name) {
+					return i
+				}
+			}
 		}
-		if ni >= 0 && ni < len(rec) {
-			row.name = rec[ni]
+		return -1
+	}
+	ai = col(addressCol, "email", "e-mail", "e-mail-adresse", "email address", "address", "adresse", "mail")
+	if ai < 0 {
+		return 0, 0, errors.New("no column of e-mail addresses (name it, or call it email)")
+	}
+	return ai, col(nameCol, "name"), nil
+}
+
+// addRow adds the contact of one row of a table (an empty row is left
+// out), at most max of them.
+func addRow(out []importRow, rec []string, line, ai, ni, max int) ([]importRow, error) {
+	row := importRow{line: line}
+	if ai < len(rec) {
+		row.address = rec[ai]
+	}
+	if ni >= 0 && ni < len(rec) {
+		row.name = rec[ni]
+	}
+	if strings.TrimSpace(row.address) == "" && strings.TrimSpace(row.name) == "" {
+		return out, nil // an empty row
+	}
+	if len(out) >= max {
+		return nil, errors.New("more rows than one import may have (limit " + importLimit + ")")
+	}
+	return append(out, row), nil
+}
+
+// Limits of an Excel file: its parts are compressed, so the wiki bounds
+// what it unpacks (a small file must not unpack into gigabytes).
+var (
+	xlsxUnzipMax    int64 = 64 << 20 // bytes of all parts unpacked
+	xlsxUnzipXMLMax int64 = 16 << 20 // bytes of the XML of one sheet kept in memory
+)
+
+// readXLSX reads the first sheet of an Excel file (.xlsx) as a table: the
+// first row names the columns, as in a CSV file. Formulas count with their
+// stored value; only the rows up to the limit are read.
+func readXLSX(data []byte, addressCol, nameCol string, max int) ([]importRow, error) {
+	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: xlsxUnzipMax, UnzipXMLSizeLimit: xlsxUnzipXMLMax})
+	if err != nil {
+		return nil, errors.New("the file is not an Excel file (.xlsx)")
+	}
+	defer func() { _ = f.Close() }()
+	sheets := f.GetSheetList()
+	if len(sheets) == 0 {
+		return nil, errors.New("the Excel file has no sheet")
+	}
+	rows, err := f.Rows(sheets[0])
+	if err != nil {
+		return nil, errors.New("the first sheet of the Excel file cannot be read")
+	}
+	defer func() { _ = rows.Close() }()
+	var out []importRow
+	line, ai, ni := 0, -1, -1
+	for rows.Next() {
+		line++
+		rec, err := rows.Columns()
+		if err != nil {
+			return nil, errors.New("the Excel file cannot be read in row " + strconv.Itoa(line))
 		}
-		if strings.TrimSpace(row.address) == "" && strings.TrimSpace(row.name) == "" {
-			continue // an empty row
+		if ai < 0 {
+			if len(rec) == 0 {
+				continue // empty rows before the names of the columns
+			}
+			if ai, ni, err = columnsOf(rec, addressCol, nameCol); err != nil {
+				return nil, err
+			}
+			continue
 		}
-		out = append(out, row)
+		if out, err = addRow(out, rec, line, ai, ni, max); err != nil {
+			return nil, err
+		}
+	}
+	if err := rows.Error(); err != nil {
+		return nil, errors.New("the Excel file cannot be read")
+	}
+	if ai < 0 {
+		return nil, errors.New("the data has no first row with the names of the columns")
 	}
 	return out, nil
 }

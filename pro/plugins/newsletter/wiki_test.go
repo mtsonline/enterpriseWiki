@@ -686,10 +686,18 @@ func TestNewsletterImportExport(t *testing.T) {
 	if rep.Added != 1 {
 		t.Fatalf("the import of a file: %+v", rep)
 	}
+	// an Excel file (its first sheet, as a table)
+	xl := file("list.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsxOf(t, [][]any{{"Name", "E-Mail"}, {"Ivo", addr("ivo")}}))
+	xl["format"] = "xlsx"
+	admin.must("POST", nlPath+"/contacts/import", xl, &rep, 200)
+	if rep.Added != 1 {
+		t.Fatalf("the import of an Excel file: %+v", rep)
+	}
 	for name, f := range map[string]map[string]any{
-		"an image as CSV": file("list.csv", "text/csv", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")),
-		"a program":       file("run.exe", "application/x-msdownload", []byte("MZ\x90\x00")),
-		"text and file":   {"format": "csv", "consent": true, "data": "email\n" + addr("ivy"), "file": file("a.csv", "text/csv", []byte("email\n"))["file"]},
+		"an Excel file as text": {"format": "xlsx", "consent": true, "data": "email\n" + addr("x")},
+		"an image as CSV":       file("list.csv", "text/csv", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")),
+		"a program":             file("run.exe", "application/x-msdownload", []byte("MZ\x90\x00")),
+		"text and file":         {"format": "csv", "consent": true, "data": "email\n" + addr("ivy"), "file": file("a.csv", "text/csv", []byte("email\n"))["file"]},
 	} {
 		if st, b := admin.do("POST", nlPath+"/contacts/import", f); st != 400 {
 			t.Fatalf("%s: %d %s", name, st, b)
@@ -745,7 +753,7 @@ func TestNewsletterImportExport(t *testing.T) {
 	for _, c := range list.Contacts {
 		names[c.Address] = c.Name
 	}
-	if list.Active != 6 || names[addr("hana")] != "Hana" || names[addr("ana")] != "Ana" || names[addr("dora")] != "Dora" || names[addr("finn")] != "Finn, the second" || names[addr("eve")] != "=SUM(A1)" {
+	if list.Active != 7 || names[addr("ivo")] != "Ivo" || names[addr("hana")] != "Hana" || names[addr("ana")] != "Ana" || names[addr("dora")] != "Dora" || names[addr("finn")] != "Finn, the second" || names[addr("eve")] != "=SUM(A1)" {
 		t.Fatalf("the contacts after the imports: %+v", list)
 	}
 	if _, ok := names[addr("cleo")]; ok {
@@ -757,7 +765,7 @@ func TestNewsletterImportExport(t *testing.T) {
 		t.Fatalf("export: %d %s", st, body)
 	}
 	recs, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
-	if err != nil || len(recs) != 7 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at,page_title,page_path" {
+	if err != nil || len(recs) != 8 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at,page_title,page_path" {
 		t.Fatalf("the export: %v %q", err, body)
 	}
 	for _, r := range recs[1:] {
