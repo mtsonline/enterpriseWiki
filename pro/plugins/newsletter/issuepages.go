@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"google.golang.org/grpc/codes"
@@ -168,6 +169,8 @@ func (n *newsletter) createPage(r *http.Request, nl int64, typ, title, format, s
 // Subject, Text, HTML and Revision are the page in the wiki's default
 // language (or its original language, without a translation in it).
 type issueContent struct {
+	// Preview: the preview text of the version in the default language
+	Preview  string
 	Subject  string
 	Text     string
 	HTML     string
@@ -219,7 +222,7 @@ func (n *newsletter) readIssue(ctx context.Context, db *sql.DB, nl, id int64) (i
 	}
 	base := plugin.Call(ctx).GetSiteUrl()
 	first := versionOf(e, base, c.Subject)
-	c.Subject, c.Text, c.HTML, c.URL, c.Revision = first.Subject, first.Text, first.HTML, first.URL, first.Revision
+	c.Subject, c.Text, c.HTML, c.URL, c.Revision, c.Preview = first.Subject, first.Text, first.HTML, first.URL, first.Revision, first.Preview
 	c.Default = e.GetLanguage()
 	c.Versions = map[string]issueVersion{c.Default: first}
 	c.Interactive = interactive(e.GetHtml())
@@ -326,13 +329,26 @@ const maxVersions = 50
 // title), the text, the HTML for mail programs and its revision.
 type issueVersion struct {
 	Subject, Text, HTML, URL string
-	Revision                 int64
+	// Preview is the preview text of the version (the field "preview" of
+	// the page in this language): shown by mail programs next to the subject
+	Preview  string
+	Revision int64
 }
 
 // versionOf is the version of an issue page as the host showed it.
 func versionOf(e *pluginv1.Element, base, fallback string) issueVersion {
+	var fields struct {
+		Preview string `json:"preview"`
+	}
+	_ = json.Unmarshal([]byte(e.GetTypeFieldsJson()), &fields)
 	return issueVersion{Subject: pickTitle(e.GetTitle().GetText(), e.GetLanguage(), fallback),
-		Text: htmlText(e.GetHtml(), base), HTML: emailHTML(e.GetHtml(), base), URL: pageURL(base, e.GetPath()), Revision: e.GetRevision()}
+		Text: htmlText(e.GetHtml(), base), HTML: emailHTML(e.GetHtml(), base), URL: pageURL(base, e.GetPath()), Revision: e.GetRevision(),
+		Preview: previewLine(fields.Preview)}
+}
+
+// previewLine is a preview text as one line of at most 200 characters.
+func previewLine(s string) string {
+	return shorten(strings.Join(strings.FieldsFunc(s, unicode.IsControl), " "), 200)
 }
 
 // pageURL is the address of a page of the wiki, or "" if the wiki named

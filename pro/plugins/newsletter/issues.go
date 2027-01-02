@@ -275,8 +275,13 @@ func (n *newsletter) testIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 						return err
 					}
 				}
+				var preview any // the preview text goes with the HTML part only
+				if h != nil && c.Preview != "" {
+					b, _ := json.Marshal(map[string]string{"en": c.Preview, "de": c.Preview})
+					preview = string(b)
+				}
 				_, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb, NULL, NULL, NULL, $5::jsonb,
-					images_key => $6::text)`, site(call), string(people), string(subj), string(text), h, pictures)
+					images_key => $6::text, preheader => $7::jsonb)`, site(call), string(people), string(subj), string(text), h, pictures, preview)
 				return err
 			})
 			if err != nil {
@@ -446,8 +451,12 @@ func (n *newsletter) send(ctx context.Context, db *sql.DB, nl, id int64, withOut
 						return err
 					}
 				}
-				_, err := tx.ExecContext(ctx, `SELECT ewiki_outbox.bulk_mail($1, $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb, images_key => $6::text)`,
-					site(call), string(b), string(subj), string(text), h, pictures)
+				var preview any // the preview texts go with the HTML part only
+				if h != nil {
+					preview = previewParts(c)
+				}
+				_, err := tx.ExecContext(ctx, `SELECT ewiki_outbox.bulk_mail($1, $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb, images_key => $6::text, preheader => $7::jsonb)`,
+					site(call), string(b), string(subj), string(text), h, pictures, preview)
 				return err
 			}); err != nil {
 				return err
@@ -492,6 +501,22 @@ var errTooMany = errors.New("too many recipients")
 // mailParts are the subject, the text and the HTML (JSON null for none)
 // of list mail for an issue, by language: for a page one of each version,
 // for a text issue the text with the line to leave in English and German.
+// previewParts are the preview texts of an issue page by language (JSON
+// null for none): they go with the HTML part only.
+func previewParts(c issueContent) any {
+	out := map[string]string{}
+	for lang, v := range c.Versions {
+		if v.Preview != "" {
+			out[lang] = v.Preview
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
 func mailParts(c issueContent, l letters) (subject, text, htmlParts []byte) {
 	subjects, texts, htmls := map[string]string{}, map[string]string{}, map[string]string{}
 	add := func(lang, subj, body, page, url string) {

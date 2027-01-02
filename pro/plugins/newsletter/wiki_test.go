@@ -997,7 +997,7 @@ func TestNewsletterIssuePage(t *testing.T) {
 	source := fmt.Sprintf("# Hello\n\nDear {{person.display_name}}, read [the site](https://example.com/news).\n\n![A photo](/api/v1/media/%d/view)\n\n:::panel{type=warning}\nMind the date\n:::\n", photo)
 	save := func(title string, newsletter int64) (int, []byte) {
 		return admin.do("PUT", elementPath, map[string]any{"lang": "en", "title": title,
-			"body": map[string]any{"format": "markdown", "source": source, "fields": map[string]any{"newsletter": newsletter}}})
+			"body": map[string]any{"format": "markdown", "source": source, "fields": map[string]any{"newsletter": newsletter, "preview": "Spring at a glance"}}})
 	}
 	if st, b := save("Designed "+stamp, nl.ID); st != 200 {
 		t.Fatalf("saving the page: %d %s", st, b)
@@ -1031,7 +1031,7 @@ func TestNewsletterIssuePage(t *testing.T) {
 	// names it (its contacts would get the original)
 	saveDE := func() {
 		admin.must("PUT", elementPath, map[string]any{"lang": "de", "title": "Gestaltet " + stamp,
-			"body": map[string]any{"format": "markdown", "source": "# Hallo\n\nLiebe Leserin, lieber Leser {{person.display_name}}.\n", "fields": map[string]any{"newsletter": nl.ID}}}, nil, 200)
+			"body": map[string]any{"format": "markdown", "source": "# Hallo\n\nLiebe Leserin, lieber Leser {{person.display_name}}.\n", "fields": map[string]any{"newsletter": nl.ID, "preview": "Der Frühling auf einen Blick"}}}, nil, 200)
 	}
 	saveDE()
 	if st, b := save("Designed again "+stamp, nl.ID); st != 200 {
@@ -1046,6 +1046,8 @@ func TestNewsletterIssuePage(t *testing.T) {
 	admin.must("POST", issuePath+"/test-people", map[string]string{"people": "cleo" + stamp}, nil, 204)
 	mailFind(t, addr("cleo"), regexp.MustCompile(`\[Test\] Designed again `+stamp))
 	mailFind(t, addr("cleo"), regexp.MustCompile(`<h1 style="font-size: 26px[^>]*>Hello</h1>`))
+	// the preview text of the page, hidden at the start of the HTML part
+	mailFind(t, addr("cleo"), regexp.MustCompile(`aria-hidden="true">Spring at a glance</div>`))
 	// the design of the page as inline styles: the box with its colors
 	mailFind(t, addr("cleo"), regexp.MustCompile(`<div[^>]*background-color: ?#fff7d6[^>]*>`))
 	mailFind(t, addr("cleo"), regexp.MustCompile(`Dear dear reader, read the site \(https://example\.com/news\)`))
@@ -1068,6 +1070,9 @@ func TestNewsletterIssuePage(t *testing.T) {
 	mailFind(t, addr("finn"), regexp.MustCompile(`Dear Finn, read <a href="https://example\.com/news"`))
 	mailFind(t, addr("hans"), regexp.MustCompile(`Gestaltet `+stamp))
 	mailFind(t, addr("hans"), regexp.MustCompile(`lieber Leser Hans\.`))
+	// each version with its own preview text
+	mailFind(t, addr("hans"), regexp.MustCompile(`aria-hidden="true">Der Frühling auf einen Blick</div>`))
+	mailFind(t, addr("dora"), regexp.MustCompile(`aria-hidden="true">Spring at a glance</div>`))
 	mailFind(t, addr("hans"), regexp.MustCompile(`Um diesen Newsletter nicht mehr zu erhalten`))
 	// with the link to the page, in the language of each
 	mailFind(t, addr("dora"), regexp.MustCompile(`View in the browser: https?://[^\s]+/`))
