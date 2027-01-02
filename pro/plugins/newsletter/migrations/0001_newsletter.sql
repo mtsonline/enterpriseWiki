@@ -52,6 +52,9 @@ CREATE TABLE contacts (
     address         text CHECK (address IS NULL OR length(address) BETWEEN 3 AND 254),
     -- one line: the name goes into the subject of issues ({{name}})
     name            text NOT NULL DEFAULT '' CHECK (length(name) <= 200 AND name !~ '[[:cntrl:]]'),
+    -- the language the contact gets issues in ("" for the wiki's default
+    -- language): the version of an issue page in it, if there is one
+    lang            text NOT NULL DEFAULT '' CHECK (lang = '' OR lang ~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$'),
     state           text NOT NULL CHECK (state IN ('pending', 'active', 'left')),
     -- how the contact came: added by a manager of the newsletter (their
     -- id), or signed up itself with the block of a page

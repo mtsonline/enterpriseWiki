@@ -204,7 +204,7 @@ actions:
     path_params:
       json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
     body:
-      json: '{"type": "object", "additionalProperties": false, "required": ["address", "consent"], "properties": {"address": {"type": "string", "format": "email", "maxLength": 254}, "name": {"type": "string", "maxLength": 200}, "consent": {"const": true}}}'
+      json: '{"type": "object", "additionalProperties": false, "required": ["address", "consent"], "properties": {"address": {"type": "string", "format": "email", "maxLength": 254}, "name": {"type": "string", "maxLength": 200}, "language": {"type": "string", "maxLength": 35, "description": "the language the contact gets issues in (de, en, pt-BR); empty for the default language of the wiki"}, "consent": {"const": true}}}'
     response:
       json: '{"type": "object", "properties": {"id": {"type": "integer"}, "added": {"type": "boolean"}}}'
     success_status: 201

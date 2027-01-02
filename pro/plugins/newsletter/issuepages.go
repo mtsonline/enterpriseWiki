@@ -7,6 +7,7 @@ import (
 	"errors"
 	"html"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -135,12 +136,23 @@ func (n *newsletter) createPage(r *http.Request, nl int64, typ, title, format, s
 // issueContent is what an issue sends: its subject, its text and, for an
 // issue written as a page, the HTML for mail programs and the version of
 // the page. The page is read with the rights of the person of the call.
+// Subject, Text, HTML and Revision are the page in the wiki's default
+// language (or its original language, without a translation in it).
 type issueContent struct {
 	Subject  string
 	Text     string
 	HTML     string
 	Element  int64
 	Revision int64
+	// Versions: for a page, each language it goes out in (its original
+	// language and the translations up to date with it); Default is the
+	// one of contacts with the wiki's default language, Original the
+	// original language of the page. Outdated: the translations that are
+	// older than the original (they do not go out; a warning of the check).
+	Versions map[string]issueVersion
+	Default  string
+	Original string
+	Outdated []string
 	// Interactive: the page has blocks that work only on the page (tabs,
 	// accordions, sliders, forms): a warning of the check
 	Interactive bool
@@ -164,18 +176,81 @@ func (n *newsletter) readIssue(r *http.Request, db *sql.DB, nl, id int64) (issue
 		return c, err
 	}
 	c.Element = element.Int64
-	e, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{Ref: &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(c.Element, 10)}})
+	ref := &pluginv1.ObjectRef{Kind: "element", Id: strconv.FormatInt(c.Element, 10)}
+	e, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{Ref: ref})
 	if err != nil {
 		return c, err
 	}
 	base := plugin.Call(r.Context()).GetSiteUrl()
-	c.Subject = pickTitle(e.GetTitle().GetText(), plugin.Call(r.Context()).GetLanguage(), c.Subject)
-	c.Revision = e.GetRevision()
-	c.HTML = emailHTML(e.GetHtml(), base)
-	c.Text = htmlText(e.GetHtml(), base)
+	first := versionOf(e, base, c.Subject)
+	c.Subject, c.Text, c.HTML, c.Revision = first.Subject, first.Text, first.HTML, first.Revision
+	c.Default = e.GetLanguage()
+	c.Versions = map[string]issueVersion{c.Default: first}
 	c.Interactive = interactive(e.GetHtml())
 	c.Images = strings.Contains(e.GetHtml(), "<img")
+	// the other versions, one call for each language (the wiki has few)
+	for _, t := range e.GetTranslations() {
+		lang := t.GetLanguage()
+		switch t.GetStatus() {
+		case "original":
+			c.Original = lang
+		case "outdated":
+			c.Outdated = append(c.Outdated, lang)
+			continue
+		}
+		if _, ok := c.Versions[lang]; ok || len(c.Versions) >= maxVersions {
+			continue
+		}
+		v, err := n.host.Content.GetElement(plugin.ForCall(r.Context()), &pluginv1.GetElementRequest{Ref: ref, Language: lang})
+		if err != nil {
+			return c, err
+		}
+		if v.GetLanguage() != lang {
+			continue // gone since: the contacts get another version
+		}
+		c.Versions[lang] = versionOf(v, base, c.Subject)
+		c.Interactive = c.Interactive || interactive(v.GetHtml())
+		c.Images = c.Images || strings.Contains(v.GetHtml(), "<img")
+	}
+	if _, ok := c.Versions[c.Original]; !ok {
+		c.Original = c.Default
+	}
+	slices.Sort(c.Outdated)
 	return c, nil
+}
+
+// maxVersions bounds the languages an issue page goes out in.
+const maxVersions = 50
+
+// issueVersion is an issue page in one language: the subject (its
+// title), the text, the HTML for mail programs and its revision.
+type issueVersion struct {
+	Subject, Text, HTML string
+	Revision            int64
+}
+
+// versionOf is the version of an issue page as the host showed it.
+func versionOf(e *pluginv1.Element, base, fallback string) issueVersion {
+	return issueVersion{Subject: pickTitle(e.GetTitle().GetText(), e.GetLanguage(), fallback),
+		Text: htmlText(e.GetHtml(), base), HTML: emailHTML(e.GetHtml(), base), Revision: e.GetRevision()}
+}
+
+// versionFor is the language of the version a contact with the language
+// lang gets: the wiki's default ("") gets Default; else its own language,
+// or its base language (de for de-AT), or else the original language.
+func (c issueContent) versionFor(lang string) string {
+	if lang == "" {
+		return c.Default
+	}
+	if _, ok := c.Versions[lang]; ok {
+		return lang
+	}
+	if base, _, found := strings.Cut(lang, "-"); found {
+		if _, ok := c.Versions[base]; ok {
+			return base
+		}
+	}
+	return c.Original
 }
 
 // pickTitle is the title of a page in the language of the call, else in

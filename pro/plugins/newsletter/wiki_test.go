@@ -765,7 +765,7 @@ func TestNewsletterImportExport(t *testing.T) {
 		t.Fatalf("export: %d %s", st, body)
 	}
 	recs, err := csv.NewReader(bytes.NewReader(body)).ReadAll()
-	if err != nil || len(recs) != 8 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at,page_title,page_path" {
+	if err != nil || len(recs) != 8 || strings.Join(recs[0], ",") != "email,name,source,consent,added_at,confirmed_at,page_title,page_path,language" {
 		t.Fatalf("the export: %v %q", err, body)
 	}
 	for _, r := range recs[1:] {
@@ -914,7 +914,17 @@ func TestNewsletterIssuePage(t *testing.T) {
 	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
 	addr := func(n string) string { return n + stamp + "@example.com" }
 	admin.must("PUT", nlPath+"/settings", map[string]string{"footer": "Example Ltd", "name_fallback": "dear reader"}, nil, 204)
-	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "consent": true, "data": "email,name\n" + addr("dora") + ",Dora\n"}, nil, 200)
+	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "consent": true,
+		"data": "email,name,language\n" + addr("dora") + ",Dora,\n" + addr("hans") + ",Hans,DE\n" + addr("finn") + ",Finn,fr\n"}, nil, 200)
+	var bad struct {
+		Added   int   `json:"added"`
+		Invalid []int `json:"invalid"`
+	}
+	admin.must("POST", nlPath+"/contacts/import", map[string]any{"format": "csv", "consent": true,
+		"data": "email,language\n" + addr("olga") + ",Deutsch\n"}, &bad, 200)
+	if bad.Added != 0 || len(bad.Invalid) != 1 || bad.Invalid[0] != 2 {
+		t.Fatalf("an import with a language that is no language tag: %+v", bad)
+	}
 
 	if st, _ := admin.do("POST", nlPath+"/issue-pages", map[string]string{"title": "Two\nlines"}); st != 400 {
 		t.Fatalf("a title with a line break: %d", st)
@@ -962,6 +972,23 @@ func TestNewsletterIssuePage(t *testing.T) {
 	if k := kinds(); !k["page-image"] || len(k) != 1 {
 		t.Fatalf("the check with HTML: %+v", check)
 	}
+	// a German version; while it is older than the original, the check
+	// names it (its contacts would get the original)
+	saveDE := func() {
+		admin.must("PUT", elementPath, map[string]any{"lang": "de", "title": "Gestaltet " + stamp,
+			"body": map[string]any{"format": "markdown", "source": "# Hallo\n\nLiebe Leserin, lieber Leser {{person.display_name}}.\n", "fields": map[string]any{"newsletter": nl.ID}}}, nil, 200)
+	}
+	saveDE()
+	if st, b := save("Designed again "+stamp, nl.ID); st != 200 {
+		t.Fatalf("changing the original: %d %s", st, b)
+	}
+	if k := kinds(); !k["outdated"] || len(k) != 2 {
+		t.Fatalf("the check with an outdated translation: %+v", check)
+	}
+	saveDE()
+	if k := kinds(); k["outdated"] {
+		t.Fatalf("the check with the translation up to date: %+v", check)
+	}
 
 	// a test: the title is the subject, the page the HTML, with a text part
 	admin.must("POST", "/api/v1/admin/users", map[string]any{"username": "cleo" + stamp, "password": "Cleo-Pw-1234567890", "display_name": "Cleo", "email": addr("cleo")}, &cleo, 201)
@@ -971,9 +998,16 @@ func TestNewsletterIssuePage(t *testing.T) {
 	mailFind(t, addr("cleo"), regexp.MustCompile(`Dear dear reader, read the site \(https://example\.com/news\)`))
 
 	// sent: each contact with their name, the HTML with the link to leave
+	// each in their language: the default and French (no version in it:
+	// the original) in English, German in German
 	admin.must("POST", issuePath+"/send", nil, nil, 200)
 	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read <a href="https://example\.com/news"`))
 	mailFind(t, addr("dora"), regexp.MustCompile(`Dear Dora, read the site \(https://example\.com/news\)`))
+	mailFind(t, addr("dora"), regexp.MustCompile(`Designed again `+stamp))
+	mailFind(t, addr("finn"), regexp.MustCompile(`Dear Finn, read <a href="https://example\.com/news"`))
+	mailFind(t, addr("hans"), regexp.MustCompile(`Gestaltet `+stamp))
+	mailFind(t, addr("hans"), regexp.MustCompile(`lieber Leser Hans\.`))
+	mailFind(t, addr("hans"), regexp.MustCompile(`Um diesen Newsletter nicht mehr zu erhalten`))
 
 	// the page stays as it went out
 	if st, b := save("Changed "+stamp, nl.ID); st != 400 || !bytes.Contains(b, []byte("sent")) {
@@ -993,7 +1027,7 @@ func TestNewsletterIssuePage(t *testing.T) {
 	}
 	admin.must("GET", nlPath+"/issues", nil, &issues, 200)
 	for _, i := range issues.Issues {
-		if i.ID == page.ID && (i.State != "sent" || i.Subject != "Designed "+stamp || i.Element != page.Element || i.Revision != 2) {
+		if i.ID == page.ID && (i.State != "sent" || i.Subject != "Designed again "+stamp || i.Element != page.Element || i.Revision != 3) {
 			t.Fatalf("the sent issue: %+v", i)
 		}
 	}

@@ -124,7 +124,7 @@ func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM contacts WHERE site = $2 AND newsletter = $1 AND state = 'active'`, nl, st).Scan(&total); err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, address, name, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')
+	rows, err := db.QueryContext(ctx, `SELECT id, address, name, lang, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')
 		FROM contacts WHERE site = $3 AND newsletter = $1 AND state = 'active' ORDER BY id DESC LIMIT $2`, nl, viewContacts, st)
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "database")
@@ -134,11 +134,11 @@ func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 	var remove []node
 	for rows.Next() {
 		var id int64
-		var addr, name, added string
-		if err := rows.Scan(&id, &addr, &name, &added); err != nil {
+		var addr, name, lang, added string
+		if err := rows.Scan(&id, &addr, &name, &lang, &added); err != nil {
 			return nil, status.Error(codes.Unavailable, "database")
 		}
-		table = append(table, map[string]string{"address": addr, "name": name, "added": added})
+		table = append(table, map[string]string{"address": addr, "name": name, "lang": lang, "added": added})
 		remove = append(remove, node{"kind": "button", "variant": "danger", "action": "pro.newsletter.contacts.remove",
 			"label":  tr("Remove "+addr, addr+" entfernen"),
 			"params": node{"newsletter": strconv.FormatInt(nl, 10), "contact": strconv.FormatInt(id, 10)}})
@@ -158,6 +158,7 @@ func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 		children = append(children, node{"kind": "table", "label": tr("Contacts", "Kontakte"), "rows": table, "columns": []node{
 			{"key": "address", "label": tr("E-mail address", "E-Mail-Adresse")},
 			{"key": "name", "label": tr("Name", "Name")},
+			{"key": "lang", "label": tr("Language", "Sprache")},
 			{"key": "added", "label": tr("Added", "Hinzugefügt")}}})
 		children = append(children, node{"kind": "section", "title": tr("Remove a contact", "Einen Kontakt entfernen"), "children": remove})
 	}
@@ -172,6 +173,9 @@ func contactsPart(ctx context.Context, db *sql.DB, st string, nl int64) (node, e
 		"submit": tr("Add", "Hinzufügen"), "fields": []node{
 			{"name": "address", "label": tr("E-mail address", "E-Mail-Adresse"), "type": "text", "required": true},
 			{"name": "name", "label": tr("Name", "Name"), "type": "text"},
+			{"name": "language", "label": tr("Language", "Sprache"), "type": "text",
+				"help": tr("For example de or en. Issues come in this language where the page has a version in it. Empty: the default language of the wiki.",
+					"Zum Beispiel de oder en. Ausgaben kommen in dieser Sprache, wo die Seite eine Fassung darin hat. Leer: die Standardsprache des Wikis.")},
 			{"name": "consent", "label": tr("The contact agreed to receive this newsletter", "Der Kontakt hat dem Empfang dieses Newsletters zugestimmt"), "type": "bool", "required": true}}})
 	return node{"kind": "section", "title": tr(fmt.Sprintf("Contacts (%d)", total), fmt.Sprintf("Kontakte (%d)", total)), "children": children}, nil
 }
@@ -312,6 +316,7 @@ func problemsPart(found []problem) node {
 		"image":       {"Image: an e-mail as text shows only its address: ", "Bild: Eine E-Mail als Text zeigt nur seine Adresse: "},
 		"no-html":     {"HTML in e-mails is not allowed for this plugin (its settings in the administration). The e-mail goes out as text only.", "HTML in E-Mails ist für dieses Plugin nicht erlaubt (seine Einstellungen in der Administration). Die E-Mail geht nur als Text hinaus."},
 		"page-image":  {"The page has images. The e-mail does not show them.", "Die Seite hat Bilder. Die E-Mail zeigt sie nicht."},
+		"outdated":    {"This translation is older than the original: its contacts get the original language. ", "Diese Übersetzung ist älter als das Original: Ihre Kontakte bekommen die Originalsprache. "},
 		"interactive": {"The page has blocks that work only on the page (for example tabs, sliders or forms). The e-mail shows them without their function.", "Die Seite hat Blöcke, die nur auf der Seite funktionieren (zum Beispiel Reiter, Schieberegler oder Formulare). Die E-Mail zeigt sie ohne ihre Funktion."},
 	}
 	items := make([]any, 0, len(found))
