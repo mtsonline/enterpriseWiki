@@ -656,3 +656,40 @@ func TestOutboxMailImages(t *testing.T) {
 		t.Fatalf("the set after its e-mail: %d %v", left, err)
 	}
 }
+
+// TestOutboxMailPreheader: the preview text of an e-mail is per language
+// one line of 1 to 200 characters, only with HTML, in mail and list mail;
+// the wiki reads it with the entry.
+func TestOutboxMailPreheader(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	acct, on := e.outboxPluginWith(t, Outbound{Grants: []string{"mail.send"}, MailHTML: true, MailBulk: true})
+	html := `html => '{"en": "<p>x {{unsubscribe_url}}</p>"}'`
+	for q, want := range map[string]string{
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', preheader => '{"en": "P"}')`:                                                                  "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', ` + html + `, preheader => '{"en": ""}')`:                                                     "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', ` + html + `, preheader => '{"en": "two\nlines"}')`:                                           "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', ` + html + `, preheader => jsonb_build_object('en', repeat('x', 201)))`:                       "22023",
+		`SELECT ewiki_outbox.mail('main', '{3}', NULL, '{"en": "S"}', '{"en": "x"}', ` + html + `, preheader => '{"EN!": "P"}')`:                                                   "22023",
+		`SELECT ewiki_outbox.bulk_mail('main', '[{"address": "a@example.com", "subscription": 1}]', '{"en": "S"}', '{"en": "x {{unsubscribe_url}}"}', preheader => '{"en": "P"}')`: "22023",
+	} {
+		if _, err := on.Exec(ctx, q); code(err) != want {
+			t.Errorf("%.140s: %v, want %s", q, err, want)
+		}
+	}
+	if _, err := on.Exec(ctx, `SELECT ewiki_outbox.bulk_mail('main', '[{"address": "a@example.com", "subscription": 1}]', '{"en": "S"}', '{"en": "x {{unsubscribe_url}}"}', `+html+`, preheader => '{"en": "In short", "de": "Kurz gesagt"}')`); err != nil {
+		t.Fatal(err)
+	}
+	var got []Entry
+	o := &Outbox{PluginID: acct.PluginID, Limits: DefaultOutboxLimits(), Log: slog.New(slog.DiscardHandler),
+		Apply: func(_ context.Context, _ string, en Entry) error { got = append(got, en); return nil }}
+	if n, err := o.Drain(ctx, e.inDB(t, acct.Role)); err != nil || n != 1 {
+		t.Fatalf("drain: %d %v", n, err)
+	}
+	var body struct {
+		Preheader map[string]string `json:"preheader"`
+	}
+	if len(got) != 1 || json.Unmarshal(got[0].Body, &body) != nil || body.Preheader["de"] != "Kurz gesagt" {
+		t.Fatalf("the entry with its preview text: %+v", got)
+	}
+}

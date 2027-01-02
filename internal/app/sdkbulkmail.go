@@ -41,6 +41,7 @@ type outboxBulkMail struct {
 	Body       map[string]string `json:"body"`
 	HTML       map[string]string `json:"html"`
 	ImagesKey  string            `json:"images_key"`
+	Preheader  map[string]string `json:"preheader"`
 }
 
 var (
@@ -87,6 +88,9 @@ func checkBulkMail(m outboxBulkMail, opts config.SDKPluginOptions, portion int) 
 		if l := utf8.RuneCountInString(t); l == 0 || l > 200 || strings.ContainsFunc(t, unicode.IsControl) {
 			return fmt.Errorf("%w: a subject of 1 to 200 characters on one line", plugindb.ErrInvalid)
 		}
+	}
+	if err := checkPreheader(m.Preheader, m.HTML != nil); err != nil {
+		return err
 	}
 	for _, texts := range []map[string]string{m.Body, m.HTML} {
 		for _, t := range texts {
@@ -177,6 +181,7 @@ func (in *Instance) applyBulkMail(ctx context.Context, pluginID string, e plugin
 			if m.HTML != nil {
 				msg.HTML = mail.SanitizeHTML(fillBulk(pickLang(m.HTML, lang), r, leave, true))
 				msg.Attachments = pictures // kept once for all (mail_blobs)
+				msg.Preheader = pickLang(m.Preheader, lang)
 			}
 			if https {
 				// List-Unsubscribe only for an https address (RFC 8058)

@@ -256,3 +256,15 @@ func TestBounceTag(t *testing.T) {
 		}
 	}
 }
+
+// TestPreheaderHTML: the preview text is escaped plain text on one line of
+// at most 200 characters, hidden in the message and from screen readers.
+func TestPreheaderHTML(t *testing.T) {
+	got := PreheaderHTML("In <b>short</b>\r\nmore")
+	if !strings.Contains(got, `aria-hidden="true">In &lt;b&gt;short&lt;/b&gt; more</div>`) || !strings.Contains(got, "display:none") {
+		t.Fatalf("the preview text: %s", got)
+	}
+	if got := PreheaderHTML(strings.Repeat("é", 250)); strings.Count(got, "é") != 200 {
+		t.Fatalf("a long preview text: %d characters", strings.Count(got, "é"))
+	}
+}

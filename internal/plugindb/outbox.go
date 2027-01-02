@@ -355,14 +355,17 @@ BEGIN
 END
 $f$;
 
--- the e-mail functions name a set of pictures since images_key was added:
--- the versions without it go, so no call is ambiguous
+-- the e-mail functions name a set of pictures since images_key was added,
 DROP FUNCTION IF EXISTS ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text, text[], jsonb, jsonb);
 DROP FUNCTION IF EXISTS ewiki_outbox.bulk_mail(text, jsonb, jsonb, jsonb, jsonb, text, text);
+-- and a preview text (preheader) since it was added
+DROP FUNCTION IF EXISTS ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text, text[], jsonb, jsonb, text);
+DROP FUNCTION IF EXISTS ewiki_outbox.bulk_mail(text, jsonb, jsonb, jsonb, jsonb, text, text, text);
 
 CREATE OR REPLACE FUNCTION ewiki_outbox.mail(site text, people bigint[], groups bigint[], subject jsonb, body jsonb,
     idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL,
-    addresses text[] DEFAULT NULL, html jsonb DEFAULT NULL, attachments jsonb DEFAULT NULL, images_key text DEFAULT NULL)
+    addresses text[] DEFAULT NULL, html jsonb DEFAULT NULL, attachments jsonb DEFAULT NULL, images_key text DEFAULT NULL,
+    preheader jsonb DEFAULT NULL)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE
     c ewiki_outbox.config;
@@ -424,9 +427,16 @@ BEGIN
     IF images_key IS NOT NULL AND (html IS NULL OR NOT EXISTS (SELECT 1 FROM ewiki_outbox.images i WHERE i.set_key = images_key)) THEN
         RAISE EXCEPTION 'ewiki_outbox.mail: images_key names a set of pictures (ewiki_outbox.put_images) of an e-mail with HTML' USING ERRCODE = '22023';
     END IF;
+    -- the preview text mail programs show next to the subject: per
+    -- language one line of at most 200 characters, only with HTML
+    IF preheader IS NOT NULL AND (html IS NULL OR jsonb_typeof(preheader) <> 'object' OR preheader = '{}'::jsonb
+       OR EXISTS (SELECT 1 FROM jsonb_each(preheader) e WHERE e.key !~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$' OR jsonb_typeof(e.value) <> 'string'
+           OR length(e.value #>> '{}') NOT BETWEEN 1 AND 200 OR (e.value #>> '{}') ~ '[[:cntrl:]]')) THEN
+        RAISE EXCEPTION 'ewiki_outbox.mail: preheader is an object of language and a text of 1 to 200 characters on one line, of an e-mail with HTML' USING ERRCODE = '22023';
+    END IF;
     RETURN ewiki_outbox.put('mail', jsonb_build_object('site', site, 'people', coalesce(to_jsonb(people), '[]'),
         'groups', coalesce(to_jsonb(groups), '[]'), 'addresses', coalesce(to_jsonb(addresses), '[]'), 'subject', subject, 'body', body,
-        'html', html, 'attachments', coalesce(attachments, '[]'), 'images_key', images_key), idempotency_key, ordering_key);
+        'html', html, 'attachments', coalesce(attachments, '[]'), 'images_key', images_key, 'preheader', preheader), idempotency_key, ordering_key);
 END
 $f$;
 
@@ -435,7 +445,8 @@ $f$;
 -- must be in every text). The wiki checks everything again when it takes
 -- the entry over and skips subscriptions that left.
 CREATE OR REPLACE FUNCTION ewiki_outbox.bulk_mail(site text, recipients jsonb, subject jsonb, body jsonb,
-    html jsonb DEFAULT NULL, idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL, images_key text DEFAULT NULL)
+    html jsonb DEFAULT NULL, idempotency_key text DEFAULT NULL, ordering_key text DEFAULT NULL, images_key text DEFAULT NULL,
+    preheader jsonb DEFAULT NULL)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE
     c ewiki_outbox.config;
@@ -484,8 +495,15 @@ BEGIN
     IF images_key IS NOT NULL AND (html IS NULL OR NOT EXISTS (SELECT 1 FROM ewiki_outbox.images i WHERE i.set_key = images_key)) THEN
         RAISE EXCEPTION 'ewiki_outbox.bulk_mail: images_key names a set of pictures (ewiki_outbox.put_images) of an e-mail with HTML' USING ERRCODE = '22023';
     END IF;
+    -- the preview text mail programs show next to the subject: per
+    -- language one line of at most 200 characters, only with HTML
+    IF preheader IS NOT NULL AND (html IS NULL OR jsonb_typeof(preheader) <> 'object' OR preheader = '{}'::jsonb
+       OR EXISTS (SELECT 1 FROM jsonb_each(preheader) e WHERE e.key !~ '^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$' OR jsonb_typeof(e.value) <> 'string'
+           OR length(e.value #>> '{}') NOT BETWEEN 1 AND 200 OR (e.value #>> '{}') ~ '[[:cntrl:]]')) THEN
+        RAISE EXCEPTION 'ewiki_outbox.bulk_mail: preheader is an object of language and a text of 1 to 200 characters on one line, of an e-mail with HTML' USING ERRCODE = '22023';
+    END IF;
     RETURN ewiki_outbox.put('bulk_mail', jsonb_build_object('site', site, 'recipients', recipients, 'subject', subject, 'body', body,
-        'html', html, 'images_key', images_key), idempotency_key, ordering_key);
+        'html', html, 'images_key', images_key, 'preheader', preheader), idempotency_key, ordering_key);
 END
 $f$;
 
@@ -504,8 +522,8 @@ GRANT USAGE ON SCHEMA ewiki_outbox TO {{role}};
 GRANT SELECT (mail_external, mail_html, mail_attachments, mail_bulk, max_image_bytes) ON ewiki_outbox.config TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.audit(text, text, text, bigint, jsonb, text, text) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.notify(text, text, bigint[], bigint[], jsonb, jsonb, text, text, bigint, text, text) TO {{role}};
-GRANT EXECUTE ON FUNCTION ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text, text[], jsonb, jsonb, text) TO {{role}};
-GRANT EXECUTE ON FUNCTION ewiki_outbox.bulk_mail(text, jsonb, jsonb, jsonb, jsonb, text, text, text) TO {{role}};
+GRANT EXECUTE ON FUNCTION ewiki_outbox.mail(text, bigint[], bigint[], jsonb, jsonb, text, text, text[], jsonb, jsonb, text, jsonb) TO {{role}};
+GRANT EXECUTE ON FUNCTION ewiki_outbox.bulk_mail(text, jsonb, jsonb, jsonb, jsonb, text, text, text, jsonb) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.put_images(text, jsonb) TO {{role}};
 GRANT EXECUTE ON FUNCTION ewiki_outbox.event(text, text, text, bigint, jsonb, text, text) TO {{role}};
 `

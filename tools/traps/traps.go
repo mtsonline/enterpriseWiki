@@ -1541,6 +1541,27 @@ var traps = []trap{
 		Pkg:  "./plugins/core_macros/", Tests: "^TestFormula$",
 	},
 	{
+		ID: "mail.preheader-unescaped", About: "the preview text of an e-mail is put into the HTML unescaped",
+		File: "internal/mail/html.go",
+		Old:  "+ html.EscapeString(text) + `</div>`",
+		New:  "+ text + `</div>`",
+		Pkg:  "./internal/mail/", Tests: "^TestPreheaderHTML$",
+	},
+	{
+		ID: "outbox.preheader-unchecked", About: "the wiki takes the preview text of an e-mail of a plugin without checking it again",
+		File: "internal/app/sdkoutbox.go",
+		Old:  "	if !withHTML || len(pre) == 0 {",
+		New:  "	if len(pre) == -1 {",
+		Pkg:  "./internal/app/", Tests: "^TestCheckMail$",
+	},
+	{
+		ID: "mail.preheader-dropped", About: "the preview text of an e-mail does not reach the message",
+		File: "internal/mail/service.go",
+		Old:  "		m.HTML = PreheaderHTML(m.Preheader) + m.HTML",
+		New:  "		m.HTML = m.HTML + \"\"",
+		Pkg:  "./internal/server/", Tests: "^TestSDKPluginDatabase$",
+	},
+	{
 		ID: "people.card-own", About: "the list_own permission shows people outside the own groups",
 		File: "plugins/content_team/macros.go",
 		Old:  "\tcase auth.ListOwn:\n\t\tif !ok {",
@@ -7151,8 +7172,8 @@ var traps = []trap{
 	{
 		ID: "outbox.wiki-mail-subject", About: "the wiki takes over an e-mail of a plugin whose subject carries a line break",
 		File: "internal/app/sdkoutbox.go",
-		Old:  "l == 0 || l > 200 || strings.ContainsFunc(t, unicode.IsControl) {",
-		New:  "l == 0 || l > 200 || unicode.IsControl(0) {",
+		Old:  "if l := utf8.RuneCountInString(t); l == 0 || l > 200 || strings.ContainsFunc(t, unicode.IsControl) {",
+		New:  "if l := utf8.RuneCountInString(t); l == 0 || l > 200 || unicode.IsControl(0) {",
 		Pkg:  "./internal/app/", Tests: "^TestCheckMail$",
 	},
 	{

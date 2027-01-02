@@ -475,6 +475,7 @@ type outboxMail struct {
 	HTML        map[string]string `json:"html"`
 	Attachments []mail.Attachment `json:"attachments"`
 	ImagesKey   string            `json:"images_key"`
+	Preheader   map[string]string `json:"preheader"`
 }
 
 // maxMailAttachments is the most files one e-mail of a plugin carries.
@@ -515,6 +516,9 @@ func checkMail(m outboxMail, opts config.SDKPluginOptions) error {
 			return fmt.Errorf("%w: a text of 1 to 20000 characters", plugindb.ErrInvalid)
 		}
 	}
+	if err := checkPreheader(m.Preheader, m.HTML != nil); err != nil {
+		return err
+	}
 	for _, a := range m.Attachments {
 		if l := utf8.RuneCountInString(a.Name); l == 0 || l > 200 || a.ContentType == "" {
 			return fmt.Errorf("%w: an attachment needs a name and a type", plugindb.ErrInvalid)
@@ -524,6 +528,24 @@ func checkMail(m outboxMail, opts config.SDKPluginOptions) error {
 		// this way (those come through images)
 		if a.Hash != "" || a.ContentID != "" || a.Data == nil {
 			return fmt.Errorf("%w: an attachment carries its data", plugindb.ErrInvalid)
+		}
+	}
+	return nil
+}
+
+// checkPreheader checks the preview text of an e-mail of a plugin: per
+// language (as the subject) one line of 1 to 200 characters, only with an
+// HTML part (mail programs show it next to the subject).
+func checkPreheader(pre map[string]string, withHTML bool) error {
+	if pre == nil {
+		return nil
+	}
+	if !withHTML || len(pre) == 0 {
+		return fmt.Errorf("%w: a preview text needs an HTML part", plugindb.ErrInvalid)
+	}
+	for lang, t := range pre {
+		if l := utf8.RuneCountInString(t); !bulkLang.MatchString(lang) || l == 0 || l > 200 || strings.ContainsFunc(t, unicode.IsControl) {
+			return fmt.Errorf("%w: a preview text of 1 to 200 characters on one line", plugindb.ErrInvalid)
 		}
 	}
 	return nil
@@ -605,6 +627,7 @@ func (in *Instance) applyMail(ctx context.Context, pluginID string, e plugindb.E
 		if m.HTML != nil {
 			msg.HTML = mail.SanitizeHTML(pickLang(m.HTML, lang))
 			msg.Attachments = append(msg.Attachments, pictures...)
+			msg.Preheader = pickLang(m.Preheader, lang)
 		}
 		return msg
 	}
