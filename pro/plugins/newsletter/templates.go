@@ -70,6 +70,61 @@ func (n *newsletter) addTemplate(w http.ResponseWriter, r *http.Request, db *sql
 	writeJSON(w, http.StatusCreated, map[string]any{"element": element, "path": e.GetPath()})
 }
 
+// importTemplate makes a template from an e-mail (.eml or .msg, as a
+// file the wiki checked and scanned): its subject is the title, its HTML
+// or text the content; attachments and embedded pictures are left out and
+// counted in the answer.
+func (n *newsletter) importTemplate(w http.ResponseWriter, r *http.Request, db *sql.DB) {
+	nl, ok := pathID(w, r, "newsletter")
+	if !ok {
+		return
+	}
+	var in struct {
+		File *struct {
+			Name string `json:"name"`
+			Data []byte `json:"data"` // Base64 in JSON
+		} `json:"file"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.File == nil {
+		http.Error(w, "invalid body: a file", http.StatusBadRequest)
+		return
+	}
+	m, err := readMail(in.File.Data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	title := cleanName(m.Subject)
+	if r := []rune(title); len(r) > 190 {
+		title = string(r[:190])
+	}
+	if title == "" {
+		title = "Imported e-mail"
+		if plugin.Call(r.Context()).GetLanguage() == "de" {
+			title = "Importierte E-Mail"
+		}
+	}
+	e, err := n.createPage(r, nl, templateType, title, "html", m.HTML)
+	if err != nil {
+		contentError(w, err)
+		return
+	}
+	element, _ := strconv.ParseInt(e.GetRef().GetId(), 10, 64)
+	call := plugin.Call(r.Context())
+	err = inTx(r.Context(), db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(r.Context(), `INSERT INTO templates (site, newsletter, element, title, created_by) VALUES ($1, $2, $3, $4, NULLIF($5, 0))`,
+			site(call), nl, element, title, personID(call)); err != nil {
+			return err
+		}
+		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.template.import", nl, map[string]any{"element": element, "skipped": m.Skipped})
+	})
+	if err != nil {
+		dbError(w) // the page stays, nothing is lost
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"element": element, "path": e.GetPath(), "title": title, "skipped": m.Skipped})
+}
+
 // listTemplates lists the templates of the newsletter.
 func (n *newsletter) listTemplates(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	nl, ok := pathID(w, r, "newsletter")

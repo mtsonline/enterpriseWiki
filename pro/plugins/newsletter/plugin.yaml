@@ -452,6 +452,31 @@ actions:
         given: ['pro.newsletter.create#default']
         path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
         body_json: '{"title": "Template ${unique}"}'
+  - id: pro.newsletter.templates.import
+    category: CATEGORY_ACTION
+    method: POST
+    path: newsletters/{newsletter}/template-imports
+    summary: {text: {en: "Make a template from an e-mail (.eml or .msg)", de: "Eine Vorlage aus einer E-Mail machen (.eml oder .msg)"}}
+    description: {text: {en: "The subject becomes the title, the HTML or text the content; attachments and embedded pictures are left out and counted.", de: "Der Betreff wird der Titel, das HTML oder der Text der Inhalt; Anhänge und eingebettete Bilder werden ausgelassen und gezählt."}}
+    permission: {key: pro.newsletter.write, scope: SCOPE_CATEGORY, category_param: "element:newsletter"}
+    safety: {changes: true, body_limit: pro.newsletter.import_kb}
+    path_params:
+      json: '{"type": "object", "required": ["newsletter"], "properties": {"newsletter": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    body:
+      json: '{"type": "object", "additionalProperties": false, "required": ["file"], "properties": {"file": {"x-ewiki-file": {"accept": [".eml", ".msg", "message/rfc822", "application/vnd.ms-outlook"]}}}}'
+    response:
+      json: '{"type": "object", "properties": {"element": {"type": "integer"}, "path": {"type": "string"}, "title": {"type": "string"}, "skipped": {"type": "integer"}}}'
+    success_status: 201
+    examples:
+      - name: default
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"file": {"name": "news.eml", "type": "message/rfc822", "data": "U3ViamVjdDogTW9udGhseSBuZXdzDQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW47IGNoYXJzZXQ9dXRmLTgNCg0KSGVsbG8sDQoNCndoYXQgaGFwcGVuZWQu"}}'
+      - name: not_mail
+        given: ['pro.newsletter.create#default']
+        path_params_json: '{"newsletter": "${given.pro.newsletter.create#default.id}"}'
+        body_json: '{"file": {"name": "news.eml", "type": "message/rfc822", "data": "aGVsbG8="}}'
+        status: 400
   - id: pro.newsletter.templates.remove
     category: CATEGORY_ACTION
     method: DELETE

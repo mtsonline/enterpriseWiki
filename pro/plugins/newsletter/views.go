@@ -417,5 +417,11 @@ func (n *newsletter) templatesPart(ctx context.Context, db *sql.DB, st string, n
 		"fields": []node{{"name": "title", "label": tr("Title", "Titel"), "type": "text", "required": true,
 			"help": tr("The template is a page in the category of the newsletter. New issues can start with its content.",
 				"Die Vorlage ist eine Seite in der Kategorie des Newsletters. Neue Ausgaben können mit ihrem Inhalt beginnen.")}}})
+	children = append(children, node{"kind": "form", "label": tr("New template from an e-mail", "Neue Vorlage aus einer E-Mail"),
+		"action": "pro.newsletter.templates.import", "params": node{"newsletter": id}, "submit": tr("Import", "Importieren"),
+		"fields": []node{{"name": "file", "label": tr("E-mail (.eml or .msg)", "E-Mail (.eml oder .msg)"), "type": "file", "required": true,
+			"accept": []string{".eml", ".msg"},
+			"help": tr("The subject becomes the title, the text the content. Attachments and pictures in the e-mail are left out.",
+				"Der Betreff wird der Titel, der Text der Inhalt. Anhänge und Bilder der E-Mail werden ausgelassen.")}}})
 	return node{"kind": "section", "title": tr(fmt.Sprintf("Templates (%d)", len(list)), fmt.Sprintf("Vorlagen (%d)", len(list))), "children": children}, nil
 }

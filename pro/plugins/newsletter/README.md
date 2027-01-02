@@ -22,6 +22,7 @@ All under `/api/v1/x/pro.newsletter/`; the command line has the same actions.
 | New draft | `POST newsletters/{id}/issues` with `subject`, `body` | Write issues |
 | New issue as a page | `POST newsletters/{id}/issue-pages` with `title`, optionally `template` | Write issues |
 | Templates | `GET`, `POST newsletters/{id}/templates` (with `title`), `DELETE newsletters/{id}/templates/{template}` | Write issues |
+| Template from an e-mail | `POST newsletters/{id}/template-imports` with `file` (`.eml` or `.msg`) | Write issues |
 | Change or delete a draft | `PUT`, `DELETE newsletters/{id}/issues/{issue}` | Write issues |
 | Check before sending | `GET newsletters/{id}/issues/{issue}/check` | Write issues |
 | Test to yourself | `POST newsletters/{id}/issues/{issue}/test` | Write issues |
@@ -32,7 +33,7 @@ A subject is one line of up to 190 characters, a text has up to 17 000 character
 
 **An issue as a page:** *New issue as a page* makes a page of the type *Newsletter issue* in the category of the newsletter. You write and design it with the editor of the wiki, visually or in Markdown. Its title is the subject. A test, the check and sending read the page as it is at that moment. It goes out as an HTML e-mail with a text part: headings, paragraphs, lists, tables and links stay; links of the wiki become full addresses. The wiki sends no styles and no images in e-mails of plugins, so the e-mail is plainer than the page. The check names images, blocks that work only on the page (such as tabs, sliders or forms) and whether HTML is allowed for the plugin; without it the issue goes out as text only. Sending records the version of the page that went out. After that the page cannot be saved again or set back to an old version; start a new issue for changes. Such a draft is not changed through `PUT newsletters/{id}/issues/{issue}` (`409`). Deleting the draft keeps the page.
 
-**Templates:** a template is a page of the type *Newsletter template* in the category of the newsletter, written like an issue (blocks, pictures, placeholders). *New issue from the template* makes an issue page that starts with its content; the template stays as it is. Taking a template off the newsletter keeps its page. A template stays with its newsletter.
+**Templates:** a template is a page of the type *Newsletter template* in the category of the newsletter, written like an issue (blocks, pictures, placeholders). *New issue from the template* makes an issue page that starts with its content; the template stays as it is. Taking a template off the newsletter keeps its page. A template stays with its newsletter. *New template from an e-mail* takes an e-mail saved as `.eml` or an Outlook `.msg` file (the wiki scans it first): the subject becomes the title, the HTML part (else the text) the content; attachments and pictures in the e-mail are left out and counted. An Outlook file with only rich text (RTF) is not read yet.
 
 Whoever adds a contact confirms that it agreed to receive the newsletter. The same address is one contact. A sent issue never changes and cannot be deleted. Sending puts every contact into the wiki's outbox in one transaction: all or none.
 

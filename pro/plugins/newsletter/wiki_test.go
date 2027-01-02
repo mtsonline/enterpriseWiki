@@ -1064,7 +1064,34 @@ func TestNewsletterTemplates(t *testing.T) {
 	if st, _ := admin.do("POST", fmt.Sprintf("%s/newsletters/%d/issue-pages", x, other.ID), map[string]any{"title": "Borrowed", "template": tpl.Element}); st != 404 {
 		t.Fatalf("a template of another newsletter: %d", st)
 	}
+	// a template from an e-mail: the subject is the title, a picture in it
+	// is left out and counted
+	eml := "Subject: Spring letter " + stamp + "\r\nContent-Type: multipart/related; boundary=b\r\n\r\n" +
+		"--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<h2>Spring</h2><p>Dear all</p>\r\n" +
+		"--b\r\nContent-Type: image/png\r\nContent-ID: <p1>\r\n\r\nx\r\n--b--\r\n"
+	var imported struct {
+		Element int64  `json:"element"`
+		Title   string `json:"title"`
+		Skipped int    `json:"skipped"`
+	}
+	admin.must("POST", nlPath+"/template-imports", map[string]any{"file": map[string]string{"name": "spring.eml", "type": "message/rfc822",
+		"data": base64.StdEncoding.EncodeToString([]byte(eml))}}, &imported, 201)
+	if imported.Title != "Spring letter "+stamp || imported.Skipped != 1 {
+		t.Fatalf("the imported template: %+v", imported)
+	}
+	var shown struct {
+		HTML string `json:"html"`
+	}
+	admin.must("GET", fmt.Sprintf("/api/v1/elements/%d", imported.Element), nil, &shown, 200)
+	if !strings.Contains(shown.HTML, "Dear all") {
+		t.Fatalf("the content of the imported template: %s", shown.HTML)
+	}
+	if st, _ := admin.do("POST", nlPath+"/template-imports", map[string]any{"file": map[string]string{"name": "x.eml", "type": "message/rfc822",
+		"data": base64.StdEncoding.EncodeToString([]byte("no mail"))}}); st != 400 {
+		t.Fatalf("a file that is no e-mail: %d", st)
+	}
 	// taken off, the page stays
+	admin.must("DELETE", fmt.Sprintf("%s/templates/%d", nlPath, imported.Element), nil, nil, 204)
 	admin.must("DELETE", fmt.Sprintf("%s/templates/%d", nlPath, tpl.Element), nil, nil, 204)
 	admin.must("GET", nlPath+"/templates", nil, &list, 200)
 	if len(list.Templates) != 0 {
