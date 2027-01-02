@@ -1389,3 +1389,134 @@ func TestNewsletterScheduled(t *testing.T) {
 		t.Fatalf("a planned send without its mandate: %+v", s)
 	}
 }
+
+// TestNewsletterApproval: a newsletter names the workflow that approves
+// its issues; without an approval an issue is neither sent nor planned; a
+// request starts a case of exactly that workflow, whose step decides;
+// with "send right after the approval" the issue goes out in the name of
+// the person who asked; a rejection keeps its note; a change after the
+// approval needs a new one.
+func TestNewsletterApproval(t *testing.T) {
+	admin := signIn(t, os.Getenv("EWIKI_PRO_ADMIN"), os.Getenv("EWIKI_PRO_PASSWORD"))
+	stamp := fmt.Sprint(time.Now().UnixNano())
+	var cat, nl, page struct {
+		ID int64 `json:"id"`
+	}
+	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Approved " + stamp}}, &cat, 201)
+	admin.must("POST", fmt.Sprintf("%s/newsletters?category=%d", x, cat.ID), map[string]string{"title": "Approved news", "text": "Checked."}, &nl, 201)
+	nlPath := fmt.Sprintf("%s/newsletters/%d", x, nl.ID)
+	reader := "approved" + stamp + "@example.com"
+	admin.must("POST", nlPath+"/contacts", map[string]any{"address": reader, "consent": true}, nil, 201)
+	admin.must("PUT", "/api/v1/admin/plugins/sdk/pro.newsletter/options", map[string]any{"mail_bulk": true}, nil, 200)
+	workflow := func(title, decision, note string, off bool) int64 {
+		var wf struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "workflow.process", "title": title, "body": map[string]any{
+			"description": "", "no_manual": true, "fields": []map[string]any{},
+			"triggers": []map[string]any{{"id": "ask", "type": "extension", "title": "Approve {{trigger.data.subject}}", "off": off,
+				"extension": map[string]any{"type": "pro.newsletter.approval", "config": map[string]string{}}}},
+			"steps": []map[string]any{
+				{"id": "decide", "name": "Decide", "type": "extension", "next": "done",
+					"extension": map[string]any{"type": "pro.newsletter.decide", "config": map[string]string{"decision": decision, "note": note}}},
+				{"id": "done", "name": "Done", "type": "end", "outcome": "success"}}}}, &wf, 201)
+		return wf.ID
+	}
+	draft := func(subject string) string {
+		var is struct {
+			ID int64 `json:"id"`
+		}
+		admin.must("POST", nlPath+"/issues", map[string]string{"subject": subject, "body": "Hello, checked"}, &is, 201)
+		return fmt.Sprintf("%s/issues/%d", nlPath, is.ID)
+	}
+	type issueState struct {
+		ID          int64  `json:"id"`
+		State       string `json:"state"`
+		ReviewState string `json:"review_state"`
+		ReviewNote  string `json:"review_note"`
+	}
+	stateOf := func(path string) issueState {
+		var list struct {
+			Issues []issueState `json:"issues"`
+		}
+		admin.must("GET", nlPath+"/issues", nil, &list, 200)
+		for _, i := range list.Issues {
+			if strings.HasSuffix(path, "/"+strconv.FormatInt(i.ID, 10)) {
+				return i
+			}
+		}
+		t.Fatalf("no issue %s", path)
+		return issueState{}
+	}
+	// waitFor waits for the worker of the workflows (it asks the trigger
+	// every minute) and runs the job of planned sends meanwhile
+	waitFor := func(what string, done func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(4 * time.Minute); time.Now().Before(deadline); time.Sleep(2 * time.Second) {
+			if done() {
+				return
+			}
+			_, _ = admin.do("POST", "/api/v1/admin/plugins/sdk/pro.newsletter/jobs/scheduled-send/run", map[string]bool{"wait": true})
+		}
+		t.Fatalf("waited in vain for %s", what)
+	}
+
+	// the workflow that approves: a workflow the person may see
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": cat.ID, "type": "core.html", "title": "No workflow",
+		"body": map[string]string{"format": "markdown", "source": "x"}}, &page, 201)
+	if st, _ := admin.do("PUT", nlPath+"/settings", map[string]any{"approval_workflow": page.ID}); st != 400 {
+		t.Fatalf("a page that is no workflow: %d", st)
+	}
+	approve := workflow("Approve "+stamp, "approve", "", false)
+	admin.must("PUT", nlPath+"/settings", map[string]any{"approval_workflow": approve}, nil, 204)
+
+	// without an approval: neither sent nor planned
+	first := draft("First checked " + stamp)
+	if st, b := admin.do("POST", first+"/send", nil); st != 409 || !bytes.Contains(b, []byte("approv")) {
+		t.Fatalf("sending without an approval: %d %s", st, b)
+	}
+	if st, _ := admin.do("POST", first+"/schedule", map[string]string{"at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}); st != 409 {
+		t.Fatalf("planning without an approval: %d", st)
+	}
+	// asked with "send right after": the workflow approves, the issue goes out
+	admin.must("POST", first+"/review", map[string]bool{"send": true}, nil, 200)
+	if s := stateOf(first); s.ReviewState != "pending" {
+		t.Fatalf("the request: %+v", s)
+	}
+	waitFor("the approved issue to go out", func() bool { return stateOf(first).State == "sent" })
+	mailFind(t, reader, regexp.MustCompile(`First checked `+stamp))
+	if s := stateOf(first); s.ReviewState != "approved" {
+		t.Fatalf("the sent issue: %+v", s)
+	}
+
+	// approved without sending; a change afterwards needs a new approval
+	second := draft("Second checked " + stamp)
+	admin.must("POST", second+"/review", map[string]bool{}, nil, 200)
+	waitFor("the approval", func() bool { return stateOf(second).ReviewState == "approved" })
+	admin.must("PUT", second, map[string]string{"subject": "Second checked " + stamp, "body": "Changed after the approval"}, nil, 204)
+	if st, b := admin.do("POST", second+"/send", nil); st != 409 || !bytes.Contains(b, []byte("changed after it was approved")) {
+		t.Fatalf("sending a changed issue: %d %s", st, b)
+	}
+	// a page that does not exist is no workflow either
+	admin.must("PUT", nlPath+"/settings", map[string]any{"approval_workflow": page.ID + 1000000}, nil, 400)
+
+	// another workflow rejects: only the workflow the newsletter names
+	// decides, and its note stays with the issue
+	reject := workflow("Reject "+stamp, "reject", "Please add the imprint.", false)
+	admin.must("PUT", nlPath+"/settings", map[string]any{"approval_workflow": reject}, nil, 204)
+	third := draft("Third checked " + stamp)
+	admin.must("POST", third+"/review", map[string]bool{}, nil, 200)
+	waitFor("the rejection", func() bool { return stateOf(third).ReviewState == "rejected" })
+	if s := stateOf(third); s.ReviewNote != "Please add the imprint." || s.State != "draft" {
+		t.Fatalf("the rejected issue: %+v", s)
+	}
+	// a request that waits can be withdrawn, once (a workflow whose
+	// trigger is off never decides meanwhile)
+	idle := workflow("Idle "+stamp, "approve", "", true)
+	admin.must("PUT", nlPath+"/settings", map[string]any{"approval_workflow": idle}, nil, 204)
+	admin.must("POST", second+"/review", map[string]bool{}, nil, 200)
+	admin.must("DELETE", second+"/review", nil, nil, 204)
+	if st, _ := admin.do("DELETE", second+"/review", nil); st != 409 {
+		t.Fatalf("withdrawing twice: %d", st)
+	}
+}

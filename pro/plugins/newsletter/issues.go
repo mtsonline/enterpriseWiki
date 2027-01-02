@@ -47,6 +47,10 @@ type issue struct {
 	// last planned send did not go out
 	ScheduledAt   string `json:"scheduled_at,omitempty"`
 	ScheduleError string `json:"schedule_error,omitempty"`
+	// ReviewState: pending, approved or rejected (approval.go), with the
+	// note of the decision
+	ReviewState string `json:"review_state,omitempty"`
+	ReviewNote  string `json:"review_note,omitempty"`
 }
 
 // issueInput is the body of a new or changed draft.
@@ -83,7 +87,8 @@ func listIssues(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
 		COALESCE(to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''), COALESCE(recipients, 0),
 		COALESCE(element, 0), COALESCE(revision, 0),
-		COALESCE(to_char(scheduled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''), COALESCE(schedule_error, '')
+		COALESCE(to_char(scheduled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''), COALESCE(schedule_error, ''),
+		COALESCE(review_state, ''), COALESCE(review_note, '')
 		FROM issues WHERE site = $2 AND newsletter = $1 ORDER BY id DESC LIMIT 100`, nl, siteOf(r))
 	if err != nil {
 		dbError(w)
@@ -93,7 +98,7 @@ func listIssues(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	out := []issue{}
 	for rows.Next() {
 		var x issue
-		if err := rows.Scan(&x.ID, &x.Subject, &x.Body, &x.State, &x.UpdatedAt, &x.SentAt, &x.Recipients, &x.Element, &x.Revision, &x.ScheduledAt, &x.ScheduleError); err != nil {
+		if err := rows.Scan(&x.ID, &x.Subject, &x.Body, &x.State, &x.UpdatedAt, &x.SentAt, &x.Recipients, &x.Element, &x.Revision, &x.ScheduledAt, &x.ScheduleError, &x.ReviewState, &x.ReviewNote); err != nil {
 			dbError(w)
 			return
 		}

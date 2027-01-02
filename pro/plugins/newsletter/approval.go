@@ -318,11 +318,17 @@ func (n *newsletter) RunStep(ctx context.Context, req *pluginv1.RunStepRequest) 
 	if json.Unmarshal([]byte(req.GetConfigJson()), &cfg) != nil || (cfg.Decision != "approve" && cfg.Decision != "reject") {
 		return failed("the step needs the decision approve or reject"), nil
 	}
+	// which request: from the trigger that started the case, as the wiki
+	// kept it (the people of the case cannot change it)
+	var trigger map[string]string
+	_ = json.Unmarshal([]byte(req.GetWorkflow().GetTriggerJson()), &trigger)
 	var data struct {
-		Issue  int64  `json:"issue"`
-		Review string `json:"review"`
+		Issue  int64
+		Review string
 	}
-	if json.Unmarshal([]byte(req.GetWorkflow().GetDataJson()), &data) != nil || data.Issue <= 0 || len(data.Review) != 32 {
+	data.Issue, _ = strconv.ParseInt(trigger["trigger.data.issue"], 10, 64)
+	data.Review = trigger["trigger.data.review"]
+	if data.Issue <= 0 || len(data.Review) != 32 {
 		return failed("the case was not started by the trigger of an approval of a newsletter issue"), nil
 	}
 	workflow, err := strconv.ParseInt(req.GetWorkflow().GetWorkflow().GetId(), 10, 64)
