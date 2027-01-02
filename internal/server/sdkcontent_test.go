@@ -48,7 +48,14 @@ func TestSDKContent(t *testing.T) {
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Sub"}, "parent_id": open.ID}, &sub, 201)
 	admin.must("POST", "/api/v1/categories", map[string]any{"titles": map[string]string{"en": "Closed"}}, &closed, 201)
 	admin.must("POST", fmt.Sprintf("/api/v1/categories/%d/acl", open.ID), map[string]any{"subject_type": "user", "subject_id": alice.ID, "preset": "reader"}, nil, 201)
-	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.html", "lang": "en", "title": "Plan", "body": htmlBody("<p>The plan</p>")}, &page, 201)
+	// properties: one for every reader, one only for a role she lacks
+	var controllers idResp
+	admin.must("POST", "/api/v1/admin/roles", map[string]any{"name": "Controllers"}, &controllers, 201)
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": open.ID, "key": "budget", "type": "integer", "labels": map[string]string{"en": "Budget"}}, nil, 201)
+	admin.must("POST", "/api/v1/x/core.properties/defs", map[string]any{"category_id": open.ID, "key": "secret", "type": "text", "labels": map[string]string{"en": "Secret"},
+		"view_subjects": []map[string]any{{"type": "role", "id": controllers.ID}}}, nil, 201)
+	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": open.ID, "type": "core.html", "lang": "en", "title": "Plan", "body": htmlBody("<p>The plan</p>"),
+		"fields": map[string]any{"core.properties": map[string]any{"values": map[string]any{"budget": 300, "secret": "Hidden value"}}}}, &page, 201)
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": sub.ID, "type": "core.html", "lang": "en", "title": "Detail", "body": htmlBody("<p>x</p>")}, &deep, 201)
 	admin.must("POST", "/api/v1/elements", map[string]any{"category_id": closed.ID, "type": "core.html", "lang": "en", "title": "Secret", "body": htmlBody("<p>x</p>")}, &secret, 201)
 	user := e.client()
@@ -66,8 +73,20 @@ func TestSDKContent(t *testing.T) {
 		HTML     string            `json:"html"`
 		Language string            `json:"language"`
 		Versions map[string]string `json:"versions"`
+		Props    map[string]any    `json:"properties"`
 	}
 	user.must("GET", fmt.Sprintf("/api/v1/x/example.notes/pages/%d", page.ID), nil, &one, 200)
+	// the properties as the page shows them to her: not the one of a role she lacks
+	if fmt.Sprint(one.Props) != "map[budget:300]" {
+		t.Fatalf("the properties she may see: %+v", one.Props)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", alice.ID), map[string]any{"roles": []int64{role.ID, controllers.ID}}, nil, 200)
+	one.Props = nil
+	user.must("GET", fmt.Sprintf("/api/v1/x/example.notes/pages/%d", page.ID), nil, &one, 200)
+	if fmt.Sprint(one.Props) != "map[budget:300 secret:Hidden value]" {
+		t.Fatalf("the properties with the role: %+v", one.Props)
+	}
+	admin.must("PUT", fmt.Sprintf("/api/v1/admin/users/%d", alice.ID), map[string]any{"roles": []int64{role.ID}}, nil, 200)
 	if one.ID != page.ID || one.Title != "Plan" || one.Type != "core.html" || one.Category != open.ID || one.Path == "" {
 		t.Fatalf("the page: %+v", one)
 	}

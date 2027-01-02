@@ -116,6 +116,23 @@ func (f field) Check(ctx context.Context, svc *content.Service, elementID, categ
 	return json.Marshal(ch)
 }
 
+// ReadValues gives the properties of an element with a value that the
+// reader (ctx) may see, as the page shows them (content.ElementFieldReader;
+// values only editors see stay out).
+func (f field) ReadValues(ctx context.Context, elementID, categoryID int64, typ, lang string) (map[string]json.RawMessage, error) {
+	items, err := f.p.visible(ctx, elementID, categoryID, typ, lang, false)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]json.RawMessage{}
+	for _, it := range items {
+		if len(it.Value) > 0 && string(it.Value) != "null" {
+			out[it.Key] = it.Value
+		}
+	}
+	return out, nil
+}
+
 func (f field) Store(ctx context.Context, tx pgx.Tx, elementID int64, raw json.RawMessage) error {
 	var ch change
 	if err := json.Unmarshal(raw, &ch); err != nil {

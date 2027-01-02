@@ -1632,6 +1632,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPeople$",
 	},
 	{
+		ID: "sdk.element-properties-missing", About: "a plugin gets no properties of an element",
+		File: "internal/app/sdkcontent.go",
+		Old:  "	if len(props) > 0 {",
+		New:  "	if len(props) > 1000 {",
+		Pkg:  "./internal/server/", Tests: "^TestSDKContent$",
+	},
+	{
 		ID: "people.card-own", About: "the list_own permission shows people outside the own groups",
 		File: "plugins/content_team/macros.go",
 		Old:  "\tcase auth.ListOwn:\n\t\tif !ok {",
