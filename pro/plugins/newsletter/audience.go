@@ -248,7 +248,11 @@ func (n *newsletter) audienceAddresses(ctx context.Context, db *sql.DB, st strin
 		if utf8.RuneCountInString(name) > 200 {
 			name = ""
 		}
-		out = append(out, newContact{address: addr, name: name})
+		lang, ok := normalLang(p.GetLanguage())
+		if !ok {
+			lang = "" // the wiki's default language
+		}
+		out = append(out, newContact{address: addr, name: name, lang: lang})
 		if int64(len(out)) > max {
 			return errAudienceTooLarge
 		}
@@ -310,8 +314,22 @@ func (n *newsletter) audienceAddresses(ctx context.Context, db *sql.DB, st strin
 // addWikiContacts makes the people contacts of the newsletter (source
 // "wiki") within tx, except those that are contacts already and those
 // that left the newsletter before (their hash is kept). A sign-up that
-// waits stays: the person confirms it or it ends.
+// waits stays: the person confirms it or it ends. The people who are
+// contacts from the wiki already get the language they chose there now.
 func addWikiContacts(ctx context.Context, tx *sql.Tx, st string, nl int64, people []newContact, by int64) error {
-	_, _, err := addContactsTx(ctx, tx, st, nl, people, contactSource{"wiki", consentWiki, false}, by)
+	if _, _, err := addContactsTx(ctx, tx, st, nl, people, contactSource{"wiki", consentWiki, false}, by); err != nil {
+		return err
+	}
+	if len(people) == 0 {
+		return nil
+	}
+	addrs := make([]string, len(people))
+	langs := make([]string, len(people))
+	for i, p := range people {
+		addrs[i], langs[i] = p.address, p.lang
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE contacts c SET lang = u.lang FROM unnest($3::text[], $4::text[]) AS u(address, lang)
+		WHERE c.site = $1 AND c.newsletter = $2 AND c.source = 'wiki' AND c.state = 'active' AND lower(c.address) = u.address AND c.lang <> u.lang`,
+		st, nl, addrs, langs)
 	return err
 }

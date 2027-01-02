@@ -26,13 +26,17 @@ func TestReadCSV(t *testing.T) {
 	if _, err := readCSV("who,what\na,b\n", "", "", 10); err == nil {
 		t.Fatal("no column of addresses")
 	}
+	rows, err = readCSV("email,Sprache\nd@example.com,DE\ne@example.com,\n", "", "", 10)
+	if err != nil || len(rows) != 2 || rows[0].lang != "DE" || rows[1].lang != "" {
+		t.Fatalf("a column of languages: %+v %v", rows, err)
+	}
 }
 
 // TestReadVCards: folded lines, escapes, a group prefix and the first
 // address of a card.
 func TestReadVCards(t *testing.T) {
-	rows, err := readVCards("BEGIN:VCARD\r\nFN:Ana\\, the\r\n  first\r\nitem1.EMAIL;TYPE=work:a@example.com\r\nEMAIL:a2@example.com\r\nEND:VCARD\r\nBEGIN:VCARD\nFN:Ben\nEND:VCARD\n", 10)
-	if err != nil || len(rows) != 2 || rows[0].address != "a@example.com" || rows[0].name != "Ana, the first" || rows[1].address != "" {
+	rows, err := readVCards("BEGIN:VCARD\r\nFN:Ana\\, the\r\n  first\r\nitem1.EMAIL;TYPE=work:a@example.com\r\nEMAIL:a2@example.com\r\nLANG;PREF=1:de\r\nLANG;PREF=2:en\r\nEND:VCARD\r\nBEGIN:VCARD\nFN:Ben\nEND:VCARD\n", 10)
+	if err != nil || len(rows) != 2 || rows[0].address != "a@example.com" || rows[0].name != "Ana, the first" || rows[0].lang != "de" || rows[1].address != "" || rows[1].lang != "" {
 		t.Fatalf("vCards: %+v %v", rows, err)
 	}
 	if _, err := readVCards("BEGIN:VCARD\nEND:VCARD\nBEGIN:VCARD\nEND:VCARD\n", 1); err == nil {

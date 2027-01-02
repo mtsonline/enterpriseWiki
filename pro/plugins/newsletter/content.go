@@ -140,6 +140,11 @@ func (n *newsletter) checkIssue(w http.ResponseWriter, r *http.Request, db *sql.
 		if !allowed && len(found) < maxProblems {
 			found = append(found, problem{Kind: "no-html", Text: ""})
 		}
+		for _, lang := range c.Outdated {
+			if len(found) < maxProblems {
+				found = append(found, problem{Kind: "outdated", Text: lang})
+			}
+		}
 	} else {
 		found = checkText(subject, body)
 	}

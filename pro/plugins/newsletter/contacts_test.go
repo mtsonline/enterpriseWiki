@@ -25,3 +25,18 @@ func TestAddressHash(t *testing.T) {
 		t.Fatal("the hash depends on the case")
 	}
 }
+
+// TestNormalLang: a language of a contact in the wiki's form; what is no
+// language tag is refused.
+func TestNormalLang(t *testing.T) {
+	for in, want := range map[string]string{"": "", " DE ": "de", "pt-BR": "pt-BR", "PT-br": "pt-br", "gsw": "gsw"} {
+		if got, ok := normalLang(in); !ok || got != want {
+			t.Errorf("%q: %q %v", in, got, ok)
+		}
+	}
+	for _, in := range []string{"Deutsch", "de-", "-de", "d", "de_AT", "de-AT-x", "d e"} {
+		if _, ok := normalLang(in); ok {
+			t.Errorf("%q: accepted", in)
+		}
+	}
+}

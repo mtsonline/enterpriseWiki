@@ -334,19 +334,10 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 		if err != nil {
 			return err
 		}
-		subject, body := personalize(c.Subject), personalize(c.Text)
-		subj, _ := json.Marshal(map[string]string{"en": subject, "de": subject})
-		text, _ := json.Marshal(map[string]string{
-			"en": body + footer + "\n\n--\nTo receive this newsletter no more: {{unsubscribe_url}}",
-			"de": body + footer + "\n\n--\nUm diesen Newsletter nicht mehr zu erhalten: {{unsubscribe_url}}"})
-		var htmlParts []byte
-		if c.HTML != "" {
-			page := personalize(c.HTML)
-			htmlParts, _ = json.Marshal(map[string]string{"en": page + htmlFooter(footer, "en", true), "de": page + htmlFooter(footer, "de", true)})
-		}
+		subj, text, htmlParts := mailParts(c, footer)
 		after := int64(0)
 		for {
-			portion, last, err := contactPortion(r.Context(), tx, site(call), nl, after, fallback)
+			portion, last, err := contactPortion(r.Context(), tx, site(call), nl, after, fallback, c)
 			if err != nil {
 				return err
 			}
@@ -372,6 +363,11 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 		detail := map[string]any{"issue": id, "recipients": sent}
 		if c.Element != 0 {
 			detail["element"], detail["revision"] = c.Element, c.Revision
+			revisions := map[string]int64{}
+			for lang, v := range c.Versions {
+				revisions[lang] = v.Revision
+			}
+			detail["revisions"] = revisions // the version that went out in each language
 		}
 		return audit(r.Context(), tx, call.GetSite(), "pro.newsletter.issue.send", nl, detail)
 	})
@@ -392,11 +388,58 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 // errTooMany: more contacts than the limit of recipients allows.
 var errTooMany = errors.New("too many recipients")
 
+// mailParts are the subject, the text and the HTML (JSON null for none)
+// of list mail for an issue, by language: for a page one of each version,
+// for a text issue the text with the line to leave in English and German.
+func mailParts(c issueContent, footer string) (subject, text, htmlParts []byte) {
+	subjects, texts, htmls := map[string]string{}, map[string]string{}, map[string]string{}
+	add := func(lang, subj, body, page string) {
+		subjects[lang] = personalize(subj)
+		texts[lang] = personalize(body) + footer + "\n\n--\n" + leaveLine(lang) + ": {{unsubscribe_url}}"
+		if page != "" {
+			htmls[lang] = personalize(page) + htmlFooter(footer, mailLang(lang), true)
+		}
+	}
+	if len(c.Versions) == 0 {
+		add("en", c.Subject, c.Text, c.HTML)
+		add("de", c.Subject, c.Text, c.HTML)
+	}
+	for lang, v := range c.Versions {
+		add(lang, v.Subject, v.Text, v.HTML)
+	}
+	subject, _ = json.Marshal(subjects)
+	text, _ = json.Marshal(texts)
+	if len(htmls) > 0 {
+		htmlParts, _ = json.Marshal(htmls)
+	}
+	return subject, text, htmlParts
+}
+
+// mailLang is the language of the plugin's own words in an e-mail in
+// lang: German for German, else English.
+func mailLang(lang string) string {
+	if base, _, _ := strings.Cut(lang, "-"); base == "de" {
+		return "de"
+	}
+	return "en"
+}
+
+// leaveLine is the line before the address to leave the list, in the
+// language of an e-mail.
+func leaveLine(lang string) string {
+	if mailLang(lang) == "de" {
+		return "Um diesen Newsletter nicht mehr zu erhalten"
+	}
+	return "To receive this newsletter no more"
+}
+
 // contactPortion returns the next sendPortion active contacts after the id
 // after, as recipients of list mail with their name for {{person.display_name}} (the
-// fallback for a contact without one), and the last id.
-func contactPortion(ctx context.Context, tx *sql.Tx, st string, nl, after int64, fallback string) ([]map[string]any, int64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, address, name FROM contacts WHERE site = $4 AND newsletter = $1 AND state = 'active' AND id > $2 ORDER BY id LIMIT $3`,
+// fallback for a contact without one) and their language, and the last id.
+// For a page the language is that of the version the contact gets (see
+// issueContent.versionFor); for a text issue the contact's own.
+func contactPortion(ctx context.Context, tx *sql.Tx, st string, nl, after int64, fallback string, c issueContent) ([]map[string]any, int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, address, name, lang FROM contacts WHERE site = $4 AND newsletter = $1 AND state = 'active' AND id > $2 ORDER BY id LIMIT $3`,
 		nl, after, sendPortion, st)
 	if err != nil {
 		return nil, 0, err
@@ -406,14 +449,23 @@ func contactPortion(ctx context.Context, tx *sql.Tx, st string, nl, after int64,
 	last := after
 	for rows.Next() {
 		var id int64
-		var addr, name string
-		if err := rows.Scan(&id, &addr, &name); err != nil {
+		var addr, name, lang string
+		if err := rows.Scan(&id, &addr, &name, &lang); err != nil {
 			return nil, 0, err
 		}
 		if name == "" {
 			name = fallback
 		}
-		out = append(out, map[string]any{"address": addr, "subscription": id, "vars": map[string]string{"display_name": name}})
+		if len(c.Versions) > 0 {
+			lang = c.versionFor(lang)
+		} else if lang != "" {
+			lang = mailLang(lang) // the text issue has the words of the plugin in English and German
+		}
+		recipient := map[string]any{"address": addr, "subscription": id, "vars": map[string]string{"display_name": name}}
+		if lang != "" {
+			recipient["lang"] = lang
+		}
+		out = append(out, recipient)
 		last = id
 	}
 	return out, last, rows.Err()

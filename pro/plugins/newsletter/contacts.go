@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/mail"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -29,6 +30,7 @@ type contact struct {
 	ID      int64  `json:"id"`
 	Address string `json:"address"`
 	Name    string `json:"name"`
+	Lang    string `json:"language"` // "" for the wiki's default language
 	AddedAt string `json:"added_at"`
 	// the proof of the consent: how it was given ("manager" or "signup"),
 	// the version of its text and when it was confirmed
@@ -47,7 +49,7 @@ func listContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	q := strings.ToLower(r.URL.Query().Get("q"))
 	st := siteOf(r)
-	rows, err := db.QueryContext(r.Context(), `SELECT id, address, name, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+	rows, err := db.QueryContext(r.Context(), `SELECT id, address, name, lang, to_char(added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
 		source, consent_version, COALESCE(to_char(confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '')
 		FROM contacts WHERE site = $5 AND newsletter = $1 AND state = 'active' AND id > $2
 		AND ($3 = '' OR strpos(lower(address), $3) > 0 OR strpos(lower(name), $3) > 0)
@@ -60,7 +62,7 @@ func listContacts(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	out := []contact{}
 	for rows.Next() {
 		var c contact
-		if err := rows.Scan(&c.ID, &c.Address, &c.Name, &c.AddedAt, &c.Source, &c.Consent, &c.ConfirmedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Address, &c.Name, &c.Lang, &c.AddedAt, &c.Source, &c.Consent, &c.ConfirmedAt); err != nil {
 			dbError(w)
 			return
 		}
@@ -120,8 +122,9 @@ func addContact(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 		return
 	}
 	var in struct {
-		Address string `json:"address"`
-		Name    string `json:"name"`
+		Address  string `json:"address"`
+		Name     string `json:"name"`
+		Language string `json:"language"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		http.Error(w, "invalid body", http.StatusBadRequest)
@@ -130,6 +133,11 @@ func addContact(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 	addr, err := normalAddress(in.Address)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	lang, ok := normalLang(in.Language)
+	if !ok {
+		http.Error(w, "language: not a language tag", http.StatusBadRequest)
 		return
 	}
 	call := plugin.Call(r.Context())
@@ -150,8 +158,8 @@ func addContact(w http.ResponseWriter, r *http.Request, db *sql.DB) {
 			return err
 		}
 		h := addressHash(addr)
-		if err := tx.QueryRowContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, added_by, address_hash, confirmed_at)
-			VALUES ($7, $1, $2, $3, 'active', 'manager', $4, $5, $6, now()) RETURNING id`, nl, addr, cleanName(in.Name), consentManager, personID(call), h[:], st).Scan(&id); err != nil {
+		if err := tx.QueryRowContext(r.Context(), `INSERT INTO contacts (site, newsletter, address, name, lang, state, source, consent_version, added_by, address_hash, confirmed_at)
+			VALUES ($7, $1, $2, $3, $8, 'active', 'manager', $4, $5, $6, now()) RETURNING id`, nl, addr, cleanName(in.Name), consentManager, personID(call), h[:], st, lang).Scan(&id); err != nil {
 			return err
 		}
 		added = true
@@ -222,9 +230,29 @@ func normalAddress(s string) (string, error) {
 // addressHash is the SHA-256 of an address in lower case.
 func addressHash(addr string) [32]byte { return sha256.Sum256([]byte(strings.ToLower(addr))) }
 
-// newContact is an address (normalised) and a name (one line) to add.
+// newContact is an address (normalised), a name (one line) and a
+// language (normalised, or "" for the wiki's default language) to add.
 type newContact struct {
-	address, name string
+	address, name, lang string
+}
+
+// langTag is a language as the wiki names languages ("de", "pt-BR").
+var langTag = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{1,8})?$`)
+
+// normalLang normalises a language of a contact ("DE" and " de " are "de";
+// "" stays ""); ok is false for a value that is no language tag.
+func normalLang(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", true
+	}
+	base, region, _ := strings.Cut(s, "-")
+	if region != "" {
+		s = strings.ToLower(base) + "-" + region
+	} else {
+		s = strings.ToLower(s)
+	}
+	return s, langTag.MatchString(s)
 }
 
 // contactSource is how contacts that are added at once came: the source
@@ -246,10 +274,11 @@ func addContactsTx(ctx context.Context, tx *sql.Tx, st string, nl int64, list []
 	}
 	addrs := make([]string, len(list))
 	names := make([]string, len(list))
+	langs := make([]string, len(list))
 	hashes := make([][]byte, len(list))
 	for i, c := range list {
 		h := addressHash(c.address)
-		addrs[i], names[i], hashes[i] = c.address, c.name, h[:]
+		addrs[i], names[i], langs[i], hashes[i] = c.address, c.name, c.lang, h[:]
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(DISTINCT address_hash) FROM contacts l WHERE l.site = $1 AND l.newsletter = $2 AND l.state = 'left'
 		AND l.address_hash = ANY($3::bytea[])
@@ -263,13 +292,13 @@ func addContactsTx(ctx context.Context, tx *sql.Tx, st string, nl int64, list []
 		}
 	}
 	// ON CONFLICT: an address added at the same time by someone else
-	res, err := tx.ExecContext(ctx, `INSERT INTO contacts (site, newsletter, address, name, state, source, consent_version, added_by, address_hash, confirmed_at)
-		SELECT $1, $2, u.address, u.name, 'active', $8, $4, $5, u.hash, now()
-		FROM unnest($3::text[], $6::text[], $7::bytea[]) AS u(address, name, hash)
+	res, err := tx.ExecContext(ctx, `INSERT INTO contacts (site, newsletter, address, name, lang, state, source, consent_version, added_by, address_hash, confirmed_at)
+		SELECT $1, $2, u.address, u.name, u.lang, 'active', $8, $4, $5, u.hash, now()
+		FROM unnest($3::text[], $6::text[], $7::bytea[], $9::text[]) AS u(address, name, hash, lang)
 		WHERE NOT EXISTS (SELECT 1 FROM contacts c WHERE c.site = $1 AND c.newsletter = $2
 			AND (c.state = 'active' AND lower(c.address) = u.address OR c.state = 'left' AND c.address_hash = u.hash))
 		ON CONFLICT DO NOTHING`,
-		st, nl, addrs, src.consent, by, names, hashes, src.source)
+		st, nl, addrs, src.consent, by, names, hashes, src.source, langs)
 	if err != nil {
 		return 0, 0, err
 	}
