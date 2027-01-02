@@ -44,6 +44,9 @@ grants:
   - key: users.read
     reason:
       text: {en: "Finds people to write a note for, as the person who asks may see them.", de: "Findet Personen, für die eine Notiz sein soll, so wie die fragende Person sie sehen darf."}
+  - key: roles.read
+    reason:
+      text: {en: "Lists the roles of the wiki and, for who manages roles, the people with one, as the person who asks may see them.", de: "Listet die Rollen des Wikis und, für wer Rollen verwaltet, die Personen mit einer Rolle, so wie die fragende Person sie sehen darf."}
   - key: emails.read
     reason:
       text: {en: "Shows the e-mail address of a person, where the person who asks may see it.", de: "Zeigt die E-Mail-Adresse einer Person, wo die fragende Person sie sehen darf."}
@@ -152,6 +155,34 @@ actions:
       - name: default
         as: member
         query_json: '{"q": "ad"}'
+  - id: example.notes.roles
+    category: CATEGORY_ACTION
+    method: GET
+    path: roles
+    summary: {text: {en: List the roles of the wiki, de: Die Rollen des Wikis auflisten}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"q": {"type": "string", "maxLength": 100}}}'
+    response:
+      json: '{"type": "object", "properties": {"roles": {"type": "array"}}}'
+    success_status: 200
+    examples:
+      - name: default
+  - id: example.notes.role.members
+    category: CATEGORY_ACTION
+    method: GET
+    path: roles/{role}/members
+    summary: {text: {en: List the people with a role (for who manages roles), de: Die Personen mit einer Rolle auflisten (für wer Rollen verwaltet)}}
+    permission: {key: example.notes.use, scope: SCOPE_GLOBAL}
+    path_params:
+      json: '{"type": "object", "required": ["role"], "properties": {"role": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"members": {"type": "array"}}}'
+    success_status: 200
+    examples:
+      - name: unknown
+        path_params_json: '{"role": "999999999"}'
+        status: 404
   - id: example.notes.person
     category: CATEGORY_ACTION
     method: GET

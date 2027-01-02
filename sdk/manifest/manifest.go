@@ -43,7 +43,7 @@ var (
 	paramName  = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	pathSeg    = regexp.MustCompile(`^([A-Za-z0-9._~-]+|\{[a-z][a-z0-9_]*\})$`)
 	grantKinds = map[string]bool{
-		"content.read": true, "content.write": true, "users.read": true, "groups.read": true, "emails.read": true,
+		"content.read": true, "content.write": true, "users.read": true, "groups.read": true, "roles.read": true, "emails.read": true,
 		"directory.sync": true, "files.read": true, "files.write": true, "mail.send": true, "notify.send": true,
 		"audit.write": true, "ai.use": true, "live.publish": true, "federation.send": true, "schedule": true,
 		"workflow.run": true, "chat.request": true,

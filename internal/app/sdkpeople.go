@@ -291,3 +291,97 @@ func (b sdkPeople) ListMembers(ctx context.Context, q sdkhost.PeopleQuery, group
 	}
 	return collectRefs(rows)
 }
+
+// roles lists the roles the caller may see (auth.ListRoles: all with
+// core.roles.list_all, else their own); the member counts only with
+// core.roles.manage, as there.
+func (b sdkPeople) roles(ctx context.Context, a *App) ([]*pluginv1.Role, error) {
+	v, err := a.Auth.ListRoles(ctx)
+	if err != nil {
+		code, _, _ := apperr.Status(err)
+		if code == http.StatusForbidden || code == http.StatusUnauthorized {
+			return []*pluginv1.Role{}, nil
+		}
+		return nil, err
+	}
+	var out []*pluginv1.Role
+	switch list := v.(type) {
+	case []auth.Role: // with core.roles.manage
+		for _, r := range list {
+			out = append(out, &pluginv1.Role{Ref: &pluginv1.RoleRef{Id: r.ID, Name: r.Name}, Description: r.Description, MemberCount: int64(r.Members)})
+		}
+	case []auth.RoleName:
+		for _, r := range list {
+			out = append(out, &pluginv1.Role{Ref: &pluginv1.RoleRef{Id: r.ID, Name: r.Name}, Description: r.Description})
+		}
+	default:
+		return nil, errors.New("unexpected list of roles")
+	}
+	slices.SortFunc(out, func(x, y *pluginv1.Role) int { return cmp.Compare(x.GetRef().GetId(), y.GetRef().GetId()) })
+	return out, nil
+}
+
+// GetRole returns a role the caller may see.
+func (b sdkPeople) GetRole(ctx context.Context, q sdkhost.PeopleQuery, id int64) (*pluginv1.Role, error) {
+	a, _, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return nil, errNobody
+	}
+	list, err := b.roles(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range list {
+		if r.GetRef().GetId() == id {
+			return r, nil
+		}
+	}
+	return nil, errNobody
+}
+
+// ListRoles lists the roles the caller may see, ordered by id, with a
+// search in their names.
+func (b sdkPeople) ListRoles(ctx context.Context, q sdkhost.PeopleQuery, search string, after int64, size int) ([]*pluginv1.Role, error) {
+	a, _, ctx, ok := b.as(ctx, q)
+	if !ok {
+		return []*pluginv1.Role{}, nil
+	}
+	list, err := b.roles(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	search = strings.ToLower(search)
+	out := []*pluginv1.Role{}
+	for _, r := range list {
+		if r.GetRef().GetId() > after && strings.Contains(strings.ToLower(r.GetRef().GetName()), search) {
+			out = append(out, r)
+			if len(out) == size {
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// ListRoleMembers lists the active people with a role the caller may see,
+// directly or through a group, only with core.roles.manage (as in the
+// administration).
+func (b sdkPeople) ListRoleMembers(ctx context.Context, q sdkhost.PeopleQuery, role, after int64, size int) ([]*pluginv1.Person, error) {
+	a, _, actx, ok := b.as(ctx, q)
+	if !ok {
+		return nil, errNobody
+	}
+	if _, err := b.GetRole(ctx, q, role); err != nil {
+		return nil, err
+	}
+	ids, err := a.Auth.RoleMembers(actx, role)
+	if err != nil {
+		return nil, grpcError(err)
+	}
+	rows, err := a.DB.Query(actx, `SELECT id, username || '@' || provider, display_name FROM users
+		WHERE id = ANY($1) AND id > $2 AND NOT disabled AND kind = 'person' ORDER BY id LIMIT $3`, ids, after, size)
+	if err != nil {
+		return nil, err
+	}
+	return collectRefs(rows)
+}

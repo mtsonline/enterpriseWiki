@@ -28,6 +28,13 @@ service People {
   // Members, with nested groups resolved.
   rpc ListMembers(ListMembersRequest) returns (ListPeopleResponse);
 
+  // Roles of the wiki (grant roles.read), as the person of the call may
+  // see them; members (directly or through a group) only for who manages
+  // roles (core.roles.manage), as in the administration.
+  rpc GetRole(GetRoleRequest) returns (Role);
+  rpc ListRoles(ListRolesRequest) returns (ListRolesResponse);
+  rpc ListRoleMembers(ListRoleMembersRequest) returns (ListPeopleResponse);
+
   // The plugin's own data about a person (manifest: person_data), e.g.
   // preferences. Declared as personal data; exported and erased with the
   // person (Privacy).
@@ -98,6 +105,40 @@ message ListGroupsResponse {
 
 message ListMembersRequest {
   GroupRef group = 1;
+  PageRequest page = 2;
+}
+
+// RoleRef names a role of the wiki.
+message RoleRef {
+  int64 id = 1;
+  string name = 2;
+}
+
+message Role {
+  RoleRef ref = 1;
+  string description = 2;
+  // People who have the role directly (only for who manages roles; 0
+  // otherwise). ListRoleMembers also lists those with it through a group.
+  int64 member_count = 3;
+}
+
+message GetRoleRequest {
+  RoleRef ref = 1;
+}
+
+message ListRolesRequest {
+  // Search in the names.
+  string query = 1;
+  PageRequest page = 2;
+}
+
+message ListRolesResponse {
+  repeated Role roles = 1;
+  PageResponse page = 2;
+}
+
+message ListRoleMembersRequest {
+  RoleRef role = 1;
   PageRequest page = 2;
 }
 

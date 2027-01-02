@@ -212,6 +212,45 @@ func (n *notes) mux() http.Handler {
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": p.GetRef().GetId(), "handle": p.GetRef().GetUsername(),
 			"name": p.GetRef().GetDisplayName(), "email": p.GetRef().GetEmail(), "card": json.RawMessage(cardOrEmpty(p.GetProfileJson()))})
 	})
+	// roles of the wiki and the people with one (People service, grant
+	// roles.read): the people only for who manages roles
+	mux.HandleFunc("GET /roles", func(w http.ResponseWriter, r *http.Request) {
+		res, err := n.host.People.ListRoles(plugin.ForCall(r.Context()), &pluginv1.ListRolesRequest{
+			Query: r.URL.Query().Get("q"), Page: &pluginv1.PageRequest{Size: 50}})
+		if err != nil {
+			peopleError(w, err)
+			return
+		}
+		type role struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+		}
+		out := []role{}
+		for _, x := range res.GetRoles() {
+			out = append(out, role{x.GetRef().GetId(), x.GetRef().GetName()})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"roles": out})
+	})
+	mux.HandleFunc("GET /roles/{role}/members", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("role"), 10, 64)
+		if err != nil || id <= 0 {
+			http.Error(w, "invalid role", http.StatusBadRequest)
+			return
+		}
+		res, err := n.host.People.ListRoleMembers(plugin.ForCall(r.Context()), &pluginv1.ListRoleMembersRequest{
+			Role: &pluginv1.RoleRef{Id: id}, Page: &pluginv1.PageRequest{Size: 100}})
+		if err != nil {
+			peopleError(w, err)
+			return
+		}
+		handles := []string{}
+		for _, p := range res.GetPeople() {
+			handles = append(handles, p.GetRef().GetUsername())
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"members": handles})
+	})
 	// pages to write a note about (Content service): the host answers with
 	// exactly the pages the person who asks may see
 	mux.HandleFunc("GET /categories/{category}/pages", func(w http.ResponseWriter, r *http.Request) {

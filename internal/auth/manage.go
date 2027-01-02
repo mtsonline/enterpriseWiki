@@ -1165,6 +1165,22 @@ func (s *Service) GroupMembers(ctx context.Context, id int64) ([]int64, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
+// RoleMembers returns the ids of the people with the role on this site,
+// directly or through a group; only for who manages roles, as in the
+// administration.
+func (s *Service) RoleMembers(ctx context.Context, id int64) ([]int64, error) {
+	if err := perm.Require(ctx, "core.roles.manage"); err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT user_id FROM user_roles WHERE role_id=$1
+		UNION SELECT ug.user_id FROM group_roles gr JOIN user_groups ug ON ug.group_id = gr.group_id WHERE gr.role_id=$1
+		ORDER BY 1`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
 // SetGroupMember adds (member=true) or removes a person from a group. The
 // same guards as for changing a user apply: no administrators changed by
 // others, no roles passed on that the caller does not have, and the last

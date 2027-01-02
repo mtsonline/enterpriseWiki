@@ -622,6 +622,322 @@ func (x *ListMembersRequest) GetPage() *PageRequest {
 	return nil
 }
 
+// RoleRef names a role of the wiki.
+type RoleRef struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RoleRef) Reset() {
+	*x = RoleRef{}
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RoleRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RoleRef) ProtoMessage() {}
+
+func (x *RoleRef) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RoleRef.ProtoReflect.Descriptor instead.
+func (*RoleRef) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *RoleRef) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *RoleRef) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type Role struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Ref         *RoleRef               `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Description string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	// People who have the role directly (only for who manages roles; 0
+	// otherwise). ListRoleMembers also lists those with it through a group.
+	MemberCount   int64 `protobuf:"varint,3,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Role) Reset() {
+	*x = Role{}
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Role) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Role) ProtoMessage() {}
+
+func (x *Role) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Role.ProtoReflect.Descriptor instead.
+func (*Role) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *Role) GetRef() *RoleRef {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *Role) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *Role) GetMemberCount() int64 {
+	if x != nil {
+		return x.MemberCount
+	}
+	return 0
+}
+
+type GetRoleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           *RoleRef               `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetRoleRequest) Reset() {
+	*x = GetRoleRequest{}
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRoleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRoleRequest) ProtoMessage() {}
+
+func (x *GetRoleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetRoleRequest.ProtoReflect.Descriptor instead.
+func (*GetRoleRequest) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GetRoleRequest) GetRef() *RoleRef {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+type ListRolesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Search in the names.
+	Query         string       `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	Page          *PageRequest `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRolesRequest) Reset() {
+	*x = ListRolesRequest{}
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRolesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRolesRequest) ProtoMessage() {}
+
+func (x *ListRolesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRolesRequest.ProtoReflect.Descriptor instead.
+func (*ListRolesRequest) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ListRolesRequest) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *ListRolesRequest) GetPage() *PageRequest {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
+type ListRolesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Roles         []*Role                `protobuf:"bytes,1,rep,name=roles,proto3" json:"roles,omitempty"`
+	Page          *PageResponse          `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRolesResponse) Reset() {
+	*x = ListRolesResponse{}
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRolesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRolesResponse) ProtoMessage() {}
+
+func (x *ListRolesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRolesResponse.ProtoReflect.Descriptor instead.
+func (*ListRolesResponse) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ListRolesResponse) GetRoles() []*Role {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+func (x *ListRolesResponse) GetPage() *PageResponse {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
+type ListRoleMembersRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Role          *RoleRef               `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
+	Page          *PageRequest           `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRoleMembersRequest) Reset() {
+	*x = ListRoleMembersRequest{}
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRoleMembersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRoleMembersRequest) ProtoMessage() {}
+
+func (x *ListRoleMembersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRoleMembersRequest.ProtoReflect.Descriptor instead.
+func (*ListRoleMembersRequest) Descriptor() ([]byte, []int) {
+	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ListRoleMembersRequest) GetRole() *RoleRef {
+	if x != nil {
+		return x.Role
+	}
+	return nil
+}
+
+func (x *ListRoleMembersRequest) GetPage() *PageRequest {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
 type PersonData struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Person        *PersonRef             `protobuf:"bytes,1,opt,name=person,proto3" json:"person,omitempty"`
@@ -634,7 +950,7 @@ type PersonData struct {
 
 func (x *PersonData) Reset() {
 	*x = PersonData{}
-	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -646,7 +962,7 @@ func (x *PersonData) String() string {
 func (*PersonData) ProtoMessage() {}
 
 func (x *PersonData) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[10]
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -659,7 +975,7 @@ func (x *PersonData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PersonData.ProtoReflect.Descriptor instead.
 func (*PersonData) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{10}
+	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PersonData) GetPerson() *PersonRef {
@@ -701,7 +1017,7 @@ type GetPersonDataRequest struct {
 
 func (x *GetPersonDataRequest) Reset() {
 	*x = GetPersonDataRequest{}
-	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -713,7 +1029,7 @@ func (x *GetPersonDataRequest) String() string {
 func (*GetPersonDataRequest) ProtoMessage() {}
 
 func (x *GetPersonDataRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[11]
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -726,7 +1042,7 @@ func (x *GetPersonDataRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPersonDataRequest.ProtoReflect.Descriptor instead.
 func (*GetPersonDataRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{11}
+	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetPersonDataRequest) GetPerson() *PersonRef {
@@ -755,7 +1071,7 @@ type PutPersonDataRequest struct {
 
 func (x *PutPersonDataRequest) Reset() {
 	*x = PutPersonDataRequest{}
-	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -767,7 +1083,7 @@ func (x *PutPersonDataRequest) String() string {
 func (*PutPersonDataRequest) ProtoMessage() {}
 
 func (x *PutPersonDataRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[12]
+	mi := &file_ewiki_plugin_v1_host_people_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -780,7 +1096,7 @@ func (x *PutPersonDataRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutPersonDataRequest.ProtoReflect.Descriptor instead.
 func (*PutPersonDataRequest) Descriptor() ([]byte, []int) {
-	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{12}
+	return file_ewiki_plugin_v1_host_people_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *PutPersonDataRequest) GetPerson() *PersonRef {
@@ -858,6 +1174,24 @@ const file_ewiki_plugin_v1_host_people_proto_rawDesc = "" +
 	"\x04page\x18\x02 \x01(\v2\x1d.ewiki.plugin.v1.PageResponseR\x04page\"w\n" +
 	"\x12ListMembersRequest\x12/\n" +
 	"\x05group\x18\x01 \x01(\v2\x19.ewiki.plugin.v1.GroupRefR\x05group\x120\n" +
+	"\x04page\x18\x02 \x01(\v2\x1c.ewiki.plugin.v1.PageRequestR\x04page\"-\n" +
+	"\aRoleRef\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"w\n" +
+	"\x04Role\x12*\n" +
+	"\x03ref\x18\x01 \x01(\v2\x18.ewiki.plugin.v1.RoleRefR\x03ref\x12 \n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\x12!\n" +
+	"\fmember_count\x18\x03 \x01(\x03R\vmemberCount\"<\n" +
+	"\x0eGetRoleRequest\x12*\n" +
+	"\x03ref\x18\x01 \x01(\v2\x18.ewiki.plugin.v1.RoleRefR\x03ref\"Z\n" +
+	"\x10ListRolesRequest\x12\x14\n" +
+	"\x05query\x18\x01 \x01(\tR\x05query\x120\n" +
+	"\x04page\x18\x02 \x01(\v2\x1c.ewiki.plugin.v1.PageRequestR\x04page\"s\n" +
+	"\x11ListRolesResponse\x12+\n" +
+	"\x05roles\x18\x01 \x03(\v2\x15.ewiki.plugin.v1.RoleR\x05roles\x121\n" +
+	"\x04page\x18\x02 \x01(\v2\x1d.ewiki.plugin.v1.PageResponseR\x04page\"x\n" +
+	"\x16ListRoleMembersRequest\x12,\n" +
+	"\x04role\x18\x01 \x01(\v2\x18.ewiki.plugin.v1.RoleRefR\x04role\x120\n" +
 	"\x04page\x18\x02 \x01(\v2\x1c.ewiki.plugin.v1.PageRequestR\x04page\"\x8b\x01\n" +
 	"\n" +
 	"PersonData\x122\n" +
@@ -874,7 +1208,7 @@ const file_ewiki_plugin_v1_host_people_proto_rawDesc = "" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x1d\n" +
 	"\n" +
 	"value_json\x18\x03 \x01(\tR\tvalueJson\x12!\n" +
-	"\fbase_version\x18\x04 \x01(\x03R\vbaseVersion2\x8d\x05\n" +
+	"\fbase_version\x18\x04 \x01(\x03R\vbaseVersion2\x85\a\n" +
 	"\x06People\x12C\n" +
 	"\aResolve\x12\x1f.ewiki.plugin.v1.ResolveRequest\x1a\x17.ewiki.plugin.v1.Person\x12G\n" +
 	"\tGetPerson\x12!.ewiki.plugin.v1.GetPersonRequest\x1a\x17.ewiki.plugin.v1.Person\x12U\n" +
@@ -883,7 +1217,10 @@ const file_ewiki_plugin_v1_host_people_proto_rawDesc = "" +
 	"\bGetGroup\x12 .ewiki.plugin.v1.GetGroupRequest\x1a\x16.ewiki.plugin.v1.Group\x12U\n" +
 	"\n" +
 	"ListGroups\x12\".ewiki.plugin.v1.ListGroupsRequest\x1a#.ewiki.plugin.v1.ListGroupsResponse\x12W\n" +
-	"\vListMembers\x12#.ewiki.plugin.v1.ListMembersRequest\x1a#.ewiki.plugin.v1.ListPeopleResponse\x12S\n" +
+	"\vListMembers\x12#.ewiki.plugin.v1.ListMembersRequest\x1a#.ewiki.plugin.v1.ListPeopleResponse\x12A\n" +
+	"\aGetRole\x12\x1f.ewiki.plugin.v1.GetRoleRequest\x1a\x15.ewiki.plugin.v1.Role\x12R\n" +
+	"\tListRoles\x12!.ewiki.plugin.v1.ListRolesRequest\x1a\".ewiki.plugin.v1.ListRolesResponse\x12_\n" +
+	"\x0fListRoleMembers\x12'.ewiki.plugin.v1.ListRoleMembersRequest\x1a#.ewiki.plugin.v1.ListPeopleResponse\x12S\n" +
 	"\rGetPersonData\x12%.ewiki.plugin.v1.GetPersonDataRequest\x1a\x1b.ewiki.plugin.v1.PersonData\x12S\n" +
 	"\rPutPersonData\x12%.ewiki.plugin.v1.PutPersonDataRequest\x1a\x1b.ewiki.plugin.v1.PersonDataBHZFgithub.com/mtsonline/enterprisewiki/sdk/proto/ewiki/plugin/v1;pluginv1b\x06proto3"
 
@@ -899,67 +1236,86 @@ func file_ewiki_plugin_v1_host_people_proto_rawDescGZIP() []byte {
 	return file_ewiki_plugin_v1_host_people_proto_rawDescData
 }
 
-var file_ewiki_plugin_v1_host_people_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_ewiki_plugin_v1_host_people_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_ewiki_plugin_v1_host_people_proto_goTypes = []any{
-	(*Person)(nil),                // 0: ewiki.plugin.v1.Person
-	(*ResolveRequest)(nil),        // 1: ewiki.plugin.v1.ResolveRequest
-	(*GetPersonRequest)(nil),      // 2: ewiki.plugin.v1.GetPersonRequest
-	(*ListPeopleRequest)(nil),     // 3: ewiki.plugin.v1.ListPeopleRequest
-	(*ListPeopleResponse)(nil),    // 4: ewiki.plugin.v1.ListPeopleResponse
-	(*Group)(nil),                 // 5: ewiki.plugin.v1.Group
-	(*GetGroupRequest)(nil),       // 6: ewiki.plugin.v1.GetGroupRequest
-	(*ListGroupsRequest)(nil),     // 7: ewiki.plugin.v1.ListGroupsRequest
-	(*ListGroupsResponse)(nil),    // 8: ewiki.plugin.v1.ListGroupsResponse
-	(*ListMembersRequest)(nil),    // 9: ewiki.plugin.v1.ListMembersRequest
-	(*PersonData)(nil),            // 10: ewiki.plugin.v1.PersonData
-	(*GetPersonDataRequest)(nil),  // 11: ewiki.plugin.v1.GetPersonDataRequest
-	(*PutPersonDataRequest)(nil),  // 12: ewiki.plugin.v1.PutPersonDataRequest
-	(*PersonRef)(nil),             // 13: ewiki.plugin.v1.PersonRef
-	(*GroupRef)(nil),              // 14: ewiki.plugin.v1.GroupRef
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
-	(*PageRequest)(nil),           // 16: ewiki.plugin.v1.PageRequest
-	(*PageResponse)(nil),          // 17: ewiki.plugin.v1.PageResponse
+	(*Person)(nil),                 // 0: ewiki.plugin.v1.Person
+	(*ResolveRequest)(nil),         // 1: ewiki.plugin.v1.ResolveRequest
+	(*GetPersonRequest)(nil),       // 2: ewiki.plugin.v1.GetPersonRequest
+	(*ListPeopleRequest)(nil),      // 3: ewiki.plugin.v1.ListPeopleRequest
+	(*ListPeopleResponse)(nil),     // 4: ewiki.plugin.v1.ListPeopleResponse
+	(*Group)(nil),                  // 5: ewiki.plugin.v1.Group
+	(*GetGroupRequest)(nil),        // 6: ewiki.plugin.v1.GetGroupRequest
+	(*ListGroupsRequest)(nil),      // 7: ewiki.plugin.v1.ListGroupsRequest
+	(*ListGroupsResponse)(nil),     // 8: ewiki.plugin.v1.ListGroupsResponse
+	(*ListMembersRequest)(nil),     // 9: ewiki.plugin.v1.ListMembersRequest
+	(*RoleRef)(nil),                // 10: ewiki.plugin.v1.RoleRef
+	(*Role)(nil),                   // 11: ewiki.plugin.v1.Role
+	(*GetRoleRequest)(nil),         // 12: ewiki.plugin.v1.GetRoleRequest
+	(*ListRolesRequest)(nil),       // 13: ewiki.plugin.v1.ListRolesRequest
+	(*ListRolesResponse)(nil),      // 14: ewiki.plugin.v1.ListRolesResponse
+	(*ListRoleMembersRequest)(nil), // 15: ewiki.plugin.v1.ListRoleMembersRequest
+	(*PersonData)(nil),             // 16: ewiki.plugin.v1.PersonData
+	(*GetPersonDataRequest)(nil),   // 17: ewiki.plugin.v1.GetPersonDataRequest
+	(*PutPersonDataRequest)(nil),   // 18: ewiki.plugin.v1.PutPersonDataRequest
+	(*PersonRef)(nil),              // 19: ewiki.plugin.v1.PersonRef
+	(*GroupRef)(nil),               // 20: ewiki.plugin.v1.GroupRef
+	(*timestamppb.Timestamp)(nil),  // 21: google.protobuf.Timestamp
+	(*PageRequest)(nil),            // 22: ewiki.plugin.v1.PageRequest
+	(*PageResponse)(nil),           // 23: ewiki.plugin.v1.PageResponse
 }
 var file_ewiki_plugin_v1_host_people_proto_depIdxs = []int32{
-	13, // 0: ewiki.plugin.v1.Person.ref:type_name -> ewiki.plugin.v1.PersonRef
-	14, // 1: ewiki.plugin.v1.Person.groups:type_name -> ewiki.plugin.v1.GroupRef
-	15, // 2: ewiki.plugin.v1.Person.last_seen_at:type_name -> google.protobuf.Timestamp
-	13, // 3: ewiki.plugin.v1.GetPersonRequest.ref:type_name -> ewiki.plugin.v1.PersonRef
-	14, // 4: ewiki.plugin.v1.ListPeopleRequest.group:type_name -> ewiki.plugin.v1.GroupRef
-	16, // 5: ewiki.plugin.v1.ListPeopleRequest.page:type_name -> ewiki.plugin.v1.PageRequest
+	19, // 0: ewiki.plugin.v1.Person.ref:type_name -> ewiki.plugin.v1.PersonRef
+	20, // 1: ewiki.plugin.v1.Person.groups:type_name -> ewiki.plugin.v1.GroupRef
+	21, // 2: ewiki.plugin.v1.Person.last_seen_at:type_name -> google.protobuf.Timestamp
+	19, // 3: ewiki.plugin.v1.GetPersonRequest.ref:type_name -> ewiki.plugin.v1.PersonRef
+	20, // 4: ewiki.plugin.v1.ListPeopleRequest.group:type_name -> ewiki.plugin.v1.GroupRef
+	22, // 5: ewiki.plugin.v1.ListPeopleRequest.page:type_name -> ewiki.plugin.v1.PageRequest
 	0,  // 6: ewiki.plugin.v1.ListPeopleResponse.people:type_name -> ewiki.plugin.v1.Person
-	17, // 7: ewiki.plugin.v1.ListPeopleResponse.page:type_name -> ewiki.plugin.v1.PageResponse
-	14, // 8: ewiki.plugin.v1.Group.ref:type_name -> ewiki.plugin.v1.GroupRef
-	14, // 9: ewiki.plugin.v1.GetGroupRequest.ref:type_name -> ewiki.plugin.v1.GroupRef
-	16, // 10: ewiki.plugin.v1.ListGroupsRequest.page:type_name -> ewiki.plugin.v1.PageRequest
+	23, // 7: ewiki.plugin.v1.ListPeopleResponse.page:type_name -> ewiki.plugin.v1.PageResponse
+	20, // 8: ewiki.plugin.v1.Group.ref:type_name -> ewiki.plugin.v1.GroupRef
+	20, // 9: ewiki.plugin.v1.GetGroupRequest.ref:type_name -> ewiki.plugin.v1.GroupRef
+	22, // 10: ewiki.plugin.v1.ListGroupsRequest.page:type_name -> ewiki.plugin.v1.PageRequest
 	5,  // 11: ewiki.plugin.v1.ListGroupsResponse.groups:type_name -> ewiki.plugin.v1.Group
-	17, // 12: ewiki.plugin.v1.ListGroupsResponse.page:type_name -> ewiki.plugin.v1.PageResponse
-	14, // 13: ewiki.plugin.v1.ListMembersRequest.group:type_name -> ewiki.plugin.v1.GroupRef
-	16, // 14: ewiki.plugin.v1.ListMembersRequest.page:type_name -> ewiki.plugin.v1.PageRequest
-	13, // 15: ewiki.plugin.v1.PersonData.person:type_name -> ewiki.plugin.v1.PersonRef
-	13, // 16: ewiki.plugin.v1.GetPersonDataRequest.person:type_name -> ewiki.plugin.v1.PersonRef
-	13, // 17: ewiki.plugin.v1.PutPersonDataRequest.person:type_name -> ewiki.plugin.v1.PersonRef
-	1,  // 18: ewiki.plugin.v1.People.Resolve:input_type -> ewiki.plugin.v1.ResolveRequest
-	2,  // 19: ewiki.plugin.v1.People.GetPerson:input_type -> ewiki.plugin.v1.GetPersonRequest
-	3,  // 20: ewiki.plugin.v1.People.ListPeople:input_type -> ewiki.plugin.v1.ListPeopleRequest
-	6,  // 21: ewiki.plugin.v1.People.GetGroup:input_type -> ewiki.plugin.v1.GetGroupRequest
-	7,  // 22: ewiki.plugin.v1.People.ListGroups:input_type -> ewiki.plugin.v1.ListGroupsRequest
-	9,  // 23: ewiki.plugin.v1.People.ListMembers:input_type -> ewiki.plugin.v1.ListMembersRequest
-	11, // 24: ewiki.plugin.v1.People.GetPersonData:input_type -> ewiki.plugin.v1.GetPersonDataRequest
-	12, // 25: ewiki.plugin.v1.People.PutPersonData:input_type -> ewiki.plugin.v1.PutPersonDataRequest
-	0,  // 26: ewiki.plugin.v1.People.Resolve:output_type -> ewiki.plugin.v1.Person
-	0,  // 27: ewiki.plugin.v1.People.GetPerson:output_type -> ewiki.plugin.v1.Person
-	4,  // 28: ewiki.plugin.v1.People.ListPeople:output_type -> ewiki.plugin.v1.ListPeopleResponse
-	5,  // 29: ewiki.plugin.v1.People.GetGroup:output_type -> ewiki.plugin.v1.Group
-	8,  // 30: ewiki.plugin.v1.People.ListGroups:output_type -> ewiki.plugin.v1.ListGroupsResponse
-	4,  // 31: ewiki.plugin.v1.People.ListMembers:output_type -> ewiki.plugin.v1.ListPeopleResponse
-	10, // 32: ewiki.plugin.v1.People.GetPersonData:output_type -> ewiki.plugin.v1.PersonData
-	10, // 33: ewiki.plugin.v1.People.PutPersonData:output_type -> ewiki.plugin.v1.PersonData
-	26, // [26:34] is the sub-list for method output_type
-	18, // [18:26] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	23, // 12: ewiki.plugin.v1.ListGroupsResponse.page:type_name -> ewiki.plugin.v1.PageResponse
+	20, // 13: ewiki.plugin.v1.ListMembersRequest.group:type_name -> ewiki.plugin.v1.GroupRef
+	22, // 14: ewiki.plugin.v1.ListMembersRequest.page:type_name -> ewiki.plugin.v1.PageRequest
+	10, // 15: ewiki.plugin.v1.Role.ref:type_name -> ewiki.plugin.v1.RoleRef
+	10, // 16: ewiki.plugin.v1.GetRoleRequest.ref:type_name -> ewiki.plugin.v1.RoleRef
+	22, // 17: ewiki.plugin.v1.ListRolesRequest.page:type_name -> ewiki.plugin.v1.PageRequest
+	11, // 18: ewiki.plugin.v1.ListRolesResponse.roles:type_name -> ewiki.plugin.v1.Role
+	23, // 19: ewiki.plugin.v1.ListRolesResponse.page:type_name -> ewiki.plugin.v1.PageResponse
+	10, // 20: ewiki.plugin.v1.ListRoleMembersRequest.role:type_name -> ewiki.plugin.v1.RoleRef
+	22, // 21: ewiki.plugin.v1.ListRoleMembersRequest.page:type_name -> ewiki.plugin.v1.PageRequest
+	19, // 22: ewiki.plugin.v1.PersonData.person:type_name -> ewiki.plugin.v1.PersonRef
+	19, // 23: ewiki.plugin.v1.GetPersonDataRequest.person:type_name -> ewiki.plugin.v1.PersonRef
+	19, // 24: ewiki.plugin.v1.PutPersonDataRequest.person:type_name -> ewiki.plugin.v1.PersonRef
+	1,  // 25: ewiki.plugin.v1.People.Resolve:input_type -> ewiki.plugin.v1.ResolveRequest
+	2,  // 26: ewiki.plugin.v1.People.GetPerson:input_type -> ewiki.plugin.v1.GetPersonRequest
+	3,  // 27: ewiki.plugin.v1.People.ListPeople:input_type -> ewiki.plugin.v1.ListPeopleRequest
+	6,  // 28: ewiki.plugin.v1.People.GetGroup:input_type -> ewiki.plugin.v1.GetGroupRequest
+	7,  // 29: ewiki.plugin.v1.People.ListGroups:input_type -> ewiki.plugin.v1.ListGroupsRequest
+	9,  // 30: ewiki.plugin.v1.People.ListMembers:input_type -> ewiki.plugin.v1.ListMembersRequest
+	12, // 31: ewiki.plugin.v1.People.GetRole:input_type -> ewiki.plugin.v1.GetRoleRequest
+	13, // 32: ewiki.plugin.v1.People.ListRoles:input_type -> ewiki.plugin.v1.ListRolesRequest
+	15, // 33: ewiki.plugin.v1.People.ListRoleMembers:input_type -> ewiki.plugin.v1.ListRoleMembersRequest
+	17, // 34: ewiki.plugin.v1.People.GetPersonData:input_type -> ewiki.plugin.v1.GetPersonDataRequest
+	18, // 35: ewiki.plugin.v1.People.PutPersonData:input_type -> ewiki.plugin.v1.PutPersonDataRequest
+	0,  // 36: ewiki.plugin.v1.People.Resolve:output_type -> ewiki.plugin.v1.Person
+	0,  // 37: ewiki.plugin.v1.People.GetPerson:output_type -> ewiki.plugin.v1.Person
+	4,  // 38: ewiki.plugin.v1.People.ListPeople:output_type -> ewiki.plugin.v1.ListPeopleResponse
+	5,  // 39: ewiki.plugin.v1.People.GetGroup:output_type -> ewiki.plugin.v1.Group
+	8,  // 40: ewiki.plugin.v1.People.ListGroups:output_type -> ewiki.plugin.v1.ListGroupsResponse
+	4,  // 41: ewiki.plugin.v1.People.ListMembers:output_type -> ewiki.plugin.v1.ListPeopleResponse
+	11, // 42: ewiki.plugin.v1.People.GetRole:output_type -> ewiki.plugin.v1.Role
+	14, // 43: ewiki.plugin.v1.People.ListRoles:output_type -> ewiki.plugin.v1.ListRolesResponse
+	4,  // 44: ewiki.plugin.v1.People.ListRoleMembers:output_type -> ewiki.plugin.v1.ListPeopleResponse
+	16, // 45: ewiki.plugin.v1.People.GetPersonData:output_type -> ewiki.plugin.v1.PersonData
+	16, // 46: ewiki.plugin.v1.People.PutPersonData:output_type -> ewiki.plugin.v1.PersonData
+	36, // [36:47] is the sub-list for method output_type
+	25, // [25:36] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_ewiki_plugin_v1_host_people_proto_init() }
@@ -974,7 +1330,7 @@ func file_ewiki_plugin_v1_host_people_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ewiki_plugin_v1_host_people_proto_rawDesc), len(file_ewiki_plugin_v1_host_people_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
