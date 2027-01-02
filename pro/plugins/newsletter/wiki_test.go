@@ -369,7 +369,8 @@ func TestNewsletterManageView(t *testing.T) {
 	// "New issue" makes a page (pro.newsletter.issues.page); only a
 	// newsletter of plain text offers a subject and a text (issues.add)
 	for _, a := range []string{"pro.newsletter.contacts.add", "pro.newsletter.contacts.remove", "pro.newsletter.issues.page",
-		"pro.newsletter.issues.update", "pro.newsletter.issues.test", "pro.newsletter.issues.remove", "pro.newsletter.issues.send"} {
+		"pro.newsletter.issues.update", "pro.newsletter.issues.test", "pro.newsletter.issues.remove", "pro.newsletter.issues.send",
+		"pro.newsletter.issues.schedule"} {
 		if named[a] == nil || named[a]["newsletter"] != id {
 			t.Errorf("the view has no %s for the newsletter: %v", a, named[a])
 		}

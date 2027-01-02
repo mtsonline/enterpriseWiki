@@ -29,6 +29,8 @@ Alle unter `/api/v1/x/pro.newsletter/`; die Kommandozeile hat dieselben Aktionen
 | Test an Personen des Wikis | `POST newsletters/{id}/issues/{issue}/test-people` mit `people` (bis zu 10 E-Mail-Adressen oder Benutzernamen, durch Kommas getrennt) | Ausgaben schreiben |
 | Verschicken | `POST newsletters/{id}/issues/{issue}/send` | Ausgaben verschicken |
 | Mit älteren Übersetzungen verschicken | `POST newsletters/{id}/issues/{issue}/send-outdated` mit `include_outdated: true` | Ausgaben verschicken |
+| Später verschicken | `POST newsletters/{id}/issues/{issue}/schedule` mit `at` (ein Zeitpunkt nach RFC 3339) und `include_outdated` | Ausgaben verschicken |
+| Geplantes Verschicken aufheben | `DELETE newsletters/{id}/issues/{issue}/schedule` | Ausgaben verschicken |
 
 Ein Betreff ist eine Zeile mit bis zu 190 Zeichen, ein Text hat bis zu 17 000 Zeichen (Platz für die Fußzeile innerhalb der Grenze des Wikis für E-Mails). `{{person.display_name}}` in Betreff oder Text ist der Name jedes Kontakts (oder der Ersatzname des Newsletters), `{{person.email}}` seine Adresse; ein Test zeigt stattdessen Markierungen (`[Name]`, `[E-Mail-Adresse]`). Die Prüfung vor dem Verschicken nennt unbekannte Platzhalter, Links ohne `https` oder ohne Text, Links, die keine Weblinks sind, und Bilder (eine E-Mail als Text zeigt nur ihre Adresse) und zählt die Kontakte ohne Namen, wenn `{{person.display_name}}` keinen Ersatznamen hat; der Baustein *Den Newsletter verwalten* zeigt dasselbe bei jedem Entwurf. Ein Test geht nur an Personen des Wikis, so wie die sendende Person sie sehen darf, nie an andere Adressen. Namen bleiben einzeilig: Zeilenumbrüche und Steuerzeichen werden zu Leerzeichen.
 
@@ -79,8 +81,11 @@ Eine Anmeldung wird nur für einen Newsletter angenommen, den das Plugin kennt: 
 | Anmelden (das öffentliche Formular) | `POST signups/{id}` | alle, über den Baustein |
 | Bestätigen (der Knopf der Bestätigungsseite) | `POST signup-confirmations` mit `token` | alle mit dem Link |
 
+## Später verschicken
+Wer Ausgaben verschicken darf, plant das Verschicken eines Entwurfs für einen Zeitpunkt (im Baustein: *… später verschicken*, der Zeitpunkt in der eigenen Zeitzone gewählt). Damit gibt die Person dem Plugin eine **Vollmacht** für genau dieses Verschicken (Recht `mandates.use`); die Person sieht sie im Profil unter *Vollmachten von Plugins* und kann sie dort widerrufen. Die Prüfungen des Verschickens laufen beim Planen (ältere Übersetzungen nur mit Bestätigung) und zum Zeitpunkt noch einmal. Die Aufgabe `scheduled-send` (jede Minute, je Site) verschickt die fälligen Ausgaben mit der Vollmacht: mit den Rechten, die die Person dann hat, die Seite so, wie die Person sie dann sehen darf, die Personen und Gruppen des Wikis so, wie die Person sie dann sehen darf. Das Plugin verschickt nie mit eigenen Rechten. Kann das Verschicken nicht gelingen (Vollmacht widerrufen oder abgelaufen, Konto der Person deaktiviert, die Person darf nicht mehr verschicken, eine Prüfung schlägt fehl), bleibt die Ausgabe ein Entwurf, ist nicht mehr geplant, und der Baustein sowie `GET newsletters/{id}/issues` (`schedule_error`) nennen den Grund; im Audit-Protokoll steht `pro.newsletter.issue.schedule_failed`. Hat der Wirt oder die Datenbank nicht geantwortet, versucht es der nächste Lauf erneut (höchstens 3 Versuche). Erneutes Planen ersetzt den Zeitpunkt; Aufheben, Löschen des Entwurfs oder Verschicken von Hand widerruft die Vollmacht. Ein Zeitpunkt liegt in der Zukunft und höchstens so weit voraus, wie Vollmachten von Plugins gelten dürfen (`core.plugins.sdk_mandate_days`, weniger einen Tag). Instanz-Administratoren können die Aufgabe von Hand starten, auch als Probelauf, der nur zählt, was fällig ist (*Administration → Plugins*). Audit: `pro.newsletter.issue.schedule`, `pro.newsletter.issue.unschedule`; der Eintrag des Verschickens nennt den geplanten Zeitpunkt.
+
 ## Noch nicht
-Geplante Ausgaben und Statistik kommen in späteren Schritten.
+Statistik kommt in einem späteren Schritt.
 
 ## Tests
 `tests/pro/test.sh pro` (Prüfungen, Einheitstests, `ewiki-plugin test`) und `tests/pro/wiki.sh pro` (das Plugin in einem echten Wiki, `wiki_test.go`).

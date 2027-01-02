@@ -29,6 +29,8 @@ All under `/api/v1/x/pro.newsletter/`; the command line has the same actions.
 | Test to people of the wiki | `POST newsletters/{id}/issues/{issue}/test-people` with `people` (up to 10 e-mail addresses or user names, separated by commas) | Write issues |
 | Send | `POST newsletters/{id}/issues/{issue}/send` | Send issues |
 | Send with older translations | `POST newsletters/{id}/issues/{issue}/send-outdated` with `include_outdated: true` | Send issues |
+| Send later | `POST newsletters/{id}/issues/{issue}/schedule` with `at` (a moment in RFC 3339) and `include_outdated` | Send issues |
+| Cancel the planned send | `DELETE newsletters/{id}/issues/{issue}/schedule` | Send issues |
 
 A subject is one line of up to 190 characters, a text has up to 17 000 characters (room for the footer within the wiki's limit for e-mail). `{{person.display_name}}` in the subject or text is the name of each contact (or the name fallback of the newsletter), `{{person.email}}` their address; a test shows marks instead (`[name]`, `[e-mail address]`). The check before sending names unknown placeholders, links without `https` or without a text, links that are no web links, and images (an e-mail as text shows only their address), and counts the contacts without a name when `{{person.display_name}}` has no fallback; the block *Manage the newsletter* shows the same with each draft. A test goes only to people of the wiki, as the sender may see them, never to other addresses. Names are kept on one line: line breaks and control characters become spaces.
 
@@ -79,8 +81,11 @@ A sign-up is taken only for a newsletter the plugin knows: made with its action,
 | Sign up (the public form) | `POST signups/{id}` | everyone, through the block |
 | Confirm (the button of the confirmation page) | `POST signup-confirmations` with `token` | everyone with the link |
 
+## Sending later
+A person who may send issues plans the send of a draft for a moment (in the block: *Send … later*, the moment chosen in their own time zone). With it the person gives the plugin a **mandate** for exactly this send (grant `mandates.use`); the person sees it in the profile under *Mandates of plugins* and can revoke it there. The checks of a send run when planning (translations older than the original only when confirmed) and again at the moment. The job `scheduled-send` (every minute, per site) sends the issues whose moment has come with the mandate: with the permissions the person has then, the page as the person may see it then, the people and groups of the wiki as the person may see them then. The plugin never sends with its own rights. If the send cannot succeed (the mandate was revoked or ended, the person's account is disabled, the person may no longer send, a check fails), the issue stays a draft, is no longer planned and the block and `GET newsletters/{id}/issues` (`schedule_error`) say why; the audit log has `pro.newsletter.issue.schedule_failed`. If the host or the database did not answer, the next run tries again (at most 3 tries). Planning again replaces the moment; cancelling, deleting the draft or sending it by hand revokes the mandate. A moment lies in the future and at most as far ahead as the mandates of plugins may last (`core.plugins.sdk_mandate_days`, less one day). Instance administrators can start the job by hand, also as a trial run that only counts what is due (*Administration → Plugins*). Audit: `pro.newsletter.issue.schedule`, `pro.newsletter.issue.unschedule`; the entry of the send names the planned moment.
+
 ## Not yet
-Scheduled issues and statistics come in later steps.
+Statistics come in a later step.
 
 ## Tests
 `tests/pro/test.sh pro` (checks, unit tests, `ewiki-plugin test`) and `tests/pro/wiki.sh pro` (the plugin in a real wiki, `wiki_test.go`).
