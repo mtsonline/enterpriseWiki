@@ -505,6 +505,7 @@ Called by directories such as Entra ID or Okta with the token of a SCIM client (
 | `POST` | `/api/v1/elements/{id}/restore` |
 | `POST` | `/api/v1/elements/{id}/view` |
 | `GET` | `/api/v1/elements` |
+| `GET` | `/api/v1/instances` |
 | `GET` | `/api/v1/collab/elements/{id}/{lang}` |
 
 ### Macros

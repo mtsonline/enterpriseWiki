@@ -505,6 +505,7 @@ Aufgerufen von Verzeichnissen wie Entra ID oder Okta mit dem Token eines SCIM-Zu
 | `POST` | `/api/v1/elements/{id}/restore` |
 | `POST` | `/api/v1/elements/{id}/view` |
 | `GET` | `/api/v1/elements` |
+| `GET` | `/api/v1/instances` |
 | `GET` | `/api/v1/collab/elements/{id}/{lang}` |
 
 ### Makros
