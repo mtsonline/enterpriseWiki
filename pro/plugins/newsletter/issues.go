@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -251,8 +252,15 @@ func (n *newsletter) testIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 			}
 			people, _ := json.Marshal(ids)
 			err = withHTML(r.Context(), tx, htmlParts, func(h any) error {
-				_, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb, NULL, NULL, NULL, $5::jsonb)`,
-					site(call), string(people), string(subj), string(text), h)
+				var pictures any // only with the HTML part
+				if h != nil {
+					var err error
+					if pictures, err = putPictures(r.Context(), tx, "test-"+strconv.FormatInt(id, 10)+"-"+strconv.FormatInt(time.Now().UnixNano(), 36), c.Pictures); err != nil {
+						return err
+					}
+				}
+				_, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.mail($1, ARRAY(SELECT jsonb_array_elements_text($2::jsonb)::bigint), NULL, $3::jsonb, $4::jsonb, NULL, NULL, NULL, $5::jsonb,
+					images_key => $6::text)`, site(call), string(people), string(subj), string(text), h, pictures)
 				return err
 			})
 			if err != nil {
@@ -355,8 +363,15 @@ func (n *newsletter) sendIssue(w http.ResponseWriter, r *http.Request, db *sql.D
 			}
 			b, _ := json.Marshal(portion)
 			if err := withHTML(r.Context(), tx, htmlParts, func(h any) error {
-				_, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.bulk_mail($1, $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb)`,
-					site(call), string(b), string(subj), string(text), h)
+				var pictures any // only with the HTML part; kept once for all portions
+				if h != nil {
+					var err error
+					if pictures, err = putPictures(r.Context(), tx, "issue-"+strconv.FormatInt(id, 10), c.Pictures); err != nil {
+						return err
+					}
+				}
+				_, err := tx.ExecContext(r.Context(), `SELECT ewiki_outbox.bulk_mail($1, $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb, images_key => $6::text)`,
+					site(call), string(b), string(subj), string(text), h, pictures)
 				return err
 			}); err != nil {
 				return err

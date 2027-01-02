@@ -135,6 +135,59 @@ func TestSanitizeHTML(t *testing.T) {
 	}
 }
 
+// TestSanitizeHTMLDesign: the design of the editor stays (colors, fonts,
+// spacing, borders, alignment, widths, tables as columns) and pictures of
+// the message itself (cid:); anything that loads from elsewhere, moves a
+// part over another or runs code goes.
+func TestSanitizeHTMLDesign(t *testing.T) {
+	got := SanitizeHTML(`<div style="max-width:640px;margin:0 auto;font-family:Arial, Helvetica, sans-serif;color:#172b4d;background:#ffffff">` +
+		`<p style="text-align:center;font-size:18px;line-height:1.6;padding:4px 8px">Hi</p>` +
+		`<table role="presentation" width="100%" cellpadding="0" style="border-collapse:collapse"><tr><td valign="top" bgcolor="#fffae6" style="border:1px solid #c1c7d0;width:50%">A</td></tr></table>` +
+		`<img src="cid:img-1@newsletter.example.com" alt="Logo" width="120">` +
+		`<p style="position:absolute;top:0;z-index:9;color:red">over</p>` +
+		`<p style="background:url(https://example.com/t.gif);color:expression(alert(1))">bg</p>` +
+		`<img src="https://example.com/pixel.gif"><img src="cid:bad id">` +
+		`<p style="transform:rotate(1deg);display:none">hidden</p></div>`)
+	for _, kept := range []string{"max-width: 640px", "margin: 0 auto", "font-family: Arial, Helvetica, sans-serif", "text-align: center",
+		"line-height: 1.6", "padding: 4px 8px", `role="presentation"`, `width="100%"`, `valign="top"`, `bgcolor="#fffae6"`,
+		"border: 1px solid #c1c7d0", "width: 50%", `src="cid:img-1@newsletter.example.com"`, `alt="Logo"`, "color: red"} {
+		if !strings.Contains(got, kept) {
+			t.Errorf("%q lost in %s", kept, got)
+		}
+	}
+	for _, gone := range []string{"position", "z-index", "url(", "expression", "pixel.gif", "cid:bad", "transform", "display"} {
+		if strings.Contains(got, gone) {
+			t.Errorf("%q left in %s", gone, got)
+		}
+	}
+}
+
+// TestBuildInlinePictures: pictures with a Content-ID go with the text and
+// HTML into a multipart/related entity, inline with their Content-ID; other
+// files stay attachments around it; a Content-ID that could break the
+// header makes the file an attachment.
+func TestBuildInlinePictures(t *testing.T) {
+	data := string(BuildMessage(BuildInput{From: "wiki@example.com", To: []string{"a@example.com"}, Subject: "S", Text: "Body",
+		HTML: `<p><img src="cid:logo@example.com" alt="Logo"></p>`, Now: time.Now(),
+		Attachments: []Attachment{{Name: "logo.png", ContentType: "image/png", Data: []byte("\x89PNG"), ContentID: "logo@example.com"},
+			{Name: "report.pdf", ContentType: "application/pdf", Data: []byte("%PDF")},
+			{Name: "evil.png", ContentType: "image/png", Data: []byte("x"), ContentID: "a>\r\nBcc: x@example.com"}}}))
+	for _, want := range []string{"multipart/mixed", `multipart/related; type="multipart/alternative"`, "Content-ID: <logo@example.com>",
+		`Content-Disposition: inline; filename=logo.png`, `Content-Disposition: attachment; filename=report.pdf`, `Content-Disposition: attachment; filename=evil.png`} {
+		if !strings.Contains(data, want) {
+			t.Errorf("%q missing in\n%s", want, data)
+		}
+	}
+	if strings.Contains(data, "Bcc:") || strings.Index(data, "multipart/related") > strings.Index(data, "Content-ID: <logo@example.com>") {
+		t.Errorf("the message: %s", data)
+	}
+	only := string(BuildMessage(BuildInput{From: "wiki@example.com", To: []string{"a@example.com"}, Subject: "S", Text: "Body", Now: time.Now(),
+		Attachments: []Attachment{{Name: "logo.png", ContentType: "image/png", Data: []byte("x"), ContentID: "logo@example.com"}}}))
+	if strings.Contains(only, "multipart/mixed") || !strings.Contains(only, "multipart/related") {
+		t.Errorf("only pictures: %s", only)
+	}
+}
+
 // TestBuildAttachments: files go into a multipart/mixed entity after the
 // text and HTML, base64 and with a safe name; a type of the caller with
 // parameters or a multipart type is not taken over.

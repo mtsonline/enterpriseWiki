@@ -1,7 +1,10 @@
 package server_test
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/png"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -97,6 +100,29 @@ func TestSDKMedia(t *testing.T) {
 			}
 			if reads() != 2 {
 				t.Fatalf("reads audited: %d", reads())
+			}
+			// a picture scaled down by the wiki, with the same rules
+			var buf bytes.Buffer
+			if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 400, 200))); err != nil {
+				t.Fatal(err)
+			}
+			code, pic := admin.uploadMedium(t, "/api/v1/media", map[string]any{"category_id": open.ID, "title": "Wide"}, "wide.png", buf.Bytes())
+			if code != 201 {
+				t.Fatalf("upload the picture: %d", code)
+			}
+			var size struct {
+				Width, Height int
+			}
+			mara.must("GET", fmt.Sprintf("/api/v1/x/example.hello/media/%d/picture?width=100", pic.ID), nil, &size, 200)
+			if size.Width != 100 || size.Height != 50 {
+				t.Fatalf("the picture scaled down: %+v", size)
+			}
+			mara.must("GET", fmt.Sprintf("/api/v1/x/example.hello/media/%d/picture", pic.ID), nil, &size, 200)
+			if size.Width != 400 {
+				t.Fatalf("the picture itself: %+v", size)
+			}
+			if code := mara.do("GET", fmt.Sprintf("/api/v1/x/example.hello/media/%d/picture?width=5", pic.ID), nil, nil); code != 400 {
+				t.Fatalf("a width below 16: %d", code)
 			}
 		})
 	}

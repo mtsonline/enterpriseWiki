@@ -369,6 +369,25 @@ actions:
       - name: no_file
         path_params_json: '{"medium": "999999999"}'
         status: 404
+  # a picture of the media library scaled down by the wiki (max_width),
+  # for example for an e-mail; its size in pixels
+  - id: example.hello.medium.picture
+    category: CATEGORY_ACTION
+    method: GET
+    path: media/{medium}/picture
+    summary: {text: {en: The size of a picture scaled down, de: Die Größe eines verkleinerten Bildes}}
+    signed_in: true
+    path_params:
+      json: '{"type": "object", "required": ["medium"], "properties": {"medium": {"type": "string", "pattern": "^[1-9][0-9]{0,17}$"}}}'
+    query:
+      json: '{"type": "object", "additionalProperties": false, "properties": {"width": {"type": "string", "pattern": "^[0-9]{1,5}$"}}}'
+    response:
+      json: '{"type": "object", "properties": {"width": {"type": "integer"}, "height": {"type": "integer"}, "type": {"type": "string"}}}'
+    success_status: 200
+    examples:
+      - name: no_file
+        path_params_json: '{"medium": "999999999"}'
+        status: 404
   - id: example.hello.chat.ask
     category: CATEGORY_ACTION
     method: POST

@@ -91,6 +91,8 @@
  "limit.core.plugins.sdk_db_temp_mb.help": "Wie groß die temporären Dateien einer Datenbank-Sitzung eines SDK-Plugins werden dürfen (etwa bei großen Sortierungen). Der Datenbank-Benutzer des Wikis muss temp_file_limit setzen dürfen. Gilt ab dem nächsten Start des Plugins.",
  "limit.core.plugins.sdk_outbox_kb": "Größe eines Ausgangs-Eintrags eines SDK-Plugins",
  "limit.core.plugins.sdk_outbox_kb.help": "Höchste Größe eines Eintrags im Ausgang eines SDK-Plugins, etwa eines Audit-Ereignisses. Ein größerer lässt die Transaktion des Plugins scheitern. Gilt ab dem nächsten Start des Plugins.",
+ "limit.core.plugins.sdk_mail_images_kb": "Bilder einer E-Mail eines SDK-Plugins",
+ "limit.core.plugins.sdk_mail_images_kb.help": "Wie groß die Bilder einer E-Mail eines SDK-Plugins zusammen sein dürfen. Sie sind Teil der Nachricht, nichts wird von anderswo geladen. Gilt ab dem nächsten Start des Plugins.",
  "limit.core.plugins.sdk_outbox_open": "Wartende Ausgangs-Einträge eines SDK-Plugins",
  "limit.core.plugins.sdk_outbox_open.help": "Wie viele Einträge im Ausgang eines SDK-Plugins gleichzeitig warten dürfen. Darüber scheitert der nächste Eintrag des Plugins; ein Plugin, das seinen Ausgang flutet, bremst nur sich selbst. Gilt ab dem nächsten Start des Plugins.",
  "limit.core.plugins.sdk_outbox_per_minute": "Ausgangs-Einträge eines SDK-Plugins je Minute",

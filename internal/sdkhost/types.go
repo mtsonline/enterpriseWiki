@@ -175,7 +175,7 @@ type MediaBackend interface {
 	// ReadMedium returns the content of the current version (at most the
 	// expert setting core.plugins.sdk_media_read_mb) and records the read
 	// in the audit log.
-	ReadMedium(ctx context.Context, q ContentQuery, id int64) ([]byte, error)
+	ReadMedium(ctx context.Context, q ContentQuery, id int64, maxWidth int) ([]byte, error)
 }
 
 // ContentQuery is whom a Content call acts for.

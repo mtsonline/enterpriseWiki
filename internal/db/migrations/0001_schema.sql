@@ -1127,7 +1127,7 @@ CREATE TABLE mail_outbox (
     body_text       text NOT NULL,
     body_html       text NOT NULL DEFAULT '',      -- optional HTML part
     body_calendar   text NOT NULL DEFAULT '',      -- calendar invitation (iTIP) as text/calendar part
-    attachments     jsonb NOT NULL DEFAULT '[]',   -- files sent with it: [{name, content_type, data (base64)}]
+    attachments     jsonb NOT NULL DEFAULT '[]',   -- files sent with it: [{name, content_type, content_id?, hash}] (data in mail_blobs)
     source          text NOT NULL DEFAULT '',      -- e.g. workflow.process, core.comments, test
     ref             text NOT NULL DEFAULT '',      -- e.g. case:42
     attempts        int NOT NULL DEFAULT 0,
@@ -1146,6 +1146,18 @@ CREATE TABLE mail_outbox (
 );
 CREATE INDEX mail_outbox_due ON mail_outbox(next_attempt_at) WHERE status = 'queued';
 CREATE INDEX mail_outbox_created ON mail_outbox(created_at DESC);
+CREATE INDEX mail_outbox_attachments ON mail_outbox USING gin (attachments jsonb_path_ops);
+
+-- The files of queued messages, once per content (SHA-256, hex): a
+-- picture of list mail to thousands of people is stored once. A file stays
+-- while a message names it; used_at (touched by every message that names
+-- it) keeps a file a message is just being written with.
+CREATE TABLE mail_blobs (
+    hash         text PRIMARY KEY CHECK (hash ~ '^[0-9a-f]{64}$'),
+    content_type text NOT NULL,
+    data         bytea NOT NULL,
+    used_at      timestamptz NOT NULL DEFAULT now()
+);
 
 -- One row per recipient: delivered, still pending (temporary errors are
 -- retried without limit) or failed permanently (5xx or bounce).

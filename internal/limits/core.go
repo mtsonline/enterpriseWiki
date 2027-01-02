@@ -78,6 +78,7 @@ const (
 	SDKDBIdleTxSeconds         = "core.plugins.sdk_db_idle_tx_seconds"
 	SDKDBTempMB                = "core.plugins.sdk_db_temp_mb"
 	SDKOutboxKB                = "core.plugins.sdk_outbox_kb"
+	SDKMailImagesKB            = "core.plugins.sdk_mail_images_kb"
 	SDKOutboxOpen              = "core.plugins.sdk_outbox_open"
 	SDKOutboxPerMinute         = "core.plugins.sdk_outbox_per_minute"
 	SDKInboundPerMinute        = "core.plugins.sdk_inbound_per_minute"
@@ -282,6 +283,8 @@ func init() {
 			Label: "Open transaction of an SDK plugin", Help: "How long a transaction of an SDK plugin may stay open without a query. The wiki then ends the connection and the database rolls the transaction back. Applies from the next start of the plugin."},
 		Def{Key: SDKOutboxKB, Group: "plugins", Unit: "kb", Default: 64, Min: 1, Max: 1024,
 			Label: "Size of an outbox entry of an SDK plugin", Help: "How large one entry in the outbox of an SDK plugin may be (an audit event, later notifications and e-mail). A larger one fails the plugin's transaction. Applies from the next start of the plugin."},
+		Def{Key: SDKMailImagesKB, Group: "plugins", Unit: "kb", Default: 5120, Min: 64, Max: 20480,
+			Label: "Pictures of an e-mail of an SDK plugin", Help: "How large the pictures of one e-mail of an SDK plugin may be together. They are parts of the message, nothing is loaded from elsewhere. Applies from the next start of the plugin."},
 		Def{Key: SDKOutboxOpen, Group: "plugins", Unit: "count", Default: 10000, Min: 1, Max: 1000000,
 			Label: "Waiting outbox entries of an SDK plugin", Help: "How many entries in the outbox of an SDK plugin may wait at the same time. Beyond that, the plugin's next entry fails; a plugin that floods its outbox slows only itself down. Applies from the next start of the plugin."},
 		Def{Key: SDKOutboxPerMinute, Group: "plugins", Unit: "count", Default: 6000, Min: 1, Max: 1000000,

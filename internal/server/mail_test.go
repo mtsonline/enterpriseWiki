@@ -511,8 +511,16 @@ func decodeQP(s string) string {
 		}
 		out.WriteString(line + "\n")
 	}
-	b, _ := io.ReadAll(quotedprintable.NewReader(strings.NewReader(body)))
-	out.Write(b)
+	// line by line: a line that is no quoted-printable (base64 of a part,
+	// which may end in "==") stays as it is instead of ending the rest
+	for _, line := range strings.SplitAfter(body, "\r\n") {
+		b, err := io.ReadAll(quotedprintable.NewReader(strings.NewReader(line)))
+		if err != nil {
+			out.WriteString(line)
+			continue
+		}
+		out.Write(b)
+	}
 	return out.String()
 }
 

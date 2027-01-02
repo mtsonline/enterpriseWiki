@@ -373,6 +373,10 @@ message GetMediumRequest {
 message ReadMediumRequest {
   ObjectRef ref = 1;
   int64 version = 2;
+  // For a picture: scaled down to at most this width in pixels (16 to
+  // 4096), as the wiki shows it in pages (for example for an e-mail); 0
+  // for the file itself. Other files come as they are.
+  int32 max_width = 3;
 }
 
 message UploadPart {

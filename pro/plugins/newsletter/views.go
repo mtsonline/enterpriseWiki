@@ -309,15 +309,16 @@ var placeholderHelp = tr("{{person.display_name}} is the name of each contact, {
 // problemsPart shows the findings of the checks before sending.
 func problemsPart(found []problem) node {
 	what := map[string][2]string{
-		"placeholder": {"Unknown placeholder, it arrives as typed: ", "Unbekannter Platzhalter, er kommt so an, wie er geschrieben ist: "},
-		"link-text":   {"Link without a text: ", "Link ohne Text: "},
-		"link-scheme": {"Link that is not a web link: ", "Link, der kein Weblink ist: "},
-		"link-http":   {"Link without https (not encrypted): ", "Link ohne https (nicht verschlüsselt): "},
-		"image":       {"Image: an e-mail as text shows only its address: ", "Bild: Eine E-Mail als Text zeigt nur seine Adresse: "},
-		"no-html":     {"HTML in e-mails is not allowed for this plugin (its settings in the administration). The e-mail goes out as text only.", "HTML in E-Mails ist für dieses Plugin nicht erlaubt (seine Einstellungen in der Administration). Die E-Mail geht nur als Text hinaus."},
-		"page-image":  {"The page has images. The e-mail does not show them.", "Die Seite hat Bilder. Die E-Mail zeigt sie nicht."},
-		"outdated":    {"This translation is older than the original: its contacts get the original language. ", "Diese Übersetzung ist älter als das Original: Ihre Kontakte bekommen die Originalsprache. "},
-		"interactive": {"The page has blocks that work only on the page (for example tabs, sliders or forms). The e-mail shows them without their function.", "Die Seite hat Blöcke, die nur auf der Seite funktionieren (zum Beispiel Reiter, Schieberegler oder Formulare). Die E-Mail zeigt sie ohne ihre Funktion."},
+		"placeholder":      {"Unknown placeholder, it arrives as typed: ", "Unbekannter Platzhalter, er kommt so an, wie er geschrieben ist: "},
+		"link-text":        {"Link without a text: ", "Link ohne Text: "},
+		"link-scheme":      {"Link that is not a web link: ", "Link, der kein Weblink ist: "},
+		"link-http":        {"Link without https (not encrypted): ", "Link ohne https (nicht verschlüsselt): "},
+		"image":            {"Image: an e-mail as text shows only its address: ", "Bild: Eine E-Mail als Text zeigt nur seine Adresse: "},
+		"no-html":          {"HTML in e-mails is not allowed for this plugin (its settings in the administration). The e-mail goes out as text only.", "HTML in E-Mails ist für dieses Plugin nicht erlaubt (seine Einstellungen in der Administration). Die E-Mail geht nur als Text hinaus."},
+		"page-image":       {"The page has images. Without HTML in e-mails the e-mail does not show them.", "Die Seite hat Bilder. Ohne HTML in E-Mails zeigt die E-Mail sie nicht."},
+		"picture-left-out": {"This picture cannot go with the e-mail (not from the media library of the wiki, not visible to you, not a picture mail programs show, or beyond the size): ", "Dieses Bild kann nicht mit der E-Mail gehen (nicht aus der Medienbibliothek des Wikis, für Sie nicht sichtbar, kein Bild, das Mail-Programme zeigen, oder zu groß): "},
+		"outdated":         {"This translation is older than the original: its contacts get the original language. ", "Diese Übersetzung ist älter als das Original: Ihre Kontakte bekommen die Originalsprache. "},
+		"interactive":      {"The page has blocks that work only on the page (for example tabs, sliders or forms). The e-mail shows them without their function.", "Die Seite hat Blöcke, die nur auf der Seite funktionieren (zum Beispiel Reiter, Schieberegler oder Formulare). Die E-Mail zeigt sie ohne ihre Funktion."},
 	}
 	items := make([]any, 0, len(found))
 	for _, f := range found {

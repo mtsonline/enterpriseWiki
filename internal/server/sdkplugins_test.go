@@ -545,7 +545,7 @@ func TestSDKPluginDatabase(t *testing.T) {
 	if !opts["mail_external"] || !opts["mail_html"] || !opts["mail_attachments"] {
 		t.Fatalf("options %v", opts)
 	}
-	extra["mail_html"], extra["mail_attach"] = true, true
+	extra["mail_html"], extra["mail_attach"], extra["mail_picture"] = true, true, true
 	admin.must("POST", "/api/v1/x/example.notes/notes", extra, nil, 201)
 	waitFor("the e-mail to the other address", func() bool {
 		e.flushMail(t)
@@ -553,6 +553,16 @@ func TestSDKPluginDatabase(t *testing.T) {
 	})
 	if !c.find("guest@example.org", "<b>A note:</b> Outside") || c.find("guest@example.org", "mailed@example.com") {
 		t.Fatalf("the e-mail to the other address: %+v", c.msgs)
+	}
+	// the picture: a part of the message, shown in the HTML, nothing loaded
+	// from elsewhere; the queue keeps each file once, the message its hash
+	if !c.find("guest@example.org", "Content-ID: <dot@notes.example.com>") || !c.find("guest@example.org", `src="cid:dot@notes.example.com"`) {
+		t.Fatalf("the picture of the e-mail: %d messages", c.count())
+	}
+	var byHash, blobs int
+	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FILTER (WHERE a ? 'hash' AND NOT a ? 'data'), (SELECT count(*) FROM mail_blobs)
+		FROM mail_outbox o, jsonb_array_elements(o.attachments) a WHERE o.source = 'example.notes'`).Scan(&byHash, &blobs); err != nil || byHash == 0 || blobs < 2 {
+		t.Fatalf("the files of the queue: %d by hash, %d kept: %v", byHash, blobs, err)
 	}
 	var optLogged int
 	if err := e.app.DB.QueryRow(cctx, `SELECT count(*) FROM audit_log WHERE action = 'plugin.sdk.options' AND after->>'plugin' = 'example.notes'`).Scan(&optLogged); err != nil || optLogged != 1 {
