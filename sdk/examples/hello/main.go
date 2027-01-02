@@ -89,6 +89,9 @@ type hello struct {
 	mu      sync.Mutex
 	note    string
 	noteBy  int64 // the person who wrote the note last: personal data (manifest: personal_data)
+	// greetAt: when each person wants the next greeting (a datetime field
+	// of the view), by the person's number, as a moment in UTC
+	greetAt map[int64]string
 	changes atomic.Int64
 	// notes added in the example plugin example.notes (its event
 	// example.notes.note.added, manifest: events), and the last one's id
@@ -513,6 +516,39 @@ func (h *hello) mux() http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"name": in.Name, "version": d.GetVersion()})
+	})
+	// PUT greeting/later: when the person wants the next greeting; the
+	// datetime field of the view sends a moment in UTC, "" clears it
+	mux.HandleFunc("PUT /greeting/later", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			At string `json:"at"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		at := ""
+		if in.At != "" {
+			t, err := time.Parse(time.RFC3339, in.At)
+			if err != nil {
+				http.Error(w, "not a moment", http.StatusBadRequest)
+				return
+			}
+			at = t.UTC().Format(time.RFC3339)
+		}
+		who := plugin.Call(r.Context()).GetPrincipal().GetPerson().GetId()
+		h.mu.Lock()
+		if h.greetAt == nil {
+			h.greetAt = map[int64]string{}
+		}
+		if at == "" {
+			delete(h.greetAt, who)
+		} else {
+			h.greetAt[who] = at
+		}
+		h.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"at": at})
 	})
 	// GET account: the person's account at the sign-in service, read with
 	// the person's connection; the wiki adds the access in its proxy, the
@@ -1334,6 +1370,9 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 		}
 		h.mu.Unlock()
 		reader := req.GetContext().GetPrincipal().GetPerson().GetUsername()
+		h.mu.Lock()
+		later := h.greetAt[req.GetContext().GetPrincipal().GetPerson().GetId()]
+		h.mu.Unlock()
 		list := node{"kind": "notice", "tone": "info", "text": t("No greetings yet.", "Noch keine Grüße.")}
 		if len(rows) > 0 {
 			list = node{"kind": "table", "label": t("Greetings", "Grüße"), "rows": rows, "columns": []node{
@@ -1351,7 +1390,14 @@ func (h *hello) DescribeView(_ context.Context, req *pluginv1.DescribeViewReques
 			{"kind": "form", "label": t("Your name for greetings", "Ihr Name für Grüße"), "action": "example.hello.greeting.name",
 				"submit": t("Save", "Speichern"), "fields": []node{
 					{"name": "name", "label": t("Name", "Name"), "type": "text", "required": true}}},
+			// a moment, chosen in the reader's time zone
+			{"kind": "form", "label": t("Next greeting", "Nächster Gruß"), "action": "example.hello.greeting.later",
+				"submit": t("Save", "Speichern"), "fields": []node{
+					{"name": "at", "label": t("Greet me again at", "Mich wieder grüßen am"), "type": "datetime", "value": later}}},
 		}}
+		if later != "" {
+			tree["children"] = append(tree["children"].([]node), node{"kind": "text", "text": t("Next greeting (UTC): "+later, "Nächster Gruß (UTC): "+later)})
+		}
 		if newest != nil {
 			// a form and a button for one greeting: their params fill the
 			// {name} of the action's path (files/{name}), the wiki checks
