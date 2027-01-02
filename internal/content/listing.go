@@ -96,6 +96,8 @@ type ListOptions struct {
 	// SkipListings leaves out elements whose type lists other elements
 	// (blog, FAQ, overviews …) unless their type or id is a source itself
 	SkipListings bool
+	// UpdatedAfter leaves out elements not changed after it (zero: all)
+	UpdatedAfter time.Time
 }
 
 // ListIn returns elements of the given categories in the caller's
@@ -141,6 +143,10 @@ func (s *Service) ListIn(ctx context.Context, o ListOptions) ([]ListedElement, i
 		k := len(wargs)
 		where += fmt.Sprintf(" AND (e.type <> ALL($%d) OR e.type = ANY($%d) OR e.id = ANY($%d))", k+1, k+2, k+3)
 		wargs = append(wargs, s.ListingTypes(), types, ids)
+	}
+	if !o.UpdatedAfter.IsZero() {
+		wargs = append(wargs, o.UpdatedAfter)
+		where += fmt.Sprintf(" AND e.updated_at > $%d", len(wargs))
 	}
 	nw := len(wargs)
 	arg := func(i int) string { return "$" + strconv.Itoa(nw+i) }

@@ -1632,6 +1632,13 @@ var traps = []trap{
 		Pkg:  "./internal/server/", Tests: "^TestSDKPluginDatabase$",
 	},
 	{
+		ID: "sdk.list-updated-since", About: "a list of a plugin with updated_since carries elements not changed after it",
+		File: "internal/content/listing.go",
+		Old:  `where += fmt.Sprintf(" AND e.updated_at > $%d", len(wargs))`,
+		New:  `where += fmt.Sprintf(" AND $%d IS NOT NULL", len(wargs))`,
+		Pkg:  "./internal/server/", Tests: "^TestSDKContent$",
+	},
+	{
 		ID: "people.card-own", About: "the list_own permission shows people outside the own groups",
 		File: "plugins/content_team/macros.go",
 		Old:  "\tcase auth.ListOwn:\n\t\tif !ok {",

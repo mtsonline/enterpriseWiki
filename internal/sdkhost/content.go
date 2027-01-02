@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -164,8 +165,12 @@ func (s *contentService) ListElements(ctx context.Context, req *pluginv1.ListEle
 	if err != nil {
 		return nil, err
 	}
+	var since time.Time
 	if req.GetUpdatedSince() != nil {
-		return nil, status.Error(codes.Unimplemented, "the wiki does not filter lists by updated_since yet; the events tell about changes")
+		if err := req.GetUpdatedSince().CheckValid(); err != nil {
+			return nil, status.Error(codes.InvalidArgument, "updated_since: not a valid moment")
+		}
+		since = req.GetUpdatedSince().AsTime()
 	}
 	types := req.GetTypes()
 	if len(types) > maxTypes {
@@ -180,7 +185,7 @@ func (s *contentService) ListElements(ctx context.Context, req *pluginv1.ListEle
 	if err != nil {
 		return nil, err
 	}
-	list, next, err := b.ListElements(ctx, q, cat, req.GetRecursive(), types, offset, size)
+	list, next, err := b.ListElements(ctx, q, cat, req.GetRecursive(), types, since, offset, size)
 	if err != nil {
 		return nil, backendError(err)
 	}

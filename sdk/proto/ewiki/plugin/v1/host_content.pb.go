@@ -557,8 +557,10 @@ type ListElementsRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Category *ObjectRef             `protobuf:"bytes,1,opt,name=category,proto3" json:"category,omitempty"`
 	// Include subcategories.
-	Recursive     bool                   `protobuf:"varint,2,opt,name=recursive,proto3" json:"recursive,omitempty"`
-	Types         []string               `protobuf:"bytes,3,rep,name=types,proto3" json:"types,omitempty"`
+	Recursive bool     `protobuf:"varint,2,opt,name=recursive,proto3" json:"recursive,omitempty"`
+	Types     []string `protobuf:"bytes,3,rep,name=types,proto3" json:"types,omitempty"`
+	// Only the elements changed after this moment, the newest change first
+	// (without it: all, in the order of the category).
 	UpdatedSince  *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=updated_since,json=updatedSince,proto3" json:"updated_since,omitempty"`
 	Page          *PageRequest           `protobuf:"bytes,5,opt,name=page,proto3" json:"page,omitempty"`
 	unknownFields protoimpl.UnknownFields
